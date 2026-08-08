@@ -10,14 +10,8 @@
 namespace Flarum\Realtime\Websocket\Api;
 
 use Flarum\Api\ApiKey;
-use Flarum\Database\IntegerKey;
-use Flarum\Discussion\Discussion;
-use Flarum\Extension\ExtensionManager;
 use Flarum\Http\Exception\InvalidParameterException;
 use Flarum\Http\RequestUtil;
-use Flarum\Realtime\Push\Payload\Generator;
-use Flarum\Realtime\Websocket\TypingActivity;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use Illuminate\Support\Arr;
 use Laminas\Diactoros\Response\EmptyResponse;
@@ -27,21 +21,31 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Pusher\Pusher;
 
+/**
+ * Signs a client's subscription to a websocket channel, once the
+ * {@link ChannelRegistry} says the actor may join it.
+ *
+ * This only routes: it parses the channel name into a type, a subject and an
+ * optional id, and hands those to the registry. Which channels exist, whether each
+ * takes an id, and what each one requires, lives there — including realtime's
+ * own, which are registered from `extend.php` like any extension's.
+ */
 class AuthController implements RequestHandlerInterface
 {
-    // A channel's subject names the method that checks it, so it must not be
-    // able to name any other.
-    private const PRIVATE_CHANNELS = ['user', 'typing', 'typingIdentified', 'privateMessageTyping', 'privateMessageTypingIdentified'];
-    private const PRESENCE_CHANNELS = ['online'];
-
-    private User $actor;
+    /**
+     * A hyphenated subject needs no special case (`private-index-typing-tag={id}`
+     * and `private-typing-activity` used to). The id is optional in the pattern;
+     * whether a given channel requires or forbids one is the registry's call.
+     *
+     * There is one spelling of each id: the websocket server and whoever pushes to
+     * the channel know it by its exact name, so `=01` would be another channel.
+     */
+    private const CHANNEL = '~^(?<type>private|presence)-(?<subject>[a-zA-Z][a-zA-Z0-9-]*)(?:=(?<id>[1-9][0-9]*))?\z~';
 
     public function __construct(
         protected Pusher $pusher,
-        protected Generator $generator,
-        protected PresenceChannelAuthorizer $presenceAuthorizer,
-        protected SettingsRepositoryInterface $settings,
-        protected ExtensionManager $extensions
+        protected ChannelRegistry $registry,
+        protected PresenceChannelAuthorizer $presenceAuthorizer
     ) {
     }
 
@@ -61,64 +65,79 @@ class AuthController implements RequestHandlerInterface
             throw new InvalidParameterException('socket_id must be two numbers joined by a dot');
         }
 
-        $this->actor = RequestUtil::getActor($request);
-        // The websocket server needs it to drop the socket once the user is logged
-        // out or this token is gone.
-        $binding = $this->actor->isGuest() ? null : json_encode(['user' => $this->actor->id, ...$this->credential($request)]);
-
-        if ($channel === TypingActivity::CHANNEL) {
-            if ($this->typingActivity()) {
-                $body = $this->pusher->authorizeChannel($channel, $socketId, $binding);
-
-                return new JsonResponse(json_decode($body, true));
-            }
-
+        if (! preg_match(self::CHANNEL, $channel, $m)) {
             return new EmptyResponse(403);
         }
 
-        if (preg_match('~^private-index-typing-tag=(?<id>[1-9][0-9]*)\z~', $channel, $m)) {
-            if ($this->indexTypingTag((int) $m['id'])) {
-                $body = $this->pusher->authorizeChannel($channel, $socketId, $binding);
+        $actor = RequestUtil::getActor($request);
+        $subject = $m['subject'];
+        $id = isset($m['id']) ? filter_var($m['id'], FILTER_VALIDATE_INT) : null;
 
-                return new JsonResponse(json_decode($body, true));
-            }
-
+        // Too large for an integer. Casting would turn every such name into the
+        // same id.
+        if ($id === false) {
             return new EmptyResponse(403);
         }
 
-        if (preg_match('~^private-(?<subject>[a-zA-Z]+)=(?<id>[1-9][0-9]*)\z~', $channel, $m)) {
-            if (in_array($m['subject'], self::PRIVATE_CHANNELS, true) && $this->{$m['subject']}((int) $m['id'])) {
-                $body = $this->pusher->authorizeChannel($channel, $socketId, $binding);
+        $data = $m['type'] === ChannelRegistry::PRIVATE
+            ? $this->authorizePrivate($request, $actor, $subject, $id)
+            : $this->authorizePresence($request, $actor, $subject, $id);
 
-                return new JsonResponse(json_decode($body, true));
-            }
+        if ($data === false) {
+            return new EmptyResponse(403);
         }
 
-        if (preg_match('~^presence-(?<subject>[a-z-]+)\z~', $channel, $m)) {
-            if (! $this->actor->isGuest() && in_array($m['subject'], self::PRESENCE_CHANNELS, true)
-                && $this->presenceAuthorizer->authorize($m['subject'], $this->actor)
-            ) {
-                $payload = $this->{$m['subject']}($this->actor);
+        $body = $this->pusher->authorizeChannel($channel, $socketId, $data === null ? null : json_encode($data));
 
-                // Only if the method returns anything, will we allow authentication.
-                if ($payload) {
-                    // The websocket server keeps the credential from the other members.
-                    $body = $this->pusher->authorizeChannel(
-                        $channel,
-                        $socketId,
-                        json_encode([
-                            'user_id' => (string) $this->actor->id,
-                            'user_info' => $payload,
-                            ...$this->credential($request),
-                        ])
-                    );
+        return new JsonResponse(json_decode($body, true));
+    }
 
-                    return new JsonResponse(json_decode($body, true));
-                }
-            }
+    /**
+     * What to sign into the subscription, or false to refuse it.
+     *
+     * The websocket server needs the user and credential to drop the socket once the
+     * user is logged out or this token is gone. A guest has neither.
+     *
+     * @return array<string, mixed>|false|null
+     */
+    private function authorizePrivate(ServerRequestInterface $request, User $actor, string $subject, ?int $id): array|false|null
+    {
+        if (! $this->registry->authorizePrivate($subject, $actor, $id)) {
+            return false;
         }
 
-        return new EmptyResponse(403);
+        return $actor->isGuest() ? null : ['user' => $actor->id, ...$this->credential($request)];
+    }
+
+    /**
+     * What to sign into the subscription, or false to refuse it.
+     *
+     * A presence channel publishes a member list keyed by user id, so there is
+     * nothing to put in it for a guest. The registry is consulted before the guards
+     * so that they only ever run for channels that exist.
+     *
+     * @return array<string, mixed>|false
+     */
+    private function authorizePresence(ServerRequestInterface $request, User $actor, string $subject, ?int $id): array|false
+    {
+        if ($actor->isGuest()
+            || ! $this->registry->accepts(ChannelRegistry::PRESENCE, $subject, $id)
+            || ! $this->presenceAuthorizer->authorize($subject, $actor)) {
+            return false;
+        }
+
+        $member = $this->registry->authorizePresence($subject, $actor, $id);
+
+        if ($member === null) {
+            return false;
+        }
+
+        // The websocket server keeps the credential from the other members.
+        return [
+            'user_id' => (string) $actor->id,
+            'user_info' => $member,
+            ...$this->credential($request),
+        ];
     }
 
     /**
@@ -131,93 +150,5 @@ class AuthController implements RequestHandlerInterface
         return $apiKey instanceof ApiKey
             ? ['apiKey' => $apiKey->id]
             : ['token' => RequestUtil::getAccessToken($request)?->id];
-    }
-
-    protected function user(int $id): bool
-    {
-        return ! $this->actor->isGuest() && $this->actor->id === $id;
-    }
-
-    protected function typing(int $id): bool
-    {
-        return IntegerKey::fits(new Discussion, $id)
-            && Discussion::whereVisibleTo($this->actor)->where('id', $id)->exists();
-    }
-
-    protected function privateMessageTyping(int $id): bool
-    {
-        return $this->extensions->isEnabled('flarum-messages')
-            && IntegerKey::fits(new \Flarum\Messages\Dialog, $id)
-            && \Flarum\Messages\Dialog::whereVisibleTo($this->actor)->where('id', $id)->exists();
-    }
-
-    /**
-     * Authorize the channel naming members who type in a private conversation while
-     * hiding their online status: the conversation's members who hold core's
-     * `user.viewLastSeenAt`, the override for that preference. See
-     * {@link \Flarum\Realtime\Websocket\Message\Message::relayDialogTyping()}.
-     */
-    protected function privateMessageTypingIdentified(int $id): bool
-    {
-        return $this->actor->hasPermission('user.viewLastSeenAt')
-            && $this->privateMessageTyping($id);
-    }
-
-    /**
-     * Authorize the channel that discloses who is typing while hiding their online
-     * status. `user.viewLastSeenAt` is core's override for the `discloseOnline`
-     * preference, so it gates this too — plus the ordinary requirements for seeing
-     * the typing indicator at all, since this channel carries nothing else.
-     *
-     * Doing it here means the permission is evaluated once per subscription, against
-     * a real actor in a normal request, rather than per event inside the websocket
-     * server. See {@link \Flarum\Realtime\Websocket\Message\Message::relayTyping()}.
-     */
-    protected function typingIdentified(int $id): bool
-    {
-        if (! $this->settings->get('flarum-realtime.typing-indicator')
-            || ! $this->actor->hasPermission('user.viewLastSeenAt')
-            || ! IntegerKey::fits(new Discussion, $id)) {
-            return false;
-        }
-
-        $discussion = Discussion::whereVisibleTo($this->actor)->find($id);
-
-        return $discussion !== null
-            && $this->actor->can('flarum-realtime.view-who-types', $discussion);
-    }
-
-    /**
-     * Authorize the forum-wide typing feed. What each subscriber then receives
-     * is narrowed further, per event, by {@link TypingActivity}.
-     */
-    protected function typingActivity(): bool
-    {
-        return ! $this->actor->isGuest()
-            && $this->settings->get('flarum-realtime.typing-indicator')
-            && $this->actor->hasPermission('flarum-realtime.view-all-typing');
-    }
-
-    /**
-     * Authorize a restricted-tag index-typing channel: the actor may listen iff
-     * they can see the tag, and discussions at all: the tags extension refuses
-     * `viewForum` to those who see fewer tags than a discussion must have.
-     */
-    protected function indexTypingTag(int $id): bool
-    {
-        return $this->extensions->isEnabled('flarum-tags')
-            && $this->actor->can('viewForum')
-            && IntegerKey::fits(new \Flarum\Tags\Tag, $id)
-            && \Flarum\Tags\Tag::whereVisibleTo($this->actor)->where('id', $id)->exists();
-    }
-
-    protected function online(User $actor): array
-    {
-        // @todo It returns []
-        $generate = $this->generator;
-
-        return [
-            'displayName' => $actor->display_name
-        ];
     }
 }

@@ -46,7 +46,7 @@ class IndexTypingPresence
 
     /**
      * Channel name for a restricted tag's typing presence. Who may subscribe is
-     * decided in AuthController, which discussions are sent in {@link restrictedChannels}.
+     * decided in DefaultChannels, which discussions are sent in {@link restrictedChannels}.
      */
     public static function tagChannel(int $tagId): string
     {

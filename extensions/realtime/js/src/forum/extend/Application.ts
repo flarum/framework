@@ -125,7 +125,7 @@ export default function () {
       // (`index-typing-tags`, gated on the setting + tag visibility) so we issue
       // exactly one private-channel auth per restricted tag, rather than one per
       // visible tag (most of which are unrestricted and never broadcast). Channel
-      // auth (AuthController::indexTypingTag) still enforces visibility server-side.
+      // auth (DefaultChannels::indexTypingTag) still enforces visibility server-side.
       // All feed the same IndexTypingState, so list rendering is unchanged.
       const indexTypingTagIds = this.forum.attribute<number[]>('flarum-realtime.index-typing-tags') ?? [];
 
