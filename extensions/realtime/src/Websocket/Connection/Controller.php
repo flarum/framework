@@ -109,6 +109,10 @@ abstract class Controller implements HttpServerInterface
             'contentLength' => $this->contentLength,
         ] = $this->pending()[$conn];
 
+        if (strlen($this->buffer) > $this->contentLength) {
+            throw new \InvalidArgumentException('Request body is longer than its Content-Length.');
+        }
+
         if (! $this->verifyContentLength()) {
             return;
         }
@@ -166,9 +170,23 @@ abstract class Controller implements HttpServerInterface
 
     protected function contentLength(array $headers): int
     {
-        return collect($headers)->first(function ($values, $header) {
+        $value = (string) (collect($headers)->first(function ($values, $header) {
             return \strtolower($header) === 'content-length';
-        })[0] ?? 0;
+        })[0] ?? '0');
+
+        if (! ctype_digit($value) || strlen($value) > 18 || (int) $value > static::maxBodySize()) {
+            throw new \InvalidArgumentException('Invalid Content-Length header.');
+        }
+
+        return (int) $value;
+    }
+
+    /**
+     * The body is buffered until it is complete, before the signature is checked.
+     */
+    protected static function maxBodySize(): int
+    {
+        return ((int) (\getenv('WSS_MAX_BODY_SIZE_KB') ?: 4096)) * 1024;
     }
 
     protected function verifyContentLength(): bool
