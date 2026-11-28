@@ -51,7 +51,7 @@ All options:
   - `php-client-timeout` / default(`3`) ; when the Flarum backend sends events to the Realtime daemon it will timeout in this number of seconds
 - `app-*`, these define the authorization between server, javascript and daemon
   - `app-key` / default(hashed version of config url) ; the publicly available key to authenticate with against the Realtime daemon
-  - `app-secret` / default(hashed version of database password) ; the secret password to grant access to private channels and to dispatch events to the Realtime daemon with
+  - `app-secret` / default(a random secret generated and stored on first run) ; the secret password to grant access to private channels and to dispatch events to the Realtime daemon with. Set this to use your own value; it is kept server-side only. After updating, run `php flarum migrate` and `php flarum cache:clear` so the daemon and queue workers restart with it.
 - `max-connections` / default(`1000`), the maximum number of allowed concurrent connections. Reduce this number to lower the strain on your server in case you notice the Realtime daemon being a problem.
 
 

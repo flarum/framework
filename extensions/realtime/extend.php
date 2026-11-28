@@ -96,6 +96,8 @@ return [
         ->subscribe(Push\VisibilitySubscriber::class)
         ->listen(\Flarum\Notification\Event\Sent::class, Push\Listener\BroadcastNotifications::class)
         ->listen(\Flarum\Settings\Event\Saved::class, Listener\RestartServerOnSettingChange::class)
+        ->listen(\Flarum\Settings\Event\Deserializing::class, Listener\RemoveAppSecretFromAdminPayload::class)
+        ->listen(\Flarum\Foundation\Event\ClearingCache::class, Listener\RestartServerOnCacheClear::class)
         ->listen(\Flarum\Frontend\Event\AssetsRecompiled::class, Listener\BroadcastAssetsRevision::class),
 
     (new Extend\Notification)
