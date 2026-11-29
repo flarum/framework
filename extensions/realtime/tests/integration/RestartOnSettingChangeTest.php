@@ -17,9 +17,9 @@ use PHPUnit\Framework\Attributes\Test;
 
 /**
  * The websocket server reads its settings once, so changing a realtime setting
- * must signal it to restart. The listener writes the halt key (the same one
- * `realtime:halt` uses) when any `flarum-realtime.*` setting is saved — and only
- * then, so saving unrelated settings does not needlessly drop live connections.
+ * or a token lifetime must signal it to restart. The listener writes the halt
+ * key (the same one `realtime:halt` uses) only then, so saving unrelated
+ * settings does not needlessly drop live connections.
  */
 class RestartOnSettingChangeTest extends TestCase
 {
@@ -56,6 +56,17 @@ class RestartOnSettingChangeTest extends TestCase
 
         $this->assertEquals(204, $status);
         $this->assertTrue($this->cache()->has(HaltCommand::KEY), 'A realtime setting change should signal the websocket server to restart.');
+    }
+
+    #[Test]
+    public function saving_a_token_lifetime_signals_a_restart(): void
+    {
+        $this->cache()->forget(HaltCommand::KEY);
+
+        $status = $this->saveSetting('session.tokens.session', '7200');
+
+        $this->assertEquals(204, $status);
+        $this->assertTrue($this->cache()->has(HaltCommand::KEY), 'The server checks sockets against token lifetimes, which it caches.');
     }
 
     #[Test]

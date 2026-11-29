@@ -8,6 +8,7 @@ import NotificationToastState from '../states/NotificationToastState';
 import isIOS from '../utils/isIOS';
 import catchUpDiscussion from '../utils/catchUpDiscussion';
 import { catchUpOwnState } from './OwnState';
+import { userChannelRefused } from '../utils/sessionEnded';
 
 export default function () {
   extend(Application.prototype, 'mount' as any, function () {
@@ -59,6 +60,8 @@ export default function () {
       if (app.session.user) {
         const userChannel = websocket.subscribe('private-user=' + app.session.user.id());
         app.websocket_channels.user = userChannel;
+
+        userChannel.bind('pusher:subscription_error', userChannelRefused);
 
         // Show a toast for each incoming realtime notification and update the badge count.
         userChannel.bind('notification', (data: unknown) => {

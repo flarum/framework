@@ -122,7 +122,7 @@ class Channel
         return true;
     }
 
-    protected function verifySignature(ConnectionInterface $connection, stdClass $payload): void
+    public function verifySignature(ConnectionInterface $connection, stdClass $payload): void
     {
         /** @phpstan-ignore-next-line */
         $signature = "{$connection->socketId}:{$this->getName()}";

@@ -98,6 +98,7 @@ return [
         ->subscribe(Push\EventSubscriber::class)
         ->subscribe(Push\VisibilitySubscriber::class)
         ->subscribe(Push\OwnStateSubscriber::class)
+        ->subscribe(Listener\TerminateRevokedConnections::class)
         ->listen(\Flarum\Notification\Event\Sent::class, Push\Listener\BroadcastNotifications::class)
         ->listen(\Flarum\Settings\Event\Saved::class, Listener\RestartServerOnSettingChange::class)
         ->listen(\Flarum\Settings\Event\Deserializing::class, Listener\RemoveAppSecretFromAdminPayload::class)

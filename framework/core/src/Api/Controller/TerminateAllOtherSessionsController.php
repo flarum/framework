@@ -12,11 +12,18 @@ namespace Flarum\Api\Controller;
 use Flarum\Http\RememberAccessToken;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SessionAccessToken;
+use Flarum\User\Event\OtherSessionsTerminated;
 use Illuminate\Contracts\Database\Eloquent\Builder;
+use Illuminate\Contracts\Events\Dispatcher;
 use Psr\Http\Message\ServerRequestInterface;
 
 class TerminateAllOtherSessionsController extends AbstractDeleteController
 {
+    public function __construct(
+        protected Dispatcher $events
+    ) {
+    }
+
     protected function delete(ServerRequestInterface $request): void
     {
         $actor = RequestUtil::getActor($request);
@@ -27,7 +34,7 @@ class TerminateAllOtherSessionsController extends AbstractDeleteController
         $sessionAccessToken = $session ? $session->get('access_token') : null;
 
         // Delete all session access tokens except for this one.
-        $actor
+        $deleted = $actor
             ->accessTokens()
             ->where('token', '!=', $sessionAccessToken)
             ->where(function (Builder $query) {
@@ -35,5 +42,9 @@ class TerminateAllOtherSessionsController extends AbstractDeleteController
                     ->where('type', SessionAccessToken::$type)
                     ->orWhere('type', RememberAccessToken::$type);
             })->delete();
+
+        if ($deleted > 0) {
+            $this->events->dispatch(new OtherSessionsTerminated($actor));
+        }
     }
 }
