@@ -10,8 +10,8 @@
 namespace Flarum\Realtime\Tests\integration;
 
 use Carbon\Carbon;
-use Flarum\Extend;
 use Flarum\Api\ApiKey;
+use Flarum\Extend;
 use Flarum\Http\AccessToken;
 use Flarum\Realtime\Push\Jobs\TerminateConnectionsJob;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;

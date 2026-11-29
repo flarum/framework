@@ -11,8 +11,8 @@ namespace Flarum\Tests\unit\Http;
 
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SessionAccessToken;
-use Flarum\User\User;
 use Flarum\Testing\unit\TestCase;
+use Flarum\User\User;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
