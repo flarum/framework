@@ -10,7 +10,9 @@
 namespace Flarum\Tests\unit\Http;
 
 use Flarum\Http\RequestUtil;
+use Flarum\Http\SessionAccessToken;
 use Flarum\Testing\unit\TestCase;
+use Flarum\User\User;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -198,5 +200,25 @@ class RequestUtilTest extends TestCase
         $this->expectException(BadRequestException::class);
 
         RequestUtil::extractOffset($this->requestWithPageNumber('abc'), null);
+    }
+
+    #[Test]
+    public function the_access_token_belongs_to_the_current_actor(): void
+    {
+        $token = new SessionAccessToken();
+        $request = RequestUtil::withActor(new ServerRequest([], [], '/', 'GET'), new User(), $token);
+
+        $this->assertSame($token, RequestUtil::getAccessToken($request));
+
+        // Swapped later, e.g. by middleware acting on another user's behalf.
+        RequestUtil::withActor($request, new User());
+
+        $this->assertNull(RequestUtil::getAccessToken($request));
+    }
+
+    #[Test]
+    public function a_request_without_an_actor_has_no_access_token(): void
+    {
+        $this->assertNull(RequestUtil::getAccessToken(new ServerRequest([], [], '/', 'GET')));
     }
 }

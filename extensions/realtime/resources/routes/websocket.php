@@ -33,4 +33,7 @@ return function (RouteCollection $routes) {
     addRoute($routes, 'get', '/app/{appKey}', Connection\Websocket::class);
     addRoute($routes, 'get', '/apps/{appId}/channels', Connection\FetchChannels::class);
     addRoute($routes, 'post', '/apps/{appId}/events', Connection\TriggerEvent::class);
+    addRoute($routes, 'post', '/apps/{appId}/users/{userId}/terminate_connections', Connection\TerminateConnections::class);
+    addRoute($routes, 'post', '/apps/{appId}/tokens/{tokenId}/terminate_connections', Connection\TerminateConnections::class);
+    addRoute($routes, 'post', '/apps/{appId}/api_keys/{apiKeyId}/terminate_connections', Connection\TerminateConnections::class);
 };
