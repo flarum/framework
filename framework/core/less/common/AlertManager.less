@@ -2,11 +2,15 @@
   position: fixed;
   bottom: 20px;
   inset-inline-start: 20px;
+  max-width: calc(100% - 40px);
   z-index: var(--zindex-alerts);
 
   .Alert {
     display: inline-block;
     margin-top: 20px;
     box-shadow: 0 2px 6px var(--shadow-color);
+  }
+  .Alert-controls {
+    margin-inline-start: auto;
   }
 }
