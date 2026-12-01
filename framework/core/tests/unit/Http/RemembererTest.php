@@ -34,7 +34,7 @@ class RemembererTest extends TestCase
         parent::tearDown();
     }
 
-    protected function rememberer(array $session = []): Rememberer
+    protected function rememberer(array $session = [], string $class = Rememberer::class): Rememberer
     {
         $config = new Config(['url' => 'http://flarum.test', 'session' => $session]);
         $sessionConfig = new SessionConfig($config, new UninstalledSettingsRepository());
@@ -45,7 +45,7 @@ class RemembererTest extends TestCase
         $container->instance(SessionConfig::class, $sessionConfig);
         Container::setInstance($container);
 
-        return new Rememberer(new CookieFactory($config), $sessionConfig);
+        return new $class(new CookieFactory($config), $sessionConfig);
     }
 
     protected function token(string $class): RememberAccessToken
@@ -132,6 +132,74 @@ class RemembererTest extends TestCase
             5 * 365 * 24 * 60 * 60,
             FigResponseCookies::get($response, 'flarum_remember')->getMaxAge()
         );
+    }
+
+    #[Test]
+    public function an_override_of_the_cookie_lifetime_sets_it_for_cores_token()
+    {
+        $response = $this->rememberer([], HourLongRememberer::class)->remember(
+            new EmptyResponse(),
+            $this->token(RememberAccessToken::class)
+        );
+
+        $this->assertEquals(3600, FigResponseCookies::get($response, 'flarum_remember')->getMaxAge());
+    }
+
+    #[Test]
+    public function an_override_of_the_cookie_lifetime_leaves_a_token_subclass_its_own()
+    {
+        $response = $this->rememberer([], HourLongRememberer::class)->remember(
+            new EmptyResponse(),
+            $this->token(ShortLivedRememberAccessToken::class)
+        );
+
+        $this->assertEquals(7 * 24 * 60 * 60, FigResponseCookies::get($response, 'flarum_remember')->getMaxAge());
+    }
+
+    #[Test]
+    public function an_override_returning_zero_outlives_the_browser()
+    {
+        $response = $this->rememberer([], NeverExpiringRememberer::class)->remember(
+            new EmptyResponse(),
+            $this->token(RememberAccessToken::class)
+        );
+
+        $this->assertEquals(5 * 365 * 24 * 60 * 60, FigResponseCookies::get($response, 'flarum_remember')->getMaxAge());
+    }
+
+    #[Test]
+    public function an_override_returning_null_keeps_every_remember_cookie_to_the_session()
+    {
+        $response = $this->rememberer([], SessionOnlyRememberer::class)->remember(
+            new EmptyResponse(),
+            $this->token(ShortLivedRememberAccessToken::class)
+        );
+
+        $this->assertEquals(0, FigResponseCookies::get($response, 'flarum_remember')->getMaxAge());
+    }
+}
+
+class NeverExpiringRememberer extends Rememberer
+{
+    protected function cookieLifetime(): ?int
+    {
+        return 0;
+    }
+}
+
+class HourLongRememberer extends Rememberer
+{
+    protected function cookieLifetime(): ?int
+    {
+        return 3600;
+    }
+}
+
+class SessionOnlyRememberer extends Rememberer
+{
+    protected function cookieLifetime(): ?int
+    {
+        return null;
     }
 }
 

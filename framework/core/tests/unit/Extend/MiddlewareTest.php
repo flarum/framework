@@ -10,30 +10,35 @@
 namespace Flarum\Tests\unit\Extend;
 
 use Flarum\Extend;
+use Flarum\Http\Middleware\CheckForMaintenanceMode;
+use Flarum\Http\Middleware\HandleErrors;
+use Flarum\Http\Middleware\ResolveRoute;
 use Flarum\Testing\unit\TestCase;
 use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 
 class MiddlewareTest extends TestCase
 {
-    protected array $warnings = [];
+    /** @var array<array{string, string}> Each log entry as [level, message]. */
+    protected array $logs = [];
 
     protected function container(array $middleware): Container
     {
-        $this->warnings = [];
+        $this->logs = [];
 
         $container = new Container();
         $container->instance('flarum.forum.middleware', $middleware);
-        $container->instance(LoggerInterface::class, new class($this->warnings) extends AbstractLogger {
-            public function __construct(private array &$warnings)
+        $container->instance(LoggerInterface::class, new class($this->logs) extends AbstractLogger {
+            public function __construct(private array &$logs)
             {
             }
 
             public function log($level, \Stringable|string $message, array $context = []): void
             {
-                $this->warnings[] = (string) $message;
+                $this->logs[] = [(string) $level, (string) $message];
             }
         });
 
@@ -68,36 +73,89 @@ class MiddlewareTest extends TestCase
     }
 
     #[Test]
-    public function inserting_relative_to_a_missing_anchor_fails()
+    public function insert_before_a_missing_anchor_goes_to_the_start_with_a_warning()
     {
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Cannot insert middleware [new] relative to [gone]');
+        $this->assertEquals(['new', 'a', 'b'], $this->stack(
+            ['a', 'b'],
+            (new Extend\Middleware('forum'))->insertBefore('gone', 'new')
+        ));
 
-        $this->stack(['a', 'b'], (new Extend\Middleware('forum'))->insertBefore('gone', 'new'));
+        $this->assertCount(1, $this->logs);
+        $this->assertEquals(LogLevel::WARNING, $this->logs[0][0]);
+        $this->assertStringContainsString('[new] relative to [gone]', $this->logs[0][1]);
     }
 
     #[Test]
-    public function insert_before_an_optional_missing_anchor_is_skipped_with_a_warning()
+    public function insert_after_a_missing_anchor_goes_after_the_first_middleware_with_a_warning()
+    {
+        $this->assertEquals(['a', 'new', 'b'], $this->stack(
+            ['a', 'b'],
+            (new Extend\Middleware('forum'))->insertAfter('gone', 'new')
+        ));
+
+        $this->assertEquals(LogLevel::WARNING, $this->logs[0][0]);
+    }
+
+    #[Test]
+    public function insert_before_an_optional_missing_anchor_is_skipped_with_a_debug_log()
     {
         $this->assertEquals(['a', 'b'], $this->stack(
             ['a', 'b'],
             (new Extend\Middleware('forum'))->insertBefore('gone', 'new', optional: true)
         ));
 
-        $this->assertCount(1, $this->warnings);
-        $this->assertStringContainsString('[new] relative to [gone]', $this->warnings[0]);
+        $this->assertCount(1, $this->logs);
+        $this->assertEquals(LogLevel::DEBUG, $this->logs[0][0]);
+        $this->assertStringContainsString('[new] relative to [gone]', $this->logs[0][1]);
     }
 
     #[Test]
-    public function insert_after_an_optional_missing_anchor_is_skipped_with_a_warning()
+    public function insert_after_an_optional_missing_anchor_is_skipped_with_a_debug_log()
     {
         $this->assertEquals(['a', 'b'], $this->stack(
             ['a', 'b'],
             (new Extend\Middleware('forum'))->insertAfter('gone', 'new', optional: true)
         ));
 
-        $this->assertCount(1, $this->warnings);
-        $this->assertStringContainsString('[forum] middleware stack', $this->warnings[0]);
+        $this->assertCount(1, $this->logs);
+        $this->assertEquals(LogLevel::DEBUG, $this->logs[0][0]);
+        $this->assertStringContainsString('[forum] middleware stack', $this->logs[0][1]);
+    }
+
+    #[Test]
+    public function core_middleware_registered_under_a_binding_can_be_named_by_class()
+    {
+        $this->assertEquals(
+            ['flarum.forum.error_handler', 'before', 'flarum.forum.route_resolver', 'flarum.forum.check_for_maintenance', 'after'],
+            $this->stack(
+                ['flarum.forum.error_handler', 'flarum.forum.route_resolver', 'flarum.forum.check_for_maintenance'],
+                (new Extend\Middleware('forum'))
+                    ->insertBefore(ResolveRoute::class, 'before')
+                    ->insertAfter(CheckForMaintenanceMode::class, 'after')
+            )
+        );
+
+        $this->assertEmpty($this->logs);
+    }
+
+    #[Test]
+    public function a_core_class_anchor_follows_a_replacement_of_its_binding()
+    {
+        $container = $this->container(['a', 'flarum.forum.route_resolver', 'b']);
+
+        (new Extend\Middleware('forum'))->replace('flarum.forum.route_resolver', 'custom_resolver')->extend($container);
+        (new Extend\Middleware('forum'))->insertBefore(ResolveRoute::class, 'new')->extend($container);
+
+        $this->assertEquals(['a', 'new', 'custom_resolver', 'b'], array_values($container->make('flarum.forum.middleware')));
+    }
+
+    #[Test]
+    public function a_core_class_in_the_stack_is_used_as_it_is()
+    {
+        $this->assertEquals(['a', HandleErrors::class, 'new', 'flarum.forum.error_handler'], $this->stack(
+            ['a', HandleErrors::class, 'flarum.forum.error_handler'],
+            (new Extend\Middleware('forum'))->insertAfter(HandleErrors::class, 'new')
+        ));
     }
 
     #[Test]
@@ -110,7 +168,7 @@ class MiddlewareTest extends TestCase
         (new Extend\Middleware('forum'))->insertBefore('b', 'before')->insertAfter('b', 'after')->extend($container);
 
         $this->assertEquals(['a', 'before', 'replacement', 'after', 'c'], array_values($container->make('flarum.forum.middleware')));
-        $this->assertEmpty($this->warnings);
+        $this->assertEmpty($this->logs);
     }
 
     #[Test]
@@ -135,7 +193,7 @@ class MiddlewareTest extends TestCase
         (new Extend\Middleware('forum'))->insertAfter('b', 'new', optional: true)->extend($container);
 
         $this->assertEquals(['a'], array_values($container->make('flarum.forum.middleware')));
-        $this->assertCount(1, $this->warnings);
+        $this->assertCount(1, $this->logs);
     }
 
     #[Test]
@@ -156,10 +214,9 @@ class MiddlewareTest extends TestCase
         $container = $this->container(['a', 'b']);
 
         (new Extend\Middleware('forum'))->replace('gone', 'a')->extend($container);
+        (new Extend\Middleware('forum'))->insertBefore('gone', 'new', optional: true)->extend($container);
 
-        $this->expectException(\RuntimeException::class);
-
-        (new Extend\Middleware('forum'))->insertAfter('gone', 'new')->extend($container);
+        $this->assertEquals(['a', 'b'], array_values($container->make('flarum.forum.middleware')));
     }
 
     #[Test]
@@ -171,7 +228,7 @@ class MiddlewareTest extends TestCase
             (new Extend\Middleware('forum'))->insertAfter('1e1', 'new', optional: true)
         ));
 
-        $this->assertCount(1, $this->warnings);
+        $this->assertCount(1, $this->logs);
     }
 
     #[Test]
