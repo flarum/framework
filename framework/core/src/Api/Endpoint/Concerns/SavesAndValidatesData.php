@@ -71,11 +71,7 @@ trait SavesAndValidatesData
 
         $only = $this->precognitiveFields($context);
 
-        if ($only !== null && ! array_intersect($only, $fieldNames)) {
-            $only = null;
-        }
-
-        if ($only !== null) {
+        if ($only !== null && array_intersect($only, $fieldNames)) {
             $rules = array_map(fn (array $typeRules) => $this->onlyRulesFor($typeRules, $only), $rules);
         }
 

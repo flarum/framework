@@ -84,7 +84,7 @@ class SideEffectsTest extends TestCase
 
         // Authenticating saves the access token and the user's last_seen_at.
         $writes = array_values(array_unique(array_filter($events, fn (string $name) => (
-            (bool) preg_match('/^eloquent\.(creat|sav|updat|delet|restor)/', $name)
+            preg_match('/^eloquent\.(creat|sav|updat|delet|restor)/', $name)
             && ! str_contains($name, 'AccessToken') && ! str_ends_with($name, 'Flarum\User\User')
         ) || (str_starts_with($name, 'Flarum\\') && str_contains($name, '\\Event\\')))));
 

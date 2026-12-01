@@ -9,7 +9,8 @@
 
 namespace Flarum\Tests\integration\api\precognition;
 
-use Flarum\Api\PrecognitionThrottler;
+require_once __DIR__.'/PrecognitionTestHelpers.php';
+
 use Flarum\Extend;
 use Flarum\Group\Event\Saving as GroupSaving;
 use Flarum\Group\Group;
@@ -17,8 +18,6 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\Event\Saving as UserSaving;
 use Flarum\User\User;
-use Illuminate\Cache\RateLimiter;
-use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Events\Dispatcher;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
@@ -26,6 +25,7 @@ use Psr\Http\Message\ServerRequestInterface;
 class PrecognitionTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
+    use PrecognitionTestHelpers;
 
     protected function setUp(): void
     {
@@ -36,13 +36,6 @@ class PrecognitionTest extends TestCase
                 $this->normalUser(),
             ],
         ]);
-    }
-
-    protected function precognitive(ServerRequestInterface $request, ?string $only = null): ServerRequestInterface
-    {
-        $request = $request->withHeader('Precognition', 'true');
-
-        return $only === null ? $request : $request->withHeader('Precognition-Validate-Only', $only);
     }
 
     protected function updateUsername(string $username, int $as = 1): ServerRequestInterface
@@ -219,9 +212,7 @@ class PrecognitionTest extends TestCase
     #[Test]
     public function precognition_limiter_trips_with_429_per_actor()
     {
-        $this->app()->getContainer()->singleton('flarum.api.precognition_throttler', function ($container) {
-            return new PrecognitionThrottler(new RateLimiter($container->make(Cache::class)), 2, 60);
-        });
+        $this->limitPrecognition(2);
 
         $attributes = ['nameSingular' => 'flarumite', 'namePlural' => 'flarumites'];
 
@@ -249,7 +240,7 @@ class PrecognitionTest extends TestCase
 
         $this->assertEquals(400, $response->getStatusCode(), (string) $response->getBody());
         $this->assertEquals('true', $response->getHeaderLine('Precognition'));
-        $this->assertEquals('precognition_not_supported', json_decode((string) $response->getBody(), true)['errors'][0]['code']);
+        $this->assertEquals('precognition_not_supported', $this->errorCode($response));
     }
 
     #[Test]

@@ -132,9 +132,6 @@ class HeaderAndRouteTest extends TestCase
         $this->assertEquals($forumTitle, $this->database()->table('settings')->where('key', 'forum_title')->value('value'));
     }
 
-    /**
-     * CheckCsrfToken runs before HandlePrecognitiveRequests.
-     */
     #[Test]
     public function session_authenticated_requests_still_need_a_csrf_token()
     {

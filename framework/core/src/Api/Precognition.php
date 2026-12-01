@@ -28,10 +28,6 @@ final class Precognition
 
     public const string ATTRIBUTE = 'precognitive';
 
-    /**
-     * Any non-empty value signals validate-only intent, so it must never fall
-     * through to a normal (writing) request; see {@see self::wellFormed()}.
-     */
     public static function requested(Request $request): bool
     {
         return trim($request->getHeaderLine(self::HEADER)) !== '';

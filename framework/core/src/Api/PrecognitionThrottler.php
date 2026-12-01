@@ -13,10 +13,6 @@ use Flarum\Http\RequestUtil;
 use Illuminate\Cache\RateLimiter;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
-/**
- * Allows `$limit` precognitive requests per `$window` seconds per user, or per
- * IP address for guests. Rebind `flarum.api.precognition_throttler` to change it.
- */
 class PrecognitionThrottler
 {
     public function __construct(
