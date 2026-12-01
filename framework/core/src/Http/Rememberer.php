@@ -29,9 +29,6 @@ class Rememberer
 
     /**
      * Sets the remember cookie on a response.
-     *
-     * A token subclass declaring a different `$lifetime` gets a cookie that
-     * expires with the token instead of one outliving it; see {@see cookieLifetimeFor()}.
      */
     public function remember(ResponseInterface $response, #[\SensitiveParameter] RememberAccessToken $token): ResponseInterface
     {

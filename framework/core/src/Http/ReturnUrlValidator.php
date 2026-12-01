@@ -42,9 +42,8 @@ class ReturnUrlValidator
     /**
      * Validate an absolute return URL, or null if it is unusable.
      *
-     * Relative paths are rejected here: they have no host to check, so they are
-     * indistinguishable from a protocol-relative URL pointing off-site once a
-     * browser resolves them. Use {@see validatePath()} for those.
+     * Relative paths have no host to check and are rejected; use
+     * {@see validatePath()} for those.
      *
      * @param list<string>|null $allowedHosts Overrides {@see allowedHosts()}.
      */

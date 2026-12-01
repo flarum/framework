@@ -161,7 +161,6 @@ class MiddlewareTest extends TestCase
     #[Test]
     public function inserting_relative_to_an_anchor_another_extender_replaced_uses_the_replacement()
     {
-        // Two extensions touching the same region of the stack, applied in extension order.
         $container = $this->container(['a', 'b', 'c']);
 
         (new Extend\Middleware('forum'))->replace('b', 'replacement')->extend($container);

@@ -42,7 +42,6 @@ class ReturnUrlValidatorTest extends TestCase
     {
         $uri = $this->validator()->validate('http://flarum.test/d/1-hello');
 
-        $this->assertNotNull($uri);
         $this->assertEquals('http://flarum.test/d/1-hello', (string) $uri);
     }
 
@@ -52,7 +51,6 @@ class ReturnUrlValidatorTest extends TestCase
         $uri = $this->validator(['redirectDomains' => ['idp.example']])
             ->validate('https://idp.example/logout?next=1');
 
-        $this->assertNotNull($uri);
         $this->assertEquals('https://idp.example/logout?next=1', (string) $uri);
     }
 
@@ -76,8 +74,6 @@ class ReturnUrlValidatorTest extends TestCase
     #[Test]
     public function relative_paths_are_rejected_by_validate()
     {
-        // They carry no host to check against the allow list, so they belong to
-        // validatePath() instead.
         $this->assertNull($this->validator()->validate('/d/1-hello'));
     }
 
@@ -133,7 +129,6 @@ class ReturnUrlValidatorTest extends TestCase
     #[Test]
     public function paths_containing_a_backslash_are_rejected_by_validate_path()
     {
-        // Browsers treat `\` as `/`, so these resolve to `//evil.example`.
         $validator = $this->validator();
 
         $this->assertEquals('/', $validator->validatePath('/\\evil.example'));

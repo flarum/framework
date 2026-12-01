@@ -192,10 +192,6 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * The position of the anchor in the stack. A missing anchor is skipped when
-     * optional, and otherwise the first middleware stands in for it, which is
-     * where an insertion relative to a missing anchor has always gone.
-     *
      * @param array<string> $existingMiddleware
      * @param array<string, string> $replacements
      */
