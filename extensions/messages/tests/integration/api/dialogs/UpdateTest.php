@@ -107,4 +107,43 @@ class UpdateTest extends TestCase
 
         $this->assertEquals(0, json_decode((string) $response->getBody(), true)['data']['attributes']['unreadCount']);
     }
+
+    public function test_can_still_mark_dialogs_read_in_read_only_mode(): void
+    {
+        $this->setting('maintenance_mode', 'read_only');
+
+        $one = $this->send(
+            $this->request('PATCH', '/api/dialogs/102', [
+                'authenticatedAs' => 3,
+                'json' => ['data' => ['type' => 'dialogs', 'id' => '102', 'attributes' => ['lastReadMessageId' => 107]]],
+            ])
+        );
+
+        $this->assertEquals(200, $one->getStatusCode(), (string) $one->getBody());
+
+        $all = $this->send($this->request('POST', '/api/dialogs/read', ['authenticatedAs' => 3]));
+
+        $this->assertEquals(204, $all->getStatusCode(), (string) $all->getBody());
+    }
+
+    public function test_cannot_send_a_message_in_read_only_mode(): void
+    {
+        $this->setting('maintenance_mode', 'read_only');
+
+        $response = $this->send(
+            $this->request('POST', '/api/dialog-messages', [
+                'authenticatedAs' => 3,
+                'json' => [
+                    'data' => [
+                        'type' => 'dialog-messages',
+                        'attributes' => ['content' => 'Refused'],
+                        'relationships' => ['dialog' => ['data' => ['type' => 'dialogs', 'id' => '102']]],
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(503, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(10, DialogMessage::query()->count());
+    }
 }

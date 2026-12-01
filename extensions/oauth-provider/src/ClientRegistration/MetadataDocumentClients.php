@@ -11,6 +11,7 @@ namespace Flarum\OAuthProvider\ClientRegistration;
 
 use Carbon\Carbon;
 use Flarum\Foundation\Config;
+use Flarum\Foundation\ReadOnlyMode;
 use Flarum\OAuthProvider\Models\Client;
 use Flarum\OAuthProvider\Scope\ScopeRegistry;
 use GuzzleHttp\Client as HttpClient;
@@ -78,6 +79,7 @@ class MetadataDocumentClients
         protected ScopeRegistry $scopes,
         protected LoggerInterface $logger,
         protected AllowedClients $allowed,
+        protected ReadOnlyMode $readOnly,
     ) {
     }
 
@@ -122,6 +124,12 @@ class MetadataDocumentClients
 
         if ($client?->metadata_expires_at?->isFuture()) {
             return;
+        }
+
+        // Reached over GET, which read-only mode lets through: an app already
+        // registered keeps working, but no new one is registered meanwhile.
+        if ($client === null && $this->readOnly->active()) {
+            throw new ClientMetadataException(self::GENERIC_ERROR, 'invalid_client');
         }
 
         $failureKey = 'flarum-oauth-provider.cimd.failed.'.sha1($clientId);

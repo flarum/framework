@@ -11,6 +11,7 @@ namespace Flarum\Mcp\Server;
 
 use Flarum\Foundation\KnownError;
 use Flarum\Foundation\ValidationException;
+use Flarum\Http\Exception\ReadOnlyModeException;
 use Flarum\Http\Exception\RouteNotFoundException;
 use Flarum\Mcp\Exception\ToolError;
 use Flarum\Post\Exception\FloodingException;
@@ -44,6 +45,7 @@ class ErrorTranslator
     {
         return match (true) {
             $e instanceof ToolError => $e->getMessage(),
+            $e instanceof ReadOnlyModeException => $this->trans('read_only'),
             $e instanceof FloodingException => $this->trans('throttled'),
             $e instanceof NotAuthenticatedException => $this->trans('requires_sign_in'),
             $e instanceof PermissionDeniedException, $e instanceof ForbiddenException => $this->trans('forbidden'),

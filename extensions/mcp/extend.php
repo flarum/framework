@@ -203,4 +203,9 @@ return [
             (new Mcp('flarum-nicknames'))
                 ->instructions(new Integration\Nicknames\NicknameInstructions()),
         ]),
+
+    // Reads arrive as POSTs too; its API client refuses the writes.
+    (new Extend\ReadOnlyMode())
+        ->allowRoute('forum', 'mcp')
+        ->allowRoute('forum', 'mcp.delete'),
 ];

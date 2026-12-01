@@ -68,7 +68,7 @@ class MarkNotificationsReadTool extends Tool
             // "Read all" is a plain controller (POST /api/notifications/read), not a
             // JSON:API endpoint; this is the command it runs, through the API client
             // so the write rule applies.
-            $context->api->dispatch(new ReadAllNotifications($context->actor));
+            $context->api->dispatch(new ReadAllNotifications($context->actor), ownState: true);
 
             return ['marked' => 'all'];
         }

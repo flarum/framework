@@ -40,4 +40,7 @@ return [
 
     (new Extend\ServiceProvider())
         ->register(PusherProvider::class),
+
+    (new Extend\ReadOnlyMode())
+        ->allowRoute('api', 'pusher.auth'),
 ];

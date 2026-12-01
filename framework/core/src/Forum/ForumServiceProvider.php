@@ -25,6 +25,7 @@ use Flarum\Foundation\ErrorHandling\ViewFormatter;
 use Flarum\Foundation\ErrorHandling\WhoopsFormatter;
 use Flarum\Foundation\Event\ClearingCache;
 use Flarum\Foundation\MaintenanceMode;
+use Flarum\Foundation\ReadOnlyMode;
 use Flarum\Frontend\AddLocaleAssets;
 use Flarum\Frontend\AddTranslations;
 use Flarum\Frontend\AssetManager;
@@ -80,12 +81,17 @@ class ForumServiceProvider extends AbstractServiceProvider
                 HttpMiddleware\SetLocale::class,
                 'flarum.forum.route_resolver',
                 'flarum.forum.check_for_maintenance',
+                'flarum.forum.check_for_read_only',
                 HttpMiddleware\CheckCsrfToken::class,
                 HttpMiddleware\ShareErrorsFromSession::class,
                 HttpMiddleware\FlarumPromotionHeader::class,
                 HttpMiddleware\ReferrerPolicyHeader::class,
                 HttpMiddleware\ContentTypeOptionsHeader::class
             ];
+        });
+
+        $this->container->bind('flarum.forum.check_for_read_only', function (Container $container) {
+            return new HttpMiddleware\CheckForReadOnlyMode($container->make(ReadOnlyMode::class), 'forum');
         });
 
         $this->container->bind('flarum.forum.error_handler', function (Container $container) {

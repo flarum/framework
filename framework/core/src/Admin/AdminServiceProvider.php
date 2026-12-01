@@ -17,6 +17,7 @@ use Flarum\Foundation\ErrorHandling\Reporter;
 use Flarum\Foundation\ErrorHandling\ViewFormatter;
 use Flarum\Foundation\ErrorHandling\WhoopsFormatter;
 use Flarum\Foundation\Event\ClearingCache;
+use Flarum\Foundation\ReadOnlyMode;
 use Flarum\Frontend\AddLocaleAssets;
 use Flarum\Frontend\AddTranslations;
 use Flarum\Frontend\AssetManager;
@@ -61,10 +62,15 @@ class AdminServiceProvider extends AbstractServiceProvider
                 'flarum.admin.route_resolver',
                 HttpMiddleware\CheckCsrfToken::class,
                 Middleware\RequireAdministrateAbility::class,
+                'flarum.admin.check_for_read_only',
                 HttpMiddleware\ReferrerPolicyHeader::class,
                 HttpMiddleware\ContentTypeOptionsHeader::class,
                 Middleware\DisableBrowserCache::class,
             ];
+        });
+
+        $this->container->bind('flarum.admin.check_for_read_only', function (Container $container) {
+            return new HttpMiddleware\CheckForReadOnlyMode($container->make(ReadOnlyMode::class), 'admin');
         });
 
         $this->container->bind('flarum.admin.error_handler', function (Container $container) {

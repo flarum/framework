@@ -14,6 +14,7 @@ use Flarum\Api\Endpoint\Endpoint;
 use Flarum\Api\JsonApi;
 use Flarum\Api\Middleware\ThrottleApi;
 use Flarum\Api\Resource\AbstractResource;
+use Flarum\Foundation\ReadOnlyMode;
 use Flarum\Http\RequestUtil;
 use Flarum\Mcp\Capability\McpContext;
 use Flarum\Mcp\Exception\ErrorResponse;
@@ -68,10 +69,18 @@ class ApiClient
     /**
      * Run a command bus command that changes the forum, for the rare write
      * that has no JSON:API endpoint. The same write rule applies.
+     *
+     * @param bool $ownState whether it only changes the actor's own state, such
+     *                       as read markers, which read-only mode still allows
      */
-    public function dispatch(object $command): mixed
+    public function dispatch(object $command, bool $ownState = false): mixed
     {
         $this->assertCanWrite();
+
+        // A command skips the API middleware that enforces read-only mode on every other write.
+        if (! $ownState && $this->container->make(ReadOnlyMode::class)->appliesTo($this->actor)) {
+            throw new ToolError($this->container->make(TranslatorInterface::class)->trans('flarum-mcp.api.read_only'));
+        }
 
         return $this->container->make(Dispatcher::class)->dispatch($command);
     }

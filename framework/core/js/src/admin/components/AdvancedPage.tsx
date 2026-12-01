@@ -315,9 +315,19 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
               },
               [MaintenanceMode.LOW_MAINTENANCE]: app.translator.trans('core.admin.advanced.maintenance.options.' + MaintenanceMode.LOW_MAINTENANCE),
               [MaintenanceMode.SAFE_MODE]: app.translator.trans('core.admin.advanced.maintenance.options.' + MaintenanceMode.SAFE_MODE),
+              [MaintenanceMode.READ_ONLY]: app.translator.trans('core.admin.advanced.maintenance.options.' + MaintenanceMode.READ_ONLY),
             },
             default: MaintenanceMode.NO_MAINTENANCE,
           })}
+          {this.setting('maintenance_mode')() === MaintenanceMode.READ_ONLY || app.data.maintenanceMode === MaintenanceMode.READ_ONLY
+            ? this.buildSettingComponent({
+                type: 'switch',
+                setting: 'read_only_exempt_admins',
+                label: app.translator.trans('core.admin.advanced.maintenance.read_only_exempt_admins_label'),
+                help: app.translator.trans('core.admin.advanced.maintenance.read_only_exempt_admins_help'),
+                refreshAfterSaving: true,
+              })
+            : null}
           {this.setting('maintenance_mode')() === MaintenanceMode.SAFE_MODE
             ? this.buildSettingComponent({
                 type: 'dropdown',

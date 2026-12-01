@@ -17,6 +17,7 @@ class MaintenanceMode
     public const HIGH = 'high';
     public const LOW = 'low';
     public const SAFE = 'safe';
+    public const READ_ONLY = 'read_only';
 
     public function __construct(
         protected readonly Config $config,
@@ -42,6 +43,14 @@ class MaintenanceMode
     public function inSafeMode(): bool
     {
         return $this->mode() === self::SAFE;
+    }
+
+    /**
+     * Not one of the maintenance modes: the forum stays open to everyone.
+     */
+    public function inReadOnlyMode(): bool
+    {
+        return $this->mode() === self::READ_ONLY;
     }
 
     public function mode(): string

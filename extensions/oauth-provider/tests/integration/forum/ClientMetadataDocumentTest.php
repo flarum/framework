@@ -17,6 +17,7 @@ use Flarum\OAuthProvider\Models\Client;
 use Flarum\OAuthProvider\Models\Consent;
 use Flarum\OAuthProvider\Testing\CollectingLogger;
 use Flarum\OAuthProvider\Testing\InteractsWithOAuth;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
@@ -346,6 +347,19 @@ class ClientMetadataDocumentTest extends TestCase
             'code_verifier' => self::VERIFIER,
         ]);
         $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
+    public function no_new_client_is_registered_in_read_only_mode(): void
+    {
+        $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->set('maintenance_mode', 'read_only');
+        $this->http->append($this->document());
+
+        $response = $this->authorizeClient($this->loginNormalUser());
+
+        $this->assertSame(400, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertCount(0, $this->history);
+        $this->assertNull(Client::query()->find(self::CLIENT_ID));
     }
 
     #[Test]

@@ -11,6 +11,7 @@ namespace Flarum\Frontend\Content;
 
 use Flarum\Extension\BisectState;
 use Flarum\Foundation\MaintenanceMode;
+use Flarum\Foundation\ReadOnlyMode;
 use Flarum\Frontend\Compiler\AssetsRevision;
 use Flarum\Frontend\Document;
 use Flarum\Http\RequestUtil;
@@ -24,7 +25,8 @@ readonly class CorePayload
         private LocaleManager $locales,
         private MaintenanceMode $maintenance,
         private SettingsRepositoryInterface $settings,
-        private AssetsRevision $assetsRevision
+        private AssetsRevision $assetsRevision,
+        private ReadOnlyMode $readOnly
     ) {
     }
 
@@ -53,8 +55,12 @@ readonly class CorePayload
             'assetsRevision' => $this->assetsRevision->token(),
         ];
 
-        if ($this->maintenance->inMaintenanceMode()) {
+        if ($this->maintenance->inMaintenanceMode() || $this->maintenance->inReadOnlyMode()) {
             $payload['maintenanceMode'] = $this->maintenance->mode();
+        }
+
+        if ($this->maintenance->inReadOnlyMode() && ! $this->readOnly->appliesTo(RequestUtil::getActor($request))) {
+            $payload['readOnlyExempt'] = true;
         }
 
         if ($this->settings->get(BisectState::SETTING)) {

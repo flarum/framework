@@ -213,4 +213,10 @@ return [
         ->scope(Scope\View::class),
 
     new LogSelfEnabled(),
+
+    // Reading the audit log, not writing to it.
+    (new Extend\ReadOnlyMode())
+        ->keepAttribute('canAudit')
+        ->keepAttribute('canAuditUser')
+        ->keepAttribute('canAuditDiscussion'),
 ];
