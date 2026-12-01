@@ -18,7 +18,6 @@ namespace Flarum\Tests\integration\api\resource_schemas;
 trait PinsDescriptorFixture
 {
     /**
-     * Fetches `$type`'s descriptor as `$actorId` and checks it against (or writes) the JS fixture.
      * The descriptor is decoded to objects for writing so empty JSON objects stay `{}`.
      */
     protected function assertDescriptorFixture(string $type, int $actorId = 1): void
@@ -48,7 +47,7 @@ trait PinsDescriptorFixture
             return;
         }
 
-        $this->assertFileExists($path, "Missing JS descriptor fixture for `$type`. Generate it with FLARUM_WRITE_DESCRIPTOR_FIXTURES=1 (see below).");
+        $this->assertFileExists($path, "Missing JS descriptor fixture for `$type`. Generate it with FLARUM_WRITE_DESCRIPTOR_FIXTURES=1 (see PinsDescriptorFixture).");
 
         $this->assertSame(
             json_decode((string) file_get_contents($path), true),

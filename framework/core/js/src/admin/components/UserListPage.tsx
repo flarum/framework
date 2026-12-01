@@ -45,12 +45,7 @@ RelationInput.UNSEARCHABLE_TYPES.add('groups');
 /**
  * Descriptor fields the page already shows under another column key; they get no inferred column.
  */
-const FIELD_COLUMNS: Record<string, string> = {
-  username: 'username',
-  displayName: 'displayName',
-  joinTime: 'joinDate',
-  groups: 'groupBadges',
-};
+const FIELD_COLUMNS = new Set(['username', 'displayName', 'joinTime', 'groups']);
 
 const loadEditUserModal = () => import('../../common/components/EditUserModal');
 
@@ -169,10 +164,7 @@ export default class UserListPage extends AdminPage {
    * `name` is a string that will be used as the column name.
    * `content` is a function with the User model passed as the first and only argument.
    *
-   * Optional keys: `sort` (a users sort, which makes the header sort the list), `className`,
-   * `attrs`, `toggleable` (false keeps it out of the "Columns" dropdown), `hidden` (hidden until
-   * shown) and `csv` (the column's CSV value; without it the column is left out of the export unless
-   * its key is a users attribute).
+   * Optional keys: see `ColumnData` in `resource/ResourceTable`.
    *
    * See `UserListPage.tsx` for examples.
    */
@@ -359,9 +351,7 @@ export default class UserListPage extends AdminPage {
   }
 
   /**
-   * Load and display a page of users, with the current search, filters and sort.
-   *
-   * Uses `numPerPage` as the response limit, and calculates the offset required from `pageNumber`.
+   * Go to a page of the list.
    *
    * @param pageNumber The **zero-based** page number to load and display
    */
@@ -422,7 +412,7 @@ export default class UserListPage extends AdminPage {
     Object.entries(this.descriptorFields.toObject()).forEach(([key, item]) => {
       const field = item.content as Field<User>;
 
-      if (!field.column || !field.descriptor?.ui?.column || Object.prototype.hasOwnProperty.call(FIELD_COLUMNS, key) || columns.has(key)) return;
+      if (!field.column || !field.descriptor?.ui?.column || FIELD_COLUMNS.has(key) || columns.has(key)) return;
 
       columns.add(
         key,

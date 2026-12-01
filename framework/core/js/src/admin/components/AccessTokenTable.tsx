@@ -3,7 +3,6 @@ import app from '../../admin/app';
 import IPAddress from '../../common/components/IPAddress';
 import humanTime from '../../common/helpers/humanTime';
 import type AccessToken from '../../common/models/AccessToken';
-import type User from '../../common/models/User';
 import type ItemList from '../../common/utils/ItemList';
 import AccessTokenRevokeModal, { accessTokenTypeLabel } from './AccessTokenRevokeModal';
 import ResourceTable, { patchColumn, type ColumnData } from './resource/ResourceTable';
@@ -29,7 +28,11 @@ export default class AccessTokenTable extends ResourceTable<AccessToken> {
           </a>
         );
       },
-      csv: (token) => (token.user() ? (token.user() as User).username() : String(token.userId() ?? '')),
+      csv: (token) => {
+        const user = token.user();
+
+        return user ? user.username() : String(token.userId() ?? '');
+      },
       toggleable: false,
     });
 

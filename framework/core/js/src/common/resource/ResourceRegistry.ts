@@ -22,12 +22,10 @@ export default class ResourceRegistry {
     return this;
   }
 
-  /** Whether `type` has a registered definition class. */
   has(type: string): boolean {
     return this.definitions.has(type);
   }
 
-  /** The registered class of `type`, or null. */
   definitionClass<M extends Model>(type: string): ResourceDefinitionClass<M> | null {
     return (this.definitions.get(type) as ResourceDefinitionClass<M> | undefined) ?? null;
   }
@@ -40,6 +38,6 @@ export default class ResourceRegistry {
   get<M extends Model = Model>(type: string): ResourceDefinition<M> {
     const Definition = (this.definitionClass<M>(type) ?? this.fallback) as ResourceDefinitionClass<M>;
 
-    return new Definition(type) as ResourceDefinition<M>;
+    return new Definition(type);
   }
 }

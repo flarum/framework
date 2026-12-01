@@ -27,7 +27,6 @@ use Tobyz\JsonApiServer\Schema\Type\Date;
 use Tobyz\JsonApiServer\Schema\Type\DateTime;
 use Tobyz\JsonApiServer\Schema\Type\Integer;
 use Tobyz\JsonApiServer\Schema\Type\Number;
-use Tobyz\JsonApiServer\Schema\Type\Str;
 
 /**
  * Describes a single field against synthetic contexts.
@@ -87,10 +86,7 @@ class FieldDescriber
         'minItems', 'maxItems', 'uniqueItems', 'items',
     ];
 
-    /**
-     * The `ui` hints the generic admin components read. Others pass through,
-     * and are logged in debug mode, as they are most likely a typo.
-     */
+    /** Known `ui` hints; others are logged in debug mode as a likely typo. */
     public const array UI_KEYS = [
         'column', 'display', 'label', 'placeholder', 'widget', 'help', 'hidden',
         'group', 'priority', 'visibleWhen', 'markRequired',
@@ -172,7 +168,6 @@ class FieldDescriber
             }
         }
 
-        // A field that cannot be seen and cannot be written is of no use to a client.
         if (! $visible && ! $writable) {
             return null;
         }
@@ -372,7 +367,6 @@ class FieldDescriber
         $labels = [];
 
         foreach ($values as $value) {
-            $value = (string) $value;
             $label = $this->translate("$prefix.$value") ?? $this->translate("{$prefix}_enum.$value");
 
             if ($label !== null) {
@@ -408,12 +402,8 @@ class FieldDescriber
      */
     protected function writable(Field $field, Context $context): array
     {
-        if (! $field->writable) {
-            return [false, false];
-        }
-
         try {
-            return [(bool) $field->isWritable($context->withField($field)), false];
+            return [$field->isWritable($context->withField($field)), false];
         } catch (Throwable) {
             return [true, true];
         }
@@ -443,8 +433,6 @@ class FieldDescriber
     }
 
     /**
-     * Whether the given string rule applies in any write mode.
-     *
      * @param array<string, list<mixed>|null> $rules evaluated rules by write mode
      */
     protected function hasRule(array $rules, string $name): bool
@@ -473,7 +461,6 @@ class FieldDescriber
             $type instanceof DateTime => 'datetime',
             $type instanceof Date => 'date',
             $type instanceof Arr => 'array',
-            $type instanceof Str => 'string',
             default => 'string',
         };
     }
@@ -540,7 +527,7 @@ class FieldDescriber
         foreach ($rules as $mode => $modeRules) {
             $constraints = $this->constraints($type, $modeRules ?? [], $kind);
 
-            if (isset($contexts[$mode]) && $messages = $this->messages($field, $contexts[$mode], $modeRules ?? [], $constraints, isset($requiredModes[$mode]), $label)) {
+            if ($messages = $this->messages($field, $contexts[$mode], $modeRules ?? [], $constraints, isset($requiredModes[$mode]), $label)) {
                 $constraints['messages'] = $messages;
             }
 
@@ -664,12 +651,8 @@ class FieldDescriber
             return [];
         }
 
-        try {
-            $custom = $field->getValidationMessages($context->withField($field));
-            $attributes = method_exists($field, 'getValidationAttributes') ? $field->getValidationAttributes($context->withField($field)) : [];
-        } catch (Throwable) {
-            return [];
-        }
+        $custom = $field->getValidationMessages($context->withField($field));
+        $attributes = method_exists($field, 'getValidationAttributes') ? $field->getValidationAttributes($context->withField($field)) : [];
 
         $attribute = is_string($attributes[$field->name] ?? null) ? $attributes[$field->name] : StrHelper::lower($label);
         $min = $constraints['minLength'] ?? $constraints['minimum'] ?? $constraints['minItems'] ?? null;

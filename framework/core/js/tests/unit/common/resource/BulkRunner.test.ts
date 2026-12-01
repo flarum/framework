@@ -29,7 +29,6 @@ describe('ConcurrentBulkRunner', () => {
       (done, total) => progress.push([done, total])
     );
 
-    expect(result.ok).toHaveLength(4);
     expect(result.ok).toEqual([models[0], models[1], models[3], models[4]]);
     expect(result.failed).toHaveLength(1);
     expect(result.failed[0].model).toBe(models[2]);

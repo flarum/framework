@@ -33,10 +33,7 @@ export function loadDescriptor(type: string): Promise<ResourceDescriptor> {
     promise = app.store
       .find<ResourceSchema>('resource-schemas', type, {}, { errorHandler: () => {} })
       .then((schema) => {
-        const data = schema.payload?.data;
-        const attributes = data && !Array.isArray(data) ? data.attributes : schema.data.attributes;
-
-        const descriptor = JSON.parse(JSON.stringify(attributes)) as ResourceDescriptor;
+        const descriptor = JSON.parse(JSON.stringify(schema.payload.data.attributes)) as ResourceDescriptor;
 
         if (descriptor.schemaVersion > SCHEMA_VERSION) {
           throw new Error(

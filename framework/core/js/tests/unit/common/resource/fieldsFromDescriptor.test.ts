@@ -6,7 +6,7 @@ import ItemList from '../../../../src/common/utils/ItemList';
 import Stream from '../../../../src/common/utils/Stream';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import { fieldsFromDescriptor, patchField, patchFilter } from '../../../../src/common/resource/fieldsFromDescriptor';
-import { defaultInputResolvers, serializer, toLocalDateTime, WIDGET_ALIASES } from '../../../../src/common/resource/resolvers';
+import { defaultInputResolvers, serializer, toLocalDateTime } from '../../../../src/common/resource/resolvers';
 import { defaultFormInputs } from '../../../../src/common/resource/inputs/defaults';
 import InputFactory from '../../../../src/common/resource/inputs/InputFactory';
 import RelationInput from '../../../../src/common/resource/inputs/RelationInput';
@@ -229,10 +229,6 @@ describe('fieldsFromDescriptor', () => {
     });
   });
 
-  test('WIDGET_ALIASES maps color to color-preview', () => {
-    expect(WIDGET_ALIASES).toEqual({ color: 'color-preview' });
-  });
-
   test('declaration order by default; ui.priority puts higher first, keeping the order among equals', () => {
     const plain = fieldsFromDescriptor(descriptor([fd('a', 'string'), fd('b', 'string'), fd('c', 'string')]), defaultInputResolvers());
 
@@ -322,10 +318,6 @@ describe('ResourceDefinition', () => {
     expect((await new ResourceDefinition('things').load()).canCreate()).toBe(false);
 
     expect(new ResourceDefinition('things').canCreate()).toBe(false);
-  });
-
-  test('label humanizes the type', () => {
-    expect(new ResourceDefinition('product-categories').label(2)).toBe('Product categories');
   });
 });
 

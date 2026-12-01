@@ -49,8 +49,7 @@ class ApiServiceProvider extends AbstractServiceProvider
 
         /**
          * Resource classes opted in to the `resource-schemas` endpoint.
-         * Core describes users, access tokens and groups; extensions opt in more resources through
-         * `Extend\ApiResource::describable()`.
+         * Extensions opt in more through `Extend\ApiResource::describable()`.
          *
          * @internal Not part of the extension API; use the extenders.
          */

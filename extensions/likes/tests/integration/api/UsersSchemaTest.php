@@ -47,7 +47,6 @@ class UsersSchemaTest extends TestCase
 
         $filters = array_column(json_decode($body, true)['data']['attributes']['filters'], null, 'key');
 
-        // `filter[liked]=<postId>` lists the users who liked that post.
         $this->assertArrayHasKey('liked', $filters);
         $this->assertSame('relationship', $filters['liked']['kind']);
         $this->assertSame('posts', $filters['liked']['related']);

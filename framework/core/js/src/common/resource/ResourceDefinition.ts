@@ -57,7 +57,7 @@ export default class ResourceDefinition<M extends Model = Model> {
    * `super.fieldInput(d, resolvers)` for the rest.
    */
   fieldInput(d: FieldDescriptor, resolvers: ItemList<InputResolver> = this.inputResolvers()): Partial<Field<M>> | null {
-    return (resolveInput(d, resolvers) as Partial<Field<M>>) ?? null;
+    return resolveInput(d, resolvers);
   }
 
   /**
@@ -118,15 +118,15 @@ export default class ResourceDefinition<M extends Model = Model> {
    */
   filters(): ItemList<Filter> {
     const filters = new ItemList<Filter>();
-    const described = this.descriptor?.filters ?? [];
+    const descriptor = this.descriptor;
+    const described = descriptor?.filters;
 
-    if (!described.length) return filters;
+    if (!descriptor || !described?.length) return filters;
 
     const resolvers = this.filterResolvers();
-    const fieldDescriptors = this.descriptor?.fields ?? [];
 
     described.forEach((filter, index) => {
-      const field = fieldDescriptors.find((f) => f.name === filter.key) ?? null;
+      const field = descriptor.fields.find((f) => f.name === filter.key) ?? null;
 
       filters.add(
         filter.key,

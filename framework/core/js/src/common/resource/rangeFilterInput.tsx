@@ -10,7 +10,7 @@ import type { InputContext, InputSpec } from './types';
  */
 export function rangeFilterInput(spec: InputSpec, ctx: InputContext<string>): Mithril.Children {
   const type = spec.kind === 'number' ? 'number' : 'date';
-  const [from, to] = parseRange(ctx.stream() ?? '');
+  const [from, to] = parseRange(ctx.stream());
   const label = ctx.label ? extractText(ctx.label) : '';
   const end = (which: 'from' | 'to', value: string) => (
     <input

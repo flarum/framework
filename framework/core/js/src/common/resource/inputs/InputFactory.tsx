@@ -30,7 +30,7 @@ export default class InputFactory {
    * Remove the renderer for `type`, so it renders through the fallback. No-op if none is registered.
    */
   unregister(type: string): this {
-    if (this.registry.has(type)) this.registry.remove(type);
+    this.registry.remove(type);
 
     return this;
   }

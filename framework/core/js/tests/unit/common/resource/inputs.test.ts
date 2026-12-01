@@ -50,7 +50,7 @@ describe('InputFactory', () => {
     expect(factory.render({ type: 'swatch' }, { name: 'color', stream: Stream('') })).toBe('second');
   });
 
-  test('unregister() removes a renderer, falling back to FormGroup', () => {
+  test('unregister() removes a renderer; a missing one is a no-op', () => {
     const factory = new InputFactory().register('text', () => 'custom');
 
     factory.unregister('text');

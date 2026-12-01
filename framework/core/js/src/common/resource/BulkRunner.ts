@@ -26,9 +26,7 @@ export type BulkProgress = (done: number, total: number) => void;
 /**
  * Runs one operation per record and collects the outcome. One failure never stops the others.
  *
- * The interface is the seam for another strategy, e.g. an all-or-nothing runner on json-api-server's
- * Atomic extension: one request instead of one per record. A table picks its runner in
- * `ResourceTable.bulkRunner()`.
+ * A table picks its runner in `ResourceTable.bulkRunner()`.
  */
 export interface BulkRunner {
   run<M>(models: M[], op: (model: M) => Promise<unknown>, onProgress?: BulkProgress): Promise<BulkResult<M>>;

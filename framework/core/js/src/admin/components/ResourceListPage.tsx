@@ -21,8 +21,8 @@ export interface ResourceListPageHeader {
 
 /**
  * An admin page that is one `ResourceTable`: the definition from `createDefinition()`, a list of 50
- * per page from `createList()` (loaded async), the header from `page()`, and the table from `tableComponent()` (loaded
- * async) with `tableAttrs()`.
+ * per page from `createList()` (loaded async), the header from `page()`, and the table from
+ * `tableComponent()` (loaded async) with `tableAttrs()`.
  */
 export default abstract class ResourceListPage<
   D extends ResourceDefinition<any> = ResourceDefinition,
@@ -70,7 +70,6 @@ export default abstract class ResourceListPage<
     return import('./resource/tables').then(({ ResourceTable }) => ResourceTable);
   }
 
-  /** Default: the definition, the list and `{className}-table`. */
   tableAttrs(): ResourceTableAttrs<ModelOf<D>> {
     return { definition: this.definition, state: this.list, className: `${this.page().className}-table` };
   }

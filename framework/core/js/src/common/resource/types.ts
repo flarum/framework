@@ -79,7 +79,6 @@ export interface FieldUiHints {
    * the form's `InputFactory` (else by `FormGroup`).
    */
   widget?: 'hidden' | 'color' | 'icon' | (string & {});
-  /** The input's placeholder. */
   placeholder?: string;
   /** Server-translated help text under the input. */
   help?: string;

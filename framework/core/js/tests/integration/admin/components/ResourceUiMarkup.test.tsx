@@ -13,7 +13,7 @@ import ResourceListState from '../../../../src/common/resource/ResourceListState
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
 import ViewPreferences from '../../../../src/common/resource/ViewPreferences';
 import { deleteAction, executeAction } from '../../../../src/common/resource/actions';
-import { bootAdmin, descriptor, fd, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
+import { BulkDeleteDefinition, bootAdmin, descriptor, fd, modalAttrs, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
 
 class Thing extends Model {}
 
@@ -26,16 +26,16 @@ const things = descriptor(
       sortable: true,
       label: `Name ${MARKUP}`,
       constraints: { maxLength: 3, messages: { maxLength: `msg ${MARKUP}` } },
-      ui: { help: `help ${MARKUP}`, placeholder: `ph ${MARKUP}` } as any,
+      ui: { help: `help ${MARKUP}`, placeholder: `ph ${MARKUP}` },
     }),
-    fd('status', 'string', { enum: ['draft', 'live'], enumLabels: { draft: `Draft ${MARKUP}`, live: 'Live' } } as any),
+    fd('status', 'string', { constraints: { enum: ['draft', 'live'] }, enumLabels: { draft: `Draft ${MARKUP}`, live: 'Live' } }),
     fd('notes', 'string'),
   ],
   {
     sorts: ['name'],
     filters: [
-      { key: 'status', kind: 'enum', enum: ['draft', 'live'], label: `Status ${MARKUP}`, enumLabels: { draft: `D ${MARKUP}` } } as any,
-      { key: 'flag', kind: 'boolean', negatable: true } as any,
+      { key: 'status', kind: 'enum', enum: ['draft', 'live'], label: `Status ${MARKUP}`, enumLabels: { draft: `D ${MARKUP}` } },
+      { key: 'flag', kind: 'boolean', negatable: true },
     ],
     rowAbilities: { edit: 'canEdit', delete: 'canDelete' },
   }
@@ -45,10 +45,6 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function thing(id: string, attributes: Record<string, unknown> = {}): Thing {
   return app.store.pushObject<Thing>({ type: 'things', id, attributes: { name: `Thing ${id}`, ...attributes } } as any)!;
-}
-
-function modalAttrs(extra: Record<string, unknown>) {
-  return { state: {}, animateShow: (cb: () => void) => cb(), animateHide: jest.fn(), ...extra };
 }
 
 /** No element or event handler came out of the markup, and none of it ran. */
@@ -134,6 +130,7 @@ describe('resource UI with markup in data and descriptor strings', () => {
     modal.formState.errors.notes = `server ${MARKUP}`;
     out.redraw();
 
+    expect((out.rootEl as Element).textContent).toContain(`Draft ${MARKUP}`);
     expectTextOnly(out);
   });
 
@@ -162,15 +159,7 @@ describe('resource UI with markup in data and descriptor strings', () => {
   });
 
   test('a bulk delete asks for confirmation first; a row without canDelete cannot be selected', async () => {
-    class DeleteDefinition extends ResourceDefinition<Thing> {
-      resourceActions() {
-        const items = super.resourceActions();
-        items.setContent('delete', { ...items.get('delete'), scope: 'both' });
-        return items;
-      }
-    }
-
-    const out = mq(ResourceTable, { definition: new DeleteDefinition('things') });
+    const out = mq(ResourceTable, { definition: new BulkDeleteDefinition<Thing>('things') });
     await flush();
     await flush();
     out.redraw();

@@ -9,8 +9,9 @@ import extractText from '../../../common/utils/extractText';
 import { accessTokenTypeLabel } from '../../components/AccessTokenRevokeModal';
 
 /**
- * The access tokens definition (`app.resources.get('access-tokens')`): never created from the admin (developer tokens are created by their
- * owner on the forum), the type filter labelled, and the token's user included.
+ * The access tokens definition (`app.resources.get('access-tokens')`): never created from the
+ * admin (developer tokens are created by their owner on the forum), the type filter labelled, and
+ * the token's user included.
  */
 export default class AccessTokensDefinition extends ResourceDefinition<AccessToken> {
   constructor(type: string = 'access-tokens') {
@@ -56,7 +57,7 @@ export default class AccessTokensDefinition extends ResourceDefinition<AccessTok
   resourceActions(): ItemList<ResourceAction<AccessToken>> {
     const items = super.resourceActions();
 
-    if (items.has('delete')) items.remove('delete');
+    items.remove('delete');
 
     items.add(
       'revoke',

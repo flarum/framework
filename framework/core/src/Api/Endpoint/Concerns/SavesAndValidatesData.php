@@ -106,10 +106,7 @@ trait SavesAndValidatesData
         }
     }
 
-    /**
-     * Adjusts the data before it is validated. The result replaces the request data:
-     * it is what is validated and what the setters and the save receive.
-     */
+    /** @see \Flarum\Api\Resource\AbstractDatabaseResource::mutateDataBeforeValidation() */
     protected function mutateDataBeforeValidation(Context $context, array $data): array
     {
         if (method_exists($context->resource, 'mutateDataBeforeValidation')) {

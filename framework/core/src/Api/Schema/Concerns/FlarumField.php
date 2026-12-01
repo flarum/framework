@@ -75,22 +75,9 @@ trait FlarumField
 
     /**
      * Attach UI hints for the generic admin resource components. Hints are
-     * merged, so several extenders can each add their own keys.
-     *
-     * - `column`: bool, or int priority, to show the field as a grid column;
-     * - `display`: the attribute used to label a related record;
-     * - `label`: translation key or literal;
-     * - `placeholder`: translation key or literal, for the form input;
-     * - `widget`: the form input to use; `hidden` means the field is never offered in a form;
-     * - `help`: translation key or literal, shown under the form input;
-     * - `hidden`: the column exists but is hidden until the user shows it;
-     * - `group`: translation key or literal; fields of a group share a fieldset;
-     * - `priority`: int, the field's position in the form, higher first;
-     * - `visibleWhen`: conditions (as `requiredWhen`) under which the form input is shown;
-     * - `markRequired`: show the field as required without enforcing it on the client.
-     *
-     * The typed methods below (`column()`, `widget()`, ...) write the same hints.
-     * Other keys are passed through, and logged in debug mode.
+     * merged, so several extenders can each add their own keys. `label` is a
+     * translation key or literal; the other known keys are written by the typed
+     * methods below. Other keys are passed through, and logged in debug mode.
      *
      * @param array<string, mixed> $hints
      */
@@ -109,9 +96,6 @@ trait FlarumField
         return $this->ui(['column' => $column]);
     }
 
-    /**
-     * Offer the field as a column that is hidden until the user shows it.
-     */
     public function columnHidden(bool|int $column = true): static
     {
         return $this->ui(['column' => $column, 'hidden' => true]);

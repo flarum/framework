@@ -9,7 +9,7 @@ import { actionConfirmation, actionLabel, executeAction, partitionByAction, type
 import type { BulkActionContext, BulkSummary } from '../../../common/resource/BulkRunner';
 import type InputFactory from '../../../common/resource/inputs/InputFactory';
 import type ResourceDefinition from '../../../common/resource/ResourceDefinition';
-import type { Field, FieldContext, InputSpec } from '../../../common/resource/types';
+import type { Field, FieldContext } from '../../../common/resource/types';
 import type Mithril from 'mithril';
 
 export interface ResourceActionModalAttrs<M extends Model = Model> extends IFormModalAttrs {
@@ -133,7 +133,7 @@ export default class ResourceActionModal<
       );
     }
 
-    const input = field.input as InputSpec;
+    const input = field.input;
 
     return (
       <div className={classList('ResourceActionModal-field', `ResourceActionModal-field--${key}`)}>
@@ -174,7 +174,7 @@ export default class ResourceActionModal<
   onready(): void {
     const selector = this.attrs.action.destructive ? '.ResourceActionModal-cancel' : 'input, select, textarea, .ResourceActionModal-submit';
 
-    (this.element as HTMLElement | undefined)?.querySelector?.<HTMLElement>(selector)?.focus();
+    this.element.querySelector<HTMLElement>(selector)?.focus();
   }
 
   /** The values of `fields()`, by key. */
@@ -197,7 +197,10 @@ export default class ResourceActionModal<
       m.redraw();
     })
       .then((summary) => this.attrs.ondone?.(summary))
-      .catch(() => this.attrs.ondone?.(null))
+      .catch((error) => {
+        this.attrs.ondone?.(null);
+        throw error;
+      })
       .finally(() => this.loaded());
   }
 }

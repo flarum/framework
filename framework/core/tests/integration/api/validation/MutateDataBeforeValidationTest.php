@@ -13,15 +13,13 @@ use Flarum\Api\Resource\GroupResource;
 use Flarum\Api\Schema;
 use Flarum\Extend;
 use Flarum\Group\Group;
-use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 use Tobyz\JsonApiServer\Context;
 
 class MutateDataBeforeValidationTest extends TestCase
 {
-    use RetrievesAuthorizedUsers;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -30,12 +28,7 @@ class MutateDataBeforeValidationTest extends TestCase
         $this->extend(new Extend\ApiResource(LowercasingGroupResource::class));
     }
 
-    private function create(string $code): int
-    {
-        return $this->createLowercased($code)->getStatusCode();
-    }
-
-    private function createLowercased(string $code, string $field = 'code', string $type = 'mutating-groups'): \Psr\Http\Message\ResponseInterface
+    private function create(string $type, string $field, string $value): ResponseInterface
     {
         return $this->send(
             $this->request('POST', '/api/'.$type, [
@@ -43,7 +36,7 @@ class MutateDataBeforeValidationTest extends TestCase
                 'json' => [
                     'data' => [
                         'type' => $type,
-                        'attributes' => ['nameSingular' => 'Tester', 'namePlural' => 'Testers', $field => $code],
+                        'attributes' => ['nameSingular' => 'Tester', 'namePlural' => 'Testers', $field => $value],
                     ],
                 ],
             ])
@@ -54,19 +47,19 @@ class MutateDataBeforeValidationTest extends TestCase
     public function the_mutated_data_is_validated()
     {
         // Only valid once the resource lowercases it.
-        $this->assertSame(201, $this->create('ABC'));
+        $this->assertSame(201, $this->create('mutating-groups', 'code', 'ABC')->getStatusCode());
     }
 
     #[Test]
     public function the_rule_still_applies_to_the_mutated_data()
     {
-        $this->assertSame(422, $this->create('XYZ'));
+        $this->assertSame(422, $this->create('mutating-groups', 'code', 'XYZ')->getStatusCode());
     }
 
     #[Test]
     public function the_mutated_data_is_what_is_saved()
     {
-        $response = $this->createLowercased('ModGroup', 'nameSingular', 'lowercasing-groups');
+        $response = $this->create('lowercasing-groups', 'nameSingular', 'ModGroup');
 
         $this->assertSame(201, $response->getStatusCode(), (string) $response->getBody());
         $this->assertSame('modgroup', Group::query()->latest('id')->value('name_singular'));
@@ -75,19 +68,15 @@ class MutateDataBeforeValidationTest extends TestCase
     #[Test]
     public function unique_is_checked_against_the_mutated_value()
     {
-        $this->assertSame(201, $this->createLowercased('ModGroup', 'nameSingular', 'lowercasing-groups')->getStatusCode());
+        $this->assertSame(201, $this->create('lowercasing-groups', 'nameSingular', 'ModGroup')->getStatusCode());
 
-        $response = $this->createLowercased('MODGROUP', 'nameSingular', 'lowercasing-groups');
+        $response = $this->create('lowercasing-groups', 'nameSingular', 'MODGROUP');
 
         $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
         $this->assertSame(1, Group::query()->where('name_singular', 'modgroup')->count());
     }
 }
 
-/**
- * Lowercases `nameSingular`, which must be unique: the save and the
- * `unique` check both see the lowercased value.
- */
 class LowercasingGroupResource extends GroupResource
 {
     public function type(): string

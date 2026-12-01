@@ -124,7 +124,6 @@ class SearchManager
             if (isset($registered[$key])) {
                 $description = $registered[$key];
 
-                // Arrays are static; callables decide per actor and may return null to hide.
                 if (! is_array($description)) {
                     $description = ContainerUtil::wrapCallback($description, $this->container)($actor);
                 }

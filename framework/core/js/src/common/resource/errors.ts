@@ -70,15 +70,15 @@ export function mapErrors(errors: JsonApiError[], fields: ItemList<Field<any>>):
 
   for (const error of errors) {
     const pointer = error.source?.pointer;
-    const segments = pointerPath(pointer);
+    const segments = pointerPath(pointer) ?? [];
     let best: { key: string; path: string[] } | null = null;
 
-    for (const claim of segments ? claimed : []) {
-      if (startsWith(segments!, claim.path) && (!best || claim.path.length > best.path.length)) best = claim;
+    for (const claim of claimed) {
+      if (startsWith(segments, claim.path) && (!best || claim.path.length > best.path.length)) best = claim;
     }
 
     const resolved: ResolvedError = { message: error.detail ?? error.title ?? '', error };
-    const rest = best ? segments!.slice(best.path.length) : [];
+    const rest = best ? segments.slice(best.path.length) : [];
 
     if (rest.length) resolved.path = rest.join('/');
     if (pointer !== undefined) resolved.pointer = pointer;

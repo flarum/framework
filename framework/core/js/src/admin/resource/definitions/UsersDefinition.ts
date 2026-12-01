@@ -12,8 +12,8 @@ import extractText from '../../../common/utils/extractText';
  * The users definition (`app.resources.get('users')`). Its built-in `delete` stays on the rows (the
  * page's actions menu), so the list has no checkbox column until an extension adds a bulk-scoped
  * `ResourceAction` (or sets the `delete` action's `scope` to `'both'`). Row-scoped actions an
- * extension adds show in the page's actions menu. The group filter labels groups like the `groups` field does, and leaves out the guest group,
- * which no user is a member of.
+ * extension adds show in the page's actions menu. The group filter labels groups like the `groups`
+ * field does, and leaves out the guest group, which no user is a member of.
  */
 export default class UsersDefinition extends ResourceDefinition<User> {
   constructor(type: string = 'users') {

@@ -15,11 +15,10 @@ import ResourceDefinition from '../../../../src/common/resource/ResourceDefiniti
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
 import type { BulkRunner, BulkSummary } from '../../../../src/common/resource/BulkRunner';
 import ResourceListState from '../../../../src/common/resource/ResourceListState';
-import { bootAdmin, descriptor, fd, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
+import { BulkDeleteDefinition, bootAdmin, descriptor, fd, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
 
 class Thing extends Model {}
 
-/** Two sortable fields and one filter. */
 const things = descriptor([fd('name', 'string', { sortable: true }), fd('price', 'number', { sortable: true }), fd('notes', 'string')], {
   sorts: ['name', 'price'],
   filters: [{ key: 'status', kind: 'enum', enum: ['draft', 'live'] }],
@@ -37,6 +36,11 @@ function thing(id: string, attributes: Record<string, unknown> = {}): Thing {
 
 function results(models: Model[], meta: Record<string, unknown> = {}) {
   return Object.assign([...models], { payload: { data: [], meta, links: {} } });
+}
+
+function check(out: any, selector: string, checked: boolean) {
+  out.first(selector).checked = checked;
+  out.trigger(selector, 'change');
 }
 
 function lastParams(find: jest.Mock<any>): Record<string, any> {
@@ -249,7 +253,6 @@ describe('ResourceTable', () => {
       process.off('unhandledRejection', onRejection);
     });
 
-    /** Render and return the component instance too. */
     async function instance(attrs: Record<string, unknown> = {}) {
       const oninit = jest.spyOn(ResourceTable.prototype, 'oninit');
       const out = await rendered(attrs);
@@ -487,22 +490,6 @@ describe('ResourceTable', () => {
       }
     }
 
-    /** Offers the built-in delete on the selection too. */
-    class DeleteDefinition extends ResourceDefinition<Thing> {
-      resourceActions() {
-        const items = super.resourceActions();
-
-        items.setContent('delete', { ...items.get('delete'), scope: 'both' });
-
-        return items;
-      }
-    }
-
-    function check(out: any, selector: string, checked: boolean) {
-      out.first(selector).checked = checked;
-      out.trigger(selector, 'change');
-    }
-
     /** Render the last `ResourceActionModal` shown and submit it. */
     async function confirmAction() {
       const [modal, attrs] = (app.modal.show as jest.Mock).mock.calls.at(-1) as [any, any];
@@ -617,7 +604,7 @@ describe('ResourceTable', () => {
       process.on('unhandledRejection', onRejection);
 
       try {
-        const out = await rendered({ definition: new DeleteDefinition('things') });
+        const out = await rendered({ definition: new BulkDeleteDefinition<Thing>('things') });
         app.request = jest.fn(() => Promise.resolve()) as any;
         find.mockImplementation(() => Promise.reject(new Error('500')));
 
@@ -628,7 +615,6 @@ describe('ResourceTable', () => {
         await new Promise((r) => setTimeout(r, 10));
 
         expect(await modalClass((app.modal.show as jest.Mock<any>).mock.calls.at(-1)![0])).toBe(BulkResultModal);
-        expect(app.modal.show).toHaveBeenCalledWith(expect.any(Function), expect.anything());
         expect(rejections).toEqual([]);
       } finally {
         process.off('unhandledRejection', onRejection);
@@ -640,7 +626,7 @@ describe('ResourceTable', () => {
         Promise.resolve(results([thing('1', { canDelete: true }), thing('2', { canDelete: false }), thing('3', { canDelete: true, name: 'Third' })]))
       );
 
-      const out = await rendered({ definition: new DeleteDefinition('things') });
+      const out = await rendered({ definition: new BulkDeleteDefinition<Thing>('things') });
       const request = jest.fn((_options: any) => Promise.resolve());
       app.request = request as any;
       const confirm = jest.spyOn(window, 'confirm');
@@ -663,7 +649,6 @@ describe('ResourceTable', () => {
       expect(deletes.map((options) => options.url).sort()).toEqual(['https://example.test/api/things/1', 'https://example.test/api/things/3']);
 
       expect(await modalClass((app.modal.show as jest.Mock<any>).mock.calls.at(-1)![0])).toBe(BulkResultModal);
-      expect(app.modal.show).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ summary: expect.anything() }));
 
       const summary = (app.modal.show as jest.Mock).mock.calls.at(-1)![1] as { summary: BulkSummary<Thing> };
       expect(summary.summary.ok.map((m) => m.id())).toEqual(['1', '3']);
@@ -676,7 +661,6 @@ describe('ResourceTable', () => {
       expect(modal).not.toHaveElement('.BulkResultModal-skipped');
       expect(modal).not.toHaveElement('.BulkResultModal-failed');
 
-      // The list was refreshed afterwards.
       expect(find.mock.calls.length).toBeGreaterThan(1);
     });
   });
@@ -687,11 +671,6 @@ describe('ResourceTable', () => {
           .resourceActions()
           .add('archive', { key: 'archive', label: 'Archive', icon: 'fas fa-archive', scope: 'bulk', run: () => Promise.resolve() });
       }
-    }
-
-    function check(out: any, selector: string, checked: boolean) {
-      out.first(selector).checked = checked;
-      out.trigger(selector, 'change');
     }
 
     test('selecting rows replaces the toolbar with the batch bar in place; Cancel brings the toolbar back', async () => {
@@ -814,18 +793,7 @@ describe('ResourceTable', () => {
   describe('declarative actions', () => {
     const abilities = descriptor([fd('name', 'string'), fd('price', 'number')], { rowAbilities: { edit: 'mayEdit', delete: 'mayDelete' } });
 
-    /** Offers the built-in delete on the selection too. */
-    class BulkDeleteDefinition extends ResourceDefinition<Thing> {
-      resourceActions() {
-        const items = super.resourceActions();
-
-        items.setContent('delete', { ...items.get('delete'), scope: 'both' });
-
-        return items;
-      }
-    }
-
-    async function withAbilities(definition: ResourceDefinition<Thing> = new BulkDeleteDefinition('things')) {
+    async function withAbilities(definition: ResourceDefinition<Thing> = new BulkDeleteDefinition<Thing>('things')) {
       clearDescriptorCache();
       app.request = jest.fn(() => Promise.resolve(schemaDocument(abilities))) as any;
       // The descriptor loads through the real store.
@@ -846,11 +814,6 @@ describe('ResourceTable', () => {
 
     function lastModal(): [any, any] {
       return (app.modal.show as jest.Mock).mock.calls.at(-1) as [any, any];
-    }
-
-    function selectAll(out: any) {
-      out.first('.ResourceTable-selectAll').checked = true;
-      out.trigger('.ResourceTable-selectAll', 'change');
     }
 
     test('the built-in delete is on rows only by default: no checkbox column', async () => {
@@ -904,7 +867,7 @@ describe('ResourceTable', () => {
         animateHide: jest.fn(),
         definition,
         action,
-        models: [thing('1', {})],
+        models: [thing('1')],
         context: { list: {}, runner: {}, showResult: () => {} },
       });
 
@@ -946,7 +909,7 @@ describe('ResourceTable', () => {
         app.translator.trans('core.admin.resource.table.not_selectable', { name: 'Thing 2' }, true)
       );
 
-      selectAll(out);
+      check(out, '.ResourceTable-selectAll', true);
 
       expect(out).toHaveElement('.ResourceTable-batchBar .ResourceTable-bulkDelete');
     });
@@ -957,7 +920,7 @@ describe('ResourceTable', () => {
       out.click('tr[data-id="1"] .ResourceTable-delete');
       expect(lastModal()[0]).toBe(ResourceDeleteModal);
 
-      selectAll(out);
+      check(out, '.ResourceTable-selectAll', true);
       out.click('.ResourceTable-batchBar .ResourceTable-bulkDelete');
 
       const [modal, attrs] = lastModal();
@@ -999,7 +962,7 @@ describe('ResourceTable', () => {
       expect(out).toHaveElement('tr[data-id="1"] .ResourceTable-tag');
       expect(out).not.toHaveElement('tr[data-id="2"] .ResourceTable-tag');
 
-      selectAll(out);
+      check(out, '.ResourceTable-selectAll', true);
       out.click('.ResourceTable-batchBar .ResourceTable-bulkTag');
 
       const [, attrs] = lastModal();
@@ -1038,7 +1001,7 @@ describe('ResourceTable', () => {
 
       expect(out).not.toHaveElement('tr .ResourceTable-touch');
 
-      selectAll(out);
+      check(out, '.ResourceTable-selectAll', true);
       out.click('.ResourceTable-batchBar .ResourceTable-bulkTouch');
       await flush();
 
@@ -1048,7 +1011,7 @@ describe('ResourceTable', () => {
 
     test('BulkResultModal groups failures by error code, then detail, one line each with the records', () => {
       const error = (errors: unknown[]) => new RequestError(422, JSON.stringify({ errors }), {} as any, {} as any);
-      const [a, b, c, d] = ['11', '12', '13', '14'].map((id) => thing(id, { name: `Thing ${id}` }));
+      const [a, b, c, d] = ['11', '12', '13', '14'].map((id) => thing(id));
       const summary = {
         ok: [],
         skipped: [],

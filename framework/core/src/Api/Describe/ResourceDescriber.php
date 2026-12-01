@@ -347,14 +347,10 @@ class ResourceDescriber
         return $this->allowed($endpoint, $update->withEndpoint($endpoint));
     }
 
-    protected function allowed(?object $endpoint, Context $context): bool
+    protected function allowed(Endpoint\Endpoint $endpoint, Context $context): bool
     {
-        if (! $endpoint || ! method_exists($endpoint, 'isVisible')) {
-            return false;
-        }
-
         try {
-            return (bool) $endpoint->isVisible($context);
+            return $endpoint->isVisible($context);
         } catch (Throwable) {
             return false;
         }

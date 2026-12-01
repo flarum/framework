@@ -98,7 +98,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
   gambits(): IGambit[] {
     if (!this.definition.descriptor?.search) return [];
 
-    return (app.search?.gambits?.for(this.definition.type) ?? []).filter((gambit) => gambit.enabled());
+    return app.search.gambits.for(this.definition.type).filter((gambit) => gambit.enabled());
   }
 
   /**
@@ -229,7 +229,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return item;
   }
 
-  /** Set a filter. */
   setFilter(key: string, value: string): Promise<void> {
     return this.list.setFilter(key, value);
   }

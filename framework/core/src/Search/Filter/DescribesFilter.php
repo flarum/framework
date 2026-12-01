@@ -17,8 +17,6 @@ use Flarum\User\User;
 interface DescribesFilter
 {
     /**
-     * Describe the filter to the given actor.
-     *
      * Return null to hide the filter, for example when `filter()` ignores the
      * value for this actor: mirror the permission check `filter()` makes.
      *

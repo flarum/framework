@@ -30,10 +30,10 @@ export interface ResourceFormModalAttrs<M extends Model = Model> extends IFormMo
  *
  * Its overridable surface mirrors `CreateUserModal` / `EditUserModal`, so an extension ports by
  * renaming the base class: `fields()` is the ItemList of form groups (keyed by field name, plus
- * `submit`), `data()` the save data and `submitData()` what is sent. Only changed fields are sent (see
- * `ResourceFormState`). Fields are
- * validated against the descriptor before the request; 422/403 field errors show under their
- * field. Fields with a `ui.group` render in a fieldset per group (see `groupFormItems()`).
+ * `submit`), `data()` the save data and `submitData()` what is sent. Only changed fields are sent
+ * (see `ResourceFormState`). Fields are validated against the descriptor before the request;
+ * 422/403 field errors show under their field. Fields with a `ui.group` render in a fieldset per
+ * group (see `groupFormItems()`).
  */
 export default class ResourceFormModal<
   M extends Model = Model,
@@ -74,7 +74,7 @@ export default class ResourceFormModal<
     // The fields arrive after `onready()`; focus the first one once they have rendered.
     if (this.formState && !this.focused) {
       this.focused = true;
-      focusFirstControl(vnode.dom.querySelector?.('.ResourceForm'));
+      focusFirstControl(vnode.dom.querySelector('.ResourceForm'));
     }
   }
 
@@ -191,7 +191,7 @@ export default class ResourceFormModal<
       .catch((error) => {
         if (error instanceof ValidationError) {
           m.redraw.sync();
-          focusFirstControl(this.element?.querySelector('.ResourceForm-field.has-error'));
+          focusFirstControl(this.element.querySelector('.ResourceForm-field.has-error'));
 
           return;
         }
@@ -202,9 +202,6 @@ export default class ResourceFormModal<
       .finally(() => this.loaded());
   }
 
-  /**
-   * Called with the saved record: passes it to the `onsaved` attr, then closes.
-   */
   onsaved(model: M): void {
     this.attrs.onsaved?.(model);
     this.hide();

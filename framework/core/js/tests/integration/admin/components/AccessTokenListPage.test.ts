@@ -175,7 +175,6 @@ describe('AccessTokenListPage', () => {
 
     expect(out).toHaveElement('.AccessTokenList-current');
     expect(out.find('tr .ResourceTable-revoke').length).toBe(2);
-    // The current session's row has no actions: an empty cell and a disabled checkbox.
     expect(out.find('tr[data-id="1"] .ResourceTable-rowMenu').length).toBe(0);
     expect(out).toHaveElement('tr[data-id="1"] input.ResourceTable-select[disabled]');
     // The generic delete button is replaced by "Revoke".
@@ -236,7 +235,7 @@ describe('AccessTokenListPage', () => {
   });
 
   test('the revoke modal says revoke and names the token and its user', () => {
-    const t = app.store.getById<AccessToken>('access-tokens', '2') ?? tokens()[1];
+    const t = tokens()[1];
     const modal = mq(AccessTokenRevokeModal, {
       definition: new AccessTokenDefinition(),
       model: t,

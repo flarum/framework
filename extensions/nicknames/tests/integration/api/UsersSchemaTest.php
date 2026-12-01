@@ -53,15 +53,7 @@ class UsersSchemaTest extends TestCase
     #[Test]
     public function nickname_is_described_as_write_only_for_admin()
     {
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/users', ['authenticatedAs' => 1])
-        );
-
-        $body = (string) $response->getBody();
-
-        $this->assertEquals(200, $response->getStatusCode(), $body);
-
-        $fields = array_column(json_decode($body, true)['data']['attributes']['fields'], null, 'name');
+        $fields = $this->fields(1);
 
         $this->assertArrayHasKey('nickname', $fields);
         $this->assertSame('string', $fields['nickname']['kind']);
@@ -92,7 +84,7 @@ class UsersSchemaTest extends TestCase
     }
 
     #[Test]
-    public function the_random_username_default_is_generated_without_writes_and_names_no_user()
+    public function the_random_username_default_is_not_described_and_writes_nothing()
     {
         $this->setting('flarum-nicknames.random_username', true);
 
@@ -112,7 +104,8 @@ class UsersSchemaTest extends TestCase
 
         $this->assertSame([], array_values($writes));
 
-        $default = $fields['username']['default'] ?? null;
-        $this->assertTrue($default === null || ! User::query()->where('username', $default)->exists());
+        // A closure default is computed server-side on save, never published.
+        $this->assertArrayHasKey('username', $fields);
+        $this->assertArrayNotHasKey('default', $fields['username']);
     }
 }

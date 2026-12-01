@@ -9,7 +9,6 @@
 
 namespace Flarum\Tests\integration\api\resource_schemas;
 
-use Flarum\Group\Filter\HiddenFilter;
 use Flarum\Group\Group;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
@@ -69,10 +68,7 @@ class GroupsSchemaTest extends TestCase
     #[Test]
     public function groups_are_describable_by_default()
     {
-        $descriptor = $this->describe(1);
-
-        $this->assertSame(1, $descriptor['schemaVersion']);
-        $this->assertSame('/groups', $descriptor['endpoint']);
+        $this->assertSame('/groups', $this->describe(1)['endpoint']);
     }
 
     #[Test]
@@ -82,7 +78,6 @@ class GroupsSchemaTest extends TestCase
 
         $this->assertSame(['list' => true, 'create' => true, 'delete' => true], $descriptor['capabilities']);
         $this->assertSame(['nameSingular', 'namePlural', 'isHidden'], $descriptor['sorts']);
-        // The list is not paginated: every group comes in one response.
         $this->assertArrayNotHasKey('pagination', $descriptor);
         $this->assertArrayNotHasKey('search', $descriptor);
     }
@@ -158,14 +153,6 @@ class GroupsSchemaTest extends TestCase
     }
 
     #[Test]
-    public function the_hidden_filter_describes_itself()
-    {
-        $this->app();
-
-        $this->assertSame(['kind' => 'boolean', 'negatable' => true], (new HiddenFilter())->describe(User::find(2)));
-    }
-
-    #[Test]
     public function the_list_is_unpaginated_and_says_what_each_actor_may_do()
     {
         $this->prepareDatabase([
@@ -223,9 +210,6 @@ class GroupsSchemaTest extends TestCase
         $this->assertSame(['edit' => 'canEdit', 'delete' => 'canDelete'], $descriptor['rowAbilities']);
     }
 
-    /**
-     * The admin's descriptor is what `js/tests/fixtures/descriptors/groups.json` holds for the JS tests.
-     */
     #[Test]
     public function descriptor_matches_the_js_fixture()
     {

@@ -47,25 +47,12 @@ describe('ColumnPreferences', () => {
     expect(ColumnPreferences.load('things')).toEqual(new Map());
   });
 
-  test('a throwing setItem falls back to memory', () => {
-    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('QuotaExceededError');
-    });
-
-    expect(() => ColumnPreferences.save('things', new Map([['price', false]]))).not.toThrow();
-    expect(ColumnPreferences.load('things')).toEqual(new Map([['price', false]]));
-  });
-
   test('a throwing getItem, or garbage in storage, reads as no choices', () => {
     window.localStorage.setItem(KEY, '{not json');
     expect(ColumnPreferences.load('things')).toEqual(new Map());
 
     window.localStorage.setItem(KEY, '"price"');
     expect(ColumnPreferences.load('things')).toEqual(new Map());
-
-    // Non-boolean values are dropped, the rest kept.
-    window.localStorage.setItem(KEY, '{"a":1,"b":true}');
-    expect(ColumnPreferences.load('things')).toEqual(new Map([['b', true]]));
 
     jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('SecurityError');

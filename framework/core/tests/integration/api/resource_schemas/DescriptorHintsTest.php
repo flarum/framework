@@ -29,10 +29,6 @@ use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
 
-/**
- * Descriptor keys of schema version 2: type labels, row abilities, enum labels,
- * custom messages, live validation, the typed `ui` hints and filter labels.
- */
 class DescriptorHintsTest extends TestCase
 {
     protected function setUp(): void

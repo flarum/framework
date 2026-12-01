@@ -18,9 +18,6 @@ export interface SavedView {
 export default class ViewPreferences {
   protected static storage = new GuardedStorage();
 
-  /**
-   * The storage key of a type's saved view.
-   */
   static key(type: string): string {
     return `flarum.resourceTable.${type}.view`;
   }
@@ -35,9 +32,6 @@ export default class ViewPreferences {
     return value === undefined ? null : this.parse(value);
   }
 
-  /**
-   * Save the view. Never throws.
-   */
   static save(type: string, view: SavedView): void {
     this.storage.write(this.key(type), this.copy(view));
   }

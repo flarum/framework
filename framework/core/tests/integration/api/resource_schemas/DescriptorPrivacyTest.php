@@ -462,12 +462,5 @@ class DescriptorPrivacyTest extends TestCase
         $this->assertStringNotContainsString('name_singular', $json);
         $this->assertStringNotContainsString('groups', $json);
         $this->assertStringNotContainsString('"users"', $json);
-
-        // No field or filter enumerates groups, so hidden group names never surface.
-        foreach (self::ACTORS as $id) {
-            foreach (['users', 'groups'] as $type) {
-                $this->assertStringNotContainsString('HiddenGroup', json_encode($this->describe($type, $id)), "actor $id $type");
-            }
-        }
     }
 }

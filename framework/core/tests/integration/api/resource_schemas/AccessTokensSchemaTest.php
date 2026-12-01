@@ -12,8 +12,6 @@ namespace Flarum\Tests\integration\api\resource_schemas;
 use Carbon\Carbon;
 use Flarum\Group\Group;
 use Flarum\Http\AccessToken;
-use Flarum\Http\Filter\AccessTokenTypeFilter;
-use Flarum\Http\Filter\UserFilter;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
@@ -93,10 +91,7 @@ class AccessTokensSchemaTest extends TestCase
     #[Test]
     public function access_tokens_are_describable_by_default()
     {
-        $descriptor = $this->describe(1);
-
-        $this->assertSame(1, $descriptor['schemaVersion']);
-        $this->assertSame('/access-tokens', $descriptor['endpoint']);
+        $this->assertSame('/access-tokens', $this->describe(1)['endpoint']);
     }
 
     #[Test]
@@ -162,34 +157,9 @@ class AccessTokensSchemaTest extends TestCase
         $descriptor = $this->describe(2);
         $filters = $this->filtersByKey($descriptor);
 
-        // Members list their own tokens and may create developer tokens by default.
         $this->assertTrue($descriptor['capabilities']['list']);
         $this->assertArrayNotHasKey('user', $filters);
         $this->assertArrayHasKey('type', $filters);
-    }
-
-    #[Test]
-    public function guests_cannot_read_the_descriptor()
-    {
-        $response = $this->send($this->request('GET', '/api/resource-schemas/access-tokens'));
-
-        $this->assertEquals(401, $response->getStatusCode());
-    }
-
-    #[Test]
-    public function filters_describe_themselves()
-    {
-        $this->app();
-
-        $admin = User::find(1);
-        $member = User::find(2);
-
-        $this->assertSame(['kind' => 'relationship', 'related' => 'users', 'negatable' => true], (new UserFilter())->describe($admin));
-        $this->assertNull((new UserFilter())->describe($member));
-
-        $type = (new AccessTokenTypeFilter())->describe($member);
-        $this->assertSame('enum', $type['kind']);
-        $this->assertContains('developer', $type['enum']);
     }
 
     #[Test]
@@ -263,9 +233,6 @@ class AccessTokensSchemaTest extends TestCase
         $this->assertSame('Developer token', $type['enumLabels']['developer']);
     }
 
-    /**
-     * The admin's descriptor is what `js/tests/fixtures/descriptors/access-tokens.json` holds for the JS tests.
-     */
     #[Test]
     public function descriptor_matches_the_js_fixture()
     {

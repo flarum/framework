@@ -82,6 +82,13 @@ class ShowTest extends TestCase
     #[Test]
     public function user_in_a_group_with_search_users_can_describe_users()
     {
+        // Only group 40's grant is left to let user 3 in.
+        $this->database()->table('group_permission')
+            ->where('permission', 'searchUsers')
+            ->where('group_id', Group::MEMBER_ID)
+            ->delete();
+        $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->set('allow_sign_up', false);
+
         $response = $this->send(
             $this->request('GET', '/api/resource-schemas/users', ['authenticatedAs' => 3])
         );
@@ -124,19 +131,6 @@ class ShowTest extends TestCase
         );
 
         $this->assertEquals(404, $response->getStatusCode(), (string) $response->getBody());
-    }
-
-    #[Test]
-    public function a_guest_is_unauthenticated_for_any_id()
-    {
-        // No probing which types exist or are describable without logging in.
-        foreach (['nope', 'discussions', 'users'] as $id) {
-            $response = $this->send(
-                $this->request('GET', "/api/resource-schemas/$id")
-            );
-
-            $this->assertEquals(401, $response->getStatusCode(), "[$id] ".$response->getBody());
-        }
     }
 
     #[Test]

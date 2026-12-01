@@ -135,7 +135,7 @@ class RuleHints
     public static function parse(iterable|string $rules, string $kind = 'string'): array
     {
         $rules = array_filter(static::normalize($rules), 'is_string');
-        $names = array_map(fn (string $rule) => explode(':', $rule, 2)[0], $rules);
+        $names = static::ruleNames($rules);
 
         $space = match (true) {
             $kind === 'array' => 'items',
@@ -676,8 +676,6 @@ class RuleHints
     }
 
     /**
-     * Sets a lower or upper size bound in the given size space.
-     *
      * @param 'value'|'length'|'items'|null $space
      * @param 'min'|'gte'|'gt'|'max'|'lte'|'lt' $rule
      */

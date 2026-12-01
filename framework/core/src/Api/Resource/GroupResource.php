@@ -67,8 +67,7 @@ class GroupResource extends AbstractDatabaseResource
 
     public function fields(): array
     {
-        // Writable when creating (the Create endpoint checks `createGroup`) or when the actor
-        // may edit the group, so the descriptor offers no input to anyone else.
+        // `creating()` needs no check here: the Create endpoint checks `createGroup`.
         $writable = fn (Group $group, FlarumContext $context) => $context->creating() || $context->getActor()->can('edit', $group);
 
         return [

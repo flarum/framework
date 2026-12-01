@@ -1,7 +1,11 @@
+import { jest } from '@jest/globals';
+import mq from 'mithril-query';
 import bootstrapAdmin from '@flarum/jest-config/src/bootstrap/admin';
 import { makeUser } from '@flarum/jest-config/factory';
 import { app } from '../../../../src/admin';
+import type Model from '../../../../src/common/Model';
 import { SCHEMA_VERSION } from '../../../../src/common/resource/descriptor';
+import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import type { FieldDescriptor, ResourceDescriptor } from '../../../../src/common/resource/types';
 
 /**
@@ -71,4 +75,35 @@ export async function modalClass(modal: unknown): Promise<unknown> {
   }
 
   return modal;
+}
+
+/** The attrs every modal needs to render under mithril-query, plus `extra`. */
+export function modalAttrs(extra: Record<string, unknown>) {
+  return { state: {}, animateShow: (cb: () => void) => cb(), animateHide: jest.fn(), ...extra };
+}
+
+/** Render a component and return the output plus the component instance, once loaded. */
+export async function render<T>(component: any, attrs: Record<string, unknown>): Promise<{ out: any; modal: T }> {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const oninit = jest.spyOn(component.prototype, 'oninit');
+  const out = mq(component, attrs);
+  const modal = oninit.mock.contexts[0] as T;
+
+  oninit.mockRestore();
+  await flush();
+  await flush();
+  out.redraw();
+
+  return { out, modal };
+}
+
+/** Offers the built-in delete on the selection too. */
+export class BulkDeleteDefinition<M extends Model = Model> extends ResourceDefinition<M> {
+  resourceActions() {
+    const items = super.resourceActions();
+
+    items.setContent('delete', { ...items.get('delete'), scope: 'both' });
+
+    return items;
+  }
 }

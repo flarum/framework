@@ -22,7 +22,7 @@ import { ValidationError } from './validation';
 export function focusFirstControl(root: Element | null | undefined): void {
   const active = document.activeElement;
 
-  if (!root?.querySelector || (active && root.contains(active) && active.matches('input, select, textarea'))) return;
+  if (!root || (active && root.contains(active) && active.matches('input, select, textarea'))) return;
 
   // A field to type into first (a language select or a picker comes before it in many forms),
   // else any control.
@@ -112,7 +112,7 @@ export function renderFormField<M extends Model>(
   const className = classList('ResourceForm-field', `ResourceForm-field--${key}`, required && 'ResourceForm-field--required', error && 'has-error');
 
   if (typeof field.input === 'function') {
-    const ctx: FieldContext<M, unknown> = { stream: state.stream(key), model: state.model, error, form: state as ResourceFormState<any> };
+    const ctx: FieldContext<M, unknown> = { stream: state.stream(key), model: state.model, error, form: state };
 
     return (
       <div className={classList('Form-group', className)} onfocusout={() => state.validateField(key)}>
@@ -138,7 +138,7 @@ export function renderFormField<M extends Model>(
         errorId,
         descriptor,
         model: state.model,
-        form: state as ResourceFormState<any>,
+        form: state,
       })}
       {error && errorView(error, errorId)}
     </div>

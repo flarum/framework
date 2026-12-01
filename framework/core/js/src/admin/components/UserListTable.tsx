@@ -21,9 +21,9 @@ export interface UserListTableAttrs extends ResourceTableAttrs<User> {
 /**
  * The user list's table. The page's `actionItems()` ("New User") replace the table's create button
  * at the right of the toolbar, and its `columns()` replace the table's columns, the `userActions`
- * column (`userActionItems()`) included. The table container keeps the `UserListPage-grid`
- * classes, the rows and cells `data-user-id`, the cells the `UserListPage-grid-*` classes. Create
- * and edit open the page's modals.
+ * column (`userActionItems()`) included. The container carries the `UserListPage-grid` classes,
+ * rows and cells `data-user-id`, cells the `UserListPage-grid-*` classes. Create and edit open the
+ * page's modals.
  */
 export default class UserListTable extends ResourceTable<User, UserListTableAttrs> {
   oninit(vnode: Mithril.Vnode<UserListTableAttrs, this>) {
@@ -35,7 +35,7 @@ export default class UserListTable extends ResourceTable<User, UserListTableAttr
   actionItems(): ItemList<Mithril.Children> {
     const items = super.actionItems();
 
-    if (items.has('create')) items.remove('create');
+    items.remove('create');
 
     return items.merge(this.attrs.actionItems());
   }

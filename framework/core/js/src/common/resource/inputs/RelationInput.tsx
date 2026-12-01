@@ -297,12 +297,12 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
       const known = new Set(append ? this.items.map((item) => item.id()) : []);
       this.items = append ? [...this.items, ...page.items.filter((item) => !known.has(item.id()))] : page.items;
       this.hasMore = page.hasMore;
-    } catch (error) {
-      console.error(`Error loading ${this.attrs.type} for ${this.attrs.name ?? 'relation'}:`, error);
+      this.loaded = true;
+    } catch {
+      // app.store.find() already alerted; `loaded` stays false so focusing the picker retries.
     } finally {
       if (request === this.requestCount) {
         this.isLoading = false;
-        this.loaded = true;
         m.redraw();
       }
     }

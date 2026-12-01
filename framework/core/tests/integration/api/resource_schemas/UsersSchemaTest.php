@@ -10,7 +10,6 @@
 namespace Flarum\Tests\integration\api\resource_schemas;
 
 use Flarum\Group\Group;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
@@ -33,19 +32,15 @@ class UsersSchemaTest extends TestCase
         $this->prepareDatabase([
             User::class => [
                 $this->normalUser(),
-                ['id' => 3, 'username' => 'searcher', 'email' => 'searcher@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 4, 'username' => 'deleter', 'email' => 'deleter@machine.local', 'is_email_confirmed' => 1],
             ],
             Group::class => [
-                ['id' => 40, 'name_singular' => 'Searcher', 'name_plural' => 'Searchers'],
                 ['id' => 41, 'name_singular' => 'Deleter', 'name_plural' => 'Deleters'],
             ],
             'group_user' => [
-                ['user_id' => 3, 'group_id' => 40],
                 ['user_id' => 4, 'group_id' => 41],
             ],
             'group_permission' => [
-                ['permission' => 'searchUsers', 'group_id' => 40],
                 ['permission' => 'searchUsers', 'group_id' => 41],
                 ['permission' => 'user.delete', 'group_id' => 41],
             ],
@@ -82,7 +77,6 @@ class UsersSchemaTest extends TestCase
     {
         $descriptor = $this->describe(1);
 
-        $this->assertSame(1, $descriptor['schemaVersion']);
         $this->assertSame(['username', 'commentCount', 'discussionCount', 'lastSeenAt', 'joinedAt'], $descriptor['sorts']);
         $this->assertTrue($descriptor['search']);
         $this->assertSame(['defaultLimit' => 20, 'maxLimit' => 50], $descriptor['pagination']);
@@ -148,24 +142,6 @@ class UsersSchemaTest extends TestCase
         foreach (['unreadNotificationCount', 'newNotificationCount', 'preferences', 'markedAllAsReadAt', 'isAdmin'] as $name) {
             $this->assertArrayNotHasKey($name, $fields, "Self-only field [$name] is described.");
         }
-    }
-
-    #[Test]
-    public function a_user_who_can_only_search_users_gets_no_credentials_or_group_writes()
-    {
-        // With sign-up open, anyone may create an account (and so write its
-        // email); close it so the actor's own permissions are what is tested.
-        $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->set('allow_sign_up', false);
-
-        $descriptor = $this->describe(3);
-        $fields = $this->fieldsByName($descriptor);
-
-        $this->assertTrue($descriptor['capabilities']['list']);
-        $this->assertFalse($descriptor['capabilities']['create']);
-
-        $this->assertArrayNotHasKey('email', $fields);
-        $this->assertArrayHasKey('groups', $fields);
-        $this->assertArrayNotHasKey('writable', $fields['groups']);
     }
 
     #[Test]
@@ -280,9 +256,6 @@ class UsersSchemaTest extends TestCase
         ], $username['constraints']['messages']);
     }
 
-    /**
-     * The admin's descriptor is what `js/tests/fixtures/descriptors/users.json` holds for the JS tests.
-     */
     #[Test]
     public function descriptor_matches_the_js_fixture()
     {

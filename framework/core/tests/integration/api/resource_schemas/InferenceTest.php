@@ -819,7 +819,7 @@ class ScratchRecordingGroupResource extends ScratchGroupResource
 }
 
 /**
- * Produces every optional top-level key: pagination, defaultSort, search, sorts, filters, delete and rowAbilities.
+ * Produces every top-level key in {@see ResourceDescriber::KEYS}.
  *
  * @extends AbstractDatabaseResource<User>
  */
@@ -864,9 +864,6 @@ class ScratchFullUserResource extends AbstractDatabaseResource
     }
 }
 
-/**
- * Index is closed; Create is open only at type level (no model).
- */
 class ScratchLockedGroupResource extends ScratchGroupResource
 {
     public function type(): string
@@ -885,9 +882,6 @@ class ScratchLockedGroupResource extends ScratchGroupResource
     }
 }
 
-/**
- * Neither listable nor creatable.
- */
 class ScratchClosedGroupResource extends ScratchGroupResource
 {
     public function type(): string

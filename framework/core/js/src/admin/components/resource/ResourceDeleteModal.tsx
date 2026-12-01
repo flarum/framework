@@ -92,7 +92,7 @@ export default class ResourceDeleteModal<
   }
 
   onready(): void {
-    (this.element as HTMLElement | undefined)?.querySelector?.<HTMLElement>('.ResourceDeleteModal-cancel')?.focus();
+    this.element.querySelector<HTMLElement>('.ResourceDeleteModal-cancel')?.focus();
   }
 
   onsubmit(e: SubmitEvent): void {

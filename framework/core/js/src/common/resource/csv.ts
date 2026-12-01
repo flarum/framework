@@ -3,6 +3,7 @@ import type Mithril from 'mithril';
 import type Model from '../Model';
 import type { ApiQueryParamsPlural } from '../Store';
 import extractText from '../utils/extractText';
+import PaginatedListState from '../states/PaginatedListState';
 import type ResourceListState from './ResourceListState';
 
 /**
@@ -61,8 +62,7 @@ function jsonCell(value: object): string {
  *
  * The guard is uniform, so it also changes harmless values: `-5` is exported as `'-5`, and a
  * spreadsheet reads it as text. Telling a negative number from `-2+3+cmd|...` is the judgement such
- * guards get wrong. A vnode-like object (with a `tag`) or a
- * value `JSON.stringify` rejects becomes an empty cell.
+ * guards get wrong.
  */
 export function csvCell(value: unknown): string {
   if (value === null || value === undefined) return '""';
@@ -94,9 +94,6 @@ function abortError(signal: AbortSignal): unknown {
     : new DOMException('The export was aborted.', 'AbortError');
 }
 
-/**
- * Save a file through a temporary Blob link.
- */
 function download(filename: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
@@ -136,7 +133,7 @@ export async function exportCsv<M extends Model>(state: ResourceListState<M>, op
 
   if (signal?.aborted) throw abortError(signal);
 
-  const limit = descriptor?.pagination?.maxLimit ?? state.pageSize ?? 20;
+  const limit = descriptor?.pagination?.maxLimit ?? state.pageSize ?? PaginatedListState.DEFAULT_PAGE_SIZE;
   const { include, ...rest } = state.listParams();
   const params: ApiQueryParamsPlural = { ...rest };
 

@@ -34,12 +34,10 @@ export function fieldsFromDescriptor<M extends Model>(
 ): ItemList<Field<M>> {
   const fields = new ItemList<Field<M>>();
   const count = d.fields.length;
-  // A stable sort, so equal priorities keep the declaration order.
   const ordered = [...d.fields].sort((a, b) => (b.ui?.priority ?? 0) - (a.ui?.priority ?? 0));
 
   ordered.forEach((descriptor, index) => {
     const resolved = (typeof resolvers === 'function' ? resolvers(descriptor) : resolveInput(descriptor, resolvers)) ?? { input: false };
-    // `ui.widget: 'hidden'` (e.g. users' `token`): no form input.
     const editable = descriptor.ui?.widget !== 'hidden' && (isWritable(descriptor, 'create') || isWritable(descriptor, 'update'));
 
     let input = editable ? (resolved.input ?? false) : false;

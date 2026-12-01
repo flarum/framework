@@ -77,7 +77,6 @@ export function needsConfirmation<M extends Model>(action: ResourceAction<M>): b
   return !!action.destructive || action.confirm != null || !!action.fields;
 }
 
-/** Splits `models` into the ones the action `applies()` to and the ones it skips. */
 export function partitionByAction<M extends Model>(action: ResourceAction<M>, models: M[]): { applicable: M[]; skipped: M[] } {
   const applicable: M[] = [];
   const skipped: M[] = [];
@@ -132,7 +131,7 @@ export function executeAction<M extends Model>(
   const ids = new Set(applicable.map((model) => model.id()!));
   const busy = runsOf(list, action.key).find((run) => [...ids].some((id) => run.ids.has(id)));
 
-  if (busy) return busy.promise as Promise<BulkSummary<M>>;
+  if (busy) return busy.promise;
 
   const keys = running.get(list) ?? new Map<string, ActionRun[]>();
   const runs = keys.get(action.key) ?? [];
@@ -159,7 +158,7 @@ export function executeAction<M extends Model>(
     }
   })();
 
-  return run.promise as Promise<BulkSummary<M>>;
+  return run.promise;
 }
 
 /**

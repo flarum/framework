@@ -681,7 +681,6 @@ describe('ResourceListState initial view', () => {
     setUrl('');
     await loaded();
 
-    // The user cleared `status`; its default does not come back.
     expect(sentFilter()).toEqual({ scope: 'mine' });
   });
 

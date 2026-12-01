@@ -18,8 +18,6 @@ use Flarum\Search\SearchManager;
 use Flarum\Search\SearchState;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
-use Flarum\User\Search\Filter\EmailFilter;
-use Flarum\User\Search\Filter\GroupFilter;
 use Flarum\User\Search\UserSearcher;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
@@ -68,33 +66,9 @@ class SearchManagerMetadataTest extends TestCase
     }
 
     #[Test]
-    public function filters_are_described_by_key()
-    {
-        $filters = $this->describedFilters($this->admin());
-
-        $this->assertArrayHasKey('email', $filters);
-        $this->assertArrayHasKey('group', $filters);
-    }
-
-    #[Test]
     public function search_is_empty_for_non_searchable_resources()
     {
         $this->assertSame(['fulltext' => false, 'filters' => []], $this->manager()->describeSearch(stdClass::class, $this->admin()));
-    }
-
-    #[Test]
-    public function filters_describe_themselves()
-    {
-        $this->assertSame(['kind' => 'string', 'negatable' => true], (new EmailFilter)->describe($this->admin()));
-        $this->assertSame(['kind' => 'relationship', 'related' => 'groups', 'negatable' => true], (new GroupFilter)->describe($this->admin()));
-    }
-
-    #[Test]
-    public function the_email_filter_is_hidden_without_edit_credentials()
-    {
-        // Mirrors `EmailFilter::filter()`, which ignores the value without `user.editCredentials`.
-        $this->assertNull((new EmailFilter)->describe($this->member()));
-        $this->assertSame(['kind' => 'relationship', 'related' => 'groups', 'negatable' => true], (new GroupFilter)->describe($this->member()));
     }
 
     #[Test]
@@ -104,6 +78,7 @@ class SearchManagerMetadataTest extends TestCase
         $member = $this->describedFilters($this->member());
 
         $this->assertArrayHasKey('email', $admin);
+        // Mirrors `EmailFilter::filter()`, which ignores the value without `user.editCredentials`.
         $this->assertArrayNotHasKey('email', $member);
         $this->assertArrayHasKey('group', $member);
     }

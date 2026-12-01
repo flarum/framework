@@ -258,7 +258,7 @@ export default class ResourceFormState<M extends Model = Model> {
     return this.errorsByKey.get(key) ?? [];
   }
 
-  /** Whether the field's errors came from the server; they stay until a save or a client error replaces them. */
+  /** Whether the field shows client-side errors; server errors stay until a save or a client error replaces them. */
   protected hasClientErrors(key: string): boolean {
     return !!this.errorsByKey.get(key)?.some((error) => !isServerError(error));
   }

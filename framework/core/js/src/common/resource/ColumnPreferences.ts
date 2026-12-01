@@ -12,9 +12,6 @@ import GuardedStorage from './guardedStorage';
 export default class ColumnPreferences {
   protected static storage = new GuardedStorage();
 
-  /**
-   * The storage key of a type's column preferences.
-   */
   static key(type: string): string {
     return `flarum.resourceTable.${type}.columns`;
   }
@@ -24,12 +21,9 @@ export default class ColumnPreferences {
    * name columns that no longer exist; callers ignore those.
    */
   static load(type: string): Map<string, boolean> {
-    return this.parse(this.storage.read(this.key(type)) ?? null);
+    return this.parse(this.storage.read(this.key(type)));
   }
 
-  /**
-   * Store the explicit choices, column key to visible. Never throws.
-   */
   static save(type: string, choices: Map<string, boolean>): void {
     this.storage.write(this.key(type), Object.fromEntries(choices));
   }

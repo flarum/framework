@@ -46,10 +46,7 @@ type ModalClass = Parameters<ModalManagerState['show']>[0];
 /** Row menu items of destructive actions sit below this priority, after a separator. */
 const DESTRUCTIVE_BAND = -10000;
 
-/**
- * One table column. `{name, content}` is the shape of `UserListPage.columns()`; the rest is
- * optional.
- */
+/** One table column. */
 export interface ColumnData<M extends Model = Model> {
   /** The header cell's content. */
   name: Mithril.Children;
@@ -101,8 +98,9 @@ export interface ResourceTableAttrs<M extends Model = Model> extends ComponentAt
  * The admin table for one resource type, laid out after Carbon's data table: one toolbar row
  * (search, "Filter" panel, refresh, table settings, create) that a batch action bar replaces while
  * rows are selected, the active filter tags, the table (sortable headers, one overflow menu of row
- * actions per row) and core's `Pagination` below it (previous/next when the list has no total). Columns come from the definition's fields (or the
- * `columns` attr), actions from `resourceActions()`. Every region is an `ItemList` for extensions.
+ * actions per row) and core's `Pagination` below it (previous/next when the list has no total).
+ * Columns come from the definition's fields (or the `columns` attr), actions from
+ * `resourceActions()`. Every region is an `ItemList` for extensions.
  */
 export default class ResourceTable<M extends Model = Model, Attrs extends ResourceTableAttrs<M> = ResourceTableAttrs<M>> extends Component<Attrs> {
   list!: ResourceListState<M>;
@@ -314,7 +312,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
         icon={action.icon}
         disabled={!count}
         loading={isActionRunning(this.list, action.key)}
-        onclick={() => this.runAction(action, this.list.selectedModels()).catch(() => {})}
+        onclick={() => this.runAction(action, this.list.selectedModels())}
       >
         {actionLabel(action, count)}
       </Button>
@@ -704,7 +702,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     ColumnPreferences.save(this.attrs.definition.type, choices);
   }
 
-  /** The user's explicit column choices, key to visible. */
   storedChoices(): Map<string, boolean> {
     return (this.columnChoices ??= ColumnPreferences.load(this.attrs.definition.type));
   }
@@ -914,7 +911,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
   /** What clicking a row action does: its `open()` when it has one, else `runAction()` for the record. */
   triggerAction(action: ResourceAction<M>, model: M): void {
     if (action.open) action.open(model, this.actionContext());
-    else this.runAction(action, [model]).catch(() => {});
+    else this.runAction(action, [model]);
   }
 
   /** The menu button of a row action, see `triggerAction()`; loading while it runs for the record. */

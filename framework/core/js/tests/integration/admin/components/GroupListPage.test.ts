@@ -13,27 +13,10 @@ import extractText from '../../../../src/common/utils/extractText';
 import RequestError from '../../../../src/common/utils/RequestError';
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
-import { awaitTables, bootAdmin, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
+import { awaitTables, bootAdmin, modalAttrs, modalClass, render, schemaDocument } from '../../../unit/common/resource/fixtures';
 import { groupsDescriptor } from '../fixtures/groupsDescriptor';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-function modalAttrs(extra: Record<string, unknown>) {
-  return { state: {}, animateShow: (cb: () => void) => cb(), animateHide: jest.fn(), ...extra };
-}
-
-async function render<T>(component: any, attrs: Record<string, unknown>): Promise<{ out: any; modal: T }> {
-  const oninit = jest.spyOn(component.prototype, 'oninit');
-  const out = mq(component, attrs);
-  const modal = oninit.mock.contexts[0] as T;
-
-  oninit.mockRestore();
-  await flush();
-  await flush();
-  out.redraw();
-
-  return { out, modal };
-}
 
 function groupDoc(id: string, attributes: Record<string, unknown> = {}) {
   // The fixture server reports the first three groups as not deletable.
@@ -158,7 +141,6 @@ describe('GroupListPage', () => {
     expect(out).toHaveElement('tbody .Badge.Badge--group--1');
     expect(out).toContainRaw('Admins');
 
-    // Unpaginated: no page parameters, no pagination, no search, no export.
     expect(listRequests()[0].params?.page).toBeUndefined();
     expect(out).not.toHaveElement('.ResourceTable-pagination');
     expect(out).not.toHaveElement('.ResourceTable-search');
@@ -210,8 +192,6 @@ describe('GroupListPage', () => {
     app.resources.register('groups', CustomGroups);
 
     try {
-      expect(app.resources.get('groups')).toBeInstanceOf(CustomGroups);
-
       const out = await rendered();
       out.click('.ResourceTable-create');
 
@@ -220,7 +200,6 @@ describe('GroupListPage', () => {
       app.resources.register('groups', GroupDefinition);
     }
 
-    expect(app.resources.get('groups')).toBeInstanceOf(GroupDefinition);
     expect(app.resources.get('widgets').constructor).toBe(ResourceDefinition);
   });
 
@@ -385,7 +364,6 @@ describe('GroupListPage', () => {
 
       await submit(out);
 
-      // Nothing else changed: no PATCH, just the DELETE.
       expect(requests('PATCH')).toEqual([]);
       expect(iconImageRequests().map((options) => [options.method, options.url])).toEqual([
         ['DELETE', 'https://example.test/api/groups/4/icon-image'],

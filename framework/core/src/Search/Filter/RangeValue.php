@@ -23,7 +23,6 @@ class RangeValue
      */
     public static function parse(string $value, string $kind = 'date'): ?array
     {
-        $value = trim($value);
         $parts = str_contains($value, '..') ? explode('..', $value, 2) : [$value, $value];
 
         [$from, $to] = array_map(fn (string $part) => trim($part) === '' ? null : trim($part), $parts);

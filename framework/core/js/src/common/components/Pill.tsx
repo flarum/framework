@@ -6,7 +6,6 @@ import classList from '../utils/classList';
 export interface IPillAttrs extends ComponentAttrs {
   deletable?: boolean;
   ondelete?: () => void;
-  /** The delete button's accessible label. */
   deleteLabel?: string;
 }
 

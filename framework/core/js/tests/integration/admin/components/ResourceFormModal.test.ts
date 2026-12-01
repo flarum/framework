@@ -1,6 +1,5 @@
 import { jest } from '@jest/globals';
 import m from 'mithril';
-import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
 import ResourceFormModal from '../../../../src/admin/components/resource/ResourceFormModal';
 import RequestError from '../../../../src/common/utils/RequestError';
@@ -11,31 +10,13 @@ import type ItemList from '../../../../src/common/utils/ItemList';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import type { Field, FieldError } from '../../../../src/common/resource/types';
-import { bootAdmin, schemaDocument } from '../../../unit/common/resource/fixtures';
+import { bootAdmin, modalAttrs, render, schemaDocument } from '../../../unit/common/resource/fixtures';
 import { usersDescriptor } from '../fixtures/usersDescriptor';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** The fields `EditUserModal` offers an admin editing another user, besides its submit button. */
 const EDIT_USER_MODAL_CORE_FIELDS = ['username', 'email', 'password', 'groups'];
-
-function modalAttrs(extra: Record<string, unknown>) {
-  return { state: {}, animateShow: (cb: () => void) => cb(), animateHide: jest.fn(), ...extra };
-}
-
-/** Render a modal and return the output plus the component instance. */
-async function render<T>(component: any, attrs: Record<string, unknown>): Promise<{ out: any; modal: T }> {
-  const oninit = jest.spyOn(component.prototype, 'oninit');
-  const out = mq(component, attrs);
-  const modal = oninit.mock.contexts[0] as T;
-
-  oninit.mockRestore();
-  await flush();
-  await flush();
-  out.redraw();
-
-  return { out, modal };
-}
 
 function fieldKeys(items: ItemList<unknown>): string[] {
   return Object.keys(items.toObject()).filter((key) => key !== 'submit');
@@ -87,7 +68,6 @@ describe('ResourceFormModal', () => {
     );
     const { modal: editUser } = await render<EditUserModal>(EditUserModal, modalAttrs({ user }));
 
-    // The reference: what EditUserModal offers.
     expect(fieldKeys(editUser.fields())).toEqual(EDIT_USER_MODAL_CORE_FIELDS);
 
     const keys = fieldKeys(resource.fields());
@@ -114,17 +94,7 @@ describe('ResourceFormModal', () => {
     for (const name of ['username', 'email', 'password']) {
       expect(out).toHaveElement(`.Modal-body input[name=${name}][required]`);
     }
-  });
-
-  test('the credentials are required on create because the hidden token counts as absent', async () => {
-    const { modal } = await render<ResourceFormModal<User>>(
-      ResourceFormModal,
-      modalAttrs({ definition: new ResourceDefinition<User>('users'), model: null })
-    );
-    const state = modal.formState!;
-
-    expect(state.isRequired('username')).toBe(true);
-    expect(Object.keys(state.validate())).toEqual(expect.arrayContaining(['username', 'email', 'password']));
+    expect(Object.keys(modal.formState!.validate())).toEqual(expect.arrayContaining(['username', 'email', 'password']));
   });
 
   test('fields() is an ItemList that extend() can add to', async () => {
@@ -262,7 +232,6 @@ describe('ResourceFormModal', () => {
   });
 
   describe('with ui hints', () => {
-    /** The users descriptor with help, groups, a priority, markRequired and a visibleWhen field. */
     function hinted() {
       const d = usersDescriptor();
       const field = (name: string) => d.fields.find((f) => f.name === name)!;

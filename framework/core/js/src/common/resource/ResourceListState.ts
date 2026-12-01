@@ -486,7 +486,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     if (this.params.q) filter.q = this.params.q;
 
     Object.entries(this.params.filter ?? {}).forEach(([key, value]) => {
-      if (value === '' || value === null || value === undefined) return;
+      if (value === '') return;
 
       const [param, sent] = this.filterParam(key, value);
       filter[param] = sent;
@@ -519,7 +519,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
   /** Drop empty values so the params, the request and the URL agree. */
   protected clean(params: ResourceListParams): ResourceListParams {
     const out: ResourceListParams = {};
-    const filter = Object.fromEntries(Object.entries(params.filter ?? {}).filter(([, v]) => v !== '' && v !== null && v !== undefined));
+    const filter = Object.fromEntries(Object.entries(params.filter ?? {}).filter(([, v]) => v !== ''));
 
     if (params.sort) out.sort = params.sort;
     if (params.q) out.q = params.q;

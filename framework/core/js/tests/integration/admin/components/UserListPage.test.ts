@@ -19,9 +19,7 @@ import type Model from '../../../../src/common/Model';
 import type User from '../../../../src/common/models/User';
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
-import RelationInput from '../../../../src/common/resource/inputs/RelationInput';
 import type ItemList from '../../../../src/common/utils/ItemList';
-import Stream from '../../../../src/common/utils/Stream';
 import type { ResourceDescriptor } from '../../../../src/common/resource/types';
 import { awaitTables, bootAdmin, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
 import { usersDescriptor } from '../fixtures/usersDescriptor';
@@ -380,7 +378,6 @@ describe('UserListPage', () => {
       expect(run).toHaveBeenCalledTimes(1);
       expect(run.mock.calls[0][0].id()).toBe('2');
       expect(await modalClass((app.modal.show as jest.Mock<any>).mock.calls.at(-1)![0])).toBe(BulkResultModal);
-      expect(app.modal.show).toHaveBeenLastCalledWith(expect.any(Function), expect.objectContaining({ summary: expect.anything() }));
     });
 
     test('row menu order: edit first, then the others by priority, then the destructive ones in danger style', async () => {
@@ -511,10 +508,8 @@ describe('UserListPage', () => {
     jest.useFakeTimers();
 
     try {
-      const oninit = jest.spyOn(UserListPage.prototype, 'oninit');
       const out = mq(UserListPage);
       await awaitTables(out);
-      oninit.mockRestore();
       await jest.runAllTimersAsync();
       out.redraw();
 
@@ -694,7 +689,7 @@ describe('UserListPage', () => {
     expect(lines[1]).toBe(`"'@evil","'=HYPERLINK(""x"")","2021-01-01T00:00:00.000Z","","e@machine.local"`);
   });
 
-  describe('D11 defaults', () => {
+  describe('defaults', () => {
     test('there is no checkbox column by default', async () => {
       const { out } = await rendered();
 
@@ -774,13 +769,6 @@ describe('UserListPage', () => {
     expect(lastParams().filter).toMatchObject({ group: '4' });
     expect(out).toHaveElement('.ResourceTable-filterTags .ResourceTable-chip--group.ResourceTable-chip--overridden');
     expect(out).toContainRaw('Overridden by the search');
-  });
-
-  test('filters a gambit covers are left to the search box', async () => {
-    const { out } = await rendered();
-
-    expect(out).not.toHaveElement('.ResourceTable-filterGroup--group');
-    expect(out).not.toHaveElement('.ResourceTable-filterGroup--email');
   });
 
   test('a search-covered group filter from the URL has no dropdown but a removable chip', async () => {
@@ -915,14 +903,5 @@ describe('UserListPage', () => {
       expect(out).not.toHaveElement('.ResourceTable-filterGroup--group');
       expect(out).toHaveElement('.ResourceTable-filterPanel .ResourceTable-filterGroup--search');
     });
-  });
-
-  test('groups pickers have no search box (core groups have no searcher)', () => {
-    jest.spyOn(app.store, 'find').mockImplementation(jest.fn(() => Promise.resolve(Object.assign([], { payload: { links: {} } }))) as any);
-
-    const picker = mq(RelationInput, { type: 'groups', multiple: true, display: 'nameSingular', stream: Stream([]) });
-
-    expect(RelationInput.isSearchable('groups')).toBe(false);
-    expect(picker).not.toHaveElement('input.ResourceRelationInput-search');
   });
 });

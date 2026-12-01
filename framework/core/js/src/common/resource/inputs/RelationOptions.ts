@@ -82,10 +82,9 @@ export default class RelationOptions {
       this.items = append ? [...this.items, ...page.items.filter((item) => !known.has(item.id()))] : page.items;
       this.hasMore = page.hasMore;
       this.loaded = true;
-    } catch (error) {
+    } catch {
       if (request !== this.requestCount) return;
 
-      console.error(`Error loading ${this.type}:`, error);
       this.failed = true;
     } finally {
       if (request === this.requestCount) {

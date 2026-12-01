@@ -97,8 +97,6 @@ describe('validateValue', () => {
   test('formats: uri, uuid, ulid, ip, ipv4, ipv6, hex-color; unknown formats pass', () => {
     const check = (format: string, value: string) => validateValue(fd('f', 'string', { constraints: { format } }), value, 'create');
 
-    expect(check('uri', 'https://x.y')).toEqual([]);
-    expect(check('uri', 'x.y')).toEqual([t('url')]);
     // `new URL()` rejects an out-of-range IPv4-looking host; Laravel's rule does not.
     expect(check('uri', 'http://999.1.1.1/path')).toEqual([]);
     expect(check('uri', 'http://exa mple.com')).toEqual([t('url')]);

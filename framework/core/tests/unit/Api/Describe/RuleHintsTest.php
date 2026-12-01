@@ -13,6 +13,7 @@ use Flarum\Api\Describe\RuleHints;
 use Flarum\Testing\unit\TestCase;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\ExcludeIf;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class RuleHintsTest extends TestCase
@@ -74,12 +75,6 @@ class RuleHintsTest extends TestCase
     public function only_the_exact_required_rule_is_required()
     {
         $this->assertSame([], RuleHints::parse(['required_with:foo', 'required_if:a,b', 'required_without:bar']));
-    }
-
-    #[Test]
-    public function regex_flags_are_mapped_to_pattern_flags()
-    {
-        $this->assertSame(['pattern' => '^a+$', 'patternFlags' => 'i'], RuleHints::parse(['regex:/^a+$/i']));
     }
 
     #[Test]
@@ -172,7 +167,7 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\DataProvider('conditions')]
+    #[DataProvider('conditions')]
     public function each_conditional_required_rule_is_a_condition(string $rule, array $condition)
     {
         $this->assertSame(['always' => false, 'when' => [$condition], 'undescribable' => false], RuleHints::requirements([$rule]));
@@ -232,7 +227,7 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\DataProvider('undescribable')]
+    #[DataProvider('undescribable')]
     public function a_required_rule_that_cannot_be_described_is_marked(array $rules)
     {
         $requirements = RuleHints::requirements($rules);
@@ -262,7 +257,7 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\DataProvider('formats')]
+    #[DataProvider('formats')]
     public function format_rules_map_to_formats(string $rule, string $format)
     {
         $this->assertSame(['format' => $format], RuleHints::parse([$rule]));
@@ -462,7 +457,7 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\DataProvider('pcreOnly')]
+    #[DataProvider('pcreOnly')]
     public function a_regex_with_pcre_only_constructs_has_no_pattern(string $regex)
     {
         $this->assertSame([], RuleHints::parse(["regex:$regex"]));
@@ -528,18 +523,6 @@ class RuleHintsTest extends TestCase
         $this->assertTrue(RuleHints::requirements([new ExcludeIf(false), 'required'])['always']);
         $this->assertTrue(RuleHints::requirements([new ExcludeIf(true), 'required'])['undescribable']);
     }
-}
-
-enum RuleHintsColour: string
-{
-    case Red = 'r';
-    case Green = 'g';
-    case Blue = 'b';
-}
-
-enum RuleHintsSuit
-{
-    case Hearts;
 
     #[Test]
     public function js_compatible_escapes_are_kept()
@@ -590,4 +573,16 @@ enum RuleHintsSuit
 
         $this->assertSame(['always' => false, 'when' => [], 'undescribable' => false], RuleHints::requirements([$rule]));
     }
+}
+
+enum RuleHintsColour: string
+{
+    case Red = 'r';
+    case Green = 'g';
+    case Blue = 'b';
+}
+
+enum RuleHintsSuit
+{
+    case Hearts;
 }

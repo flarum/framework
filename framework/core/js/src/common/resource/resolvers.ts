@@ -104,9 +104,7 @@ export const WIDGET_ALIASES: Record<string, string> = { color: 'color-preview' }
 export function defaultInputResolvers(): ItemList<InputResolver> {
   const resolvers = new ItemList<InputResolver>();
 
-  // A string field's `ui.widget` (other than 'hidden') names its input type: `color` and `icon`
-  // render through FormGroup, any other value through the renderer an extension registers on the
-  // form's InputFactory. The inputs read a string, so a missing value starts empty.
+  // The inputs read a string, so a missing value starts empty.
   resolvers.add(
     'widget',
     (d) => {
