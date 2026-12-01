@@ -3,6 +3,7 @@ import computed from 'flarum/common/utils/computed';
 import { getPlainContent } from 'flarum/common/utils/string';
 import type Dialog from './Dialog';
 import type User from 'flarum/common/models/User';
+import type Group from 'flarum/common/models/Group';
 
 export default class DialogMessage extends Model {
   number() {
@@ -92,5 +93,12 @@ export default class DialogMessage extends Model {
   /** With flarum/likes. */
   canLike() {
     return Model.attribute<boolean | undefined>('canLike').call(this);
+  }
+
+  eventUsers() {
+    return Model.hasMany<User>('eventUsers').call(this);
+  }
+  eventGroups() {
+    return Model.hasMany<Group>('eventGroups').call(this);
   }
 }

@@ -19,8 +19,8 @@ beforeAll(() => {
 
 let nextId = 1000;
 
-/** A notice in a conversation, about user 51 ("bob"). */
-function notice(type: string, eventData: object = {}): DialogMessage {
+/** A notice in a conversation, about user 51 ("bob"), naming whom it names. */
+function notice(type: string, eventData: object = {}, eventUsers: string[] = [], eventGroups: string[] = []): DialogMessage {
   const id = String(nextId++);
 
   app.store.pushPayload({
@@ -28,9 +28,18 @@ function notice(type: string, eventData: object = {}): DialogMessage {
       type: 'dialog-messages',
       id,
       attributes: { type, eventData, number: 2, createdAt: new Date().toISOString() },
-      relationships: { user: { data: { type: 'users', id: '51' } } },
+      relationships: {
+        user: { data: { type: 'users', id: '51' } },
+        eventUsers: { data: eventUsers.map((id) => ({ type: 'users', id })) },
+        eventGroups: { data: eventGroups.map((id) => ({ type: 'groups', id })) },
+      },
     },
-    included: [{ type: 'users', id: '51', attributes: { username: 'bob', displayName: 'bob', slug: 'bob' } }],
+    included: [
+      { type: 'users', id: '51', attributes: { username: 'bob', displayName: 'bob', slug: 'bob' } },
+      { type: 'users', id: '52', attributes: { username: 'carol', displayName: 'carol', slug: 'carol' } },
+      { type: 'users', id: '53', attributes: { username: 'dave', displayName: 'dave', slug: 'dave' } },
+      { type: 'groups', id: '60', attributes: { nameSingular: 'Helper', namePlural: 'Helpers' } },
+    ],
   } as any);
 
   return app.store.getById<DialogMessage>('dialog-messages', id)!;
@@ -61,6 +70,28 @@ describe('a notice', () => {
 
     mq(EventMessage, { message }).should.contain('bob removed the conversation');
     expect(describeEvent(message, true)).toBe("bob removed the conversation's name");
+  });
+
+  it('says who brought whom in', () => {
+    expect(describeEvent(notice('usersAdded', { users: [52, 53] }, ['52', '53']), true)).toBe('bob added carol and dave');
+  });
+
+  it('says who took whom out', () => {
+    expect(describeEvent(notice('usersRemoved', { users: [52] }, ['52']), true)).toBe('bob removed carol');
+  });
+
+  it('names someone it can no longer find as deleted', () => {
+    expect(describeEvent(notice('usersAdded', { users: [99] }), true)).toBe('bob added [deleted]');
+  });
+
+  it('says who brought a group in, or took it out', () => {
+    expect(describeEvent(notice('groupsAdded', { groups: [60] }, [], ['60']), true)).toBe('bob added Helpers');
+    expect(describeEvent(notice('groupsRemoved', { groups: [60] }, [], ['60']), true)).toBe('bob removed Helpers');
+  });
+
+  it('shows each with its own icon', () => {
+    mq(EventMessage, { message: notice('usersAdded', { users: [52] }, ['52']) }).should.have('.fa-user-plus');
+    mq(EventMessage, { message: notice('groupsRemoved', { groups: [60] }, [], ['60']) }).should.have('.fa-users-slash');
   });
 
   it('is described in plain words for a preview', () => {

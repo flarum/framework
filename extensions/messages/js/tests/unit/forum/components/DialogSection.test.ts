@@ -80,7 +80,7 @@ describe("the conversation's 'cannot reply' notice", () => {
 });
 
 /** A group of the viewer and the given others, as the dialog's own endpoint describes it to the viewer. */
-function group(others: { canSendAnyMessage: boolean }[], dialog: { canSendMessage: boolean; anyoneCanReply: boolean } = { canSendMessage: true, anyoneCanReply: false }): Dialog {
+function group(others: { canSendAnyMessage: boolean }[], dialog: { canSendMessage?: boolean; anyoneCanReply?: boolean; canAddMembers?: boolean } = { canSendMessage: true, anyoneCanReply: false }): Dialog {
   const id = String(nextId++);
   const userIds = others.map(() => String(nextId++));
 
@@ -126,7 +126,12 @@ describe('a group conversation', () => {
 
     mq(m('div', section(dialog).headerInfo())).click('.DialogSection-members');
 
-    expect(show).toHaveBeenCalledWith(DetailsModal, { dialog });
+    expect(show).toHaveBeenCalledWith(DetailsModal, expect.objectContaining({ dialog }));
+  });
+
+  it('takes more people where the member may bring them in', () => {
+    expect(section(group([{ canSendAnyMessage: true }], { canAddMembers: true })).controlItems().has('addMembers')).toBe(true);
+    expect(section(group([{ canSendAnyMessage: true }], { canAddMembers: false })).controlItems().has('addMembers')).toBe(false);
   });
 
   it('can be left', () => {
