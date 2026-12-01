@@ -62,7 +62,8 @@ return [
         ->scope(Access\ScopePrivatePostVisibility::class, 'viewPrivate'),
 
     (new Extend\ModelVisibility(Discussion::class))
-        ->scope(Access\ScopePrivateDiscussionVisibility::class, 'viewPrivate'),
+        ->scope(Access\ScopePrivateDiscussionVisibility::class, 'viewPrivate')
+        ->scope(Access\ScopeEmptyDiscussionVisibility::class, 'viewEmpty'),
 
     (new Extend\ModelPrivate(Discussion::class))
         ->checker(Listener\UnapproveNewContent::markUnapprovedContentAsPrivate(...)),
