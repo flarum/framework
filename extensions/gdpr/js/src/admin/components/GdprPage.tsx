@@ -76,13 +76,13 @@ export default class GdprPage<CustomAttrs extends IPageAttrs = IPageAttrs> exten
           </div>
 
           <div className="Form-group">
-            <label>{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.title')}</label>
+            <label id="GdprPage-dataTypes">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.title')}</label>
             <p className="helpText">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.help_text')}</p>
             {this.grid()}
           </div>
 
           <div className="Form-group">
-            <label>{app.translator.trans('flarum-gdpr.admin.gdpr_page.user_table_data.title')}</label>
+            <label id="GdprPage-userColumns">{app.translator.trans('flarum-gdpr.admin.gdpr_page.user_table_data.title')}</label>
             <p className="helpText">{app.translator.trans('flarum-gdpr.admin.gdpr_page.user_table_data.help_text')}</p>
             {this.userColumnsData ? this.userColumnTable(this.userColumnsData) : <LoadingIndicator />}
           </div>
@@ -93,32 +93,35 @@ export default class GdprPage<CustomAttrs extends IPageAttrs = IPageAttrs> exten
 
   grid() {
     return (
-      <div className="GdprGrid">
-        <div class="GdprGrid-row">
-          <div className="GdprGrid-header">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.type')}</div>
-          <div className="GdprGrid-header">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.export_description')}</div>
-          <div className="GdprGrid-header">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.anonymize_description')}</div>
-          <div className="GdprGrid-header">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.delete_description')}</div>
-          <div className="GdprGrid-header">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.extension')}</div>
-        </div>
-
-        {this.gdprDataTypes.map((dataType) => (
-          <>
-            <div class="GdprGrid-row">
-              <div>
-                <Tooltip text={dataType.id()}>
-                  <span className="helpText">{dataType.type()}</span>
-                </Tooltip>
-              </div>
-              <div className="helpText">{dataType.exportDescription()}</div>
-              <div className="helpText">{dataType.anonymizeDescription()}</div>
-              <div className="helpText">{dataType.deleteDescription()}</div>
-              <div>
-                <ExtensionLink extension={dataType.extension() ? app.data.extensions[dataType.extension() as string] : null} />
-              </div>
-            </div>
-          </>
-        ))}
+      <div className="GdprTable-wrapper" role="region" tabindex="0" aria-labelledby="GdprPage-dataTypes">
+        <table className="GdprTable" aria-labelledby="GdprPage-dataTypes">
+          <thead>
+            <tr>
+              <th scope="col">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.type')}</th>
+              <th scope="col">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.export_description')}</th>
+              <th scope="col">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.anonymize_description')}</th>
+              <th scope="col">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.delete_description')}</th>
+              <th scope="col">{app.translator.trans('flarum-gdpr.admin.gdpr_page.data_types.extension')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {this.gdprDataTypes.map((dataType) => (
+              <tr key={dataType.id()}>
+                <th scope="row">
+                  <Tooltip text={dataType.id()}>
+                    <span className="helpText">{dataType.type()}</span>
+                  </Tooltip>
+                </th>
+                <td className="helpText">{dataType.exportDescription()}</td>
+                <td className="helpText">{dataType.anonymizeDescription()}</td>
+                <td className="helpText">{dataType.deleteDescription()}</td>
+                <td>
+                  <ExtensionLink extension={dataType.extension() ? app.data.extensions[dataType.extension() as string] : null} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     );
   }
@@ -127,55 +130,60 @@ export default class GdprPage<CustomAttrs extends IPageAttrs = IPageAttrs> exten
     const t = (key: string) => app.translator.trans(`flarum-gdpr.admin.gdpr_page.user_table_data.${key}`);
 
     return (
-      <div className="GdprGrid GdprGrid--userColumns">
-        <div className="GdprGrid-row">
-          <div className="GdprGrid-header">{t('column')}</div>
-          <div className="GdprGrid-header">{t('type')}</div>
-          <div className="GdprGrid-header">{t('nullable')}</div>
-          <div className="GdprGrid-header">{t('pii')}</div>
-          <div className="GdprGrid-header">{t('redacted_on_export')}</div>
-          <div className="GdprGrid-header">{t('extension')}</div>
-        </div>
+      <div className="GdprTable-wrapper" role="region" tabindex="0" aria-labelledby="GdprPage-userColumns">
+        <table className="GdprTable GdprTable--userColumns" aria-labelledby="GdprPage-userColumns">
+          <thead>
+            <tr>
+              <th scope="col">{t('column')}</th>
+              <th scope="col">{t('type')}</th>
+              <th scope="col">{t('nullable')}</th>
+              <th scope="col">{t('pii')}</th>
+              <th scope="col">{t('redacted_on_export')}</th>
+              <th scope="col">{t('extension')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(allColumns).map(([column, meta]) => {
+              const isPii = piiKeys.includes(column);
+              const redactedByExtension = column in removableColumns ? removableColumns[column] : undefined;
+              const isRedacted = redactedByExtension !== undefined;
+              const extensionId = redactedByExtension ?? (column in piiKeyExtensions ? piiKeyExtensions[column] : null);
 
-        {Object.entries(allColumns).map(([column, meta]) => {
-          const isPii = piiKeys.includes(column);
-          const redactedByExtension = column in removableColumns ? removableColumns[column] : undefined;
-          const isRedacted = redactedByExtension !== undefined;
-          const extensionId = redactedByExtension ?? (column in piiKeyExtensions ? piiKeyExtensions[column] : null);
-
-          return (
-            <div className="GdprGrid-row">
-              <div>
-                <code>{column}</code>
-              </div>
-              <div className="helpText">{meta.type}</div>
-              <div className="helpText">{meta.nullable ? t('yes') : t('no')}</div>
-              <div>
-                {isPii ? (
-                  <Tooltip text={t('pii_tooltip')}>
-                    <span className="GdprPiiBadge">
-                      <Icon name="fas fa-user-secret" /> {t('yes')}
-                    </span>
-                  </Tooltip>
-                ) : (
-                  <span className="helpText">{t('no')}</span>
-                )}
-              </div>
-              <div>
-                {isRedacted ? (
-                  <Tooltip text={t('redacted_on_export_tooltip')}>
-                    <span>{t('yes')}</span>
-                  </Tooltip>
-                ) : (
-                  <span className="helpText">{t('no')}</span>
-                )}
-              </div>
-              <div>
-                <ExtensionLink extension={extensionId ? (app.data.extensions[extensionId] ?? null) : null} />
-              </div>
-            </div>
-          );
-        })}
+              return (
+                <tr key={column}>
+                  <th scope="row">
+                    <code>{column}</code>
+                  </th>
+                  <td className="helpText">{meta.type}</td>
+                  <td className="helpText">{meta.nullable ? t('yes') : t('no')}</td>
+                  <td>
+                    {isPii ? (
+                      <Tooltip text={t('pii_tooltip')}>
+                        <span className="GdprPiiBadge">
+                          <Icon name="fas fa-user-secret" /> {t('yes')}
+                        </span>
+                      </Tooltip>
+                    ) : (
+                      <span className="helpText">{t('no')}</span>
+                    )}
+                  </td>
+                  <td>
+                    {isRedacted ? (
+                      <Tooltip text={t('redacted_on_export_tooltip')}>
+                        <span>{t('yes')}</span>
+                      </Tooltip>
+                    ) : (
+                      <span className="helpText">{t('no')}</span>
+                    )}
+                  </td>
+                  <td>
+                    <ExtensionLink extension={extensionId ? (app.data.extensions[extensionId] ?? null) : null} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     );
   }
