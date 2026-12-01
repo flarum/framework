@@ -67,6 +67,14 @@ class MessagesTest extends McpTestCase
     }
 
     #[Test]
+    public function a_conversation_reports_the_bearers_own_read_position(): void
+    {
+        $dialog = $this->toolOutput($this->callTool('get_resource', ['type' => 'dialogs', 'id' => '1'], $this->bearer($this->developerToken(3))))['data'];
+
+        $this->assertSame(1, $dialog['lastReadMessageId']);
+    }
+
+    #[Test]
     public function a_conversation_too_long_for_one_page_is_read_in_full_by_paging_older(): void
     {
         $count = 40;
@@ -305,7 +313,7 @@ class MessagesTest extends McpTestCase
         $this->assertNotNull($this->lastRead(1, 2));
 
         $this->assertSame(['left' => true, 'conversationId' => '2'], $this->toolOutput($this->callTool('leave_conversation', ['conversationId' => '2'], $auth)));
-        $this->assertNull($this->lastRead(2, 2));
+        $this->assertNotNull($this->database()->table('dialog_user')->where(['dialog_id' => 2, 'user_id' => 2])->value('left_at'));
         $this->assertEqualsCanonicalizing([3, 4], Dialog::query()->findOrFail(2)->users()->pluck('users.id')->all());
     }
 

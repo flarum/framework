@@ -11,6 +11,7 @@ export default [
   new Extend.Model(User) //
     .attribute<boolean>('canSendAnyMessage')
     .attribute<boolean>('canMessage')
+    .attribute<boolean>('refusesNewMessages')
     .attribute<boolean>('canMessageUsersWithoutPermission')
     .attribute<boolean>('canDeleteOwnMessage'),
 ];

@@ -12,7 +12,7 @@ import extendRealtime from './extendRealtime';
 import addMessageSearch from './addMessageSearch';
 import composingMessageTo from './utils/composingMessageTo';
 import addMessageLikes from './addMessageLikes';
-import addReadReceiptsSetting from './addReadReceiptsSetting';
+import addPrivacySettings from './addPrivacySettings';
 
 export { default as extend } from './extend';
 
@@ -30,7 +30,7 @@ app.initializers.add('flarum-messages', () => {
 
   app.composer.composingMessageTo = composingMessageTo;
 
-  addReadReceiptsSetting();
+  addPrivacySettings();
 
   extend(IndexSidebar.prototype, 'navItems', function (items) {
     if (app.session.user) {
@@ -62,7 +62,8 @@ app.initializers.add('flarum-messages', () => {
     if (app.session.user?.canSendAnyMessage() && user !== app.session.user && user.canMessage() !== false) {
       // Someone who can't send messages couldn't reply, so only those allowed
       // to message users without messaging permission may write to them.
-      const available = user.canSendAnyMessage() || app.session.user.canMessageUsersWithoutPermission();
+      const refuses = !!user.attribute<boolean>('refusesNewMessages');
+      const available = !refuses && (user.canSendAnyMessage() || app.session.user.canMessageUsersWithoutPermission());
 
       items.add(
         'sendMessage',
@@ -79,7 +80,13 @@ app.initializers.add('flarum-messages', () => {
                 .then(() => app.composer.show());
             });
           }}
-          helperText={available ? null : app.translator.trans('flarum-messages.forum.user_controls.cannot_reply_text')}
+          helperText={
+            available
+              ? null
+              : app.translator.trans(
+                  refuses ? 'flarum-messages.forum.user_controls.refuses_new_messages_text' : 'flarum-messages.forum.user_controls.cannot_reply_text'
+                )
+          }
         >
           {app.translator.trans('flarum-messages.forum.user_controls.send_message_button')}
         </Button>

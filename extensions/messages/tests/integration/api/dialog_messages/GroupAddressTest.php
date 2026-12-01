@@ -598,10 +598,10 @@ class GroupAddressTest extends TestCase
             $senderUser->setPreference('discloseOnline', false);
             $senderUser->save();
         }
-        $config = new Config(['url' => 'http://localhost', 'database' => ['password' => 'test-only']]);
-        $settings = new WebsocketSettings($config);
-        $manager = new ChannelManager($settings, $config);
+        $config = new Config(['url' => 'http://localhost', 'websocket' => ['app-secret' => 'test-only']]);
         $container = $this->app()->getContainer();
+        $settings = new WebsocketSettings($config, $container->make(SettingsRepositoryInterface::class), $container->make(\Illuminate\Database\ConnectionInterface::class));
+        $manager = new ChannelManager($settings, $config);
         $container->instance(WebsocketSettings::class, $settings);
         $container->instance(ChannelManager::class, $manager);
         $socket = fn ($id) => new class($id) implements ConnectionInterface {

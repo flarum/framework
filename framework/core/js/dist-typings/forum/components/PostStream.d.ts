@@ -15,7 +15,22 @@ export default class PostStream extends Component<import("../../common/Component
     discussion: any;
     stream: any;
     scrollListener: ScrollListener | undefined;
+    lastScrollTop: number | undefined;
+    lastScrollAdjustment: any;
+    scrollDirection: number | undefined;
+    /**
+     * The height each rendered placeholder was first given, by post ID, so
+     * that it doesn't resize on screen before its post arrives.
+     */
+    placeholderHeights: {} | undefined;
     view(): JSX.Element;
+    /**
+     * The median height of the posts on the page, or 0 before any has rendered.
+     * The median, so that one very tall post doesn't inflate every placeholder.
+     *
+     * @returns {number}
+     */
+    estimatePostHeight(): number;
     /**
      * @returns {ItemList<import('mithril').Children>}
      */
@@ -57,12 +72,14 @@ export default class PostStream extends Component<import("../../common/Component
     onscroll(top?: number): void;
     calculatePositionTimeout: NodeJS.Timeout | undefined;
     /**
-     * Check if either extreme of the post stream is in the viewport,
-     * and if so, trigger loading the next/previous page.
+     * Load the next or previous page once that end of the stream comes near the
+     * viewport.
      *
      * @param {number} top
+     * @param {number} direction Which way the reader is scrolling (1 down, -1 up,
+     *                           0 neither); pages that way load several viewports early.
      */
-    loadPostsIfNeeded(top?: number): void;
+    loadPostsIfNeeded(top?: number, direction?: number): void;
     updateScrubber(top?: number): void;
     /**
      * Compute which post numbers are currently visible in the viewport, without

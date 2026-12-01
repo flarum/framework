@@ -52,6 +52,7 @@ export default class Select<CustomAttrs extends ISelectAttrs = ISelectAttrs> ext
       disabled,
       className,
       class: _class,
+      wrapperAttrs,
 
       ...domAttrs
     } = this.attrs;
