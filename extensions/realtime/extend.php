@@ -134,7 +134,6 @@ return [
     (new Extend\User())
         ->registerPreference('flarum-realtime.typing-indicator-full', 'boolVal', true),
 
-
     (new Extend\ReadOnlyMode())
         ->allowRoute('api', 'websocket.auth'),
 ];
