@@ -41,6 +41,8 @@ export default class DialogSection<CustomAttrs extends IDialogStreamAttrs = IDia
     recipientCannotReply(): boolean;
     actionItems(): ItemList<Mithril.Children>;
     controlItems(): ItemList<Mithril.Children>;
+    /** The notice of who was brought in or taken out, once the stream is at its end. */
+    membersChanged(): void;
     /** Leaves the group, once the member has confirmed, and closes it. */
     leave(): Promise<void>;
 }

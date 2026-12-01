@@ -1,6 +1,7 @@
 import Model from 'flarum/common/Model';
 import type Dialog from './Dialog';
 import type User from 'flarum/common/models/User';
+import type Group from 'flarum/common/models/Group';
 export default class DialogMessage extends Model {
     number(): number;
     /** 'comment' for what a member wrote; otherwise a notice, such as 'userLeft' or 'renamed'. */
@@ -35,4 +36,6 @@ export default class DialogMessage extends Model {
     likesCount(): number | undefined;
     /** With flarum/likes. */
     canLike(): boolean | undefined;
+    eventUsers(): false | (User | undefined)[];
+    eventGroups(): false | (Group | undefined)[];
 }
