@@ -313,7 +313,7 @@ class MessagesTest extends McpTestCase
         $this->assertNotNull($this->lastRead(1, 2));
 
         $this->assertSame(['left' => true, 'conversationId' => '2'], $this->toolOutput($this->callTool('leave_conversation', ['conversationId' => '2'], $auth)));
-        $this->assertNull($this->lastRead(2, 2));
+        $this->assertNotNull($this->database()->table('dialog_user')->where(['dialog_id' => 2, 'user_id' => 2])->value('left_at'));
         $this->assertEqualsCanonicalizing([3, 4], Dialog::query()->findOrFail(2)->users()->pluck('users.id')->all());
     }
 
