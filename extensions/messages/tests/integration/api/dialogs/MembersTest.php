@@ -427,7 +427,6 @@ class MembersTest extends TestCase
         $this->assertEquals(['6'], array_column($notice['relationships']['eventUsers']['data'], 'id'));
     }
 
-
     #[Test]
     public function someone_who_left_stays_out_when_a_group_they_are_in_is_brought_in(): void
     {

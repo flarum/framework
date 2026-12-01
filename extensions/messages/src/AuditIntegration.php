@@ -11,9 +11,9 @@ namespace Flarum\Messages;
 
 use Flarum\Audit\AuditLogger;
 use Flarum\Group\Group;
-use Flarum\Messages\DialogMessage\Event\Created;
 use Flarum\Messages\Dialog\Event\MembersAdded;
 use Flarum\Messages\Dialog\Event\MembersRemoved;
+use Flarum\Messages\DialogMessage\Event\Created;
 use Flarum\Messages\DialogMessage\Event\Deleted;
 use Flarum\Messages\DialogMessage\Event\Hidden;
 use Flarum\Messages\DialogMessage\Event\Restored;
