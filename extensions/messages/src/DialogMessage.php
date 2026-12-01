@@ -68,6 +68,21 @@ class DialogMessage extends AbstractModel implements Formattable
     /** A notice: a member has named the group, or taken its name away. */
     public const RENAMED = 'renamed';
 
+    /** A notice: a member brought people into the group. Data: `{"users": [ids]}`. */
+    public const USERS_ADDED = 'usersAdded';
+
+    /** A notice: a member took people out of the group. Data: `{"users": [ids]}`. */
+    public const USERS_REMOVED = 'usersRemoved';
+
+    /** A notice: a member brought recipient Groups into the group. Data: `{"groups": [ids]}`. */
+    public const GROUPS_ADDED = 'groupsAdded';
+
+    /** A notice: a member took recipient Groups out of the group. Data: `{"groups": [ids]}`. */
+    public const GROUPS_REMOVED = 'groupsRemoved';
+
+    /** Notices of who is in the group, which nobody waits after. */
+    public const MEMBERSHIP_NOTICES = [self::USER_LEFT, self::USERS_ADDED, self::USERS_REMOVED, self::GROUPS_ADDED, self::GROUPS_REMOVED];
+
     public $timestamps = true;
 
     protected $guarded = [];

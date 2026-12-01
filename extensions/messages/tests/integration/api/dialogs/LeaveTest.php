@@ -85,7 +85,9 @@ class LeaveTest extends TestCase
 
         $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
         $this->assertEquals(404, $this->send($this->request('GET', '/api/dialogs/90', ['authenticatedAs' => 3]))->getStatusCode());
-        $this->assertFalse(UserDialogState::query()->where('dialog_id', 90)->where('user_id', 3)->exists());
+        // Kept, marked as left: a recipient Group they are in, brought in
+        // later, doesn't bring them back.
+        $this->assertNotNull(UserDialogState::query()->where('dialog_id', 90)->where('user_id', 3)->value('left_at'));
     }
 
     #[Test]
@@ -93,7 +95,7 @@ class LeaveTest extends TestCase
     {
         $this->leave(90, 3);
 
-        $this->assertEqualsCanonicalizing([4, 5], UserDialogState::query()->where('dialog_id', 90)->pluck('user_id')->all());
+        $this->assertEqualsCanonicalizing([4, 5], UserDialogState::query()->where('dialog_id', 90)->whereNull('left_at')->pluck('user_id')->all());
         $this->assertTrue(DialogMessage::query()->whereKey(90)->exists());
     }
 

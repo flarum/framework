@@ -4,14 +4,16 @@ import type DialogMessage from '../common/models/DialogMessage';
 
 const includeOf = (include?: string | string[]): string | undefined => (Array.isArray(include) ? include.join(',') : include);
 
+const MEMBERSHIP_NOTICES = ['userLeft', 'usersAdded', 'usersRemoved', 'groupsAdded', 'groupsRemoved'];
+
 /** The dropdown shows this many unread dialogs. */
 const DROPDOWN_LIMIT = 5;
 
 /**
  * Brings a new message into every list that shows its dialog, in place: the
  * payload carries the message and its dialog (with this member's unread
- * count), so only a dialog new to this browser needs fetching, for its
- * participants.
+ * count), so only a dialog new to this browser, or whose participants
+ * changed, needs fetching.
  */
 export default function onMessageCreated(data: any): void {
   const dialogId: string | undefined = data?.data?.relationships?.dialog?.data?.id;
@@ -24,11 +26,22 @@ export default function onMessageCreated(data: any): void {
   const fromSelf = message.user() === app.session.user;
 
   const show = (dialog: Dialog) => {
-    dialog.pushData({ relationships: { lastMessage: { data: { type: 'dialog-messages', id: message.id()! } } } } as any);
+    // Two notices arrive at once for people and groups brought in together:
+    // the fetch for the first may come back last.
+    const current = dialog.lastMessage();
+    if (!current || Number(current.id()) <= Number(message.id())) {
+      dialog.pushData({ relationships: { lastMessage: { data: { type: 'dialog-messages', id: message.id()! } } } } as any);
+    }
 
     app.dialogs.receive(dialog);
     // A notice, such as someone leaving, is nothing to read.
     if (!fromSelf && message.isComment()) app.dropdownDialogs.receive(dialog, DROPDOWN_LIMIT);
+
+    // Brought into a conversation: what was said before is theirs to read.
+    if (!known && broughtIn(message) && dialog.unreadCount()) {
+      app.dropdownDialogs.receive(dialog, DROPDOWN_LIMIT);
+      app.session.user!.pushAttributes({ unreadDialogCount: (app.session.user!.attribute<number>('unreadDialogCount') ?? 0) + 1 });
+    }
 
     m.redraw();
   };
@@ -46,8 +59,9 @@ export default function onMessageCreated(data: any): void {
     app.session.user!.pushAttributes({ unreadDialogCount: (app.session.user!.attribute<number>('unreadDialogCount') ?? 0) + 1 });
   }
 
-  // A dialog this browser hasn't seen needs its participants for the list.
-  if (known && known.users()) {
+  // A dialog this browser hasn't seen needs its participants for the list,
+  // and one whose participants changed needs them again.
+  if (known && known.users() && !MEMBERSHIP_NOTICES.includes(message.type() as string)) {
     show(known);
   } else {
     app.store
@@ -56,4 +70,15 @@ export default function onMessageCreated(data: any): void {
       .then(show)
       .catch(() => {});
   }
+}
+
+/** Whether the notice brought this member in, in person or with one of their groups. */
+function broughtIn(message: DialogMessage): boolean {
+  const data = message.eventData();
+  const me = app.session.user!;
+
+  if (message.type() === 'usersAdded') return (data.users || []).map(String).includes(me.id());
+  if (message.type() === 'groupsAdded') return (me.groups() || []).some((group) => group && (data.groups || []).map(String).includes(group.id()));
+
+  return false;
 }

@@ -54,7 +54,8 @@ return [
         ->cast('marked_all_dialogs_read_id', 'integer'),
 
     (new Extend\User())
-        ->registerPreference(ReadReceipts::PREFERENCE, 'boolval', true),
+        ->registerPreference(ReadReceipts::PREFERENCE, 'boolval', true)
+        ->registerPreference(NewRecipients::REFUSE_PREFERENCE, 'boolval', false),
 
     (new Extend\ModelVisibility(Dialog::class))
         ->scope(Access\ScopeDialogVisibility::class),

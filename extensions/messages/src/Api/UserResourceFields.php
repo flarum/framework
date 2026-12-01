@@ -14,6 +14,7 @@ use Flarum\Api\Resource\UserResource;
 use Flarum\Api\Schema;
 use Flarum\Messages\Access\MessagingPermission;
 use Flarum\Messages\Dialog;
+use Flarum\Messages\NewRecipients;
 use Flarum\User\User;
 
 class UserResourceFields
@@ -37,6 +38,10 @@ class UserResourceFields
                 ->description('Whether you can send this user a private message.')
                 ->visible(fn (User $user, Context $context) => $context->collection instanceof UserResource && $context->getActor()->can('sendAnyMessage'))
                 ->get(fn (User $user, Context $context) => $context->getActor()->can('message', $user)),
+            Schema\Boolean::make('refusesNewMessages')
+                ->description('Whether this user turns away new private conversations from you.')
+                ->visible(fn (User $user, Context $context) => $context->collection instanceof UserResource && $context->getActor()->can('sendAnyMessage'))
+                ->get(fn (User $user, Context $context) => NewRecipients::refuses($user, $context->getActor())),
             Schema\Boolean::make('canMessageUsersWithoutPermission')
                 ->visible(fn (User $user, Context $context) => $context->getActor()->is($user))
                 ->get(fn (User $user) => MessagingPermission::canMessageUsersWithoutPermission($user)),

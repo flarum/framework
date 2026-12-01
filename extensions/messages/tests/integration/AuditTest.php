@@ -207,4 +207,25 @@ class AuditTest extends TestCase
 
         $this->assertLogDoesntExist('dialog.message_edited');
     }
+
+    #[Test]
+    public function bringing_people_and_groups_into_a_group_and_taking_them_out_is_logged_for_each(): void
+    {
+        $this->setting('flarum-messages.recipient_groups', '[4]');
+
+        $this->sendSuccessfulRequest('POST', '/api/dialogs/103/add-members', [
+            'json' => ['data' => ['attributes' => ['users' => [['id' => '4']], 'groups' => [['id' => '4']]]]],
+        ]);
+        $this->sendSuccessfulRequest('POST', '/api/dialogs/103/remove-members', [
+            'json' => ['data' => ['attributes' => ['users' => [['id' => '5']], 'groups' => [['id' => '4']]]]],
+        ]);
+
+        $this->assertEquals([['dialog_id' => 103, 'user_id' => 4]], $this->payloads('dialog.member_added'));
+        $this->assertEquals([['dialog_id' => 103, 'user_id' => 5]], $this->payloads('dialog.member_removed'));
+        $this->assertEquals([['dialog_id' => 103, 'group_id' => 4]], $this->payloads('dialog.group_added'));
+        $this->assertEquals([['dialog_id' => 103, 'group_id' => 4]], $this->payloads('dialog.group_removed'));
+        // The notices are no messages anyone sent.
+        $this->assertLogDoesntExist('dialog.group_posted');
+        $this->assertLogDoesntExist('dialog.posted');
+    }
 }

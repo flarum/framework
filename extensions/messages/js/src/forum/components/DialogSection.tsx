@@ -17,6 +17,7 @@ import RenameDialogModal from './RenameDialogModal';
 import listItems from 'flarum/common/helpers/listItems';
 import classList from 'flarum/common/utils/classList';
 import leaveDialog from '../utils/leaveDialog';
+import chooseMembersToAdd from '../utils/chooseMembersToAdd';
 
 export interface IDialogStreamAttrs extends ComponentAttrs {
   dialog: Dialog;
@@ -113,7 +114,10 @@ export default class DialogSection<CustomAttrs extends IDialogStreamAttrs = IDia
     if (dialog.isGroup()) {
       return [
         <h2 className="DialogSection-header-info-title">{dialog.title()}</h2>,
-        <Button className="Button Button--link DialogSection-members" onclick={() => app.modal.show(DetailsModal, { dialog })}>
+        <Button
+          className="Button Button--link DialogSection-members"
+          onclick={() => app.modal.show(DetailsModal, { dialog, onchange: () => this.membersChanged() })}
+        >
           {(dialog.groups() || []).length
             ? app.translator.trans('flarum-messages.forum.dialog_section.details_modal.recipients')
             : app.translator.trans('flarum-messages.forum.dialog_section.members_button', { count: (dialog.users() || []).length })}
@@ -181,7 +185,10 @@ export default class DialogSection<CustomAttrs extends IDialogStreamAttrs = IDia
 
     items.add(
       'details',
-      <Button icon="fas fa-info-circle" onclick={() => app.modal.show(DetailsModal, { dialog: this.attrs.dialog })}>
+      <Button
+        icon="fas fa-info-circle"
+        onclick={() => app.modal.show(DetailsModal, { dialog: this.attrs.dialog, onchange: () => this.membersChanged() })}
+      >
         {app.translator.trans('flarum-messages.forum.dialog_section.controls.details_button')}
       </Button>
     );
@@ -206,6 +213,16 @@ export default class DialogSection<CustomAttrs extends IDialogStreamAttrs = IDia
       );
     }
 
+    if (this.attrs.dialog.canAddMembers()) {
+      items.add(
+        'addMembers',
+        <Button icon="fas fa-user-plus" onclick={() => chooseMembersToAdd(this.attrs.dialog, () => this.membersChanged())}>
+          {app.translator.trans('flarum-messages.forum.dialog_section.controls.add_members_button')}
+        </Button>,
+        40
+      );
+    }
+
     // Only a group: leaving a direct conversation would leave nobody in it.
     if (this.attrs.dialog.isGroup()) {
       items.add(
@@ -218,6 +235,11 @@ export default class DialogSection<CustomAttrs extends IDialogStreamAttrs = IDia
     }
 
     return items;
+  }
+
+  /** The notice of who was brought in or taken out, once the stream is at its end. */
+  membersChanged(): void {
+    this.messages.catchUp().then(() => m.redraw());
   }
 
   /** Leaves the group, once the member has confirmed, and closes it. */
