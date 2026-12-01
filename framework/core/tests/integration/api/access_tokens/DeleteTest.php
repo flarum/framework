@@ -17,7 +17,9 @@ use Flarum\Http\RememberAccessToken;
 use Flarum\Http\SessionAccessToken;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\Event\OtherSessionsTerminated;
 use Flarum\User\User;
+use Illuminate\Contracts\Events\Dispatcher;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -176,6 +178,57 @@ class DeleteTest extends TestCase
                 ->where('type', DeveloperAccessToken::$type)
                 ->count()
         );
+    }
+
+    #[Test]
+    public function terminating_all_other_sessions_dispatches_an_event_after_the_tokens_are_gone()
+    {
+        $dispatched = [];
+
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(
+            OtherSessionsTerminated::class,
+            function (OtherSessionsTerminated $event) use (&$dispatched) {
+                $dispatched[] = [
+                    $event->user->id,
+                    AccessToken::query()->where('user_id', 1)->where('type', SessionAccessToken::$type)->count(),
+                ];
+            }
+        );
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/sessions', [
+                'authenticatedAs' => 1,
+            ])
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertSame([[1, 0]], $dispatched);
+    }
+
+    #[Test]
+    public function terminating_no_other_sessions_dispatches_no_event()
+    {
+        $this->app();
+
+        AccessToken::query()->where('user_id', 2)->whereIn('type', [SessionAccessToken::$type, RememberAccessToken::$type])->delete();
+
+        $dispatched = false;
+
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(
+            OtherSessionsTerminated::class,
+            function () use (&$dispatched) {
+                $dispatched = true;
+            }
+        );
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/sessions', [
+                'authenticatedAs' => 2,
+            ])
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertFalse($dispatched);
     }
 
     public static function canDeleteTokensDataProvider(): array

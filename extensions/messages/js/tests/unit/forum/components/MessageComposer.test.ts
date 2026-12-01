@@ -23,6 +23,8 @@ beforeAll(() => {
       { type: 'users', id: '4', attributes: { username: 'erin' } },
       // An account nobody can write to, such as one anonymised by flarum/gdpr.
       { type: 'users', id: '5', attributes: { username: 'Anonymous1', canMessage: false, canSendAnyMessage: false } },
+      // Turns new conversations away.
+      { type: 'users', id: '6', attributes: { username: 'frank', canSendAnyMessage: true, canMessage: true, refusesNewMessages: true } },
     ],
   } as any);
 });
@@ -80,6 +82,14 @@ describe('who is listed to message', () => {
 describe('picking who to message', () => {
   it("marks members who can't reply as unavailable, with the reason", () => {
     expect(picker().unavailable?.(user('2'))).toBeTruthy();
+  });
+
+  it('marks members who turn new conversations away as unavailable, with the reason', () => {
+    expect(picker().unavailable?.(user('6'))).toBeTruthy();
+  });
+
+  it('still lists them', () => {
+    expect(excludes(picker(), user('6'))).toBe(false);
   });
 
   it('leaves members who can reply available', () => {

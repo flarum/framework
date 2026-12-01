@@ -57,6 +57,8 @@ class Websocket implements MessageComponentInterface
             ->generateSocketId($conn)
             ->establishConnection($conn);
 
+        $this->manager->connectionOpened($conn);
+
         // Let's create a fulfilled promise
         $this->createFulfilledPromise(0);
     }

@@ -43,17 +43,15 @@ class LeaveDialogHandler
             // still see the other, and neither take the emptied group away.
             Dialog::query()->whereKey($dialog->id)->lockForUpdate()->first();
 
-            if ($dialog->groups()->exists()) {
-                $state = UserDialogState::query()->firstOrCreate(
-                    ['dialog_id' => $dialog->id, 'user_id' => $actor->id],
-                    ['joined_at' => Carbon::now(), 'is_recipient' => false]
-                );
-                $state->is_recipient = false;
-                $state->left_at = Carbon::now();
-                $state->save();
-            } else {
-                $dialog->users()->detach($actor->id);
-            }
+            // A row kept, rather than none: it keeps them out though a
+            // recipient Group they are in is, or is later, brought in.
+            $state = UserDialogState::query()->firstOrCreate(
+                ['dialog_id' => $dialog->id, 'user_id' => $actor->id],
+                ['joined_at' => Carbon::now(), 'is_recipient' => false]
+            );
+            $state->is_recipient = false;
+            $state->left_at = Carbon::now();
+            $state->save();
 
             // Those still in it are told who left, in its stream.
             if ($dialog->users()->exists() || $dialog->groups()->exists()) {

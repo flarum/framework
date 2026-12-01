@@ -59,16 +59,16 @@ class ConnectionLogger extends Logger implements ConnectionInterface
     }
 
     /**
-     * Close the connection.
-     *
+     * @param int $code
      * @return void
      */
-    public function close()
+    public function close($code = 1000)
     {
         /** @phpstan-ignore-next-line */
         $this->warn("Connection id {$this->connection->socketId} closing.");
 
-        $this->connection->close();
+        /** @phpstan-ignore-next-line */
+        $this->connection->close($code);
     }
 
     /**

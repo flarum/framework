@@ -122,6 +122,16 @@ export default [
     )
     .permission(
       () => ({
+        icon: 'fas fa-user-minus',
+        label: app.translator.trans('flarum-messages.admin.permissions.remove_members_label'),
+        permission: 'dialog.removeMembers',
+        allowGuest: false,
+      }),
+      'moderate',
+      96
+    )
+    .permission(
+      () => ({
         icon: 'fas fa-times',
         label: app.translator.trans('flarum-messages.admin.permissions.delete_messages_forever_label'),
         permission: 'dialog.deleteMessages',

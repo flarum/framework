@@ -19,9 +19,29 @@ class ProtocolMessage extends Message
     {
         $eventName = Str::camel(Str::after($this->payload->event, ':'));
 
-        if (method_exists($this, $eventName) && $eventName !== 'respond') {
-            call_user_func([$this, $eventName], $this->connection, $this->payload->data ?? new stdClass());
+        if (! in_array($eventName, ['ping', 'subscribe', 'unsubscribe'], true)) {
+            return;
         }
+
+        if ($eventName === 'ping') {
+            $this->ping($this->connection);
+
+            return;
+        }
+
+        $data = $this->payload->data ?? null;
+
+        if (! $data instanceof stdClass || ! isset($data->channel) || ! is_string($data->channel)) {
+            return;
+        }
+
+        foreach (['auth', 'channel_data'] as $field) {
+            if (isset($data->$field) && ! is_string($data->$field)) {
+                return;
+            }
+        }
+
+        $this->{$eventName}($this->connection, $data);
     }
 
     protected function ping(ConnectionInterface $connection): void
