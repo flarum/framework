@@ -15,7 +15,22 @@ export default class PostStream extends Component<import("../../common/Component
     discussion: any;
     stream: any;
     scrollListener: ScrollListener | undefined;
+    lastScrollTop: number | undefined;
+    lastScrollAdjustment: any;
+    scrollDirection: number | undefined;
+    /**
+     * The height each rendered placeholder was first given, by post ID, so
+     * that it doesn't resize on screen before its post arrives.
+     */
+    placeholderHeights: {} | undefined;
     view(): JSX.Element;
+    /**
+     * The median height of the posts on the page, or 0 before any has rendered.
+     * The median, so that one very tall post doesn't inflate every placeholder.
+     *
+     * @returns {number}
+     */
+    estimatePostHeight(): number;
     /**
      * @returns {ItemList<import('mithril').Children>}
      */
@@ -34,6 +49,12 @@ export default class PostStream extends Component<import("../../common/Component
      */
     afterPostItems(post: import("../../common/models/Post").default, index: number): ItemList<import("mithril").Children>;
     /**
+     * Items rendered after the last post, only while the last post is within
+     * the loaded window. Includes the reply placeholder as `reply` at priority
+     * -100 for guests and users who can reply, so check `has('reply')` before
+     * moving it. Each item must have a `key`: they render among the stream's
+     * keyed posts.
+     *
      * @returns {ItemList<import('mithril').Children>}
      */
     endItems(): ItemList<import("mithril").Children>;
@@ -51,12 +72,14 @@ export default class PostStream extends Component<import("../../common/Component
     onscroll(top?: number): void;
     calculatePositionTimeout: NodeJS.Timeout | undefined;
     /**
-     * Check if either extreme of the post stream is in the viewport,
-     * and if so, trigger loading the next/previous page.
+     * Load the next or previous page once that end of the stream comes near the
+     * viewport.
      *
      * @param {number} top
+     * @param {number} direction Which way the reader is scrolling (1 down, -1 up,
+     *                           0 neither); pages that way load several viewports early.
      */
-    loadPostsIfNeeded(top?: number): void;
+    loadPostsIfNeeded(top?: number, direction?: number): void;
     updateScrubber(top?: number): void;
     /**
      * Compute which post numbers are currently visible in the viewport, without
@@ -124,6 +147,24 @@ export default class PostStream extends Component<import("../../common/Component
      * @return {JQueryDeferred}
      */
     scrollToIndex(index: number, animate: boolean, reply: boolean): JQueryDeferred<any>;
+    /**
+     * The item that reply navigation scrolls to: the reply placeholder, or the
+     * last post when an extension has removed it.
+     *
+     * The placeholder is found by its `data-index`, one past the last post's,
+     * because extensions may render items below it.
+     *
+     * @return {JQuery}
+     */
+    $replyItem(): JQuery;
+    /**
+     * The scroll position that lines the bottom of the reply item up with the
+     * top of the composer.
+     *
+     * @param {JQuery} $item
+     * @return {number}
+     */
+    replyScrollTop($item: JQuery): number;
     /**
      * Scroll down to the given post.
      *

@@ -15,9 +15,21 @@ class ActorReference
 {
     private User $actor;
 
-    public function setActor(User $actor): void
+    private ?AccessToken $accessToken = null;
+
+    /**
+     * Swapping the actor drops the token unless one is given; a token given must
+     * be the one the actor authenticated with.
+     */
+    public function setActor(User $actor, ?AccessToken $accessToken = null): void
     {
         $this->actor = $actor;
+        $this->accessToken = $accessToken;
+    }
+
+    public function getAccessToken(): ?AccessToken
+    {
+        return $this->accessToken;
     }
 
     public function getActor(): User

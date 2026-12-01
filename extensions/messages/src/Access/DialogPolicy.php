@@ -28,6 +28,16 @@ class DialogPolicy extends AbstractPolicy
         return $dialog->isGroup() && $this->view($actor, $dialog);
     }
 
+    public function addMembers(User $actor, Dialog $dialog): bool
+    {
+        return MessagingPermission::canAddMembersTo($actor, $dialog) && $this->view($actor, $dialog);
+    }
+
+    public function removeMembers(User $actor, Dialog $dialog): bool
+    {
+        return MessagingPermission::canRemoveMembersFrom($actor, $dialog) && $this->view($actor, $dialog);
+    }
+
     public function sendMessage(User $actor, Dialog $dialog): bool
     {
         return $this->view($actor, $dialog) && MessagingPermission::canSendIn($actor, $dialog);

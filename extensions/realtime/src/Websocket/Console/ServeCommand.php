@@ -16,12 +16,14 @@ use Flarum\Realtime\Websocket\IndexTypingPresence;
 use Flarum\Realtime\Websocket\Logger\ConnectionLogger;
 use Flarum\Realtime\Websocket\Logger\HttpLogger;
 use Flarum\Realtime\Websocket\Logger\WebsocketLogger;
+use Flarum\Realtime\Websocket\RevokedTokenSweep;
 use Flarum\Realtime\Websocket\Server\HttpServer;
 use Flarum\Realtime\Websocket\Settings;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Database\ConnectionInterface;
+use Psr\Log\LoggerInterface;
 use Ratchet\Http\Router;
 use Ratchet\Server\IoServer;
 use React\EventLoop\Loop;
@@ -93,6 +95,8 @@ class ServeCommand extends Command
         $this->restartOnCachedSignal($loop, $cache);
         $this->restartOnExtensionChanges($loop);
         $this->sweepIndexTyping($loop);
+        $this->pruneTerminations($loop);
+        $this->sweepRevokedTokens($loop);
         $this->refreshPermissionCache($loop);
         $this->broadcastAssetsRevisionOnStartup($loop);
     }
@@ -148,6 +152,30 @@ class ServeCommand extends Command
         $loop->addPeriodicTimer(2, function () use ($presence) {
             $presence->sweep();
         });
+    }
+
+    protected function sweepRevokedTokens(LoopInterface $loop): void
+    {
+        $sweep = $this->getLaravel()->make(RevokedTokenSweep::class);
+
+        $run = function (callable $check) {
+            try {
+                $check();
+            } catch (\Throwable $e) {
+                // A database hiccup must not stop the server; the next run retries.
+                $this->getLaravel()->make(LoggerInterface::class)->warning('Revoked token sweep failed: '.$e->getMessage());
+            }
+        };
+
+        $loop->addPeriodicTimer(30, fn () => $run($sweep));
+        $loop->addPeriodicTimer(2, fn () => $run($sweep->checkNew(...)));
+    }
+
+    protected function pruneTerminations(LoopInterface $loop): void
+    {
+        $manager = $this->getLaravel()->make(Manager::class);
+
+        $loop->addPeriodicTimer(60, fn () => $manager->pruneTerminations());
     }
 
     /**

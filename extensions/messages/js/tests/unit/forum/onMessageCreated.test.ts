@@ -341,18 +341,83 @@ describe('a new message', () => {
 });
 
 describe('a notice arriving live', () => {
-  // Someone leaving, say: news in the conversation, but nothing to read.
+  // Someone renaming it, say: news in the conversation, but nothing to read.
   it('moves its group up the list, but not into the unread dropdown', () => {
     listed(app.dialogs, dialogData('71'), dialogData('72'));
     listed(app.dropdownDialogs);
 
     const payload = created('72', THEM, 0);
-    (payload.data.attributes as any) = { type: 'userLeft', eventData: {} };
+    (payload.data.attributes as any) = { type: 'renamed', eventData: { name: 'Trip' } };
 
     onMessageCreated(payload);
 
     expect(ids(app.dialogs)).toEqual(['72', '71']);
     expect(ids(app.dropdownDialogs)).toEqual([]);
     expect(unreadDialogCount()).toBe(0);
+  });
+});
+
+describe('a notice that people came or went', () => {
+  it.each(['userLeft', 'usersAdded'])('fetches its dialog again after %s, for who is in it now', (type) => {
+    listed(app.dialogs, dialogData('1'));
+    const find = jest.spyOn(app.store, 'find').mockImplementation((() => new Promise(() => {})) as any);
+    const payload = created('1', THEM, 0);
+    (payload.data.attributes as any).type = type;
+
+    onMessageCreated(payload);
+
+    expect(find).toHaveBeenCalledWith('dialogs', '1', expect.anything());
+  });
+
+  it('leaves a dialog it knows alone for any other message', () => {
+    listed(app.dialogs, dialogData('1'));
+    const find = jest.spyOn(app.store, 'find');
+
+    onMessageCreated(created('1', THEM, 1));
+
+    expect(find).not.toHaveBeenCalled();
+  });
+});
+
+describe('being brought into a conversation', () => {
+  it('counts it as unread when there is history to read', async () => {
+    jest
+      .spyOn(app.store, 'find')
+      .mockImplementation(((type: string, id: string) => Promise.resolve(app.store.pushObject(dialogData(id, 3) as any))) as any);
+    const payload = created('31', THEM, 0);
+    Object.assign(payload.data.attributes, { type: 'usersAdded', eventData: { users: [Number(ME)] } });
+
+    onMessageCreated(payload);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(unreadDialogCount()).toBe(1);
+  });
+
+  // The conversation is already counted, just not in this browser's store.
+  it('leaves the count alone for any other notice in a conversation it has not loaded', async () => {
+    jest
+      .spyOn(app.store, 'find')
+      .mockImplementation(((type: string, id: string) => Promise.resolve(app.store.pushObject(dialogData(id, 3) as any))) as any);
+    const payload = created('32', THEM, 0);
+    Object.assign(payload.data.attributes, { type: 'renamed', eventData: { name: 'Trip' } });
+
+    onMessageCreated(payload);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(unreadDialogCount()).toBe(0);
+  });
+});
+
+describe('two notices arriving together', () => {
+  it('keeps the later one as the last message whichever fetch comes back last', () => {
+    listed(app.dialogs, dialogData('41'));
+    const later = created('41', THEM, 0);
+    const earlier = { ...created('41', THEM, 0), data: { ...later.data, id: String(Number(later.data.id) - 50) } };
+    onMessageCreated(later);
+    onMessageCreated(earlier);
+
+    expect(app.store.getById<Dialog>('dialogs', '41')!.lastMessage()!.id()).toBe(later.data.id);
   });
 });

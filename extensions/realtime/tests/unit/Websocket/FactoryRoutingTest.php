@@ -14,6 +14,7 @@ use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\IndexTypingPresence;
 use Flarum\Realtime\Websocket\Message\Factory;
 use Illuminate\Container\Container;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Ratchet\ConnectionInterface;
@@ -64,8 +65,13 @@ class FactoryRoutingTest extends TestCase
 
     private function frame(array $payload): MessageInterface
     {
+        return $this->rawFrame(json_encode($payload));
+    }
+
+    private function rawFrame(string $json): MessageInterface
+    {
         $message = $this->createStub(MessageInterface::class);
-        $message->method('getPayload')->willReturn(json_encode($payload));
+        $message->method('getPayload')->willReturn($json);
 
         return $message;
     }
@@ -145,5 +151,76 @@ class FactoryRoutingTest extends TestCase
         ]);
 
         Factory::forMessage($frame, $attacker, $manager)->respond();
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function malformedProtocolFrames(): iterable
+    {
+        yield 'subscribe with string data' => [['event' => 'pusher:subscribe', 'data' => 'x']];
+        yield 'unsubscribe with string data' => [['event' => 'pusher:unsubscribe', 'data' => 'x']];
+        yield 'subscribe with no data' => [['event' => 'pusher:subscribe']];
+        yield 'subscribe with array channel' => [['event' => 'pusher:subscribe', 'data' => ['channel' => ['a', 'b']]]];
+        yield 'subscribe with missing channel' => [['event' => 'pusher:subscribe', 'data' => ['auth' => 'x']]];
+        yield 'event is an array' => [['event' => ['x'], 'data' => []]];
+        yield 'channel_data is an object' => [['event' => 'pusher:subscribe', 'data' => ['channel' => 'presence-x', 'auth' => 'a:b', 'channel_data' => ['id' => 1]]]];
+        yield 'auth is an object' => [['event' => 'pusher:subscribe', 'data' => ['channel' => 'private-x', 'auth' => ['a' => 'b']]]];
+        yield 'a method that is not a protocol handler' => [['event' => 'pusher:respond', 'data' => ['channel' => 'public']]];
+    }
+
+    #[Test]
+    #[DataProvider('malformedProtocolFrames')]
+    public function malformed_protocol_frame_is_dropped_without_crashing(array $payload): void
+    {
+        $connection = $this->connection('1.1');
+
+        $manager = $this->createMock(Manager::class);
+        $manager->expects($this->never())->method('subscribeToChannel');
+        $manager->expects($this->never())->method('unsubscribeFromChannel');
+
+        Factory::forMessage($this->frame($payload), $connection, $manager)->respond();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function nonObjectFrames(): iterable
+    {
+        yield 'json string scalar' => ['"x"'];
+        yield 'json null' => ['null'];
+        yield 'json number' => ['123'];
+        yield 'json array' => ['["pusher:subscribe"]'];
+        yield 'not json at all' => ['this is not json'];
+    }
+
+    #[Test]
+    #[DataProvider('nonObjectFrames')]
+    public function non_object_frame_is_handled_without_crashing(string $json): void
+    {
+        $connection = $this->connection('1.1');
+
+        $manager = $this->createMock(Manager::class);
+        $manager->expects($this->never())->method('subscribeToChannel');
+
+        Factory::forMessage($this->rawFrame($json), $connection, $manager)->respond();
+    }
+
+    #[Test]
+    public function well_formed_subscribe_frame_still_dispatches_to_the_manager(): void
+    {
+        $connection = $this->connection('1.1');
+
+        $manager = $this->createMock(Manager::class);
+        $manager->expects($this->once())
+            ->method('subscribeToChannel')
+            ->with($connection, 'private-user=1', $this->anything());
+
+        $frame = $this->frame([
+            'event' => 'pusher:subscribe',
+            'data' => ['channel' => 'private-user=1', 'auth' => 'key:sig'],
+        ]);
+
+        Factory::forMessage($frame, $connection, $manager)->respond();
     }
 }

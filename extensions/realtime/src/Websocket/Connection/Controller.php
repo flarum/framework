@@ -35,6 +35,12 @@ abstract class Controller implements HttpServerInterface
      */
     protected RequestInterface $request;
     protected int $contentLength = 0;
+
+    /**
+     * Only for routes whose clients make each request unique: the SDK signs two
+     * identical pushes in the same second identically, and both must be delivered.
+     */
+    protected bool $rejectsReplays = false;
     protected string $buffer = '';
 
     /**
@@ -109,6 +115,10 @@ abstract class Controller implements HttpServerInterface
             'contentLength' => $this->contentLength,
         ] = $this->pending()[$conn];
 
+        if (strlen($this->buffer) > $this->contentLength) {
+            throw new \InvalidArgumentException('Request body is longer than its Content-Length.');
+        }
+
         if (! $this->verifyContentLength()) {
             return;
         }
@@ -146,6 +156,15 @@ abstract class Controller implements HttpServerInterface
 
         $this->validateSignature($request);
 
+        if ($this->rejectsReplays && ! resolve(SeenSignatures::class)->firstUse(
+            (string) $request->getQueryParams()['auth_signature'],
+            (int) $request->getQueryParams()['auth_timestamp']
+        )) {
+            $this->sendAndClose($conn, new JsonResponse(new \stdClass()));
+
+            return;
+        }
+
         $response = $this($request);
 
         // Allow for async IO in the controller action
@@ -166,9 +185,23 @@ abstract class Controller implements HttpServerInterface
 
     protected function contentLength(array $headers): int
     {
-        return collect($headers)->first(function ($values, $header) {
+        $value = (string) (collect($headers)->first(function ($values, $header) {
             return \strtolower($header) === 'content-length';
-        })[0] ?? 0;
+        })[0] ?? '0');
+
+        if (! ctype_digit($value) || strlen($value) > 18 || (int) $value > static::maxBodySize()) {
+            throw new \InvalidArgumentException('Invalid Content-Length header.');
+        }
+
+        return (int) $value;
+    }
+
+    /**
+     * The body is buffered until it is complete, before the signature is checked.
+     */
+    protected static function maxBodySize(): int
+    {
+        return ((int) (\getenv('WSS_MAX_BODY_SIZE_KB') ?: 4096)) * 1024;
     }
 
     protected function verifyContentLength(): bool
@@ -179,7 +212,7 @@ abstract class Controller implements HttpServerInterface
     protected function validateSignature(ServerRequest $request): void
     {
         $params = Arr::except($request->getQueryParams(), [
-            'auth_signature', 'body_md5', 'appId', 'appKey', 'channelName',
+            'auth_signature', 'body_md5', 'appId', 'appKey', 'channelName', 'userId', 'tokenId', 'apiKeyId',
         ]);
 
         if ($this->buffer !== '') {
@@ -195,8 +228,16 @@ abstract class Controller implements HttpServerInterface
 
         $authSignature = hash_hmac('sha256', $signature, $settings->appSecret);
 
-        if ($authSignature !== $request->getQueryParams()['auth_signature']) {
+        $given = $request->getQueryParams()['auth_signature'] ?? null;
+
+        if (! is_string($given) || ! hash_equals($authSignature, $given)) {
             throw new Exception('Invalid auth signature provided.');
+        }
+
+        $timestamp = $request->getQueryParams()['auth_timestamp'] ?? null;
+
+        if (! is_numeric($timestamp) || abs(time() - (int) $timestamp) > SeenSignatures::WINDOW) {
+            throw new Exception('Expired auth timestamp.');
         }
     }
 

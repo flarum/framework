@@ -84,7 +84,7 @@ function refresh(dialog: Dialog): void {
   const wasUnread = (dialog.unreadCount() ?? 0) > 0;
 
   app.store
-    .find<Dialog>('dialogs', dialog.id()!, { include: 'lastMessage' })
+    .find<Dialog>('dialogs', dialog.id()!, { include: 'lastMessage,lastMessage.eventUsers,lastMessage.eventGroups' })
     .then(() => {
       const user = app.session.user;
 
