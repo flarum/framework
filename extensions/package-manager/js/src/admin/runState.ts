@@ -117,7 +117,7 @@ export function shouldPoll(run: RunLike | null | undefined, polling: boolean): b
   return !polling && runIsLive(run);
 }
 
-export type PollAction = 'drive' | 'watch' | 'stop';
+export type PollAction = 'drive' | 'watch' | 'pause';
 
 export interface PollOutcome {
   action: PollAction;
@@ -129,6 +129,17 @@ export interface PollOutcome {
 
 const BASE_DELAY = 1500;
 const MAX_DELAY = 15000;
+
+/**
+ * Failed polls in a row before the page stops trying by itself and says so.
+ *
+ * It used to back off for ever, saying it would keep trying while nothing on
+ * screen moved. The update does not need this page: the forum finishes a swap
+ * on its next request and carries the rest on (Run\Unfinished,
+ * Run\Continuation). So after this many the page pauses, says the update
+ * carries on without it, and offers Keep trying.
+ */
+export const PAUSE_AFTER = 8;
 
 /**
  * What to do after an attempt to drive the run.
@@ -148,7 +159,7 @@ export function pollOutcome(status: number | null, misses: number): PollOutcome 
   }
 
   return {
-    action: 'watch',
+    action: misses >= PAUSE_AFTER ? 'pause' : 'watch',
     delayMs: Math.min(BASE_DELAY * misses, MAX_DELAY),
     /*
      * A 4xx here is an expired session far more often than anything else: the
@@ -249,4 +260,18 @@ export function requestSequence() {
       current++;
     },
   };
+}
+
+/**
+ * Whether a failed poll was the forum saying "the new files are going in".
+ *
+ * While an update swaps its files, every request is answered 503 by
+ * Run\Unfinished before Flarum boots, the step request included. That is the
+ * update working, for a few seconds, not the page failing to reach it, so it is
+ * not counted as a miss.
+ */
+export function isSwappingAnswer(status: number | null, body: unknown): boolean {
+  const code = (body as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
+
+  return status === 503 && code === 'extension_manager_updating';
 }

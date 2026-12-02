@@ -3,6 +3,8 @@ import {
   isExactPin,
   dismissalApplies,
   hidesPage,
+  isSwappingAnswer,
+  PAUSE_AFTER,
   pollOutcome,
   requestSequence,
   runIsLive,
@@ -95,6 +97,16 @@ describe('a poll that cannot drive the run', () => {
   it('falls back to watching rather than giving up', () => {
     expect(pollOutcome(500, 1).action).toBe('watch');
     expect(pollOutcome(400, 3).action).toBe('watch');
+  });
+
+  /*
+   * The page backed off for ever while saying it would keep trying. It now
+   * stops by itself after a few failures and says so; the forum carries the
+   * update on without it.
+   */
+  it('pauses after repeated failures instead of trying silently for ever', () => {
+    expect(pollOutcome(502, PAUSE_AFTER - 1).action).toBe('watch');
+    expect(pollOutcome(502, PAUSE_AFTER).action).toBe('pause');
   });
 
   it('backs off, but not without limit', () => {
@@ -270,5 +282,17 @@ describe('a late /state reply must not undo a newer change', () => {
 
     expect(seq.isCurrent(inFlight)).toBe(false);
     expect(seq.isCurrent(seq.next())).toBe(true);
+  });
+});
+
+describe('the forum answering while files are swapped', () => {
+  it('is the update working, not a failed poll', () => {
+    expect(isSwappingAnswer(503, { errors: [{ code: 'extension_manager_updating' }] })).toBe(true);
+  });
+
+  it('is only that answer', () => {
+    expect(isSwappingAnswer(503, { errors: [{ code: 'extension_manager_stuck' }] })).toBe(false);
+    expect(isSwappingAnswer(503, null)).toBe(false);
+    expect(isSwappingAnswer(500, { errors: [{ code: 'extension_manager_updating' }] })).toBe(false);
   });
 });

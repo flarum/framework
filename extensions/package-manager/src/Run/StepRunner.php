@@ -158,6 +158,26 @@ class StepRunner
         }
     }
 
+    /**
+     * Run some work under the run's lock, or refuse while a step holds it: what
+     * Stop uses so it never lands in the middle of a step.
+     */
+    public function whileHolding(string $id, string $busy, \Closure $work): mixed
+    {
+        $lock = $this->acquire($id);
+
+        if ($lock === null) {
+            throw new \Flarum\ExtensionManager\Exception\RefusedException($busy, 'run_in_progress', 409);
+        }
+
+        try {
+            return $work();
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
     /** @return resource|null */
     protected function acquire(string $id)
     {

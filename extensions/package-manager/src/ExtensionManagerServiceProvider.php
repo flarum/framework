@@ -12,6 +12,7 @@ namespace Flarum\ExtensionManager;
 use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Host\StorageDir;
+use Flarum\ExtensionManager\Run\Continuation;
 use Flarum\ExtensionManager\Run\Drivers;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
@@ -138,5 +139,23 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
                 StorageDir::of($storage).'/locks'
             );
         });
+    }
+
+    /**
+     * Carry on an update nobody is driving, after this request's response has
+     * gone out. See Run\Continuation. One stat per web request when no update
+     * is running.
+     */
+    public function boot(): void
+    {
+        if (PHP_SAPI === 'cli' || ! Continuation::canFinishResponseEarly()) {
+            return;
+        }
+
+        $id = Continuation::due(StorageDir::of($this->container->make(Paths::class)->storage).'/runs', time());
+
+        if ($id !== null) {
+            $this->container->make(Continuation::class)->afterResponse($id);
+        }
     }
 }

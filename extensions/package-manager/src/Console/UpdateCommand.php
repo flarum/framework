@@ -391,7 +391,7 @@ class UpdateCommand extends AbstractCommand
              * fail as soon as a constructor has changed (1.24.0 to 1.25.0,
              * "TranslatorInterface, string given" at Finishing up).
              */
-            if ($run->phase === 'apply' && in_array(static::SELF, $run->items, true)) {
+            if ($run->phase === 'apply' && (in_array(static::SELF, $run->items, true) || (new WorkDir($this->translator, $this->paths->storage, $run->id))->plans(static::SELF))) {
                 $replacedItself = true;
             }
 

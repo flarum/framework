@@ -13,6 +13,7 @@ use Flarum\ExtensionManager\Console\CheckCommand;
 use Flarum\ExtensionManager\Console\PruneCommand;
 use Flarum\ExtensionManager\Console\RebuildAssetsCommand;
 use Flarum\ExtensionManager\Console\RepairFormatterCommand;
+use Flarum\ExtensionManager\Console\StatusCommand;
 use Flarum\ExtensionManager\Console\UpdateCommand;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Exception\RefusedExceptionHandler;
@@ -46,6 +47,7 @@ return [
          * present for.
          */
         ->command(UpdateCommand::class)
+        ->command(StatusCommand::class)
         /*
          * Daily, and cheap enough to mean it. This is one HTTP call per
          * installed package with no Composer involved — a resolve on a schedule
@@ -88,6 +90,7 @@ return [
         ->post('/extension-manager/update', 'extension-manager.update', Controller\StartController::class)
         ->post('/extension-manager/step', 'extension-manager.step', Controller\StepController::class)
         ->post('/extension-manager/rollback', 'extension-manager.rollback', Controller\RollbackController::class)
+        ->post('/extension-manager/stop', 'extension-manager.stop', Controller\StopController::class)
         /*
          * GET is a dry run (what a prune would free, for the confirm); POST
          * prunes or saves the retention settings. Kept off /state, which is

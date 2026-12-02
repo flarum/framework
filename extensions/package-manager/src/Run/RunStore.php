@@ -70,8 +70,33 @@ class RunStore
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.state_move_failed', ['path' => $path]));
         }
 
+        $this->markLive($run);
+
         // Every run that reaches an end is in the history, from this one place.
         (new History(dirname(rtrim($this->dir, '/'))))->record($run);
+    }
+
+    /**
+     * runs/live names the run still going, when it last moved and which process
+     * last saved it, and is gone when none is: what Continuation and
+     * extension-manager:status read, one stat when nothing is being updated.
+     */
+    protected function markLive(Run $run): void
+    {
+        $live = rtrim($this->dir, '/').'/live';
+
+        if ($run->isFinished()) {
+            $current = json_decode((string) @file_get_contents($live), true);
+
+            if (is_array($current) && ($current['id'] ?? null) === $run->id) {
+                @unlink($live);
+            }
+
+            return;
+        }
+
+        @file_put_contents($live.'.tmp', json_encode(['id' => $run->id, 'movedAt' => $run->movedAt, 'pid' => getmypid()]));
+        @rename($live.'.tmp', $live);
     }
 
     /** @return list<array<string,mixed>> what changed recently, newest first */
