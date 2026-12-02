@@ -9,8 +9,8 @@
 
 namespace Flarum\ExtensionManager\Console;
 
-use Flarum\ExtensionManager\Run\Status;
 use Flarum\Console\AbstractCommand;
+use Flarum\ExtensionManager\Run\Status;
 use Flarum\Foundation\Paths;
 
 /**
