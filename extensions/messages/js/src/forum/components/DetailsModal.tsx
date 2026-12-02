@@ -2,7 +2,7 @@ import app from 'flarum/forum/app';
 import Modal, { type IInternalModalAttrs } from 'flarum/common/components/Modal';
 import type Dialog from '../../common/models/Dialog';
 import type User from 'flarum/common/models/User';
-import type Group from 'flarum/common/models/Group';
+import Group from 'flarum/common/models/Group';
 import ItemList from 'flarum/common/utils/ItemList';
 import Mithril from 'mithril';
 import Avatar from 'flarum/common/components/Avatar';
@@ -44,7 +44,9 @@ export default class DetailsModal<CustomAttrs extends IDetailsModalAttrs = IDeta
                 group && (
                   <div className="DetailsModal-recipient" key={'group-' + group.id()}>
                     <GroupBadge group={group} className="DetailsModal-recipient-group" /> {group.namePlural()}
-                    {dialog.canRemoveMembers() && this.removeButton(group.namePlural(), [], [group])}
+                    {dialog.canRemoveMembers() &&
+                      (group.id() !== Group.ADMINISTRATOR_ID || dialog.canRemoveAdministrators()) &&
+                      this.removeButton(group.namePlural(), [], [group])}
                   </div>
                 )
             )}
@@ -56,9 +58,7 @@ export default class DetailsModal<CustomAttrs extends IDetailsModalAttrs = IDeta
                     <span className="DetailsModal-recipient-username">{username(recipient)}</span>
                   </Link>
                   <div className="badges">{listItems(recipient.badges().toArray())}</div>
-                  {dialog.canRemoveMembers() &&
-                    recipient !== app.session.user &&
-                    this.removeButton(extractText(username(recipient)), [recipient], [])}
+                  {this.canRemove(recipient) && this.removeButton(extractText(username(recipient)), [recipient], [])}
                 </div>
               );
             })}
@@ -76,6 +76,13 @@ export default class DetailsModal<CustomAttrs extends IDetailsModalAttrs = IDeta
         {this.infoItems().toArray()}
       </div>
     );
+  }
+
+  canRemove(recipient: User): boolean {
+    const dialog = this.attrs.dialog;
+    const isAdministrator = (recipient.groups() || []).some((group) => group && group.id() === Group.ADMINISTRATOR_ID);
+
+    return !!dialog.canRemoveMembers() && recipient !== app.session.user && (!isAdministrator || !!dialog.canRemoveAdministrators());
   }
 
   removeButton(name: string, users: User[], groups: Group[]): Mithril.Children {

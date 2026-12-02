@@ -195,6 +195,8 @@ flarum-messages:
     too_many_groups_message: "A message can go to at most {count} groups."
     groups_unavailable_message: These groups cannot receive messages.
     not_members_message: Only those in the conversation can be taken out of it.
+    cannot_remove_administrator_message: Only a moderator can take administrators out of a conversation.
+    cannot_remove_member_message: Only a moderator can make this change to who is in the conversation.
     cannot_bring_back_message: Only whoever started the conversation, or a moderator, can bring back someone who left it or was taken out.
 
     dialog:
