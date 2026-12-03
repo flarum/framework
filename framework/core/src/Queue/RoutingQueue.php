@@ -110,9 +110,10 @@ class RoutingQueue implements Queue
         return $this->driver->pushRaw($payload, $queue, $options);
     }
 
+    // The worker passes the queue's position in `--queue=a,b` as a 2nd arg; RedisQueue blocks only on the first.
     public function pop($queue = null)
     {
-        return $this->driver->pop($queue);
+        return $this->driver->pop(...func_get_args());
     }
 
     public function size($queue = null)
