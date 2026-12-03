@@ -19,8 +19,9 @@ use RuntimeException;
 /**
  * JSON Web Key Set endpoint — `/.well-known/jwks.json`.
  *
- * Exposes the RSA public key so OIDC/OAuth 2 clients can verify JWT access
- * tokens and ID tokens issued by this provider without a pre-shared key.
+ * Exposes the RSA public keys so OIDC/OAuth 2 clients can verify JWT access
+ * tokens and ID tokens issued by this provider without a pre-shared key. A
+ * token's `kid` header names the key that signed it.
  */
 class JwksController implements RequestHandlerInterface
 {
@@ -30,30 +31,27 @@ class JwksController implements RequestHandlerInterface
 
     public function handle(Request $request): ResponseInterface
     {
-        $publicKeyPem = $this->keys->publicKey()->getKeyContents();
+        $keys = [];
 
-        $details = openssl_pkey_get_details(openssl_pkey_get_public($publicKeyPem) ?: throw new RuntimeException('Invalid public key'));
+        // During a rotation, the replaced key too: tokens it signed are still valid.
+        foreach ($this->keys->verificationKeys() as $key) {
+            $details = openssl_pkey_get_details(openssl_pkey_get_public($key['publicKey']) ?: throw new RuntimeException('Invalid public key'));
 
-        if ($details === false || ! isset($details['rsa'])) {
-            throw new RuntimeException('Failed to extract RSA key details');
-        }
+            if ($details === false || ! isset($details['rsa'])) {
+                throw new RuntimeException('Failed to extract RSA key details');
+            }
 
-        $modulus = $details['rsa']['n'];
-        $exponent = $details['rsa']['e'];
-
-        // Key ID: a deterministic fingerprint so clients can cache by kid.
-        $kid = substr(hash('sha256', $publicKeyPem), 0, 16);
-
-        return new JsonResponse([
-            'keys' => [[
+            $keys[] = [
                 'kty' => 'RSA',
                 'use' => 'sig',
                 'alg' => 'RS256',
-                'kid' => $kid,
-                'n' => $this->base64UrlEncode($modulus),
-                'e' => $this->base64UrlEncode($exponent),
-            ]],
-        ]);
+                'kid' => $key['id'],
+                'n' => $this->base64UrlEncode($details['rsa']['n']),
+                'e' => $this->base64UrlEncode($details['rsa']['e']),
+            ];
+        }
+
+        return new JsonResponse(['keys' => $keys]);
     }
 
     private function base64UrlEncode(string $bytes): string
