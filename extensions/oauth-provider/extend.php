@@ -85,4 +85,13 @@ return [
         ->schedule(Console\PruneClientsCommand::class, function (Event $event): void {
             $event->daily();
         }),
+
+    // Signing an app in or out, as logging in and out are. Registering a new
+    // app is not: it stays refused until read-only mode ends.
+    (new Extend\ReadOnlyMode())
+        ->allowRoute('forum', 'oauthProvider.authorize.post')
+        ->allowRoute('forum', 'oauthProvider.token')
+        ->allowRoute('forum', 'oauthProvider.revoke')
+        ->allowRoute('api', 'oauthProvider.oauth-consents.delete')
+        ->allowRoute('api', 'oauthProvider.oauth-consents.revokeAll'),
 ];

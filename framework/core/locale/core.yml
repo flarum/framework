@@ -37,10 +37,13 @@ core:
           label: Your <code>config.php</code> file is overriding these settings.
           help: You can still change these settings here, but they will not take effect until you set <code>offline</code> to <code>0</code> in your <code>config.php</code> file.
         help: Put your forum in maintenance mode to prevent users from accessing it.
+        read_only_exempt_admins_help: When this is off, administrators can only turn read-only mode off.
+        read_only_exempt_admins_label: Let administrators make changes in read-only mode
         options:
           none: No maintenance.
           high: High maintenance mode. No one can access the forum (can only be enabled through config.php)
           low: Low maintenance mode. Admins can access the forum.
+          read_only: Read-only mode. Everyone can browse the forum, but no one can post or make changes.
           safe: Safe mode. No extensions are booted and only admins can access the forum.
         safe_mode_extensions: Extensions allowed to boot during safe mode
         safe_mode_extensions_override_help: "This setting is overridden by the <code>safe_mode_extensions</code> key in your <code>config.php</code> file. (<b>{extensions}</b>)"
@@ -1080,6 +1083,7 @@ core:
       payload_too_large_message: The request payload was too large.
       permission_denied_message: You do not have permission to do that.
       rate_limit_exceeded_message: You're going a little too quickly. Please try again in a few seconds.
+      read_only_mode_message: The forum is read only for now, so this could not be saved. Please try again later.
       render_failed_message: Sorry, we encountered an error while displaying this content. If you're a user, please try again later. If you're an administrator, take a look in your Flarum log files for more information.
 
     # These translations are used by gambits. Gambit keys must be in snake_case, no spaces.
@@ -1182,6 +1186,8 @@ core:
       bisecting: Running an extension bisect process to determine which extension is causing an issue.
       bisecting_continue: Continue bisecting
       maintenance_mode_low: Down for maintenance. Only administrators can access the forum.
+      maintenance_mode_read_only: The forum is read only for now. You can browse, but posting and other changes are paused.
+      maintenance_mode_read_only_exempt: The forum is read only for everyone else. As an administrator, you can still make changes.
       maintenance_mode_safe: Down for maintenance with safe mode. Only administrators can access the forum and no extensions are booted.
 
     # The names of the discussion list's sort options. These live here rather
@@ -1319,6 +1325,7 @@ core:
       not_found_title: Page not found
       not_found_return_link: "Return to {forum}"
       permission_denied: You do not have permission to access this page.
+      read_only_mode: This forum is read only for now, so this could not be saved. Please try again later.
       unknown: An error occurred while trying to load this page.
 
     # Translations in this namespace are displayed by the basic HTML discussion index.

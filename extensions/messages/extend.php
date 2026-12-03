@@ -196,4 +196,8 @@ return [
                 ->entity('dialogs', fn () => Dialog::query(), 'created_at')
                 ->entity('dialog_replies', fn () => DialogMessage::query()->where('number', '>', 1)->where('type', DialogMessage::COMMENT), 'created_at'),
         ]),
+
+    (new Extend\ReadOnlyMode())
+        ->allowRoute('api', 'dialogs.read')
+        ->allowUpdate('dialogs.update', ['lastReadMessageId']),
 ];

@@ -15,6 +15,7 @@ use Flarum\Foundation\ErrorHandling\JsonApiFormatter;
 use Flarum\Foundation\ErrorHandling\Registry;
 use Flarum\Foundation\ErrorHandling\Reporter;
 use Flarum\Foundation\MaintenanceMode;
+use Flarum\Foundation\ReadOnlyMode;
 use Flarum\Http\Middleware as HttpMiddleware;
 use Flarum\Http\RouteCollection;
 use Flarum\Http\RouteHandlerFactory;
@@ -98,11 +99,16 @@ class ApiServiceProvider extends AbstractServiceProvider
                 HttpMiddleware\SetLocale::class,
                 'flarum.api.route_resolver',
                 'flarum.api.check_for_maintenance',
+                'flarum.api.check_for_read_only',
                 HttpMiddleware\CheckCsrfToken::class,
                 Middleware\ThrottleApi::class,
                 Middleware\RecordFailedLogins::class,
                 HttpMiddleware\PopulateWithActor::class,
             ];
+        });
+
+        $this->container->bind('flarum.api.check_for_read_only', function (Container $container) {
+            return new HttpMiddleware\CheckForReadOnlyMode($container->make(ReadOnlyMode::class), 'api');
         });
 
         $this->container->bind('flarum.api.error_handler', function (Container $container) {

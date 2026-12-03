@@ -19,6 +19,7 @@ use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\Foundation\Console\AssetsPublishCommand;
 use Flarum\Foundation\Console\CacheClearCommand;
 use Flarum\Foundation\Console\InfoCommand;
+use Flarum\Queue\Console\WorkCommand;
 use Flarum\User\Console\BackfillAvatarVariantsCommand;
 use Flarum\User\Console\ConvertAvatarsToWebpCommand;
 use Illuminate\Console\CacheCommandMutex;
@@ -88,13 +89,25 @@ class ConsoleServiceProvider extends AbstractServiceProvider
         $this->container->singleton('flarum.console.scheduled', function () {
             return [];
         });
+
+        // The database queue worker finishes what was queued, as read-only mode
+        // still lets some writes through, such as revoking a token.
+        $this->container->singleton('flarum.console.scheduled.read_only', function () {
+            return [WorkCommand::class];
+        });
     }
 
     public function boot(Container $container, Dispatcher $events, LaravelSchedule $schedule): void
     {
+        $runWhileReadOnly = $container->make('flarum.console.scheduled.read_only');
+
         foreach ($container->make('flarum.console.scheduled') as $scheduled) {
             $event = $schedule->command($scheduled['command'], $scheduled['args']);
             $scheduled['callback']($event);
+
+            if ($schedule instanceof Schedule && in_array($scheduled['command'], $runWhileReadOnly, true)) {
+                $schedule->runWhileReadOnly($event);
+            }
         }
 
         $events->listen(CommandFinished::class, function (CommandFinished $event) use ($container) {

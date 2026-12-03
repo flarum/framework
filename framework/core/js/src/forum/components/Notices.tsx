@@ -84,7 +84,7 @@ export default class Notices extends Component {
       items.add(
         'maintenanceMode',
         <Alert type="error" dismissible={false} className="Alert--maintenanceMode" containerClassName="container">
-          {app.translator.trans('core.lib.notices.maintenance_mode_' + app.data.maintenanceMode)}
+          {app.translator.trans('core.lib.notices.maintenance_mode_' + app.data.maintenanceMode + (app.data.readOnlyExempt ? '_exempt' : ''))}
         </Alert>,
         80
       );

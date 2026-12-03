@@ -52,6 +52,7 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'fontawesome_source' => 'local',
             'fontawesome_forced_style' => '',
             'maintenance_mode' => 'none',
+            'read_only_exempt_admins' => false,
             'show_language_selector' => true,
             'show_theme_selector' => true,
             'show_post_source' => false,

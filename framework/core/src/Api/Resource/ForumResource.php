@@ -18,6 +18,7 @@ use Flarum\Forum\Branding\SplashScreen;
 use Flarum\Forum\ServiceWorker;
 use Flarum\Foundation\Application;
 use Flarum\Foundation\Config;
+use Flarum\Foundation\ReadOnlyMode;
 use Flarum\Group\Group;
 use Flarum\Http\UrlGenerator;
 use Flarum\Mail\MailWebhooks;
@@ -43,6 +44,8 @@ class ForumResource extends AbstractResource implements Findable
 
     protected MailWebhooks $webhooks;
 
+    protected ReadOnlyMode $readOnly;
+
     public function __construct(
         protected UrlGenerator $url,
         protected SettingsRepositoryInterface $settings,
@@ -50,12 +53,14 @@ class ForumResource extends AbstractResource implements Findable
         Factory $filesystemFactory,
         ?Branding $branding = null,
         ?SplashScreen $splashScreen = null,
-        ?MailWebhooks $webhooks = null
+        ?MailWebhooks $webhooks = null,
+        ?ReadOnlyMode $readOnly = null
     ) {
         $this->assetsFilesystem = $filesystemFactory->disk('flarum-assets');
         $this->branding = $branding ?? resolve(Branding::class);
         $this->splashScreen = $splashScreen ?? resolve(SplashScreen::class);
         $this->webhooks = $webhooks ?? resolve(MailWebhooks::class);
+        $this->readOnly = $readOnly ?? resolve(ReadOnlyMode::class);
     }
 
     public function type(): string
@@ -166,7 +171,7 @@ class ForumResource extends AbstractResource implements Findable
                 ->description('Custom HTML added to every page footer.')
                 ->get(fn () => $this->settings->get('custom_footer')),
             Schema\Boolean::make('allowSignUp')
-                ->get(fn () => $this->settings->get('allow_sign_up')),
+                ->get(fn () => $this->settings->get('allow_sign_up') && ! $this->readOnly->active()),
             Schema\Str::make('defaultRoute')
                 ->description('The path of the forum home page, such as /all.')
                 ->get(fn () => $this->settings->get('default_route')),

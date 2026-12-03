@@ -142,6 +142,7 @@ export enum MaintenanceMode {
   HIGH_MAINTENANCE = 'high',
   LOW_MAINTENANCE = 'low',
   SAFE_MODE = 'safe',
+  READ_ONLY = 'read_only',
 }
 
 export interface ApplicationData {
@@ -153,6 +154,8 @@ export interface ApplicationData {
   /** Token representing the compiled asset revisions the page booted with. */
   assetsRevision?: string;
   maintenanceMode?: MaintenanceMode;
+  /** Read-only mode is on, but the current user is exempt from it. */
+  readOnlyExempt?: boolean;
   bisecting?: boolean;
   [key: string]: unknown;
 }
@@ -875,6 +878,8 @@ export default class Application {
 
         if (code === 'db_error' && app.session.user?.isAdmin()) {
           content = app.translator.trans('core.lib.error.db_error_message');
+        } else if (code === 'read_only_mode') {
+          content = app.translator.trans('core.lib.error.read_only_mode_message');
         } else if (this.requestWasCrossOrigin(error)) {
           content = app.translator.trans('core.lib.error.generic_cross_origin_message');
         } else {

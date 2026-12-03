@@ -90,7 +90,7 @@ export default class DashboardPage extends AdminPage {
             dismissible: false,
           }}
         >
-          {app.translator.trans('core.lib.notices.maintenance_mode_' + app.data.maintenanceMode)}
+          {app.translator.trans('core.lib.notices.maintenance_mode_' + app.data.maintenanceMode + (app.data.readOnlyExempt ? '_exempt' : ''))}
         </AlertWidget>,
         110
       );

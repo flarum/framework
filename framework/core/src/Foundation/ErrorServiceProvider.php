@@ -49,6 +49,7 @@ class ErrorServiceProvider extends AbstractServiceProvider
 
                 // 503 Service Unavailable
                 'maintenance' => 503,
+                'read_only_mode' => 503,
             ];
         });
 

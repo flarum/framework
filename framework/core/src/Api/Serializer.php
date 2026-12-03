@@ -10,6 +10,8 @@
 namespace Flarum\Api;
 
 use Closure;
+use Flarum\Api\Context as FlarumContext;
+use Flarum\Foundation\ReadOnlyMode;
 use Illuminate\Support\Collection;
 use RuntimeException;
 use Tobyz\JsonApiServer\Context;
@@ -58,10 +60,17 @@ class Serializer extends \Tobyz\JsonApiServer\Serializer
      */
     private array $models = [];
 
+    private ?ReadOnlyMode $readOnly = null;
+
     public function __construct(Context $context)
     {
         $this->context = $context->withSerializer($this);
         $this->deferred = new Collection();
+
+        if ($context instanceof FlarumContext) {
+            $readOnly = resolve(ReadOnlyMode::class);
+            $this->readOnly = $readOnly->appliesTo($context->getActor()) ? $readOnly : null;
+        }
 
         parent::__construct($context);
     }
@@ -151,6 +160,10 @@ class Serializer extends \Tobyz\JsonApiServer\Serializer
                     ($value = $field->serializeValue($value, $context)) ||
                     ! $field instanceof Relationship
                 ) {
+                    if ($value === true && $this->readOnly?->hidesAttribute($field->name)) {
+                        $value = false;
+                    }
+
                     set_value($this->map[$key], $field, $value);
                 } elseif ($context->include === null) {
                     $this->emptyUnlessIncluded[$key][$field->name] = true;
