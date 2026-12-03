@@ -81,6 +81,11 @@ return [
         ->register(Provider\OAuthProviderServiceProvider::class),
 
     (new Extend\Console())
+        ->command(Console\KeysCommand::class)
+        ->command(Console\GenerateKeysCommand::class)
+        ->command(Console\ExportKeysCommand::class)
+        ->command(Console\RotateKeysCommand::class)
+        ->command(Console\DeleteStoredKeysCommand::class)
         ->command(Console\PruneClientsCommand::class)
         ->schedule(Console\PruneClientsCommand::class, function (Event $event): void {
             $event->daily();

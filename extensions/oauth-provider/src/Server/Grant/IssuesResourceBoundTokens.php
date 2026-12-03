@@ -11,6 +11,9 @@ namespace Flarum\OAuthProvider\Server\Grant;
 
 use DateInterval;
 use DateTimeImmutable;
+use Defuse\Crypto\Crypto;
+use Defuse\Crypto\Exception\WrongKeyOrModifiedCiphertextException;
+use Defuse\Crypto\Key;
 use Flarum\OAuthProvider\Models\AccessToken;
 use Flarum\OAuthProvider\Models\AuthCode;
 use Flarum\OAuthProvider\Models\RefreshToken;
@@ -23,6 +26,7 @@ use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Exception\UniqueTokenIdentifierConstraintViolationException;
 use League\OAuth2\Server\RequestEvent;
+use LogicException;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -32,6 +36,9 @@ use Psr\Http\Message\ServerRequestInterface;
 trait IssuesResourceBoundTokens
 {
     protected ResourceRegistry $resources;
+
+    /** @var list<Key> */
+    protected array $decryptionKeys = [];
 
     /**
      * The resource the next access token is bound to; set by the grant once
@@ -53,6 +60,37 @@ trait IssuesResourceBoundTokens
     public function setResourceRegistry(ResourceRegistry $resources): void
     {
         $this->resources = $resources;
+    }
+
+    /**
+     * Codes and refresh tokens are encrypted with the key in use, but may
+     * have been encrypted with a key it replaced.
+     *
+     * @param non-empty-list<Key> $keys The one in use first.
+     */
+    public function setDecryptionKeys(array $keys): void
+    {
+        $this->decryptionKeys = $keys;
+    }
+
+    /**
+     * Replaces CryptTrait::decrypt(), which knows one key only.
+     *
+     * @param string $encryptedData
+     * @return string
+     */
+    protected function decrypt($encryptedData)
+    {
+        foreach ($this->decryptionKeys as $key) {
+            try {
+                return Crypto::decrypt($encryptedData, $key);
+            } catch (WrongKeyOrModifiedCiphertextException) {
+            } catch (\Exception $e) {
+                throw new LogicException($e->getMessage(), 0, $e);
+            }
+        }
+
+        throw new LogicException('Integrity check failed.');
     }
 
     /**
