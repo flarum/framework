@@ -17,6 +17,7 @@ export interface IMessageComposerAttrs extends IComposerBodyAttrs {
   replyingTo?: Dialog;
   onsubmit?: (message: DialogMessage) => void;
   recipients?: User[];
+  recipientGroups?: Group[];
 }
 
 /**
@@ -55,7 +56,8 @@ export default class MessageComposer<CustomAttrs extends IMessageComposerAttrs =
 
     this.recipients = this.composer.fields.recipients;
     this.composer.fields.recipientGroups =
-      this.composer.fields.recipientGroups || Stream((this.attrs.replyingTo?.groups() || []).filter((group): group is Group => !!group));
+      this.composer.fields.recipientGroups ||
+      Stream((this.attrs.replyingTo?.groups() || this.attrs.recipientGroups || []).filter((group): group is Group => !!group));
     this.recipientGroups = this.composer.fields.recipientGroups;
   }
 

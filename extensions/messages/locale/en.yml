@@ -27,6 +27,11 @@ flarum-messages:
 
   # Translations in this namespace are used by the forum user interface.
   forum:
+    compose_link:
+      cannot_send_message_text: You don't have permission to send messages.
+      more_recipients_text: "{count, plural, one {# other} other {# others}}"
+      recipients_skipped_text: "{count, plural, one {This recipient couldn't be added} other {These recipients couldn't be added}}: {recipients}"
+
     composer:
       discard_confirmation: You have not sent your message. Are you sure you want to discard it?
       placeholder: Write a message...
