@@ -30,6 +30,45 @@ class AutoloadFiles
     /** @return list<string> the files no longer required */
     public static function pruneMissing(string $vendorDir): array
     {
+        return self::prune($vendorDir, fn (string $path) => ! is_file($path));
+    }
+
+    /**
+     * Before the first package of a swap moves: drop the `autoload.files` entries
+     * of every package in the plan, except the early bootstrap's own. Composer
+     * requires those files before the early bootstrap runs, so a swap cut off
+     * after one of them moved would fail every request before recovery could
+     * start. The rebuild at the end of the swap writes back what is installed.
+     *
+     * @param list<string> $packageDirs vendor-relative directories, e.g. "acme/widget"
+     * @return list<string> the files whose entries were dropped
+     */
+    public static function withdraw(string $vendorDir, array $packageDirs, string $keep): array
+    {
+        $vendorDir = rtrim($vendorDir, '/');
+        $prefixes = array_map(fn (string $dir) => $vendorDir.'/'.trim($dir, '/').'/', $packageDirs);
+
+        return self::prune($vendorDir, function (string $path) use ($prefixes, $keep): bool {
+            if ($path === $keep) {
+                return false;
+            }
+
+            foreach ($prefixes as $prefix) {
+                if (str_starts_with($path, $prefix)) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+    }
+
+    /**
+     * @param callable(string):bool $drop given each entry's absolute path
+     * @return list<string>
+     */
+    protected static function prune(string $vendorDir, callable $drop): array
+    {
         $vendorDir = rtrim($vendorDir, '/');
         $pruned = [];
 
@@ -45,12 +84,12 @@ class AutoloadFiles
                 // One entry per line: 'hash' => <base> . '/path.php',
                 // `__DIR__ . '/../..'` and `$baseDir` are the project root; the others vendor/.
                 '/^[ \t]*\'[0-9a-f]{32}\'[ \t]*=>[ \t]*(__DIR__[ \t]*\.[ \t]*\'\/\.\.(?:\/\.\.)?\'|\$vendorDir|\$baseDir)[ \t]*\.[ \t]*\'([^\']+\.php)\',[ \t]*\r?\n/m',
-                function (array $m) use ($vendorDir, &$pruned): string {
+                function (array $m) use ($vendorDir, $drop, &$pruned): string {
                     $root = $m[1] === '$baseDir' || str_contains($m[1], '/../..');
                     $base = $root ? dirname($vendorDir) : $vendorDir;
                     $path = $base.$m[2];
 
-                    if (is_file($path)) {
+                    if (! $drop($path)) {
                         return $m[0];
                     }
 

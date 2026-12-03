@@ -9,11 +9,10 @@
 
 namespace Flarum\ExtensionManager\Api\Controller;
 
-use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
-use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
 use Laminas\Diactoros\Response\JsonResponse;
@@ -22,21 +21,21 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * Stop a running update between two steps.
+ * Stop the update the admin confirmed, between two steps.
  *
- * It ends as a stopped run, which offers Undo like any other: before anything
- * was swapped there is nothing to put back; after, Undo restores the packages.
- * Taken under the run's lock, so it never lands in the middle of a step. Refused
- * while files are being swapped: that lasts seconds, and stopping halfway is
- * exactly the state this release exists to remove.
+ * Only before any file has moved (working out what changes, downloading). Once
+ * the new files are in, stopping would leave enabled extensions' code ahead of
+ * their database changes; such a run is finished and then undone instead.
  */
 class StopController implements RequestHandlerInterface
 {
+    /** The phases in which nothing in vendor/ or the database has changed yet. */
+    public const STOPPABLE = ['plan', 'fetch'];
+
     public function __construct(
         protected TranslatorInterface $translator,
         protected RunStore $runs,
         protected StepRunner $runner,
-        protected Paths $paths,
     ) {
     }
 
@@ -45,21 +44,22 @@ class StopController implements RequestHandlerInterface
         $actor = RequestUtil::getActor($request);
         $actor->assertAdmin();
 
+        $confirmed = (string) (((array) $request->getParsedBody())['run'] ?? '');
         $run = $this->runs->latest();
 
-        if ($run === null || $run->isFinished()) {
-            return new JsonResponse(['run' => $this->runs->present($run)]);
+        if ($run === null || $run->id !== $confirmed || $run->isFinished()) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.stop_gone'), 'run_gone', 409);
         }
 
-        if (Swapping::runId($this->paths->storage) === $run->id) {
-            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.stop_while_swapping'), 'swapping', 409);
-        }
-
-        $run = $this->runner->whileHolding($run->id, $this->translator->trans('flarum-extension-manager.api.rollback.busy'), function () use ($run, $actor) {
+        $run = $this->runner->whileHolding($run->id, $this->translator->trans('flarum-extension-manager.api.rollback.busy'), function () use ($run, $actor): Run {
             $current = $this->runs->load($run->id) ?? $run;
 
             if ($current->isFinished()) {
                 return $current;
+            }
+
+            if (! self::stoppable($current)) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.stop_too_late'), 'stop_too_late', 409);
             }
 
             $where = $current->phase.($current->current() !== null ? ' → '.$current->current() : '');
@@ -71,5 +71,10 @@ class StopController implements RequestHandlerInterface
         });
 
         return new JsonResponse(['run' => $this->runs->present($run)]);
+    }
+
+    public static function stoppable(Run $run): bool
+    {
+        return in_array($run->phase, self::STOPPABLE, true);
     }
 }

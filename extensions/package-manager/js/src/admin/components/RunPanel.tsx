@@ -2,7 +2,7 @@ import app from 'flarum/admin/app';
 import apiUrl from '../apiUrl';
 import { alertOnce, errorPayload } from '../errors';
 import { confirmRollback, requestRollback } from '../rollback';
-import { isSwappingAnswer, pollOutcome, runIsLive, runIsOver, shouldPoll } from '../runState';
+import { canStop, isSwappingAnswer, pollOutcome, runIsOver, shouldPoll } from '../runState';
 import { confirmStop, requestStop } from '../stopRun';
 import type { RollbackPayload, Run, StatePayload, StepPayload } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
@@ -100,6 +100,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
   /** The forum answered "the new files are going in": seconds, not a failure. */
   protected swapping = false;
   protected stopping = false;
+  /** Whether reading progress (GET /state) is failing too. */
+  protected readsFailing = false;
 
   /** The run the loop is following, so a new one starts with a clean slate. */
   protected following: string | null = null;
@@ -336,6 +338,20 @@ export default class RunPanel extends Component<RunPanelAttrs> {
           </Alert>
         ) : null}
 
+        {canStop(run) ? (
+          <div className="ExtensionManager-runActions">
+            <Button
+              className="Button Button--link ExtensionManager-undo"
+              disabled={this.stopping}
+              onclick={() => confirmStop(() => this.stop(run.id))}
+            >
+              {this.stopping
+                ? app.translator.trans('flarum-extension-manager.admin.run.stopping')
+                : app.translator.trans('flarum-extension-manager.admin.run.stop')}
+            </Button>
+          </div>
+        ) : null}
+
         {/*
          * A FINISHED update can be undone too, and the screen used to
          * offer that only on a failure. The endpoint, the journal and the
@@ -348,15 +364,6 @@ export default class RunPanel extends Component<RunPanelAttrs> {
          * back" sat first, as a full button, and read to a tester like a
          * cleanup of leftover files (ClaudiusH, 2026-10-07).
          */}
-        {runIsLive(run) ? (
-          <div className="ExtensionManager-runActions">
-            <Button className="Button Button--link ExtensionManager-undo" disabled={this.stopping} onclick={() => confirmStop(() => this.stop())}>
-              {this.stopping
-                ? app.translator.trans('flarum-extension-manager.admin.run.stopping')
-                : app.translator.trans('flarum-extension-manager.admin.run.stop')}
-            </Button>
-          </div>
-        ) : null}
 
         {done || rolled || failed ? (
           <div className="ExtensionManager-runActions">
@@ -525,7 +532,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
         url: apiUrl() + '/extension-manager/step',
         // "The new files are going in" is the update working, not a failure to alert about.
         errorHandler: (e: RequestError) => {
-          if (!isSwappingAnswer(e?.status ?? null, errorPayload(e))) this.pollAlert.handler(e);
+          if (!isSwappingAnswer(e?.status ?? null, errorPayload(e), e?.xhr?.getResponseHeader('X-Extension-Manager') ?? null))
+            this.pollAlert.handler(e);
         },
       })
       .then((data) => {
@@ -551,7 +559,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
          * next one picks up where the last left off. Backing off keeps a
          * struggling host from being hammered while it recovers.
          */
-        if (isSwappingAnswer(e?.status ?? null, errorPayload(e))) {
+        if (isSwappingAnswer(e?.status ?? null, errorPayload(e), e?.xhr?.getResponseHeader('X-Extension-Manager') ?? null)) {
           this.swapping = true;
           m.redraw();
           setTimeout(() => this.tick(), 1500);
@@ -561,7 +569,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
         this.swapping = false;
         this.misses++;
         this.lastStatus = e?.status ?? null;
-        this.outcome = pollOutcome(this.lastStatus, this.misses);
+        this.outcome = pollOutcome(this.lastStatus, this.misses, this.readsFailing);
 
         if (this.outcome.action === 'pause') {
           // Said on screen, with Keep trying: never "continuing" silently.
@@ -602,6 +610,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
       .request<StatePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/state', errorHandler: this.pollAlert.handler })
       .then((data) => {
         this.watching = true;
+        this.readsFailing = false;
 
         if (data.run) {
           this.attrs.onprogress({ run: data.run, busy: true, stale: data.runIsStale });
@@ -622,12 +631,12 @@ export default class RunPanel extends Component<RunPanelAttrs> {
       })
       .catch(() => {
         // Both endpoints unreachable. Now it really is a connectivity problem.
+        this.readsFailing = true;
         m.redraw();
         setTimeout(() => this.tick(), this.outcome.delayMs);
       });
   }
 
-  /** Undoing a run is asked for, finished or failed, and says whether the database goes back too. */
   keepTrying() {
     this.paused = false;
     this.misses = 0;
@@ -635,11 +644,11 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     this.poll();
   }
 
-  stop() {
+  stop(runId: string) {
     this.stopping = true;
     m.redraw();
 
-    requestStop()
+    requestStop(runId)
       .then((data) => {
         this.stopping = false;
         this.attrs.onprogress(data);
@@ -657,6 +666,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
       });
   }
 
+  /** Undoing a run is asked for, finished or failed, and says whether the database goes back too. */
   confirmRollback(run: Run) {
     confirmRollback(run, () => this.rollback());
   }

@@ -16,17 +16,14 @@ use Flarum\Locale\TranslatorInterface;
 /**
  * Swaps every package of a plan in one go, picking up where an interrupted swap stopped.
  *
- * All of them in one step, not one per step. Each swap is two renames, so fifty
- * take milliseconds; what took minutes was everything a step does around them.
- * One package per step left vendor/ part new and part old, behind an autoloader
- * that knew neither, for as long as the steps took: two minutes and 213 errors
- * on a live forum (2026-12-02), and for ever on a shared host whose next step
- * could not boot through the half-swapped extensions.
- *
- * Needs no Flarum, so Run\Unfinished can finish a swap at the start of a request.
+ * All in one step: between the first swap and the autoloader rebuild, vendor/ is
+ * ahead of the class map, and that interval must never span two requests.
  */
 class Swapper
 {
+    /** The early bootstrap's own `autoload.files` entry, which must survive every swap. */
+    public const OWN_BOOTSTRAP = 'flarum/extension-manager/bootstrap/web-reset.php';
+
     public function __construct(
         protected TranslatorInterface $translator,
         protected Applier $applier,
@@ -35,8 +32,8 @@ class Swapper
     }
 
     /**
-     * Flarum core LAST: the request that swaps it is the one that brings the
-     * database up to date (Finaliser::bridgeCore).
+     * Flarum core LAST: the step that swaps it is the one that brings the
+     * database up to date.
      *
      * @param list<Change> $plan
      * @return list<Change>
@@ -57,17 +54,49 @@ class Swapper
      */
     public function swapAll(array $plan): array
     {
+        // Composer requires `autoload.files` before the early bootstrap runs.
+        AutoloadFiles::withdraw(
+            $this->vendorDir,
+            array_map(fn (Change $c) => $c->relativePath(), $plan),
+            rtrim($this->vendorDir, '/').'/'.self::OWN_BOOTSTRAP
+        );
+
         foreach (self::order($plan) as $change) {
             $this->applier->applyOne($change);
         }
 
-        /*
-         * Once, after all of them. A package with `autoload.files` that this swap
-         * took away would otherwise kill every request inside Composer's
-         * autoloader, the next step and its undo included. See AutoloadFiles.
-         */
         $pruned = AutoloadFiles::pruneMissing($this->vendorDir) !== [];
+        $this->forgetCompiled($plan);
 
         return ['prunedFiles' => $pruned];
+    }
+
+    /**
+     * This process registers in-process right after the swap; opcache must not
+     * hand it a swapped file's previous compiled version.
+     *
+     * @param list<Change> $plan
+     */
+    protected function forgetCompiled(array $plan): void
+    {
+        if (! function_exists('opcache_invalidate') || ! (bool) @ini_get('opcache.enable')) {
+            return;
+        }
+
+        foreach ($plan as $change) {
+            $dir = rtrim($this->vendorDir, '/').'/'.$change->relativePath();
+
+            if (! is_dir($dir)) {
+                continue;
+            }
+
+            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+
+            foreach ($files as $file) {
+                if ($file->isFile() && $file->getExtension() === 'php') {
+                    @opcache_invalidate($file->getPathname(), true);
+                }
+            }
+        }
     }
 }

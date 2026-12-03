@@ -3,7 +3,6 @@ import apiUrl from './apiUrl';
 import { alertError } from './errors';
 import type { StepPayload } from './types';
 
-/** Stop is asked for: what the update already changed stays until Undo. */
 export function confirmStop(onconfirm: () => void): void {
   app
     .confirm({
@@ -15,14 +14,12 @@ export function confirmStop(onconfirm: () => void): void {
     .then((confirmed) => confirmed && onconfirm());
 }
 
-/**
- * Ends the run between two steps (Api\Controller\StopController). Refused, with
- * the reason shown, while the new files are going in: that takes seconds.
- */
-export function requestStop(): Promise<StepPayload> {
+/** Names the run the admin confirmed, so a newer run is never stopped by mistake. */
+export function requestStop(runId: string): Promise<StepPayload> {
   return app.request<StepPayload>({
     method: 'POST',
     url: apiUrl() + '/extension-manager/stop',
+    body: { run: runId },
     errorHandler: alertError('flarum-extension-manager.admin.run.stop_failed'),
   });
 }

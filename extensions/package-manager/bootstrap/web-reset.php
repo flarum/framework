@@ -18,9 +18,7 @@
  *    request before the reset that would fix it could run (fbsfb.com,
  *    2026-10-15). One stat per request.
  *  - While an update's files are being swapped, keeps this request from
- *    booting half-swapped extensions: it waits out a swap in progress (503,
- *    back in seconds) or finishes one that stopped. See Run\Unfinished. Two
- *    stats per request (Host\StorageDir's current and legacy folders).
+ *    booting half-swapped extensions (Run\Unfinished). One stat per request.
  *  - Redeems the one-time token a core update sends Flarum's own updater in
  *    place of the database credentials (see Host\UpdaterToken). One isset per
  *    request.
@@ -39,13 +37,9 @@ if (PHP_SAPI !== 'cli') {
         Flarum\ExtensionManager\Host\Opcache::honourWebReset(FLARUM_EXTENSION_MANAGER_EARLY_STORAGE);
     }
 
-    /*
-     * Not for the core updater's own request: the swap step that holds the lock
-     * sends it, mid-swap, and waits for the answer.
-     */
-    if (! isset($_SERVER['HTTP_X_EXTENSION_MANAGER_TOKEN'])
-        && (is_file(FLARUM_EXTENSION_MANAGER_EARLY_STORAGE.'/extension-manager/swapping.json') || is_file(FLARUM_EXTENSION_MANAGER_EARLY_STORAGE.'/millwright/swapping.json'))) {
-        Flarum\ExtensionManager\Run\Unfinished::honour($earlyVendor, FLARUM_EXTENSION_MANAGER_EARLY_STORAGE);
+    // In vendor/, so a forum whose storage/ lives elsewhere is guarded too.
+    if (is_file($earlyVendor.'/.extension-manager-swapping.json')) {
+        Flarum\ExtensionManager\Run\Unfinished::honour($earlyVendor);
     }
 
     if (isset($_SERVER['HTTP_X_EXTENSION_MANAGER_TOKEN'])) {

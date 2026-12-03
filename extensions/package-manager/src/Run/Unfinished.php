@@ -19,93 +19,130 @@ use Flarum\ExtensionManager\Host\EarlyTranslator;
 use Flarum\ExtensionManager\Host\Opcache;
 use Flarum\ExtensionManager\Host\PhpOverride;
 use Flarum\ExtensionManager\Host\StorageDir;
+use Flarum\ExtensionManager\Host\UpdaterToken;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Work\ComposerRunner;
+use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\InProcess;
 use Flarum\ExtensionManager\Work\Registrar;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Locale\TranslatorInterface;
+use RuntimeException;
 use Throwable;
 
 /**
- * The start of every web request while an update's files are being swapped.
+ * Every web request while Swapping's marker exists, before Flarum boots: booting
+ * would load swapped extensions against the old class map.
  *
- * Runs from bootstrap/web-reset.php, before Flarum boots any extension. While
- * Swapping's marker exists, booting would load swapped extensions against the
- * old class map, so the request does one of two things instead:
+ * A step holding the run's lock is swapping: answer "being updated". Nothing
+ * holding it means the swap was cut off: settle it here, then send the request
+ * round again, because this process loaded the autoloader before it was rebuilt.
  *
- *  - a step is holding the run's lock and doing the swap: answer 503 "being
- *    updated, back in a moment" (seconds: the swap is one step);
- *  - nothing holds it, so whatever was swapping stopped (a host that cut the
- *    request, a browser that left, a worker that died): finish the swap and
- *    register it here, or put every swapped package back when that fails, and
- *    then let this request boot normally.
- *
- * So a site is never left on a white page by an update that stopped halfway, and
- * no admin page has to be open for it to recover: the next request, from
- * anybody, does it. Registering here is safe where it was not in the step that
- * swapped: nothing in this process loaded code before the swap.
+ * A plan that moves Flarum core is only ever finished forwards once its database
+ * bridge has started (old core files must never sit over a migrated database);
+ * before that it is put back, since finishing it here would reopen the forum on
+ * new core files and an old database.
  */
 class Unfinished
 {
-    public static function honour(string $vendorDir, string $storagePath): void
+    public const PASS = 'pass';
+
+    public const UPDATING = 'updating';
+
+    public const STUCK = 'stuck';
+
+    public const AGAIN = 'again';
+
+    public static function honour(string $vendorDir): void
     {
-        $id = Swapping::runId($storagePath);
+        match (self::respond($vendorDir, $_SERVER)) {
+            self::PASS => null,
+            self::AGAIN => self::again($_SERVER),
+            self::STUCK => self::updating($_SERVER, true),
+            default => self::updating($_SERVER),
+        };
+    }
 
-        if ($id === null) {
-            return;
+    /**
+     * What this request should do. Settles an abandoned swap as a side effect.
+     *
+     * @param array<string,mixed> $server
+     */
+    public static function respond(string $vendorDir, array $server, ?\Closure $make = null): string
+    {
+        $marker = Swapping::read($vendorDir);
+
+        if ($marker === null) {
+            // Present but unreadable proves nothing about the tree: hold the forum.
+            return Swapping::present($vendorDir) ? self::STUCK : self::PASS;
         }
 
-        if (Swapping::failedRecently($storagePath)) {
-            self::updating(stuck: true);
+        // Flarum's own updater, called by the step that holds the lock, mid-swap.
+        $token = $server[UpdaterToken::SERVER_KEY] ?? null;
+        if (($server['REQUEST_METHOD'] ?? '') === 'POST' && is_string($token) && $token !== '' && UpdaterToken::matches($marker['storage'], $token)) {
+            return self::PASS;
         }
 
-        $lock = @fopen(StorageDir::of($storagePath).'/locks/'.$id.'.lock', 'c');
+        if (Swapping::failedRecently($vendorDir)) {
+            return self::STUCK;
+        }
 
-        if ($lock === false || ! flock($lock, LOCK_EX | LOCK_NB)) {
-            self::updating();
+        $lock = self::lock(StorageDir::of($marker['storage']).'/locks/'.$marker['run'].'.lock');
+
+        if (! is_resource($lock)) {
+            return $lock;
         }
 
         try {
-            $outcome = (new self(EarlyTranslator::make(), $vendorDir, $storagePath, $id))->settle();
+            // Another request may have settled it between the read and the lock.
+            $current = Swapping::read($vendorDir);
+
+            if ($current === null || $current['run'] !== $marker['run']) {
+                return self::AGAIN;
+            }
+
+            $self = $make !== null ? $make($current) : new self(EarlyTranslator::make(), $vendorDir, $current['storage'], $current['run']);
+            $self->settle($current['direction']);
+
+            return self::AGAIN;
         } catch (Throwable $e) {
-            Swapping::failed($storagePath);
+            Swapping::failed($vendorDir);
             error_log('[extension-manager] an update stopped halfway and could not be finished or undone: '.$e->getMessage());
-            self::updating(stuck: true);
+
+            return self::STUCK;
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
         }
-
-        if ($outcome === 'waiting') {
-            self::updating();
-        }
-
-        if ($outcome !== 'gone') {
-            self::again();
-        }
     }
 
     /**
-     * After finishing or putting back: answer, never carry on booting. This
-     * process loaded Composer's autoloader BEFORE it was rebuilt, so its class
-     * map is the old one, and booting here would fail on the very classes that
-     * were just put right (found on a shared-hosting test forum, 2026-12-02).
-     * A page is asked for again at once; anything else gets "updating" and the
-     * admin page, or the client, simply tries again.
+     * The run's lock, or why not: held by a step (updating), or not openable at
+     * all, e.g. created by a CLI run and not writable here (stuck, not "wait").
+     *
+     * @return resource|string
      */
-    protected static function again(): never
+    protected static function lock(string $file)
     {
-        $method = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
-
-        if (($method === 'GET' || $method === 'HEAD') && ! headers_sent()) {
-            http_response_code(307);
-            header('Location: '.(string) ($_SERVER['REQUEST_URI'] ?? '/'));
-            header('Cache-Control: no-store');
-            exit;
+        if (! is_dir(dirname($file))) {
+            @mkdir(dirname($file), 0775, true);
         }
 
-        self::updating();
+        $handle = @fopen($file, is_file($file) ? 'r' : 'c');
+
+        if ($handle === false) {
+            error_log("[extension-manager] cannot open the update lock $file");
+
+            return self::STUCK;
+        }
+
+        if (! flock($handle, LOCK_EX | LOCK_NB, $wouldBlock)) {
+            fclose($handle);
+
+            return $wouldBlock ? self::UPDATING : self::STUCK;
+        }
+
+        return $handle;
     }
 
     public function __construct(
@@ -116,37 +153,46 @@ class Unfinished
     ) {
     }
 
-    /**
-     * Finish, or put back. Returns 'finished', 'put back', 'gone' (nothing left
-     * to finish), or 'waiting' (finished but not yet registered: never expected
-     * here, where registering is always allowed).
-     */
-    public function settle(): string
+    /** @return string 'finished' or 'put back'; throws when neither is possible */
+    public function settle(string $direction): string
     {
         $work = new WorkDir($this->translator, $this->storagePath, $this->runId);
         $plan = $this->plan($work->root().'/plan.json');
 
         if ($plan === null) {
-            // The run's files are gone (pruned, or never written): there is nothing to finish or undo.
-            Swapping::end($this->storagePath);
-
-            return 'gone';
+            // Without the plan nothing can be proven about the tree: keep the guard up.
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.read_failed', ['path' => $work->root().'/plan.json']));
         }
 
         ignore_user_abort(true);
         InProcess::raiseLimits();
 
         $finisher = $this->finisher($work);
+        $movesCore = (bool) array_filter($plan, fn (Change $c) => $c->package === 'flarum/core' && $c->op === Change::REPLACE);
+        $bridgeStarted = is_file($work->root().'/'.ComposerSteps::BRIDGE_STARTED);
+
+        if ($direction === Swapping::BACK || ($movesCore && ! $bridgeStarted)) {
+            $this->record($movesCore && $direction !== Swapping::BACK
+                ? $this->translator->trans('flarum-extension-manager.api.run.core_swap_put_back')
+                : $this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $finisher->putBack());
+
+            return 'put back';
+        }
 
         try {
-            $done = $finisher->finish($plan, true);
+            // A core whose bridge started is finished forwards; Flarum's own updater completes its database.
+            $finisher->finish($plan);
         } catch (Throwable $e) {
+            if ($movesCore) {
+                throw $e;
+            }
+
             $this->record($e->getMessage(), $finisher->putBack());
 
             return 'put back';
         }
 
-        return $done['registered'] ? 'finished' : 'waiting';
+        return 'finished';
     }
 
     /** @return list<Change>|null */
@@ -165,13 +211,13 @@ class Unfinished
     {
         $base = dirname($this->vendorDir);
         $journal = new Journal($this->translator, $work->journalPath());
-        $composer = $this->composer($base);
 
         return new SwapFinisher(
+            $this->translator,
             new Swapper($this->translator, new Applier($this->translator, $this->vendorDir, $work->staging(), $work->trash(), $journal), $this->vendorDir),
-            new Registrar($this->translator, $base, $work->root(), $composer),
+            new Registrar($this->translator, $base, $work->root(), $this->composer($base)),
             new Rollback($this->translator, $this->vendorDir, $work->trash(), $journal, $base, $work->root()),
-            $this->storagePath,
+            $this->vendorDir,
             fn () => (new Opcache($this->translator))->clear(),
         );
     }
@@ -189,7 +235,7 @@ class Unfinished
     }
 
     /** @param list<string> $undone */
-    protected function record(string $error, array $undone): void
+    protected function record(string $why, array $undone): void
     {
         $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs');
         $run = $store->load($this->runId);
@@ -198,21 +244,59 @@ class Unfinished
             return;
         }
 
-        $step = 'apply → '.\Flarum\ExtensionManager\Work\ComposerSteps::SWAP;
-        $store->save($run->revertedAfter($error, $step, [
-            $this->translator->trans('flarum-extension-manager.api.run.failed_during', ['step' => $step, 'error' => $error]),
+        $step = 'apply → '.ComposerSteps::SWAP;
+        $store->save($run->revertedAfter($why, $step, [
+            $this->translator->trans('flarum-extension-manager.api.run.failed_during', ['step' => $step, 'error' => $why]),
             $this->translator->trans('flarum-extension-manager.api.run.put_back', ['undone' => implode(', ', $undone) ?: $this->translator->trans('flarum-extension-manager.api.run.nothing_to_undo')]),
         ], time()));
     }
 
     /**
-     * 503 with Retry-After, and the end of the request: the site comes back by
-     * itself once the swap is over, so this says so and reloads.
+     * The same local page again: only a path on this host, never another origin.
      *
-     * Plain English that does not depend on the translator: it is also the
-     * answer when building the translator is what failed.
+     * @param array<string,mixed> $server
      */
-    protected static function updating(bool $stuck = false): never
+    public static function target(array $server): string
+    {
+        $uri = (string) ($server['REQUEST_URI'] ?? '/');
+
+        return str_starts_with($uri, '/') && ! str_starts_with($uri, '//') && ! preg_match('/[\\\\\x00-\x1f]/', $uri) ? $uri : '/';
+    }
+
+    /**
+     * Flarum's API and its admin page: app.request sends no JSON Accept header
+     * (core passes its own deserialize), so the path and CSRF header count too.
+     *
+     * @param array<string,mixed> $server
+     */
+    public static function wantsJson(array $server): bool
+    {
+        return str_contains((string) ($server['HTTP_ACCEPT'] ?? ''), 'json')
+            || isset($server['HTTP_X_CSRF_TOKEN'])
+            || preg_match('#^/(?:[^?]*/)?api(?:/|$|\?)#', (string) ($server['REQUEST_URI'] ?? '')) === 1;
+    }
+
+    /** @param array<string,mixed> $server */
+    protected static function again(array $server): never
+    {
+        $method = (string) ($server['REQUEST_METHOD'] ?? 'GET');
+
+        if (($method === 'GET' || $method === 'HEAD') && ! headers_sent()) {
+            http_response_code(307);
+            header('Location: '.self::target($server));
+            header('Cache-Control: no-store');
+            exit;
+        }
+
+        self::updating($server);
+    }
+
+    /**
+     * Fixed English: also the answer when building the translator is what failed.
+     *
+     * @param array<string,mixed> $server
+     */
+    protected static function updating(array $server, bool $stuck = false): never
     {
         if (! headers_sent()) {
             http_response_code(503);
@@ -225,7 +309,7 @@ class Unfinished
             ? 'An update stopped halfway and could not be finished or undone automatically. The details are in the PHP error log. Running "composer install" in the forum\'s folder puts it right.'
             : 'This forum is being updated. It will be back in a few seconds.';
 
-        if (str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'json')) {
+        if (self::wantsJson($server)) {
             if (! headers_sent()) {
                 header('Content-Type: application/vnd.api+json');
             }

@@ -15,12 +15,8 @@ use Flarum\Locale\TranslatorInterface;
 use Symfony\Component\Translation\MessageCatalogueInterface;
 
 /**
- * The Extension Manager's English strings, for code that runs before Flarum boots.
- *
- * Run\Unfinished works at the very start of a request, when there is no
- * container and therefore no translator. Its messages go into the run's log and
- * onto the page a visitor sees, so they come from the same locale file as every
- * other message rather than being written a second time in code.
+ * The Extension Manager's English strings before Flarum boots (no container):
+ * Run\Unfinished's notes in the run's log. The page visitors see is fixed English on purpose.
  */
 class EarlyTranslator
 {

@@ -141,21 +141,18 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
         });
     }
 
-    /**
-     * Carry on an update nobody is driving, after this request's response has
-     * gone out. See Run\Continuation. One stat per web request when no update
-     * is running.
-     */
+    /** Continuation, when a run is waiting for a driver. One stat per web request otherwise. */
     public function boot(): void
     {
         if (PHP_SAPI === 'cli' || ! Continuation::canFinishResponseEarly()) {
             return;
         }
 
-        $id = Continuation::due(StorageDir::of($this->container->make(Paths::class)->storage).'/runs', time());
+        $runs = StorageDir::of($this->container->make(Paths::class)->storage).'/runs';
+        $id = Continuation::due($runs, time());
 
         if ($id !== null) {
-            $this->container->make(Continuation::class)->afterResponse($id);
+            $this->container->make(Continuation::class)->afterResponse($id, $runs);
         }
     }
 }

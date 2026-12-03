@@ -130,15 +130,7 @@ export interface PollOutcome {
 const BASE_DELAY = 1500;
 const MAX_DELAY = 15000;
 
-/**
- * Failed polls in a row before the page stops trying by itself and says so.
- *
- * It used to back off for ever, saying it would keep trying while nothing on
- * screen moved. The update does not need this page: the forum finishes a swap
- * on its next request and carries the rest on (Run\Unfinished,
- * Run\Continuation). So after this many the page pauses, says the update
- * carries on without it, and offers Keep trying.
- */
+/** Failed drives in a row, with progress unreadable too, before the page pauses and offers Keep trying. */
 export const PAUSE_AFTER = 8;
 
 /**
@@ -153,13 +145,14 @@ export const PAUSE_AFTER = 8;
  * job is to show progress. Falling back is what stops a completed update
  * looking frozen at step one.
  */
-export function pollOutcome(status: number | null, misses: number): PollOutcome {
+export function pollOutcome(status: number | null, misses: number, readsFailing = true): PollOutcome {
   if (misses === 0) {
     return { action: 'drive', delayMs: BASE_DELAY, message: 'none' };
   }
 
   return {
-    action: misses >= PAUSE_AFTER ? 'pause' : 'watch',
+    // While progress can still be read, keep watching: a worker may be advancing it.
+    action: misses >= PAUSE_AFTER && readsFailing ? 'pause' : 'watch',
     delayMs: Math.min(BASE_DELAY * misses, MAX_DELAY),
     /*
      * A 4xx here is an expired session far more often than anything else: the
@@ -263,15 +256,17 @@ export function requestSequence() {
 }
 
 /**
- * Whether a failed poll was the forum saying "the new files are going in".
- *
- * While an update swaps its files, every request is answered 503 by
- * Run\Unfinished before Flarum boots, the step request included. That is the
- * update working, for a few seconds, not the page failing to reach it, so it is
- * not counted as a miss.
+ * Whether a failed poll was the forum saying "the new files are going in" (a
+ * few seconds of 503 from Run\Unfinished), which is not a miss. The header is
+ * the reliable sign: the body is HTML when the request asked for no JSON.
  */
-export function isSwappingAnswer(status: number | null, body: unknown): boolean {
+export function isSwappingAnswer(status: number | null, body: unknown, header: string | null = null): boolean {
   const code = (body as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
 
-  return status === 503 && code === 'extension_manager_updating';
+  return status === 503 && (header === 'updating' || code === 'extension_manager_updating');
+}
+
+/** Stop is offered only before any file has moved (Api\Controller\StopController::STOPPABLE). */
+export function canStop(run: RunLike | null | undefined): boolean {
+  return runIsLive(run) && (run?.phase === 'plan' || run?.phase === 'fetch');
 }

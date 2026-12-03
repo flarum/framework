@@ -13,20 +13,10 @@ use Flarum\ExtensionManager\Work\InProcess;
 use Psr\Log\LoggerInterface;
 
 /**
- * Carries an update on when nothing else is: no queue worker, and the admin
- * page that was driving it closed or stuck.
- *
- * An update used to move only while somebody watched it. On a host without a
- * worker, closing the tab, or a browser that stopped reaching the forum
- * ("7 unsuccessful communication attempts" on a shared host), left it where it
- * was. Now any web request that finds a run which has not moved for a while
- * drives it, AFTER its own response has gone out, so the visitor who triggers
- * it waits for nothing. The run's lock keeps this from ever doing the same item
- * as another driver.
- *
- * Only where the response can be finished early (PHP-FPM, LiteSpeed). Anywhere
- * else the visitor would wait for the update, so it does nothing there and the
- * admin page or a worker drives as before.
+ * Drives a run that nobody has moved for AFTER_SECONDS, after the current
+ * response has been sent, so the visitor waits for nothing. Only where PHP can
+ * finish the response early (PHP-FPM, LiteSpeed). The run's lock keeps it from
+ * doing an item another driver is doing.
  */
 class Continuation
 {
@@ -56,10 +46,24 @@ class Continuation
         $id = $state['id'] ?? null;
 
         if (! is_string($id) || ! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $id)) {
+            @unlink($live);
+
             return null;
         }
 
-        return $now - (int) ($state['movedAt'] ?? 0) > self::AFTER_SECONDS ? $id : null;
+        // A pointer whose run is gone or over would send every request here for ever.
+        $run = json_decode((string) @file_get_contents("$runsDir/$id.json"), true);
+        if (! is_array($run) || ! in_array($run['state'] ?? null, [Run::PENDING, Run::RUNNING], true)) {
+            @unlink($live);
+
+            return null;
+        }
+
+        // The last attempt counts as well as the last progress: an attempt that
+        // fails before saving anything must not be repeated by every request.
+        $since = max((int) ($state['movedAt'] ?? 0), (int) @filemtime($live.'.attempt'));
+
+        return $now - $since > self::AFTER_SECONDS ? $id : null;
     }
 
     public static function canFinishResponseEarly(): bool
@@ -67,8 +71,10 @@ class Continuation
         return function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request');
     }
 
-    public function afterResponse(string $id): void
+    public function afterResponse(string $id, string $runsDir): void
     {
+        @touch($runsDir.'/live.attempt');
+
         register_shutdown_function(function () use ($id): void {
             if (function_exists('fastcgi_finish_request')) {
                 fastcgi_finish_request();

@@ -59,6 +59,9 @@ class ComposerSteps implements Steps
 {
     public const SWAP = 'put the new files in place';
 
+    /** Written before the core bridge migrates: from then on files are never put back over the database. */
+    public const BRIDGE_STARTED = 'bridge.started';
+
     public function __construct(
         protected TranslatorInterface $translator,
         protected string $installPath,
@@ -734,34 +737,36 @@ class ComposerSteps implements Steps
     }
 
     /**
-     * Every package swapped, and Composer's record and autoloader rebuilt for
-     * them, in ONE step: the site is never left between the two by a step that
-     * ended. Requests that arrive meanwhile are answered by Run\Unfinished
-     * ("updating, back in a moment") instead of booting half-swapped code.
-     *
-     * Where Composer runs in this same process, it cannot register here: this
-     * process loaded code before the swap. The marker stays, and the next web
-     * request registers before Flarum boots (Run\Unfinished), which is fresh by
-     * construction. The 'register' item then finds it done.
-     *
-     * Anything that goes wrong puts every swapped package back before the
-     * error is reported, so a failed swap leaves the site as it was.
+     * Every package swapped, the autoloader rebuilt and, for a core that moved,
+     * the database brought up to date, all in ONE step and in that order, before
+     * the forum reopens. Requests meanwhile get "being updated" (Run\Unfinished).
+     * A failure before the core bridge puts everything back; the bridge undoes
+     * itself with the migration-aware Restore.
      */
     protected function swap(): string
     {
         $plan = $this->plan();
         $finisher = $this->finisher();
+        $vendor = $this->vendor();
 
         $this->raisePins();
 
+        // Registration runs in this process after the swap: load our own classes
+        // first, so a run that replaces this package never mixes two versions of them.
+        SwapFinisher::preload();
+
         if ($this->storagePath !== '') {
-            Swapping::begin($this->translator, $this->storagePath, basename($this->workDir));
-            // The next request drops compiled code of the files about to change, before anything loads them.
+            Swapping::begin($this->translator, $vendor, $this->storagePath, basename($this->workDir));
             Opcache::requestWebReset($this->storagePath);
         }
 
         try {
-            $result = $finisher->finish($plan, $this->composer->canSpawn());
+            $result = $finisher->finish($plan, $this->movesCore($plan) ? fn () => $this->bridgeCore() : null);
+        } catch (Reverted $e) {
+            // The core bridge's own Restore put the files and autoloader back.
+            Swapping::end($this->translator, $vendor);
+
+            throw $e;
         } catch (\Throwable $e) {
             throw new Reverted($e->getMessage(), $finisher->putBack());
         }
@@ -772,33 +777,30 @@ class ComposerSteps implements Steps
             $notes[] = $this->translator->trans('flarum-extension-manager.api.composer.autoload_files_pruned');
         }
 
-        if ($this->movesCore($plan)) {
-            try {
-                $notes[] = $this->bridgeCore();
-            } catch (Reverted $e) {
-                // Its undo put the old files and autoloader back: nothing is being swapped any more.
-                Swapping::end($this->storagePath);
+        $notes[] = $this->translator->trans('flarum-extension-manager.api.composer.registered');
 
-                throw $e;
-            }
+        if ($result['bridged'] !== null) {
+            $notes[] = $result['bridged'];
         }
-
-        $notes[] = $result['registered']
-            ? $this->translator->trans('flarum-extension-manager.api.composer.registered')
-            : $this->translator->trans('flarum-extension-manager.api.composer.register_next_request');
 
         return implode('. ', $notes);
     }
 
+    protected function vendor(): string
+    {
+        return $this->vendorPath !== '' ? $this->vendorPath : $this->installPath.'/vendor';
+    }
+
     protected function finisher(): SwapFinisher
     {
-        $vendor = $this->vendorPath !== '' ? $this->vendorPath : $this->installPath.'/vendor';
+        $vendor = $this->vendor();
 
         return new SwapFinisher(
+            $this->translator,
             new Swapper($this->translator, $this->applier, $vendor),
             $this->registrar(),
             new Rollback($this->translator, $vendor, StorageDir::of($this->storagePath).'/trash', $this->journal, $this->installPath, $this->workDir),
-            $this->storagePath,
+            $vendor,
             fn () => $this->dropStaleCode(),
         );
     }
@@ -849,6 +851,10 @@ class ComposerSteps implements Steps
          */
         if ($was !== null && $was === CoreVersion::onDisk($this->vendorPath !== '' ? $this->vendorPath : $this->installPath.'/vendor')) {
             return $this->translator->trans('flarum-extension-manager.api.composer.core_same_version', ['version' => $was]);
+        }
+
+        if (@file_put_contents($this->workDir.'/'.self::BRIDGE_STARTED, (string) time()) === false) {
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $this->workDir.'/'.self::BRIDGE_STARTED]));
         }
 
         try {
@@ -1361,13 +1367,8 @@ class ComposerSteps implements Steps
     }
 
     /**
-     * Make Composer's record and autoloader match the tree, without letting it
-     * re-extract anything. See Registrar.
-     *
-     * Normally already done: the swap step registers in the same step where it
-     * can start a process, and Run\Unfinished does it at the start of the next
-     * web request where it cannot. This is the fallback for a run that reached
-     * here without either.
+     * The swap registers in its own step; this checks that it did, registering
+     * only if a run reached here without it, and ends that run's marker.
      */
     protected function register(): string
     {
@@ -1380,6 +1381,10 @@ class ComposerSteps implements Steps
         }
 
         $this->dropStaleCode();
+
+        if ((Swapping::read($this->vendor())['run'] ?? null) === basename($this->workDir)) {
+            Swapping::end($this->translator, $this->vendor());
+        }
 
         return $this->translator->trans('flarum-extension-manager.api.composer.registered');
     }

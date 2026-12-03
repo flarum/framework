@@ -299,8 +299,9 @@ flarum-extension-manager:
         trying.{watching, select, yes { Showing progress read-only.} other {}}
       poll_paused: >-
         This page stopped trying after failing to reach the forum {count} times in a
-        row. The update keeps its place on disk, and the forum carries it on by
-        itself. Press Keep trying to watch it again.
+        row. The update keeps its place on disk. A queue worker carries it on, and
+        so do the forum's own visitors on most hosts (PHP-FPM or LiteSpeed). Press
+        Keep trying to watch it again.
       keep_trying: Keep trying
       swapping_now: >-
         The new files are going in. The forum answers again in a few seconds.
@@ -644,7 +645,6 @@ flarum-extension-manager:
       pinned_to: "{package} is pinned to {constraint}"
       plan_unwritable: "Could not save the plan to {path}. Check the disk is not full and that the directory is writable. Nothing was changed."
       registered: "Composer now knows about the change"
-      register_next_request: "Composer's records are rebuilt at the start of the next request, before the forum loads"
       swapped: "{count, plural, one {# package} other {# packages}} put in place"
       reread_done: "The web server has re-read the new files."
       resolve_failed: "Composer could not work out an update:"
@@ -715,6 +715,8 @@ flarum-extension-manager:
     fs:
       create_failed: "Could not create {path}"
       read_failed: "Could not read {path}."
+      remove_failed: "Could not remove {path}."
+      write_failed: "Could not write {path}. Check that the folder is writable and the disk is not full."
     git:
       add_token: "Add a GitHub token under the Extension Manager → Sources so Composer reads these through GitHub's API instead: {urls}."
       blocked: "Nothing was changed. This host does not allow PHP to start other programs, so Composer cannot run git, and some of this site's package sources need it."
@@ -832,7 +834,10 @@ flarum-extension-manager:
       no_worker: "There is no background worker on this forum, so keep this page open until it finishes. It will pick up where it left off if you do close it."
       nothing_to_undo: "nothing to undo"
       put_back: "Put back automatically: {undone}"
-      stop_while_swapping: "The new files are going in right now, which takes a few seconds. Stop is available again once they are in."
+      core_swap_put_back: "Flarum's files were being swapped when the update stopped, before its database could be updated, so everything was put back."
+      put_back_resumed: "An earlier attempt to put this update back was interrupted; it has now been finished."
+      stop_gone: "That update has already finished or been replaced by another. Reload the page."
+      stop_too_late: "The new files are already in place, so this update can no longer be stopped: stopping now would leave extensions without their database changes. Let it finish, then use Undo if you want it back."
       stopped_by: "Stopped by {name}"
       queue_worker: "queue worker"
       rolled_back: "Rolled back: {undone}"

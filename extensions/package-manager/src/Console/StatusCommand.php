@@ -14,11 +14,8 @@ use Flarum\ExtensionManager\Run\Status;
 use Flarum\Foundation\Paths;
 
 /**
- * `php flarum extension-manager:status`: whether an update is running, before anybody
- * touches vendor/. Exit status 0 idle, 1 running, 2 stopped while swapping files.
- *
- * Run\Status reads only files, so on a forum that cannot boot the same answer
- * is in storage/extension-manager/runs/live and swapping.json.
+ * Needs a forum that boots. Run\Status reads only files, so on one that cannot,
+ * the same answer is in vendor/.extension-manager-swapping.json and runs/live.
  */
 class StatusCommand extends AbstractCommand
 {
@@ -35,7 +32,7 @@ class StatusCommand extends AbstractCommand
 
     protected function fire(): int
     {
-        $status = Status::of($this->paths->storage);
+        $status = Status::of($this->paths->storage, $this->paths->vendor);
 
         foreach ($status['lines'] as $line) {
             $this->info($line);

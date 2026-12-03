@@ -13,27 +13,15 @@ use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
 /**
- * Makes Composer's record and autoloader agree with the files an apply put in place.
+ * Makes Composer's record and autoloader agree with the files a swap put in place.
  *
- * Needs no Flarum, no database and no container, because it has to run in two
- * places: the step that swapped the files, and the very start of the next web
- * request (see Run\Unfinished) when that step did not get to finish. Between a
- * swap and this, vendor/ holds the new code and the autoloader still maps the
- * old: a renamed class in any swapped extension is "not found" on every page.
+ * Needs no Flarum, database or container: Run\Unfinished uses it before Flarum boots.
  *
- * `install`, not `dump-autoload`, and the difference is whether the update exists
- * at all. Composer's record of what is installed is vendor/composer/installed.json,
- * not composer.lock, and `dump-autoload` regenerates the autoloader FROM that
- * record. So a package this pipeline placed by hand was autoloaded by nothing and
- * invisible to Flarum. `install` reconciles the record with the lock, and is cheap
- * because the tree already agrees: measured at 2.2s for a one-package change on a
- * 226-package forum.
- *
- * The dry run is the guard, not a formality. If Composer would still change files
- * after the record is synced, something disagrees that this step does not
- * understand, and finding that out by letting Composer delete its own
- * dependencies is how a site goes down. Stopping there leaves the applied tree in
- * place and rollback available.
+ * `install`, not `dump-autoload`: Composer builds the autoloader from its record
+ * (vendor/composer/installed.json), so the record is synced from the lock first
+ * and `install` then only rebuilds. The dry run must find nothing left to do;
+ * if Composer would still change files, something disagrees and the caller
+ * puts the swap back rather than letting Composer touch the tree.
  */
 class Registrar
 {
@@ -65,7 +53,11 @@ class Registrar
             throw $e;
         }
 
-        @file_put_contents($this->workDir.'/registered', (string) time());
+        // Unrecorded, every later request would run Composer again to find out.
+        $flag = $this->workDir.'/registered';
+        if (@file_put_contents($flag, (string) time()) === false) {
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $flag]));
+        }
 
         return $this->translator->trans('flarum-extension-manager.api.composer.registered');
     }
