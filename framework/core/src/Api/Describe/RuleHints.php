@@ -148,8 +148,7 @@ class RuleHints
         $patterns = [];
 
         foreach ($rules as $rule) {
-            [$name, $arguments] = array_pad(explode(':', $rule, 2), 2, null);
-            $parameters = $arguments === null || $arguments === '' ? [] : str_getcsv($arguments, ',', '"', '');
+            [$name, $parameters] = static::split($rule);
 
             switch ($name) {
                 case 'required':
@@ -217,15 +216,15 @@ class RuleHints
                     if ($parameters) {
                         // Laravel checks each item of an array value against the list.
                         if ($kind === 'array') {
-                            $hints['items'] = ['enum' => array_map('strval', $parameters)];
+                            $hints['items'] = ['enum' => $parameters];
                         } else {
-                            $hints['enum'] = array_map('strval', $parameters);
+                            $hints['enum'] = $parameters;
                         }
                     }
                     break;
 
                 case 'regex':
-                    $pattern = static::pattern((string) $arguments);
+                    $pattern = static::pattern($parameters[0] ?? '');
 
                     if ($pattern !== null) {
                         $patterns[] = $pattern[1] === ''
@@ -326,7 +325,7 @@ class RuleHints
                 continue;
             }
 
-            [$name, $arguments] = array_pad(explode(':', $rule, 2), 2, '');
+            [$name, $parameters] = static::split($rule);
 
             if ($name === 'required') {
                 $always = true;
@@ -351,8 +350,6 @@ class RuleHints
             }
 
             $condition = self::REQUIRED_CONDITIONS[$name] ?? null;
-            $parameters = $arguments === '' ? [] : array_map('strval', str_getcsv($arguments, ',', '"', ''));
-
             $minimum = in_array($condition, self::VALUES_CONDITIONS, true) ? 2 : 1;
 
             if ($condition === null || count($parameters) < $minimum) {
@@ -393,7 +390,7 @@ class RuleHints
     public static function ruleNames(iterable|string $rules): array
     {
         return array_values(array_map(
-            fn (string $rule) => explode(':', $rule, 2)[0],
+            fn (string $rule) => static::split($rule)[0],
             array_filter(static::normalize($rules), 'is_string')
         ));
     }
@@ -409,9 +406,9 @@ class RuleHints
         $parameters = [];
 
         foreach (array_filter(static::normalize($rules), 'is_string') as $rule) {
-            [$name, $arguments] = array_pad(explode(':', $rule, 2), 2, '');
+            [$name, $arguments] = static::split($rule);
 
-            $parameters[$name] ??= $arguments === '' ? [] : array_map('strval', str_getcsv($arguments, ',', '"', ''));
+            $parameters[$name] ??= $arguments;
         }
 
         return $parameters;
@@ -465,7 +462,7 @@ class RuleHints
         }
 
         foreach (explode('|', $rule) as $part) {
-            if (in_array(strtolower(explode(':', $part, 2)[0]), ['in', 'not_in', 'enum'], true)) {
+            if (in_array(strtolower(static::split($part)[0]), ['in', 'not_in', 'enum'], true)) {
                 return true;
             }
         }
@@ -659,6 +656,22 @@ class RuleHints
         }
 
         return $normalized;
+    }
+
+    /**
+     * As Laravel's `ValidationRuleParser` does, a regex is not split at its commas.
+     *
+     * @return array{string, list<string>} [name, parameters]
+     */
+    protected static function split(string $rule): array
+    {
+        [$name, $arguments] = array_pad(explode(':', $rule, 2), 2, '');
+
+        return [$name, match (true) {
+            $arguments === '' => [],
+            in_array($name, ['regex', 'not_regex'], true) => [$arguments],
+            default => array_map('strval', str_getcsv($arguments, ',', '"', '')),
+        }];
     }
 
     /**
