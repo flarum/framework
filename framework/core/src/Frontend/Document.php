@@ -197,13 +197,15 @@ class Document implements Renderable
      */
     public function preloadChunk(string $namespace, string $path): void
     {
-        // The address the frontend loads it from: see ExportRegistry's versionedChunkUrl.
-        $file = "js/$namespace/$path.js";
-        $url = rtrim($this->filesystem->disk('flarum-assets')->url('js'), '/')."/$namespace/$path.js";
+        $revision = $this->versioner->getRevision("js/$namespace/$path.js");
 
-        if ($revision = $this->versioner->getRevision($file)) {
-            $url = substr($url, 0, -3).".$revision.js";
+        // The frontend refuses a chunk without a file named after its revision
+        // (see ExportRegistry's versionedChunkUrl), so there is nothing to preload.
+        if (! $revision) {
+            return;
         }
+
+        $url = rtrim($this->filesystem->disk('flarum-assets')->url('js'), '/')."/$namespace/$path.$revision.js";
 
         $this->preloads[] = ['href' => $url, 'as' => 'script'];
     }
