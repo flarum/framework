@@ -33,6 +33,7 @@ class CustomEndpointTest extends TestCase
             (new Extend\ApiResource(GroupResource::class))
                 ->endpoints(fn () => [
                     Update::make('profile.update')->route('PATCH', '/{id}/profile')->admin(),
+                    Update::make('replace')->route('PUT', '/{id}/replace')->admin(),
                     UpdateWithValidationOverride::make('override')->route('PATCH', '/{id}/override')->admin(),
                 ])
         );
@@ -48,6 +49,17 @@ class CustomEndpointTest extends TestCase
     {
         $invalid = $this->send($this->precognitive($this->jsonRequest('PATCH', '/api/groups/4/profile', $this->rename(''), 1)));
         $valid = $this->send($this->precognitive($this->jsonRequest('PATCH', '/api/groups/4/profile', $this->rename('Renamed'), 1)));
+
+        $this->assertEquals(422, $invalid->getStatusCode(), (string) $invalid->getBody());
+        $this->assertEquals(204, $valid->getStatusCode(), (string) $valid->getBody());
+        $this->assertEquals('Mod', Group::findOrFail(4)->name_singular);
+    }
+
+    #[Test]
+    public function update_endpoints_on_another_verb_support_precognition()
+    {
+        $invalid = $this->send($this->precognitive($this->jsonRequest('PUT', '/api/groups/4/replace', $this->rename(''), 1)));
+        $valid = $this->send($this->precognitive($this->jsonRequest('PUT', '/api/groups/4/replace', $this->rename('Renamed'), 1)));
 
         $this->assertEquals(422, $invalid->getStatusCode(), (string) $invalid->getBody());
         $this->assertEquals(204, $valid->getStatusCode(), (string) $valid->getBody());

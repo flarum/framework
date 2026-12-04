@@ -60,10 +60,6 @@ class HandlePrecognitiveRequests implements Middleware
 
     protected function supportsPrecognition(Request $request): bool
     {
-        if (! in_array(strtoupper($request->getMethod()), ['POST', 'PATCH'], true)) {
-            return false;
-        }
-
         $routeName = $request->getAttribute('routeName');
 
         if (! is_string($routeName)) {
