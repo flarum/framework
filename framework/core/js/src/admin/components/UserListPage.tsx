@@ -12,7 +12,6 @@ import type { IPageAttrs } from '../../common/components/Page';
 import type ModalManagerState from '../../common/states/ModalManagerState';
 
 import ItemList from '../../common/utils/ItemList';
-import classList from '../../common/utils/classList';
 import extractText from '../../common/utils/extractText';
 import AdminPage from './AdminPage';
 import CreateUserModal from './CreateUserModal';
