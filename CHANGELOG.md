@@ -1,5 +1,41 @@
 # Changelog
 
+## [v2.1.0-beta.3](https://github.com/flarum/framework/compare/v2.1.0-beta.2...v2.1.0-beta.3)
+
+### Added
+
+- (core) send a frame-ancestors policy on forum and admin pages, configurable with the `FrameAncestors` extender by @imorland [#5665]
+- (ai) let extensions register features only the forum itself uses by @imorland [#5660]
+- (messages) let members refuse new conversations, and manage group members by @imorland [#5655]
+- (messages) start a new message from a link by @imorland [#5663]
+- (realtime) push a user's own actions and read state to their other sessions by @imorland [#5644]
+
+### Fixed
+
+- (core) load post stream pages further ahead and size placeholders like posts by @imorland [#5645]
+- (core) give the session length unit select its caret by @imorland [#5651]
+- (core) keep alerts and their controls on screen on phones by @imorland [#5652]
+- (core) let Approval show empty pending discussions without nesting post scopes by @imorland [#5653]
+- (core) mark the settings tab of changes inside custom settings on any tab by @imorland [#5661]
+- (core) keep the authenticating token current for Token header requests by @imorland [#5669]
+- (core) change the avatar of the user the request resolved by @imorland [#5670]
+- (core) restore the image upload error messages by @imorland [#5674]
+- (gdpr) render the admin page's data overviews as tables by @imorland [#5658]
+- (messages) store messages longer than 64 KB whole on MySQL and MariaDB by @imorland [#5657]
+- (messages) show group badges for authors who joined through a group by @imorland [#5672]
+- (oauth-provider) share the keys between every server behind a forum by @imorland [#5662]
+- (realtime) drop websocket subscriptions when their session ends by @imorland [#5647]
+
+### Security
+
+- (realtime) generate a random app secret instead of deriving it from the database password (also in 2.1.0-beta.2.1 and 2.0.3) by @imorland, reported by @joemax-o360 [GHSA-p7pg-w358-f35f](https://github.com/flarum/framework/security/advisories/GHSA-p7pg-w358-f35f)
+- (realtime) validate websocket client input and limit request bodies, so malformed input can't stop the daemon (also in 2.1.0-beta.2.1 and 2.0.3) by @imorland, reported by @joemax-o360 [GHSA-jxjc-5hw5-pv2x](https://github.com/flarum/framework/security/advisories/GHSA-jxjc-5hw5-pv2x)
+
+### Performance
+
+- (core) keep the formatter's parser instead of reloading it for every post by @BartVB [#5664]
+- (audit) skip unused totals in the audit browser by @imorland [#5671]
+
 ## [v2.1.0-beta.2](https://github.com/flarum/framework/compare/v2.1.0-beta.1...v2.1.0-beta.2)
 
 ### Added
