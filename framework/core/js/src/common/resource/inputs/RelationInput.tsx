@@ -15,6 +15,17 @@ export interface RelationOption {
   disabled?: boolean;
 }
 
+/** What a loader of related records holds: a `RelationInput` or a `RelationOptions`. */
+export interface RelationPages {
+  items: Model[];
+  /** Whether the API has rows after the loaded ones (a `next` link). */
+  hasMore: boolean;
+  isLoading: boolean;
+  loaded: boolean;
+  /** The last request failed. */
+  failed: boolean;
+}
+
 export interface RelationInputAttrs extends ComponentAttrs {
   /** The related resource type, e.g. `groups`. */
   type: string;
@@ -62,8 +73,8 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
 
   isLoading: boolean = false;
   loaded: boolean = false;
+  failed: boolean = false;
   items: Model[] = [];
-  /** Whether the API has rows after the loaded ones (a `next` link). */
   hasMore: boolean = false;
   query: string = '';
 
@@ -283,26 +294,46 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     return this.load(true);
   }
 
-  protected async load(append: boolean): Promise<void> {
-    // Only the latest request may land: a slow earlier response must not overwrite newer results.
+  protected load(append: boolean): Promise<void> {
     const request = ++this.requestCount;
 
-    this.isLoading = true;
+    return RelationInput.loadPage(
+      this,
+      append,
+      (offset) => this.fetchPage(offset),
+      () => request === this.requestCount
+    );
+  }
+
+  /**
+   * Loads one page into `pages`: the first, replacing its items, or the next, appended without
+   * duplicates. Only the latest request may land (`isLatest`): a slow earlier response must not
+   * overwrite newer results. A failure (which `app.store.find()` already alerted) is not marked
+   * `loaded`, so whatever loads on demand asks again.
+   */
+  static async loadPage(
+    pages: RelationPages,
+    append: boolean,
+    fetchPage: (offset: number) => Promise<{ items: Model[]; hasMore: boolean }>,
+    isLatest: () => boolean
+  ): Promise<void> {
+    pages.isLoading = true;
+    pages.failed = false;
 
     try {
-      const page = await this.fetchPage(append ? this.items.length : 0);
+      const page = await fetchPage(append ? pages.items.length : 0);
 
-      if (request !== this.requestCount) return;
+      if (!isLatest()) return;
 
-      const known = new Set(append ? this.items.map((item) => item.id()) : []);
-      this.items = append ? [...this.items, ...page.items.filter((item) => !known.has(item.id()))] : page.items;
-      this.hasMore = page.hasMore;
-      this.loaded = true;
+      const known = new Set(append ? pages.items.map((item) => item.id()) : []);
+      pages.items = append ? [...pages.items, ...page.items.filter((item) => !known.has(item.id()))] : page.items;
+      pages.hasMore = page.hasMore;
+      pages.loaded = true;
     } catch {
-      // app.store.find() already alerted; `loaded` stays false so focusing the picker retries.
+      if (isLatest()) pages.failed = true;
     } finally {
-      if (request === this.requestCount) {
-        this.isLoading = false;
+      if (isLatest()) {
+        pages.isLoading = false;
         m.redraw();
       }
     }

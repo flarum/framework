@@ -1,5 +1,5 @@
 import type Model from '../../Model';
-import RelationInput from './RelationInput';
+import RelationInput, { type RelationPages } from './RelationInput';
 
 /**
  * The paged, searchable records of one related type, outside a component: what `RelationInput`
@@ -7,7 +7,7 @@ import RelationInput from './RelationInput';
  * filter). Searches send `filter[q]`; "Load more" appends the next page; only the latest request
  * lands.
  */
-export default class RelationOptions {
+export default class RelationOptions implements RelationPages {
   items: Model[] = [];
   hasMore: boolean = false;
   isLoading: boolean = false;
@@ -67,30 +67,14 @@ export default class RelationOptions {
     return this.load(true);
   }
 
-  protected async load(append: boolean): Promise<void> {
+  protected load(append: boolean): Promise<void> {
     const request = ++this.requestCount;
 
-    this.isLoading = true;
-    this.failed = false;
-
-    try {
-      const page = await this.fetchPage(append ? this.items.length : 0);
-
-      if (request !== this.requestCount) return;
-
-      const known = new Set(append ? this.items.map((item) => item.id()) : []);
-      this.items = append ? [...this.items, ...page.items.filter((item) => !known.has(item.id()))] : page.items;
-      this.hasMore = page.hasMore;
-      this.loaded = true;
-    } catch {
-      if (request !== this.requestCount) return;
-
-      this.failed = true;
-    } finally {
-      if (request === this.requestCount) {
-        this.isLoading = false;
-        m.redraw();
-      }
-    }
+    return RelationInput.loadPage(
+      this,
+      append,
+      (offset) => this.fetchPage(offset),
+      () => request === this.requestCount
+    );
   }
 }

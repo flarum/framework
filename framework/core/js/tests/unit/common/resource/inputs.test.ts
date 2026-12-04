@@ -255,6 +255,29 @@ describe('RelationInput', () => {
     expect(input.isLoading).toBe(false);
   });
 
+  test('a failed load is not marked loaded, so the next one fetches again', async () => {
+    const record = { id: () => '1' } as any;
+
+    const input = new RelationInput();
+    input.attrs = { type: 'categories', multiple: false, display: 'name', stream: Stream(null) } as any;
+    input.fetchPage = jest
+      .fn<() => Promise<{ items: any[]; hasMore: boolean }>>()
+      .mockImplementationOnce(() => Promise.reject(new Error('500')))
+      .mockImplementationOnce(() => Promise.resolve({ items: [record], hasMore: false }));
+
+    await input.loadItems();
+
+    expect(input.loaded).toBe(false);
+    expect(input.failed).toBe(true);
+    expect(input.isLoading).toBe(false);
+
+    await input.loadItems();
+
+    expect(input.loaded).toBe(true);
+    expect(input.failed).toBe(false);
+    expect(input.items).toEqual([record]);
+  });
+
   test('pages through results: the next link offers "load more", which appends the next page', async () => {
     const model = (id: string) => ({ id: () => id, attribute: () => `Item ${id}` }) as any;
     const pages: Record<number, any> = {
