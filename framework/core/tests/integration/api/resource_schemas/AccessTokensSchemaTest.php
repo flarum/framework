@@ -203,6 +203,32 @@ class AccessTokensSchemaTest extends TestCase
     }
 
     #[Test]
+    public function can_delete_is_true_for_the_token_a_token_header_authenticated_with()
+    {
+        $this->prepareDatabase([
+            AccessToken::class => [
+                ['id' => 7, 'token' => 'g', 'user_id' => 1, 'last_activity_at' => Carbon::now(), 'type' => 'session_remember'],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('GET', '/api/access-tokens')
+                ->withQueryParams(['filter' => ['user' => 1]])
+                ->withAddedHeader('Authorization', 'Token g')
+        );
+
+        $body = json_decode($contents = (string) $response->getBody(), true);
+
+        $this->assertEquals(200, $response->getStatusCode(), $contents);
+
+        $byId = array_column($body['data'], 'attributes', 'id');
+
+        // `delete()` lets a token header revoke its own token; only the browser session is kept for logout.
+        $this->assertTrue($byId['7']['isCurrent']);
+        $this->assertTrue($byId['7']['canDelete']);
+    }
+
+    #[Test]
     public function member_can_delete_only_their_own_tokens()
     {
         $response = $this->send(

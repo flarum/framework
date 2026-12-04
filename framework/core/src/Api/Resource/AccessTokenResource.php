@@ -97,14 +97,16 @@ class AccessTokenResource extends AbstractDatabaseResource
             Schema\DateTime::make('lastActivityAt')
                 ->ui(['column' => 40, 'label' => 'core.admin.access_tokens.columns.last_activity_at']),
             Schema\Boolean::make('isCurrent')
-                ->get(fn (#[\SensitiveParameter] AccessToken $token, Context $context) => $this->isCurrent($token, $context)),
+                ->get(function (#[\SensitiveParameter] AccessToken $token, Context $context) {
+                    return RequestUtil::getAccessToken($context->request)?->id === $token->id;
+                }),
             Schema\Boolean::make('isSessionToken')
                 ->get(function (#[\SensitiveParameter] AccessToken $token) {
                     return in_array($token->type, [SessionAccessToken::$type, RememberAccessToken::$type], true);
                 }),
-            // The current session is only ended by logging out, see `delete()`.
+            // Mirrors `delete()`: a token header may revoke the token it authenticated with.
             Schema\Boolean::make('canDelete')
-                ->get(fn (#[\SensitiveParameter] AccessToken $token, Context $context) => ! $this->isCurrent($token, $context)
+                ->get(fn (#[\SensitiveParameter] AccessToken $token, Context $context) => ! $this->isCurrentSession($token, $context)
                     && $context->getActor()->can('revoke', $token)),
             Schema\Str::make('title')
                 ->writableOnCreate()
@@ -142,9 +144,12 @@ class AccessTokenResource extends AbstractDatabaseResource
         ];
     }
 
-    protected function isCurrent(#[\SensitiveParameter] AccessToken $token, Context $context): bool
+    protected function isCurrentSession(#[\SensitiveParameter] AccessToken $token, \Tobyz\JsonApiServer\Context $context): bool
     {
-        return RequestUtil::getAccessToken($context->request)?->id === $token->id;
+        /** @var Session|null $session */
+        $session = $context->request->getAttribute('session');
+
+        return $session !== null && $token->token === $session->get('access_token');
     }
 
     public function created(object $model, \Tobyz\JsonApiServer\Context $context): ?object
@@ -161,11 +166,8 @@ class AccessTokenResource extends AbstractDatabaseResource
      */
     public function delete(object $model, \Tobyz\JsonApiServer\Context $context): void
     {
-        /** @var Session|null $session */
-        $session = $context->request->getAttribute('session');
-
         // Current session should only be terminated through logout.
-        if ($session && $model->token === $session->get('access_token')) {
+        if ($this->isCurrentSession($model, $context)) {
             throw new PermissionDeniedException();
         }
 
