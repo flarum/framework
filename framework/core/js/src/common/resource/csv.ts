@@ -4,6 +4,7 @@ import type Model from '../Model';
 import type { ApiQueryParamsPlural } from '../Store';
 import extractText from '../utils/extractText';
 import PaginatedListState from '../states/PaginatedListState';
+import { isRelation } from './descriptor';
 import type ResourceListState from './ResourceListState';
 
 /**
@@ -120,9 +121,7 @@ function download(filename: string, content: string, type: string): void {
 export async function exportCsv<M extends Model>(state: ResourceListState<M>, options: ExportCsvOptions<M>): Promise<ExportCsvResult> {
   const { maxRows = 5000, onProgress, signal } = options;
   const descriptor = state.definition.descriptor;
-  const attributes = new Set(
-    (descriptor?.fields ?? []).filter((field) => field.kind !== 'toOne' && field.kind !== 'toMany').map((field) => field.name)
-  );
+  const attributes = new Set((descriptor?.fields ?? []).filter((field) => !isRelation(field)).map((field) => field.name));
 
   const columns = options.columns
     .filter(([key, column]) => !column.hidden && (column.csv || attributes.has(key)))

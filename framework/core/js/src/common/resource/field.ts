@@ -3,12 +3,9 @@ import Model from '../Model';
 import type Mithril from 'mithril';
 import type { ModelIdentifier } from '../Model';
 import type ItemList from '../utils/ItemList';
+import { isRelation } from './descriptor';
 import { relatedRecordLabel } from './resolvers';
-import type { Field, FieldDescriptor, InputSpec, SaveData } from './types';
-
-export function isRelation(d: FieldDescriptor | undefined): boolean {
-  return d?.kind === 'toOne' || d?.kind === 'toMany';
-}
+import type { Field, InputSpec, SaveData } from './types';
 
 /**
  * The related model(s) of a relationship as currently held in the store.

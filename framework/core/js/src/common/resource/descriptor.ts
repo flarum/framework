@@ -7,6 +7,10 @@ import type { FieldConstraints, FieldDescriptor, FormMode, RequiredCondition, Re
  */
 export const SCHEMA_VERSION = 1;
 
+export function isRelation(d: FieldDescriptor | null | undefined): boolean {
+  return d?.kind === 'toOne' || d?.kind === 'toMany';
+}
+
 /**
  * Whether a value counts as absent, as Laravel's `required` sees it: `null`, `undefined`, a blank
  * string or an empty array. As on the server, only the required rules apply to an absent value.

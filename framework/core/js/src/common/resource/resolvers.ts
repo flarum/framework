@@ -2,6 +2,7 @@ import app from '../app';
 import Icon from '../components/Icon';
 import humanTime from '../helpers/humanTime';
 import type Model from '../Model';
+import { isRelation } from './descriptor';
 import { RECORD_LABEL_ATTRIBUTES } from './recordLabel';
 import ItemList from '../utils/ItemList';
 import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, InputResolver } from './types';
@@ -10,8 +11,6 @@ import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, 
 const TEXTAREA_THRESHOLD = 255;
 
 const empty = (v: unknown): boolean => v === '' || v === null || v === undefined;
-
-const isRelationKind = (d: FieldDescriptor | null): boolean => d?.kind === 'toOne' || d?.kind === 'toMany';
 
 function stringAttrs(d: FieldDescriptor): Record<string, unknown> {
   return d.constraints?.maxLength !== undefined ? { maxlength: d.constraints.maxLength } : {};
@@ -124,7 +123,7 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
   resolvers.add(
     'relation',
     (d) => {
-      if (!isRelationKind(d)) return null;
+      if (!isRelation(d)) return null;
 
       const type = d.relationship?.types[0];
 
@@ -285,7 +284,7 @@ export function defaultFilterResolvers(): ItemList<FilterResolver> {
   resolvers.add(
     'relation',
     (filter, d) => {
-      const related = filter.kind === 'relationship' && filter.related ? filter.related : isRelationKind(d) ? d!.relationship?.types[0] : undefined;
+      const related = filter.kind === 'relationship' && filter.related ? filter.related : isRelation(d) ? d!.relationship?.types[0] : undefined;
 
       if (!related) return null;
 
