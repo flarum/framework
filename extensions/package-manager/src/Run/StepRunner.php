@@ -199,6 +199,15 @@ class StepRunner
             return $run;
         }
 
+        // Stop pressed while a step held the lock: honoured here, between items.
+        if (($stop = Stopping::pending($this->store->dir(), $id)) !== null) {
+            if (Stopping::allowed($run)) {
+                return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
+            }
+
+            @unlink($this->store->dir()."/$id/".Stopping::FILE);
+        }
+
         $phase = $run->phase;
         $item = null;
         $steps = $this->stepsFor($id);

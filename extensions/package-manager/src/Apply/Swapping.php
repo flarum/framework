@@ -54,7 +54,6 @@ class Swapping
     {
         $path = self::path($vendorDir);
         @unlink($path);
-        @unlink($path.'.failed');
         clearstatcache(true, $path);
 
         // A marker that stays would keep every request on "being updated".
@@ -93,18 +92,38 @@ class Swapping
 
     /**
      * Finishing and putting back both failed: the next requests do not each try
-     * again, once a minute is enough to notice that somebody fixed it by hand.
+     * again. Kept where it can be written even when vendor/ cannot (the likeliest
+     * reason settling failed): storage/, else the system's temporary folder.
      */
-    public static function failed(string $vendorDir): void
+    public static function failed(string $vendorDir, ?string $storage = null): void
     {
-        @touch(self::path($vendorDir).'.failed');
+        foreach (self::failedFlags($vendorDir, $storage) as $flag) {
+            if (@touch($flag)) {
+                return;
+            }
+        }
     }
 
-    public static function failedRecently(string $vendorDir, int $seconds = 60): bool
+    public static function failedRecently(string $vendorDir, ?string $storage = null, int $seconds = 60): bool
     {
-        $time = @filemtime(self::path($vendorDir).'.failed');
+        foreach (self::failedFlags($vendorDir, $storage) as $flag) {
+            $time = @filemtime($flag);
 
-        return $time !== false && $time > time() - $seconds;
+            if ($time !== false && $time > time() - $seconds) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> */
+    protected static function failedFlags(string $vendorDir, ?string $storage): array
+    {
+        return array_values(array_filter([
+            $storage !== null ? \Flarum\ExtensionManager\Host\StorageDir::of($storage).'/swap.failed' : null,
+            rtrim(sys_get_temp_dir(), '/').'/extension-manager-swap-'.md5($vendorDir).'.failed',
+        ]));
     }
 
     /** @param array<string,mixed> $data */

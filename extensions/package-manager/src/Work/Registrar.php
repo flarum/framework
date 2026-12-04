@@ -98,11 +98,10 @@ class Registrar
         }
 
         /*
-         * In-process, the autoloader is written by THIS request, and a host that
-         * kills it mid-write would leave vendor/composer half old, half new: every
-         * page a fatal. The snapshot goes back on the way down, so a kill leaves
-         * the autoloader as the swap left it, which Run\Unfinished finishes on the
-         * next request.
+         * In-process, the autoloader is written by THIS request. A fatal error or
+         * the time limit runs shutdown functions, so the snapshot goes back and
+         * the autoloader is as the swap left it. SIGKILL runs nothing: the marker
+         * is still up then, and Run\Unfinished rebuilds on the next request.
          */
         $done = false;
         register_shutdown_function(function () use (&$done, $snapshot): void {

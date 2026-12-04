@@ -73,8 +73,9 @@ class Unfinished
         $marker = Swapping::read($vendorDir);
 
         if ($marker === null) {
-            // Present but unreadable proves nothing about the tree: hold the forum.
-            return Swapping::present($vendorDir) ? self::STUCK : self::PASS;
+            // The bootstrap saw a marker: unreadable, or settled by another request meanwhile
+            // (this process loaded the autoloader before that rebuild).
+            return Swapping::present($vendorDir) ? self::STUCK : self::AGAIN;
         }
 
         // Flarum's own updater, called by the step that holds the lock, mid-swap.
@@ -83,7 +84,7 @@ class Unfinished
             return self::PASS;
         }
 
-        if (Swapping::failedRecently($vendorDir)) {
+        if (Swapping::failedRecently($vendorDir, $marker['storage'])) {
             return self::STUCK;
         }
 
@@ -106,7 +107,7 @@ class Unfinished
 
             return self::AGAIN;
         } catch (Throwable $e) {
-            Swapping::failed($vendorDir);
+            Swapping::failed($vendorDir, $marker['storage']);
             error_log('[extension-manager] an update stopped halfway and could not be finished or undone: '.$e->getMessage());
 
             return self::STUCK;
@@ -166,12 +167,20 @@ class Unfinished
 
         ignore_user_abort(true);
         InProcess::raiseLimits();
+        SwapFinisher::preload();
 
         $finisher = $this->finisher($work);
         $movesCore = (bool) array_filter($plan, fn (Change $c) => $c->package === 'flarum/core' && $c->op === Change::REPLACE);
-        $bridgeStarted = is_file($work->root().'/'.ComposerSteps::BRIDGE_STARTED);
 
-        if ($direction === Swapping::BACK || ($movesCore && ! $bridgeStarted)) {
+        if ($finisher->putBackDone()) {
+            // Put back already, then cut off before the guard came down.
+            Swapping::end($this->translator, $this->vendorDir);
+            $this->record($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), []);
+
+            return 'put back';
+        }
+
+        if ($direction === Swapping::BACK || ($movesCore && ! $finisher->bridgeStarted())) {
             $this->record($movesCore && $direction !== Swapping::BACK
                 ? $this->translator->trans('flarum-extension-manager.api.run.core_swap_put_back')
                 : $this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $finisher->putBack());
@@ -180,19 +189,32 @@ class Unfinished
         }
 
         try {
-            // A core whose bridge started is finished forwards; Flarum's own updater completes its database.
-            $finisher->finish($plan);
-        } catch (Throwable $e) {
-            if ($movesCore) {
-                throw $e;
-            }
-
-            $this->record($e->getMessage(), $finisher->putBack());
+            // A core whose bridge started is finished forwards (a failure is rethrown, the
+            // guard stays up); Flarum's own updater completes its database.
+            $finisher->finishOrPutBack($plan);
+        } catch (Reverted $e) {
+            $this->record($e->getMessage(), $e->undone);
 
             return 'put back';
         }
 
+        $this->advance();
+
         return 'finished';
+    }
+
+    /**
+     * Records the swap item as done, so the run's next driver goes on to
+     * Finishing up instead of running the swap again.
+     */
+    protected function advance(): void
+    {
+        $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs');
+        $run = $store->load($this->runId);
+
+        if ($run !== null && ! $run->isFinished() && $run->phase === 'apply' && $run->current() === ComposerSteps::SWAP) {
+            $store->save($run->advanced(time(), $this->translator->trans('flarum-extension-manager.api.run.swap_finished_early')));
+        }
     }
 
     /** @return list<Change>|null */
@@ -218,6 +240,7 @@ class Unfinished
             new Registrar($this->translator, $base, $work->root(), $this->composer($base)),
             new Rollback($this->translator, $this->vendorDir, $work->trash(), $journal, $base, $work->root()),
             $this->vendorDir,
+            $work->root(),
             fn () => (new Opcache($this->translator))->clear(),
         );
     }
@@ -306,7 +329,7 @@ class Unfinished
         }
 
         $message = $stuck
-            ? 'An update stopped halfway and could not be finished or undone automatically. The details are in the PHP error log. Running "composer install" in the forum\'s folder puts it right.'
+            ? 'An update stopped halfway and could not be finished or undone automatically. '.Status::PROCEDURE
             : 'This forum is being updated. It will be back in a few seconds.';
 
         if (self::wantsJson($server)) {

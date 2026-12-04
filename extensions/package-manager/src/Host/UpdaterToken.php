@@ -50,7 +50,6 @@ class UpdaterToken
         return $token;
     }
 
-    /** True once, for the token last issued, within its minute. */
     /**
      * Whether a token is the live one, without claiming it: the swap guard lets
      * only Flarum's genuine updater call through, and redemption happens later.
@@ -63,6 +62,7 @@ class UpdaterToken
             && hash_equals($data['hash'], hash('sha256', $token));
     }
 
+    /** True once, for the token last issued, within its minute. */
     public static function redeem(string $storagePath, string $token): bool
     {
         $file = self::path($storagePath);

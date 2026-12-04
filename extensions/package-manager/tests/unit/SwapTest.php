@@ -11,6 +11,8 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
+use Flarum\ExtensionManager\Apply\Rollback;
+use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Apply\Swapper;
 use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Host\UpdaterToken;
@@ -21,6 +23,7 @@ use Flarum\ExtensionManager\Run\Unfinished;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
+use Flarum\ExtensionManager\Work\Registrar;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -98,6 +101,109 @@ class SwapTest extends TestCase
         $this->assertCount(self::COUNT, json_decode((string) file_get_contents($this->site('vendor/composer/installed.json')), true)['packages']);
         $this->assertContains(['install', '--no-scripts'], self::$composerCalls, 'the autoloader was not rebuilt');
         $this->assertNull(Swapping::read($this->site('vendor')), 'the site would keep answering "being updated"');
+    }
+
+    /**
+     * Review of #5659: the apply item ran again after a recovery (or after a
+     * kill once registered) and withdrew the autoload.files entries the rebuild
+     * had written, for good. With core in the plan every request then fataled.
+     */
+    public function test_running_the_swap_again_after_it_was_registered_keeps_the_autoload_entries(): void
+    {
+        $this->swapKilledAt('completed', 'acme/p20');
+        $this->assertSame('finished', $this->unfinished()->settle(Swapping::FORWARD));
+        $this->assertSame(1, $this->storedRun()?->index, 'recovery did not record the swap item as done');
+
+        $entries = $this->site('vendor/composer/autoload_files.php');
+        file_put_contents($entries, "<?php\n\n\$vendorDir = dirname(__DIR__);\n\$baseDir = dirname(\$vendorDir);\n\nreturn array(\n    '0123456789abcdef0123456789abcdef' => \$vendorDir . '/acme/p3/src/Deep.php',\n);\n");
+        self::$composerCalls = [];
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN);
+
+        $this->unfinished()->settle(Swapping::FORWARD);
+
+        $this->assertStringContainsString('/acme/p3/src/Deep.php', (string) file_get_contents($entries), 'the rebuilt entry was withdrawn again');
+    }
+
+    /** Review of #5659: once the core bridge has started, a failure after it never puts the old files back. */
+    public function test_a_failure_after_the_core_bridge_started_never_puts_files_back(): void
+    {
+        $this->withCore();
+        $plan = array_map(fn ($r) => Change::fromArray($r), json_decode((string) file_get_contents($this->work('plan.json')), true)['changes']);
+
+        try {
+            $this->finisher()->finishOrPutBack($plan, function (): string {
+                file_put_contents($this->work(SwapFinisher::BRIDGE_STARTED), (string) time());
+
+                throw new \RuntimeException('the migration ran and then the restore refused');
+            });
+            $this->fail('the failure must be reported');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('restore refused', $e->getMessage());
+        }
+
+        $this->assertSame('new flarum/core', $this->content('vendor/flarum/core'), 'old core files went back over a migrated database');
+        $this->assertNotNull(Swapping::read($this->site('vendor')), 'the guard must stay up so the next request finishes forwards');
+    }
+
+    /** Review of #5659: a finished put-back cut off before the guard came down is never finished forwards. */
+    public function test_a_finished_put_back_is_never_redone_forwards(): void
+    {
+        $before = $this->snapshot();
+        exec('rm -rf '.escapeshellarg($this->work('staging/acme/p30')));
+        $this->swapKilledAt('stashed', 'acme/p20');
+        $this->assertSame('put back', $this->unfinished()->settle(Swapping::FORWARD));
+
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN);
+        $this->assertSame('put back', $this->unfinished()->settle(Swapping::FORWARD));
+
+        $this->assertSame($before, $this->snapshot());
+        $this->assertNull(Swapping::read($this->site('vendor')));
+    }
+
+    /**
+     * Review of #5659: a swap that replaces the Extension Manager itself leaves
+     * its package absent between two renames. The files entry points at a copy
+     * outside the package, which loads the package from the run's staged copy.
+     */
+    public function test_a_self_update_keeps_the_early_bootstrap_loadable_while_its_package_is_absent(): void
+    {
+        $own = $this->site('vendor/flarum/extension-manager');
+        $staged = $this->work('staging/flarum/extension-manager');
+        foreach ([$own, $staged] as $dir) {
+            @mkdir($dir.'/bootstrap', 0775, true);
+            @mkdir($dir.'/src', 0775, true);
+            file_put_contents($dir.'/bootstrap/web-reset.php', '<?php // stub');
+        }
+        file_put_contents($staged.'/src/Probe.php', '<?php namespace Flarum\\ExtensionManager; class Probe {}');
+        $entries = $this->site('vendor/composer/autoload_files.php');
+        file_put_contents($entries, "<?php\n\n\$vendorDir = dirname(__DIR__);\n\$baseDir = dirname(\$vendorDir);\n\nreturn array(\n    'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' => \$vendorDir . '/flarum/extension-manager/bootstrap/web-reset.php',\n);\n");
+
+        $swapper = new Swapper(EnglishTranslator::make(), $this->applier(), $this->site('vendor'));
+        $swapper->protectOwnBootstrap([new Change(Change::REPLACE, 'flarum/extension-manager', '1.0.0', '2.0.0')]);
+
+        $this->assertStringContainsString("'/".Swapper::EARLY_COPY."'", (string) file_get_contents($entries));
+
+        exec('rm -rf '.escapeshellarg($own));
+        $early = $this->site('vendor/'.Swapper::EARLY_COPY);
+        exec('php -r '.escapeshellarg('require "'.$early.'"; echo class_exists("Flarum\\ExtensionManager\\Probe") ? "loaded" : "missing";'), $out);
+
+        $this->assertSame(['loaded'], $out, 'the early bootstrap could not load the package while it was absent');
+    }
+
+    /** The swap itself points the entry at the early copy before the package moves. */
+    public function test_a_swap_that_replaces_this_package_redirects_its_bootstrap_entry_first(): void
+    {
+        foreach ([$this->site('vendor/flarum/extension-manager'), $this->work('staging/flarum/extension-manager')] as $dir) {
+            $this->tree($dir, $dir);
+        }
+        $entries = $this->site('vendor/composer/autoload_files.php');
+        file_put_contents($entries, "<?php\n\n\$vendorDir = dirname(__DIR__);\n\$baseDir = dirname(\$vendorDir);\n\nreturn array(\n    'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' => \$vendorDir . '/flarum/extension-manager/bootstrap/web-reset.php',\n);\n");
+
+        (new Swapper(EnglishTranslator::make(), $this->applier(), $this->site('vendor')))
+            ->swapAll([new Change(Change::REPLACE, 'flarum/extension-manager', '1.0.0', '2.0.0')]);
+
+        $this->assertStringContainsString("'/".Swapper::EARLY_COPY."'", (string) file_get_contents($entries));
+        $this->assertFileExists($this->site('vendor/'.Swapper::EARLY_COPY));
     }
 
     public function test_a_swap_that_cannot_be_finished_is_put_back(): void
@@ -222,11 +328,15 @@ class SwapTest extends TestCase
         $this->assertStringNotContainsString('/acme/p3/', (string) file_get_contents($this->site('vendor/composer/autoload_files.php')));
     }
 
-    public function test_nothing_happens_when_no_swap_is_unfinished(): void
+    /**
+     * The bootstrap saw the marker, another request settled it before this one
+     * got here: this process still holds the class map from before the rebuild.
+     */
+    public function test_a_marker_settled_by_another_request_sends_this_one_round_again(): void
     {
         Swapping::end(EnglishTranslator::make(), $this->site('vendor'));
 
-        $this->assertSame(Unfinished::PASS, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
+        $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
         $this->assertSame('old acme/p1', $this->content('vendor/acme/p1'));
     }
 
@@ -296,6 +406,33 @@ class SwapTest extends TestCase
                 };
             }
         };
+    }
+
+    private function finisher(): SwapFinisher
+    {
+        $journal = $this->journal();
+        $composer = new class(EnglishTranslator::make(), $this->site('')) extends ComposerRunner {
+            public function inProcess(): bool
+            {
+                return false;
+            }
+
+            public function run(array $args, int $timeout = 600): array
+            {
+                SwapTest::$composerCalls[] = $args;
+
+                return ['code' => 0, 'output' => 'Nothing to install, update or remove'];
+            }
+        };
+
+        return new SwapFinisher(
+            EnglishTranslator::make(),
+            new Swapper(EnglishTranslator::make(), $this->applier(), $this->site('vendor')),
+            new Registrar(EnglishTranslator::make(), $this->site(''), $this->work(''), $composer),
+            new Rollback(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage/extension-manager/trash'), $journal, $this->site(''), $this->work('')),
+            $this->site('vendor'),
+            rtrim($this->work(''), '/'),
+        );
     }
 
     private function storedRun(): ?Run

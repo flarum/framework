@@ -591,9 +591,10 @@ export default class RunPanel extends Component<RunPanelAttrs> {
          * exactly that happen twice: "it stayed on the first step the whole
          * time", on a run that had in fact finished.
          *
-         * /extension-manager/state is a GET and is documented as never advancing
-         * anything. So when we cannot drive, we watch. The run still moves —
-         * the worker is doing it — and the screen finally says so.
+         * /extension-manager/state is a GET that does not take the run's lock or
+         * do an item itself (the forum may still settle a stopped swap, or carry
+         * an idle run on, around any request). So when we cannot drive, we watch.
+         * The run still moves, and the screen says so.
          */
         this.watch();
       });
@@ -650,7 +651,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
 
     requestStop(runId)
       .then((data) => {
-        this.stopping = false;
+        // "stopping": a step held the lock; the next one stops the run, and polling shows it.
+        this.stopping = !!(data as { stopping?: boolean }).stopping && !runIsOver(data.run);
         this.attrs.onprogress(data);
 
         if (runIsOver(data.run)) {

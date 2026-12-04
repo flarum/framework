@@ -307,8 +307,8 @@ flarum-extension-manager:
         The new files are going in. The forum answers again in a few seconds.
       stop: Stop the update
       stop_confirm: >-
-        Stop this update after the step it is on? Anything it already changed stays
-        changed until you press Undo.
+        Stop this update? It has not changed any of the forum's files yet, and
+        composer.json and composer.lock go back to how they were.
       stopping: Stopping…
       stop_failed: The update could not be stopped.
 
@@ -646,6 +646,7 @@ flarum-extension-manager:
       plan_unwritable: "Could not save the plan to {path}. Check the disk is not full and that the directory is writable. Nothing was changed."
       registered: "Composer now knows about the change"
       swapped: "{count, plural, one {# package} other {# packages}} put in place"
+      swap_copies: "storage/ and vendor/ are on different filesystems here, so putting the new files in place copies them instead of moving them, and the forum shows \"This forum is being updated\" for longer. Putting both on the same filesystem keeps that to a few seconds."
       reread_done: "The web server has re-read the new files."
       resolve_failed: "Composer could not work out an update:"
       abandoned_blocked: "This forum's Composer settings block abandoned packages, and {mode, select, install {the install} other {the update}} needs {packages}, which {count, plural, one {is} other {are}} abandoned. To allow {count, plural, one {it} other {them}}, list {count, plural, one {it} other {them}} under \"{setting}\" in composer.json. Composer's own words:"
@@ -836,6 +837,7 @@ flarum-extension-manager:
       put_back: "Put back automatically: {undone}"
       core_swap_put_back: "Flarum's files were being swapped when the update stopped, before its database could be updated, so everything was put back."
       put_back_resumed: "An earlier attempt to put this update back was interrupted; it has now been finished."
+      swap_finished_early: "The new files were put in place by the forum itself, after the step that started it was cut off."
       stop_gone: "That update has already finished or been replaced by another. Reload the page."
       stop_too_late: "The new files are already in place, so this update can no longer be stopped: stopping now would leave extensions without their database changes. Let it finish, then use Undo if you want it back."
       stopped_by: "Stopped by {name}"

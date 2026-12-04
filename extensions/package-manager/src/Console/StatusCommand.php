@@ -27,7 +27,7 @@ class StatusCommand extends AbstractCommand
     protected function configure(): void
     {
         $this->setName('extension-manager:status')
-            ->setDescription('Say whether an Extension Manager update is running (exit 0 idle, 1 running, 2 stopped while swapping files)');
+            ->setDescription('Say whether an Extension Manager update is running (exit 0 idle, 1 running, 2 stopped while swapping files, 3 stuck)');
     }
 
     protected function fire(): int

@@ -101,6 +101,28 @@ PHP);
      * still exist, so a swap cut off after one of them moved cannot fail every
      * request inside Composer's autoloader. The early bootstrap's own stays.
      */
+    /** A withdraw that could not be written must stop the swap before anything moves. */
+    public function test_a_withdraw_that_cannot_be_written_fails_loudly(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root can write anything');
+        }
+
+        chmod($this->dir.'/vendor/composer', 0555);
+        $thrown = false;
+
+        // Not $this->fail() inside the try: PHPUnit's failure is a RuntimeException too.
+        try {
+            AutoloadFiles::withdraw($this->dir.'/vendor', ['acme/kept'], '');
+        } catch (\RuntimeException) {
+            $thrown = true;
+        } finally {
+            chmod($this->dir.'/vendor/composer', 0775);
+        }
+
+        $this->assertTrue($thrown, 'a withdraw that was not written must not pass silently');
+    }
+
     public function test_a_swap_withdraws_its_packages_entries_but_never_the_bootstrap(): void
     {
         mkdir($this->dir.'/vendor/flarum/extension-manager/bootstrap', 0775, true);

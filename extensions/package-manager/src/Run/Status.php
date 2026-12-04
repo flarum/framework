@@ -29,6 +29,11 @@ class Status
     /** Swapping with nothing working on it: the next web request finishes it. */
     public const STOPPED_MID_SWAP = 2;
 
+    /** The forum could neither finish nor put back a swap: needs the procedure below. */
+    public const STUCK = 3;
+
+    public const PROCEDURE = 'In the forum\'s folder, run "composer install", then delete vendor/'.Swapping::FILE.'. The details are in the PHP error log.';
+
     /** @return array{code:int, lines:list<string>} */
     public static function of(string $storage, string $vendorDir, ?int $now = null): array
     {
@@ -36,13 +41,18 @@ class Status
         $runs = StorageDir::of($storage).'/runs';
         $marker = Swapping::read($vendorDir);
 
-        if ($marker === null && Swapping::present($vendorDir)) {
-            return ['code' => self::STOPPED_MID_SWAP, 'lines' => ['A swap marker exists in vendor/ but cannot be read. Do not run composer until it is resolved; see the PHP error log.']];
+        if (($marker === null && Swapping::present($vendorDir)) || ($marker !== null && Swapping::failedRecently($vendorDir, $marker['storage']))) {
+            return ['code' => self::STUCK, 'lines' => ['An update stopped halfway and could not be finished or undone automatically.', self::PROCEDURE]];
         }
 
         $run = self::liveRun($runs, $marker['run'] ?? null);
 
         if ($run === null && $marker === null) {
+            // An undo, or a run whose record is behind, still holds its lock.
+            if (self::anyLockHeld(StorageDir::of($storage).'/locks')) {
+                return ['code' => self::RUNNING, 'lines' => ['An update or an undo is working right now. Do not touch vendor/ until it has finished.']];
+            }
+
             return ['code' => self::IDLE, 'lines' => ['No update is running. vendor/ is safe to change.']];
         }
 
@@ -97,6 +107,17 @@ class Status
         }
 
         return null;
+    }
+
+    protected static function anyLockHeld(string $locks): bool
+    {
+        foreach (glob($locks.'/*.lock') ?: [] as $lock) {
+            if (self::stepRunning($lock)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected static function stepRunning(string $lockFile): bool

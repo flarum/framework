@@ -13,6 +13,8 @@ use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
+use Flarum\ExtensionManager\Run\Stopping;
+use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
 use Laminas\Diactoros\Response\JsonResponse;
@@ -21,21 +23,16 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * Stop the update the admin confirmed, between two steps.
- *
- * Only before any file has moved (working out what changes, downloading). Once
- * the new files are in, stopping would leave enabled extensions' code ahead of
- * their database changes; such a run is finished and then undone instead.
+ * Stop the update the admin confirmed, before any file has moved (Stopping).
+ * While a step holds the run's lock the stop is left for the next step.
  */
 class StopController implements RequestHandlerInterface
 {
-    /** The phases in which nothing in vendor/ or the database has changed yet. */
-    public const STOPPABLE = ['plan', 'fetch'];
-
     public function __construct(
         protected TranslatorInterface $translator,
         protected RunStore $runs,
         protected StepRunner $runner,
+        protected Paths $paths,
     ) {
     }
 
@@ -51,30 +48,32 @@ class StopController implements RequestHandlerInterface
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.stop_gone'), 'run_gone', 409);
         }
 
-        $run = $this->runner->whileHolding($run->id, $this->translator->trans('flarum-extension-manager.api.rollback.busy'), function () use ($run, $actor): Run {
-            $current = $this->runs->load($run->id) ?? $run;
+        if (! Stopping::allowed($run)) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.stop_too_late'), 'stop_too_late', 409);
+        }
 
-            if ($current->isFinished()) {
-                return $current;
+        $name = (string) $actor->display_name;
+
+        try {
+            $run = $this->runner->whileHolding($run->id, '', function () use ($run, $name): Run {
+                $current = $this->runs->load($run->id) ?? $run;
+
+                if (! Stopping::allowed($current)) {
+                    throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.stop_too_late'), 'stop_too_late', 409);
+                }
+
+                return Stopping::stop($this->translator, $this->runs, $current, $name, $this->paths->base);
+            });
+        } catch (RefusedException $busy) {
+            if ($busy->getType() !== 'run_in_progress') {
+                throw $busy;
             }
 
-            if (! self::stoppable($current)) {
-                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.stop_too_late'), 'stop_too_late', 409);
-            }
+            Stopping::request($this->runs->dir(), $run->id, $name, $this->paths->base);
 
-            $where = $current->phase.($current->current() !== null ? ' → '.$current->current() : '');
-            $stopped = $this->translator->trans('flarum-extension-manager.api.run.stopped_by', ['name' => $actor->display_name]);
-            $current = $current->failed($stopped, $where, time(), $this->runner->failedNote($where, $stopped));
-            $this->runs->save($current);
-
-            return $current;
-        });
+            return new JsonResponse(['run' => $this->runs->present($run), 'stopping' => true], 202);
+        }
 
         return new JsonResponse(['run' => $this->runs->present($run)]);
-    }
-
-    public static function stoppable(Run $run): bool
-    {
-        return in_array($run->phase, self::STOPPABLE, true);
     }
 }

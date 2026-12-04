@@ -140,8 +140,8 @@ export const PAUSE_AFTER = 8;
  * another driver may well be advancing it; this call simply did not land.
  *
  * And a failure to DRIVE is not a reason to stop WATCHING. `/extension-manager/step`
- * is a POST that takes the lock; `/extension-manager/state` is a GET that changes
- * nothing. When the first fails the second still works, and the panel's whole
+ * is a POST that takes the lock; `/extension-manager/state` is a GET that does not
+ * take it. When the first fails the second still works, and the panel's whole
  * job is to show progress. Falling back is what stops a completed update
  * looking frozen at step one.
  */
@@ -266,7 +266,7 @@ export function isSwappingAnswer(status: number | null, body: unknown, header: s
   return status === 503 && (header === 'updating' || code === 'extension_manager_updating');
 }
 
-/** Stop is offered only before any file has moved (Api\Controller\StopController::STOPPABLE). */
+/** Stop is offered only before any file has moved (Run\Stopping::PHASES). */
 export function canStop(run: RunLike | null | undefined): boolean {
   return runIsLive(run) && (run?.phase === 'plan' || run?.phase === 'fetch');
 }
