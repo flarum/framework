@@ -5424,10 +5424,10 @@ xmlchars@^2.2.0:
   resolved "https://registry.yarnpkg.com/xmlchars/-/xmlchars-2.2.0.tgz#060fe1bcb7f9c76fe2a17db86a9bc3ab894210cb"
   integrity sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==
 
-xslt-polyfill@^1.0.21:
-  version "1.0.31"
-  resolved "https://registry.yarnpkg.com/xslt-polyfill/-/xslt-polyfill-1.0.31.tgz#24bf859ddb0b60a8348844ee4c616a0c7cc78763"
-  integrity sha512-ojWdHilMmtl3oXqsmsy5AQcRORBpHAyf2ACt7uO0u4lzw5iMkVtI2golreHi5DDCTiBgxLTXODOUjUOy+OGiSg==
+xslt-polyfill@^1.0.38:
+  version "1.0.38"
+  resolved "https://registry.yarnpkg.com/xslt-polyfill/-/xslt-polyfill-1.0.38.tgz#95af09730382442c03da988a069a7961d5c18837"
+  integrity sha512-/4cJmNC0+IOGjFe3kKAFhiSzGdmh9UobOqdyaWMJ8UNlAv+IyPYkTFZK3wY6N1x7INmI5TZAfbjJXmndL9m8Qg==
 
 y18n@^5.0.5:
   version "5.0.8"

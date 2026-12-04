@@ -34,7 +34,7 @@
     "throttle-debounce": "^3.0.1",
     "ts-jest": "^29.0.3",
     "web-haptics": "^0.0.6",
-    "xslt-polyfill": "^1.0.21"
+    "xslt-polyfill": "^1.0.38"
   },
   "devDependencies": {
     "prettier": "^3.9.10"
