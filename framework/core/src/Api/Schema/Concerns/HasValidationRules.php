@@ -65,6 +65,20 @@ trait HasValidationRules
         return $this;
     }
 
+    /**
+     * Removes string rules by name (`required_without`, any parameters) or exactly (`required_without:token`).
+     */
+    public function removeRule(string $rule): static
+    {
+        $this->rules = array_values(array_filter(
+            $this->rules,
+            fn (array $registered) => ! is_string($registered['rule'])
+                || ($registered['rule'] !== $rule && ! str_starts_with($registered['rule'], "$rule:"))
+        ));
+
+        return $this;
+    }
+
     public function getRules(): array
     {
         return $this->rules;

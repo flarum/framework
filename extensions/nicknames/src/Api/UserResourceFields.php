@@ -73,10 +73,10 @@ class UserResourceFields
 
         $field = $field->unique('users', 'nickname', true, (bool) $settings->get('flarum-nicknames.unique'));
 
-        // When randomization is enabled, username is not required if nickname is provided
+        // A random username is generated on create, so the client never has to send one.
         $randomEnabled = (bool) $settings->get('flarum-nicknames.random_username');
         if ($randomEnabled) {
-            $field = $field->requiredOnCreateWithout(['token', 'nickname']);
+            $field = $field->removeRule('required_without:token');
         }
 
         // Use default() to provide a value when username is not sent

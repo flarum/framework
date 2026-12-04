@@ -108,4 +108,24 @@ class UsersSchemaTest extends TestCase
         $this->assertArrayHasKey('username', $fields);
         $this->assertArrayNotHasKey('default', $fields['username']);
     }
+
+    #[Test]
+    public function random_usernames_make_username_optional_on_create()
+    {
+        $this->setting('flarum-nicknames.random_username', true);
+
+        $username = $this->fields(1)['username'];
+
+        $this->assertArrayNotHasKey('required', $username);
+        $this->assertArrayNotHasKey('create', $username['requiredWhen'] ?? []);
+    }
+
+    #[Test]
+    public function without_random_usernames_username_is_required_unless_a_token_is_sent()
+    {
+        $this->assertSame(
+            [['rule' => 'without', 'fields' => ['token']]],
+            $this->fields(1)['username']['requiredWhen']['create']
+        );
+    }
 }
