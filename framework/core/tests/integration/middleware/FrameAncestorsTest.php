@@ -86,7 +86,7 @@ class FrameAncestorsTest extends TestCase
             'https://h.example.com/page',
             'https://i.example.com/?q=1',
             'https://j.example.com/#frag',
-            "https://a.example.com; script-src *",
+            'https://a.example.com; script-src *',
             'https://b.example.com, https://c.example.com',
             "'unsafe-inline'",
             "https://d.example.com\r\nX-Injected: 1",
