@@ -30,13 +30,12 @@ class TerminateAllOtherSessionsController extends AbstractDeleteController
 
         $actor->assertRegistered();
 
-        $session = $request->getAttribute('session');
-        $sessionAccessToken = $session ? $session->get('access_token') : null;
+        $current = RequestUtil::getAccessToken($request);
 
         // Delete all session access tokens except for this one.
         $deleted = $actor
             ->accessTokens()
-            ->where('token', '!=', $sessionAccessToken)
+            ->when($current, fn (Builder $query) => $query->whereKeyNot($current->id))
             ->where(function (Builder $query) {
                 $query
                     ->where('type', SessionAccessToken::$type)

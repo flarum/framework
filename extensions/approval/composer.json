@@ -19,8 +19,8 @@
         }
     ],
     "require": {
-        "flarum/core": "^2.1.0-beta.2",
-        "flarum/flags": "^2.1.0-beta.2"
+        "flarum/core": "^2.1.0-beta.3",
+        "flarum/flags": "^2.1.0-beta.3"
     },
     "autoload": {
         "psr-4": {
@@ -96,6 +96,6 @@
     "require-dev": {
         "flarum/audit": "*",
         "flarum/tags": "*",
-        "flarum/testing": "^2.1.0-beta.2"
+        "flarum/testing": "^2.1.0-beta.3"
     }
 }

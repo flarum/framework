@@ -30,7 +30,8 @@ interface Usage {
 type NumberField = 'daily_tokens' | 'temperature' | 'max_tokens';
 /**
  * The AI page: Connections, Features and Usage tabs, then core's Permissions
- * tab, which lists each feature's permission. One save covers every tab.
+ * tab, which lists the permission of each feature members and guests use. One
+ * save covers every tab.
  */
 export default class AiPage extends ExtensionPage {
     connections: Connections;

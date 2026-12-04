@@ -16,6 +16,7 @@ import Dropdown from 'flarum/common/components/Dropdown';
 import Button from 'flarum/common/components/Button';
 import Tooltip from 'flarum/common/components/Tooltip';
 import classList from 'flarum/common/utils/classList';
+import { openQueuedComposeLink } from '../utils/openComposeLink';
 
 export interface IMessagesPageAttrs extends IPageAttrs {}
 
@@ -34,6 +35,8 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
     }
 
     app.current.set('noTagsList', true);
+
+    openQueuedComposeLink();
 
     if (app.dialogs.hasItems()) {
       this.initDialog();

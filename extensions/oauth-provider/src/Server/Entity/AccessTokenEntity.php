@@ -10,6 +10,7 @@
 namespace Flarum\OAuthProvider\Server\Entity;
 
 use DateTimeImmutable;
+use Flarum\OAuthProvider\Server\SigningKey;
 use Lcobucci\JWT\Token;
 use League\OAuth2\Server\Entities\AccessTokenEntityInterface;
 use League\OAuth2\Server\Entities\Traits\AccessTokenTrait;
@@ -51,13 +52,20 @@ class AccessTokenEntity implements AccessTokenEntityInterface
 
     /**
      * Shadows AccessTokenTrait::convertToJWT() so `aud` is the RFC 8707
-     * resource when the token is bound to one, else the client id.
+     * resource when the token is bound to one, else the client id, and the
+     * header names the key that signed it.
      */
     private function convertToJWT(): Token
     {
         $this->initJwtConfiguration();
 
-        return $this->jwtConfiguration->builder()
+        $builder = $this->jwtConfiguration->builder();
+
+        if ($this->privateKey instanceof SigningKey) {
+            $builder = $builder->withHeader('kid', $this->privateKey->id);
+        }
+
+        return $builder
             ->permittedFor($this->resource ?? $this->getClient()->getIdentifier())
             ->identifiedBy($this->getIdentifier())
             ->issuedAt(new DateTimeImmutable())

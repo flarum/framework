@@ -111,6 +111,7 @@ flarum-ai:
       max_tokens_label: Longest Reply (Tokens)
       model_label: Model
       model_placeholder: Connection's default
+      system_help: It stays off until you turn it on. Only the forum itself uses it, so it has no permission to grant.
       temperature_invalid_message: The temperature is a number from 0 to 2, or empty for the extension's own. Some providers accept at most 1.
       temperature_label: Temperature
       temperature_ignored_text: The model refused a temperature, so it's left out of this feature's calls to it.

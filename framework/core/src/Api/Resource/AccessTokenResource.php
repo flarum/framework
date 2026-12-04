@@ -17,6 +17,7 @@ use Flarum\Http\AccessToken;
 use Flarum\Http\DeveloperAccessToken;
 use Flarum\Http\Event\DeveloperTokenCreated;
 use Flarum\Http\RememberAccessToken;
+use Flarum\Http\RequestUtil;
 use Flarum\Http\SessionAccessToken;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\User\Exception\PermissionDeniedException;
@@ -143,10 +144,7 @@ class AccessTokenResource extends AbstractDatabaseResource
 
     protected function isCurrent(#[\SensitiveParameter] AccessToken $token, Context $context): bool
     {
-        /** @var Session|null $session */
-        $session = $context->request->getAttribute('session');
-
-        return $session !== null && $token->token === $session->get('access_token');
+        return RequestUtil::getAccessToken($context->request)?->id === $token->id;
     }
 
     public function created(object $model, \Tobyz\JsonApiServer\Context $context): ?object
