@@ -180,6 +180,11 @@ class CacheClearCommand extends AbstractCommand
 
     protected function warmAssets(CacheClearReport $report, bool $force): void
     {
+        // Older builds' bare chunk names only need removing once, and on remote
+        // storage every attempt costs a request per chunk.
+        $removeUnversioned = ! $this->settings->get('assets_unversioned_chunks_removed');
+        $unversionedRemoved = true;
+
         foreach ($this->assets->all() as $name => $assets) {
             // Batched, so the revisions recorded across every compiler below
             // are stored together rather than one statement each.
@@ -202,7 +207,18 @@ class CacheClearCommand extends AbstractCommand
                     );
                 }
 
-                $this->recordChunks($report, $name, $assets->makeJsDirectory(), $force);
+                $chunks = $assets->makeJsDirectory();
+
+                $this->recordChunks($report, $name, $chunks, $force);
+
+                if ($removeUnversioned) {
+                    try {
+                        $chunks->removeUnversionedChunks();
+                    } catch (\Throwable $e) {
+                        $unversionedRemoved = false;
+                        $report->failed("$name chunks", $e->getMessage());
+                    }
+                }
             } finally {
                 $this->versioner->flushWrites();
             }
@@ -211,6 +227,10 @@ class CacheClearCommand extends AbstractCommand
             // would leave every instance still believing it has a rebuild
             // outstanding, so the first visitor would pay for it anyway.
             $this->settings->delete('assets_dirty.'.$assets->getName());
+        }
+
+        if ($removeUnversioned && $unversionedRemoved) {
+            $this->settings->set('assets_unversioned_chunks_removed', true);
         }
     }
 
