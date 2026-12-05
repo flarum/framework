@@ -17,6 +17,7 @@ import Button from 'flarum/common/components/Button';
 import Tooltip from 'flarum/common/components/Tooltip';
 import classList from 'flarum/common/utils/classList';
 import { openQueuedComposeLink } from '../utils/openComposeLink';
+import MessageStreamState from '../states/MessageStreamState';
 
 export interface IMessagesPageAttrs extends IPageAttrs {}
 
@@ -24,6 +25,16 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   protected selectedDialog = Stream<Dialog | null>(null);
   protected currentDialogId: string | null = null;
   protected loadingDialog = false;
+  /** The open conversation's messages. */
+  protected messages: MessageStreamState | null = null;
+  /**
+   * The permalinked message, taken from the route once. The stream drops it
+   * from the address after opening on it, and the route's own copy would
+   * still say it afterwards.
+   */
+  protected near: number | null = null;
+  protected sizeObserver: ResizeObserver | null = null;
+  protected onResize = () => this.fitToViewport();
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -83,16 +94,27 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
         this.loadingDialog = false;
       }
-    } else if (app.screen() !== 'phone') {
-      // A phone shows the list on its own. Opening the first conversation
-      // behind it would mark it read without it ever being seen.
+    } else if (this.showsListBeside()) {
+      // Narrower screens show the list on its own. Opening the first
+      // conversation behind it would mark it read without it ever being seen.
       dialog = app.dialogs.getAllItems()[0] || null;
     }
 
     this.selectedDialog(dialog);
 
     if (dialog) {
+      this.near = parseInt(m.route.param('near')) || null;
+      this.messages = new MessageStreamState(this.messageRequestParams(dialog));
+      this.messages.refresh();
+
       app.setTitle(dialog.title());
+
+      // The header's back button then leads to the list, however the
+      // conversation was reached.
+      if (!this.showsListBeside() && app.history.getCurrent()?.name !== 'messages') {
+        app.history.push('messages', title, app.route('messages'));
+      }
+
       app.history.push('dialog', dialog.title());
     } else {
       app.setTitle(title);
@@ -102,8 +124,90 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
     m.redraw();
   }
 
+  /** Whether the list stays beside an open conversation, as on a desktop. */
+  showsListBeside(): boolean {
+    return !['phone', 'tablet'].includes(app.screen());
+  }
+
+  messageRequestParams(dialog: Dialog): any {
+    const params: any = {
+      filter: { dialog: dialog.id() },
+      sort: '-number',
+    };
+
+    if (this.near) {
+      params.page = { near: this.near };
+    }
+
+    return params;
+  }
+
+  /** Brings in the notice of a change to the conversation, once the stream is at its end. */
+  dialogChanged(): void {
+    this.messages?.catchUp().then(() => m.redraw());
+  }
+
+  oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
+    super.oncreate(vnode);
+
+    window.addEventListener('resize', this.onResize);
+
+    // The composer docked under the page takes its height off the page's, and
+    // can be resized without a redraw.
+    if (typeof ResizeObserver !== 'undefined') {
+      this.sizeObserver = new ResizeObserver(this.onResize);
+      const composer = document.getElementById('composer');
+      if (composer) this.sizeObserver.observe(composer);
+    }
+
+    this.fitToViewport();
+  }
+
+  onremove(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
+    super.onremove(vnode);
+
+    window.removeEventListener('resize', this.onResize);
+    this.sizeObserver?.disconnect();
+  }
+
+  /**
+   * Fits the list and the conversation to the screen under what is above
+   * them, so that only they scroll and the page itself doesn't: on a touch
+   * screen, a scrolling area inside a scrolling page is hard to find and to
+   * scroll. What is above them varies with the screen, the hero, and other
+   * extensions, so it is measured rather than assumed.
+   */
+  fitToViewport(): void {
+    const content = this.element?.querySelector<HTMLElement>('.MessagesPage-content');
+
+    if (!content) return;
+
+    const top = content.getBoundingClientRect().top + window.scrollY;
+    // What the app keeps free at the bottom of the screen for a minimised
+    // composer, and what a composer docked there takes.
+    const below = ['app', 'content'].reduce((sum, id) => {
+      const element = document.getElementById(id);
+
+      return sum + ((element && parseInt(getComputedStyle(element).paddingBottom, 10)) || 0);
+    }, 0);
+    const height = Math.floor(window.innerHeight - top - below) + 'px';
+
+    if (content.style.getPropertyValue('--messages-content-height') === height) return;
+
+    // Someone reading the latest messages keeps them in view as the room
+    // changes, as when the composer opens under them.
+    const stream = content.querySelector<HTMLElement>('.MessageStream');
+    const atEnd = stream && stream.scrollHeight - stream.scrollTop - stream.clientHeight < 2;
+
+    content.style.setProperty('--messages-content-height', height);
+
+    if (stream && atEnd) stream.scrollTop = stream.scrollHeight;
+  }
+
   onupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
     super.onupdate(vnode);
+
+    this.fitToViewport();
 
     // Scroll the dialog list to the active dialog item if present and not visible.
     const dialogElement = this.element.querySelector('.DialogListItem.active');
@@ -120,7 +224,12 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
     }
 
     return (
-      <PageStructure className="MessagesPage Page--vertical" loading={false} hero={this.hero.bind(this)} sidebar={() => <MessagesSidebar />}>
+      <PageStructure
+        className={classList('MessagesPage Page--vertical', { 'MessagesPage--dialog': this.currentDialogId })}
+        loading={false}
+        hero={this.hero.bind(this)}
+        sidebar={() => <MessagesSidebar />}
+      >
         {app.dialogs.isInitialLoading() ? (
           <LoadingIndicator />
         ) : !app.dialogs.hasItems() && !this.selectedDialog() && !this.loadingDialog ? (
@@ -139,7 +248,14 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   }
 
   hero(): Mithril.Children {
-    return <MessagesPageHero />;
+    return (
+      <MessagesPageHero
+        dialog={this.selectedDialog()}
+        onchange={() => this.dialogChanged()}
+        // A route change, so the browser's own back button agrees.
+        onleave={() => m.route.set(app.route('messages'))}
+      />
+    );
   }
 
   contentItems() {
@@ -161,19 +277,8 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
     // Added only when there is something to show: a hole beside the keyed list
     // makes Mithril throw, and every redraw of the page with it.
-    if (dialog) {
-      items.add(
-        'dialog',
-        <DialogSection
-          key="dialog"
-          dialog={dialog}
-          onback={() => {
-            // A route change, so the browser's own back button agrees with ours.
-            m.route.set(app.route('messages'));
-          }}
-        />,
-        80
-      );
+    if (dialog && this.messages) {
+      items.add('dialog', <DialogSection key="dialog" dialog={dialog} state={this.messages} near={this.near} />, 80);
     } else if (this.loadingDialog) {
       items.add('dialog', <LoadingIndicator key="loading" display="block" />, 80);
     }

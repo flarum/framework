@@ -1,95 +1,185 @@
 .MessagesPage {
   padding-bottom: 0;
+
+  // The forum's links would come between the conversation and its header, in
+  // room it needs; they are a step back, on the list.
+  &--dialog .Page-sidebar {
+    @media @tablet {
+      display: none;
+    }
+  }
 }
 
+// The list and the conversation fill the screen under what is above them, so
+// that only they scroll, never the page; the page sets the height it measured.
+// Too short a screen, as a phone on its side, scrolls the page rather than
+// leave the messages a sliver.
 .MessagesPage-content {
   --messages-page-gap: 32px;
   display: flex;
   gap: var(--messages-page-gap);
+  height: var(--messages-content-height, auto);
+  min-height: 320px;
 
   .Avatar {
     --size: 40px;
   }
 }
 
+// Narrower than a desktop, the list and the conversation take turns.
 .MessagesPage-sidebar {
+  display: flex;
+  flex-direction: column;
   flex-shrink: 0;
   width: 100%;
+  min-height: 0;
 
   .MessagesPage-content--onDialog & {
-    // margin-inline-start: calc(~"0px - 100% - var(--messages-page-gap)");
     display: none;
   }
 
-  @media @tablet-up {
+  @media @desktop-up {
     width: 280px;
 
     .MessagesPage-content--onDialog & {
-      // margin-inline-start: 0;
-      display: block;
+      display: flex;
     }
   }
 }
 
 .DialogSection {
+  display: flex;
+  flex-direction: column;
   flex-grow: 1;
   min-width: 0;
+  min-height: 0;
 
-  @media @tablet-up {
+  // Opened for the list on a desktop, and the screen then narrowed.
+  @media @phone, @tablet {
+    .MessagesPage-content:not(.MessagesPage-content--onDialog) & {
+      display: none;
+    }
+  }
+
+  @media @desktop-up {
     padding-inline-start: 32px;
   }
+}
 
-  &-header {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 16px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--control-bg);
-
-    a {
-      color: var(--text-color);
+// The hero over the page; once a conversation is open, a bar heading it.
+.MessagesPageHero {
+  @media @phone {
+    .container {
+      padding-top: 12px;
+      padding-bottom: 12px;
     }
 
-    &-actions {
-      flex-shrink: 0;
-      margin-inline-start: auto;
-    }
-
-    // The room left beside the avatars and buttons, which the title may
-    // shrink into: without it, a phone set a long title a word to a line.
-    &-info {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex: 1 1 auto;
-      min-width: 0;
+    .Hero-subtitle {
+      display: none;
     }
   }
 
-  // A group's title: one line, ending in an ellipsis. On a phone the member
-  // count goes under it, to leave it the width.
-  &--group &-header-info-title {
-    display: block;
+  @media @tablet {
+    .container {
+      padding-top: 20px;
+      padding-bottom: 20px;
+    }
+  }
+
+  &--dialog .container {
+    padding-top: 12px;
+    padding-bottom: 12px;
+
+    @media @tablet-up {
+      padding-top: 16px;
+      padding-bottom: 16px;
+    }
+  }
+
+  a {
+    color: inherit;
+  }
+}
+
+.MessagesPageHero-dialog {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+
+  .Avatar {
+    --size: 40px;
+    flex-shrink: 0;
+  }
+
+  @media @tablet-up {
+    gap: 16px;
+  }
+
+  // In line with the conversation, beside the list.
+  @media @desktop-up {
+    padding-inline-start: calc(~"280px + var(--messages-page-gap, 32px) + 32px");
+  }
+}
+
+// The room left beside the avatars and buttons, which the title shrinks into,
+// ending in an ellipsis.
+.MessagesPageHero-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.Hero .MessagesPageHero-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: bold;
+  line-height: 1.3;
+
+  > a,
+  .MessagesPageHero--group & {
     min-width: 0;
-    // Stacked on a phone, where it would otherwise size to its text.
-    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  &--group .DialogSection-members {
-    flex-shrink: 0;
-    white-space: nowrap;
+  .MessagesPageHero--group & {
+    display: block;
   }
 
-  @media @phone {
-    &--group &-header-info {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0;
-    }
+  @media @tablet-up {
+    font-size: 20px;
+  }
+}
+
+.MessagesPageHero-badges {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.MessagesPageHero-members.Button,
+.MessagesPageHero-cannotReply {
+  padding: 0;
+  font-size: 0.8rem;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.MessagesPageHero-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-inline-start: auto;
+
+  .Button--icon {
+    color: inherit;
   }
 }
 
@@ -421,16 +511,12 @@
 }
 
 .MessageStream, .DialogList {
-  --additional-gap: 52px;
-  max-height: calc(100vh - var(--header-height) - 140px - var(--additional-gap));
-  // The viewport as it is, under a phone browser's bars.
-  max-height: calc(100dvh - var(--header-height) - 140px - var(--additional-gap));
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-
-  @media @tablet-up {
-    --additional-gap: 235px;
-  }
+  overscroll-behavior: contain;
 }
+
 
 .MessageStream .ReplyPlaceholder {
   margin-bottom: 24px;
@@ -438,15 +524,15 @@
 
 // The groups a group conversation is addressed to, then the first few of its
 // members: tiles of one size, overlapping, and how many more.
-.DialogSection-header-avatars {
+.MessagesPageHero-avatars {
   display: flex;
   align-items: center;
   flex-shrink: 0;
 
   > .Avatar,
-  > .DialogSection-header-group {
+  > .MessagesPageHero-group {
     position: relative;
-    box-shadow: 0 0 0 2px var(--body-bg);
+    box-shadow: 0 0 0 2px var(--hero-bg);
 
     &:hover {
       z-index: 1;
@@ -454,14 +540,14 @@
 
     // A hovered group's tooltip is inserted between the tiles.
     & ~ .Avatar,
-    & ~ .DialogSection-header-group {
+    & ~ .MessagesPageHero-group {
       margin-inline-start: -10px;
     }
   }
 
   // An avatar's size, its icon kept near a badge's: at the tile's scale it
   // would crowd the circle.
-  > .DialogSection-header-group {
+  > .MessagesPageHero-group {
     .Badge--size(40px);
 
     &, .Badge-icon {
@@ -470,16 +556,10 @@
   }
 }
 
-.DialogSection-header-more {
+.MessagesPageHero-more {
   margin-inline-start: 6px;
   font-size: 0.85rem;
   font-weight: bold;
-  color: var(--control-color);
-}
-
-.DialogSection-members {
-  padding: 0;
-  font-size: 0.8rem;
   color: var(--control-color);
 }
 
@@ -508,30 +588,6 @@
   &-time {
     color: var(--muted-more-color);
     font-size: 0.85em;
-  }
-}
-
-.DialogSection-header-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.DialogSection-header-info-title {
-  display: flex;
-  flex-direction: column;
-}
-
-.DialogSection-header-info-helperText {
-  font-size: 0.8rem;
-  font-weight: normal;
-  color: var(--control-color);
-}
-
-.DialogSection-back {
-  display: flex;
-
-  @media @tablet-up {
-    display: none;
   }
 }
 
