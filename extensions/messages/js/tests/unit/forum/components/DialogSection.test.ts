@@ -80,7 +80,7 @@ describe("the conversation's 'cannot reply' notice", () => {
 });
 
 /** A group of the viewer and the given others, as the dialog's own endpoint describes it to the viewer. */
-function group(others: { canSendAnyMessage: boolean }[], dialog: { canSendMessage?: boolean; anyoneCanReply?: boolean; canAddMembers?: boolean } = { canSendMessage: true, anyoneCanReply: false }): Dialog {
+function group(others: { canSendAnyMessage: boolean }[], dialog: { canSendMessage?: boolean; anyoneCanReply?: boolean; canAddMembers?: boolean; canRemoveMembers?: boolean; canRemoveAdministrators?: boolean } = { canSendMessage: true, anyoneCanReply: false }): Dialog {
   const id = String(nextId++);
   const userIds = others.map(() => String(nextId++));
 
@@ -214,5 +214,27 @@ describe("a group conversation's header avatars", () => {
     header.should.not.have('.DialogSection-header-group');
     header.should.have(2, '.Avatar');
     header.should.not.have('.DialogSection-header-more');
+  });
+});
+
+describe("a group conversation's details", () => {
+  const removable = (canRemoveAdministrators: boolean) => {
+    const dialog = group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }], { canRemoveMembers: true, canRemoveAdministrators });
+    const [admin, member] = dialog.recipients();
+    app.store.pushPayload({ data: { type: 'groups', id: '1', attributes: { namePlural: 'Admins', nameSingular: 'Admin' } } } as any);
+    admin.pushData({ attributes: { displayName: 'Ada' }, relationships: { groups: { data: [{ type: 'groups', id: '1' }] } } });
+    dialog.pushData({ relationships: { groups: { data: [{ type: 'groups', id: '1' }] } } });
+    member.pushAttributes({ displayName: 'Max' });
+
+    const details = new (DetailsModal as any)();
+    details.attrs = { dialog };
+    const view = mq(m('div', details.content()));
+
+    return Array.from(view.find('.DetailsModal-remove')).map((button: any) => button.getAttribute('aria-label'));
+  };
+
+  it('offers to take administrators out only to those who may', () => {
+    expect(removable(true)).toEqual(['Remove Admins', 'Remove Ada', 'Remove Max']);
+    expect(removable(false)).toEqual(['Remove Max']);
   });
 });
