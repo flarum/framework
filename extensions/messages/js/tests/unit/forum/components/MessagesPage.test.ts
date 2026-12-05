@@ -99,7 +99,6 @@ describe('opening the messages page', () => {
     expect((app.history.push as jest.Mock).mock.calls[0][0]).toBe('dialog');
   });
 
-  // A notice of the change, such as who was added, is brought into the stream.
   it('catches the stream up after the conversation changed', () => {
     const instance = page({ selectedDialog: dialog }) as any;
     const catchUp = jest.spyOn(instance.messages, 'catchUp').mockResolvedValue(undefined);
@@ -109,10 +108,25 @@ describe('opening the messages page', () => {
     expect(catchUp).toHaveBeenCalled();
   });
 
-  it('heads a conversation named by its address on every screen', async () => {
+  // As when the member went elsewhere before an unseen conversation loaded.
+  it('leaves the page the member went on to alone', async () => {
+    const elsewhere = app.current;
+    jest.spyOn(app.store, 'find').mockImplementation((async () => {
+      app.current = new (elsewhere.constructor as any)(null);
+      return dialog;
+    }) as any);
+    jest.spyOn(m.route, 'param').mockImplementation(((key: string) => ({ id: '2' } as any)[key]) as any);
+
+    const instance = page() as any;
+    await instance.initDialog();
+
+    expect(app.current.get('dialog')).toBeUndefined();
+    expect(app.history.push).not.toHaveBeenCalled();
+    app.current = elsewhere;
+  });
+
+  it('heads the open conversation', () => {
     const instance = page({ selectedDialog: dialog }) as any;
-    instance.currentDialogId = '1';
-    jest.spyOn(app, 'screen').mockReturnValue('phone');
 
     expect((instance.hero() as any).attrs.dialog).toBe(dialog);
   });

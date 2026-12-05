@@ -72,6 +72,8 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   }
 
   protected async initDialog() {
+    // The member may have gone elsewhere by the time the conversation loads.
+    const page = app.current;
     const dialogId = m.route.param('id');
     this.currentDialogId = dialogId;
 
@@ -92,12 +94,14 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
         } catch {
           // Gone, or not theirs; the request's own alert says which. Back to the list.
           this.loadingDialog = false;
-          m.route.set(app.route('messages'));
+          if (app.current === page) m.route.set(app.route('messages'));
 
           return;
         }
 
         this.loadingDialog = false;
+
+        if (app.current !== page) return;
       }
     }
 
@@ -258,14 +262,12 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
     const dialog = this.selectedDialog();
 
-    // Added only when there is something to show: a hole beside the keyed list
-    // makes Mithril throw, and every redraw of the page with it.
+    // Always something, keyed: a hole beside the keyed list makes Mithril throw.
     if (dialog && this.messages) {
       items.add('dialog', <DialogSection key="dialog" dialog={dialog} state={this.messages} near={this.near} />, 80);
     } else if (this.loadingDialog) {
       items.add('dialog', <LoadingIndicator key="loading" display="block" />, 80);
     } else {
-      // Beside the list on a desktop: a conversation is opened from it.
       items.add(
         'dialog',
         <div className="MessagesPage-noDialog" key="noDialog">

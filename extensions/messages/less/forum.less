@@ -7,11 +7,6 @@
     @media @tablet {
       display: none;
     }
-
-    // Also on a wide screen with little height, as a tablet on its side.
-    @media @desktop-up and (max-height: 800px) {
-      display: none;
-    }
   }
 }
 
@@ -519,8 +514,7 @@
   margin-bottom: 24px;
 }
 
-// Only while someone is typing: a bar saying no one is takes a phone's room
-// for a message.
+// A bar saying no one is typing takes a phone's room for a message.
 .MessageStream .TypingUsersContainer:not(.TypingUsersContainer-active) {
   display: none;
 }

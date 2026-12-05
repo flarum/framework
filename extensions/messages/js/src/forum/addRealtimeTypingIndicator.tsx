@@ -27,6 +27,8 @@ type TypingStream = MessageStream & {
   typingDisposeReconnect: (() => void) | null;
   typingCheckTimer: number | null;
   typingExpiryTimer: number | null;
+  /** Whether the stream was at its end as the indicator came or went. */
+  typingKeepAtEnd: boolean;
   typingPrevious: string;
   typingDirty: boolean;
   typingSentAt: number;
@@ -151,6 +153,13 @@ export default function addRealtimeTypingIndicator() {
     this.typingCheckTimer = window.setInterval(() => this.checkTyping(), CHECK_EVERY_MS);
   });
 
+  extend('ext:flarum/messages/forum/components/MessageStream', 'onupdate', function (this: TypingStream) {
+    if (!this.typingKeepAtEnd) return;
+
+    this.typingKeepAtEnd = false;
+    this.element.scrollTop = this.element.scrollHeight;
+  });
+
   extend('ext:flarum/messages/forum/components/MessageStream', 'onremove', function (this: TypingStream) {
     if (this.typingCheckTimer) clearInterval(this.typingCheckTimer);
     if (this.typingExpiryTimer) clearTimeout(this.typingExpiryTimer);
@@ -161,6 +170,13 @@ export default function addRealtimeTypingIndicator() {
 
   extend('ext:flarum/messages/forum/components/MessageStream', 'content', function (this: TypingStream, items: Mithril.Children[]) {
     const users = this.typingState.users();
+    const element = this.element as HTMLElement | undefined;
+
+    // The indicator is shown only while someone types: whoever is reading the
+    // latest messages keeps them in view as it comes and goes.
+    if (element && users.length > 0 !== !!element.querySelector('.TypingUsersContainer-active')) {
+      this.typingKeepAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < 2;
+    }
 
     // Redraw when the earliest signal expires, so the indicator clears itself.
     if (this.typingExpiryTimer) clearTimeout(this.typingExpiryTimer);
