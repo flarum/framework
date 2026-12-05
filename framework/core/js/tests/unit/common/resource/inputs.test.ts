@@ -370,6 +370,44 @@ describe('RelationInput', () => {
 
     expect(input.hasMore).toBe(false);
   });
+
+  test('a response still in flight when search() starts its debounce is dropped', async () => {
+    jest.useFakeTimers();
+
+    try {
+      let resolveOld: (page: { items: any[]; hasMore: boolean }) => void = () => {};
+      let resolveNew: (page: { items: any[]; hasMore: boolean }) => void = () => {};
+
+      const input = new RelationInput();
+      input.attrs = { type: 'categories', multiple: true, display: 'name', stream: Stream([]) } as any;
+      input.fetchPage = jest
+        .fn<() => Promise<{ items: any[]; hasMore: boolean }>>()
+        .mockImplementationOnce(() => new Promise((resolve) => (resolveOld = resolve)))
+        .mockImplementationOnce(() => new Promise((resolve) => (resolveNew = resolve)));
+
+      const initial = input.loadItems();
+      input.search('dri');
+
+      // The old response lands during the debounce.
+      resolveOld({ items: [{ id: () => 'old' }], hasMore: true });
+      await initial;
+
+      expect(input.items).toEqual([]);
+      expect(input.hasMore).toBe(false);
+      expect(input.isLoading).toBe(false);
+
+      jest.advanceTimersByTime(RelationInput.SEARCH_DELAY);
+      resolveNew({ items: [{ id: () => 'new' }], hasMore: false });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(input.items.map((item) => item.id())).toEqual(['new']);
+      expect(input.loaded).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('filter and field resolvers', () => {

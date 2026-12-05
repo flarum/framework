@@ -246,6 +246,10 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     // The loaded rows belong to the previous query; "Load more" would append at their offset.
     this.hasMore = false;
 
+    // Drop any response still in flight for the previous query.
+    this.requestCount++;
+    this.isLoading = false;
+
     if (this.searchTimeout) clearTimeout(this.searchTimeout);
 
     this.searchTimeout = setTimeout(() => this.loadItems(), RelationInput.SEARCH_DELAY);
