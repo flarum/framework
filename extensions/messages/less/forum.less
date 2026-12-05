@@ -7,6 +7,11 @@
     @media @tablet {
       display: none;
     }
+
+    // Also on a wide screen with little height, as a tablet on its side.
+    @media @desktop-up and (max-height: 800px) {
+      display: none;
+    }
   }
 }
 
@@ -145,14 +150,6 @@
 
   @media @tablet-up {
     font-size: 20px;
-  }
-}
-
-.MessagesPageHero-back {
-  flex-shrink: 0;
-
-  @media @desktop-up {
-    display: none;
   }
 }
 
@@ -520,6 +517,12 @@
 
 .MessageStream .ReplyPlaceholder {
   margin-bottom: 24px;
+}
+
+// Only while someone is typing: a bar saying no one is takes a phone's room
+// for a message.
+.MessageStream .TypingUsersContainer:not(.TypingUsersContainer-active) {
+  display: none;
 }
 
 // The groups a group conversation is addressed to, then the first few of its

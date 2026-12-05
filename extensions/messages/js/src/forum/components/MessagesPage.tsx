@@ -33,7 +33,13 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
    */
   protected near: number | null = null;
   protected sizeObserver: ResizeObserver | null = null;
-  protected onResize = () => this.fitToViewport();
+  protected screen: string | null = null;
+  protected onResize = () => {
+    // Across a breakpoint the header's back button leads somewhere else.
+    if (this.screen !== (this.screen = app.screen())) m.redraw();
+
+    this.fitToViewport();
+  };
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -96,6 +102,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
     }
 
     this.selectedDialog(dialog);
+    app.current.set('dialog', dialog);
 
     if (dialog) {
       this.near = parseInt(m.route.param('near')) || null;
@@ -132,6 +139,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
     super.oncreate(vnode);
 
+    this.screen = app.screen();
     window.addEventListener('resize', this.onResize);
 
     // The composer docked under the page takes its height off the page's, and
@@ -228,9 +236,9 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   }
 
   hero(): Mithril.Children {
-    const toList = () => m.route.set(app.route('messages'));
-
-    return <MessagesPageHero dialog={this.selectedDialog()} onchange={() => this.dialogChanged()} onback={toList} onleave={toList} />;
+    return (
+      <MessagesPageHero dialog={this.selectedDialog()} onchange={() => this.dialogChanged()} onleave={() => m.route.set(app.route('messages'))} />
+    );
   }
 
   contentItems() {

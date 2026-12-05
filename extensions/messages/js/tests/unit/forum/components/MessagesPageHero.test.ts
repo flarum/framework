@@ -224,30 +224,6 @@ describe('the hero', () => {
     return mq(m('div', instance.view()));
   };
 
-  describe('back to the list', () => {
-    let history: any;
-
-    beforeEach(() => (history = app.history));
-    afterEach(() => ((app as any).history = history));
-
-    const withPrevious = (name?: string) => ((app as any).history = { getPrevious: () => (name ? { name } : undefined) });
-    const dialog = () => conversation({ canSendAnyMessage: true }, { canSendMessage: true, anyoneCanReply: false });
-
-    // As from a notification, or a discussion: the header's own back button leads there.
-    it('is offered when the conversation was reached from elsewhere', () => {
-      withPrevious('discussion');
-      rendered(dialog(), { onback: jest.fn() }).should.have('.MessagesPageHero-back');
-
-      withPrevious();
-      rendered(dialog(), { onback: jest.fn() }).should.have('.MessagesPageHero-back');
-    });
-
-    it('is left to the header when the conversation was opened from the list', () => {
-      withPrevious('messages');
-      rendered(dialog(), { onback: jest.fn() }).should.not.have('.MessagesPageHero-back');
-    });
-  });
-
   it('heads the page when no conversation is open', () => {
     const hero = rendered(null);
 

@@ -24,8 +24,6 @@ export interface IMessagesPageHeroAttrs extends IHeroAttrs {
   dialog?: Dialog | null;
   /** After its members or title changed, for the notice of it to be brought into the stream. */
   onchange?: () => void;
-  /** Back to the list, where the list and the conversation take turns. */
-  onback?: () => void;
   onleave?: () => void;
 }
 
@@ -44,7 +42,6 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
       items.add(
         'dialog',
         <div className="MessagesPageHero-dialog">
-          {this.backButton()}
           {this.avatar()}
           <div className="MessagesPageHero-info">{this.info()}</div>
           <div className="MessagesPageHero-actions">{this.actionItems().toArray()}</div>
@@ -72,23 +69,6 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
     items.add('subtitle', <div className="Hero-subtitle">{app.translator.trans('flarum-messages.forum.messages_page.hero.subtitle')}</div>, 90);
 
     return items;
-  }
-
-  /**
-   * Back to the list, unless that is where the header's own back button
-   * already leads. Hidden where the list is beside the conversation.
-   */
-  backButton(): Mithril.Children {
-    if (!this.attrs.onback || app.history?.getPrevious()?.name === 'messages') return null;
-
-    return (
-      <Button
-        className="Button Button--icon Button--flat MessagesPageHero-back"
-        icon="fas fa-arrow-left"
-        aria-label={app.translator.trans('flarum-messages.forum.dialog_section.back_label')}
-        onclick={this.attrs.onback}
-      />
-    );
   }
 
   /**
