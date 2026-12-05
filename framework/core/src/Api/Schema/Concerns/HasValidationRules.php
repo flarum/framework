@@ -65,6 +65,20 @@ trait HasValidationRules
         return $this;
     }
 
+    /**
+     * Removes string rules by name (`required_without`, any parameters) or exactly (`required_without:token`).
+     */
+    public function removeRule(string $rule): static
+    {
+        $this->rules = array_values(array_filter(
+            $this->rules,
+            fn (array $registered) => ! is_string($registered['rule'])
+                || ($registered['rule'] !== $rule && ! str_starts_with($registered['rule'], "$rule:"))
+        ));
+
+        return $this;
+    }
+
     public function getRules(): array
     {
         return $this->rules;
@@ -72,17 +86,34 @@ trait HasValidationRules
 
     public function getValidationRules(Context $context): array
     {
-        $rules = array_map(
-            fn ($rule) => $this->evaluate($context, $rule['rule']),
-            array_filter(
-                $this->rules,
-                fn ($rule) => $this->evaluate($context, $rule['condition'])
-            )
-        );
-
         return [
-            $this->name => $rules
+            $this->name => array_column($this->getEvaluatedRules($context), 'rule'),
         ];
+    }
+
+    /**
+     * The rules that apply in this context, each marked `computed` when a closure
+     * produced it (`->rule(fn () => ...)`, `->unique()`) rather than being registered
+     * as a literal string or rule object.
+     *
+     * @return list<array{rule: mixed, computed: bool}>
+     */
+    public function getEvaluatedRules(Context $context): array
+    {
+        $evaluated = [];
+
+        foreach ($this->rules as $rule) {
+            if (! $this->evaluate($context, $rule['condition'])) {
+                continue;
+            }
+
+            $evaluated[] = [
+                'rule' => $this->evaluate($context, $rule['rule']),
+                'computed' => ! is_string($rule['rule']) && is_callable($rule['rule']),
+            ];
+        }
+
+        return $evaluated;
     }
 
     public function getValidationMessages(Context $context): array
@@ -107,7 +138,7 @@ trait HasValidationRules
 
     public function requiredOnUpdate(): static
     {
-        return $this->required(fn (Context $context) => ! $context->updating());
+        return $this->required(fn (Context $context) => $context->updating());
     }
 
     public function requiredWith(array $fields, bool|callable $condition): static

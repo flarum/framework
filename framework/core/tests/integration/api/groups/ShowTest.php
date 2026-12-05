@@ -104,6 +104,17 @@ class ShowTest extends TestCase
         $this->assertEquals(404, $response->getStatusCode(), (string) $response->getBody());
     }
 
+    #[Test]
+    public function guests_may_neither_edit_nor_delete_the_group()
+    {
+        $data = json_decode((string) $this->send(
+            $this->request('GET', '/api/groups/1')
+        )->getBody(), true);
+
+        $this->assertFalse(Arr::get($data, 'data.attributes.canEdit'));
+        $this->assertFalse(Arr::get($data, 'data.attributes.canDelete'));
+    }
+
     protected function hiddenGroup(): array
     {
         return [
