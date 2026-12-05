@@ -145,10 +145,12 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
     const recipient = dialog.recipient();
 
     return [
-      <h1 className="MessagesPageHero-title">
-        {(recipient && <Link href={app.route.user(recipient!)}>{username(recipient)}</Link>) || username(recipient)}
+      <div className="MessagesPageHero-name">
+        <h1 className="MessagesPageHero-title">
+          {(recipient && <Link href={app.route.user(recipient!)}>{username(recipient)}</Link>) || username(recipient)}
+        </h1>
         {!!recipient?.badges().toArray().length && <ul className="MessagesPageHero-badges badges">{listItems(recipient.badges().toArray())}</ul>}
-      </h1>,
+      </div>,
       this.recipientCannotReply() && (
         <div className="MessagesPageHero-cannotReply">{app.translator.trans('flarum-messages.forum.dialog_section.cannot_reply_text')}</div>
       ),
@@ -238,6 +240,8 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
 
   /** Leaves the group, once the member has confirmed, and closes it. */
   async leave(): Promise<void> {
+    // The hero may head something else by the time they answer.
+    const dialog = this.attrs.dialog!;
     const confirmed = await app.confirm({
       message: app.translator.trans('flarum-messages.forum.dialog_section.leave_confirmation'),
       confirmText: app.translator.trans('flarum-messages.forum.dialog_section.controls.leave_button'),
@@ -247,7 +251,7 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
     if (!confirmed) return;
 
     // A refusal is shown by the request itself.
-    return leaveDialog(this.attrs.dialog!).then(
+    return leaveDialog(dialog).then(
       () => (this.attrs.onleave ? this.attrs.onleave() : m.route.set(app.route('messages'))),
       () => {}
     );

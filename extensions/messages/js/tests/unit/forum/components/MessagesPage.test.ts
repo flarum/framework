@@ -69,13 +69,12 @@ describe('opening the messages page', () => {
     jest.restoreAllMocks();
   });
 
-  // Run as the route starts it, without mounting the page.
-  async function opened(screen: 'phone' | 'tablet' | 'desktop') {
+  async function opened(screen: 'phone' | 'tablet' | 'desktop', params: Record<string, string> = {}) {
     jest.spyOn(app, 'screen').mockReturnValue(screen);
-    jest.spyOn(m.route, 'param').mockImplementation((() => undefined) as any);
-    jest.spyOn(MessageStreamState.prototype, 'refresh').mockResolvedValue(undefined as any);
+    jest.spyOn(m.route, 'param').mockImplementation(((key: string) => params[key]) as any);
 
     const instance = page();
+    instance.currentDialogId = params.id ?? null;
     await (instance as any).initDialog();
 
     return instance as any;
@@ -90,7 +89,6 @@ describe('opening the messages page', () => {
     expect((await opened('desktop')).selectedDialog()).toBe(dialog);
   });
 
-  // Narrowed from a desktop, the conversation it opened is hidden, and the list is what the hero heads.
   it('heads the list once the conversation it opened for it is hidden', async () => {
     const instance = await opened('desktop');
 
@@ -99,6 +97,45 @@ describe('opening the messages page', () => {
     jest.spyOn(app, 'screen').mockReturnValue('tablet');
 
     expect((instance.hero() as any).attrs.dialog).toBeNull();
+  });
+
+  // The list, to go back to, though a conversation was opened beside it.
+  it('records the list in the history when it opened a conversation for it', async () => {
+    await opened('desktop');
+
+    expect((app.history.push as jest.Mock).mock.calls[0][0]).toBe('messages');
+  });
+
+  it('opens on the permalinked message', async () => {
+    dialog.pushData({ relationships: { users: { data: [] } } } as any);
+
+    const instance = await opened('phone', { id: '1', near: '7' });
+
+    expect(instance.near).toBe(7);
+    expect(instance.messages.getParams().page).toEqual({ near: 7 });
+    expect((app.history.push as jest.Mock).mock.calls[0][0]).toBe('dialog');
+  });
+
+  // As a tablet turned on its side.
+  it('opens the first conversation beside the list once the screen widens', async () => {
+    const instance = await opened('tablet');
+    jest.spyOn(app, 'screen').mockReturnValue('desktop');
+    instance.listBeside = false;
+
+    instance.resized();
+    await Promise.resolve();
+
+    expect(instance.selectedDialog()).toBe(dialog);
+  });
+
+  // A notice of the change, such as who was added, is brought into the stream.
+  it('catches the stream up after the conversation changed', () => {
+    const instance = page({ selectedDialog: dialog }) as any;
+    const catchUp = jest.spyOn(instance.messages, 'catchUp').mockResolvedValue(undefined);
+
+    (instance.hero() as any).attrs.onchange();
+
+    expect(catchUp).toHaveBeenCalled();
   });
 
   it('heads a conversation named by its address on every screen', async () => {

@@ -12,8 +12,15 @@ export interface IDialogStreamAttrs extends ComponentAttrs {
   near?: number | null;
 }
 
-/** The open conversation's messages. The page's hero heads it. */
 export default class DialogSection<CustomAttrs extends IDialogStreamAttrs = IDialogStreamAttrs> extends Component<CustomAttrs> {
+  oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
+    super.oninit(vnode);
+
+    // Again when shown again, as after the list was sorted: what came while it
+    // was gone wasn't taken in.
+    this.attrs.state.refresh();
+  }
+
   view() {
     return (
       <div className={classList('DialogSection', { 'DialogSection--group': this.attrs.dialog.isGroup() })}>

@@ -34,12 +34,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   protected near: number | null = null;
   protected sizeObserver: ResizeObserver | null = null;
   protected listBeside: boolean | null = null;
-  protected onResize = () => {
-    // Across a breakpoint the hero heads the list or the conversation.
-    if (this.listBeside !== this.showsListBeside()) m.redraw();
-
-    this.fitToViewport();
-  };
+  protected onResize = () => this.resized();
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -110,11 +105,10 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
     if (dialog) {
       this.near = parseInt(m.route.param('near')) || null;
       this.messages = new MessageStreamState(this.messageRequestParams(dialog));
-      this.messages.refresh();
 
       app.setTitle(dialog.title());
-
-      app.history.push('dialog', dialog.title());
+      // By the address: one opened for the list is the list, to go back to.
+      app.history.push(this.currentDialogId ? 'dialog' : 'messages', dialog.title());
     } else {
       app.setTitle(title);
       app.history.push('messages', title);
@@ -139,6 +133,20 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
     }
 
     return params;
+  }
+
+  resized(): void {
+    // Across a breakpoint the hero heads the list or the conversation.
+    if (this.listBeside !== this.showsListBeside()) {
+      // Widened, as a tablet turned on its side: the list has room beside it.
+      if (this.showsListBeside() && !this.currentDialogId && !this.selectedDialog() && !this.loadingDialog) {
+        this.initDialog();
+      }
+
+      m.redraw();
+    }
+
+    this.fitToViewport();
   }
 
   /** Brings in the notice of a change to the conversation, once the stream is at its end. */
@@ -172,8 +180,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   /**
    * Fits the list and the conversation to the screen, so that only they
    * scroll: a scrolling area inside a scrolling page is hard to find and use
-   * on a touch screen. What is above them varies with the screen, the hero
-   * and other extensions, so it is measured.
+   * on a touch screen. What is above them varies, so it is measured.
    */
   fitToViewport(): void {
     const content = this.element?.querySelector<HTMLElement>('.MessagesPage-content');
