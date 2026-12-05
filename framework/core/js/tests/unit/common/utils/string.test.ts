@@ -188,9 +188,25 @@ describe('string', () => {
     });
 
     it('handles lengths exceeding the 65,536-byte getRandomValues quota', () => {
-      const result = string.generateRandomString(131073);
-      expect(result).toHaveLength(131073);
-      expect(result).toMatch(/^[0-9a-f]+$/);
+      const originalGetRandomValues = window.crypto.getRandomValues.bind(window.crypto);
+      const chunkLengths: number[] = [];
+      window.crypto.getRandomValues = ((view: ArrayBufferView) => {
+        chunkLengths.push(view.byteLength);
+        const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+        bytes.fill(chunkLengths.length === 1 ? 0xaa : 0xbb);
+        return view;
+      }) as typeof window.crypto.getRandomValues;
+
+      try {
+        const result = string.generateRandomString(131073);
+        expect(chunkLengths).toEqual([65536, 1]);
+        expect(result).toHaveLength(131073);
+        expect(result.slice(0, 4)).toBe('aaaa');
+        expect(result.slice(131068, 131072)).toBe('aaaa');
+        expect(result.slice(131072)).toBe('b');
+      } finally {
+        window.crypto.getRandomValues = originalGetRandomValues;
+      }
     });
   });
 });
