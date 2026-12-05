@@ -226,7 +226,10 @@ export function generateRandomString(length: number): string {
   if (length === 0) return '';
 
   const arr = new Uint8Array(Math.ceil(length / 2));
-  window.crypto.getRandomValues(arr);
+  const maxChunkBytes = 65536;
+  for (let offset = 0; offset < arr.length; offset += maxChunkBytes) {
+    window.crypto.getRandomValues(arr.subarray(offset, offset + maxChunkBytes));
+  }
 
   return Array.from(arr, (dec) => {
     return dec.toString(16).padStart(2, '0');

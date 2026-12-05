@@ -186,5 +186,11 @@ describe('string', () => {
       expect(result).toHaveLength(length);
       expect(result).toMatch(/^[0-9a-f]+$/);
     });
+
+    it('handles lengths exceeding the 65,536-byte getRandomValues quota', () => {
+      const result = string.generateRandomString(131073);
+      expect(result).toHaveLength(131073);
+      expect(result).toMatch(/^[0-9a-f]+$/);
+    });
   });
 });
