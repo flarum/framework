@@ -31,7 +31,51 @@ class RunStore
     public function __construct(
         protected TranslatorInterface $translator,
         protected string $dir,
+        protected ?string $vendorDir = null,
     ) {
+    }
+
+    /**
+     * Flarum's version as Composer installed it, read from disk: a request
+     * that started before a core update has the old Application::VERSION.
+     */
+    public static function coreVersion(string $vendorDir): ?string
+    {
+        $file = rtrim($vendorDir, '/').'/composer/installed.php';
+
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($file, true);
+        }
+
+        $installed = is_file($file) ? @include $file : null;
+        $version = is_array($installed) ? ($installed['versions']['flarum/core']['pretty_version'] ?? null) : null;
+
+        return is_string($version) ? $version : null;
+    }
+
+    /**
+     * Whether Undo may be offered for this run.
+     *
+     * Only for a finished or failed run, and only while Flarum is the version
+     * the run last saw: putting a run's files back after the core has moved
+     * under it (an update made by hand, or by Millwright before the hand-over,
+     * which records no version) puts extensions written for the old core onto
+     * the new one (2.1.0-beta.3 rehearsal: a 2.0.2 run offered Undo on 2.1).
+     */
+    public function undoable(Run $run): bool
+    {
+        if (! in_array($run->state, [Run::DONE, Run::FAILED], true)) {
+            return false;
+        }
+
+        if ($this->vendorDir === null) {
+            return true;
+        }
+
+        $recorded = @file_get_contents($this->path($run->id).'.core');
+        $current = self::coreVersion($this->vendorDir);
+
+        return is_string($recorded) && $current !== null && $recorded === $current;
     }
 
     public function dir(): string
@@ -79,6 +123,11 @@ class RunStore
 
         // Every run that reaches an end is in the history, from this one place.
         (new History(dirname(rtrim($this->dir, '/'))))->record($run);
+
+        // What undoable() compares against; see there.
+        if ($this->vendorDir !== null && ($core = self::coreVersion($this->vendorDir)) !== null) {
+            @file_put_contents($path.'.core', $core);
+        }
     }
 
     /**
@@ -179,12 +228,14 @@ class RunStore
             // The database changes undoing would reverse; see MigrationLedger.
             'migrations' => array_values(array_map(fn ($m) => (string) ($m['migration'] ?? ''), (array) $migrations)),
             'abandoned' => array_values(array_filter((array) ($plan['abandoned'] ?? []), fn ($a) => is_array($a) && is_string($a['package'] ?? null))),
+            'undoable' => $this->undoable($run),
         ];
     }
 
     public function forget(string $id): void
     {
         @unlink($this->path($id));
+        @unlink($this->path($id).'.core');
     }
 
     protected function path(string $id): string

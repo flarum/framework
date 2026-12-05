@@ -209,7 +209,7 @@ class Unfinished
      */
     protected function advance(): void
     {
-        $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs');
+        $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs', $this->vendorDir);
         $run = $store->load($this->runId);
 
         if ($run !== null && ! $run->isFinished() && $run->phase === 'apply' && $run->current() === ComposerSteps::SWAP) {
@@ -260,7 +260,7 @@ class Unfinished
     /** @param list<string> $undone */
     protected function record(string $why, array $undone): void
     {
-        $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs');
+        $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs', $this->vendorDir);
         $run = $store->load($this->runId);
 
         if ($run === null || $run->isFinished()) {

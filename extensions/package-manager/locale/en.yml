@@ -815,6 +815,7 @@ flarum-extension-manager:
       record_put_back: "Composer's record put back"
     rollback:
       busy: "This update is still working on a step, so it can't be rolled back yet. Try again in a minute."
+      core_changed: "Flarum itself has been updated since this update ran, so it can't be undone: its old files were written for the previous Flarum."
       move_aside_failed: "Could not move {path} aside during rollback"
       nothing: "There is nothing to roll back."
       nothing_changed: "That update never got as far as changing anything, so there is nothing to undo."

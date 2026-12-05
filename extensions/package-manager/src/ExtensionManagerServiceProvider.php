@@ -77,7 +77,9 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
              * the web root, and already backed up with the rest of the site. A
              * run's state is not secret but it is not public either.
              */
-            return new RunStore($container->make(TranslatorInterface::class), StorageDir::of($container->make(Paths::class)->storage).'/runs');
+            $paths = $container->make(Paths::class);
+
+            return new RunStore($container->make(TranslatorInterface::class), StorageDir::of($paths->storage).'/runs', $paths->vendor);
         });
 
         $this->container->singleton(Drivers::class, function ($container) {

@@ -248,11 +248,13 @@ export default class RunPanel extends Component<RunPanelAttrs> {
              * exactly as reversible as a complete one — and this is the moment
              * somebody most needs to know that.
              */}
-            <Button className="Button" disabled={this.rollingBack} onclick={() => this.confirmRollback(run)}>
-              {this.rollingBack
-                ? app.translator.trans('flarum-extension-manager.admin.run.rolling_back')
-                : app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
-            </Button>
+            {run.undoable !== false ? (
+              <Button className="Button" disabled={this.rollingBack} onclick={() => this.confirmRollback(run)}>
+                {this.rollingBack
+                  ? app.translator.trans('flarum-extension-manager.admin.run.rolling_back')
+                  : app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
 
@@ -381,7 +383,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
                 {app.translator.trans('flarum-extension-manager.admin.run.reload_page')}
               </Button>
             ) : null}
-            {done ? (
+            {done && run.undoable !== false ? (
               <Button className="Button Button--link ExtensionManager-undo" disabled={this.rollingBack} onclick={() => this.confirmRollback(run)}>
                 {this.rollingBack
                   ? app.translator.trans('flarum-extension-manager.admin.run.rolling_back')
