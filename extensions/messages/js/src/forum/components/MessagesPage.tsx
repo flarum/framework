@@ -33,8 +33,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
    */
   protected near: number | null = null;
   protected sizeObserver: ResizeObserver | null = null;
-  protected listBeside: boolean | null = null;
-  protected onResize = () => this.resized();
+  protected onResize = () => this.fitToViewport();
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -94,10 +93,6 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
         this.loadingDialog = false;
       }
-    } else if (this.showsListBeside()) {
-      // Narrower screens show the list on its own. Opening the first
-      // conversation behind it would mark it read without it ever being seen.
-      dialog = app.dialogs.getAllItems()[0] || null;
     }
 
     this.selectedDialog(dialog);
@@ -107,19 +102,13 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
       this.messages = new MessageStreamState(this.messageRequestParams(dialog));
 
       app.setTitle(dialog.title());
-      // By the address: one opened for the list is the list, to go back to.
-      app.history.push(this.currentDialogId ? 'dialog' : 'messages', dialog.title());
+      app.history.push('dialog', dialog.title());
     } else {
       app.setTitle(title);
       app.history.push('messages', title);
     }
 
     m.redraw();
-  }
-
-  /** Whether the list stays beside an open conversation, as on a desktop. */
-  showsListBeside(): boolean {
-    return !['phone', 'tablet'].includes(app.screen());
   }
 
   messageRequestParams(dialog: Dialog): any {
@@ -133,20 +122,6 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
     }
 
     return params;
-  }
-
-  resized(): void {
-    // Across a breakpoint the hero heads the list or the conversation.
-    if (this.listBeside !== this.showsListBeside()) {
-      // Widened, as a tablet turned on its side: the list has room beside it.
-      if (this.showsListBeside() && !this.currentDialogId && !this.selectedDialog() && !this.loadingDialog) {
-        this.initDialog();
-      }
-
-      m.redraw();
-    }
-
-    this.fitToViewport();
   }
 
   /** Brings in the notice of a change to the conversation, once the stream is at its end. */
@@ -253,13 +228,9 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   }
 
   hero(): Mithril.Children {
-    this.listBeside = this.showsListBeside();
-
-    // The conversation opened for the list on a desktop is hidden on a narrower screen.
-    const dialog = this.currentDialogId || this.listBeside ? this.selectedDialog() : null;
     const toList = () => m.route.set(app.route('messages'));
 
-    return <MessagesPageHero dialog={dialog} onchange={() => this.dialogChanged()} onback={toList} onleave={toList} />;
+    return <MessagesPageHero dialog={this.selectedDialog()} onchange={() => this.dialogChanged()} onback={toList} onleave={toList} />;
   }
 
   contentItems() {
@@ -285,6 +256,15 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
       items.add('dialog', <DialogSection key="dialog" dialog={dialog} state={this.messages} near={this.near} />, 80);
     } else if (this.loadingDialog) {
       items.add('dialog', <LoadingIndicator key="loading" display="block" />, 80);
+    } else {
+      // Beside the list on a desktop: a conversation is opened from it.
+      items.add(
+        'dialog',
+        <div className="MessagesPage-noDialog" key="noDialog">
+          <InfoTile icon="far fa-comments">{app.translator.trans('flarum-messages.forum.messages_page.no_dialog_text')}</InfoTile>
+        </div>,
+        80
+      );
     }
 
     return items;

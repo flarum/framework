@@ -112,6 +112,7 @@ flarum-messages:
         title: Messages
         subtitle: Your private conversations with other users
       mark_all_as_read_tooltip: Mark all as read
+      no_dialog_text: Choose a conversation to read it
       refresh_tooltip: Refresh
       send_message_button: Send a Message
       stream:

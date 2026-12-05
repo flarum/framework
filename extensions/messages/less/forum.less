@@ -51,15 +51,19 @@
   min-width: 0;
   min-height: 0;
 
-  // Opened for the list on a desktop, and the screen then narrowed.
-  @media @phone, @tablet {
-    .MessagesPage-content:not(.MessagesPage-content--onDialog) & {
-      display: none;
-    }
-  }
-
   @media @desktop-up {
     padding-inline-start: 32px;
+  }
+}
+
+.MessagesPage-noDialog {
+  display: none;
+  flex-grow: 1;
+  align-items: center;
+  justify-content: center;
+
+  @media @desktop-up {
+    display: flex;
   }
 }
 

@@ -42,9 +42,9 @@ function page(state: { selectedDialog?: Dialog | null; loadingDialog?: boolean }
 const shown = (page: MessagesPage) => (page.view() as any).children[0].children.map((child: any) => child.key);
 
 describe('the messages page, once the list has loaded', () => {
-  // As a phone leaves it, rather than open a conversation nobody has seen.
-  it('shows the list on its own when no conversation is open', () => {
-    expect(shown(page())).toEqual(['sidebar']);
+  // Hidden but for a desktop, where there is room beside the list.
+  it('shows the list with a prompt to choose a conversation when none is open', () => {
+    expect(shown(page())).toEqual(['sidebar', 'noDialog']);
   });
 
   it('shows the open conversation beside the list', () => {
@@ -80,29 +80,12 @@ describe('opening the messages page', () => {
     return instance as any;
   }
 
-  // Opening it behind the list would mark it read without it being seen.
-  it.each(['phone', 'tablet'] as const)('leaves the first conversation closed on a %s', async (screen) => {
-    expect((await opened(screen)).selectedDialog()).toBeNull();
-  });
+  // Opening one behind the list, or beside it, would mark it read without the member choosing it.
+  it.each(['phone', 'tablet', 'desktop'] as const)('opens no conversation of its own on a %s', async (screen) => {
+    const instance = await opened(screen);
 
-  it('opens the first conversation beside the list on a desktop', async () => {
-    expect((await opened('desktop')).selectedDialog()).toBe(dialog);
-  });
-
-  it('heads the list once the conversation it opened for it is hidden', async () => {
-    const instance = await opened('desktop');
-
-    expect((instance.hero() as any).attrs.dialog).toBe(dialog);
-
-    jest.spyOn(app, 'screen').mockReturnValue('tablet');
-
+    expect(instance.selectedDialog()).toBeNull();
     expect((instance.hero() as any).attrs.dialog).toBeNull();
-  });
-
-  // The list, to go back to, though a conversation was opened beside it.
-  it('records the list in the history when it opened a conversation for it', async () => {
-    await opened('desktop');
-
     expect((app.history.push as jest.Mock).mock.calls[0][0]).toBe('messages');
   });
 
@@ -114,18 +97,6 @@ describe('opening the messages page', () => {
     expect(instance.near).toBe(7);
     expect(instance.messages.getParams().page).toEqual({ near: 7 });
     expect((app.history.push as jest.Mock).mock.calls[0][0]).toBe('dialog');
-  });
-
-  // As a tablet turned on its side.
-  it('opens the first conversation beside the list once the screen widens', async () => {
-    const instance = await opened('tablet');
-    jest.spyOn(app, 'screen').mockReturnValue('desktop');
-    instance.listBeside = false;
-
-    instance.resized();
-    await Promise.resolve();
-
-    expect(instance.selectedDialog()).toBe(dialog);
   });
 
   // A notice of the change, such as who was added, is brought into the stream.
