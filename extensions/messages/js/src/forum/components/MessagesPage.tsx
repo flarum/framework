@@ -25,7 +25,6 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   protected selectedDialog = Stream<Dialog | null>(null);
   protected currentDialogId: string | null = null;
   protected loadingDialog = false;
-  /** The open conversation's messages. */
   protected messages: MessageStreamState | null = null;
   /**
    * The permalinked message, taken from the route once. The stream drops it
@@ -34,7 +33,13 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
    */
   protected near: number | null = null;
   protected sizeObserver: ResizeObserver | null = null;
-  protected onResize = () => this.fitToViewport();
+  protected listBeside: boolean | null = null;
+  protected onResize = () => {
+    // Across a breakpoint the hero heads the list or the conversation.
+    if (this.listBeside !== this.showsListBeside()) m.redraw();
+
+    this.fitToViewport();
+  };
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -109,12 +114,6 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
       app.setTitle(dialog.title());
 
-      // The header's back button then leads to the list, however the
-      // conversation was reached.
-      if (!this.showsListBeside() && app.history.getCurrent()?.name !== 'messages') {
-        app.history.push('messages', title, app.route('messages'));
-      }
-
       app.history.push('dialog', dialog.title());
     } else {
       app.setTitle(title);
@@ -171,11 +170,10 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   }
 
   /**
-   * Fits the list and the conversation to the screen under what is above
-   * them, so that only they scroll and the page itself doesn't: on a touch
-   * screen, a scrolling area inside a scrolling page is hard to find and to
-   * scroll. What is above them varies with the screen, the hero, and other
-   * extensions, so it is measured rather than assumed.
+   * Fits the list and the conversation to the screen, so that only they
+   * scroll: a scrolling area inside a scrolling page is hard to find and use
+   * on a touch screen. What is above them varies with the screen, the hero
+   * and other extensions, so it is measured.
    */
   fitToViewport(): void {
     const content = this.element?.querySelector<HTMLElement>('.MessagesPage-content');
@@ -248,14 +246,13 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
   }
 
   hero(): Mithril.Children {
-    return (
-      <MessagesPageHero
-        dialog={this.selectedDialog()}
-        onchange={() => this.dialogChanged()}
-        // A route change, so the browser's own back button agrees.
-        onleave={() => m.route.set(app.route('messages'))}
-      />
-    );
+    this.listBeside = this.showsListBeside();
+
+    // The conversation opened for the list on a desktop is hidden on a narrower screen.
+    const dialog = this.currentDialogId || this.listBeside ? this.selectedDialog() : null;
+    const toList = () => m.route.set(app.route('messages'));
+
+    return <MessagesPageHero dialog={dialog} onchange={() => this.dialogChanged()} onback={toList} onleave={toList} />;
   }
 
   contentItems() {

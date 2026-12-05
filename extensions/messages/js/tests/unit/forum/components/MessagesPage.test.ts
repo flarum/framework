@@ -57,15 +57,23 @@ describe('the messages page, once the list has loaded', () => {
 });
 
 describe('opening the messages page', () => {
-  afterEach(() => jest.restoreAllMocks());
+  let history: any;
 
-  /** The page's own start, on a screen of the given size and an address naming the given conversation. */
-  async function opened(screen: 'phone' | 'tablet' | 'desktop', id?: string) {
+  beforeEach(() => {
+    history = app.history;
+    (app as any).history = { push: jest.fn(), getPrevious: () => undefined };
+  });
+
+  afterEach(() => {
+    (app as any).history = history;
+    jest.restoreAllMocks();
+  });
+
+  // Run as the route starts it, without mounting the page.
+  async function opened(screen: 'phone' | 'tablet' | 'desktop') {
     jest.spyOn(app, 'screen').mockReturnValue(screen);
-    (app.routes as any).messages ??= { path: '/messages' };
-    jest.spyOn(m.route, 'param').mockImplementation(((key: string) => (key === 'id' ? id : undefined)) as any);
+    jest.spyOn(m.route, 'param').mockImplementation((() => undefined) as any);
     jest.spyOn(MessageStreamState.prototype, 'refresh').mockResolvedValue(undefined as any);
-    (app as any).history = { stack: [] as any[], getCurrent() { return this.stack[this.stack.length - 1]; }, push: jest.fn(function (this: any, name: string) { this.stack.push({ name }); }) };
 
     const instance = page();
     await (instance as any).initDialog();
@@ -82,13 +90,23 @@ describe('opening the messages page', () => {
     expect((await opened('desktop')).selectedDialog()).toBe(dialog);
   });
 
-  // However it was reached, as from a notification, the header's back button leads to the list.
-  it('puts the list under a conversation it was opened on directly, where they take turns', async () => {
-    dialog.pushData({ relationships: { users: { data: [] } } } as any);
+  // Narrowed from a desktop, the conversation it opened is hidden, and the list is what the hero heads.
+  it('heads the list once the conversation it opened for it is hidden', async () => {
+    const instance = await opened('desktop');
 
-    await opened('phone', '1');
+    expect((instance.hero() as any).attrs.dialog).toBe(dialog);
 
-    expect((app.history.push as jest.Mock).mock.calls.map((call) => call[0])).toEqual(['messages', 'dialog']);
+    jest.spyOn(app, 'screen').mockReturnValue('tablet');
+
+    expect((instance.hero() as any).attrs.dialog).toBeNull();
+  });
+
+  it('heads a conversation named by its address on every screen', async () => {
+    const instance = page({ selectedDialog: dialog }) as any;
+    instance.currentDialogId = '1';
+    jest.spyOn(app, 'screen').mockReturnValue('phone');
+
+    expect((instance.hero() as any).attrs.dialog).toBe(dialog);
   });
 });
 

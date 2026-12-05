@@ -10,10 +10,8 @@
   }
 }
 
-// The list and the conversation fill the screen under what is above them, so
-// that only they scroll, never the page; the page sets the height it measured.
-// Too short a screen, as a phone on its side, scrolls the page rather than
-// leave the messages a sliver.
+// The height is measured by the page. Too short a screen, as a phone on its
+// side, scrolls the page rather than leave the messages a sliver.
 .MessagesPage-content {
   --messages-page-gap: 32px;
   display: flex;
@@ -66,7 +64,6 @@
   }
 }
 
-// The hero over the page; once a conversation is open, a bar heading it.
 .MessagesPageHero {
   @media @phone {
     .container {
@@ -138,20 +135,30 @@
   font-weight: bold;
   line-height: 1.3;
 
-  > a,
-  .MessagesPageHero--group & {
+  > a {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .MessagesPageHero--group & {
-    display: block;
-  }
-
   @media @tablet-up {
     font-size: 20px;
+  }
+}
+
+.MessagesPageHero--group .MessagesPageHero-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.MessagesPageHero-back {
+  flex-shrink: 0;
+
+  @media @desktop-up {
+    display: none;
   }
 }
 
@@ -510,7 +517,7 @@
   mask-image: linear-gradient(180deg, transparent 0%, var(--body-bg) 3%, var(--body-bg) 97%, transparent 100%);
 }
 
-.MessageStream, .DialogList {
+.MessageStream, .MessagesPage .DialogList {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
