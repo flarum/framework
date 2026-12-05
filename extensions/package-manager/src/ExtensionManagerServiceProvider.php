@@ -12,6 +12,7 @@ namespace Flarum\ExtensionManager;
 use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Host\StorageDir;
+use Flarum\ExtensionManager\Run\Continuation;
 use Flarum\ExtensionManager\Run\Drivers;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
@@ -138,5 +139,20 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
                 StorageDir::of($storage).'/locks'
             );
         });
+    }
+
+    /** Continuation, when a run is waiting for a driver. One stat per web request otherwise. */
+    public function boot(): void
+    {
+        if (PHP_SAPI === 'cli' || ! Continuation::canFinishResponseEarly()) {
+            return;
+        }
+
+        $runs = StorageDir::of($this->container->make(Paths::class)->storage).'/runs';
+        $id = Continuation::due($runs, time());
+
+        if ($id !== null) {
+            $this->container->make(Continuation::class)->afterResponse($id, $runs);
+        }
     }
 }

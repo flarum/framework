@@ -374,6 +374,9 @@ class UpdateCommand extends AbstractCommand
      */
     protected function pump(Run $run): int
     {
+        // Continuation leaves a run alone while the command line drives it (or stopped it on purpose).
+        @touch((new WorkDir($this->translator, $this->paths->storage, $run->id))->root().'/'.\Flarum\ExtensionManager\Run\Continuation::CLI_DRIVEN);
+
         $deadline = time() + max(60, (int) $this->input->getOption('timeout'));
         $replacedItself = false;
 
@@ -391,7 +394,7 @@ class UpdateCommand extends AbstractCommand
              * fail as soon as a constructor has changed (1.24.0 to 1.25.0,
              * "TranslatorInterface, string given" at Finishing up).
              */
-            if ($run->phase === 'apply' && in_array(static::SELF, $run->items, true)) {
+            if ($run->phase === 'apply' && (in_array(static::SELF, $run->items, true) || (new WorkDir($this->translator, $this->paths->storage, $run->id))->plans(static::SELF))) {
                 $replacedItself = true;
             }
 
