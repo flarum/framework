@@ -225,10 +225,12 @@ export function generateRandomString(length: number): string {
   if (length < 0) throw new Error('Cannot generate a random string with length less than 0.');
   if (length === 0) return '';
 
-  const arr = new Uint8Array(length / 2);
+  const arr = new Uint8Array(Math.ceil(length / 2));
   window.crypto.getRandomValues(arr);
 
   return Array.from(arr, (dec) => {
     return dec.toString(16).padStart(2, '0');
-  }).join('');
+  })
+    .join('')
+    .slice(0, length);
 }
