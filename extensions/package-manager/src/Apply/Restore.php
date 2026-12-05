@@ -113,6 +113,12 @@ class Restore
             } catch (Throwable $e) {
                 $note = $this->translator->trans('flarum-extension-manager.api.restore.composer_failed', ['error' => $e->getMessage()]);
             }
+
+            // Composer could not rebuild: the copy taken before the swap describes exactly the restored tree.
+            if ($note !== null && AutoloaderCopy::putBack($this->vendorPath, $this->workDirRoot)) {
+                $undone[] = $this->translator->trans('flarum-extension-manager.api.restore.record_from_copy');
+                $note = null;
+            }
         }
 
         if ($undone !== [] && $note === null) {

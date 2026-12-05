@@ -16,7 +16,10 @@ use Flarum\ExtensionManager\Host\PhpBinary;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
+use Flarum\Extension\ExtensionManager;
 use Flarum\ExtensionManager\Work\Fetcher;
+use Flarum\ExtensionManager\Work\MigrationLedger;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\ConnectionInterface;
@@ -35,6 +38,8 @@ class CoreBridgeTest extends TestCase
     private string $dir;
 
     private ?Container $previous;
+
+    private ?SettingsRepositoryInterface $settings = null;
 
     protected function setUp(): void
     {
@@ -68,6 +73,38 @@ class CoreBridgeTest extends TestCase
         $this->bridge();
     }
 
+    /** 2.1's migrate drops an extension whose files are away mid-swap from the enabled list. */
+    public function test_a_failed_bridge_puts_the_enabled_extensions_back(): void
+    {
+        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '["flarum-extension-manager","flarum-tags"]'], '["flarum-tags"]');
+        $this->forum(recorded: '2.0.0-rc.8', onDisk: '2.0.0');
+
+        try {
+            $this->bridge();
+            $this->fail('the bridge cannot migrate this bare project');
+        } catch (RuntimeException) {
+        }
+
+        $this->assertSame('["flarum-extension-manager","flarum-tags"]', $this->settings->get('extensions_enabled'));
+    }
+
+    public function test_a_failed_bridge_records_the_migrations_it_did_run_so_restore_reverses_them(): void
+    {
+        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '[]'], null, function () {
+            Container::getInstance()->make(ConnectionInterface::class)->table('migrations')->insert(['migration' => '2026_07_23_000000_add_email_bounce_to_users', 'extension' => null]);
+        });
+        $this->forum(recorded: '2.0.0-rc.8', onDisk: '2.0.0');
+        Container::getInstance()->instance(ExtensionManager::class, $this->createStub(ExtensionManager::class));
+
+        try {
+            $this->bridge();
+            $this->fail('the bridge cannot migrate this bare project');
+        } catch (RuntimeException) {
+        }
+
+        $this->assertSame([['migration' => '2026_07_23_000000_add_email_bounce_to_users', 'extension' => null]], (new MigrationLedger(EnglishTranslator::make(), $this->dir.'/work'))->ran());
+    }
+
     private function forum(string $recorded, string $onDisk): void
     {
         file_put_contents(
@@ -91,6 +128,7 @@ class CoreBridgeTest extends TestCase
 
         $container = new Container();
         $container->instance(ConnectionInterface::class, $db);
+        $container->instance(SettingsRepositoryInterface::class, $this->settings ??= new MigrateDropsMissing([]));
         Container::setInstance($container);
     }
 
@@ -129,5 +167,46 @@ class CoreBridgeTest extends TestCase
         );
 
         return $steps;
+    }
+}
+
+/** Settings in memory; the first read of the enabled list stands in for 2.1's migrate re-saving it. */
+class MigrateDropsMissing implements SettingsRepositoryInterface
+{
+    /** @param \Closure():void|null $migrate what "migrate" does before it fails */
+    public function __construct(private array $values, private ?string $afterMigrate = null, private ?\Closure $migrate = null)
+    {
+    }
+
+    public function all(): array
+    {
+        return $this->values;
+    }
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        $value = $this->values[$key] ?? $default;
+
+        if ($key === 'extensions_enabled' && $this->afterMigrate !== null) {
+            $this->values[$key] = $this->afterMigrate;
+            $this->afterMigrate = null;
+        }
+
+        if ($key === 'extensions_enabled' && $this->migrate !== null) {
+            ($this->migrate)();
+            $this->migrate = null;
+        }
+
+        return $value;
+    }
+
+    public function set(string $key, mixed $value): void
+    {
+        $this->values[$key] = $value;
+    }
+
+    public function delete(string $keyLike): void
+    {
+        unset($this->values[$keyLike]);
     }
 }

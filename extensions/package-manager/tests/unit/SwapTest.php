@@ -206,6 +206,24 @@ class SwapTest extends TestCase
         $this->assertFileExists($this->site('vendor/'.Swapper::EARLY_COPY));
     }
 
+    /** 2.1.0-beta.3 rehearsal: a put-back left autoload_files.php requiring a removed bootstrap. */
+    public function test_a_put_back_whose_rebuild_fails_restores_the_autoloader_from_before_the_swap(): void
+    {
+        $files = $this->site('vendor/composer/autoload_files.php');
+        @mkdir(dirname($files), 0775, true);
+        file_put_contents($files, "<?php return []; // before the swap\n");
+        file_put_contents($this->site('vendor/autoload.php'), "<?php // before the swap\n");
+        \Flarum\ExtensionManager\Apply\AutoloaderCopy::take($this->site('vendor'), rtrim($this->work(''), '/'));
+
+        file_put_contents($files, "<?php return ['x' => __DIR__.'/../ernestdefoe/millwright/bootstrap/web-reset.php'];\n");
+        exec('rm -rf '.escapeshellarg($this->work('staging/acme/p30')));
+        $this->swapKilledAt('stashed', 'acme/p20');
+        self::$composerFails = true;
+
+        $this->assertSame('put back', $this->unfinished()->settle(Swapping::FORWARD));
+        $this->assertSame("<?php return []; // before the swap\n", file_get_contents($files), 'the put-back left an autoloader that requires removed files');
+    }
+
     public function test_a_swap_that_cannot_be_finished_is_put_back(): void
     {
         $before = $this->snapshot();

@@ -36,6 +36,7 @@ use Flarum\ExtensionManager\Run\Reverted;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\Steps;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\Settings\SettingsRepositoryInterface;
 use GuzzleHttp\ClientInterface;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
@@ -861,6 +862,16 @@ class ComposerSteps implements Steps
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $this->workDir.'/'.self::BRIDGE_STARTED]));
         }
 
+        /*
+         * migrate re-saves extensions_enabled without any extension whose files
+         * are missing, and a swap that replaces an extension (this one, in a
+         * self-update) has moved its files away by then. Put back as it was if
+         * the database step fails, before Restore runs (2.1.0-beta.3 rehearsal:
+         * Millwright's put-back of its hand-over left it disabled).
+         */
+        $settings = resolve(SettingsRepositoryInterface::class);
+        $enabledBefore = $settings->get('extensions_enabled');
+
         try {
             (new Opcache($this->translator))->clear();
 
@@ -885,6 +896,22 @@ class ComposerSteps implements Steps
 
             return $this->translator->trans('flarum-extension-manager.api.composer.core_moved', ['from' => $was, 'to' => $now]);
         } catch (\Throwable $e) {
+            /*
+             * What migrate did run before it failed, recorded while the new
+             * files (and their down steps) are still in place: without it
+             * Restore reverses nothing and the old core runs on a partly
+             * migrated database (2.1.0-beta.3 rehearsal: 3 core migrations left).
+             */
+            try {
+                $ledger->after($db, resolve(ExtensionManager::class), $this->vendorPath);
+            } catch (\Throwable) {
+                // Restore still puts the files and the recorded version back.
+            }
+
+            if (is_string($enabledBefore)) {
+                $settings->set('extensions_enabled', $enabledBefore);
+            }
+
             // Before Restore moves anything: a cut-off restore is resumed backwards.
             Swapping::back($this->translator, $this->vendor());
             $restore = $this->restore();
