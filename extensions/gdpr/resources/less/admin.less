@@ -1,54 +1,55 @@
 .GdprPage {
-    .GdprGrid {
-      display: grid;
-      grid-template-columns: 1fr;
-      border-radius: var(--border-radius);
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
-      overflow: hidden;  // To ensure border-radius is applied to child elements
-  
-      .GdprGrid-row {
-        display: grid;
-        grid-template-columns: 1fr 2fr 2fr 2fr 1fr;
-        align-items: top;
-  
-        @media @phone {
-          grid-template-columns: 1fr; // Stack columns on mobile.
-        }
-  
-        &:hover {
-          background-color: var(--body-bg-darken-3);
-        }
-  
-        &:nth-child(odd) {
-          background-color: var(--body-bg-darken-2);
-        }
-  
-        > div {
-          padding: 10px 15px;
-        }
+    .GdprTable-wrapper {
+      width: 100%;
+      overflow-x: auto;
+    }
 
-        .ExtensionIcon--gdpr {
-          --size: 40px;
-        }
-      }
-  
-      .GdprGrid-header {
-        font-weight: bold;
+    .GdprTable {
+      .Table();
+      width: 100%;
+      background: none;
+
+      thead th {
+        text-align: start;
         padding: 10px 15px;
+        white-space: nowrap;
         background-color: var(--control-bg);
-        color: var(--control-color);
-        border-bottom: 1px solid var(--muted-color);
+      }
 
-        > div {
-          background-color: var(--control-bg);
-        }
+      tbody th {
+        text-align: start;
+        font-weight: normal;
+      }
+
+      td, tbody th {
+        vertical-align: top;
+        border-bottom: none;
+        color: var(--text-color);
+      }
+
+      .helpText {
+        color: var(--muted-color);
+      }
+
+      tbody tr:nth-child(even) {
+        background-color: var(--body-bg-darken-2);
+      }
+
+      tbody tr:hover {
+        background-color: var(--body-bg-darken-3);
+      }
+
+      .ExtensionIcon--gdpr {
+        --size: 40px;
       }
     }
 
-    .GdprGrid--userColumns {
-      .GdprGrid-row {
-        grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr;
-      }
+    .GdprTable:not(.GdprTable--userColumns) {
+      min-width: 720px;
+    }
+
+    .GdprTable--userColumns code {
+      white-space: nowrap;
     }
 
     .GdprPiiBadge {

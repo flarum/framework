@@ -14,6 +14,7 @@ use Flarum\Frontend\Compiler\Source\DirectorySource;
 use Flarum\Frontend\Compiler\Source\SourceCollector;
 use Illuminate\Contracts\Filesystem\Cloud;
 use Illuminate\Filesystem\FilesystemAdapter;
+use RuntimeException;
 
 /**
  * Used to copy JS files from a package directory to the assets' directory.
@@ -96,13 +97,41 @@ class JsDirectoryCompiler implements CompilerInterface
     }
 
     /**
+     * Delete chunks and maps under their bare names, which only builds before
+     * chunks were named after their revision wrote: they hold that build's
+     * module ids. Deleted by name, as a bucket may not allow listing.
+     *
+     * @throws RuntimeException naming the files that could not be deleted
+     */
+    public function removeUnversionedChunks(): void
+    {
+        $failed = [];
+
+        /** @var DirectorySource $source */
+        foreach ($this->getSources() as $source) {
+            $this->eachFile($source, function (JsCompiler $compiler) use (&$failed) {
+                foreach ([$compiler->getFilename(), $compiler->getFilename().'.map'] as $file) {
+                    // A disk that does not throw reports a failed delete as false.
+                    if (! $this->assetsDir->delete($file)) {
+                        $failed[] = $file;
+                    }
+                }
+            });
+        }
+
+        if ($failed !== []) {
+            throw new RuntimeException('Could not delete '.implode(', ', $failed));
+        }
+    }
+
+    /**
      * Remove manifest revisions for chunks under this source's destination that
      * no longer exist (an extension was disabled, or a chunk was removed or
      * renamed). The in-place rebuild ({@see \Flarum\Frontend\RecompileFrontendAssets::recompile})
      * deliberately deletes nothing up front, so gone-away chunks must be pruned
-     * here, after the surviving set has been (re)established. The chunk files
-     * themselves are left on disk: a client on an older page can still lazy-load
-     * the chunk it references instead of hitting a 404.
+     * here, after the surviving set has been (re)established. The revisioned
+     * chunk files themselves are left on disk: a client on an older page can
+     * still lazy-load the chunk it references instead of hitting a 404.
      *
      * @param array<string, true> $live filenames of the chunks that still exist
      */

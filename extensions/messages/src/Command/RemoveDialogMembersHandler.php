@@ -13,12 +13,14 @@ use Carbon\Carbon;
 use Flarum\Foundation\ValidationException;
 use Flarum\Group\Group;
 use Flarum\Locale\Translator;
+use Flarum\Messages\Access\MessagingPermission;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\Dialog\Event\MembersRemoved;
 use Flarum\Messages\DialogEventMessages;
 use Flarum\Messages\DialogMessage;
 use Flarum\Messages\NewRecipients;
 use Flarum\Messages\UserDialogState;
+use Flarum\User\User;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\ConnectionInterface;
 
@@ -72,10 +74,15 @@ class RemoveDialogMembersHandler
             }
 
             // Only Groups the actor may see: a hidden one isn't theirs to find or take out.
-            $visible = Group::whereVisibleTo($actor)->whereIn('id', $dialog->groups()->pluck('groups.id'))->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $dialogGroups = $dialog->groups()->pluck('groups.id')->map(fn ($id) => (int) $id)->all();
+            $visible = Group::whereVisibleTo($actor)->whereIn('id', $dialogGroups)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
             if (array_diff($groups, $visible)) {
                 throw new ValidationException(['groups' => $this->translator->trans('flarum-messages.lib.not_members_message')]);
+            }
+
+            if (! MessagingPermission::canRemoveAdministrators($actor)) {
+                $this->assertNoAdministratorLosesAccess($actor, $dialog, $users, $groups, array_values(array_diff($dialogGroups, $groups)));
             }
 
             UserDialogState::query()->where('dialog_id', $dialog->id)->whereIn('user_id', $users)
@@ -103,5 +110,47 @@ class RemoveDialogMembersHandler
         $this->events->dispatch(new MembersRemoved($dialog, $actor, $users, $groups));
 
         return $dialog;
+    }
+
+    /**
+     * @param int[] $users
+     * @param int[] $groups
+     * @param int[] $remaining the recipient groups that stay
+     */
+    protected function assertNoAdministratorLosesAccess(User $actor, Dialog $dialog, array $users, array $groups, array $remaining): void
+    {
+        $administrators = fn () => User::query()->whereHas('groups', fn ($query) => $query->where('groups.id', Group::ADMINISTRATOR_ID));
+
+        if ($users && $administrators()->whereIn('id', $users)->exists()) {
+            $this->refuse($actor, 'users');
+        }
+
+        if (! $groups) {
+            return;
+        }
+
+        // Named members keep their way in, and those who left have none to lose.
+        $cutOff = $administrators()
+            ->whereHas('groups', fn ($query) => $query->whereIn('groups.id', $groups))
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('dialog_user')
+                ->whereColumn('dialog_user.user_id', 'users.id')
+                ->where('dialog_user.dialog_id', $dialog->id)
+                ->where(fn ($query) => $query->where('dialog_user.is_recipient', true)->orWhereNotNull('dialog_user.left_at')))
+            ->when($remaining, fn ($query) => $query->whereDoesntHave('groups', fn ($query) => $query->whereIn('groups.id', $remaining)))
+            ->exists();
+
+        if ($cutOff) {
+            $this->refuse($actor, 'groups');
+        }
+    }
+
+    protected function refuse(User $actor, string $field): never
+    {
+        // Without naming the role to those it is hidden from.
+        $key = Group::whereVisibleTo($actor)->whereKey(Group::ADMINISTRATOR_ID)->exists()
+            ? 'flarum-messages.lib.cannot_remove_administrator_message'
+            : 'flarum-messages.lib.cannot_remove_member_message';
+
+        throw new ValidationException([$field => $this->translator->trans($key)]);
     }
 }
