@@ -53,6 +53,11 @@ class Formatter
     protected ?Renderer $renderer = null;
 
     /**
+     * The parser as compiled, which every parse starts from a copy of.
+     */
+    protected ?Parser $parser = null;
+
+    /**
      * Whether the autoloader for the compiled renderer class is registered.
      */
     protected bool $rendererAutoloaded = false;
@@ -156,6 +161,7 @@ class Formatter
         $this->cache->forget('flarum.formatter');
 
         $this->renderer = null;
+        $this->parser = null;
     }
 
     /**
@@ -314,8 +320,11 @@ class Formatter
 
     protected function getParser(mixed $context = null): Parser
     {
-        $parser = $this->getComponent('parser');
+        $this->parser ??= $this->getComponent('parser');
 
+        // Parsing callbacks may enable or disable tags and plugins, or register
+        // variables, for the post being parsed, so every parse starts from a copy.
+        $parser = clone $this->parser;
         $parser->registeredVars['context'] = $context;
 
         return $parser;

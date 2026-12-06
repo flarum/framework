@@ -21,12 +21,14 @@ use Flarum\OAuthProvider\Server\Repository\RefreshTokenRepository;
 use Flarum\OAuthProvider\Server\Repository\ScopeRepository;
 use Flarum\OAuthProvider\Server\ResponseType\IdTokenResponse;
 use League\OAuth2\Server\AuthorizationServer;
+use League\OAuth2\Server\CryptKey;
 use League\OAuth2\Server\ResourceServer;
 
 class AuthorizationServerFactory
 {
     public function __construct(
         protected KeyManager $keys,
+        protected AccessTokenVerifier $verifier,
         protected ClientRepository $clients,
         protected AccessTokenRepository $accessTokens,
         protected RefreshTokenRepository $refreshTokens,
@@ -43,7 +45,7 @@ class AuthorizationServerFactory
             $this->clients,
             $this->accessTokens,
             $this->scopes,
-            $this->keys->privateKey(),
+            $this->keys->signingKey(),
             $this->keys->encryptionKey(),
             new IdTokenResponse($this->idTokenBuilder),
         );
@@ -55,12 +57,14 @@ class AuthorizationServerFactory
         );
         $authCodeGrant->setRefreshTokenTTL(new DateInterval('P1M'));
         $authCodeGrant->setResourceRegistry($this->resources);
+        $authCodeGrant->setDecryptionKeys($this->keys->decryptionKeys());
 
         $server->enableGrantType($authCodeGrant, new DateInterval('PT1H'));
 
         $refreshGrant = new ResourceRefreshTokenGrant($this->refreshTokens);
         $refreshGrant->setRefreshTokenTTL(new DateInterval('P1M'));
         $refreshGrant->setResourceRegistry($this->resources);
+        $refreshGrant->setDecryptionKeys($this->keys->decryptionKeys());
 
         $server->enableGrantType($refreshGrant, new DateInterval('PT1H'));
 
@@ -69,9 +73,11 @@ class AuthorizationServerFactory
 
     public function resourceServer(): ResourceServer
     {
+        // The validator picks the key that signed each token; the one in use is the default.
         return new ResourceServer(
             $this->accessTokens,
-            $this->keys->publicKey(),
+            new CryptKey($this->keys->verificationKeys()[0]['publicKey'], null, false),
+            new KeyedBearerTokenValidator($this->accessTokens, $this->verifier, $this->keys),
         );
     }
 }
