@@ -112,8 +112,8 @@ export default class Composer extends Component {
       .resize();
 
     $(document)
-      .on('mousemove', (this.handlers.onmousemove = this.onmousemove.bind(this)))
-      .on('mouseup', (this.handlers.onmouseup = this.onmouseup.bind(this)));
+      .on('pointermove', (this.handlers.onmousemove = this.onmousemove.bind(this)))
+      .on('pointerup pointercancel', (this.handlers.onmouseup = this.onmouseup.bind(this)));
   }
 
   onremove(vnode) {
@@ -121,7 +121,7 @@ export default class Composer extends Component {
 
     $(window).off('resize', this.handlers.onresize);
 
-    $(document).off('mousemove', this.handlers.onmousemove).off('mouseup', this.handlers.onmouseup);
+    $(document).off('pointermove', this.handlers.onmousemove).off('pointerup pointercancel', this.handlers.onmouseup);
   }
 
   onresize() {
@@ -168,8 +168,12 @@ export default class Composer extends Component {
 
     $(vnode.dom)
       .css('cursor', 'row-resize')
-      .bind('dragstart mousedown', (e) => e.preventDefault())
-      .mousedown(function (e) {
+      // Browsers that still send `mousedown` after a cancelled `pointerdown` mustn't select text or take focus from the editor.
+      .on('dragstart mousedown pointerdown', (e) => e.preventDefault())
+      .on('pointerdown', function (e) {
+        if (e.button !== 0) return;
+
+        composer.pointerId = e.pointerId;
         composer.mouseStart = e.clientY;
         composer.heightStart = composer.$().height();
         composer.handle = $(this);
@@ -178,17 +182,16 @@ export default class Composer extends Component {
   }
 
   /**
-   * Resize the composer according to mouse movement.
+   * Resize the composer according to pointer movement: mouse, touch or pen.
    *
    * @param {MouseEvent} e
    */
   onmousemove(e) {
-    if (!this.handle) return;
+    if (!this.handle || !this.isDragPointer(e)) return;
 
-    // Work out how much the mouse has been moved, and set the height
-    // relative to the old one based on that. Then update the content's
-    // height so that it fills the height of the composer, and update the
-    // body's padding.
+    // `pointerup` waits for every mouse button: end the drag when the one that started it is released.
+    if (e.pointerId !== undefined && !(e.buttons & 1)) return this.onmouseup();
+
     const deltaPixels = this.mouseStart - e.clientY;
     this.changeHeight(this.heightStart + deltaPixels);
 
@@ -202,13 +205,25 @@ export default class Composer extends Component {
   }
 
   /**
-   * Finish resizing the composer when the mouse is released.
+   * Finish resizing the composer when the pointer is released, or the
+   * browser cancels it.
+   *
+   * @param {MouseEvent} [e]
    */
-  onmouseup() {
-    if (!this.handle) return;
+  onmouseup(e) {
+    if (!this.handle || !this.isDragPointer(e)) return;
 
     this.handle = null;
+    this.pointerId = undefined;
     $('body').css('cursor', '');
+  }
+
+  /**
+   * Another finger, or a mouse on a touch screen laptop, mustn't move or end the drag.
+   * Calls without a pointer event, as from extensions, always count.
+   */
+  isDragPointer(e) {
+    return e?.pointerId === undefined || this.pointerId === undefined || e.pointerId === this.pointerId;
   }
 
   /**
@@ -260,10 +275,15 @@ export default class Composer extends Component {
   animatePositionChange() {
     const focus = !this.screenTransition;
 
+    // The handle only shows while the composer is docked.
+    this.onmouseup();
+
     if (this.prevPosition === ComposerState.Position.FULLSCREEN && this.state.position === ComposerState.Position.NORMAL) {
       // The phone layout needs its backdrop and position from `show()`.
       if (app.screen() === 'phone') return this.show(focus);
 
+      // The slide-in from `show()` would keep writing the full-screen height.
+      this.$().stop(true);
       this.updateHeight();
       this.updateBodyPadding();
       if (focus) this.focus();
