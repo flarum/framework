@@ -20,6 +20,18 @@ class ComposerState {
   position = ComposerState.Position.HIDDEN;
 
   /**
+   * Whether the composer went full screen only because the screen is short,
+   * so it docks again when the screen is no longer short.
+   */
+  protected fullScreenForShortScreen = false;
+
+  /**
+   * Whether the screen was short when it last changed shape. A soft keyboard
+   * shrinking the window mustn't make a tall screen count as short.
+   */
+  protected shortScreen?: boolean;
+
+  /**
    * The composer's intended height, which can be modified by the user
    * (by dragging the composer handle).
    */
@@ -147,7 +159,9 @@ class ComposerState {
 
     if (this.position === ComposerState.Position.NORMAL || this.position === ComposerState.Position.FULLSCREEN) return;
 
-    this.position = ComposerState.Position.NORMAL;
+    // At its usual height, a docked composer would leave a short screen's page almost no room.
+    this.position = this.isShortScreen() ? ComposerState.Position.FULLSCREEN : ComposerState.Position.NORMAL;
+    this.fullScreenForShortScreen = this.position === ComposerState.Position.FULLSCREEN;
     m.redraw.sync();
 
     // Sleep for a short time to allow the composer to render before subsequent actions.
@@ -188,6 +202,7 @@ class ComposerState {
     if (!this.isVisible()) return;
 
     this.position = ComposerState.Position.MINIMIZED;
+    this.fullScreenForShortScreen = false;
     m.redraw();
   }
 
@@ -199,6 +214,7 @@ class ComposerState {
     if (!this.isVisible()) return;
 
     this.position = ComposerState.Position.FULLSCREEN;
+    this.fullScreenForShortScreen = false;
     m.redraw();
   }
 
@@ -209,6 +225,7 @@ class ComposerState {
     if (this.position !== ComposerState.Position.FULLSCREEN) return;
 
     this.position = ComposerState.Position.NORMAL;
+    this.fullScreenForShortScreen = false;
     m.redraw();
   }
 
@@ -257,6 +274,39 @@ class ComposerState {
    */
   isFullScreen() {
     return this.position === ComposerState.Position.FULLSCREEN || app.screen() === 'phone';
+  }
+
+  /**
+   * Whether the screen is wider than a phone's but too short for the page and
+   * a docked composer to share it, as on a phone held sideways.
+   */
+  isShortScreen(): boolean {
+    return this.shortScreen ?? this.measureShortScreen();
+  }
+
+  protected measureShortScreen(): boolean {
+    return app.screen() !== 'phone' && window.innerHeight <= 500;
+  }
+
+  /**
+   * Fit the composer's position to a screen that has changed shape, as when
+   * the device is rotated.
+   */
+  screenChanged() {
+    const wasShort = this.isShortScreen();
+    this.shortScreen = this.measureShortScreen();
+
+    // Only on becoming short, so a user who left full screen isn't sent back while resizing a short window.
+    if (this.position === ComposerState.Position.NORMAL && this.shortScreen && !wasShort) {
+      this.fullScreen();
+      this.fullScreenForShortScreen = true;
+    } else if (
+      this.position === ComposerState.Position.FULLSCREEN &&
+      (app.screen() === 'phone' || (this.fullScreenForShortScreen && !this.isShortScreen()))
+    ) {
+      // A phone's styles hide the control to exit full screen, and its composer covers the page already.
+      this.exitFullScreen();
+    }
   }
 
   /**
@@ -327,13 +377,20 @@ class ComposerState {
    * @returns {number}
    */
   minimumHeight() {
-    return 200;
+    return this.isShortScreen() ? Math.min(150, this.availableHeight() / 2) : 200;
   }
 
   /**
    * Maximum height of the Composer.
    */
   maximumHeight(): number {
+    const available = this.availableHeight();
+
+    // On a short screen, the page keeps as much room below the header as the composer's minimum.
+    return this.isShortScreen() ? available - this.minimumHeight() : available;
+  }
+
+  protected availableHeight(): number {
     return $(window).height()! - $('#header').outerHeight()!;
   }
 

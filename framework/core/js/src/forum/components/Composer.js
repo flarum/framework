@@ -108,7 +108,7 @@ export default class Composer extends Component {
     this.handlers = {};
 
     $(window)
-      .on('resize', (this.handlers.onresize = this.updateHeight.bind(this)))
+      .on('resize', (this.handlers.onresize = this.onresize.bind(this)))
       .resize();
 
     $(document)
@@ -122,6 +122,41 @@ export default class Composer extends Component {
     $(window).off('resize', this.handlers.onresize);
 
     $(document).off('mousemove', this.handlers.onmousemove).off('mouseup', this.handlers.onmouseup);
+  }
+
+  onresize() {
+    // A soft keyboard only ever shrinks the height, so a window that only got shorter isn't taken as a new screen shape.
+    if (window.innerWidth !== this.lastWidth || window.innerHeight > this.lastHeight) {
+      this.screenChanged();
+    }
+
+    this.lastWidth = window.innerWidth;
+    this.updateHeight();
+
+    if (this.state.isVisible()) this.updateBodyPadding();
+  }
+
+  screenChanged() {
+    const position = this.state.position;
+    const wasPhone = this.wasPhone;
+
+    this.state.screenChanged();
+    this.lastHeight = window.innerHeight;
+    this.wasPhone = app.screen() === 'phone';
+
+    if (this.state.position !== position) {
+      // Rotating the device shouldn't move focus, or bring up the soft keyboard.
+      this.screenTransition = true;
+      m.redraw.sync();
+      this.screenTransition = false;
+    } else if (wasPhone !== undefined && wasPhone !== this.wasPhone && this.state.position === ComposerState.Position.NORMAL) {
+      if (this.wasPhone) {
+        this.show(false);
+      } else {
+        this.hideBackdrop();
+        this.$().css('top', '');
+      }
+    }
   }
 
   /**
@@ -223,9 +258,15 @@ export default class Composer extends Component {
    * Trigger the right animation depending on the desired new position.
    */
   animatePositionChange() {
-    // When exiting full-screen mode: focus content
+    const focus = !this.screenTransition;
+
     if (this.prevPosition === ComposerState.Position.FULLSCREEN && this.state.position === ComposerState.Position.NORMAL) {
-      this.focus();
+      // The phone layout needs its backdrop and position from `show()`.
+      if (app.screen() === 'phone') return this.show(focus);
+
+      this.updateHeight();
+      this.updateBodyPadding();
+      if (focus) this.focus();
       return;
     }
 
@@ -235,9 +276,19 @@ export default class Composer extends Component {
       case ComposerState.Position.MINIMIZED:
         return this.minimize();
       case ComposerState.Position.FULLSCREEN:
-        return this.focus();
+        // An inline `top` left by the phone layout would push the fixed composer down the screen.
+        this.$().css('top', '');
+
+        // A hidden or minimized composer must be revealed before it can be focused.
+        if (this.prevPosition === ComposerState.Position.HIDDEN || this.prevPosition === ComposerState.Position.MINIMIZED) {
+          return this.show(focus);
+        }
+
+        this.updateHeight();
+        if (focus) this.focus();
+        return;
       case ComposerState.Position.NORMAL:
-        return this.show();
+        return this.show(focus);
     }
   }
 
@@ -271,6 +322,7 @@ export default class Composer extends Component {
    * Show the Composer backdrop.
    */
   showBackdrop() {
+    this.hideBackdrop();
     this.$backdrop = $('<div/>').addClass('composer-backdrop').appendTo('body');
   }
 
@@ -282,12 +334,13 @@ export default class Composer extends Component {
   }
 
   /**
-   * Animate the composer sliding up from the bottom to take its normal height.
+   * Animate the composer sliding up from the bottom to take its normal height,
+   * or bring it up full screen.
    *
    * @private
    */
-  show() {
-    this.animateHeightChange().then(() => this.focus());
+  show(focus = true) {
+    this.animateHeightChange().then(() => focus && this.focus());
 
     if (app.screen() === 'phone') {
       // On safari fixed position doesn't properly work on mobile,
@@ -302,6 +355,8 @@ export default class Composer extends Component {
       const topOfViewport = Math.min(scrollElement.scrollTop, scrollElement.scrollHeight - scrollElement.clientHeight);
       this.$().css('top', $('.App').is('.mobile-safari') ? topOfViewport : 0);
       this.showBackdrop();
+    } else {
+      this.$().css('top', '');
     }
   }
 
