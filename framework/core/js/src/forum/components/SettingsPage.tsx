@@ -28,7 +28,13 @@ export default class SettingsPage<CustomAttrs extends IUserPageAttrs = IUserPage
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
-    this.show(app.session.user!);
+    // A guest who followed a link here; `view()` still renders once, as loading.
+    if (!app.session.user) {
+      m.route.set((app.forum.attribute<string>('basePath') || '') + '/', null, { replace: true });
+      return;
+    }
+
+    this.show(app.session.user);
 
     app.setTitle(extractText(app.translator.trans('core.forum.settings.title')));
   }
