@@ -21,22 +21,37 @@ export default class Composer extends Component<import("../../common/Component")
     oncreate(vnode: any): void;
     handlers: {} | undefined;
     onremove(vnode: any): void;
+    onresize(): void;
+    lastWidth: any;
+    screenChanged(): void;
+    lastHeight: number | undefined;
+    wasPhone: boolean | undefined;
+    screenTransition: boolean | undefined;
     /**
      * Add the necessary event handlers to the composer's handle so that it can
      * be used to resize the composer.
      */
     configHandle(vnode: any): void;
     /**
-     * Resize the composer according to mouse movement.
+     * Resize the composer according to pointer movement: mouse, touch or pen.
      *
      * @param {MouseEvent} e
      */
     onmousemove(e: MouseEvent): void;
     /**
-     * Finish resizing the composer when the mouse is released.
+     * Finish resizing the composer when the pointer is released, or the
+     * browser cancels it.
+     *
+     * @param {MouseEvent} [e]
      */
-    onmouseup(): void;
+    onmouseup(e?: MouseEvent): void;
     handle: any;
+    pointerId: any;
+    /**
+     * Another finger, or a mouse on a touch screen laptop, mustn't move or end the drag.
+     * Calls without a pointer event, as from extensions, always count.
+     */
+    isDragPointer(e: any): boolean;
     /**
      * Draw focus to the first focusable content element (the text editor).
      */
@@ -71,7 +86,8 @@ export default class Composer extends Component<import("../../common/Component")
      */
     hideBackdrop(): void;
     /**
-     * Animate the composer sliding up from the bottom to take its normal height.
+     * Animate the composer sliding up from the bottom to take its normal height,
+     * or bring it up full screen.
      *
      * @private
      */
