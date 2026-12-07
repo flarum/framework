@@ -47,6 +47,8 @@ class InferenceTest extends TestCase
             (new Extend\ApiResource(ScratchFullUserResource::class))->describable(),
             (new Extend\ApiResource(ScratchLockedGroupResource::class))->describable(),
             (new Extend\ApiResource(ScratchClosedGroupResource::class))->describable(),
+            (new Extend\ApiResource(ScratchUpdateRefusedGroupResource::class))->describable(),
+            (new Extend\ApiResource(ScratchRowEditableGroupResource::class))->describable(),
             (new Extend\ApiResource(ScratchRequestRecordingGroupResource::class))->describable(),
         );
 
@@ -528,6 +530,41 @@ class InferenceTest extends TestCase
     }
 
     #[Test]
+    public function update_writability_is_left_out_when_the_update_endpoint_refuses_the_actor()
+    {
+        $descriptor = $this->describe('scratch-update-refused-groups');
+
+        $this->assertSame(['create' => true], $this->field($descriptor, 'flavour')['writable']);
+        $this->assertArrayNotHasKey('required', $this->field($descriptor, 'mandatoryOnUpdate'));
+
+        foreach ($descriptor['fields'] as $field) {
+            $this->assertArrayNotHasKey('update', $field['writable'] ?? [], $field['name']);
+        }
+    }
+
+    #[Test]
+    public function update_writability_stays_when_a_row_ability_can_still_allow_the_edit()
+    {
+        $descriptor = $this->describe('scratch-row-editable-groups');
+
+        $this->assertSame('canEdit', $descriptor['rowAbilities']['edit']);
+        $this->assertSame(['create' => true, 'update' => true], $this->field($descriptor, 'flavour')['writable']);
+        $this->assertSame(['update' => true], $this->field($descriptor, 'mandatoryOnUpdate')['required']);
+    }
+
+    #[Test]
+    public function update_writability_is_left_out_without_an_update_endpoint()
+    {
+        $descriptor = $this->describe('scratch-locked-groups');
+
+        $this->assertSame(['create' => true], $this->field($descriptor, 'flavour')['writable']);
+
+        foreach ($descriptor['fields'] as $field) {
+            $this->assertArrayNotHasKey('update', $field['writable'] ?? [], $field['name']);
+        }
+    }
+
+    #[Test]
     public function every_top_level_key_is_listed_in_keys()
     {
         $descriptor = $this->describe('scratch-full-users');
@@ -878,6 +915,42 @@ class ScratchLockedGroupResource extends ScratchGroupResource
                 ->visible(fn (Context $context) => $context->model === null),
             Endpoint\Index::make()
                 ->visible(false),
+        ];
+    }
+}
+
+class ScratchUpdateRefusedGroupResource extends ScratchGroupResource
+{
+    public function type(): string
+    {
+        return 'scratch-update-refused-groups';
+    }
+
+    public function endpoints(): array
+    {
+        return [
+            Endpoint\Create::make(),
+            Endpoint\Update::make()
+                ->visible(false),
+            Endpoint\Show::make(),
+            Endpoint\Index::make(),
+        ];
+    }
+}
+
+class ScratchRowEditableGroupResource extends ScratchUpdateRefusedGroupResource
+{
+    public function type(): string
+    {
+        return 'scratch-row-editable-groups';
+    }
+
+    public function fields(): array
+    {
+        return [
+            ...parent::fields(),
+            Schema\Boolean::make('canEdit')
+                ->get(fn () => true),
         ];
     }
 }

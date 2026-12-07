@@ -243,6 +243,10 @@ class ApiResource implements ExtenderInterface
      * default is never evaluated, and a value list built by a closure
      * (`->rule(fn () => Rule::in(...))`) or any `not_in` is left to the server,
      * which checks the field on blur: put data the actor must not see in closures.
+     *
+     * "Can write" is the field's own `writable()`, and only for the modes open
+     * to the actor: create when the Create endpoint admits them, update when
+     * the Update endpoint does or a row ability (`rowAbilities()`) may.
      */
     public function describable(): self
     {

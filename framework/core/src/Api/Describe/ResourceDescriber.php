@@ -145,9 +145,19 @@ class ResourceDescriber
         // A field's create-time writability means nothing to an actor who
         // cannot create: `UserResource::email` is writable whenever
         // `creating()`, which would describe it to every user searcher.
-        $writeModes = $canCreate ? ['create', 'update'] : ['update'];
+        $update = $endpoints['update'] ?? null;
+        $writeModes = array_keys(array_filter(['create' => $canCreate, 'update' => $update !== null]));
 
         $fields = $this->describeFields($resource, $contexts, $sortable, $writeModes);
+        $rowAbilities = $this->rowAbilities($resource, $fields);
+
+        // Likewise for update: a plain `->writable()` field would publish its
+        // rules to every actor who can list. They are kept when a row can
+        // still decide (`rowAbilities.edit`), since the blank model fails a
+        // per-record policy that a real row may pass.
+        if ($update && ! isset($rowAbilities['edit']) && ! $this->allowed($update, $contexts['update'])) {
+            $fields = $this->describeFields($resource, $contexts, $sortable, array_values(array_diff($writeModes, ['update'])));
+        }
 
         $index = $endpoints['index'] ?? null;
 
@@ -165,7 +175,7 @@ class ResourceDescriber
             $descriptor['capabilities']['delete'] = true;
         }
 
-        if ($rowAbilities = $this->rowAbilities($resource, $fields)) {
+        if ($rowAbilities) {
             $descriptor['rowAbilities'] = $rowAbilities;
         }
 
