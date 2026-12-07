@@ -10,14 +10,14 @@
   }
 }
 
-// The height is measured by the page. Too short a screen, as a phone on its
-// side, scrolls the page rather than leave the messages a sliver.
+// The height is measured by the page. Only a screen too short for even a few
+// lines of messages scrolls the page as well.
 .MessagesPage-content {
   --messages-page-gap: 32px;
   display: flex;
   gap: var(--messages-page-gap);
   height: var(--messages-content-height, auto);
-  min-height: 320px;
+  min-height: 140px;
 
   .Avatar {
     --size: 40px;
@@ -83,6 +83,18 @@
     .container {
       padding-top: 20px;
       padding-bottom: 20px;
+    }
+  }
+
+  // A screen with little height, as a phone on its side, keeps it for the list.
+  @media (max-height: 500px) {
+    .container {
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+
+    .Hero-subtitle {
+      display: none;
     }
   }
 
@@ -511,6 +523,8 @@
 
 
 .MessageStream .ReplyPlaceholder {
+  // A discussion's gap before its reply box; the last message is spaced already.
+  margin-top: 0;
   margin-bottom: 24px;
 }
 

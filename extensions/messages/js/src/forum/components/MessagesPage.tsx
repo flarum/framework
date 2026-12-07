@@ -182,7 +182,9 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
       return sum + ((element && parseInt(getComputedStyle(element).paddingBottom, 10)) || 0);
     }, 0);
-    const height = Math.floor(window.innerHeight - top - below) + 'px';
+    // Never below nothing, as under a composer taller than the room: the
+    // stylesheet's minimum then applies.
+    const height = Math.max(0, Math.floor(window.innerHeight - top - below)) + 'px';
 
     if (content.style.getPropertyValue('--messages-content-height') === height) return;
 
