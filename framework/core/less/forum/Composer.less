@@ -293,6 +293,8 @@
     height: 15px;
     margin-bottom: -17px;
     position: relative;
+    // Without it, a touch on the handle scrolls the page instead of resizing the composer.
+    touch-action: none;
 
     .minimized &,
     .fullScreen & {
