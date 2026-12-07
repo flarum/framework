@@ -18,6 +18,7 @@ import Tooltip from 'flarum/common/components/Tooltip';
 import classList from 'flarum/common/utils/classList';
 import { openQueuedComposeLink } from '../utils/openComposeLink';
 import MessageStreamState from '../states/MessageStreamState';
+import ComposerState from 'flarum/forum/states/ComposerState';
 
 export interface IMessagesPageAttrs extends IPageAttrs {}
 
@@ -219,7 +220,10 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
     return (
       <PageStructure
-        className={classList('MessagesPage Page--vertical', { 'MessagesPage--dialog': this.currentDialogId })}
+        className={classList('MessagesPage Page--vertical', {
+          'MessagesPage--dialog': this.currentDialogId,
+          'MessagesPage--composing': app.composer.position === ComposerState.Position.NORMAL,
+        })}
         loading={false}
         hero={this.hero.bind(this)}
         sidebar={() => <MessagesSidebar />}

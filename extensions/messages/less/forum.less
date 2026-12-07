@@ -10,6 +10,20 @@
   }
 }
 
+// On a screen with little height, such as a phone on its side, the composer
+// leaves room for little else: the messages have it all, however little.
+@media (max-height: 500px) {
+  .MessagesPage--composing {
+    .Hero {
+      display: none;
+    }
+
+    .MessagesPage-content {
+      min-height: 0;
+    }
+  }
+}
+
 // The height is measured by the page. Only a screen too short for even a few
 // lines of messages scrolls the page as well.
 .MessagesPage-content {

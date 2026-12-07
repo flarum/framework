@@ -56,6 +56,20 @@ describe('the messages page, once the list has loaded', () => {
   });
 });
 
+// A short screen gives the messages the header's room while the composer is open.
+it('says when the composer is open over the page', () => {
+  const position = app.composer.position;
+  const className = () => (page().view() as any).attrs.className;
+
+  app.composer.position = 'normal';
+  expect(className()).toContain('MessagesPage--composing');
+
+  app.composer.position = 'minimized';
+  expect(className()).not.toContain('MessagesPage--composing');
+
+  app.composer.position = position;
+});
+
 describe('opening the messages page', () => {
   let history: any;
 
