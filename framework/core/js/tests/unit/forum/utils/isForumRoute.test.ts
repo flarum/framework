@@ -8,10 +8,12 @@ beforeAll(() => {
 });
 
 let indexPath: string;
+let postsPath: string;
 let defaultRoute: unknown;
 
 beforeEach(() => {
   indexPath = app.routes.index.path;
+  postsPath = app.routes.posts.path;
   defaultRoute = app.forum.data.attributes!.defaultRoute;
 
   // As mount() leaves them: the default route served from the home page.
@@ -22,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   app.routes.index.path = indexPath;
+  app.routes.posts.path = postsPath;
   app.forum.data.attributes!.defaultRoute = defaultRoute;
   delete app.routes.custom;
 });
@@ -45,6 +48,29 @@ describe('isForumRoute', () => {
     expect(isForumRoute('/other/about')).toBe(false);
   });
 
+  it('splits a segment the way Mithril does', () => {
+    app.routes.custom = { ...app.routes.settings, path: '/reports/:file.:ext' };
+
+    expect(isForumRoute('/reports/monthly.pdf')).toBe(true);
+    expect(isForumRoute('/reports/monthly')).toBe(false);
+
+    app.routes.custom = { ...app.routes.settings, path: '/docs/:lang-:locale' };
+
+    expect(isForumRoute('/docs/en-gb')).toBe(true);
+    expect(isForumRoute('/docs/en')).toBe(false);
+  });
+
+  it('escapes literal text in a route', () => {
+    app.routes.custom = { ...app.routes.settings, path: '/feed.json' };
+
+    expect(isForumRoute('/feed.json')).toBe(true);
+    expect(isForumRoute('/feedxjson')).toBe(false);
+  });
+
+  it.each(['', '#faq', '?page=2', 'd/1', 'https://example.com/d/1', '//example.com/d/1'])('does not match %j, which is not a path', (path) => {
+    expect(isForumRoute(path)).toBe(false);
+  });
+
   it('allows a trailing slash', () => {
     expect(isForumRoute('/settings/')).toBe(true);
     expect(isForumRoute('/d/123/')).toBe(true);
@@ -62,9 +88,20 @@ describe('isForumRoute', () => {
   it('matches the address of the default route, which mount() moved to the home page', () => {
     expect(isForumRoute('/all')).toBe(true);
 
+    // As mount() leaves a forum whose default route is the posts page.
     app.forum.data.attributes!.defaultRoute = '/posts';
+    app.routes.posts.path = '/';
+    app.routes.index.path = '/all';
 
     expect(isForumRoute('/posts')).toBe(true);
+  });
+
+  it('matches the address of a default route reached through a parameter', () => {
+    app.routes.custom = { ...app.routes.settings, path: '/t/:tags' };
+    app.forum.data.attributes!.defaultRoute = '/t/general';
+
+    expect(isForumRoute('/t/general')).toBe(true);
+    expect(isForumRoute('/t/other')).toBe(true);
   });
 
   it.each(['/assets/files/report.pdf', '/assets/x.pdf', '/admin', '/api/discussions/1', '/atom', '/auth/github', '/somewhere/else'])(
@@ -109,6 +146,11 @@ describe('isForumRoute', () => {
       expect(isForumRoute('/community/d/1', '/community')).toBe(true);
       expect(isForumRoute('/forum/d/1', '/community')).toBe(false);
       expect(isForumRoute('/d/1', '')).toBe(true);
+    });
+
+    it('ignores a trailing slash on an explicit base path', () => {
+      expect(isForumRoute('/community/d/1', '/community/')).toBe(true);
+      expect(isForumRoute('/community', '/community/')).toBe(true);
     });
   });
 });
