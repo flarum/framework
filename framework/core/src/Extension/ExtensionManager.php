@@ -42,12 +42,8 @@ class ExtensionManager
     /** @var string[]|null */
     protected ?array $pendingEnabledExtensions = null;
 
-    /**
-     * extensions_enabled without the ids this codebase doesn't have installed; null if none are missing.
-     *
-     * @var string[]|null
-     */
-    protected ?array $installedEnabledExtensions = null;
+    /** @var array{stored: mixed, ids: string[]}|null */
+    protected ?array $installedEnabled = null;
 
     public function __construct(
         protected SettingsRepositoryInterface $config,
@@ -123,23 +119,6 @@ class ExtensionManager
 
             foreach ($extensions as $extension) {
                 $extension->calculateDependencies($installedSet);
-            }
-
-            $needsReset = false;
-            /** @var Extension[] $enabledExtensions */
-            $enabledExtensions = [];
-            foreach ($this->getEnabled() as $enabledKey) {
-                if ($extensions->has($enabledKey)) {
-                    $enabledExtensions[] = $extensions->get($enabledKey);
-                } else {
-                    $needsReset = true;
-                }
-            }
-
-            // Don't save this: the setting is shared by every codebase on this database, and another one (the
-            // next release during a deploy, another server) may have the extension. `migrate` persists it.
-            if ($needsReset) {
-                $this->installedEnabledExtensions = array_map(fn (Extension $extension) => $extension->getId(), $this->sortDependencies($enabledExtensions));
             }
 
             $this->extensions = $extensions->sortBy(function ($extension) {
@@ -431,9 +410,35 @@ class ExtensionManager
     {
         return $this->pendingEnabledExtensions
             ?? ($this->container->bound(MigrationContext::class) ? $this->container->make(MigrationContext::class)->enabledExtensionIds : null)
-            ?? $this->installedEnabledExtensions
-            ?? json_decode($this->config->get('extensions_enabled'), true)
-            ?? [];
+            ?? $this->installedEnabled();
+    }
+
+    /**
+     * The stored ids that are installed in this codebase. Not saved: the setting is shared by every codebase
+     * on this database, and another one (the next release during a deploy) may have the extension.
+     *
+     * @return string[]
+     */
+    protected function installedEnabled(): array
+    {
+        $stored = $this->config->get('extensions_enabled');
+
+        if ($this->installedEnabled === null || $this->installedEnabled['stored'] !== $stored) {
+            $extensions = $this->getExtensions();
+            $ids = json_decode((string) $stored, true) ?? [];
+            $installed = array_values(array_filter($ids, fn ($id) => $extensions->has($id)));
+
+            if (count($installed) !== count($ids)) {
+                $installed = array_map(
+                    fn (Extension $extension) => $extension->getId(),
+                    array_values($this->sortDependencies(array_map(fn ($id) => $extensions->get($id), $installed)))
+                );
+            }
+
+            $this->installedEnabled = ['stored' => $stored, 'ids' => $installed];
+        }
+
+        return $this->installedEnabled['ids'];
     }
 
     /**
@@ -456,8 +461,6 @@ class ExtensionManager
      */
     protected function setEnabledExtensions(array $enabledExtensions): void
     {
-        $this->installedEnabledExtensions = null;
-
         $this->config->set('extensions_enabled', json_encode(array_map(function (Extension $extension) {
             return $extension->getId();
         }, $this->sortDependencies($enabledExtensions))));

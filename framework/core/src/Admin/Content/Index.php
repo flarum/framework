@@ -28,7 +28,7 @@ class Index
     public function __invoke(Document $document, Request $request): Document
     {
         $extensions = $this->extensions->getExtensions();
-        $extensionsEnabled = json_decode($this->settings->get('extensions_enabled', '{}'), true);
+        $extensionsEnabled = $this->extensions->getEnabled();
         $csrfToken = $request->getAttribute('session')->token();
 
         $dbDriver = $document->payload['dbDriver'];

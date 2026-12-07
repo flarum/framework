@@ -31,6 +31,10 @@ class ExtensionManagerManifestTest extends TestCase
      */
     private array $writes = [];
 
+    private string $storedEnabled = '["flarum-tags","flarum-markdown"]';
+
+    private SettingsRepositoryInterface $settings;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -57,16 +61,20 @@ class ExtensionManagerManifestTest extends TestCase
             file_put_contents($path, $manifest);
         }
 
-        $settings = $this->createStub(SettingsRepositoryInterface::class);
-        $settings->method('get')->willReturnCallback(function (string $key) {
-            return $key === 'extensions_enabled' ? '["flarum-tags","flarum-markdown"]' : null;
+        $this->settings = $this->createStub(SettingsRepositoryInterface::class);
+        $this->settings->method('get')->willReturnCallback(function (string $key) {
+            return $key === 'extensions_enabled' ? $this->storedEnabled : null;
         });
-        $settings->method('set')->willReturnCallback(function (string $key, $value) {
+        $this->settings->method('set')->willReturnCallback(function (string $key, $value) {
             $this->writes[] = [$key, $value];
+
+            if ($key === 'extensions_enabled') {
+                $this->storedEnabled = $value;
+            }
         });
 
         return new ExtensionManager(
-            $settings,
+            $this->settings,
             new Paths([
                 'base' => dirname($this->vendor),
                 'public' => dirname($this->vendor),
@@ -162,6 +170,24 @@ class ExtensionManagerManifestTest extends TestCase
         $manager->syncExtensionOrder();
 
         $this->assertSame([['extensions_enabled', '["flarum-tags"]']], $this->writes);
+    }
+
+    /**
+     * Bisect writes the setting directly, then rebuilds caches in the same process.
+     */
+    #[Test]
+    public function the_enabled_list_follows_direct_writes_to_the_setting(): void
+    {
+        $manager = $this->manager(json_encode(['packages' => [
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Tags']]],
+            ['name' => 'flarum/mentions', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Mentions']]],
+        ]]));
+
+        $this->assertSame(['flarum-tags'], $manager->getEnabled());
+
+        $this->settings->set('extensions_enabled', '["flarum-mentions"]');
+
+        $this->assertSame(['flarum-mentions'], $manager->getEnabled());
     }
 
     #[Test]
