@@ -161,7 +161,9 @@
 }
 
 .Hero .MessagesPageHero-title {
-  min-width: 0;
+  // The name keeps its room; the badges have what is left.
+  flex-shrink: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -176,7 +178,8 @@
 
 .MessagesPageHero-badges {
   display: flex;
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
   gap: 2px;
   margin: 0;
   padding: 0;

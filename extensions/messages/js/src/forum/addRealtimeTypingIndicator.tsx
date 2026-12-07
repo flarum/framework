@@ -27,8 +27,10 @@ type TypingStream = MessageStream & {
   typingDisposeReconnect: (() => void) | null;
   typingCheckTimer: number | null;
   typingExpiryTimer: number | null;
-  /** Whether the stream was at its end as the indicator came or went. */
+  /** Whether the stream was at its end as the indicator changed. */
   typingKeepAtEnd: boolean;
+  /** Who the indicator last named. */
+  typingShown: string;
   typingPrevious: string;
   typingDirty: boolean;
   typingSentAt: number;
@@ -85,6 +87,8 @@ export default function addRealtimeTypingIndicator() {
     this.typingCheckTimer = null;
     this.typingExpiryTimer = null;
     this.typingPrevious = '';
+    this.typingKeepAtEnd = false;
+    this.typingShown = '';
     this.typingDirty = false;
     this.typingSentAt = 0;
 
@@ -172,11 +176,16 @@ export default function addRealtimeTypingIndicator() {
     const users = this.typingState.users();
     const element = this.element as HTMLElement | undefined;
 
-    // The indicator is shown only while someone types: whoever is reading the
-    // latest messages keeps them in view as it comes and goes.
-    if (element && users.length > 0 !== !!element.querySelector('.TypingUsersContainer-active')) {
+    // Whoever is reading the latest messages keeps them in view as the
+    // indicator comes, goes or grows. Not before the first messages are shown:
+    // the stream may be opening on an older one.
+    const shown = users.map((user) => user.id()).join();
+
+    if (shown !== this.typingShown && element?.querySelector('.MessageStream-item[data-id]')) {
       this.typingKeepAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight < 2;
     }
+
+    this.typingShown = shown;
 
     // Redraw when the earliest signal expires, so the indicator clears itself.
     if (this.typingExpiryTimer) clearTimeout(this.typingExpiryTimer);

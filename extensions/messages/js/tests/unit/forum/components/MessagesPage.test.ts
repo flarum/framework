@@ -56,7 +56,6 @@ describe('the messages page, once the list has loaded', () => {
   });
 });
 
-// A short screen gives the messages the header's room while the composer is open.
 it('says when the composer is open over the page', () => {
   const position = app.composer.position;
   const className = () => (page().view() as any).attrs.className;
@@ -122,7 +121,6 @@ describe('opening the messages page', () => {
     expect(catchUp).toHaveBeenCalled();
   });
 
-  // As when the member went elsewhere before an unseen conversation loaded.
   it('leaves the page the member went on to alone', async () => {
     const elsewhere = app.current;
     jest.spyOn(app.store, 'find').mockImplementation((async () => {
@@ -137,6 +135,20 @@ describe('opening the messages page', () => {
     expect(app.current.get('dialog')).toBeUndefined();
     expect(app.history.push).not.toHaveBeenCalled();
     app.current = elsewhere;
+  });
+
+  it('leaves the page alone when the member went on before the list loaded', async () => {
+    const messagesPage = app.current;
+    const find = jest.spyOn(app.store, 'find');
+    app.current = new (messagesPage.constructor as any)(null);
+
+    const instance = page() as any;
+    await instance.initDialog(messagesPage);
+
+    expect(find).not.toHaveBeenCalled();
+    expect(instance.currentDialogId).toBeNull();
+    expect(app.history.push).not.toHaveBeenCalled();
+    app.current = messagesPage;
   });
 
   it('heads the open conversation', () => {

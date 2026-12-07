@@ -6,9 +6,8 @@ import type ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 
 /**
- * Where the list and a conversation take turns, the way back from a
- * conversation is to the list, however it was reached: one back button, as
- * two would lead to different places.
+ * Where the list and a conversation take turns, a conversation's one way back
+ * is to the list, however it was reached.
  */
 export default function addListBackButton() {
   extend(Navigation.prototype, 'items', function (items: ItemList<Mithril.Children>) {
@@ -33,9 +32,8 @@ export default function addListBackButton() {
 }
 
 /**
- * The list takes the conversation's place in the history, in the browser's
- * and the app's, so that back from the list leads where the member came from
- * rather than into the conversation again.
+ * Replaces the conversation in both histories, so back from the list doesn't
+ * reopen it.
  */
 function toList() {
   const url = app.route('messages');

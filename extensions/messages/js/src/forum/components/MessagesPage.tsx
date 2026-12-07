@@ -58,11 +58,13 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
     if (app.dialogs.hasItems()) {
       this.initDialog();
     } else {
+      const page = app.current;
+
       // The list failing is no reason not to open a conversation the address names.
       app.dialogs
         .refresh()
         .catch(() => {})
-        .then(() => this.initDialog());
+        .then(() => this.initDialog(page));
     }
   }
 
@@ -72,9 +74,13 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
     };
   }
 
-  protected async initDialog() {
-    // The member may have gone elsewhere by the time the conversation loads.
-    const page = app.current;
+  /**
+   * @param page The page this was asked for on: the member may have gone
+   *             elsewhere by the time the list or the conversation loads.
+   */
+  protected async initDialog(page = app.current) {
+    if (app.current !== page) return;
+
     const dialogId = m.route.param('id');
     this.currentDialogId = dialogId;
 
@@ -268,7 +274,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
     const dialog = this.selectedDialog();
 
-    // Always something, keyed: a hole beside the keyed list makes Mithril throw.
+    // Always something, keyed: Mithril throws on a null beside keyed children.
     if (dialog && this.messages) {
       items.add('dialog', <DialogSection key="dialog" dialog={dialog} state={this.messages} near={this.near} />, 80);
     } else if (this.loadingDialog) {

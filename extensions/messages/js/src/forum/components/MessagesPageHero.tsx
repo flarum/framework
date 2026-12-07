@@ -182,7 +182,6 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
       </Button>
     );
 
-    // Where the forum lets members name groups, and this one may.
     if (dialog.canRename()) {
       items.add(
         'rename',
@@ -204,7 +203,6 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
       );
     }
 
-    // Only a group: leaving a direct conversation would leave nobody in it.
     if (dialog.isGroup()) {
       items.add(
         'leave',
