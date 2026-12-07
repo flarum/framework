@@ -42,6 +42,13 @@ class ExtensionManager
     /** @var string[]|null */
     protected ?array $pendingEnabledExtensions = null;
 
+    /**
+     * extensions_enabled without the ids this codebase doesn't have installed; null if none are missing.
+     *
+     * @var string[]|null
+     */
+    protected ?array $installedEnabledExtensions = null;
+
     public function __construct(
         protected SettingsRepositoryInterface $config,
         protected Paths $paths,
@@ -129,8 +136,10 @@ class ExtensionManager
                 }
             }
 
+            // Don't save this: the setting is shared by every codebase on this database, and another one (the
+            // next release during a deploy, another server) may have the extension. `migrate` persists it.
             if ($needsReset) {
-                $this->setEnabledExtensions($enabledExtensions);
+                $this->installedEnabledExtensions = array_map(fn (Extension $extension) => $extension->getId(), $this->sortDependencies($enabledExtensions));
             }
 
             $this->extensions = $extensions->sortBy(function ($extension) {
@@ -422,6 +431,7 @@ class ExtensionManager
     {
         return $this->pendingEnabledExtensions
             ?? ($this->container->bound(MigrationContext::class) ? $this->container->make(MigrationContext::class)->enabledExtensionIds : null)
+            ?? $this->installedEnabledExtensions
             ?? json_decode($this->config->get('extensions_enabled'), true)
             ?? [];
     }
@@ -446,6 +456,8 @@ class ExtensionManager
      */
     protected function setEnabledExtensions(array $enabledExtensions): void
     {
+        $this->installedEnabledExtensions = null;
+
         $this->config->set('extensions_enabled', json_encode(array_map(function (Extension $extension) {
             return $extension->getId();
         }, $this->sortDependencies($enabledExtensions))));

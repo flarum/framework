@@ -119,16 +119,49 @@ class ExtensionManagerManifestTest extends TestCase
     }
 
     /**
-     * A manifest that parses is authoritative. If it lists no extensions then the enabled
-     * ones really are gone, and pruning them is the existing self-healing behaviour.
+     * A manifest that parses is authoritative: enabled extensions missing from it aren't booted.
      */
     #[Test]
     public function prunes_enabled_extensions_when_the_manifest_is_readable_and_empty(): void
     {
-        $extensions = $this->manager('{"packages":[]}')->getExtensions();
+        $manager = $this->manager('{"packages":[]}');
 
-        $this->assertCount(0, $extensions);
-        $this->assertSame([['extensions_enabled', '[]']], $this->writes);
+        $this->assertCount(0, $manager->getExtensions());
+        $this->assertSame([], $manager->getEnabled());
+        $this->assertSame([], $manager->getEnabledExtensions());
+    }
+
+    /**
+     * extensions_enabled is shared with every codebase on the same database, such as the next
+     * release during a deploy, which may have the extension this one lacks.
+     */
+    #[Test]
+    public function reading_does_not_save_the_pruned_enabled_extensions(): void
+    {
+        $manager = $this->manager(json_encode(['packages' => [
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Tags']]],
+        ]]));
+
+        $manager->getExtensions();
+
+        $this->assertSame([], $this->writes);
+        $this->assertSame(['flarum-tags'], $manager->getEnabled());
+        $this->assertFalse($manager->isEnabled('flarum-markdown'));
+    }
+
+    /**
+     * `migrate` is where the stored list catches up with what Composer installed or removed.
+     */
+    #[Test]
+    public function syncing_the_extension_order_saves_the_pruned_enabled_extensions(): void
+    {
+        $manager = $this->manager(json_encode(['packages' => [
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Tags']]],
+        ]]));
+
+        $manager->syncExtensionOrder();
+
+        $this->assertSame([['extensions_enabled', '["flarum-tags"]']], $this->writes);
     }
 
     #[Test]
