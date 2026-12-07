@@ -139,6 +139,7 @@ export default class Composer extends Component {
   screenChanged() {
     const position = this.state.position;
     const wasPhone = this.wasPhone;
+    const wasShort = this.state.isShortScreen();
 
     this.state.screenChanged();
     this.lastHeight = window.innerHeight;
@@ -156,6 +157,9 @@ export default class Composer extends Component {
         this.hideBackdrop();
         this.$().css('top', '');
       }
+    } else if (this.state.isShortScreen() !== wasShort) {
+      // The full-screen controls depend on it.
+      m.redraw();
     }
   }
 
@@ -422,8 +426,32 @@ export default class Composer extends Component {
    */
   controlItems() {
     const items = new ItemList();
+    const fullScreen = this.state.position === ComposerState.Position.FULLSCREEN;
+    const minimized = this.state.position === ComposerState.Position.MINIMIZED;
 
-    if (this.state.position === ComposerState.Position.FULLSCREEN) {
+    // A short screen goes full screen unasked, so it keeps the one-tap way out that phones have.
+    const canLeave = !fullScreen || this.state.isShortScreen();
+
+    if (canLeave && !minimized) {
+      items.add(
+        'minimize',
+        <ComposerButton
+          icon={classList('fas minimize', {
+            'fa-minus': app.screen() !== 'phone',
+            'fa-times': app.screen() === 'phone',
+          })}
+          title={app.translator.trans('core.forum.composer.minimize_tooltip')}
+          aria-label={app.translator.trans('core.forum.composer.minimize_tooltip')}
+          onclick={() => {
+            this.focusRestoreControl = true;
+            this.state.minimize();
+          }}
+          itemClassName="App-backControl"
+        />
+      );
+    }
+
+    if (fullScreen) {
       items.add(
         'exitFullScreen',
         <ComposerButton
@@ -433,48 +461,31 @@ export default class Composer extends Component {
           onclick={this.state.exitFullScreen.bind(this.state)}
         />
       );
-    } else {
-      if (this.state.position !== ComposerState.Position.MINIMIZED) {
-        items.add(
-          'minimize',
-          <ComposerButton
-            icon={classList('fas minimize', {
-              'fa-minus': app.screen() !== 'phone',
-              'fa-times': app.screen() === 'phone',
-            })}
-            title={app.translator.trans('core.forum.composer.minimize_tooltip')}
-            aria-label={app.translator.trans('core.forum.composer.minimize_tooltip')}
-            onclick={() => {
-              this.focusRestoreControl = true;
-              this.state.minimize();
-            }}
-            itemClassName="App-backControl"
-          />
-        );
+    } else if (!minimized) {
+      items.add(
+        'fullScreen',
+        <ComposerButton
+          icon="fas fa-expand"
+          title={app.translator.trans('core.forum.composer.full_screen_tooltip')}
+          aria-label={app.translator.trans('core.forum.composer.full_screen_tooltip')}
+          onclick={this.state.fullScreen.bind(this.state)}
+        />
+      );
+    }
 
-        items.add(
-          'fullScreen',
-          <ComposerButton
-            icon="fas fa-expand"
-            title={app.translator.trans('core.forum.composer.full_screen_tooltip')}
-            aria-label={app.translator.trans('core.forum.composer.full_screen_tooltip')}
-            onclick={this.state.fullScreen.bind(this.state)}
-          />
-        );
-      }
+    if (minimized) {
+      items.add(
+        'restore',
+        <ComposerButton
+          icon="fas fa-chevron-up"
+          title={app.translator.trans('core.forum.composer.restore_tooltip')}
+          aria-label={app.translator.trans('core.forum.composer.restore_tooltip')}
+          onclick={this.state.show.bind(this.state)}
+        />
+      );
+    }
 
-      if (this.state.position === ComposerState.Position.MINIMIZED) {
-        items.add(
-          'restore',
-          <ComposerButton
-            icon="fas fa-chevron-up"
-            title={app.translator.trans('core.forum.composer.restore_tooltip')}
-            aria-label={app.translator.trans('core.forum.composer.restore_tooltip')}
-            onclick={this.state.show.bind(this.state)}
-          />
-        );
-      }
-
+    if (canLeave) {
       items.add(
         'close',
         <ComposerButton

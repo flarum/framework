@@ -1,5 +1,6 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from '../../../../src/forum/app';
+import m from 'mithril';
 import { jest } from '@jest/globals';
 import Composer from '../../../../src/forum/components/Composer';
 import ComposerState from '../../../../src/forum/states/ComposerState';
@@ -145,6 +146,27 @@ describe('a docked composer changing layout', () => {
 
     expect(component.hideBackdrop).toHaveBeenCalled();
     expect($el[0].style.top).toBe('');
+  });
+});
+
+describe('a full-screen composer whose screen crosses the short threshold', () => {
+  // Its controls depend on it, though its position doesn't change.
+  test.each([
+    [false, true],
+    [true, false],
+  ])('redraws when short goes from %s to %s', (before, after) => {
+    const { state, component } = composer();
+    jest.spyOn(app, 'screen').mockReturnValue('tablet');
+    const short = jest.spyOn(state, 'isShortScreen').mockReturnValue(before);
+    (state.screenChanged as jest.Mock).mockImplementation(() => short.mockReturnValue(after));
+    const redraw = jest.spyOn(m, 'redraw').mockImplementation(() => {});
+    state.position = ComposerState.Position.FULLSCREEN;
+    component.wasPhone = false;
+
+    component.screenChanged();
+
+    expect(state.position).toBe(ComposerState.Position.FULLSCREEN);
+    expect(redraw).toHaveBeenCalled();
   });
 });
 
