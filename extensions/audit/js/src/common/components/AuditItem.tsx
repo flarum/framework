@@ -158,7 +158,7 @@ export default class AuditItem implements ClassComponent<AuditItemAttrs> {
       translationKeyForPayload = translationPrefix + 'setting_changed_with_values';
     }
 
-    // An action for an email with no matching account uses a distinct message.
+    // An action for an email or username with no matching account uses a distinct message.
     if (payload.matched === false && app.translator.translations[translationKeyForPayload + '_unmatched']) {
       translationKeyForPayload += '_unmatched';
     }
