@@ -559,6 +559,21 @@ class UpdateCommandTest extends TestCase
         $this->assertStringNotContainsString('Drivers', $source);
     }
 
+    /** The early bootstrap only guards web requests: the CLI must not start over an unfinished put-back. */
+    public function test_it_refuses_while_an_earlier_run_is_still_being_put_back(): void
+    {
+        $this->site(require: ['a/thing' => '^1.0'], installed: ['a/thing' => '1.0.0']);
+        (new WorkDir(EnglishTranslator::make(), $this->dir, 'r-failed'))->create();
+        $this->store()->save(Run::start('r-failed', time() - 120)->enteredPhase('apply', time() - 30)->failed('could not move acme/p back', 'apply → swap', time() - 30, 'failed', 'apply', 'swap'));
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir, $this->dir, 'r-failed');
+        \Flarum\ExtensionManager\Apply\Swapping::back(EnglishTranslator::make(), $this->dir);
+
+        $tester = $this->runCommand(['packages' => ['a/thing']], ['plan' => ['work out the change']]);
+
+        $this->assertSame('r-failed', $this->store()->latest()?->id, 'a new run was started over the unfinished put-back');
+        $this->assertNotSame(0, $tester->getStatusCode());
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
 
     /**

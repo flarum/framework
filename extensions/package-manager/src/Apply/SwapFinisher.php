@@ -79,16 +79,23 @@ class SwapFinisher
      *
      * @param list<Change> $plan
      * @param \Closure():string|null $bridge
+     * @param \Closure(list<string>, string):void|null $putBack records a put-back
+     *        (what was undone, why) before the guard comes down
      * @return array{prunedFiles:bool, bridged:?string}
      * @throws Reverted when it ended put back
      */
-    public function finishOrPutBack(array $plan, ?\Closure $bridge = null): array
+    public function finishOrPutBack(array $plan, ?\Closure $bridge = null, ?\Closure $putBack = null): array
     {
         try {
             return $this->finish($plan, $bridge);
         } catch (Reverted $e) {
             // The bridge's own migration-aware Restore already put files and database back.
             $this->mark(self::PUT_BACK);
+
+            if ($putBack !== null) {
+                $putBack($e->undone, $e->getMessage());
+            }
+
             $this->reopen();
 
             throw $e;
@@ -97,7 +104,7 @@ class SwapFinisher
                 throw $e;
             }
 
-            throw new Reverted($e->getMessage(), $this->putBack($plan));
+            throw new Reverted($e->getMessage(), $this->putBack($plan, $putBack === null ? null : fn (array $undone) => $putBack($undone, $e->getMessage())));
         }
     }
 
@@ -139,9 +146,10 @@ class SwapFinisher
      * after the core bridge has started: that is Restore's job.
      *
      * @param list<Change> $plan
+     * @param \Closure(list<string>):void|null $done records it, before the guard comes down
      * @return list<string> what was put back
      */
-    public function putBack(array $plan): array
+    public function putBack(array $plan, ?\Closure $done = null): array
     {
         Swapping::back($this->translator, $this->vendorDir);
         $this->swapper->guard($plan);
@@ -157,6 +165,11 @@ class SwapFinisher
         }
 
         $this->mark(self::PUT_BACK);
+
+        if ($done !== null) {
+            $done($undone);
+        }
+
         $this->reopen();
 
         return $undone;
@@ -171,7 +184,12 @@ class SwapFinisher
         }
     }
 
-    protected function reopen(): void
+    /**
+     * Drop compiled code, remove the early bootstrap copy, then the marker:
+     * the end of every finish and put-back, including one whose put.back was
+     * written before it was cut off.
+     */
+    public function reopen(): void
     {
         // Before the marker goes: an FPM worker holding the old compiled class map would answer "class not found".
         if ($this->dropStaleCode !== null) {

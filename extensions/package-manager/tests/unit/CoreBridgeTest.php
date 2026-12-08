@@ -89,7 +89,7 @@ class CoreBridgeTest extends TestCase
 
         try {
             $this->bridge();
-            $this->fail('the bridge cannot migrate this bare project');
+            throw new Unreached('the bridge cannot migrate this bare project');
         } catch (RuntimeException) {
         }
 
@@ -106,7 +106,7 @@ class CoreBridgeTest extends TestCase
 
         try {
             $this->bridge();
-            $this->fail('the bridge cannot migrate this bare project');
+            throw new Unreached('the bridge cannot migrate this bare project');
         } catch (RuntimeException) {
         }
 
@@ -294,6 +294,25 @@ class CoreBridgeTest extends TestCase
         (new \ReflectionMethod($this->steps(), 'planFile'))->invoke($this->steps());
     }
 
+    /** A run started from the CLI must not take over another run's unfinished put-back. */
+    public function test_a_new_runs_swap_leaves_an_earlier_runs_unfinished_put_back_alone(): void
+    {
+        @mkdir($this->dir.'/storage', 0775, true);
+        @mkdir($this->dir.'/project/vendor/composer', 0775, true);
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/storage', 'r-failed');
+        \Flarum\ExtensionManager\Apply\Swapping::back(EnglishTranslator::make(), $this->dir.'/project/vendor');
+
+        file_put_contents($this->dir.'/work/plan.json', json_encode(['changes' => [['op' => 'replace', 'package' => 'acme/widget', 'from' => '1.0.0', 'to' => '2.0.0']], 'sources' => []]));
+        $steps = $this->steps($this->dir.'/storage', RebuildSucceeds::class);
+
+        try {
+            (new \ReflectionMethod($steps, 'swap'))->invoke($steps);
+        } catch (Reverted|RefusedException|RuntimeException) {
+        }
+
+        $this->assertSame('r-failed', \Flarum\ExtensionManager\Apply\Swapping::read($this->dir.'/project/vendor')['run'] ?? null, "the new run took down the earlier run's guard; its put-back is abandoned");
+    }
+
     private function bridge(): string
     {
         return (new \ReflectionMethod($steps = $this->steps(), 'bridgeCore'))->invoke($steps);
@@ -387,12 +406,25 @@ class ResetTiming extends ComposerSteps
                 parent::__construct($t, $s, $r, $rb, $v, $w, $d);
             }
 
-            public function finishOrPutBack(array $plan, ?\Closure $bridge = null): array
+            public function finishOrPutBack(array $plan, ?\Closure $bridge = null, ?\Closure $putBack = null): array
             {
                 ResetTiming::$pendingDuringSwap = Opcache::webResetPending($this->storage);
                 $this->reopen();
 
                 return ['prunedFiles' => false, 'bridged' => null];
+            }
+        };
+    }
+}
+
+/** A Registrar whose rebuild succeeds without Composer. */
+class RebuildSucceeds extends ComposerSteps
+{
+    protected function registrar(): \Flarum\ExtensionManager\Work\Registrar
+    {
+        return new class($this->translator, $this->installPath, $this->workDir, $this->composer) extends \Flarum\ExtensionManager\Work\Registrar {
+            public function rebuild(): void
+            {
             }
         };
     }

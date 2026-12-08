@@ -189,6 +189,25 @@ class Run
         ]);
     }
 
+    /**
+     * Failed on the current item, which has since been completed by someone
+     * else (Run\Unfinished finishing a swap whose worker died): running again,
+     * from the next item.
+     */
+    public function recovered(int $now, string $note): self
+    {
+        return $this->copy([
+            'state' => self::RUNNING,
+            'index' => $this->index + 1,
+            'error' => null,
+            'errorStep' => null,
+            'errorPhase' => null,
+            'errorItem' => null,
+            'movedAt' => $now,
+            'log' => [...$this->log, $note],
+        ]);
+    }
+
     public function finished(int $now, string $note): self
     {
         return $this->copy([

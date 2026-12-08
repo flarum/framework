@@ -153,13 +153,16 @@ class Tree
      * Only a copy OF $from: the marker names its source, so a put-back never
      * deletes the old version in the trash as if it were what is left of the
      * new version's move in from staging. A marker naming nothing was written
-     * before it named its source.
+     * by 2.1.0-beta.1 to 3, before it named its source: it counts only where
+     * $unnamed says so (by default, it does).
+     *
+     * @param \Closure():bool|null $unnamed whether a marker naming nothing is a copy of $from
      */
-    public static function finishMove(string $from, string $to): bool
+    public static function finishMove(string $from, string $to, ?\Closure $unnamed = null): bool
     {
         $marker = @file_get_contents($to.'/'.self::COPIED);
 
-        if ($marker === false || ($marker !== '' && $marker !== self::source($from))) {
+        if ($marker === false || ($marker !== '' && $marker !== self::source($from)) || ($marker === '' && $unnamed !== null && ! $unnamed())) {
             return false;
         }
 

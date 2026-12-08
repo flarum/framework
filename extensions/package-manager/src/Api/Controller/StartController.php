@@ -11,6 +11,7 @@ namespace Flarum\ExtensionManager\Api\Controller;
 
 use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\Extension\ExtensionManager;
+use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Discover\Cache;
 use Flarum\ExtensionManager\Discover\Compatibility;
@@ -226,6 +227,11 @@ class StartController implements RequestHandlerInterface
                 throw new RefusedException($age > 120
                     ? $this->translator->trans('flarum-extension-manager.api.start.in_progress_stale', ['minutes' => round($age / 60)])
                     : $this->translator->trans('flarum-extension-manager.api.start.in_progress'), 'run_in_progress', 409);
+            }
+
+            // A swap still being finished or put back: a new run would take its marker over.
+            if (Swapping::present($this->paths->vendor)) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.swap_unfinished'), 'run_in_progress', 409);
             }
 
             /*

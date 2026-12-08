@@ -136,7 +136,7 @@ class SwapTest extends TestCase
 
                 throw new \RuntimeException('the migration ran and then the restore refused');
             });
-            $this->fail('the failure must be reported');
+            throw new Unreached('the failure must be reported');
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString('restore refused', $e->getMessage());
         }
@@ -341,7 +341,7 @@ class SwapTest extends TestCase
 
         try {
             $this->unfinished()->settle(Swapping::FORWARD);
-            $this->fail('a failed rebuild after the bridge must be reported, not undone');
+            throw new Unreached('a failed rebuild after the bridge must be reported, not undone');
         } catch (\RuntimeException) {
         }
 
@@ -360,6 +360,7 @@ class SwapTest extends TestCase
         foreach ([$this->site('vendor/flarum/core'), $this->work('staging/flarum/core')] as $copy) {
             @mkdir($copy, 0775, true);
             exec('cp -R '.escapeshellarg($core).' '.escapeshellarg($copy.'/src'));
+            copy(dirname($core).'/composer.json', $copy.'/composer.json');
         }
         $this->writePlan([...$this->plan(), new Change(Change::REPLACE, 'flarum/core', '2.0.0', '2.1.0')]);
 
@@ -390,6 +391,153 @@ class SwapTest extends TestCase
         $run = $this->storedRun();
         $this->assertSame(Run::ROLLBACK, $run->state);
         $this->assertSame('could not move acme/p20 back', $run->error, 'what failed is still shown');
+    }
+
+    /**
+     * The queue worker died mid-swap and the redelivered job was failed
+     * (StepJob::failed()): the run is FAILED with the guard up, going forward.
+     * The next request finishes the swap; the run must carry on to Finishing
+     * up, not stay failed for the next Start to put the old lock back over the
+     * new packages.
+     */
+    public function test_a_failed_run_that_recovery_finishes_forwards_keeps_the_new_lock(): void
+    {
+        $this->swapKilledAt('installed', 'acme/p20');
+        $store = new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs'));
+        $store->save($store->load(self::RUN)->failed('worker stopped', 'queue worker', time(), 'failed', 'apply', ComposerSteps::SWAP));
+        touch($this->site('composer.lock'), time() - 600);
+
+        $this->assertSame('finished', $this->unfinished()->settle(Swapping::FORWARD));
+        $this->assertSame('new acme/p1', $this->content('vendor/acme/p1'));
+
+        $this->assertSame(Run::RUNNING, $this->storedRun()?->state, 'left failed, its migrations never run');
+        $this->assertNull($this->storedRun()?->error);
+
+        $back = \Flarum\ExtensionManager\Work\SavedManifests::afterFailedRun($this->storedRun(), $this->work(''), $this->site(''));
+        $this->assertSame([], $back, 'the old lock was put back over the new packages');
+    }
+
+    /**
+     * Killed while a cross-filesystem stash deletes vendor/flarum/core file by
+     * file: some of core's classes are still there (the translator's interface
+     * among them), others are gone.
+     */
+    public function test_a_swap_killed_while_core_is_half_deleted_from_vendor_is_still_settled(): void
+    {
+        $core = dirname(__DIR__, 4).'/framework/core/src';
+        foreach ([$this->site('vendor/flarum/core'), $this->work('staging/flarum/core')] as $copy) {
+            @mkdir($copy, 0775, true);
+            exec('cp -R '.escapeshellarg($core).' '.escapeshellarg($copy.'/src'));
+            copy(dirname($core).'/composer.json', $copy.'/composer.json');
+        }
+        $this->writePlan([...$this->plan(), new Change(Change::REPLACE, 'flarum/core', '2.0.0', '2.1.0')]);
+        $this->swapKilledAt('stashed', 'flarum/core');
+
+        // The stash crossed filesystems: the trash copy is whole (its marker names
+        // its source), and the delete of vendor/flarum/core was killed partway.
+        // Where it stops depends on the filesystem's order: on btrfs and overlayfs
+        // Console/AbstractCommand.php goes long before Locale/TranslatorInterface.php,
+        // so that is the state made here, whatever this filesystem's order is.
+        $trash = glob($this->site('storage/extension-manager/trash/flarum+core@*'))[0];
+        $live = $this->site('vendor/flarum/core');
+        file_put_contents($trash.'/'.\Flarum\ExtensionManager\Apply\Tree::COPIED, \Flarum\ExtensionManager\Apply\Tree::source($live));
+        exec('cp -R '.escapeshellarg($trash).' '.escapeshellarg($live));
+        @unlink($live.'/'.\Flarum\ExtensionManager\Apply\Tree::COPIED);
+        $items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($live, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach (iterator_to_array($items, false) as $item) {
+            if (! str_contains($item->getPathname(), '/src/Locale')) {
+                $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+            }
+        }
+        $this->assertFileExists($live.'/src/Locale/TranslatorInterface.php');
+        $this->assertFileDoesNotExist($live.'/src/Console/AbstractCommand.php');
+
+        exec('php '.escapeshellarg(__DIR__.'/../fixtures/settle-without-core.php').' '.escapeshellarg($this->site('vendor')).' 2>&1', $out);
+
+        $this->assertSame(Unfinished::AGAIN, implode("\n", $out));
+        $this->assertNull(Swapping::read($this->site('vendor')));
+    }
+
+    /** Core's Translator extends symfony/translation's: a run that moves it can be killed with it stashed. */
+    public function test_a_swap_killed_while_symfony_translation_is_out_of_vendor_is_still_settled(): void
+    {
+        $core = dirname(__DIR__, 4).'/framework/core/src';
+        @mkdir($this->site('vendor/flarum/core'), 0775, true);
+        exec('cp -R '.escapeshellarg($core).' '.escapeshellarg($this->site('vendor/flarum/core/src')));
+        copy(dirname($core).'/composer.json', $this->site('vendor/flarum/core/composer.json'));
+        $symfony = $this->symfonyTranslation();
+        foreach ([$this->site('vendor/symfony'), $this->work('staging/symfony')] as $parent) {
+            @mkdir($parent, 0775, true);
+            exec('cp -R '.escapeshellarg($symfony).' '.escapeshellarg($parent.'/translation'));
+        }
+        $this->writePlan([...$this->plan(), new Change(Change::REPLACE, 'symfony/translation', 'v7.3.0', 'v7.3.1')]);
+
+        $this->swapKilledAt('stashed', 'symfony/translation');
+        $this->assertDirectoryDoesNotExist($this->site('vendor/symfony/translation'), 'the kill was supposed to leave symfony/translation out of vendor/');
+
+        exec('php '.escapeshellarg(__DIR__.'/../fixtures/settle-without-symfony.php').' '.escapeshellarg($this->site('vendor')).' 2>&1', $out);
+
+        $this->assertSame(Unfinished::AGAIN, implode("\n", $out));
+        $this->assertNull(Swapping::read($this->site('vendor')));
+    }
+
+    private function symfonyTranslation(): string
+    {
+        foreach ([dirname(__DIR__, 2).'/vendor/symfony/translation', dirname(__DIR__, 4).'/vendor/symfony/translation'] as $dir) {
+            if (is_dir($dir)) {
+                return $dir;
+            }
+        }
+
+        $this->markTestSkipped('symfony/translation is not installed beside these tests');
+    }
+
+    /**
+     * Recovery finishing the put-back of a failed run: once the guard is down
+     * no request enters recovery again, so the run must already read as rolled
+     * back (what PendingUndo acts on) by the time the marker goes.
+     */
+    public function test_a_recovered_put_back_is_recorded_before_the_guard_comes_down(): void
+    {
+        $this->swapKilledAt('completed', 'acme/p40');
+        $store = new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs'));
+        $store->save($store->load(self::RUN)->failed('could not move acme/p20 back', 'apply → swap', time(), 'failed', 'apply', ComposerSteps::SWAP));
+        Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+
+        $atReopen = null;
+        $this->assertSame('put back', $this->unfinished(function () use (&$atReopen): void {
+            $atReopen = $this->storedRun()?->state;
+        })->settle(Swapping::BACK));
+
+        $this->assertSame(Run::ROLLBACK, $atReopen, 'killed as the guard came down, the run would stay failed and PendingUndo would never reverse the queued migrations');
+    }
+
+    /** The same for a run still running, whose cut-off swap recovery puts back. */
+    public function test_a_put_back_of_a_swap_that_cannot_finish_is_recorded_before_the_guard_comes_down(): void
+    {
+        $this->swapKilledAt('completed', 'acme/p40');
+        self::$composerFails = true;
+
+        $atReopen = null;
+        $this->assertSame('put back', $this->unfinished(function () use (&$atReopen): void {
+            $atReopen = $this->storedRun()?->state;
+        })->settle(Swapping::FORWARD));
+
+        $this->assertSame(Run::ROLLBACK, $atReopen);
+    }
+
+    /** put.back written, then killed before reopen() dropped stale code and the early bootstrap copy. */
+    public function test_a_put_back_killed_before_reopening_still_reopens(): void
+    {
+        $this->swapKilledAt('completed', 'acme/p40');
+        Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+        file_put_contents($this->work(SwapFinisher::PUT_BACK), '');
+        file_put_contents($this->site('vendor/'.Swapper::EARLY_COPY), '<?php');
+
+        $this->assertSame('put back', $this->unfinished()->settle(Swapping::BACK));
+
+        $this->assertNull(Swapping::read($this->site('vendor')));
+        $this->assertFileDoesNotExist($this->site('vendor/'.Swapper::EARLY_COPY), 'reopen() never ran: no stale-code reset, the early copy is left behind');
     }
 
     public function test_without_its_plan_the_guard_stays_up(): void
@@ -607,9 +755,26 @@ class SwapTest extends TestCase
         return $exit;
     }
 
-    private function unfinished(): Unfinished
+    /** @param \Closure():void|null $reopening called as the forum reopens, before the guard comes down */
+    private function unfinished(?\Closure $reopening = null): Unfinished
     {
-        return new class(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN) extends Unfinished {
+        return new class(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN, $reopening) extends Unfinished {
+            public function __construct(\Flarum\Locale\TranslatorInterface $translator, string $vendorDir, string $storagePath, string $runId, private ?\Closure $reopening = null)
+            {
+                parent::__construct($translator, $vendorDir, $storagePath, $runId);
+            }
+
+            protected function finisher(\Flarum\ExtensionManager\Work\WorkDir $work): SwapFinisher
+            {
+                $finisher = parent::finisher($work);
+
+                if ($this->reopening !== null) {
+                    (new \ReflectionProperty(SwapFinisher::class, 'dropStaleCode'))->setValue($finisher, $this->reopening);
+                }
+
+                return $finisher;
+            }
+
             protected function composer(string $base): ComposerRunner
             {
                 return new class(EnglishTranslator::make(), $base) extends ComposerRunner {

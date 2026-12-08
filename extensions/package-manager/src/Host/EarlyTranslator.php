@@ -31,6 +31,11 @@ class EarlyTranslator
             'messages'.MessageCatalogueInterface::INTL_DOMAIN_SUFFIX
         );
 
+        // What the translator reads lazily (the catalogue, symfony/translation's
+        // locale data, the formatter's classes), read now: recovery may move the
+        // package it was loaded from before the first line is translated.
+        $translator->trans('flarum-extension-manager.api.run.put_back_resumed');
+
         return $translator;
     }
 }

@@ -39,11 +39,22 @@ class Stopping
     /**
      * Leaves a Stop for the step holding the lock to honour. False once the run
      * is past the last point a stop can be honoured (see close()): too late.
+     *
+     * @throws \RuntimeException naming the file, when the request cannot be written
      */
     public static function request(string $runsDir, string $id, string $name, string $base): bool
     {
-        return self::gated("$runsDir/$id", fn (string $dir): bool => ! is_file($dir.'/'.self::CLOSED)
-            && @file_put_contents($dir.'/'.self::FILE, (string) json_encode(['name' => $name, 'base' => $base])) !== false);
+        return self::gated("$runsDir/$id", function (string $dir) use ($name, $base): bool {
+            if (is_file($dir.'/'.self::CLOSED)) {
+                return false;
+            }
+
+            if (@file_put_contents($dir.'/'.self::FILE, (string) json_encode(['name' => $name, 'base' => $base])) === false) {
+                throw new \RuntimeException($dir.'/'.self::FILE);
+            }
+
+            return true;
+        });
     }
 
     /**

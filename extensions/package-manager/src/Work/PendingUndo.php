@@ -22,8 +22,9 @@ use Throwable;
 /**
  * The second half of an undo: reversing the database, in a request booted
  * from the restored code. See MigrationLedger for why it cannot happen in the
- * undo request itself. Called by whatever the admin page asks next — its
- * state, or the next step — so it finishes even if the page was closed.
+ * undo request itself. Called by the admin page's state request
+ * (StateController), for the latest run, so it finishes the next time the
+ * page is open, even if it was closed meanwhile.
  */
 class PendingUndo
 {

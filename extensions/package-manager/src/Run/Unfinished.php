@@ -103,7 +103,7 @@ class Unfinished
                 return self::AGAIN;
             }
 
-            self::reachCore($vendorDir, $current);
+            self::reachMoved($vendorDir, $current);
             $self = $make !== null ? $make($current) : new self(EarlyTranslator::make(), $vendorDir, $current['storage'], $current['run']);
             $self->settle($current['direction']);
 
@@ -120,51 +120,89 @@ class Unfinished
     }
 
     /**
-     * Core's classes while flarum/core is out of vendor/.
+     * Classes of the packages this run moves, from this run's own copies.
      *
-     * A swap that moves core stashes the old copy before it installs the new
-     * one; killed in between (a long window when the copy crosses
-     * filesystems), Composer's map points `Flarum\` at a folder that is not
-     * there, and the translator, which every class here is typed against,
-     * comes from core. They are loaded from this run's own copies instead:
-     * a copy still deleting its source first (it is the whole one, see
-     * Tree::copyMove()), then the one the swap was heading for. A copy that
-     * is half deleted still serves the files it has left.
+     * A swap stashes each old copy before it installs the new one. Killed in
+     * between, Composer's map points at a folder that is not there; killed
+     * while a stash that crossed filesystems deletes its source, at one that
+     * is half there. Everything recovery loads may live in such a package:
+     * the translator, which every class here is typed against, comes from
+     * core, extends symfony/translation's, and implements interfaces from
+     * illuminate/contracts and symfony/translation-contracts.
+     *
+     * So, before anything else is loaded, every class of a package in the
+     * plan is looked for in that package's copies first: a copy still
+     * deleting its source (it is the whole one, see Tree::copyMove()), then
+     * the one the swap was heading for, then the rest. A copy that is half
+     * deleted still serves the files it has left. PSR-4 only, as every
+     * package on that path uses; this package's own classes are excluded
+     * (SwapFinisher::preload() loads them from vendor/).
      *
      * @param array{run:string, storage:string, direction:string} $marker
      */
-    protected static function reachCore(string $vendorDir, array $marker): void
+    protected static function reachMoved(string $vendorDir, array $marker): void
     {
-        if (interface_exists(TranslatorInterface::class)) {
-            return;
-        }
-
         $storage = StorageDir::of($marker['storage']);
-        $plan = json_decode((string) @file_get_contents($storage.'/runs/'.$marker['run'].'/plan.json'), true);
-        $core = array_values(array_filter((array) ($plan['changes'] ?? []), fn ($row) => is_array($row) && ($row['package'] ?? null) === 'flarum/core'));
+        $root = $storage.'/runs/'.$marker['run'];
+        $plan = json_decode((string) @file_get_contents($root.'/plan.json'), true);
+        $map = [];
 
-        if ($core === []) {
+        foreach ((array) ($plan['changes'] ?? []) as $row) {
+            if (! is_array($row) || ! is_string($row['package'] ?? null) || $row['package'] === 'flarum/extension-manager') {
+                continue;
+            }
+
+            try {
+                $change = Change::fromArray($row);
+            } catch (Throwable) {
+                continue;
+            }
+
+            $vendor = $vendorDir.'/'.$change->relativePath();
+            $copies = $marker['direction'] === Swapping::BACK
+                ? [$storage.'/trash/'.$change->trashName(), $vendor, $root.'/staging/'.$change->relativePath()]
+                : [$root.'/staging/'.$change->relativePath(), $vendor, $storage.'/trash/'.$change->trashName()];
+            usort($copies, fn (string $a, string $b): int => (int) is_file($b.'/'.Tree::COPIED) <=> (int) is_file($a.'/'.Tree::COPIED));
+
+            foreach ($copies as $copy) {
+                $manifest = json_decode((string) @file_get_contents($copy.'/composer.json'), true);
+
+                foreach ((array) ($manifest['autoload']['psr-4'] ?? []) as $prefix => $dirs) {
+                    foreach ((array) $dirs as $dir) {
+                        foreach ($copies as $each) {
+                            $map[(string) $prefix][] = rtrim($each.'/'.$dir, '/');
+                        }
+                    }
+                }
+
+                if (is_array($manifest)) {
+                    break;
+                }
+            }
+        }
+
+        if ($map === []) {
             return;
         }
 
-        $vendor = $vendorDir.'/flarum/core';
-        $staged = $storage.'/runs/'.$marker['run'].'/staging/flarum/core';
-        $trash = $storage.'/trash/'.Change::fromArray($core[0])->trashName();
-        $copies = $marker['direction'] === Swapping::BACK ? [$trash, $vendor, $staged] : [$staged, $vendor, $trash];
-        usort($copies, fn (string $a, string $b): int => (int) is_file($b.'/'.Tree::COPIED) <=> (int) is_file($a.'/'.Tree::COPIED));
-
-        spl_autoload_register(static function (string $class) use ($copies): void {
-            if (! str_starts_with($class, 'Flarum\\') || str_starts_with($class, 'Flarum\\ExtensionManager\\')) {
+        spl_autoload_register(static function (string $class) use ($map): void {
+            if (str_starts_with($class, 'Flarum\\ExtensionManager\\')) {
                 return;
             }
 
-            $relative = '/src/'.str_replace('\\', '/', substr($class, strlen('Flarum\\'))).'.php';
+            foreach ($map as $prefix => $dirs) {
+                if ($prefix === '' || ! str_starts_with($class, $prefix)) {
+                    continue;
+                }
 
-            foreach ($copies as $copy) {
-                if (is_file($copy.$relative)) {
-                    require $copy.$relative;
+                $relative = '/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
 
-                    return;
+                foreach ($dirs as $dir) {
+                    if (is_file($dir.$relative)) {
+                        require $dir.$relative;
+
+                        return;
+                    }
                 }
             }
         }, true, true);
@@ -226,32 +264,36 @@ class Unfinished
         $movesCore = (bool) array_filter($plan, fn (Change $c) => $c->package === 'flarum/core' && $c->op === Change::REPLACE);
 
         if ($finisher->putBackDone()) {
-            // Put back already, then cut off before the guard came down.
-            Swapping::end($this->translator, $this->vendorDir);
+            // Put back already, then cut off before the guard came down: recorded
+            // (a second time is a no-op), then reopened as a put-back always is.
             $this->record($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), []);
+            $finisher->reopen();
 
             return 'put back';
         }
 
+        // Recorded before the guard comes down: cut off after that, nothing would
+        // enter recovery again, and a failed run would never read as rolled back.
         if ($direction === Swapping::BACK || ($movesCore && ! $finisher->bridgeStarted())) {
-            $this->record($movesCore && $direction !== Swapping::BACK
+            $why = $movesCore && $direction !== Swapping::BACK
                 ? $this->translator->trans('flarum-extension-manager.api.run.core_swap_put_back')
-                : $this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $finisher->putBack($plan));
+                : $this->translator->trans('flarum-extension-manager.api.run.put_back_resumed');
+            $finisher->putBack($plan, fn (array $undone) => $this->record($why, $undone));
 
             return 'put back';
         }
+
+        $bridgeStarted = $finisher->bridgeStarted();
 
         try {
             // A core whose bridge started is finished forwards (a failure is rethrown, the
             // guard stays up); Flarum's own updater completes its database.
-            $finisher->finishOrPutBack($plan);
-        } catch (Reverted $e) {
-            $this->record($e->getMessage(), $e->undone);
-
+            $finisher->finishOrPutBack($plan, null, fn (array $undone, string $why) => $this->record($why, $undone));
+        } catch (Reverted) {
             return 'put back';
         }
 
-        $this->advance();
+        $this->advance($bridgeStarted);
 
         return 'finished';
     }
@@ -259,13 +301,26 @@ class Unfinished
     /**
      * Records the swap item as done, so the run's next driver goes on to
      * Finishing up instead of running the swap again.
+     *
+     * A run recorded as failed mid-swap (its queue worker died: the queue
+     * fails a job handed out again) carries on too, once its swap is finished:
+     * left failed, its extensions' migrations would never run, and the next
+     * Start would put the old composer.lock back over the new packages. Not
+     * one whose core bridge started: that failure is the bridge's own, and
+     * stands (Flarum's updater takes the database the rest of the way).
      */
-    protected function advance(): void
+    protected function advance(bool $bridgeStarted): void
     {
         $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs', $this->vendorDir);
         $run = $store->load($this->runId);
 
-        if ($run !== null && ! $run->isFinished() && $run->phase === 'apply' && $run->current() === ComposerSteps::SWAP) {
+        if ($run === null || $run->phase !== 'apply' || $run->current() !== ComposerSteps::SWAP) {
+            return;
+        }
+
+        if ($run->state === Run::FAILED && ! $bridgeStarted) {
+            $store->save($run->recovered(time(), $this->translator->trans('flarum-extension-manager.api.run.swap_finished_after_failure')));
+        } elseif (! $run->isFinished()) {
             $store->save($run->advanced(time(), $this->translator->trans('flarum-extension-manager.api.run.swap_finished_early')));
         }
     }

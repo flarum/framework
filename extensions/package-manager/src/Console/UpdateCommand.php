@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Console;
 
 use Flarum\Console\AbstractCommand;
+use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Host\Capability;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Plan\Nightly;
@@ -283,6 +284,13 @@ class UpdateCommand extends AbstractCommand
 
             if ($existing !== null && ! $existing->isFinished()) {
                 $this->error('An update is already in progress. Drive it with --resume, or abandon it on the Extension Manager screen. Nothing was started.');
+
+                return null;
+            }
+
+            // A swap still being finished or put back (only web requests are guarded): a new run would take its marker over.
+            if (Swapping::present($this->paths->vendor)) {
+                $this->error('An earlier update stopped while it was moving files, and has not been finished or put back yet. Open the forum once so it can settle it, then try again. Nothing was started.');
 
                 return null;
             }

@@ -212,6 +212,24 @@ class StopContinuationStatusTest extends TestCase
         $this->assertFileDoesNotExist($this->runs().'/r1/'.Stopping::FILE);
     }
 
+    /** A Stop that cannot be written is not "too late": it says which file it could not write. */
+    public function test_a_stop_that_cannot_be_written_says_so_rather_than_too_late(): void
+    {
+        [$runner] = $this->runner(['plan' => ['resolve'], 'fetch' => ['a'], 'apply' => ['swap']]);
+        $runner->begin('r1');
+        @mkdir($this->runs().'/r1');
+        chmod($this->runs().'/r1', 0555);
+
+        try {
+            Stopping::request($this->runs(), 'r1', 'Admin', $this->base);
+            throw new Unreached('a Stop that could not be written was answered as too late, or as accepted');
+        } catch (\RuntimeException $e) {
+            $this->assertSame($this->runs().'/r1/'.Stopping::FILE, $e->getMessage());
+        } finally {
+            chmod($this->runs().'/r1', 0775);
+        }
+    }
+
     /** A Stop that could not put the manifests back says so, with where the saved copies are. */
     public function test_a_stop_that_cannot_put_the_manifests_back_says_so(): void
     {

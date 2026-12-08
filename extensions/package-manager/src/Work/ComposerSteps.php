@@ -755,15 +755,23 @@ class ComposerSteps implements Steps
         $finisher = $this->finisher();
         $vendor = $this->vendor();
 
+        // Only this run's own marker is acted on: another run's (a put-back the
+        // command line started over) is left for the next web request to settle.
+        $marker = Swapping::read($vendor);
+
+        if (Swapping::present($vendor) && ($marker['run'] ?? null) !== basename($this->workDir)) {
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.swap_other_run', ['run' => (string) ($marker['run'] ?? '?')]));
+        }
+
         // A put-back that was cut off is only ever carried on backwards (a forward
         // marker written here would finish over half-restored packages).
         if ($finisher->putBackDone()) {
-            Swapping::end($this->translator, $vendor);
+            $finisher->reopen();
 
             throw new Reverted($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), []);
         }
 
-        if ((Swapping::read($vendor)['direction'] ?? null) === Swapping::BACK) {
+        if (($marker['direction'] ?? null) === Swapping::BACK) {
             throw new Reverted($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $finisher->putBack($plan));
         }
 
@@ -928,8 +936,10 @@ class ComposerSteps implements Steps
              * The marker turns to `back` only once Restore has checked the
              * database and is about to move files, so a cut-off restore is
              * resumed backwards. A refusal (a migration with no down step)
-             * leaves it `forward`: the forum stays on the new files, behind the
-             * guard, and nothing later puts the old core over the migrated database.
+             * leaves it `forward`, so nothing later puts the old core over the
+             * migrated database: the next request finishes the swap forwards
+             * and reopens the forum on the new files, where Flarum's own
+             * updater brings the database the rest of the way.
              */
             $done = $restore->run(function (): void {
                 Swapping::back($this->translator, $this->vendor());
