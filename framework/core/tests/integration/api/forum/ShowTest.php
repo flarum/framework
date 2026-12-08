@@ -105,4 +105,23 @@ class ShowTest extends TestCase
         $json = json_decode($this->send($this->request('GET', '/api'))->getBody()->getContents(), true);
         $this->assertSame(false, Arr::get($json, 'data.attributes.allowSignUp'));
     }
+
+    #[Test]
+    public function admin_can_load_forum_without_mail_driver_setting()
+    {
+        $this->setting('mail_driver', null);
+
+        $response = $this->send(
+            $this->request('GET', '/api', [
+                'authenticatedAs' => 1,
+            ])
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(200, $response->getStatusCode(), $body);
+
+        $json = json_decode($body, true);
+        $this->assertFalse(Arr::get($json, 'data.attributes.mailDriverSupportsBounceReporting'));
+    }
 }
