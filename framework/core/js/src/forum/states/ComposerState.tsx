@@ -1,4 +1,5 @@
 import app from '../../forum/app';
+import type Mithril from 'mithril';
 import subclassOf from '../../common/utils/subclassOf';
 import Stream from '../../common/utils/Stream';
 import Component from '../../common/Component';
@@ -331,7 +332,7 @@ class ComposerState {
 
     return (this.pendingExitConfirmation ??= app
       .confirm({
-        message: this.onExit!.message,
+        message: this.exitConfirmationMessage(),
         confirmText: app.translator.trans('core.forum.composer.discard_button'),
         cancelText: app.translator.trans('core.forum.composer.keep_writing_button'),
         danger: true,
@@ -339,8 +340,37 @@ class ComposerState {
       .finally(() => (this.pendingExitConfirmation = null)));
   }
 
-  protected needsExitConfirmation(): boolean {
-    return this.isVisible() && !!this.onExit?.callback();
+  /**
+   * Whether `confirmExit()` is waiting for the user's answer. `app.confirm()` doesn't
+   * block timers, so timed work such as autosaving can check this to wait for it.
+   */
+  isConfirmingExit(): boolean {
+    return this.pendingExitConfirmation !== null;
+  }
+
+  /**
+   * Whether closing the composer would lose the user's content: by default, what
+   * the `preventClosingWhen()` callback returns. Override it when the content is
+   * kept elsewhere, such as in a saved draft. `ComposerBody` also asks it before
+   * the browser leaves the page.
+   */
+  hasUnsavedChanges(): boolean {
+    return !!this.onExit?.callback();
+  }
+
+  /**
+   * Whether to ask the user before closing the composer or replacing its body.
+   * `load()`, `close()` and `confirmExit()` all check it; leaving the page doesn't.
+   */
+  needsExitConfirmation(): boolean {
+    return this.isVisible() && this.hasUnsavedChanges();
+  }
+
+  /**
+   * The message `confirmExit()` asks with: by default, the one given to `preventClosingWhen()`.
+   */
+  exitConfirmationMessage(): Mithril.Children {
+    return this.onExit?.message;
   }
 
   /**
