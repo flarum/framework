@@ -342,8 +342,8 @@
 }
 
 // The coloured header shows hover and focus on its text buttons by their
-// colour, but the high-contrast schemes give them nearly the header's text
-// colour already, so the change can't be seen: underline their labels too,
+// colour, but the high-contrast schemes give them the header's text colour
+// already, so the change can't be seen: underline their labels too,
 // and draw the line under a toggle that is only an icon, such as the
 // overflow menu's.
 [data-colored-header=true][data-theme$=-hc] .Header-controls > li {
@@ -526,13 +526,12 @@
   border-top: 1px solid var(--control-bg);
 }
 
-// On phones, the content area overlays the drawer, so we must give it a
-// background and min-height so it cannot be seen through. When the drawer is
-// meant to be open, we slide the content to the right to reveal the drawer.
+// On phones, fill the screen above .App's bottom padding, which is kept for the
+// minimised composer.
 @media @phone {
   .App-content {
     background: var(--body-bg);
     width: 100%;
-    min-height: calc(~"100vh - var(--header-height-phone)");
+    min-height: calc(~"100vh - var(--header-height-phone) - var(--app-bottom-padding)");
   }
 }

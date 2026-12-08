@@ -8,7 +8,8 @@ import DetailsModal from '../../../../src/forum/components/DetailsModal';
 import loadTranslations from '../../translations';
 import commonExtenders from '../../../../src/common/extend';
 import Dialog from '../../../../src/common/models/Dialog';
-import DialogSection from '../../../../src/forum/components/DialogSection';
+import MessagesPageHero from '../../../../src/forum/components/MessagesPageHero';
+import Tooltip from 'flarum/common/components/Tooltip';
 
 beforeAll(() => {
   bootstrapForum();
@@ -43,13 +44,13 @@ function conversation(recipient: { canSendAnyMessage: boolean }, dialog: { canSe
         },
       },
     },
-    included: [{ type: 'users', id, attributes: { username: 'user' + id, ...recipient } }],
+    included: [{ type: 'users', id, attributes: { username: 'user' + id, displayName: 'User ' + id, ...recipient } }],
   } as any);
 
   return app.store.getById<Dialog>('dialogs', id)!;
 }
 
-const saysCannotReply = (dialog: Dialog) => DialogSection.prototype.recipientCannotReply.call({ attrs: { dialog } } as any);
+const saysCannotReply = (dialog: Dialog) => MessagesPageHero.prototype.recipientCannotReply.call({ attrs: { dialog } } as any);
 
 describe("the conversation's 'cannot reply' notice", () => {
   it("shows when the other member can't reply and the conversation is closed to them", () => {
@@ -97,12 +98,11 @@ function group(others: { canSendAnyMessage: boolean }[], dialog: { canSendMessag
   return app.store.getById<Dialog>('dialogs', id)!;
 }
 
-/** A DialogSection's methods, without the message stream its view starts. */
-function section(dialog: Dialog, onback = jest.fn()) {
-  const instance = Object.create(DialogSection.prototype);
-  instance.attrs = { dialog, onback };
+function hero(dialog: Dialog, onleave = jest.fn()) {
+  const instance = Object.create(MessagesPageHero.prototype);
+  instance.attrs = { dialog, onleave };
 
-  return instance as DialogSection & { attrs: { dialog: Dialog; onback: jest.Mock } };
+  return instance as MessagesPageHero & { attrs: { dialog: Dialog; onleave: jest.Mock } };
 }
 
 describe('a group conversation', () => {
@@ -114,9 +114,9 @@ describe('a group conversation', () => {
   });
 
   it('is headed with its title and how many are in it', () => {
-    const header = mq(m('div', section(group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }])).headerInfo()));
+    const header = mq(m('div', hero(group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }])).info()));
 
-    header.should.have('.DialogSection-header-info-title');
+    header.should.have('.MessagesPageHero-title');
     header.should.contain('3 members');
   });
 
@@ -124,18 +124,18 @@ describe('a group conversation', () => {
     const show = jest.spyOn(app.modal, 'show').mockImplementation(() => {});
     const dialog = group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }]);
 
-    mq(m('div', section(dialog).headerInfo())).click('.DialogSection-members');
+    mq(m('div', hero(dialog).info())).click('.MessagesPageHero-members');
 
     expect(show).toHaveBeenCalledWith(DetailsModal, expect.objectContaining({ dialog }));
   });
 
   it('takes more people where the member may bring them in', () => {
-    expect(section(group([{ canSendAnyMessage: true }], { canAddMembers: true })).controlItems().has('addMembers')).toBe(true);
-    expect(section(group([{ canSendAnyMessage: true }], { canAddMembers: false })).controlItems().has('addMembers')).toBe(false);
+    expect(hero(group([{ canSendAnyMessage: true }], { canAddMembers: true })).controlItems().has('addMembers')).toBe(true);
+    expect(hero(group([{ canSendAnyMessage: true }], { canAddMembers: false })).controlItems().has('addMembers')).toBe(false);
   });
 
   it('can be left', () => {
-    expect(section(group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }])).controlItems().has('leave')).toBe(true);
+    expect(hero(group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }])).controlItems().has('leave')).toBe(true);
   });
 
   it('is left only once the member confirms, and then closed', async () => {
@@ -143,7 +143,7 @@ describe('a group conversation', () => {
     app.dropdownDialogs = new DialogListState({}, 1, 5);
     const request = jest.spyOn(app, 'request').mockImplementation((() => Promise.resolve(null)) as any);
     const confirm = jest.spyOn(app, 'confirm');
-    const target = section(group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }]));
+    const target = hero(group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }]));
 
     confirm.mockResolvedValue(false);
     await target.leave();
@@ -152,7 +152,7 @@ describe('a group conversation', () => {
     confirm.mockResolvedValue(true);
     await target.leave();
     expect(request).toHaveBeenCalledTimes(1);
-    expect(target.attrs.onback).toHaveBeenCalled();
+    expect(target.attrs.onleave).toHaveBeenCalled();
   });
 });
 
@@ -161,16 +161,16 @@ describe('renaming a group', () => {
     const dialog = group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }]);
 
     dialog.pushAttributes({ canRename: true });
-    expect(section(dialog).controlItems().has('rename')).toBe(true);
+    expect(hero(dialog).controlItems().has('rename')).toBe(true);
 
     dialog.pushAttributes({ canRename: false });
-    expect(section(dialog).controlItems().has('rename')).toBe(false);
+    expect(hero(dialog).controlItems().has('rename')).toBe(false);
   });
 });
 
 describe('a direct conversation', () => {
   it("can't be left: there would be nobody in it", () => {
-    expect(section(conversation({ canSendAnyMessage: true }, { canSendMessage: true, anyoneCanReply: false })).controlItems().has('leave')).toBe(false);
+    expect(hero(conversation({ canSendAnyMessage: true }, { canSendMessage: true, anyoneCanReply: false })).controlItems().has('leave')).toBe(false);
   });
 });
 
@@ -179,7 +179,7 @@ describe('a conversation addressed to a Flarum Group', () => {
     const dialog = group([]);
     app.store.pushPayload({ data: { type: 'groups', id: '4', attributes: { namePlural: 'Moderators', nameSingular: 'Moderator', icon: 'fas fa-users' } } } as any);
     dialog.pushData({ relationships: { groups: { data: [{ type: 'groups', id: '4' }] } } });
-    const header = mq(m('div', section(dialog).headerInfo()));
+    const header = mq(m('div', hero(dialog).info()));
     header.should.contain('Participants');
     header.should.not.contain('1 member');
     const details = new (DetailsModal as any)();
@@ -188,8 +188,8 @@ describe('a conversation addressed to a Flarum Group', () => {
   });
 });
 
-describe("a group conversation's header avatars", () => {
-  const avatars = (dialog: Dialog) => mq(m('div', section(dialog).headerAvatar()));
+describe("a group conversation's avatars", () => {
+  const avatars = (dialog: Dialog) => mq(m('div', hero(dialog).avatar()));
 
   it('shows its Groups first, then its members, three in all, and counts the rest', () => {
     const dialog = group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }, { canSendAnyMessage: true }]);
@@ -203,17 +203,61 @@ describe("a group conversation's header avatars", () => {
 
     const header = avatars(dialog);
 
-    header.should.have(2, '.DialogSection-header-group');
+    header.should.have(2, '.MessagesPageHero-group');
     header.should.have(1, '.Avatar');
     header.should.contain('+2');
+  });
+
+  it('names each Group and member it shows', () => {
+    const dialog = group([{ canSendAnyMessage: true }]);
+    app.store.pushPayload({ data: [{ type: 'groups', id: '6', attributes: { namePlural: 'Helpers', nameSingular: 'Helper', icon: 'fas fa-life-ring' } }] } as any);
+    dialog.pushData({ relationships: { groups: { data: [{ type: 'groups', id: '6' }] } } });
+    const member = dialog.recipients()[0];
+    member.pushAttributes({ displayName: 'Member Name' });
+
+    const tooltips = (vnode: any): any[] => (vnode?.tag === Tooltip ? [vnode] : (vnode?.children || []).flatMap?.(tooltips) || []);
+    const tiles = tooltips(hero(dialog).avatar());
+
+    // In `body`, where a theme's header stacked over the hero can't cover them.
+    expect(tiles.map((tile: any) => [tile.attrs.text, tile.attrs.container])).toEqual([
+      ['Helpers', 'body'],
+      ['Member Name', 'body'],
+    ]);
+    avatars(dialog).should.have('.MessagesPageHero-group[role="img"][aria-label="Helpers"]');
   });
 
   it('shows only members when no Group is addressed, and nothing to count when they fit', () => {
     const header = avatars(group([{ canSendAnyMessage: true }, { canSendAnyMessage: true }]));
 
-    header.should.not.have('.DialogSection-header-group');
+    header.should.not.have('.MessagesPageHero-group');
     header.should.have(2, '.Avatar');
-    header.should.not.have('.DialogSection-header-more');
+    header.should.not.have('.MessagesPageHero-more');
+  });
+});
+
+describe('the hero', () => {
+  const rendered = (dialog: Dialog | null, attrs: Record<string, unknown> = {}) => {
+    const instance = Object.create(MessagesPageHero.prototype);
+    instance.attrs = { dialog, ...attrs };
+
+    return mq(m('div', instance.view()));
+  };
+
+  it('heads the page when no conversation is open', () => {
+    const hero = rendered(null);
+
+    hero.should.have('.Hero-title');
+    hero.should.not.have('.MessagesPageHero-dialog');
+  });
+
+  it('heads the open conversation with who it is with, in place of the page', () => {
+    const dialog = conversation({ canSendAnyMessage: true }, { canSendMessage: true, anyoneCanReply: false });
+    const output = rendered(dialog);
+
+    output.should.contain(String(dialog.recipient()!.displayName()));
+    output.should.have('h1.MessagesPageHero-title');
+    output.should.have('.MessagesPageHero-controls');
+    output.should.not.have('.Hero-subtitle');
   });
 });
 

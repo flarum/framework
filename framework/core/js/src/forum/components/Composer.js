@@ -108,12 +108,12 @@ export default class Composer extends Component {
     this.handlers = {};
 
     $(window)
-      .on('resize', (this.handlers.onresize = this.updateHeight.bind(this)))
+      .on('resize', (this.handlers.onresize = this.onresize.bind(this)))
       .resize();
 
     $(document)
-      .on('mousemove', (this.handlers.onmousemove = this.onmousemove.bind(this)))
-      .on('mouseup', (this.handlers.onmouseup = this.onmouseup.bind(this)));
+      .on('pointermove', (this.handlers.onmousemove = this.onmousemove.bind(this)))
+      .on('pointerup pointercancel', (this.handlers.onmouseup = this.onmouseup.bind(this)));
   }
 
   onremove(vnode) {
@@ -121,7 +121,46 @@ export default class Composer extends Component {
 
     $(window).off('resize', this.handlers.onresize);
 
-    $(document).off('mousemove', this.handlers.onmousemove).off('mouseup', this.handlers.onmouseup);
+    $(document).off('pointermove', this.handlers.onmousemove).off('pointerup pointercancel', this.handlers.onmouseup);
+  }
+
+  onresize() {
+    // A soft keyboard only ever shrinks the height, so a window that only got shorter isn't taken as a new screen shape.
+    if (window.innerWidth !== this.lastWidth || window.innerHeight > this.lastHeight) {
+      this.screenChanged();
+    }
+
+    this.lastWidth = window.innerWidth;
+    this.updateHeight();
+
+    if (this.state.isVisible()) this.updateBodyPadding();
+  }
+
+  screenChanged() {
+    const position = this.state.position;
+    const wasPhone = this.wasPhone;
+    const wasShort = this.state.isShortScreen();
+
+    this.state.screenChanged();
+    this.lastHeight = window.innerHeight;
+    this.wasPhone = app.screen() === 'phone';
+
+    if (this.state.position !== position) {
+      // Rotating the device shouldn't move focus, or bring up the soft keyboard.
+      this.screenTransition = true;
+      m.redraw.sync();
+      this.screenTransition = false;
+    } else if (wasPhone !== undefined && wasPhone !== this.wasPhone && this.state.position === ComposerState.Position.NORMAL) {
+      if (this.wasPhone) {
+        this.show(false);
+      } else {
+        this.hideBackdrop();
+        this.$().css('top', '');
+      }
+    } else if (this.state.isShortScreen() !== wasShort) {
+      // The full-screen controls depend on it.
+      m.redraw();
+    }
   }
 
   /**
@@ -133,8 +172,12 @@ export default class Composer extends Component {
 
     $(vnode.dom)
       .css('cursor', 'row-resize')
-      .bind('dragstart mousedown', (e) => e.preventDefault())
-      .mousedown(function (e) {
+      // Browsers that still send `mousedown` after a cancelled `pointerdown` mustn't select text or take focus from the editor.
+      .on('dragstart mousedown pointerdown', (e) => e.preventDefault())
+      .on('pointerdown', function (e) {
+        if (e.button !== 0) return;
+
+        composer.pointerId = e.pointerId;
         composer.mouseStart = e.clientY;
         composer.heightStart = composer.$().height();
         composer.handle = $(this);
@@ -143,17 +186,16 @@ export default class Composer extends Component {
   }
 
   /**
-   * Resize the composer according to mouse movement.
+   * Resize the composer according to pointer movement: mouse, touch or pen.
    *
    * @param {MouseEvent} e
    */
   onmousemove(e) {
-    if (!this.handle) return;
+    if (!this.handle || !this.isDragPointer(e)) return;
 
-    // Work out how much the mouse has been moved, and set the height
-    // relative to the old one based on that. Then update the content's
-    // height so that it fills the height of the composer, and update the
-    // body's padding.
+    // `pointerup` waits for every mouse button: end the drag when the one that started it is released.
+    if (e.pointerId !== undefined && !(e.buttons & 1)) return this.onmouseup();
+
     const deltaPixels = this.mouseStart - e.clientY;
     this.changeHeight(this.heightStart + deltaPixels);
 
@@ -167,13 +209,25 @@ export default class Composer extends Component {
   }
 
   /**
-   * Finish resizing the composer when the mouse is released.
+   * Finish resizing the composer when the pointer is released, or the
+   * browser cancels it.
+   *
+   * @param {MouseEvent} [e]
    */
-  onmouseup() {
-    if (!this.handle) return;
+  onmouseup(e) {
+    if (!this.handle || !this.isDragPointer(e)) return;
 
     this.handle = null;
+    this.pointerId = undefined;
     $('body').css('cursor', '');
+  }
+
+  /**
+   * Another finger, or a mouse on a touch screen laptop, mustn't move or end the drag.
+   * Calls without a pointer event, as from extensions, always count.
+   */
+  isDragPointer(e) {
+    return e?.pointerId === undefined || this.pointerId === undefined || e.pointerId === this.pointerId;
   }
 
   /**
@@ -223,9 +277,20 @@ export default class Composer extends Component {
    * Trigger the right animation depending on the desired new position.
    */
   animatePositionChange() {
-    // When exiting full-screen mode: focus content
+    const focus = !this.screenTransition;
+
+    // The handle only shows while the composer is docked.
+    this.onmouseup();
+
     if (this.prevPosition === ComposerState.Position.FULLSCREEN && this.state.position === ComposerState.Position.NORMAL) {
-      this.focus();
+      // The phone layout needs its backdrop and position from `show()`.
+      if (app.screen() === 'phone') return this.show(focus);
+
+      // The slide-in from `show()` would keep writing the full-screen height.
+      this.$().stop(true);
+      this.updateHeight();
+      this.updateBodyPadding();
+      if (focus) this.focus();
       return;
     }
 
@@ -235,9 +300,19 @@ export default class Composer extends Component {
       case ComposerState.Position.MINIMIZED:
         return this.minimize();
       case ComposerState.Position.FULLSCREEN:
-        return this.focus();
+        // An inline `top` left by the phone layout would push the fixed composer down the screen.
+        this.$().css('top', '');
+
+        // A hidden or minimized composer must be revealed before it can be focused.
+        if (this.prevPosition === ComposerState.Position.HIDDEN || this.prevPosition === ComposerState.Position.MINIMIZED) {
+          return this.show(focus);
+        }
+
+        this.updateHeight();
+        if (focus) this.focus();
+        return;
       case ComposerState.Position.NORMAL:
-        return this.show();
+        return this.show(focus);
     }
   }
 
@@ -271,6 +346,7 @@ export default class Composer extends Component {
    * Show the Composer backdrop.
    */
   showBackdrop() {
+    this.hideBackdrop();
     this.$backdrop = $('<div/>').addClass('composer-backdrop').appendTo('body');
   }
 
@@ -282,12 +358,13 @@ export default class Composer extends Component {
   }
 
   /**
-   * Animate the composer sliding up from the bottom to take its normal height.
+   * Animate the composer sliding up from the bottom to take its normal height,
+   * or bring it up full screen.
    *
    * @private
    */
-  show() {
-    this.animateHeightChange().then(() => this.focus());
+  show(focus = true) {
+    this.animateHeightChange().then(() => focus && this.focus());
 
     if (app.screen() === 'phone') {
       // On safari fixed position doesn't properly work on mobile,
@@ -302,6 +379,8 @@ export default class Composer extends Component {
       const topOfViewport = Math.min(scrollElement.scrollTop, scrollElement.scrollHeight - scrollElement.clientHeight);
       this.$().css('top', $('.App').is('.mobile-safari') ? topOfViewport : 0);
       this.showBackdrop();
+    } else {
+      this.$().css('top', '');
     }
   }
 
@@ -347,8 +426,32 @@ export default class Composer extends Component {
    */
   controlItems() {
     const items = new ItemList();
+    const fullScreen = this.state.position === ComposerState.Position.FULLSCREEN;
+    const minimized = this.state.position === ComposerState.Position.MINIMIZED;
 
-    if (this.state.position === ComposerState.Position.FULLSCREEN) {
+    // A short screen goes full screen unasked, so it keeps the one-tap way out that phones have.
+    const canLeave = !fullScreen || this.state.isShortScreen();
+
+    if (canLeave && !minimized) {
+      items.add(
+        'minimize',
+        <ComposerButton
+          icon={classList('fas minimize', {
+            'fa-minus': app.screen() !== 'phone',
+            'fa-times': app.screen() === 'phone',
+          })}
+          title={app.translator.trans('core.forum.composer.minimize_tooltip')}
+          aria-label={app.translator.trans('core.forum.composer.minimize_tooltip')}
+          onclick={() => {
+            this.focusRestoreControl = true;
+            this.state.minimize();
+          }}
+          itemClassName="App-backControl"
+        />
+      );
+    }
+
+    if (fullScreen) {
       items.add(
         'exitFullScreen',
         <ComposerButton
@@ -358,48 +461,31 @@ export default class Composer extends Component {
           onclick={this.state.exitFullScreen.bind(this.state)}
         />
       );
-    } else {
-      if (this.state.position !== ComposerState.Position.MINIMIZED) {
-        items.add(
-          'minimize',
-          <ComposerButton
-            icon={classList('fas minimize', {
-              'fa-minus': app.screen() !== 'phone',
-              'fa-times': app.screen() === 'phone',
-            })}
-            title={app.translator.trans('core.forum.composer.minimize_tooltip')}
-            aria-label={app.translator.trans('core.forum.composer.minimize_tooltip')}
-            onclick={() => {
-              this.focusRestoreControl = true;
-              this.state.minimize();
-            }}
-            itemClassName="App-backControl"
-          />
-        );
+    } else if (!minimized) {
+      items.add(
+        'fullScreen',
+        <ComposerButton
+          icon="fas fa-expand"
+          title={app.translator.trans('core.forum.composer.full_screen_tooltip')}
+          aria-label={app.translator.trans('core.forum.composer.full_screen_tooltip')}
+          onclick={this.state.fullScreen.bind(this.state)}
+        />
+      );
+    }
 
-        items.add(
-          'fullScreen',
-          <ComposerButton
-            icon="fas fa-expand"
-            title={app.translator.trans('core.forum.composer.full_screen_tooltip')}
-            aria-label={app.translator.trans('core.forum.composer.full_screen_tooltip')}
-            onclick={this.state.fullScreen.bind(this.state)}
-          />
-        );
-      }
+    if (minimized) {
+      items.add(
+        'restore',
+        <ComposerButton
+          icon="fas fa-chevron-up"
+          title={app.translator.trans('core.forum.composer.restore_tooltip')}
+          aria-label={app.translator.trans('core.forum.composer.restore_tooltip')}
+          onclick={this.state.show.bind(this.state)}
+        />
+      );
+    }
 
-      if (this.state.position === ComposerState.Position.MINIMIZED) {
-        items.add(
-          'restore',
-          <ComposerButton
-            icon="fas fa-chevron-up"
-            title={app.translator.trans('core.forum.composer.restore_tooltip')}
-            aria-label={app.translator.trans('core.forum.composer.restore_tooltip')}
-            onclick={this.state.show.bind(this.state)}
-          />
-        );
-      }
-
+    if (canLeave) {
       items.add(
         'close',
         <ComposerButton

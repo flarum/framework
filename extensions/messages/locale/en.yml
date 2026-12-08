@@ -58,7 +58,6 @@ flarum-messages:
       view_all: View all messages
 
     dialog_section:
-      back_label: Go back
       cannot_reply_text: This user cannot reply
       controls:
         add_members_button: Add people
@@ -112,6 +111,7 @@ flarum-messages:
         title: Messages
         subtitle: Your private conversations with other users
       mark_all_as_read_tooltip: Mark all as read
+      no_dialog_text: Choose a conversation to read it
       refresh_tooltip: Refresh
       send_message_button: Send a Message
       stream:

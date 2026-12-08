@@ -14,6 +14,16 @@ declare class ComposerState {
      */
     position: string;
     /**
+     * Whether the composer went full screen only because the screen is short,
+     * so it docks again when the screen is no longer short.
+     */
+    protected fullScreenForShortScreen: boolean;
+    /**
+     * Whether the screen was short when it last changed shape. A soft keyboard
+     * shrinking the window mustn't make a tall screen count as short.
+     */
+    protected shortScreen?: boolean;
+    /**
      * The composer's intended height, which can be modified by the user
      * (by dragging the composer handle).
      */
@@ -123,6 +133,17 @@ declare class ComposerState {
      */
     isFullScreen(): boolean;
     /**
+     * Whether the screen is wider than a phone's but too short for the page and
+     * a docked composer to share it, as on a phone held sideways.
+     */
+    isShortScreen(): boolean;
+    protected measureShortScreen(): boolean;
+    /**
+     * Fit the composer's position to a screen that has changed shape, as when
+     * the device is rotated.
+     */
+    screenChanged(): void;
+    /**
      * Check whether or not the user is currently composing a reply to a
      * discussion.
      *
@@ -164,6 +185,7 @@ declare class ComposerState {
      * Maximum height of the Composer.
      */
     maximumHeight(): number;
+    protected availableHeight(): number;
     /**
      * Computed the composer's current height, based on the intended height, and
      * the composer's current state. This will be applied to the composer

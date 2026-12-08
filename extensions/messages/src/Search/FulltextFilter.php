@@ -59,7 +59,7 @@ class FulltextFilter extends AbstractFulltextFilter
 
     protected function like(DatabaseSearchState $state, string $value): void
     {
-        $state->getQuery()->where('dialog_messages.content', 'like', "%$value%");
+        $state->getQuery()->whereLike('dialog_messages.content', '%'.addcslashes($value, '\\%_').'%');
     }
 
     protected function mysql(DatabaseSearchState $state, string $value): void

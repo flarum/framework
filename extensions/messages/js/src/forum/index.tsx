@@ -13,6 +13,7 @@ import addMessageSearch from './addMessageSearch';
 import composingMessageTo from './utils/composingMessageTo';
 import addMessageLikes from './addMessageLikes';
 import addPrivacySettings from './addPrivacySettings';
+import addListBackButton from './addListBackButton';
 
 export { default as extend } from './extend';
 
@@ -47,6 +48,8 @@ app.initializers.add('flarum-messages', () => {
       );
     }
   });
+
+  addListBackButton();
 
   // For every member, not only those who can send: someone without messaging
   // permission can still be messaged by staff, and needs to see it.
