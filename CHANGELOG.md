@@ -1,5 +1,42 @@
 # Changelog
 
+## [v2.1.0-beta.4](https://github.com/flarum/framework/compare/v2.1.0-beta.3...v2.1.0-beta.4)
+
+### Added
+
+- (core) export `isForumRoute` for extensions that route links, and send guests on `/settings` to the home page by @imorland [#5702]
+- (core) let extensions decide when and how the composer asks before closing, through public `ComposerState` methods by @imorland [#5709]
+- (core, audit) log failed logins by @imorland [#5699]
+- (messages) let members report private messages to moderators, with flags by @imorland [#5701]
+- (suspend, realtime) end a user's sessions and websockets when they are suspended by @imorland [#5698]
+
+### Fixed
+
+- (core) never load a lazy chunk under its unversioned name by @imorland [#5678]
+- (core) return the exact length from `generateRandomString` for odd lengths by @hkwongax [#5680]
+- (core) forward the queue index from `RoutingQueue::pop()` by @BartVB [#5683]
+- (core) keep phone pages from being 50px taller than the screen by @imorland [#5684]
+- (core) fit the composer on short screens and resize it by touch by @imorland [#5687]
+- (core) don't save `extensions_enabled` while reading it by @BartVB [#5688]
+- (core) stop a closing modal from taking Enter or clicks by @imorland [#5693]
+- (core) rebuild the formatter when its cached renderer class is gone by @imorland [#5700]
+- (core) fall back to the null mail driver when `mail_driver` is unset by @imorland [#5708]
+- (core) keep a dropdown's visible label in its accessible name when its description contains it within a word by @imorland [#5710]
+- (core, messages) keep text readable on the coloured header and the message composer by @imorland [#5689]
+- (core, messages, tags) ignore the case of every letter in search on SQLite by @imorland [#5695]
+- (core, tags) return 404 for forum pages past the last one by @imorland [#5697]
+- (deck, emoji, likes, mentions, tags) use logical CSS properties, so layouts follow the text direction by @claudiush [#5592]
+- (flags) list each flagged post's latest flag, newest first by @imorland [#5705]
+- (messages) make conversations usable on phones, tablets and foldables by @imorland [#5686]
+- (messages) fix the conversation title weight and the clipped badge shadow by @imorland [#5690]
+- (messages) hide the list hero on phones by @imorland [#5692]
+- (messages) keep the conversation hero's tooltips clear of the header, and name the members by @imorland [#5696]
+- (messages) keep one-to-one conversation badge tooltips clear of the header by @imorland [#5704]
+
+### Changed
+
+- (messages) conversation starters can no longer remove administrators by @imorland [#5679]
+
 ## [v2.1.0-beta.3](https://github.com/flarum/framework/compare/v2.1.0-beta.2...v2.1.0-beta.3)
 
 ### Added
