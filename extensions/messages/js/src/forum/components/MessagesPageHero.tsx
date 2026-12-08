@@ -3,6 +3,7 @@ import Hero, { IHeroAttrs } from 'flarum/forum/components/Hero';
 import Icon from 'flarum/common/components/Icon';
 import ItemList from 'flarum/common/utils/ItemList';
 import Avatar from 'flarum/common/components/Avatar';
+import Tooltip from 'flarum/common/components/Tooltip';
 import GroupBadge from 'flarum/common/components/GroupBadge';
 import Link from 'flarum/common/components/Link';
 import Button from 'flarum/common/components/Button';
@@ -85,13 +86,18 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
       const shown = MessagesPageHero.AVATARS;
       const hidden = groups.length + users.length - shown;
 
+      // Tooltips go in `body`: a theme's header stacked over the hero would cover them.
       return (
         <div className="MessagesPageHero-avatars">
           {groups.slice(0, shown).map((group) => (
-            <GroupBadge group={group} label={group.namePlural()} className="MessagesPageHero-group" />
+            <Tooltip text={group.namePlural()} container="body">
+              <GroupBadge group={group} label="" role="img" className="MessagesPageHero-group" />
+            </Tooltip>
           ))}
           {users.slice(0, Math.max(shown - groups.length, 0)).map((user) => (
-            <Avatar user={user} />
+            <Tooltip text={user.displayName()} container="body">
+              <Avatar user={user} />
+            </Tooltip>
           ))}
           {hidden > 0 && <span className="MessagesPageHero-more">+{hidden}</span>}
         </div>

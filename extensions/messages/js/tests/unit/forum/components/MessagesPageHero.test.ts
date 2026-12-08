@@ -9,6 +9,7 @@ import loadTranslations from '../../translations';
 import commonExtenders from '../../../../src/common/extend';
 import Dialog from '../../../../src/common/models/Dialog';
 import MessagesPageHero from '../../../../src/forum/components/MessagesPageHero';
+import Tooltip from 'flarum/common/components/Tooltip';
 
 beforeAll(() => {
   bootstrapForum();
@@ -205,6 +206,24 @@ describe("a group conversation's avatars", () => {
     header.should.have(2, '.MessagesPageHero-group');
     header.should.have(1, '.Avatar');
     header.should.contain('+2');
+  });
+
+  it('names each Group and member it shows', () => {
+    const dialog = group([{ canSendAnyMessage: true }]);
+    app.store.pushPayload({ data: [{ type: 'groups', id: '6', attributes: { namePlural: 'Helpers', nameSingular: 'Helper', icon: 'fas fa-life-ring' } }] } as any);
+    dialog.pushData({ relationships: { groups: { data: [{ type: 'groups', id: '6' }] } } });
+    const member = dialog.recipients()[0];
+    member.pushAttributes({ displayName: 'Member Name' });
+
+    const tooltips = (vnode: any): any[] => (vnode?.tag === Tooltip ? [vnode] : (vnode?.children || []).flatMap?.(tooltips) || []);
+    const tiles = tooltips(hero(dialog).avatar());
+
+    // In `body`, where a theme's header stacked over the hero can't cover them.
+    expect(tiles.map((tile: any) => [tile.attrs.text, tile.attrs.container])).toEqual([
+      ['Helpers', 'body'],
+      ['Member Name', 'body'],
+    ]);
+    avatars(dialog).should.have('.MessagesPageHero-group[role="img"][aria-label="Helpers"]');
   });
 
   it('shows only members when no Group is addressed, and nothing to count when they fit', () => {
