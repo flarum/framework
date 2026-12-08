@@ -50,6 +50,7 @@ class CoreUserIntegration
         'user.logged_in_with_provider',
         'user.logged_out',
         'user.logged_out_everywhere',
+        'user.login_failed',
         'user.password_changed',
         'user.password_change_requested',
         'user.provider_connected',
@@ -72,6 +73,7 @@ class CoreUserIntegration
         $events->listen(Event\GroupsChanged::class, [$this, 'groupsChanged']);
         $events->listen(Event\LoggedIn::class, [$this, 'loggedIn']);
         $events->listen(Event\LoggedOut::class, [$this, 'loggedOut']);
+        $events->listen(Event\LoginFailed::class, [$this, 'loginFailed']);
         $events->listen(Event\PasswordChanged::class, [$this, 'passwordChanged']);
         $events->listen(Event\Registered::class, [$this, 'registered']);
         $events->listen(Event\Renamed::class, [$this, 'renamed']);
@@ -217,6 +219,18 @@ class CoreUserIntegration
         // Logging out everywhere also ends every session and revokes tokens:
         // worth telling apart from logging out of one browser.
         $this->log($event->user, $event->isGlobal ? 'logged_out_everywhere' : 'logged_out');
+    }
+
+    public function loginFailed(Event\LoginFailed $event): void
+    {
+        if ($event->user) {
+            $this->log($event->user, 'login_failed', ['matched' => true]);
+
+            return;
+        }
+
+        // The identification isn't kept: people type their password into it.
+        AuditLogger::log('user.login_failed', ['matched' => false]);
     }
 
     public function passwordChanged(Event\PasswordChanged $event): void

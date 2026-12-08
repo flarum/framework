@@ -134,4 +134,16 @@ describe('AuditItem', () => {
       );
     });
   });
+
+  describe('a failed login', () => {
+    const text = (action: string, payload: Record<string, unknown>) => rows(render(null, action, payload)).join(' ');
+
+    it('describes a failed login to an account', () => {
+      expect(text('user.login_failed', { matched: true, user_id: 2 })).toContain('Failed to log in to');
+    });
+
+    it('describes a failed login for an identification with no account', () => {
+      expect(text('user.login_failed', { matched: false })).toContain('Failed to log in with an unknown username or email');
+    });
+  });
 });
