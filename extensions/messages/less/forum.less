@@ -250,6 +250,31 @@
       padding-inline-start: 6px;
       background: var(--body-bg);
     }
+
+    // An open composer moves its first header item into the app's header bar.
+    .Composer.normal .ComposerBody-header > li:first-child &-more {
+      background: var(--header-bg);
+    }
+
+    // Only a coloured header needs its own colours: the plain one keeps the
+    // high-contrast themes' stronger control colour. The header's text colour,
+    // not its muted control colour, as this is small text.
+    [data-colored-header=true] .Composer.normal .ComposerBody-header > li:first-child & {
+      color: var(--header-color);
+
+      .Button--outline {
+        color: inherit;
+        border-color: color-mix(in srgb, currentColor 40%, transparent);
+
+        &:hover,
+        &:focus-visible,
+        &:active,
+        &.active {
+          border-color: currentColor;
+          background: var(--header-control-bg);
+        }
+      }
+    }
   }
 }
 
