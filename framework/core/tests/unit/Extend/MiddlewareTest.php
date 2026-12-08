@@ -101,7 +101,7 @@ class MiddlewareTest extends TestCase
     {
         $this->assertEquals(['a', 'b'], $this->stack(
             ['a', 'b'],
-            (new Extend\Middleware('forum'))->insertBefore('gone', 'new', optional: true)
+            (new Extend\Middleware('forum'))->insertBeforeIfPresent('gone', 'new')
         ));
 
         $this->assertCount(1, $this->logs);
@@ -114,12 +114,32 @@ class MiddlewareTest extends TestCase
     {
         $this->assertEquals(['a', 'b'], $this->stack(
             ['a', 'b'],
-            (new Extend\Middleware('forum'))->insertAfter('gone', 'new', optional: true)
+            (new Extend\Middleware('forum'))->insertAfterIfPresent('gone', 'new')
         ));
 
         $this->assertCount(1, $this->logs);
         $this->assertEquals(LogLevel::DEBUG, $this->logs[0][0]);
         $this->assertStringContainsString('[forum] middleware stack', $this->logs[0][1]);
+    }
+
+    #[Test]
+    public function insert_if_present_with_a_present_anchor_inserts_as_usual()
+    {
+        $this->assertEquals(['new', 'a', 'b', 'after'], $this->stack(
+            ['a', 'b'],
+            (new Extend\Middleware('forum'))->insertBeforeIfPresent('a', 'new')->insertAfterIfPresent('b', 'after')
+        ));
+
+        $this->assertCount(0, $this->logs);
+    }
+
+    #[Test]
+    public function insert_before_and_after_keep_their_two_parameter_signatures()
+    {
+        // A subclass overriding either with two parameters must stay compatible.
+        foreach (['insertBefore', 'insertAfter'] as $method) {
+            $this->assertSame(2, (new \ReflectionMethod(Extend\Middleware::class, $method))->getNumberOfParameters(), $method);
+        }
     }
 
     #[Test]
@@ -189,7 +209,7 @@ class MiddlewareTest extends TestCase
 
         (new Extend\Middleware('forum'))->replace('b', 'b2')->extend($container);
         (new Extend\Middleware('forum'))->remove('b2')->extend($container);
-        (new Extend\Middleware('forum'))->insertAfter('b', 'new', optional: true)->extend($container);
+        (new Extend\Middleware('forum'))->insertAfterIfPresent('b', 'new')->extend($container);
 
         $this->assertEquals(['a'], array_values($container->make('flarum.forum.middleware')));
         $this->assertCount(1, $this->logs);
@@ -213,7 +233,7 @@ class MiddlewareTest extends TestCase
         $container = $this->container(['a', 'b']);
 
         (new Extend\Middleware('forum'))->replace('gone', 'a')->extend($container);
-        (new Extend\Middleware('forum'))->insertBefore('gone', 'new', optional: true)->extend($container);
+        (new Extend\Middleware('forum'))->insertBeforeIfPresent('gone', 'new')->extend($container);
 
         $this->assertEquals(['a', 'b'], array_values($container->make('flarum.forum.middleware')));
     }
@@ -224,7 +244,7 @@ class MiddlewareTest extends TestCase
         // Loosely, the numeric strings '1e1' and '10' are equal.
         $this->assertEquals(['10', 'b'], $this->stack(
             ['10', 'b'],
-            (new Extend\Middleware('forum'))->insertAfter('1e1', 'new', optional: true)
+            (new Extend\Middleware('forum'))->insertAfterIfPresent('1e1', 'new')
         ));
 
         $this->assertCount(1, $this->logs);

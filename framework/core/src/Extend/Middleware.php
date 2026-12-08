@@ -80,18 +80,17 @@ class Middleware implements ExtenderInterface
      * to its replacement. A core middleware registered under a container binding
      * (such as `ResolveRoute` under `flarum.forum.route_resolver`) can be named
      * by its class. If the anchor is not in the stack at all, a warning is logged
-     * and the first middleware of the stack stands in for it. With
-     * `$optional`, the insertion is skipped instead, logged at debug level: use
-     * it for an anchor owned by an extension that may not be enabled.
+     * and the first middleware of the stack stands in for it; use
+     * {@see insertBeforeIfPresent()} to skip the insertion instead.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
      * @param class-string<MiddlewareInterface> $newMiddleware: ::class attribute of the middleware class.
      *                            Must implement \Psr\Http\Server\MiddlewareInterface.
      */
-    public function insertBefore(string $originalMiddleware, string $newMiddleware, bool $optional = false): self
+    public function insertBefore(string $originalMiddleware, string $newMiddleware): self
     {
-        $this->insertBeforeMiddlewares[$originalMiddleware] = [$newMiddleware, $optional];
+        $this->insertBeforeMiddlewares[$originalMiddleware] = [$newMiddleware, false];
 
         return $this;
     }
@@ -99,16 +98,50 @@ class Middleware implements ExtenderInterface
     /**
      * Inserts a middleware after an existing middleware.
      *
-     * Missing and replaced anchors are handled as in {@see insertBefore()}.
+     * Missing and replaced anchors are handled as in {@see insertBefore()}; use
+     * {@see insertAfterIfPresent()} to skip the insertion when the anchor is missing.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
      * @param class-string<MiddlewareInterface> $newMiddleware: ::class attribute of the middleware class.
      *                            Must implement \Psr\Http\Server\MiddlewareInterface.
      */
-    public function insertAfter(string $originalMiddleware, string $newMiddleware, bool $optional = false): self
+    public function insertAfter(string $originalMiddleware, string $newMiddleware): self
     {
-        $this->insertAfterMiddlewares[$originalMiddleware] = [$newMiddleware, $optional];
+        $this->insertAfterMiddlewares[$originalMiddleware] = [$newMiddleware, false];
+
+        return $this;
+    }
+
+    /**
+     * As {@see insertBefore()}, but if the anchor is not in the stack the
+     * insertion is skipped, logged at debug level. Use it for an anchor owned by
+     * an extension that may not be enabled.
+     *
+     * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
+     *                                    Or container binding name.
+     * @param class-string<MiddlewareInterface> $newMiddleware: ::class attribute of the middleware class.
+     *                            Must implement \Psr\Http\Server\MiddlewareInterface.
+     */
+    public function insertBeforeIfPresent(string $originalMiddleware, string $newMiddleware): self
+    {
+        $this->insertBeforeMiddlewares[$originalMiddleware] = [$newMiddleware, true];
+
+        return $this;
+    }
+
+    /**
+     * As {@see insertAfter()}, but if the anchor is not in the stack the
+     * insertion is skipped, logged at debug level.
+     *
+     * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
+     *                                    Or container binding name.
+     * @param class-string<MiddlewareInterface> $newMiddleware: ::class attribute of the middleware class.
+     *                            Must implement \Psr\Http\Server\MiddlewareInterface.
+     */
+    public function insertAfterIfPresent(string $originalMiddleware, string $newMiddleware): self
+    {
+        $this->insertAfterMiddlewares[$originalMiddleware] = [$newMiddleware, true];
 
         return $this;
     }
@@ -229,7 +262,8 @@ class Middleware implements ExtenderInterface
 
         $logger->warning($message
             .' Another extension may have removed it, or it was never registered.'
-            .' It was inserted relative to the first middleware instead; pass $optional to skip the insertion.');
+            .' It was inserted relative to the first middleware instead; use insertBeforeIfPresent() or'
+            .' insertAfterIfPresent() to skip the insertion.');
 
         return 0;
     }
