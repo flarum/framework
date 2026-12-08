@@ -202,7 +202,7 @@
         "symfony/uid": "^7.4 || ^8.0",
         "symfony/webhook": "^7.4",
         "symfony/yaml": "^7.4",
-        "wikimedia/less.php": "^5.3"
+        "wikimedia/less.php": "^5.4"
     },
     "require-dev": {
         "aws/aws-sdk-php": "^3.369.1",
