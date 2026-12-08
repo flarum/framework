@@ -311,11 +311,38 @@ class Formatter
      */
     protected function getComponent(string $name): mixed
     {
+        $this->registerRendererAutoloader();
+
         $formatter = $this->cache->rememberForever('flarum.formatter', function () {
             return $this->getConfigurator()->finalize();
         });
 
+        // The renderer's class is compiled into the cache directory. An entry
+        // that outlived that file (a request storing it while the cache was
+        // being cleared) would otherwise break rendering until the next clear.
+        // Overwritten rather than forgotten and re-read, which could return the
+        // same entry when the delete fails or another request stores it again.
+        if (! ($formatter['renderer'] ?? null) instanceof Renderer) {
+            $formatter = $this->getConfigurator()->finalize();
+            $this->cache->forever('flarum.formatter', $formatter);
+        }
+
         return $formatter[$name];
+    }
+
+    protected function registerRendererAutoloader(): void
+    {
+        if ($this->rendererAutoloaded) {
+            return;
+        }
+
+        spl_autoload_register(function ($class) {
+            if (file_exists($file = $this->cacheDir.'/'.$class.'.php')) {
+                include $file;
+            }
+        });
+
+        $this->rendererAutoloaded = true;
     }
 
     protected function getParser(mixed $context = null): Parser
@@ -332,16 +359,6 @@ class Formatter
 
     protected function getRenderer(): Renderer
     {
-        if (! $this->rendererAutoloaded) {
-            spl_autoload_register(function ($class) {
-                if (file_exists($file = $this->cacheDir.'/'.$class.'.php')) {
-                    include $file;
-                }
-            });
-
-            $this->rendererAutoloaded = true;
-        }
-
         $this->renderer ??= $this->getComponent('renderer');
 
         // Rendering callbacks may set parameters for the post being rendered,
