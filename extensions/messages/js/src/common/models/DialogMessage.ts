@@ -82,6 +82,11 @@ export default class DialogMessage extends Model {
     return Model.attribute<boolean | undefined>('canHide').call(this);
   }
 
+  /** With flarum/flags. */
+  canFlag() {
+    return Model.attribute<boolean | undefined>('canFlag').call(this);
+  }
+
   /** With flarum/likes: some of who liked it, this member first when they did. */
   likes() {
     return Model.hasMany<User>('likes').call(this);
