@@ -147,6 +147,7 @@ class UpdaterTokenTest extends TestCase
 
         try {
             $updater->migrate();
+
             throw new Unreached('A token the site could not redeem must not be followed by the credentials.');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('did not accept the one-time token', $e->getMessage());
@@ -177,6 +178,7 @@ class UpdaterTokenTest extends TestCase
 
         try {
             $updater->migrate();
+
             throw new Unreached('No storage directory means no token, and the credentials are never the alternative.');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('no storage directory', $e->getMessage());

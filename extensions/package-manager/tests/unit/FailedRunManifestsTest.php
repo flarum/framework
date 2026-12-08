@@ -128,6 +128,7 @@ class FailedRunManifestsTest extends TestCase
 
         try {
             $steps->doItem('plan', 'work out what changes', Run::start('r1', time()));
+
             throw new Unreached('A plan that could not be saved was reported as planned.');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('Could not save the plan', $e->getMessage());
@@ -350,6 +351,7 @@ class FailedRunManifestsTest extends TestCase
     {
         try {
             $step();
+
             throw new Unreached('The step was expected to fail.');
         } catch (RuntimeException|\Error $e) {
             $this->assertNotSame('The step was expected to fail.', $e->getMessage());

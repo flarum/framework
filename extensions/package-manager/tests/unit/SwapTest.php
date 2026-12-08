@@ -136,6 +136,7 @@ class SwapTest extends TestCase
 
                 throw new \RuntimeException('the migration ran and then the restore refused');
             });
+
             throw new Unreached('the failure must be reported');
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString('restore refused', $e->getMessage());
@@ -341,6 +342,7 @@ class SwapTest extends TestCase
 
         try {
             $this->unfinished()->settle(Swapping::FORWARD);
+
             throw new Unreached('a failed rebuild after the bridge must be reported, not undone');
         } catch (\RuntimeException) {
         }

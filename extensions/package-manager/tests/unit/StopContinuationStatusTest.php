@@ -222,6 +222,7 @@ class StopContinuationStatusTest extends TestCase
 
         try {
             Stopping::request($this->runs(), 'r1', 'Admin', $this->base);
+
             throw new Unreached('a Stop that could not be written was answered as too late, or as accepted');
         } catch (\RuntimeException $e) {
             $this->assertSame($this->runs().'/r1/'.Stopping::FILE, $e->getMessage());

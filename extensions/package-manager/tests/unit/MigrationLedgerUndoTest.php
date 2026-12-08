@@ -181,6 +181,7 @@ PHP);
 
         try {
             $this->migrator->run($dir);
+
             throw new Unreached('The update should stop before recording its final ledger.');
         } catch (\RuntimeException $exception) {
             $this->assertSame('update stopped', $exception->getMessage());

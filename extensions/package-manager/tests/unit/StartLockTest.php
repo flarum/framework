@@ -191,6 +191,7 @@ class StartLockTest extends TestCase
 
         try {
             $this->begin();
+
             throw new Unreached('a run was started over an unfinished put-back');
         } catch (\Flarum\ExtensionManager\Exception\RefusedException $e) {
             $this->assertSame(409, $e->getStatus());
