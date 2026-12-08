@@ -82,6 +82,14 @@
 }
 
 .MessagesPageHero {
+  // On a phone the header already titles the page. The heading stays for
+  // screen readers: the header's title is a dropdown button, not a heading.
+  @media @phone {
+    &:not(.MessagesPageHero--dialog) {
+      .visually-hidden();
+    }
+  }
+
   @media @tablet {
     .container {
       padding-top: 20px;
@@ -89,7 +97,8 @@
     }
   }
 
-  // A screen with little height, as a phone on its side, keeps it for the list.
+  // A screen with little height that is wider than a phone, as most phones on
+  // their side, keeps it for the list.
   @media (max-height: 500px) {
     .container {
       padding-top: 12px;
