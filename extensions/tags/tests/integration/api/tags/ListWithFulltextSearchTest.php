@@ -34,6 +34,7 @@ class ListWithFulltextSearchTest extends TestCase
                 ['id' => 8, 'name' => 'Flarum', 'slug' => 'flarum'],
                 ['id' => 9, 'name' => 'Tea', 'slug' => 'tea'],
                 ['id' => 10, 'name' => 'Access', 'slug' => 'access'],
+                ['id' => 11, 'name' => 'Ökologie', 'slug' => 'oekologie'],
             ],
         ]);
     }
@@ -77,6 +78,8 @@ class ListWithFulltextSearchTest extends TestCase
             ['laravel', [7]],
             ['tea', [9]],
             ['access', [10]],
+            ['ökolo', [11]],
+            ['ÖKOLOGIE', [11]],
         ];
     }
 }

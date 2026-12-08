@@ -12,7 +12,6 @@ namespace Flarum\User\Search;
 use Flarum\Search\AbstractFulltextFilter;
 use Flarum\Search\Database\DatabaseSearchState;
 use Flarum\Search\SearchState;
-use Flarum\User\User;
 use Flarum\User\UserRepository;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -32,44 +31,17 @@ class FulltextFilter extends AbstractFulltextFilter
      */
     public function search(SearchState $state, string $value): void
     {
+        $value = addcslashes($value, '\\%_');
+
         $state->getQuery()
-            ->whereIn(
-                'id',
-                match ($state->getQuery()->getConnection()->getDriverName()) {
-                    'pgsql' => $this->getUserSearchSubQuery("%$value%", 'ilike'),
-                    'sqlite' => $this->getUserSearchSubQueryLower('%'.strtolower($value).'%'),
-                    default => $this->getUserSearchSubQuery("%$value%", 'like'),
-                }
-            );
+            ->whereIn('id', $this->users->query()->select('id')->whereLike('username', "%$value%"));
 
         $state->setDefaultSort(function (Builder $query) use ($value) {
-            $username = $query->getGrammar()->wrap('users.username');
+            $startsWith = $query->getQuery()->newQuery()->whereLike('users.username', "$value%");
 
             $query
-                ->orderByRaw("CASE WHEN LOWER($username) LIKE ? THEN 0 ELSE 1 END", [mb_strtolower($value).'%'])
+                ->orderByRaw('CASE WHEN '.substr($query->getGrammar()->compileWheres($startsWith), 6).' THEN 0 ELSE 1 END', $startsWith->getBindings())
                 ->orderBy('users.username');
         });
-    }
-
-    /**
-     * @return Builder<User>
-     */
-    private function getUserSearchSubQuery(string $pattern, string $operator): Builder
-    {
-        return $this->users
-            ->query()
-            ->select('id')
-            ->where('username', $operator, $pattern);
-    }
-
-    /**
-     * @return Builder<User>
-     */
-    private function getUserSearchSubQueryLower(string $pattern): Builder
-    {
-        return $this->users
-            ->query()
-            ->select('id')
-            ->whereRaw('LOWER(username) LIKE ?', [$pattern]);
     }
 }
