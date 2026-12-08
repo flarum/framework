@@ -176,8 +176,8 @@ class Formatter
      */
     public function warm(): void
     {
-        // Resolving any component finalizes the configurator, which compiles
-        // and caches every component at once.
+        // The renderer, because it is the component checked against its class
+        // file; building it compiles and caches every component at once.
         $this->getComponent('renderer');
     }
 
@@ -311,11 +311,46 @@ class Formatter
      */
     protected function getComponent(string $name): mixed
     {
+        // Only for the renderer: parsing and the JavaScript need nothing from
+        // its compiled file.
+        if ($name === 'renderer') {
+            $this->registerRendererAutoloader();
+        }
+
         $formatter = $this->cache->rememberForever('flarum.formatter', function () {
             return $this->getConfigurator()->finalize();
         });
 
+        // The entry can outlive the renderer class file it needs (stored while
+        // the cache was being cleared). Overwrite it: forgetting and re-reading
+        // can return the same entry.
+        if ($name === 'renderer' && ! ($formatter['renderer'] ?? null) instanceof Renderer) {
+            $formatter = $this->getConfigurator()->finalize();
+            $this->cache->forever('flarum.formatter', $formatter);
+
+            // A parser already taken from the stale entry may be from another
+            // configuration than the renderer just built.
+            if ($this->parser !== null) {
+                $this->parser = $formatter['parser'];
+            }
+        }
+
         return $formatter[$name];
+    }
+
+    protected function registerRendererAutoloader(): void
+    {
+        if ($this->rendererAutoloaded) {
+            return;
+        }
+
+        spl_autoload_register(function ($class) {
+            if (file_exists($file = $this->cacheDir.'/'.$class.'.php')) {
+                include $file;
+            }
+        });
+
+        $this->rendererAutoloaded = true;
     }
 
     protected function getParser(mixed $context = null): Parser
@@ -332,15 +367,8 @@ class Formatter
 
     protected function getRenderer(): Renderer
     {
-        if (! $this->rendererAutoloaded) {
-            spl_autoload_register(function ($class) {
-                if (file_exists($file = $this->cacheDir.'/'.$class.'.php')) {
-                    include $file;
-                }
-            });
-
-            $this->rendererAutoloaded = true;
-        }
+        // Here as well for subclasses that override getComponent().
+        $this->registerRendererAutoloader();
 
         $this->renderer ??= $this->getComponent('renderer');
 
