@@ -25,6 +25,9 @@ class Stopping
 {
     public const FILE = 'stop.requested';
 
+    /** Written as the run leaves the phases a stop can end: see close(). */
+    public const CLOSED = 'stop.closed';
+
     /** The phases in which nothing in vendor/ or the database has changed yet. */
     public const PHASES = ['plan', 'fetch'];
 
@@ -33,9 +36,55 @@ class Stopping
         return ! $run->isFinished() && in_array($run->phase, self::PHASES, true);
     }
 
-    public static function request(string $runsDir, string $id, string $name, string $base): void
+    /**
+     * Leaves a Stop for the step holding the lock to honour. False once the run
+     * is past the last point a stop can be honoured (see close()): too late.
+     */
+    public static function request(string $runsDir, string $id, string $name, string $base): bool
     {
-        @file_put_contents("$runsDir/$id/".self::FILE, (string) json_encode(['name' => $name, 'base' => $base]));
+        return self::gated("$runsDir/$id", fn (string $dir): bool => ! is_file($dir.'/'.self::CLOSED)
+            && @file_put_contents($dir.'/'.self::FILE, (string) json_encode(['name' => $name, 'base' => $base])) !== false);
+    }
+
+    /**
+     * The run is past the phases a stop can end: no Stop is accepted from now
+     * on, and one accepted until now is handed back to be honoured, so a Stop
+     * answered "stopping" is never dropped. Both under one gate, so a request
+     * is either in before the close or refused after it.
+     *
+     * @return array{name:string, base:string}|null
+     */
+    public static function close(string $runsDir, string $id): ?array
+    {
+        return self::gated("$runsDir/$id", function (string $dir) use ($runsDir, $id): ?array {
+            $stop = is_file($dir.'/'.self::CLOSED) ? null : self::pending($runsDir, $id);
+            @unlink($dir.'/'.self::FILE);
+            @touch($dir.'/'.self::CLOSED);
+
+            return $stop;
+        });
+    }
+
+    /**
+     * @template T
+     * @param \Closure(string):T $then
+     * @return T
+     */
+    protected static function gated(string $dir, \Closure $then): mixed
+    {
+        $gate = @fopen($dir.'/stop.gate', 'c');
+
+        if ($gate === false || ! flock($gate, LOCK_EX)) {
+            // The run's folder cannot be written: neither can a request.
+            return $then($dir);
+        }
+
+        try {
+            return $then($dir);
+        } finally {
+            flock($gate, LOCK_UN);
+            fclose($gate);
+        }
     }
 
     /** @return array{name:string, base:string}|null */
@@ -52,12 +101,20 @@ class Stopping
         @unlink($store->dir()."/{$run->id}/".self::FILE);
 
         // Written beside and renamed into place, keeping the file mode, as a failing run's put-back is.
-        SavedManifests::restore($store->dir().'/'.$run->id, $base);
+        $work = $store->dir().'/'.$run->id;
+        SavedManifests::restore($work, $base);
 
         $item = $run->current();
         $where = $run->phase.($item !== null ? ' → '.$item : '');
         $stopped = $translator->trans('flarum-extension-manager.api.run.stopped_by', ['name' => $name]);
-        $run = $run->failed($stopped, $where, time(), $translator->trans('flarum-extension-manager.api.run.failed_during', ['step' => $where, 'error' => $stopped]), $run->phase, $item);
+        $note = $translator->trans('flarum-extension-manager.api.run.failed_during', ['step' => $where, 'error' => $stopped]);
+
+        // Said, not swallowed: a lock left describing the stopped update makes the next one plan nothing.
+        if (($left = SavedManifests::differing($work, $base)) !== []) {
+            $note .= ' '.$translator->trans('flarum-extension-manager.api.run.stop_manifests_left', ['files' => implode(', ', $left), 'dir' => $work]);
+        }
+
+        $run = $run->failed($stopped, $where, time(), $note, $run->phase, $item);
         $store->save($run);
 
         return $run;

@@ -37,9 +37,9 @@ class UndoAcrossCoreChangeTest extends TestCase
         Tree::delete($this->dir);
     }
 
-    private function core(string $version): void
+    private function core(string $version, ?string $reference = null): void
     {
-        file_put_contents($this->dir.'/vendor/composer/installed.php', '<?php return '.var_export(['versions' => ['flarum/core' => ['pretty_version' => $version]]], true).';');
+        file_put_contents($this->dir.'/vendor/composer/installed.php', '<?php return '.var_export(['versions' => ['flarum/core' => ['pretty_version' => $version, 'reference' => $reference]]], true).';');
         clearstatcache();
     }
 
@@ -65,6 +65,28 @@ class UndoAcrossCoreChangeTest extends TestCase
 
         $this->assertFalse($this->store()->undoable($run));
         $this->assertFalse($this->store()->present($run)['undoable']);
+    }
+
+    /** Two builds of 2.x-dev both say 2.x-dev: the commit tells them apart. */
+    public function test_a_run_is_not_undoable_once_a_development_build_has_moved(): void
+    {
+        $this->core('2.x-dev', str_repeat('a', 40));
+        $run = Run::start('r1', 1000)->finished(1001, 'done');
+        $this->store()->save($run);
+        $this->core('2.x-dev', str_repeat('b', 40));
+
+        $this->assertFalse($this->store()->undoable($run));
+    }
+
+    /** Recorded before the commit was kept: the version alone still decides. */
+    public function test_a_record_without_the_commit_still_counts(): void
+    {
+        $this->core('2.0.2', str_repeat('a', 40));
+        $run = Run::start('r1', 1000)->finished(1001, 'done');
+        file_put_contents($this->dir.'/runs/r1.json', json_encode($run->toArray()));
+        file_put_contents($this->dir.'/runs/r1.json.core', '2.0.2');
+
+        $this->assertTrue($this->store()->undoable($run));
     }
 
     public function test_a_run_with_no_record_is_not_undoable(): void

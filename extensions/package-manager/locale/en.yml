@@ -842,6 +842,8 @@ flarum-extension-manager:
       swap_finished_early: "The new files were put in place by the forum itself, after the step that started it was cut off."
       stop_gone: "That update has already finished or been replaced by another. Reload the page."
       stop_too_late: "The new files are already in place, so this update can no longer be stopped: stopping now would leave extensions without their database changes. Let it finish, then use Undo if you want it back."
+      stop_too_late_started: "This update has just started putting its new files in place, so it can no longer be stopped. Let it finish, then use Undo if you want it back."
+      stop_manifests_left: "{files} could not be put back as they were before this update. Copy them back from {dir} before you update again."
       stopped_by: "Stopped by {name}"
       queue_worker: "queue worker"
       rolled_back: "Rolled back: {undone}"

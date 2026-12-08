@@ -143,6 +143,12 @@ class Rollback
         $live = $this->path($this->vendorDir, $change->relativePath());
         $stash = $this->path($this->trashDir, $trashName);
 
+        // An earlier put-back copied the stash in across filesystems and was killed
+        // deleting it: the live copy is the whole one, what is left of the stash is not.
+        if (Tree::finishMove($stash, $live)) {
+            return;
+        }
+
         if (! is_dir($stash)) {
             /*
              * The interrupted case: the process died before the stash, so the

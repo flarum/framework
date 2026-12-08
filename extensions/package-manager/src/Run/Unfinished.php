@@ -15,6 +15,7 @@ use Flarum\ExtensionManager\Apply\Rollback;
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Apply\Swapper;
 use Flarum\ExtensionManager\Apply\Swapping;
+use Flarum\ExtensionManager\Apply\Tree;
 use Flarum\ExtensionManager\Host\EarlyTranslator;
 use Flarum\ExtensionManager\Host\Opcache;
 use Flarum\ExtensionManager\Host\PhpOverride;
@@ -102,6 +103,7 @@ class Unfinished
                 return self::AGAIN;
             }
 
+            self::reachCore($vendorDir, $current);
             $self = $make !== null ? $make($current) : new self(EarlyTranslator::make(), $vendorDir, $current['storage'], $current['run']);
             $self->settle($current['direction']);
 
@@ -115,6 +117,57 @@ class Unfinished
             flock($lock, LOCK_UN);
             fclose($lock);
         }
+    }
+
+    /**
+     * Core's classes while flarum/core is out of vendor/.
+     *
+     * A swap that moves core stashes the old copy before it installs the new
+     * one; killed in between (a long window when the copy crosses
+     * filesystems), Composer's map points `Flarum\` at a folder that is not
+     * there, and the translator, which every class here is typed against,
+     * comes from core. They are loaded from this run's own copies instead:
+     * a copy still deleting its source first (it is the whole one, see
+     * Tree::copyMove()), then the one the swap was heading for. A copy that
+     * is half deleted still serves the files it has left.
+     *
+     * @param array{run:string, storage:string, direction:string} $marker
+     */
+    protected static function reachCore(string $vendorDir, array $marker): void
+    {
+        if (interface_exists(TranslatorInterface::class)) {
+            return;
+        }
+
+        $storage = StorageDir::of($marker['storage']);
+        $plan = json_decode((string) @file_get_contents($storage.'/runs/'.$marker['run'].'/plan.json'), true);
+        $core = array_values(array_filter((array) ($plan['changes'] ?? []), fn ($row) => is_array($row) && ($row['package'] ?? null) === 'flarum/core'));
+
+        if ($core === []) {
+            return;
+        }
+
+        $vendor = $vendorDir.'/flarum/core';
+        $staged = $storage.'/runs/'.$marker['run'].'/staging/flarum/core';
+        $trash = $storage.'/trash/'.Change::fromArray($core[0])->trashName();
+        $copies = $marker['direction'] === Swapping::BACK ? [$trash, $vendor, $staged] : [$staged, $vendor, $trash];
+        usort($copies, fn (string $a, string $b): int => (int) is_file($b.'/'.Tree::COPIED) <=> (int) is_file($a.'/'.Tree::COPIED));
+
+        spl_autoload_register(static function (string $class) use ($copies): void {
+            if (! str_starts_with($class, 'Flarum\\') || str_starts_with($class, 'Flarum\\ExtensionManager\\')) {
+                return;
+            }
+
+            $relative = '/src/'.str_replace('\\', '/', substr($class, strlen('Flarum\\'))).'.php';
+
+            foreach ($copies as $copy) {
+                if (is_file($copy.$relative)) {
+                    require $copy.$relative;
+
+                    return;
+                }
+            }
+        }, true, true);
     }
 
     /**
@@ -183,7 +236,7 @@ class Unfinished
         if ($direction === Swapping::BACK || ($movesCore && ! $finisher->bridgeStarted())) {
             $this->record($movesCore && $direction !== Swapping::BACK
                 ? $this->translator->trans('flarum-extension-manager.api.run.core_swap_put_back')
-                : $this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $finisher->putBack());
+                : $this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $finisher->putBack($plan));
 
             return 'put back';
         }
@@ -263,14 +316,28 @@ class Unfinished
         $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs', $this->vendorDir);
         $run = $store->load($this->runId);
 
-        if ($run === null || $run->isFinished()) {
+        if ($run === null || $run->state === Run::DONE || $run->state === Run::ROLLBACK) {
+            return;
+        }
+
+        $putBack = $this->translator->trans('flarum-extension-manager.api.run.put_back', ['undone' => implode(', ', $undone) ?: $this->translator->trans('flarum-extension-manager.api.run.nothing_to_undo')]);
+
+        /*
+         * Failed with the guard up: the bridge's Restore stopped partway, after
+         * it had queued the migrations to reverse and put the version back.
+         * Put back now, it is a rollback like any other, and PendingUndo
+         * reverses those migrations (it only acts on rolled-back runs).
+         */
+        if ($run->state === Run::FAILED) {
+            $store->save($run->rolledBack(time(), $putBack));
+
             return;
         }
 
         $step = 'apply → '.ComposerSteps::SWAP;
         $store->save($run->revertedAfter($why, $step, [
             $this->translator->trans('flarum-extension-manager.api.run.failed_during', ['step' => $step, 'error' => $why]),
-            $this->translator->trans('flarum-extension-manager.api.run.put_back', ['undone' => implode(', ', $undone) ?: $this->translator->trans('flarum-extension-manager.api.run.nothing_to_undo')]),
+            $putBack,
         ], time()));
     }
 

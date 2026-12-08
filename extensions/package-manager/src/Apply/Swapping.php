@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Apply;
 
+use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
@@ -37,25 +38,17 @@ class Swapping
 
     public static function begin(TranslatorInterface $translator, string $vendorDir, string $storage, string $runId): void
     {
-        self::write($translator, $vendorDir, ['run' => $runId, 'storage' => $storage, 'direction' => self::FORWARD, 'since' => time()]);
-
-        // A failure recorded for an earlier swap says nothing about this one.
-        foreach (self::failedFlags($vendorDir, $storage) as $flag) {
+        /*
+         * A failure recorded for an earlier swap says nothing about this one.
+         * Cleared before the marker goes up, and in both places: this may be a
+         * CLI run as another user, which would look for the flag somewhere
+         * other than where the web server left it.
+         */
+        foreach ([self::storageFlag($storage), self::tempFlag($vendorDir)] as $flag) {
             @unlink($flag);
         }
-    }
 
-    /**
-     * Back to finishing forwards. Only for a put-back that was refused before any
-     * file moved: the new files and the migrated database stay together.
-     */
-    public static function forward(TranslatorInterface $translator, string $vendorDir): void
-    {
-        $current = self::read($vendorDir);
-
-        if ($current !== null && $current['direction'] === self::BACK) {
-            self::write($translator, $vendorDir, ['direction' => self::FORWARD] + $current);
-        }
+        self::write($translator, $vendorDir, ['run' => $runId, 'storage' => $storage, 'direction' => self::FORWARD, 'since' => time()]);
     }
 
     /** Persisted before the first package is put back. */
@@ -150,14 +143,24 @@ class Swapping
     protected static function failedFlags(string $vendorDir, ?string $storage): array
     {
         if ($storage !== null) {
-            $dir = \Flarum\ExtensionManager\Host\StorageDir::of($storage);
+            $dir = StorageDir::of($storage);
 
             if (is_dir($dir) ? is_writable($dir) : is_writable(dirname($dir))) {
-                return [$dir.'/swap.failed'];
+                return [self::storageFlag($storage)];
             }
         }
 
-        return [rtrim(sys_get_temp_dir(), '/').'/extension-manager-swap-'.md5($vendorDir).'.failed'];
+        return [self::tempFlag($vendorDir)];
+    }
+
+    protected static function storageFlag(string $storage): string
+    {
+        return StorageDir::of($storage).'/swap.failed';
+    }
+
+    protected static function tempFlag(string $vendorDir): string
+    {
+        return rtrim(sys_get_temp_dir(), '/').'/extension-manager-swap-'.md5($vendorDir).'.failed';
     }
 
     /** @param array<string,mixed> $data */

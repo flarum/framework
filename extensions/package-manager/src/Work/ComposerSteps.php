@@ -764,7 +764,7 @@ class ComposerSteps implements Steps
         }
 
         if ((Swapping::read($vendor)['direction'] ?? null) === Swapping::BACK) {
-            throw new Reverted($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $finisher->putBack());
+            throw new Reverted($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $finisher->putBack($plan));
         }
 
         $this->raisePins();
@@ -877,14 +877,16 @@ class ComposerSteps implements Steps
         $enabledBefore = $settings->get('extensions_enabled');
 
         try {
-            (new Opcache($this->translator))->clear();
-
             if ($this->composer->canSpawn()) {
                 if (! $this->registrar()->isRegistered()) {
                     $this->registrar()->register();
                 }
+                // A new process: it compiles the new files itself.
                 $this->flarum('migrate', '');
             } else {
+                // Flarum's updater answers from a web worker sharing this worker's
+                // compiled code, which must be the new core's before it is asked.
+                (new Opcache($this->translator))->clear();
                 (new FlarumUpdater($this->translator, $this->http, $this->siteUrl, $this->storagePath))->migrate();
             }
 
@@ -929,7 +931,10 @@ class ComposerSteps implements Steps
              * leaves it `forward`: the forum stays on the new files, behind the
              * guard, and nothing later puts the old core over the migrated database.
              */
-            $done = $restore->run(fn () => Swapping::back($this->translator, $this->vendor()));
+            $done = $restore->run(function (): void {
+                Swapping::back($this->translator, $this->vendor());
+                (new Swapper($this->translator, $this->applier, $this->vendor()))->guard($this->plan());
+            });
 
             throw new Reverted(
                 $this->translator->trans('flarum-extension-manager.api.composer.core_db_failed_undone', ['error' => $e->getMessage()]).($done['note'] !== null ? ' '.$done['note'] : ''),
@@ -1227,19 +1232,17 @@ class ComposerSteps implements Steps
     }
 
     /**
-     * Straight after the files change, not at the end of the run.
+     * Straight after the files change, as the forum reopens, not at the end of
+     * the run. With revalidate_freq=60 the web server kept running a package's
+     * OLD compiled extend.php against its NEW files for every step between the
+     * swap and 'code cache': fof/best-answer 2.0.0 deleted a service provider its
+     * beta still registered, and every page on fbsfb.com answered "class not
+     * found" until the cache was cleared (2026-10-15).
      *
-     * With revalidate_freq=60 the web server kept running a package's OLD
-     * compiled extend.php against its NEW files for every step between the swap
-     * and 'code cache'. fof/best-answer 2.0.0 deleted a service provider its
-     * beta still registered, and every page and the admin panel on fbsfb.com
-     * answered "class not found" until the cache was cleared (2026-10-15).
-     */
-    /**
-     * Called as the forum reopens, once every file is in place. Not at the start
-     * of the swap: a reset asked for then cannot complete while this worker
-     * still uses the shared cache, and the cache is bypassed until it does, so
-     * every guarded request would recompile every file for the whole swap.
+     * Not at the start of the swap either: a reset asked for then cannot
+     * complete while this worker still uses the shared cache, and the cache is
+     * bypassed until it does, so every guarded request would recompile every
+     * file for the whole swap.
      */
     protected function dropStaleCode(): void
     {

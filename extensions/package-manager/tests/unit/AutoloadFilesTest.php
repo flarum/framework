@@ -96,11 +96,6 @@ PHP);
         $this->assertStringContainsString("\$baseDir . '/src/root.php'", $files);
     }
 
-    /**
-     * Before a swap: the plan's packages lose their entries while their files
-     * still exist, so a swap cut off after one of them moved cannot fail every
-     * request inside Composer's autoloader. The early bootstrap's own stays.
-     */
     /** A withdraw that could not be written must stop the swap before anything moves. */
     public function test_a_withdraw_that_cannot_be_written_fails_loudly(): void
     {

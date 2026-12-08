@@ -199,13 +199,16 @@ class StepRunner
             return $run;
         }
 
-        // Stop pressed while a step held the lock: honoured here, between items.
-        if (($stop = Stopping::pending($this->store->dir(), $id)) !== null) {
-            if (Stopping::allowed($run)) {
-                return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
-            }
+        /*
+         * Stop pressed while a step held the lock: honoured here, between items.
+         * Past the phases a stop can end, no new Stop is accepted; one accepted
+         * just before is still honoured on the apply phase's first step, which
+         * plans the swap and moves nothing.
+         */
+        $stop = Stopping::allowed($run) ? Stopping::pending($this->store->dir(), $id) : Stopping::close($this->store->dir(), $id);
 
-            @unlink($this->store->dir()."/$id/".Stopping::FILE);
+        if ($stop !== null && (Stopping::allowed($run) || ($run->phase === 'apply' && $run->total() === 0))) {
+            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
         }
 
         $phase = $run->phase;

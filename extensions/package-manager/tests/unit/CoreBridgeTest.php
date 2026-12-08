@@ -16,13 +16,17 @@ use Flarum\ExtensionManager\Apply\Rollback;
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Apply\Swapper;
 use Flarum\ExtensionManager\Apply\Tree;
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Host\Opcache;
 use Flarum\ExtensionManager\Host\PhpBinary;
+use Flarum\ExtensionManager\Run\Reverted;
+use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\Fetcher;
 use Flarum\ExtensionManager\Work\MigrationLedger;
+use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -109,6 +113,34 @@ class CoreBridgeTest extends TestCase
         $this->assertSame([['migration' => '2026_07_23_000000_add_email_bounce_to_users', 'extension' => null]], (new MigrationLedger(EnglishTranslator::make(), $this->dir.'/work'))->ran());
     }
 
+    /** The bridge's Restore moves the files back after registration, so it withdraws the entries first, as the swap did. */
+    public function test_a_failed_bridge_withdraws_the_autoload_files_before_it_moves_core_back(): void
+    {
+        $this->forum(recorded: '2.0.0-rc.8', onDisk: '2.0.0');
+        $c = Container::getInstance();
+        $c->instance(ExtensionManager::class, $this->createStub(ExtensionManager::class));
+        $c->instance(\Flarum\Database\Migrator::class, new \Flarum\Database\Migrator(
+            $this->createStub(\Flarum\Database\MigrationRepositoryInterface::class),
+            $c->make(ConnectionInterface::class),
+            new \Illuminate\Filesystem\Filesystem()
+        ));
+        @mkdir($this->dir.'/storage', 0775, true);
+        @mkdir($this->dir.'/project/vendor/composer', 0775, true);
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/storage', 'work');
+        file_put_contents($this->dir.'/work/plan.json', json_encode(['changes' => [['op' => 'replace', 'package' => 'flarum/core', 'from' => '2.0.0-rc.8', 'to' => '2.0.0']]]));
+        file_put_contents($this->dir.'/work/journal.jsonl', '');
+        file_put_contents($this->dir.'/work/composer.lock.before', '{}');
+        file_put_contents($this->dir.'/project/vendor/composer/autoload_files.php', "<?php\n\n\$vendorDir = dirname(__DIR__);\n\$baseDir = dirname(\$vendorDir);\n\nreturn array(\n    '0123456789abcdef0123456789abcdef' => \$vendorDir . '/flarum/core/src/helpers.php',\n);\n");
+
+        try {
+            (new \ReflectionMethod($steps = $this->steps($this->dir.'/storage'), 'bridgeCore'))->invoke($steps);
+            $this->fail('the bridge cannot migrate this bare project');
+        } catch (Reverted) {
+        }
+
+        $this->assertStringNotContainsString('/flarum/core/', (string) file_get_contents($this->dir.'/project/vendor/composer/autoload_files.php'));
+    }
+
     /**
      * Restore refuses when a migration the bridge ran has no down step, and
      * moves nothing. The marker stays `forward`, so neither the next request
@@ -140,11 +172,11 @@ class CoreBridgeTest extends TestCase
         try {
             (new \ReflectionMethod($steps = $this->steps($this->dir.'/storage'), 'bridgeCore'))->invoke($steps);
             $this->fail('expected the bridge to fail');
-        } catch (\Throwable $e) {
+        } catch (RefusedException) {
         }
 
         $marker = \Flarum\ExtensionManager\Apply\Swapping::read($this->dir.'/project/vendor');
-        $this->assertNotSame(\Flarum\ExtensionManager\Apply\Swapping::BACK, $marker['direction'] ?? null, 'Restore refused, but the marker tells the next request to put the old files back');
+        $this->assertSame(\Flarum\ExtensionManager\Apply\Swapping::FORWARD, $marker['direction'] ?? null, 'Restore refused, but the marker tells the next request to put the old files back');
     }
 
     /**
@@ -183,10 +215,26 @@ class CoreBridgeTest extends TestCase
         try {
             $steps->doItem('apply', 'swap', $run);
             $this->fail('expected the bridge to fail');
-        } catch (\Throwable $e) {
+        } catch (RefusedException) {
         }
 
         $this->assertSame('{"new":"lock for 2.0.0"}', file_get_contents($this->dir.'/project/composer.lock'), 'vendor/ and the database are on 2.0.0, but the old lock was put back');
+    }
+
+    /** The next Start tidies up after a failed run; a bridge that started has no old lock to go back to. */
+    public function test_the_next_start_after_a_failed_bridge_keeps_the_new_lock(): void
+    {
+        $this->test_a_failure_after_the_bridge_started_keeps_the_new_lock();
+
+        // The lock was written in the plan phase, before StepRunner records the failure.
+        touch($this->dir.'/project/composer.lock', time() - 600);
+        $failed = Run::fromArray(['id' => 'work', 'state' => 'running', 'phase' => 'apply', 'items' => ['swap'], 'index' => 0])
+            ->failed('refused', 'apply → swap', time(), 'refused', 'apply', 'swap');
+
+        // StartController and UpdateCommand call this before the next run.
+        SavedManifests::afterFailedRun($failed, $this->dir.'/work', $this->dir.'/project');
+
+        $this->assertSame('{"new":"lock for 2.0.0"}', file_get_contents($this->dir.'/project/composer.lock'));
     }
 
     /**

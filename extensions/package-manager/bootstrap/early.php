@@ -21,7 +21,7 @@
  */
 (static function (): void {
     $prefix = 'Flarum\\ExtensionManager\\';
-    // This run's own copy in the trash, written in by Swapper::protectOwnBootstrap(); never any other kept there.
+    // Written in by Swapper::protectOwnBootstrap().
     $trashName = null;
     $vendor = __DIR__.'/flarum/extension-manager';
     $candidates = [$vendor];

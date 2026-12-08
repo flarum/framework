@@ -35,22 +35,39 @@ class RunStore
     ) {
     }
 
+    /** @var array<string, array{0:string, 1:?string}> installed.php's stamp and what it said, by path */
+    protected static array $coreSeen = [];
+
     /**
      * Flarum's version as Composer installed it, read from disk: a request
      * that started before a core update has the old Application::VERSION.
+     * With the commit, since two builds of 2.x-dev share one version.
+     *
+     * Compiled again only when the file changes: /state asks on every poll.
      */
     public static function coreVersion(string $vendorDir): ?string
     {
         $file = rtrim($vendorDir, '/').'/composer/installed.php';
+        // The content, not the mtime: Composer can rewrite it twice within a second.
+        $stamp = (string) @hash_file('xxh128', $file);
+
+        if ((self::$coreSeen[$file][0] ?? null) === $stamp) {
+            return self::$coreSeen[$file][1];
+        }
 
         if (function_exists('opcache_invalidate')) {
             @opcache_invalidate($file, true);
         }
 
         $installed = is_file($file) ? @include $file : null;
-        $version = is_array($installed) ? ($installed['versions']['flarum/core']['pretty_version'] ?? null) : null;
+        $core = is_array($installed) ? ($installed['versions']['flarum/core'] ?? null) : null;
+        $version = is_array($core) && is_string($core['pretty_version'] ?? null)
+            ? $core['pretty_version'].(is_string($core['reference'] ?? null) && $core['reference'] !== '' ? '#'.$core['reference'] : '')
+            : null;
 
-        return is_string($version) ? $version : null;
+        self::$coreSeen[$file] = [$stamp, $version];
+
+        return $version;
     }
 
     /**
@@ -75,7 +92,9 @@ class RunStore
         $recorded = @file_get_contents($this->path($run->id).'.core');
         $current = self::coreVersion($this->vendorDir);
 
-        return is_string($recorded) && $current !== null && $recorded === $current;
+        // A record without the commit was written before it was kept: the version alone.
+        return is_string($recorded) && $current !== null
+            && ($recorded === $current || (! str_contains($recorded, '#') && $recorded === strstr($current, '#', true)));
     }
 
     public function dir(): string
@@ -124,8 +143,8 @@ class RunStore
         // Every run that reaches an end is in the history, from this one place.
         (new History(dirname(rtrim($this->dir, '/'))))->record($run);
 
-        // What undoable() compares against; see there.
-        if ($this->vendorDir !== null && ($core = self::coreVersion($this->vendorDir)) !== null) {
+        // What undoable() compares against, for the runs it is asked about; see there.
+        if ($this->vendorDir !== null && $run->isFinished() && ($core = self::coreVersion($this->vendorDir)) !== null) {
             @file_put_contents($path.'.core', $core);
         }
     }

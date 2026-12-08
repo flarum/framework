@@ -349,6 +349,49 @@ class SwapTest extends TestCase
         $this->assertNotNull(Swapping::read($this->site('vendor')), 'the guard must stay up');
     }
 
+    /**
+     * Killed between stashing the old core and installing the new one, core's
+     * classes (the translator among them) are in no folder Composer knows.
+     */
+    public function test_a_swap_killed_while_core_is_out_of_vendor_is_still_settled(): void
+    {
+        // Core's real classes, as both versions (a linked package is never moved).
+        $core = dirname(__DIR__, 4).'/framework/core/src';
+        foreach ([$this->site('vendor/flarum/core'), $this->work('staging/flarum/core')] as $copy) {
+            @mkdir($copy, 0775, true);
+            exec('cp -R '.escapeshellarg($core).' '.escapeshellarg($copy.'/src'));
+        }
+        $this->writePlan([...$this->plan(), new Change(Change::REPLACE, 'flarum/core', '2.0.0', '2.1.0')]);
+
+        $this->swapKilledAt('stashed', 'flarum/core');
+        $this->assertDirectoryDoesNotExist($this->site('vendor/flarum/core'), 'the kill was supposed to leave core out of vendor/');
+
+        exec('php '.escapeshellarg(__DIR__.'/../fixtures/settle-without-core.php').' '.escapeshellarg($this->site('vendor')).' 2>&1', $out);
+
+        $this->assertSame(Unfinished::AGAIN, implode("\n", $out));
+        $this->assertFileExists($this->site('vendor/flarum/core/src/Locale/Translator.php'));
+        $this->assertNull(Swapping::read($this->site('vendor')), 'every request would answer "stuck" until vendor/ was fixed by hand');
+    }
+
+    /**
+     * The bridge's Restore failed partway and the run was recorded as failed,
+     * guard up. The next request finishes the put-back; the run must then read
+     * as rolled back, or PendingUndo never reverses the migrations Restore queued.
+     */
+    public function test_a_failed_run_whose_put_back_the_next_request_finishes_is_rolled_back(): void
+    {
+        $this->swapKilledAt('completed', 'acme/p40');
+        $store = new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs'));
+        $store->save($store->load(self::RUN)->failed('could not move acme/p20 back', 'apply → swap', time(), 'failed', 'apply', ComposerSteps::SWAP));
+        Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+
+        $this->assertSame('put back', $this->unfinished()->settle(Swapping::BACK));
+
+        $run = $this->storedRun();
+        $this->assertSame(Run::ROLLBACK, $run->state);
+        $this->assertSame('could not move acme/p20 back', $run->error, 'what failed is still shown');
+    }
+
     public function test_without_its_plan_the_guard_stays_up(): void
     {
         unlink($this->work('plan.json'));
@@ -416,6 +459,17 @@ class SwapTest extends TestCase
         $this->assertStringNotContainsString('/acme/p3/', (string) file_get_contents($this->site('vendor/composer/autoload_files.php')));
     }
 
+    /** Registered, the rebuild has written the entries back: a put-back withdraws them again before it moves anything. */
+    public function test_a_put_back_withdraws_the_autoload_files_the_rebuild_wrote(): void
+    {
+        $this->swapKilledAt('completed', 'acme/p40');
+        file_put_contents($this->site('vendor/composer/autoload_files.php'), "<?php\n\n\$vendorDir = dirname(__DIR__);\n\$baseDir = dirname(\$vendorDir);\n\nreturn array(\n    '0123456789abcdef0123456789abcdef' => \$vendorDir . '/acme/p3/src/Deep.php',\n);\n");
+
+        $this->finisher()->putBack($this->plan());
+
+        $this->assertStringNotContainsString('/acme/p3/', (string) file_get_contents($this->site('vendor/composer/autoload_files.php')), 'a request between two moves would require a file that is away');
+    }
+
     /**
      * The bootstrap saw the marker, another request settled it before this one
      * got here: this process still holds the class map from before the rebuild.
@@ -429,9 +483,9 @@ class SwapTest extends TestCase
     }
 
     /**
-     * Even if a refused Restore had turned the marker to `back` before refusing,
-     * the swap step puts it forward again, and the next request never puts the
-     * old core over the migrated database.
+     * A refused Restore leaves the marker `forward` (it refuses before the first
+     * file moves), and the next request finishes forwards: it never puts the old
+     * core over the migrated database.
      */
     public function test_the_next_request_after_a_refused_restore_keeps_the_new_core(): void
     {
@@ -441,18 +495,17 @@ class SwapTest extends TestCase
 
         try {
             $this->finisher()->finishOrPutBack($plan, function (): string {
-                // A bridge that migrated, turned the marker back, and whose Restore then refused.
+                // A bridge that migrated, and whose Restore then refused.
                 file_put_contents($this->work(SwapFinisher::BRIDGE_STARTED), (string) time());
-                Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
 
                 throw new \Flarum\ExtensionManager\Exception\RefusedException('Nothing was undone: irreversible migration', 'irreversible_migration', 409);
             });
         } catch (\Flarum\ExtensionManager\Exception\RefusedException) {
         }
-        $this->assertSame('new flarum/core', $this->content('vendor/flarum/core'), 'the swap step itself kept the new core');
+        $this->assertSame(Swapping::FORWARD, Swapping::read($this->site('vendor'))['direction'] ?? null, 'the guard must stay up, pointing forwards');
 
         // The next web request (bootstrap/web-reset.php -> Unfinished::honour -> respond).
-        $answer = Unfinished::respond($this->site('vendor'), ['REQUEST_METHOD' => 'GET'], fn () => $this->unfinished());
+        Unfinished::respond($this->site('vendor'), ['REQUEST_METHOD' => 'GET'], fn () => $this->unfinished());
 
         $this->assertSame('new flarum/core', $this->content('vendor/flarum/core'), 'the next request put the old core back over the migrated database');
     }
@@ -480,6 +533,21 @@ class SwapTest extends TestCase
 
         try {
             $this->assertFalse(Swapping::failedRecently($this->site('vendor'), $this->site('storage')));
+        } finally {
+            @unlink($temp);
+        }
+    }
+
+    /** The web server could not write storage/ and left its flag in the temporary folder; a swap started from the CLI clears it too. */
+    public function test_a_new_swap_clears_a_failed_flag_left_in_the_temporary_folder(): void
+    {
+        $temp = rtrim(sys_get_temp_dir(), '/').'/extension-manager-swap-'.md5($this->site('vendor')).'.failed';
+        touch($temp);
+
+        try {
+            Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN);
+
+            $this->assertFileDoesNotExist($temp);
         } finally {
             @unlink($temp);
         }

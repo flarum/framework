@@ -174,6 +174,64 @@ class StopContinuationStatusTest extends TestCase
         $this->assertNotContains('apply:swap', $steps->done, 'the stop the API accepted was dropped and the files were swapped');
     }
 
+    /** Answered "stopping" after the step leaving the downloads had checked for one: still honoured before the swap. */
+    public function test_a_stop_accepted_as_the_downloads_end_is_honoured_before_the_swap(): void
+    {
+        [$runner, $steps] = $this->runner(['plan' => ['resolve'], 'fetch' => ['a'], 'apply' => ['swap']]);
+        $runner->begin('r1');
+        $this->manifests('r1');
+
+        do {
+            $run = $runner->step('r1');
+        } while ($run->phase !== 'apply');
+
+        // The lock is still held by that step; StopController leaves the request (202).
+        Stopping::request($this->runs(), 'r1', 'Admin', $this->base);
+
+        for ($i = 0; $i < 4 && $run->state === Run::RUNNING; $i++) {
+            $run = $runner->step('r1');
+        }
+
+        $this->assertNotContains('apply:swap', $steps->done, 'the stop the API accepted was dropped and the files were swapped');
+        $this->assertSame('Stopped by Admin', $run->error);
+        $this->assertSame('{"before":true}', file_get_contents($this->base.'/composer.lock'));
+    }
+
+    /** Once the swap's step has begun, a Stop is refused (409), never answered "stopping" and then dropped. */
+    public function test_a_stop_after_the_swap_began_is_refused(): void
+    {
+        [$runner] = $this->runner(['plan' => [], 'fetch' => [], 'apply' => ['swap']]);
+        $runner->begin('r1');
+        @mkdir($this->runs().'/r1');
+
+        do {
+            $run = $runner->step('r1');
+        } while ($run->phase !== 'apply' || $run->items === []);
+
+        $this->assertFalse(Stopping::request($this->runs(), 'r1', 'Admin', $this->base));
+        $this->assertFileDoesNotExist($this->runs().'/r1/'.Stopping::FILE);
+    }
+
+    /** A Stop that could not put the manifests back says so, with where the saved copies are. */
+    public function test_a_stop_that_cannot_put_the_manifests_back_says_so(): void
+    {
+        [$runner] = $this->runner(['plan' => ['resolve'], 'fetch' => ['a', 'b'], 'apply' => ['swap']]);
+        $runner->begin('r1');
+        $runner->step('r1');
+        $this->manifests('r1');
+        chmod($this->base, 0555);
+
+        try {
+            Stopping::request($this->runs(), 'r1', 'Admin', $this->base);
+            $run = $runner->step('r1');
+        } finally {
+            chmod($this->base, 0775);
+        }
+
+        $this->assertSame(Run::FAILED, $run->state);
+        $this->assertStringContainsString('composer.lock could not be put back', (string) $run->log[array_key_last($run->log)]);
+    }
+
     private function stepWithStopArrivingMidItem(StepRunner $runner, string $id): Run
     {
         $runs = $this->runs();

@@ -69,7 +69,9 @@ class StopController implements RequestHandlerInterface
                 throw $busy;
             }
 
-            Stopping::request($this->runs->dir(), $run->id, $name, $this->paths->base);
+            if (! Stopping::request($this->runs->dir(), $run->id, $name, $this->paths->base)) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.stop_too_late_started'), 'stop_too_late', 409);
+            }
 
             return new JsonResponse(['run' => $this->runs->present($run), 'stopping' => true], 202);
         }

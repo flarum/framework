@@ -59,7 +59,31 @@ class Swapper
      */
     public function swapAll(array $plan): array
     {
-        // Composer requires `autoload.files` before the early bootstrap runs.
+        $this->guard($plan);
+
+        foreach (self::order($plan) as $change) {
+            $this->applier->applyOne($change);
+        }
+
+        $pruned = AutoloadFiles::pruneMissing($this->vendorDir) !== [];
+        $this->forgetCompiled($plan);
+
+        return ['prunedFiles' => $pruned];
+    }
+
+    /**
+     * Before the plan's packages move, either way: a request between two moves
+     * must not require an `autoload.files` entry inside a package that is away.
+     * Composer requires them before the early bootstrap runs, so they are
+     * withdrawn, and this package's own entry points at a copy of it.
+     *
+     * The put-backs need it as much as the swap: once registered, the rebuild
+     * has written every entry back.
+     *
+     * @param list<Change> $plan
+     */
+    public function guard(array $plan): void
+    {
         try {
             $this->protectOwnBootstrap($plan);
             AutoloadFiles::withdraw(
@@ -70,15 +94,6 @@ class Swapper
         } catch (\RuntimeException $e) {
             throw new \RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $e->getMessage()]), 0, $e);
         }
-
-        foreach (self::order($plan) as $change) {
-            $this->applier->applyOne($change);
-        }
-
-        $pruned = AutoloadFiles::pruneMissing($this->vendorDir) !== [];
-        $this->forgetCompiled($plan);
-
-        return ['prunedFiles' => $pruned];
     }
 
     /**

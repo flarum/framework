@@ -189,6 +189,52 @@ class CrashRecoveryTest extends TestCase
         $this->assertSame('OLD widget v1', $this->read('vendor/acme/widget/file.txt'));
     }
 
+    /** A put-back's copy into vendor/ is whole once it carries the marker; what is left of its source in the trash is not. */
+    public function test_a_put_back_resumed_after_a_cross_filesystem_copy_keeps_the_whole_copy(): void
+    {
+        $root = $this->root;
+        mkdir("$root/vendor/acme", 0775, true);
+        mkdir("$root/trash", 0775, true);
+        $change = new Change(Change::REPLACE, 'acme/p', '1.0.0', '2.0.0');
+        $journal = new Journal(EnglishTranslator::make(), "$root/journal.jsonl");
+        $journal->complete($journal->begin(['change' => $change->toArray(), 'trash' => $change->trashName()]));
+
+        // The copy into vendor/ is whole; the process died while deleting the trash source.
+        $live = "$root/vendor/acme/p";
+        $stash = "$root/trash/".$change->trashName();
+        mkdir($live, 0775, true);
+        foreach (['a.php', 'b.php', 'c.php'] as $f) {
+            file_put_contents("$live/$f", "old $f");
+        }
+        touch("$live/".Tree::COPIED);
+        mkdir($stash, 0775, true);
+        file_put_contents("$stash/c.php", 'old c.php');
+
+        (new Rollback(EnglishTranslator::make(), "$root/vendor", "$root/trash", $journal))->run();
+
+        $this->assertSame(['a.php', 'b.php', 'c.php'], array_values(array_diff(scandir($live) ?: [], ['.', '..'])));
+        $this->assertDirectoryDoesNotExist($stash, 'what was left of the source is deleted, as the move would have');
+    }
+
+    /** The marker names the copy's source: a new version still finishing its own move in is not the put-back's copy. */
+    public function test_a_put_back_never_takes_a_forward_copy_for_its_own(): void
+    {
+        $this->seedStaging(['acme/widget' => 'NEW widget v2']);
+        $this->writeTree($this->dir('trash').'/acme+widget@1.0.0', 'OLD widget v1');
+        $change = new Change(Change::REPLACE, 'acme/widget', '1.0.0', '2.0.0');
+        $journal = $this->journal();
+        $journal->complete($journal->begin(['change' => $change->toArray(), 'trash' => $change->trashName()]));
+
+        // The new version copied in across filesystems, killed while deleting staging.
+        $this->seedVendor(['acme/widget' => 'NEW widget v2']);
+        unlink($this->dir('staging').'/acme/widget/file.txt');
+        file_put_contents($this->dir('vendor').'/acme/widget/'.Tree::COPIED, Tree::source($this->dir('staging').'/acme/widget'));
+
+        (new Rollback(EnglishTranslator::make(), $this->dir('vendor'), $this->dir('trash'), $journal))->run();
+
+        $this->assertSame('OLD widget v1', $this->read('vendor/acme/widget/file.txt'), 'the old version was deleted as if it were the half-moved source');
+    }
+
     public function test_a_completed_apply_actually_changed_the_tree(): void
     {
         // The counterpart to the tests above: prove the thing does its job when
