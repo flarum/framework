@@ -117,4 +117,24 @@ class TagPageSizeTest extends TestCase
         $this->assertEquals(4, $third['offset']);
         $this->assertEquals(['Discussion 1'], $third['titles']);
     }
+
+    #[Test]
+    public function a_page_past_the_last_one_is_not_found()
+    {
+        $response = $this->send(
+            $this->request('GET', '/t/plain')->withQueryParams(['page' => 4])
+        );
+
+        $this->assertEquals(404, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function an_api_error_on_a_later_page_is_not_reported_as_a_missing_page()
+    {
+        $response = $this->send(
+            $this->request('GET', '/t/plain')->withQueryParams(['q' => ['x'], 'page' => 2])
+        );
+
+        $this->assertNotEquals(404, $response->getStatusCode());
+    }
 }

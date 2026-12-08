@@ -12,6 +12,7 @@ namespace Flarum\Tags\Content;
 use Flarum\Api\Client;
 use Flarum\Api\Resource\DiscussionResource;
 use Flarum\Frontend\Document;
+use Flarum\Http\Exception\RouteNotFoundException;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
 use Flarum\Locale\TranslatorInterface;
@@ -74,6 +75,10 @@ class Tag
         }
 
         $apiDocument = $this->getApiDocument($request, $params);
+
+        if ($page > 1 && isset($apiDocument->data) && empty($apiDocument->data)) {
+            throw new RouteNotFoundException();
+        }
 
         $tagsDocument = $this->getTagsDocument($request, $slug);
 
