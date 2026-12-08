@@ -172,10 +172,10 @@
     }
   }
 
-  // Fades over whichever edge has more columns past it. Physical on purpose:
-  // DeckRow sets --moreLeft/--moreRight from scrollLeft, which is physical
-  // too, and a gradient has no inline-start/end form. Both go together when
-  // the row's scrolling is made direction-aware.
+  // Fades over whichever edge has more columns past it. These and
+  // .DeckRow-scroll stay physical: DeckRow already maps start/end to
+  // --moreLeft/--moreRight by direction, its buttons scrollBy a physical
+  // left, and a gradient has no inline-start/end form.
   &::before, &::after {
     content: "";
     position: absolute;
@@ -188,11 +188,11 @@
     transition: opacity 0.2s;
   }
   &::before {
-    inset-inline-start: 0;
+    left: 0;
     background: linear-gradient(to right, var(--body-bg), transparent);
   }
   &::after {
-    inset-inline-end: 0;
+    right: 0;
     background: linear-gradient(to left, var(--body-bg), transparent);
   }
   &--moreLeft::before, &--moreRight::after {
@@ -221,10 +221,10 @@
   box-shadow: 0 2px 6px var(--shadow-color);
 
   &--left {
-    inset-inline-start: 6px;
+    left: 6px;
   }
   &--right {
-    inset-inline-end: 6px;
+    right: 6px;
   }
 }
 

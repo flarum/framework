@@ -55,7 +55,8 @@
   .Button {
     float: inline-end;
     visibility: hidden;
-    margin: -8px -16px -8px 16px;
+    margin-block: -8px;
+    margin-inline: 16px -16px;
   }
 }
 
@@ -98,7 +99,8 @@ li:not(.sortable-dragging)>.TagListItem-info:hover>.Button {
   background: none;
   border: 1px dashed var(--control-bg);
   block-size: 40px;
-  margin: auto auto 0 0;
+  margin-block: auto 0;
+  margin-inline: 0 auto;
 }
 
 .TagSettings-rangeInput {

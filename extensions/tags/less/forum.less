@@ -61,6 +61,10 @@
       -webkit-mask-image: linear-gradient(to right, rgba(0,0,0,1) 140px, rgba(0,0,0,0) 150px);
       font-size: 12px;
 
+      &:dir(rtl) {
+        -webkit-mask-image: linear-gradient(to left, rgba(0,0,0,1) 140px, rgba(0,0,0,0) 150px);
+      }
+
       &:hover {
         max-inline-size: 400px;
         -webkit-mask-image: none;
