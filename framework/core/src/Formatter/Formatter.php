@@ -176,8 +176,8 @@ class Formatter
      */
     public function warm(): void
     {
-        // Resolving any component finalizes the configurator, which compiles
-        // and caches every component at once.
+        // The renderer, because it is the component checked against its class
+        // file; building it compiles and caches every component at once.
         $this->getComponent('renderer');
     }
 
@@ -311,7 +311,11 @@ class Formatter
      */
     protected function getComponent(string $name): mixed
     {
-        $this->registerRendererAutoloader();
+        // Only for the renderer: parsing and the JavaScript need nothing from
+        // its compiled file.
+        if ($name === 'renderer') {
+            $this->registerRendererAutoloader();
+        }
 
         $formatter = $this->cache->rememberForever('flarum.formatter', function () {
             return $this->getConfigurator()->finalize();
@@ -323,6 +327,12 @@ class Formatter
         if ($name === 'renderer' && ! ($formatter['renderer'] ?? null) instanceof Renderer) {
             $formatter = $this->getConfigurator()->finalize();
             $this->cache->forever('flarum.formatter', $formatter);
+
+            // A parser already taken from the stale entry may be from another
+            // configuration than the renderer just built.
+            if ($this->parser !== null) {
+                $this->parser = $formatter['parser'];
+            }
         }
 
         return $formatter[$name];

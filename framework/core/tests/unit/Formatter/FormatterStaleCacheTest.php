@@ -90,14 +90,25 @@ class FormatterStaleCacheTest extends TestCase
     }
 
     #[Test]
+    public function warming_reuses_a_cached_renderer_whose_class_is_not_loaded_yet(): void
+    {
+        $store = new UnwritableArrayStore(serializesValues: true);
+        $store->seed('flarum.formatter', $this->bundleCompiledByAnotherProcess($class));
+
+        (new Formatter(new Repository($store), $this->cacheDir))->warm();
+
+        $this->assertSame(0, $store->writes, 'A valid cached formatter was rebuilt.');
+    }
+
+    #[Test]
     public function a_subclass_reading_its_own_cache_key_still_loads_its_renderer_class(): void
     {
-        // An extension's formatter reading its own cache key, without calling the parent.
-        $cache = $this->cacheWith($this->bundleCompiledByAnotherProcess($class));
+        $cache = new Repository(new ArrayStore(serializesValues: true));
+        $cache->forever('acme.formatter', $this->bundleCompiledByAnotherProcess($class));
         $formatter = new class($cache, $this->cacheDir) extends Formatter {
             protected function getComponent(string $name): mixed
             {
-                return $this->cache->get('flarum.formatter')[$name];
+                return $this->cache->get('acme.formatter')[$name];
             }
         };
 
@@ -118,6 +129,24 @@ class FormatterStaleCacheTest extends TestCase
         $this->assertSame('<r><GREET>[greet]</GREET></r>', $formatter->parse('[greet]'));
         $this->assertSame($bundle['js'], $formatter->getJs());
         $this->assertSame(0, $store->writes, 'Only the renderer needs its class file.');
+    }
+
+    #[Test]
+    public function parsing_after_a_rebuild_uses_the_rebuilt_parser(): void
+    {
+        // The stale entry was built before [greet] existed.
+        $old = (new Configurator)->finalize();
+        $cache = $this->cacheWith(['renderer' => $this->staleBundle()['renderer'], 'parser' => $old['parser'], 'js' => '']);
+
+        $formatter = new Formatter($cache, $this->cacheDir);
+        $formatter->addConfigurationCallback(function (Configurator $config) {
+            $config->BBCodes->addCustom('[greet]', '<b>hi</b>');
+        });
+
+        $this->assertSame('<t>[greet]</t>', $formatter->parse('[greet]'));
+        $formatter->render('<t>hello</t>');
+
+        $this->assertSame('<r><GREET>[greet]</GREET></r>', $formatter->parse('[greet]'));
     }
 
     /**
@@ -142,9 +171,6 @@ class FormatterStaleCacheTest extends TestCase
         return $bundle;
     }
 
-    /**
-     * What a stored formatter holds once its renderer's class file is gone.
-     */
     private function staleBundle(): array
     {
         return [
