@@ -30,6 +30,7 @@ class SessionRevocationTest extends TestCase
         parent::setUp();
 
         RevokingAuthenticateWithSession::$revoked = [];
+        RevokingAuthenticateWithSession::$storedActivity = [];
 
         $this->extend(
             (new Extend\Middleware('api'))->replace(AuthenticateWithSession::class, RevokingAuthenticateWithSession::class)
@@ -77,6 +78,19 @@ class SessionRevocationTest extends TestCase
     }
 
     #[Test]
+    public function a_remembered_token_is_not_touched_before_it_is_accepted()
+    {
+        Carbon::setTestNow('2021-01-01 03:30:00');
+
+        $this->assertEquals(200, $this->requestWithRememberCookie());
+
+        Carbon::setTestNow();
+
+        $this->assertEquals(['2021-01-01 02:00:00'], RevokingAuthenticateWithSession::$storedActivity);
+        $this->assertEquals('2021-01-01 03:30:00', AccessToken::query()->where('token', 'remembered')->first()->last_activity_at->toDateTimeString());
+    }
+
+    #[Test]
     public function the_internal_api_client_skips_the_replaced_middleware()
     {
         $response = $this->app()->getContainer()->make(Client::class)
@@ -91,8 +105,13 @@ class RevokingAuthenticateWithSession extends AuthenticateWithSession
 {
     public static array $revoked = [];
 
+    /** The token's last activity as stored when acceptance is decided. */
+    public static array $storedActivity = [];
+
     protected function acceptsToken(AccessToken $token, ServerRequestInterface $request): bool
     {
+        static::$storedActivity[] = AccessToken::query()->where('token', $token->token)->first()?->last_activity_at?->toDateTimeString();
+
         return ! in_array($token->token, static::$revoked, true);
     }
 }
