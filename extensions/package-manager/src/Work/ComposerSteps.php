@@ -147,8 +147,13 @@ class ComposerSteps implements Steps
              * update check would read it and call the site up to date. The
              * rollback still finds the saved copies, for the files it has to
              * move back.
+             *
+             * Not once the core bridge has started: vendor/ and the database are
+             * both the new version then, and the new lock is the one describing them.
              */
-            SavedManifests::restore($this->workDir, $this->installPath);
+            if (! is_file($this->workDir.'/'.self::BRIDGE_STARTED)) {
+                SavedManifests::restore($this->workDir, $this->installPath);
+            }
 
             throw $e;
         }
@@ -770,7 +775,6 @@ class ComposerSteps implements Steps
 
         if ($this->storagePath !== '') {
             Swapping::begin($this->translator, $vendor, $this->storagePath, basename($this->workDir));
-            Opcache::requestWebReset($this->storagePath);
         }
 
         $result = $finisher->finishOrPutBack($plan, $this->movesCore($plan) ? fn () => $this->bridgeCore() : null);
@@ -912,15 +916,20 @@ class ComposerSteps implements Steps
                 $settings->set('extensions_enabled', $enabledBefore);
             }
 
-            // Before Restore moves anything: a cut-off restore is resumed backwards.
-            Swapping::back($this->translator, $this->vendor());
             $restore = $this->restore();
 
             if ($restore === null || ! $restore->possible()) {
                 throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.core_db_failed', ['error' => $e->getMessage()]));
             }
 
-            $done = $restore->run();
+            /*
+             * The marker turns to `back` only once Restore has checked the
+             * database and is about to move files, so a cut-off restore is
+             * resumed backwards. A refusal (a migration with no down step)
+             * leaves it `forward`: the forum stays on the new files, behind the
+             * guard, and nothing later puts the old core over the migrated database.
+             */
+            $done = $restore->run(fn () => Swapping::back($this->translator, $this->vendor()));
 
             throw new Reverted(
                 $this->translator->trans('flarum-extension-manager.api.composer.core_db_failed_undone', ['error' => $e->getMessage()]).($done['note'] !== null ? ' '.$done['note'] : ''),
@@ -1226,12 +1235,18 @@ class ComposerSteps implements Steps
      * beta still registered, and every page and the admin panel on fbsfb.com
      * answered "class not found" until the cache was cleared (2026-10-15).
      */
+    /**
+     * Called as the forum reopens, once every file is in place. Not at the start
+     * of the swap: a reset asked for then cannot complete while this worker
+     * still uses the shared cache, and the cache is bypassed until it does, so
+     * every guarded request would recompile every file for the whole swap.
+     */
     protected function dropStaleCode(): void
     {
         if (PHP_SAPI !== 'cli') {
             (new Opcache($this->translator))->clear();
-        } else {
-            $this->clearWebCache();
+        } elseif (! $this->clearWebCache() && $this->storagePath !== '' && ! Opcache::webResetPending($this->storagePath)) {
+            Opcache::requestWebReset($this->storagePath);
         }
     }
 

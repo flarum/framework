@@ -13,6 +13,7 @@ import {
   shouldPoll,
   showingRun,
   sortForGrid,
+  stillStopping,
 } from '../../../src/admin/runState';
 
 /*
@@ -312,5 +313,14 @@ describe('stopping an update', () => {
     expect(canStop({ state: 'running', phase: 'apply' })).toBe(false);
     expect(canStop({ state: 'running', phase: 'finalise' })).toBe(false);
     expect(canStop({ state: 'done', phase: 'plan' })).toBe(false);
+  });
+
+  // A 202 "stopping" left the button on "Stopping…" and disabled for the next run.
+  test('"Stopping…" ends once that run cannot be stopped, and never carries over to another run', () => {
+    expect(stillStopping(true, 'r1', { id: 'r1', state: 'running', phase: 'fetch' })).toBe(true);
+    expect(stillStopping(true, 'r1', { id: 'r1', state: 'running', phase: 'apply' })).toBe(false);
+    expect(stillStopping(true, 'r1', { id: 'r1', state: 'failed', phase: 'fetch' })).toBe(false);
+    expect(stillStopping(true, 'r1', { id: 'r2', state: 'running', phase: 'plan' })).toBe(false);
+    expect(stillStopping(false, 'r1', { id: 'r1', state: 'running', phase: 'plan' })).toBe(false);
   });
 });

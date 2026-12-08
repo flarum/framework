@@ -307,6 +307,12 @@ class StepRunner
     /** Move to the next phase, or finish if that was the last one. */
     protected function leavePhase(Run $run): Run
     {
+        // A Stop accepted during this phase's last item is honoured before the
+        // next phase can begin (after fetch, that is the swap).
+        if (Stopping::allowed($run) && ($stop = Stopping::pending($this->store->dir(), $run->id)) !== null) {
+            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
+        }
+
         $order = Run::PHASES;
         $at = array_search($run->phase, $order, true);
         $next = $at === false ? null : ($order[$at + 1] ?? null);

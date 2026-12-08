@@ -16,26 +16,49 @@
  * recovery could run. Loads the package where it is, else a whole copy of it
  * from the run (the staged new version, or the old one in the trash), else
  * answers "being updated". The rebuild after the swap points the entry back.
+ * Only this run's copies count: the staged one and the exact trash name of the
+ * version it replaces, never another copy kept in the trash.
  */
 (static function (): void {
     $prefix = 'Flarum\\ExtensionManager\\';
-    $candidates = [__DIR__.'/flarum/extension-manager'];
+    // This run's own copy in the trash, written in by Swapper::protectOwnBootstrap(); never any other kept there.
+    $trashName = null;
+    $vendor = __DIR__.'/flarum/extension-manager';
+    $candidates = [$vendor];
     $marker = json_decode((string) @file_get_contents(__DIR__.'/.extension-manager-swapping.json'), true);
 
     if (is_array($marker) && is_string($marker['storage'] ?? null) && is_string($marker['run'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,64}$/', $marker['run'])) {
+        $staged = $trash = [];
+
         foreach (['extension-manager', 'millwright'] as $name) {
             $own = $marker['storage'].'/'.$name;
-            $candidates[] = $own.'/runs/'.$marker['run'].'/staging/flarum/extension-manager';
-            array_push($candidates, ...(glob($own.'/trash/flarum+extension-manager@*', GLOB_ONLYDIR) ?: []));
+            $staged[] = $own.'/runs/'.$marker['run'].'/staging/flarum/extension-manager';
+
+            if (is_string($trashName) && $trashName !== '' && ! str_contains($trashName, '/')) {
+                $trash[] = $own.'/trash/'.$trashName;
+            }
         }
+
+        /*
+         * While the marker is up, the copy in vendor/ may be half deleted (a move
+         * across filesystems deletes its source file by file), so the copy this
+         * swap is heading for comes first: the staged one going forwards, the old
+         * one in the trash going back.
+         */
+        $candidates = ($marker['direction'] ?? '') === 'back'
+            ? [...$trash, $vendor, ...$staged]
+            : [...$staged, $vendor, ...$trash];
+
+        // A copy whose move is still deleting its source is the whole one (Tree::copyMove()).
+        usort($candidates, static fn (string $a, string $b): int => (int) is_file($b.'/.extension-manager-copied') <=> (int) is_file($a.'/.extension-manager-copied'));
     }
 
-    foreach ($candidates as $i => $dir) {
+    foreach ($candidates as $dir) {
         if (! is_file($dir.'/bootstrap/web-reset.php') || ! is_dir($dir.'/src')) {
             continue;
         }
 
-        if ($i > 0) {
+        if ($dir !== $vendor) {
             // Ahead of Composer's map, which points at the absent package.
             spl_autoload_register(static function (string $class) use ($dir, $prefix): void {
                 if (str_starts_with($class, $prefix) && is_file($file = $dir.'/src/'.str_replace('\\', '/', substr($class, strlen($prefix))).'.php')) {

@@ -104,7 +104,7 @@ class SwapTest extends TestCase
     }
 
     /**
-     * Review of #5659: the apply item ran again after a recovery (or after a
+     * The apply item ran again after a recovery (or after a
      * kill once registered) and withdrew the autoload.files entries the rebuild
      * had written, for good. With core in the plan every request then fataled.
      */
@@ -124,7 +124,7 @@ class SwapTest extends TestCase
         $this->assertStringContainsString('/acme/p3/src/Deep.php', (string) file_get_contents($entries), 'the rebuilt entry was withdrawn again');
     }
 
-    /** Review of #5659: once the core bridge has started, a failure after it never puts the old files back. */
+    /** Once the core bridge has started, a failure after it never puts the old files back. */
     public function test_a_failure_after_the_core_bridge_started_never_puts_files_back(): void
     {
         $this->withCore();
@@ -145,7 +145,7 @@ class SwapTest extends TestCase
         $this->assertNotNull(Swapping::read($this->site('vendor')), 'the guard must stay up so the next request finishes forwards');
     }
 
-    /** Review of #5659: a finished put-back cut off before the guard came down is never finished forwards. */
+    /** A finished put-back cut off before the guard came down is never finished forwards. */
     public function test_a_finished_put_back_is_never_redone_forwards(): void
     {
         $before = $this->snapshot();
@@ -161,7 +161,7 @@ class SwapTest extends TestCase
     }
 
     /**
-     * Review of #5659: a swap that replaces the Extension Manager itself leaves
+     * A swap that replaces the Extension Manager itself leaves
      * its package absent between two renames. The files entry points at a copy
      * outside the package, which loads the package from the run's staged copy.
      */
@@ -188,6 +188,76 @@ class SwapTest extends TestCase
         exec('php -r '.escapeshellarg('require "'.$early.'"; echo class_exists("Flarum\\ExtensionManager\\Probe") ? "loaded" : "missing";'), $out);
 
         $this->assertSame(['loaded'], $out, 'the early bootstrap could not load the package while it was absent');
+    }
+
+    /**
+     * A put-back of a self-update, between Rollback's two moves: vendor/ is empty
+     * and the trash holds this run's old copy beside a set-aside one and a copy
+     * from an earlier run. Only this run's own trash copy may be loaded.
+     */
+    public function test_the_early_bootstrap_takes_only_this_runs_trash_copy(): void
+    {
+        $trash = $this->site('storage/extension-manager/trash');
+        $this->earlyPackage($trash.'/flarum+extension-manager@2.0.5', 'an earlier run');
+        $this->earlyPackage($trash.'/flarum+extension-manager@2.1.0', 'being restored');
+        $this->earlyPackage($trash.'/flarum+extension-manager@2.1.0.rolledback', 'set aside');
+        $early = $this->earlyCopy('2.1.0', '2.1.1');
+        Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+
+        $this->assertSame('being restored', $this->loadThrough($early));
+    }
+
+    /**
+     * A move across filesystems deletes its source file by file: the copy in
+     * vendor/ can still have its bootstrap while classes are already gone. While
+     * the swap is going forwards, the whole staged copy is taken instead.
+     */
+    public function test_the_early_bootstrap_never_takes_a_half_deleted_copy_in_vendor(): void
+    {
+        $this->earlyPackage($this->site('vendor/flarum/extension-manager'), 'being deleted');
+        unlink($this->site('vendor/flarum/extension-manager/src/Probe.php'));
+        $this->earlyPackage($this->work('staging/flarum/extension-manager'), 'staged');
+        $early = $this->earlyCopy('2.1.0', '2.1.1');
+
+        $this->assertSame('staged', $this->loadThrough($early));
+    }
+
+    /** The copy that a cut-off move has finished copying is whole, whichever way the swap goes. */
+    public function test_the_early_bootstrap_prefers_a_copy_whose_move_is_deleting_its_source(): void
+    {
+        $this->earlyPackage($this->work('staging/flarum/extension-manager'), 'staged, being deleted');
+        unlink($this->work('staging/flarum/extension-manager/src/Probe.php'));
+        $this->earlyPackage($this->site('vendor/flarum/extension-manager'), 'copied in');
+        touch($this->site('vendor/flarum/extension-manager/'.\Flarum\ExtensionManager\Apply\Tree::COPIED));
+        $early = $this->earlyCopy('2.1.0', '2.1.1');
+
+        $this->assertSame('copied in', $this->loadThrough($early));
+    }
+
+    private function earlyPackage(string $dir, string $label): void
+    {
+        exec('rm -rf '.escapeshellarg($dir));
+        @mkdir($dir.'/bootstrap', 0775, true);
+        @mkdir($dir.'/src', 0775, true);
+        file_put_contents($dir.'/bootstrap/web-reset.php', '<?php echo '.var_export($label, true).';');
+        file_put_contents($dir.'/src/Probe.php', '<?php namespace Flarum\\ExtensionManager; class Probe {}');
+    }
+
+    private function earlyCopy(string $from, string $to): string
+    {
+        $entries = $this->site('vendor/composer/autoload_files.php');
+        file_put_contents($entries, "<?php\n\n\$vendorDir = dirname(__DIR__);\n\$baseDir = dirname(\$vendorDir);\n\nreturn array(\n    'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' => \$vendorDir . '/flarum/extension-manager/bootstrap/web-reset.php',\n);\n");
+        (new Swapper(EnglishTranslator::make(), $this->applier(), $this->site('vendor')))
+            ->protectOwnBootstrap([new Change(Change::REPLACE, 'flarum/extension-manager', $from, $to)]);
+
+        return $this->site('vendor/'.Swapper::EARLY_COPY);
+    }
+
+    private function loadThrough(string $early): string
+    {
+        exec('php -r '.escapeshellarg('require "'.$early.'";'), $out);
+
+        return implode("\n", $out);
     }
 
     /** The swap itself points the entry at the early copy before the package moves. */
@@ -356,6 +426,71 @@ class SwapTest extends TestCase
 
         $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
         $this->assertSame('old acme/p1', $this->content('vendor/acme/p1'));
+    }
+
+    /**
+     * Even if a refused Restore had turned the marker to `back` before refusing,
+     * the swap step puts it forward again, and the next request never puts the
+     * old core over the migrated database.
+     */
+    public function test_the_next_request_after_a_refused_restore_keeps_the_new_core(): void
+    {
+        $this->withCore();
+        $plan = array_map(fn ($r) => Change::fromArray($r), json_decode((string) file_get_contents($this->work('plan.json')), true)['changes']);
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN);
+
+        try {
+            $this->finisher()->finishOrPutBack($plan, function (): string {
+                // A bridge that migrated, turned the marker back, and whose Restore then refused.
+                file_put_contents($this->work(SwapFinisher::BRIDGE_STARTED), (string) time());
+                Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+
+                throw new \Flarum\ExtensionManager\Exception\RefusedException('Nothing was undone: irreversible migration', 'irreversible_migration', 409);
+            });
+        } catch (\Flarum\ExtensionManager\Exception\RefusedException) {
+        }
+        $this->assertSame('new flarum/core', $this->content('vendor/flarum/core'), 'the swap step itself kept the new core');
+
+        // The next web request (bootstrap/web-reset.php -> Unfinished::honour -> respond).
+        $answer = Unfinished::respond($this->site('vendor'), ['REQUEST_METHOD' => 'GET'], fn () => $this->unfinished());
+
+        $this->assertSame('new flarum/core', $this->content('vendor/flarum/core'), 'the next request put the old core back over the migrated database');
+    }
+
+    /** A failure recorded for an earlier swap is cleared when a new one begins. */
+    public function test_a_new_swap_is_not_held_back_by_an_earlier_swaps_failure(): void
+    {
+        // An earlier swap could be neither finished nor put back; the admin then cleared it.
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), 'earlier');
+        Swapping::failed($this->site('vendor'), $this->site('storage'));
+        Swapping::end(EnglishTranslator::make(), $this->site('vendor'));
+
+        // A new update starts within the minute; its step is not running (no lock held).
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN);
+        $answer = Unfinished::respond($this->site('vendor'), ['REQUEST_METHOD' => 'GET'], fn () => $this->unfinished());
+
+        $this->assertNotSame(Unfinished::STUCK, $answer, 'the new swap is reported stuck because of the previous one');
+    }
+
+    /** Another account can write the shared temporary folder: its flag counts only when storage/ cannot be written. */
+    public function test_a_failed_flag_in_the_temporary_folder_is_ignored_while_storage_is_writable(): void
+    {
+        $temp = rtrim(sys_get_temp_dir(), '/').'/extension-manager-swap-'.md5($this->site('vendor')).'.failed';
+        touch($temp);
+
+        try {
+            $this->assertFalse(Swapping::failedRecently($this->site('vendor'), $this->site('storage')));
+        } finally {
+            @unlink($temp);
+        }
+    }
+
+    public function test_a_failed_flag_dated_in_the_future_is_not_recent(): void
+    {
+        Swapping::failed($this->site('vendor'), $this->site('storage'));
+        touch($this->site('storage/extension-manager/swap.failed'), time() + 86400);
+
+        $this->assertFalse(Swapping::failedRecently($this->site('vendor'), $this->site('storage')), 'a flag ahead of the clock would never expire');
     }
 
     /** @return list<string> */

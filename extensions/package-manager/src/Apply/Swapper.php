@@ -90,14 +90,17 @@ class Swapper
      */
     public function protectOwnBootstrap(array $plan): void
     {
-        if (array_filter($plan, fn (Change $c) => $c->package === self::OWN_PACKAGE) === []) {
+        $own = array_values(array_filter($plan, fn (Change $c) => $c->package === self::OWN_PACKAGE));
+
+        if ($own === []) {
             return;
         }
 
         $copy = rtrim($this->vendorDir, '/').'/'.self::EARLY_COPY;
-        $template = dirname(__DIR__, 2).'/bootstrap/early.php';
+        $template = (string) @file_get_contents(dirname(__DIR__, 2).'/bootstrap/early.php');
+        $source = str_replace('$trashName = null;', '$trashName = '.var_export($own[0]->trashName(), true).';', $template);
 
-        if (! @copy($template, $copy.'.tmp') || ! @rename($copy.'.tmp', $copy)) {
+        if (! str_contains($source, '$trashName = \'') || @file_put_contents($copy.'.tmp', $source) !== strlen($source) || ! @rename($copy.'.tmp', $copy)) {
             @unlink($copy.'.tmp');
 
             throw new \RuntimeException($copy);

@@ -165,7 +165,7 @@ class CrashRecoveryTest extends TestCase
 
     public function test_a_cross_device_install_killed_while_deleting_its_source_is_finished_on_resume(): void
     {
-        // flarum/framework#5357 review: the whole copy, marker inside, was in
+        // The whole copy, marker inside, was in
         // vendor/ but staging was half deleted. The resume stashed the NEW
         // version under the old one's stash name, and rollback restored it.
         $this->seedVendor(['acme/widget' => 'NEW widget v2']);

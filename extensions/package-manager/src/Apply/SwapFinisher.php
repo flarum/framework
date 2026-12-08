@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Apply;
 
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Run\Reverted;
 use Flarum\ExtensionManager\Work\Registrar;
@@ -94,6 +95,12 @@ class SwapFinisher
             throw $e;
         } catch (Throwable $e) {
             if ($this->bridgeStarted()) {
+                // Restore refused before moving anything: the next request must
+                // finish forwards, never put the old files over the migrated database.
+                if ($e instanceof RefusedException) {
+                    Swapping::forward($this->translator, $this->vendorDir);
+                }
+
                 throw $e;
             }
 

@@ -9,14 +9,18 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
+use Flarum\Extension\ExtensionManager;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
+use Flarum\ExtensionManager\Apply\Rollback;
+use Flarum\ExtensionManager\Apply\SwapFinisher;
+use Flarum\ExtensionManager\Apply\Swapper;
 use Flarum\ExtensionManager\Apply\Tree;
+use Flarum\ExtensionManager\Host\Opcache;
 use Flarum\ExtensionManager\Host\PhpBinary;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
-use Flarum\Extension\ExtensionManager;
 use Flarum\ExtensionManager\Work\Fetcher;
 use Flarum\ExtensionManager\Work\MigrationLedger;
 use Flarum\Settings\SettingsRepositoryInterface;
@@ -105,6 +109,104 @@ class CoreBridgeTest extends TestCase
         $this->assertSame([['migration' => '2026_07_23_000000_add_email_bounce_to_users', 'extension' => null]], (new MigrationLedger(EnglishTranslator::make(), $this->dir.'/work'))->ran());
     }
 
+    /**
+     * Restore refuses when a migration the bridge ran has no down step, and
+     * moves nothing. The marker stays `forward`, so neither the next request
+     * nor a retried apply item puts the old core over the migrated database.
+     */
+    public function test_a_refused_restore_leaves_the_swap_marker_forward(): void
+    {
+        // A core migration with no down step: Restore must refuse to undo it.
+        @mkdir($this->dir.'/project/vendor/flarum/core/migrations', 0775, true);
+        file_put_contents($this->dir.'/project/vendor/flarum/core/migrations/2026_12_01_000000_irreversible.php', "<?php return ['up' => function () {}];\n");
+
+        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '[]'], null, function () {
+            Container::getInstance()->make(ConnectionInterface::class)->table('migrations')->insert(['migration' => '2026_12_01_000000_irreversible', 'extension' => null]);
+        });
+        $this->forum(recorded: '2.0.0-rc.8', onDisk: '2.0.0');
+        $c = Container::getInstance();
+        $c->instance(ExtensionManager::class, $this->createStub(ExtensionManager::class));
+        $c->instance(\Flarum\Database\Migrator::class, new \Flarum\Database\Migrator(
+            $this->createStub(\Flarum\Database\MigrationRepositoryInterface::class),
+            $c->make(ConnectionInterface::class),
+            new \Illuminate\Filesystem\Filesystem()
+        ));
+
+        // As swap() leaves things when it calls the bridge: marker forward, journal written.
+        @mkdir($this->dir.'/storage', 0775, true);
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/storage', 'work');
+        file_put_contents($this->dir.'/work/journal.jsonl', '{"op":"replace","package":"flarum/core","step":"installed"}'."\n");
+
+        try {
+            (new \ReflectionMethod($steps = $this->steps($this->dir.'/storage'), 'bridgeCore'))->invoke($steps);
+            $this->fail('expected the bridge to fail');
+        } catch (\Throwable $e) {
+        }
+
+        $marker = \Flarum\ExtensionManager\Apply\Swapping::read($this->dir.'/project/vendor');
+        $this->assertNotSame(\Flarum\ExtensionManager\Apply\Swapping::BACK, $marker['direction'] ?? null, 'Restore refused, but the marker tells the next request to put the old files back');
+    }
+
+    /**
+     * Once the bridge has started, vendor/ and the database are the new version,
+     * and the new composer.lock is the one that describes them: a failure keeps it.
+     */
+    public function test_a_failure_after_the_bridge_started_keeps_the_new_lock(): void
+    {
+        @mkdir($this->dir.'/project/vendor/flarum/core/migrations', 0775, true);
+        file_put_contents($this->dir.'/project/vendor/flarum/core/migrations/2026_12_01_000000_irreversible.php', "<?php return ['up' => function () {}];\n");
+        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '[]'], null, function () {
+            Container::getInstance()->make(ConnectionInterface::class)->table('migrations')->insert(['migration' => '2026_12_01_000000_irreversible', 'extension' => null]);
+        });
+        $this->forum(recorded: '2.0.0-rc.8', onDisk: '2.0.0');
+        $c = Container::getInstance();
+        $c->instance(ExtensionManager::class, $this->createStub(ExtensionManager::class));
+        $c->instance(\Flarum\Database\Migrator::class, new \Flarum\Database\Migrator(
+            $this->createStub(\Flarum\Database\MigrationRepositoryInterface::class),
+            $c->make(ConnectionInterface::class),
+            new \Illuminate\Filesystem\Filesystem()
+        ));
+        @mkdir($this->dir.'/storage', 0775, true);
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/storage', 'work');
+        file_put_contents($this->dir.'/work/journal.jsonl', '{"op":"replace","package":"flarum/core","step":"installed"}'."\n");
+
+        // The plan's manifests are live (vendor/ holds the new core); the old ones are saved.
+        @mkdir($this->dir.'/project/vendor/composer', 0775, true);
+        file_put_contents($this->dir.'/project/composer.lock', '{"new":"lock for 2.0.0"}');
+        file_put_contents($this->dir.'/work/composer.lock.before', '{"old":"lock for 2.0.0-rc.8"}');
+
+        // doItem('apply') is the real code; swap() is cut down to its bridge call, whose
+        // failure SwapFinisher::finishOrPutBack() rethrows unchanged once the bridge started.
+        $steps = $this->steps($this->dir.'/storage', SwapIsBridge::class);
+        $run = \Flarum\ExtensionManager\Run\Run::fromArray(['id' => 'work', 'state' => 'running', 'phase' => 'apply', 'items' => ['swap'], 'index' => 0]);
+
+        try {
+            $steps->doItem('apply', 'swap', $run);
+            $this->fail('expected the bridge to fail');
+        } catch (\Throwable $e) {
+        }
+
+        $this->assertSame('{"new":"lock for 2.0.0"}', file_get_contents($this->dir.'/project/composer.lock'), 'vendor/ and the database are on 2.0.0, but the old lock was put back');
+    }
+
+    /**
+     * A reset asked for before the files move cannot complete while this worker
+     * still uses the cache, which is bypassed until it does: every guarded
+     * request would recompile every file for the whole swap. It is asked for as
+     * the forum reopens, once the files are in place.
+     */
+    public function test_the_web_cache_reset_is_asked_for_as_the_forum_reopens_not_before_the_swap(): void
+    {
+        @mkdir($this->dir.'/storage', 0775, true);
+        file_put_contents($this->dir.'/work/plan.json', json_encode(['changes' => [['op' => 'replace', 'package' => 'acme/widget', 'from' => '1.0.0', 'to' => '2.0.0']], 'sources' => []]));
+        $steps = $this->steps($this->dir.'/storage', ResetTiming::class);
+
+        (new \ReflectionMethod($steps, 'swap'))->invoke($steps);
+
+        $this->assertFalse(ResetTiming::$pendingDuringSwap, 'the reset was asked for before the files moved');
+        $this->assertTrue(Opcache::webResetPending($this->dir.'/storage'), 'the reset was never asked for');
+    }
+
     private function forum(string $recorded, string $onDisk): void
     {
         file_put_contents(
@@ -149,12 +251,13 @@ class CoreBridgeTest extends TestCase
         return (new \ReflectionMethod($steps = $this->steps(), 'bridgeCore'))->invoke($steps);
     }
 
-    private function steps(): ComposerSteps
+    /** @param class-string<ComposerSteps> $class */
+    private function steps(string $storage = '', string $class = ComposerSteps::class): ComposerSteps
     {
         $journal = new Journal(EnglishTranslator::make(), $this->dir.'/work/journal.jsonl');
         $php = new PhpBinary(EnglishTranslator::make(), PHP_BINARY, null, '', null, PHP_BINARY, 'cli', '');
 
-        $steps = new ComposerSteps(
+        $steps = new $class(
             EnglishTranslator::make(),
             $this->dir.'/project',
             $this->dir.'/work',
@@ -164,6 +267,7 @@ class CoreBridgeTest extends TestCase
             $journal,
             new \GuzzleHttp\Client(),
             vendorPath: $this->dir.'/project/vendor',
+            storagePath: $storage,
         );
 
         return $steps;
@@ -208,5 +312,40 @@ class MigrateDropsMissing implements SettingsRepositoryInterface
     public function delete(string $keyLike): void
     {
         unset($this->values[$keyLike]);
+    }
+}
+
+class SwapIsBridge extends ComposerSteps
+{
+    protected function swap(): string
+    {
+        return $this->bridgeCore();
+    }
+}
+
+/** The swap with its finisher cut down to what it does in order: the swap, then reopening. */
+class ResetTiming extends ComposerSteps
+{
+    public static ?bool $pendingDuringSwap = null;
+
+    protected function finisher(): SwapFinisher
+    {
+        $vendor = $this->vendor();
+        $storage = $this->storagePath;
+
+        return new class($this->translator, new Swapper($this->translator, $this->applier, $vendor), $this->registrar(), new Rollback($this->translator, $vendor, $this->workDir.'/trash', $this->journal, $this->installPath, $this->workDir), $vendor, $this->workDir, fn () => $this->dropStaleCode(), $storage) extends SwapFinisher {
+            public function __construct($t, $s, $r, $rb, $v, $w, $d, private string $storage)
+            {
+                parent::__construct($t, $s, $r, $rb, $v, $w, $d);
+            }
+
+            public function finishOrPutBack(array $plan, ?\Closure $bridge = null): array
+            {
+                ResetTiming::$pendingDuringSwap = Opcache::webResetPending($this->storage);
+                $this->reopen();
+
+                return ['prunedFiles' => false, 'bridged' => null];
+            }
+        };
     }
 }

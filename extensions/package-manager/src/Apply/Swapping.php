@@ -38,6 +38,24 @@ class Swapping
     public static function begin(TranslatorInterface $translator, string $vendorDir, string $storage, string $runId): void
     {
         self::write($translator, $vendorDir, ['run' => $runId, 'storage' => $storage, 'direction' => self::FORWARD, 'since' => time()]);
+
+        // A failure recorded for an earlier swap says nothing about this one.
+        foreach (self::failedFlags($vendorDir, $storage) as $flag) {
+            @unlink($flag);
+        }
+    }
+
+    /**
+     * Back to finishing forwards. Only for a put-back that was refused before any
+     * file moved: the new files and the migrated database stay together.
+     */
+    public static function forward(TranslatorInterface $translator, string $vendorDir): void
+    {
+        $current = self::read($vendorDir);
+
+        if ($current !== null && $current['direction'] === self::BACK) {
+            self::write($translator, $vendorDir, ['direction' => self::FORWARD] + $current);
+        }
     }
 
     /** Persisted before the first package is put back. */
@@ -104,12 +122,18 @@ class Swapping
         }
     }
 
+    /**
+     * A time ahead of the clock is not recent: it would never expire.
+     */
     public static function failedRecently(string $vendorDir, ?string $storage = null, int $seconds = 60): bool
     {
+        $now = time();
+
         foreach (self::failedFlags($vendorDir, $storage) as $flag) {
+            clearstatcache(true, $flag);
             $time = @filemtime($flag);
 
-            if ($time !== false && $time > time() - $seconds) {
+            if ($time !== false && $time > $now - $seconds && $time <= $now) {
                 return true;
             }
         }
@@ -117,13 +141,23 @@ class Swapping
         return false;
     }
 
-    /** @return list<string> */
+    /**
+     * The flag in storage/, and the shared temporary folder only when storage/
+     * cannot be written: any account on the host can create a file there.
+     *
+     * @return list<string>
+     */
     protected static function failedFlags(string $vendorDir, ?string $storage): array
     {
-        return array_values(array_filter([
-            $storage !== null ? \Flarum\ExtensionManager\Host\StorageDir::of($storage).'/swap.failed' : null,
-            rtrim(sys_get_temp_dir(), '/').'/extension-manager-swap-'.md5($vendorDir).'.failed',
-        ]));
+        if ($storage !== null) {
+            $dir = \Flarum\ExtensionManager\Host\StorageDir::of($storage);
+
+            if (is_dir($dir) ? is_writable($dir) : is_writable(dirname($dir))) {
+                return [$dir.'/swap.failed'];
+            }
+        }
+
+        return [rtrim(sys_get_temp_dir(), '/').'/extension-manager-swap-'.md5($vendorDir).'.failed'];
     }
 
     /** @param array<string,mixed> $data */

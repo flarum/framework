@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Run;
 
+use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Locale\TranslatorInterface;
 
 /**
@@ -50,13 +51,8 @@ class Stopping
     {
         @unlink($store->dir()."/{$run->id}/".self::FILE);
 
-        foreach (['composer.json', 'composer.lock'] as $file) {
-            $saved = $store->dir()."/{$run->id}/$file.before";
-
-            if (is_file($saved)) {
-                @copy($saved, "$base/$file");
-            }
-        }
+        // Written beside and renamed into place, keeping the file mode, as a failing run's put-back is.
+        SavedManifests::restore($store->dir().'/'.$run->id, $base);
 
         $item = $run->current();
         $where = $run->phase.($item !== null ? ' → '.$item : '');

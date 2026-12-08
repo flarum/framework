@@ -2,7 +2,7 @@ import app from 'flarum/admin/app';
 import apiUrl from '../apiUrl';
 import { alertOnce, errorPayload } from '../errors';
 import { confirmRollback, requestRollback } from '../rollback';
-import { canStop, isSwappingAnswer, pollOutcome, runIsOver, shouldPoll } from '../runState';
+import { canStop, isSwappingAnswer, pollOutcome, runIsOver, shouldPoll, stillStopping } from '../runState';
 import { confirmStop, requestStop } from '../stopRun';
 import type { RollbackPayload, Run, StatePayload, StepPayload } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
@@ -100,6 +100,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
   /** The forum answered "the new files are going in": seconds, not a failure. */
   protected swapping = false;
   protected stopping = false;
+  /** The run Stop was pressed on: a pending "Stopping…" never carries over to another. */
+  protected stoppedRun: string | null = null;
   /** Whether reading progress (GET /state) is failing too. */
   protected readsFailing = false;
 
@@ -139,6 +141,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
       this.paused = false;
       this.swapping = false;
     }
+
+    this.stopping = stillStopping(this.stopping, this.stoppedRun, run);
 
     if (!this.rollingBack && !this.paused && shouldPoll(run, this.polling)) {
       this.poll();
@@ -649,6 +653,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
 
   stop(runId: string) {
     this.stopping = true;
+    this.stoppedRun = runId;
     m.redraw();
 
     requestStop(runId)

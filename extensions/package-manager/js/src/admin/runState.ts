@@ -270,3 +270,12 @@ export function isSwappingAnswer(status: number | null, body: unknown, header: s
 export function canStop(run: RunLike | null | undefined): boolean {
   return runIsLive(run) && (run?.phase === 'plan' || run?.phase === 'fetch');
 }
+
+/**
+ * Whether the panel still shows "Stopping…": only for the run the Stop was
+ * pressed on, and only while that run can still be stopped. A stop the run
+ * no longer honours, or the next run, must get a working Stop button again.
+ */
+export function stillStopping(stopping: boolean, stoppedRunId: string | null, run: (RunLike & { id?: string }) | null | undefined): boolean {
+  return stopping && !!run?.id && run.id === stoppedRunId && canStop(run);
+}
