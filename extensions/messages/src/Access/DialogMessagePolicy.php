@@ -11,6 +11,7 @@ namespace Flarum\Messages\Access;
 
 use Carbon\Carbon;
 use Flarum\Messages\DialogMessage;
+use Flarum\Messages\DialogMessageFlag;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\Access\AbstractPolicy;
 use Flarum\User\User;
@@ -89,6 +90,15 @@ class DialogMessagePolicy extends AbstractPolicy
         }
 
         return $message->dialog !== null && MessagingPermission::canSendIn($actor, $message->dialog);
+    }
+
+    /** Callers find the message among those the actor can see: this doesn't check it. */
+    public function flag(User $actor, DialogMessage $message): bool
+    {
+        return $message->isComment()
+            && ! $message->isHidden()
+            && $message->user_id !== $actor->id
+            && $actor->hasPermission(DialogMessageFlag::FLAG_PERMISSION);
     }
 
     /** A notice records what happened; it isn't its member's to change. */

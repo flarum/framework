@@ -44,6 +44,16 @@ const MessageControls = {
       );
     }
 
+    // With flarum/flags.
+    if (message.canFlag() && !message.isHidden()) {
+      items.add(
+        'report',
+        <Button icon="fas fa-flag" onclick={() => app.modal.show(() => import('../components/ReportMessageModal'), { message })}>
+          {app.translator.trans('flarum-messages.forum.message_controls.report_button')}
+        </Button>
+      );
+    }
+
     return items;
   },
 

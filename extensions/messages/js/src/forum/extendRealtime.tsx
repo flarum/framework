@@ -25,6 +25,8 @@ const MESSAGE_CHANGED_EVENTS = [
 ];
 /** Deleted for good. */
 const MESSAGE_DELETED_EVENT = 'Flarum\\Messages\\DialogMessage\\Event\\Deleted';
+/** With flarum/flags: sent to those who read reports, with their counts. */
+const MESSAGE_FLAG_EVENTS = ['Flarum\\Messages\\DialogMessageFlag\\Event\\Created', 'Flarum\\Messages\\DialogMessageFlag\\Event\\Dismissed'];
 /** Sent to the authors of what was read. */
 const USER_READ_EVENT = 'Flarum\\Messages\\Dialog\\Event\\UserRead';
 
@@ -50,6 +52,19 @@ export default function extendRealtime() {
     MESSAGE_LIKE_EVENTS.forEach((event) => realtime.onUserChannelEvent(event, onMessageLikesChanged));
   }
 
+  if ('flarum-flags' in flarum.extensions) {
+    MESSAGE_FLAG_EVENTS.forEach((event) =>
+      realtime.onUserChannelEvent(event, (data: unknown) => {
+        const counts = data as { messageFlagCount: number; newMessageFlagCount: number };
+
+        app.forum.pushAttributes({ messageFlagCount: counts.messageFlagCount });
+        app.session.user?.pushAttributes({ newMessageFlagCount: counts.newMessageFlagCount });
+        app.messageFlags?.invalidate();
+        m.redraw();
+      })
+    );
+  }
+
   realtime.extend(app, { name: 'flarum-messages', exports: {} });
 
   // Pusher buffers nothing: whatever arrived while the socket was down is
@@ -59,6 +74,15 @@ export default function extendRealtime() {
     if (app.dialogs.hasItems()) app.dialogs.revalidate();
     if (app.dropdownDialogs.hasItems()) app.dropdownDialogs.revalidate();
     if (app.session.user) app.store.find('users', app.session.user.id()!).catch(() => {});
+
+    // With flarum/flags: reports made or dismissed meanwhile.
+    if (app.messageFlags && app.forum.attribute<boolean>('canViewMessageFlags')) {
+      app.messageFlags.invalidate();
+      app
+        .request<any>({ method: 'GET', url: app.forum.attribute('apiUrl') })
+        .then((payload) => app.store.pushPayload(payload))
+        .catch(() => {});
+    }
   });
 
   // The list is kept current as messages arrive, and refetched after a

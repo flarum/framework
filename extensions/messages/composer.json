@@ -37,6 +37,7 @@
             "optional-dependencies": [
                 "flarum/audit",
                 "flarum/deck",
+                "flarum/flags",
                 "flarum/gdpr",
                 "flarum/likes",
                 "flarum/mentions",
@@ -100,6 +101,7 @@
     "require-dev": {
         "flarum/testing": "^2.1.0-beta.3",
         "flarum/audit": "*",
+        "flarum/flags": "*",
         "flarum/gdpr": "*",
         "flarum/likes": "*",
         "flarum/mentions": "*",

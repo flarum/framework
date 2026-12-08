@@ -11,6 +11,7 @@ namespace Flarum\Messages\Data;
 
 use Flarum\Gdpr\Data\Type;
 use Flarum\Messages\DialogMessage;
+use Flarum\Messages\DialogMessageFlag;
 use Flarum\Messages\UserDialogState;
 use Illuminate\Support\Arr;
 
@@ -18,7 +19,8 @@ use Illuminate\Support\Arr;
  * A member's private messages, for flarum/gdpr. Follows what it does with
  * posts: all of them in the export, addresses removed on anonymising, gone on
  * erasure. Erasure goes through the model so the dialogs' first and last
- * message pointers are repaired as each message leaves.
+ * message pointers are repaired as each message leaves, and copies of them
+ * that reports to moderators hold are removed.
  */
 class Messages extends Type
 {
@@ -72,5 +74,44 @@ class Messages extends Type
         DialogMessage::withoutDeletingNotifications(
             fn () => $messages->each(fn (DialogMessage $message) => $message->delete())
         );
+
+        $this->deleteFromReports();
+    }
+
+    /**
+     * Reports of their own messages went with them. Reports of others' messages
+     * may hold copies of theirs, as context. Every report is read: the member's
+     * messages in a conversation may have been deleted forever already, while
+     * copies of them remain. Only open reports are kept, so there are few.
+     */
+    protected function deleteFromReports(): void
+    {
+        if (! (new DialogMessageFlag())->getConnection()->getSchemaBuilder()->hasTable('dialog_message_flags')) {
+            return;
+        }
+
+        DialogMessageFlag::query()->select(['id', 'snapshot'])->lazyById()->each(function (DialogMessageFlag $flag) {
+            if (! $this->holdsCopies($flag)) {
+                return;
+            }
+
+            // Locked, so that two erasures at once can't put back what the other removed.
+            $flag->getConnection()->transaction(function () use ($flag) {
+                $flag = DialogMessageFlag::query()->lockForUpdate()->find($flag->id);
+
+                if ($flag && $this->holdsCopies($flag)) {
+                    $flag->snapshot = ['messages' => array_values(array_filter(
+                        $flag->snapshot['messages'] ?? [],
+                        fn (array $message) => ($message['userId'] ?? null) !== $this->user->id
+                    ))];
+                    $flag->save();
+                }
+            });
+        });
+    }
+
+    protected function holdsCopies(DialogMessageFlag $flag): bool
+    {
+        return in_array($this->user->id, array_column($flag->snapshot['messages'] ?? [], 'userId'), true);
     }
 }
