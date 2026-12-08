@@ -52,9 +52,9 @@ class IndexTest extends TestCase
     }
 
     /**
-     * extensions_enabled can list extensions this codebase doesn't boot; admin must not show them as enabled.
+     * extensions_enabled can list extensions this codebase doesn't have; admin must not show them as enabled.
      */
-    public function test_admin_payload_lists_only_extensions_this_process_boots(): void
+    public function test_admin_payload_lists_the_enabled_extensions_not_the_stored_setting(): void
     {
         $this->setting('extensions_enabled', json_encode(['flarum-tags']));
 

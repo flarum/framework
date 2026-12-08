@@ -42,9 +42,6 @@ class ExtensionManager
     /** @var string[]|null */
     protected ?array $pendingEnabledExtensions = null;
 
-    /** @var array{stored: mixed, ids: string[]}|null */
-    protected ?array $installedEnabled = null;
-
     public function __construct(
         protected SettingsRepositoryInterface $config,
         protected Paths $paths,
@@ -410,35 +407,11 @@ class ExtensionManager
     {
         return $this->pendingEnabledExtensions
             ?? ($this->container->bound(MigrationContext::class) ? $this->container->make(MigrationContext::class)->enabledExtensionIds : null)
-            ?? $this->installedEnabled();
-    }
-
-    /**
-     * The stored ids that are installed in this codebase. Not saved: the setting is shared by every codebase
-     * on this database, and another one (the next release during a deploy) may have the extension.
-     *
-     * @return string[]
-     */
-    protected function installedEnabled(): array
-    {
-        $stored = $this->config->get('extensions_enabled');
-
-        if ($this->installedEnabled === null || $this->installedEnabled['stored'] !== $stored) {
-            $extensions = $this->getExtensions();
-            $ids = json_decode((string) $stored, true) ?? [];
-            $installed = array_values(array_filter($ids, fn ($id) => $extensions->has($id)));
-
-            if (count($installed) !== count($ids)) {
-                $installed = array_map(
-                    fn (Extension $extension) => $extension->getId(),
-                    array_values($this->sortDependencies(array_map(fn ($id) => $extensions->get($id), $installed)))
-                );
-            }
-
-            $this->installedEnabled = ['stored' => $stored, 'ids' => $installed];
-        }
-
-        return $this->installedEnabled['ids'];
+            // Skips ids that aren't installed, but leaves them in the setting until `migrate` runs.
+            ?? array_values(array_filter(
+                json_decode((string) $this->config->get('extensions_enabled'), true) ?? [],
+                fn ($id) => $this->getExtensions()->has($id)
+            ));
     }
 
     /**

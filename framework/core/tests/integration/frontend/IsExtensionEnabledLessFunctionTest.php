@@ -20,7 +20,7 @@ class IsExtensionEnabledLessFunctionTest extends TestCase
      * believes one is enabled calls its mixins, and compiling fails.
      */
     #[Test]
-    public function follows_the_extensions_this_process_boots_not_the_stored_setting(): void
+    public function follows_the_enabled_extensions_not_the_stored_setting(): void
     {
         $this->setting('extensions_enabled', json_encode(['flarum-tags']));
 

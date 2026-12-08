@@ -12,7 +12,6 @@ namespace Flarum\Admin\Content;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Foundation\Application;
 use Flarum\Frontend\Document;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\View\Factory;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
@@ -20,8 +19,7 @@ class Index
 {
     public function __construct(
         protected Factory $view,
-        protected ExtensionManager $extensions,
-        protected SettingsRepositoryInterface $settings
+        protected ExtensionManager $extensions
     ) {
     }
 

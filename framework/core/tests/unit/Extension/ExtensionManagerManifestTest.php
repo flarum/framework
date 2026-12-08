@@ -190,6 +190,23 @@ class ExtensionManagerManifestTest extends TestCase
         $this->assertSame(['flarum-mentions'], $manager->getEnabled());
     }
 
+    /**
+     * Another release may be missing an unrelated extension; that must not change what boots here.
+     */
+    #[Test]
+    public function a_missing_id_does_not_change_which_installed_extensions_are_enabled(): void
+    {
+        $this->storedEnabled = '["acme-x","flarum-tags","acme-gone"]';
+
+        $manager = $this->manager(json_encode(['packages' => [
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Tags']]],
+            ['name' => 'acme/y', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Y']]],
+            ['name' => 'acme/x', 'type' => 'flarum-extension', 'require' => ['acme/y' => '*'], 'extra' => ['flarum-extension' => ['title' => 'X']]],
+        ]]));
+
+        $this->assertSame(['acme-x', 'flarum-tags'], $manager->getEnabled());
+    }
+
     #[Test]
     public function reads_extensions_from_a_valid_manifest(): void
     {
