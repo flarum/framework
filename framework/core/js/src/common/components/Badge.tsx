@@ -9,6 +9,7 @@ export interface IBadgeAttrs extends ComponentAttrs {
   type?: string;
   label?: string;
   color?: string;
+  tooltipContainer?: string | HTMLElement | false;
 }
 
 /**
@@ -21,12 +22,14 @@ export interface IBadgeAttrs extends ComponentAttrs {
  *   class name of `Badge--{type}`.
  * - `icon` The name of an icon to show inside the badge.
  * - `label`
+ * - `tooltipContainer` Where the label's tooltip is appended (see Tooltip's
+ *   `container`), e.g. `'body'` to escape a clipping or stacking ancestor.
  *
  * All other attrs will be assigned as attributes on the badge element.
  */
 export default class Badge<CustomAttrs extends IBadgeAttrs = IBadgeAttrs> extends Component<CustomAttrs> {
   view() {
-    const { type, icon: iconName, label, color, style = {}, ...attrs } = this.attrs;
+    const { type, icon: iconName, label, color, tooltipContainer, style = {}, ...attrs } = this.attrs;
 
     const className = classList('Badge', [type && `Badge--${type}`], attrs.className, textContrastClass(color));
 
@@ -54,6 +57,10 @@ export default class Badge<CustomAttrs extends IBadgeAttrs = IBadgeAttrs> extend
     // If we don't have a tooltip label, don't render the tooltip component.
     if (!label) return badgeNode;
 
-    return <Tooltip text={label}>{badgeNode}</Tooltip>;
+    return (
+      <Tooltip text={label} container={tooltipContainer}>
+        {badgeNode}
+      </Tooltip>
+    );
   }
 }

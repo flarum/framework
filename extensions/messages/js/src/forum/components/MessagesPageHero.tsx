@@ -4,6 +4,7 @@ import Icon from 'flarum/common/components/Icon';
 import ItemList from 'flarum/common/utils/ItemList';
 import Avatar from 'flarum/common/components/Avatar';
 import Tooltip from 'flarum/common/components/Tooltip';
+import Badge from 'flarum/common/components/Badge';
 import GroupBadge from 'flarum/common/components/GroupBadge';
 import Link from 'flarum/common/components/Link';
 import Button from 'flarum/common/components/Button';
@@ -129,13 +130,20 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
     }
 
     const recipient = dialog.recipient();
+    const badges = recipient?.badges().toArray() || [];
+
+    // A theme's header stacked over the hero would cover the badges' tooltips.
+    // The attrs are copied: an extension's badge may share its attrs object.
+    badges.forEach((badge: any) => {
+      if (badge?.tag === Badge || badge?.tag?.prototype instanceof Badge) badge.attrs = { ...badge.attrs, tooltipContainer: 'body' };
+    });
 
     return [
       <div className="MessagesPageHero-name">
         <h1 className="MessagesPageHero-title">
           {(recipient && <Link href={app.route.user(recipient!)}>{username(recipient)}</Link>) || username(recipient)}
         </h1>
-        {!!recipient?.badges().toArray().length && <ul className="MessagesPageHero-badges badges">{listItems(recipient.badges().toArray())}</ul>}
+        {!!badges.length && <ul className="MessagesPageHero-badges badges">{listItems(badges)}</ul>}
       </div>,
       this.recipientCannotReply() && (
         <div className="MessagesPageHero-cannotReply">{app.translator.trans('flarum-messages.forum.dialog_section.cannot_reply_text')}</div>
