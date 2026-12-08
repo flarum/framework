@@ -79,12 +79,58 @@ class FormatterStaleCacheTest extends TestCase
     #[Test]
     public function a_cached_renderer_whose_class_is_not_loaded_yet_is_reused(): void
     {
-        // A fresh request has not declared the compiled class: reading the
-        // entry must load it from the cache directory, not mistake it for stale.
+        $store = new UnwritableArrayStore(serializesValues: true);
+        $store->seed('flarum.formatter', $this->bundleCompiledByAnotherProcess($class));
+
+        $formatter = new Formatter(new Repository($store), $this->cacheDir);
+
+        $this->assertSame('<b>compiled elsewhere</b>', $formatter->render('<r><GREET/></r>'));
+        $this->assertInstanceOf($class, $store->get('flarum.formatter')['renderer']);
+        $this->assertSame(0, $store->writes, 'A valid cached formatter was rebuilt.');
+    }
+
+    #[Test]
+    public function a_subclass_reading_its_own_cache_key_still_loads_its_renderer_class(): void
+    {
+        // An extension's formatter reading its own cache key, without calling the parent.
+        $cache = $this->cacheWith($this->bundleCompiledByAnotherProcess($class));
+        $formatter = new class($cache, $this->cacheDir) extends Formatter {
+            protected function getComponent(string $name): mixed
+            {
+                return $this->cache->get('flarum.formatter')[$name];
+            }
+        };
+
+        $this->assertSame('<b>compiled elsewhere</b>', $formatter->render('<r><GREET/></r>'));
+    }
+
+    #[Test]
+    public function parsing_and_the_javascript_keep_using_the_cached_entry(): void
+    {
+        $bundle = $this->bundleCompiledByAnotherProcess($class);
+        $bundle['renderer'] = $this->staleBundle()['renderer'];
+
+        $store = new UnwritableArrayStore(serializesValues: true);
+        $store->seed('flarum.formatter', $bundle);
+
+        $formatter = new Formatter(new Repository($store), $this->cacheDir);
+
+        $this->assertSame('<r><GREET>[greet]</GREET></r>', $formatter->parse('[greet]'));
+        $this->assertSame($bundle['js'], $formatter->getJs());
+        $this->assertSame(0, $store->writes, 'Only the renderer needs its class file.');
+    }
+
+    /**
+     * A valid formatter whose renderer class this process has not declared,
+     * as a fresh request finds it.
+     */
+    private function bundleCompiledByAnotherProcess(?string &$class): array
+    {
         $configurator = new Configurator;
         $configurator->rendering->setEngine('PHP');
         $configurator->rendering->getEngine()->cacheDir = $this->cacheDir; // @phpstan-ignore-line
-        $configurator->tags->add('GREET')->template = '<b>compiled elsewhere</b>';
+        $configurator->BBCodes->addCustom('[greet]', '<b>compiled elsewhere</b>');
+        $configurator->enableJavaScript();
         $bundle = $configurator->finalize();
 
         $class = 'Renderer_'.bin2hex(random_bytes(20));
@@ -93,14 +139,7 @@ class FormatterStaleCacheTest extends TestCase
         $bundle['renderer'] = $this->incompleteInstanceOf($class);
         file_put_contents("$this->cacheDir/$class.php", "<?php\n".$engine->generate($configurator->rendering)); // @phpstan-ignore-line
 
-        $store = new UnwritableArrayStore(serializesValues: true);
-        $store->seed('flarum.formatter', $bundle);
-
-        $formatter = new Formatter(new Repository($store), $this->cacheDir);
-
-        $this->assertSame('<b>compiled elsewhere</b>', $formatter->render('<r><GREET/></r>'));
-        $this->assertInstanceOf($class, $store->get('flarum.formatter')['renderer']);
-        $this->assertSame(0, $store->writes, 'A valid cached formatter was rebuilt.');
+        return $bundle;
     }
 
     /**

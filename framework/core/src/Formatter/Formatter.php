@@ -317,12 +317,10 @@ class Formatter
             return $this->getConfigurator()->finalize();
         });
 
-        // The renderer's class is compiled into the cache directory. An entry
-        // that outlived that file (a request storing it while the cache was
-        // being cleared) would otherwise break rendering until the next clear.
-        // Overwritten rather than forgotten and re-read, which could return the
-        // same entry when the delete fails or another request stores it again.
-        if (! ($formatter['renderer'] ?? null) instanceof Renderer) {
+        // The entry can outlive the renderer class file it needs (stored while
+        // the cache was being cleared). Overwrite it: forgetting and re-reading
+        // can return the same entry.
+        if ($name === 'renderer' && ! ($formatter['renderer'] ?? null) instanceof Renderer) {
             $formatter = $this->getConfigurator()->finalize();
             $this->cache->forever('flarum.formatter', $formatter);
         }
@@ -359,6 +357,9 @@ class Formatter
 
     protected function getRenderer(): Renderer
     {
+        // Here as well for subclasses that override getComponent().
+        $this->registerRendererAutoloader();
+
         $this->renderer ??= $this->getComponent('renderer');
 
         // Rendering callbacks may set parameters for the post being rendered,
