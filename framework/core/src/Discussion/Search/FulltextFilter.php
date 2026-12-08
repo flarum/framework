@@ -55,6 +55,7 @@ class FulltextFilter extends AbstractFulltextFilter
 
     protected function like(DatabaseSearchState $state, string $value): void
     {
+        $value = addcslashes($value, '\\%_');
         $query = $state->getQuery();
         $grammar = $query->getGrammar();
 
@@ -63,7 +64,7 @@ class FulltextFilter extends AbstractFulltextFilter
                 ->from('posts')
                 ->whereColumn('posts.discussion_id', 'discussions.id')
                 ->where('posts.type', 'comment')
-                ->where('posts.content', 'like', "%$value%")
+                ->whereLike('posts.content', "%$value%")
                 ->whereIn('posts.id', Post::whereVisibleTo($state->getActor())->select('posts.id')->toBase());
         };
 
@@ -77,7 +78,7 @@ class FulltextFilter extends AbstractFulltextFilter
                 $matchingComments($query)->selectRaw($coalesce);
             }, 'most_relevant_post_id')
             ->where(function (Builder $query) use ($value, $matchingComments) {
-                $query->where('discussions.title', 'like', "%$value%")
+                $query->whereLike('discussions.title', "%$value%")
                     ->orWhereExists(function (QueryBuilder $query) use ($matchingComments) {
                         $matchingComments($query)->selectRaw('1');
                     });

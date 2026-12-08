@@ -116,10 +116,8 @@ class ShowOpenSearchSuggestionsController implements RequestHandlerInterface
             ->where(function (Builder $titles) use ($words, $patterns) {
                 foreach ($words as $word) {
                     $titles->where(function (Builder $title) use ($word, $patterns) {
-                        foreach ($this->cases($word) as $case) {
-                            foreach ($patterns as $pattern) {
-                                $title->orWhereLike('discussions.title', sprintf($pattern, $case));
-                            }
+                        foreach ($patterns as $pattern) {
+                            $title->orWhereLike('discussions.title', sprintf($pattern, $word));
                         }
                     });
                 }
@@ -149,26 +147,5 @@ class ShowOpenSearchSuggestionsController implements RequestHandlerInterface
     protected function withoutAccents(string $text): string
     {
         return (string) preg_replace('/\p{Mn}+/u', '', (string) Normalizer::normalize($text, Normalizer::FORM_D));
-    }
-
-    /**
-     * The word as typed and, when it has letters beyond ASCII, as it would be
-     * written in lower, upper and title case: SQLite's LIKE ignores the case
-     * of ASCII letters only.
-     *
-     * @return string[]
-     */
-    protected function cases(string $word): array
-    {
-        if (! preg_match('/[^\x00-\x7F]/', $word)) {
-            return [$word];
-        }
-
-        return array_values(array_unique([
-            $word,
-            mb_strtolower($word),
-            mb_strtoupper($word),
-            mb_convert_case($word, MB_CASE_TITLE),
-        ]));
     }
 }

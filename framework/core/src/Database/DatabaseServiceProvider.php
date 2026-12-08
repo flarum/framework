@@ -12,11 +12,13 @@ namespace Flarum\Database;
 use Faker\Factory as FakerFactory;
 use Faker\Generator as FakerGenerator;
 use Flarum\Database\Exception\TablePrefixTooLong;
+use Flarum\Database\SQLite\SQLiteConnection;
 use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\Foundation\Paths;
 use Illuminate\Container\Container as ContainerImplementation;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Capsule\Manager;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Database\DatabaseTransactionsManager;
@@ -33,6 +35,7 @@ class DatabaseServiceProvider extends AbstractServiceProvider
     {
         $this->registerEloquentFactory();
         $this->registerBuilderMacros();
+        $this->registerSQLiteDriver();
 
         $this->container->singleton(Manager::class, function (ContainerImplementation $container) {
             $manager = new Manager($container);
@@ -96,6 +99,13 @@ class DatabaseServiceProvider extends AbstractServiceProvider
 
         $this->container->singleton('flarum.database.model_private_checkers', function () {
             return [];
+        });
+    }
+
+    protected function registerSQLiteDriver(): void
+    {
+        Connection::resolverFor('sqlite', static function ($connection, string $database, string $prefix, array $config) {
+            return new SQLiteConnection($connection, $database, $prefix, $config);
         });
     }
 
