@@ -12,6 +12,7 @@ namespace Flarum\Realtime\Listener;
 use Flarum\Api\ApiKey;
 use Flarum\Http\AccessToken;
 use Flarum\Realtime\Push\Jobs\TerminateConnectionsJob;
+use Flarum\Suspend\Event\SessionsTerminated;
 use Flarum\User\Event\LoggedOut;
 use Flarum\User\Event\OtherSessionsTerminated;
 use Flarum\User\Event\PasswordChanged;
@@ -46,6 +47,10 @@ class TerminateRevokedConnections
             $this->terminateUser($event->user->id);
         });
         $events->listen(OtherSessionsTerminated::class, function (OtherSessionsTerminated $event) {
+            $this->terminateUser($event->user->id);
+        });
+        // From flarum/suspend; never dispatched without it.
+        $events->listen(SessionsTerminated::class, function (SessionsTerminated $event) {
             $this->terminateUser($event->user->id);
         });
         // Token types are subclasses, and Eloquent names its events after the

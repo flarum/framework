@@ -96,6 +96,7 @@
         "flarum/phpstan": "^2.1.0-beta.3",
         "flarum/testing": "^2.1.0-beta.3",
         "flarum/messages": "^2.1.0-beta.3",
+        "flarum/suspend": "*",
         "fof/discussion-views": "^2.0.0"
     },
     "minimum-stability": "dev",
