@@ -38,6 +38,19 @@ class Formatter
     protected $cacheDir;
 
     /**
+     * @var bool
+     */
+    protected $rendererAutoloaded = false;
+
+    /**
+     * The formatter rebuilt in this process when the cache would not store it,
+     * serialized so every component fetched from it is a fresh copy.
+     *
+     * @var string|null
+     */
+    protected $unstored;
+
+    /**
      * @param Repository $cache
      * @param string $cacheDir
      */
@@ -148,6 +161,8 @@ class Formatter
     public function flush()
     {
         $this->cache->forget('flarum.formatter');
+
+        $this->unstored = null;
     }
 
     /**
@@ -209,11 +224,48 @@ class Formatter
      */
     protected function getComponent($name)
     {
+        // Only for the renderer: parsing and the JavaScript need nothing from
+        // its compiled file.
+        if ($name === 'renderer') {
+            $this->registerRendererAutoloader();
+        }
+
+        if ($this->unstored !== null) {
+            return unserialize($this->unstored)[$name];
+        }
+
         $formatter = $this->cache->rememberForever('flarum.formatter', function () {
             return $this->getConfigurator()->finalize();
         });
 
+        // The entry can outlive the renderer class file it needs (stored while
+        // the cache was being cleared). Overwrite it: forgetting and re-reading
+        // can return the same entry.
+        if ($name === 'renderer' && ! (isset($formatter['renderer']) && $formatter['renderer'] instanceof Renderer)) {
+            $formatter = $this->getConfigurator()->finalize();
+
+            // Otherwise every post rendered after this would rebuild it again.
+            if (! $this->cache->forever('flarum.formatter', $formatter)) {
+                $this->unstored = serialize($formatter);
+            }
+        }
+
         return $formatter[$name];
+    }
+
+    protected function registerRendererAutoloader()
+    {
+        if ($this->rendererAutoloaded) {
+            return;
+        }
+
+        spl_autoload_register(function ($class) {
+            if (file_exists($file = $this->cacheDir.'/'.$class.'.php')) {
+                include $file;
+            }
+        });
+
+        $this->rendererAutoloaded = true;
     }
 
     /**
@@ -238,11 +290,8 @@ class Formatter
      */
     protected function getRenderer()
     {
-        spl_autoload_register(function ($class) {
-            if (file_exists($file = $this->cacheDir.'/'.$class.'.php')) {
-                include $file;
-            }
-        });
+        // Here as well for subclasses that override getComponent().
+        $this->registerRendererAutoloader();
 
         return $this->getComponent('renderer');
     }
