@@ -17,7 +17,6 @@ use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
-use Illuminate\Database\PostgresConnection;
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -88,11 +87,7 @@ class ListTest extends TestCase
 
         $ids = Arr::pluck($data, 'id');
 
-        if ($this->database() instanceof PostgresConnection) {
-            $this->assertEqualsCanonicalizing(['3', '4', '5'], $ids);
-        } else {
-            $this->assertEqualsCanonicalizing(['1', '4', '5'], $ids);
-        }
+        $this->assertSame(['5', '4', '3'], $ids);
     }
 
     #[Test]
