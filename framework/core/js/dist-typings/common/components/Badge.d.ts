@@ -4,6 +4,7 @@ export interface IBadgeAttrs extends ComponentAttrs {
     type?: string;
     label?: string;
     color?: string;
+    tooltipContainer?: string | HTMLElement | false;
 }
 /**
  * The `Badge` component represents a user/discussion badge, indicating some
@@ -15,6 +16,8 @@ export interface IBadgeAttrs extends ComponentAttrs {
  *   class name of `Badge--{type}`.
  * - `icon` The name of an icon to show inside the badge.
  * - `label`
+ * - `tooltipContainer` Where the label's tooltip is appended (see Tooltip's
+ *   `container`), e.g. `'body'` to escape a clipping or stacking ancestor.
  *
  * All other attrs will be assigned as attributes on the badge element.
  */
