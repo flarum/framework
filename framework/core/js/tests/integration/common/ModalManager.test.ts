@@ -172,6 +172,27 @@ describe('ModalManager', () => {
       expect(app.modal.isModalOpen()).toBe(false);
     });
 
+    test('a modal stops taking input as soon as it starts animating out', () => {
+      app.modal.show(MyModal);
+      app.modal.show(MySecondModal, {}, true);
+      m.redraw.sync();
+
+      const [below, closing] = Array.from(root.querySelectorAll<HTMLElement>('.ModalManager .Modal'));
+
+      manager.animateHide();
+
+      expect(closing.inert).toBe(true);
+      expect(below.inert).toBeFalsy();
+
+      closing.dispatchEvent(new Event('transitionend'));
+      m.redraw.sync();
+
+      expect(Array.from(root.querySelectorAll('.ModalManager .Modal'))).toEqual([below]);
+
+      app.modal.close();
+      m.redraw.sync();
+    });
+
     test('a modal closed some other way while animating out does not stop later modals from closing', () => {
       app.modal.show(MyModal);
       m.redraw.sync();
