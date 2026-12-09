@@ -45,8 +45,9 @@ export default class Routes implements IExtender {
 
   /**
    * Remove a route from the application, such as one registered by core or
-   * by another extension. Removals are applied after this extender's own
-   * additions, so a route added and removed by the same extender is removed.
+   * by another extension, including one registered in an initializer.
+   * Removals are applied before this extender's own additions, so removing a
+   * route and adding one under the same name replaces it.
    *
    * @param name The name of the route.
    */
@@ -66,6 +67,16 @@ export default class Routes implements IExtender {
     Object.assign(app.routes, this.routes);
     Object.assign(app.route, this.helpers);
 
-    this.removedRoutes.forEach((name) => delete app.routes[name]);
+    if (this.removedRoutes.length === 0) return;
+
+    app.beforeMount(() => {
+      this.removedRoutes.forEach((name) => {
+        if (name in this.routes) {
+          app.routes[name] = this.routes[name];
+        } else {
+          delete app.routes[name];
+        }
+      });
+    });
   }
 }

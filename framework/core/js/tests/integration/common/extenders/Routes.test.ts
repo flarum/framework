@@ -93,16 +93,39 @@ describe('Routes extender', () => {
     expect(() => app.route('removable')).toThrow();
   });
 
-  test('a route added and removed by the same extender is removed', () => {
+  test.each([
+    ['remove then add', new Routes().remove('replaceable').add('replaceable', '/replaced', null)],
+    ['add then remove', new Routes().add('replaceable', '/replaced', null).remove('replaceable')],
+  ])('a route removed and added by the same extender is replaced (%s)', (_order, replacing) => {
     app.bootExtensions({
-      test: {
-        extend: [new Routes().add('removableSame', '/removable-same', null).remove('removableSame')],
+      first: {
+        extend: [new Routes().add('replaceable', '/original', null)],
+      },
+      second: {
+        extend: [replacing],
       },
     });
 
     app.boot();
 
-    expect(app.routes).not.toHaveProperty('removableSame');
+    expect(app.route('replaceable')).toBe('/replaced');
+  });
+
+  test('a route registered in an initializer is removed', () => {
+    app.initializers.add('test-route-initializer', () => {
+      app.routes.fromInitializer = { path: '/from-initializer', component: null };
+    });
+
+    app.bootExtensions({
+      test: {
+        extend: [new Routes().remove('fromInitializer')],
+      },
+    });
+
+    app.boot();
+    app.initializers.remove('test-route-initializer');
+
+    expect(app.routes).not.toHaveProperty('fromInitializer');
   });
 
   test('removing a route that does not exist does not throw', () => {
@@ -117,8 +140,11 @@ describe('Routes extender', () => {
 
   test('removing a route leaves other routes intact', () => {
     app.bootExtensions({
-      test: {
-        extend: [new Routes().add('kept', '/kept', null).add('dropped', '/dropped', null).remove('dropped')],
+      first: {
+        extend: [new Routes().add('kept', '/kept', null).add('dropped', '/dropped', null)],
+      },
+      second: {
+        extend: [new Routes().remove('dropped')],
       },
     });
 
