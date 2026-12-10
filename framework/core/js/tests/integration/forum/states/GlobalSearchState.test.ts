@@ -62,10 +62,6 @@ describe('GlobalSearchState reads the search from the address', () => {
   });
 });
 
-/**
- * The server lists a page without an address sort that is not a string or an
- * address filter that is not a map, so the browser must not apply them either.
- */
 describe('GlobalSearchState keeps only a well-formed sort and filter from the address', () => {
   test('a sort that is not a string is no sort', () => {
     visit('?sort[]=oldest');
