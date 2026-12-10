@@ -190,7 +190,7 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
     return app.store
       .find<User[]>('users', { filter: { q: query } })
       .then((results) => {
-        this.results(new Map(this.results()).set(query, results));
+        this.results().set(query, results);
       })
       .finally(() => {
         this.loading = false;
