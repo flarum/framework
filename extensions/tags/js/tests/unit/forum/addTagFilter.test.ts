@@ -19,7 +19,7 @@ const coreJsDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../
 let routeTagsParam: string | undefined;
 
 /** What m.route.param() would return for the current route. */
-let routeParams: Record<string, string | undefined> = {};
+let routeParams: Record<string, unknown> = {};
 
 beforeAll(() => {
   const cwd = process.cwd();
@@ -159,6 +159,12 @@ describe("a tag's default sort", () => {
     routeParams = { tags: 'sorted', sort: 'newest' };
 
     expect(params().sort).toBe('newest');
+  });
+
+  it('is used when the sort in the address is not a string', () => {
+    routeParams = { tags: 'sorted', sort: ['newest'] };
+
+    expect(params().sort).toBe('az');
   });
 
   it('is absent for a tag that has not set one', () => {
