@@ -20,7 +20,7 @@ const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
  * Mounts an editor whose loading finishes only when the test says so, the
  * way an extension's loader (an editor driver, say) holds it up.
  */
-function mountEditor() {
+function mountEditor(attrs: Record<string, unknown> = {}) {
   let finishLoading!: () => void;
   const loading = new Promise<void>((resolve) => (finishLoading = resolve));
 
@@ -36,7 +36,7 @@ function mountEditor() {
   const composer: any = { editor: null };
   const onTextEditorBuilt = jest.fn();
 
-  m.mount(root, { view: () => m(TextEditor as any, { composer, onTextEditorBuilt, value: '' }) });
+  m.mount(root, { view: () => m(TextEditor as any, { composer, onTextEditorBuilt, value: '', ...attrs }) });
 
   return { root, composer, onTextEditorBuilt, finishLoading, remove: () => m.mount(root, null) };
 }
@@ -74,15 +74,13 @@ describe('TextEditor', () => {
 
   // On phones the submit button's visible label is hidden, leaving only its icon.
   it('names the submit button after its label', async () => {
-    jest.spyOn(TextEditor.prototype, 'buildEditor').mockImplementation(() => ({} as any));
+    const editor = mountEditor({ submitLabel: 'Post Reply' });
 
-    const root = document.createElement('div');
-    document.body.appendChild(root);
-    m.mount(root, { view: () => m(TextEditor as any, { composer: { editor: null }, submitLabel: 'Post Reply', value: '' }) });
+    editor.finishLoading();
     await flushPromises();
 
-    expect(root.querySelector('.item-submit button')?.getAttribute('aria-label')).toBe('Post Reply');
+    expect(editor.root.querySelector('.item-submit button')?.getAttribute('aria-label')).toBe('Post Reply');
 
-    m.mount(root, null);
+    editor.remove();
   });
 });
