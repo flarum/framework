@@ -87,12 +87,16 @@ export default class GlobalSearchState extends SearchState {
    * This can be used to generate a link that clears filters.
    */
   stickyParams(): SearchParams {
+    // The server ignores a sort that is not a string and a filter that is not a map.
+    const sort = m.route.param('sort');
+    const filter = m.route.param('filter');
+
     return {
-      sort: m.route.param('sort'),
+      ...(typeof sort === 'string' ? { sort } : {}),
       q: this.routeSearch(),
       // Objects must be copied, otherwise they are passed by reference.
       // Which could end up undesirably modifying the mithril route params.
-      filter: Object.assign({}, m.route.param('filter')),
+      filter: Object.assign({}, typeof filter === 'object' ? filter : undefined),
     };
   }
 
