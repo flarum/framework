@@ -99,10 +99,9 @@ class Document implements Renderable
      * the forum/admin stylesheet so that user-supplied <style>/<link> blocks
      * correctly override core CSS.
      *
-     * Core's entries here and in $preHead are string-keyed (set in Content\Meta,
-     * FrontendServiceProvider and Forum\Content\HomeScreenApp). A content callback
-     * replaces or unsets one by key only at a lower priority than those (the
-     * default 0 is), as they write their keys over whatever is already there.
+     * Core's entries here and in $preHead are string-keyed and written by core
+     * content callbacks at priorities 160–170, so a callback at a lower priority
+     * (the default 0 is) can replace or unset one by key.
      */
     public array $head = [];
 
@@ -114,6 +113,8 @@ class Document implements Renderable
      *
      * Anything that depends on CSS variables, computed styles, or that
      * should be able to override the forum stylesheet belongs in $head.
+     *
+     * Core's pre-paint script is keyed `color-scheme`.
      */
     public array $preHead = [];
 
