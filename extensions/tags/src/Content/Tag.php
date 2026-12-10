@@ -57,7 +57,7 @@ class Tag
         // leave with the extensions that register them — so an unrecognised one
         // falls through to the usual order rather than being passed on to the
         // API, which would reject it.
-        if (! is_string($sort)) {
+        if (! is_string($sort) || $sort === '') {
             $sort = $tag->default_sort;
         }
 
