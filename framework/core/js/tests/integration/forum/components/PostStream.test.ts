@@ -540,6 +540,134 @@ describe('PostStream position sync (immediate emit + settling lifecycle)', () =>
   });
 });
 
+describe('PostStream jump position', () => {
+  const postHeight = 100;
+  const viewport = 800;
+  let nextId = 3000;
+  let container: HTMLElement;
+  let onPositionChange: jest.Mock;
+
+  function seed(postCount: number, loaded: number) {
+    const base = nextId;
+    nextId += postCount + 1;
+
+    const discussionId = String(base);
+    const postIds = Array.from({ length: postCount }, (_, i) => String(base + 1 + i));
+
+    app.store.pushPayload({
+      data: {
+        id: discussionId,
+        type: 'discussions',
+        attributes: { title: 'Discussion title' },
+        relationships: { posts: { data: postIds.map((id) => ({ id, type: 'posts' })) } },
+      },
+    });
+
+    app.store.pushPayload({
+      data: postIds.map((id, i) => ({
+        id,
+        type: 'posts',
+        attributes: { number: i + 1, contentType: 'comment', canEdit: false, createdAt: new Date(), contentHtml: `<p>Post ${i + 1}</p>` },
+        relationships: { discussion: { data: { id: discussionId, type: 'discussions' } } },
+      })),
+    });
+
+    const discussion = app.store.getById<Discussion>('discussions', discussionId)!;
+    const stream = new PostStreamState(discussion, []);
+    stream.reset(0, loaded);
+    stream.loadNext = jest.fn();
+    stream.loadPrevious = jest.fn();
+
+    return { discussion, stream };
+  }
+
+  function mount(discussion: Discussion, stream: PostStreamState): any {
+    let vnode: any;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    onPositionChange = jest.fn();
+    m.mount(container, { view: () => (vnode = m(PostStream, { discussion, stream, onPositionChange })) });
+
+    const instance = vnode.state;
+    instance.getMarginTop = () => 0;
+
+    return instance;
+  }
+
+  // Stacks the rendered items, postHeight apart, and clamps scrolling to the
+  // end of the page as a browser does.
+  function layOut() {
+    const items = () => Array.from(container.querySelectorAll('.PostStream-item'));
+    const pageHeight = () => items().length * postHeight;
+    const isViewport = (el: any) => el === window || el === document || el === document.documentElement || el === document.body;
+
+    jest.spyOn($.fn, 'offset').mockImplementation(function (this: JQuery) {
+      return { top: Math.max(0, items().indexOf(this[0] as Element)) * postHeight, left: 0 };
+    } as any);
+    jest.spyOn($.fn, 'outerHeight').mockReturnValue(postHeight as any);
+    jest.spyOn($.fn, 'height').mockImplementation(function (this: JQuery) {
+      if (this[0] === (window as any)) return viewport;
+
+      return this[0] === (document as any) ? pageHeight() : postHeight;
+    } as any);
+    jest.spyOn($.fn, 'scrollTop').mockImplementation(function (this: JQuery, value?: number) {
+      if (value === undefined) return window.scrollY;
+      if (isViewport(this[0])) window.scrollY = Math.min(Math.max(0, value), pageHeight() - viewport);
+
+      return this;
+    } as any);
+  }
+
+  const emitted = () => onPositionChange.mock.calls.map((call) => call[0]);
+
+  beforeEach(() => {
+    if (!app.session) app.boot();
+  });
+
+  afterEach(() => {
+    m.mount(container, null);
+    container.remove();
+    jest.restoreAllMocks();
+    window.scrollY = 0;
+  });
+
+  it('names the target when the loaded posts end before it can reach the top', async () => {
+    const { discussion, stream } = seed(60, 20);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    stream.targetPost = { number: 20 };
+    await instance.scrollToNumber(20, false);
+
+    expect(emitted()).toEqual([20]);
+  });
+
+  it('keeps naming the target once settled when the discussion ends below it', async () => {
+    const { discussion, stream } = seed(20, 20);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    stream.targetPost = { number: 18 };
+    await instance.scrollToNumber(18, false);
+    instance.endSettling();
+
+    expect(new Set(emitted())).toEqual(new Set([18]));
+  });
+
+  it('names the post in view once the reader has scrolled away from the target', async () => {
+    const { discussion, stream } = seed(20, 20);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    stream.targetPost = { number: 18 };
+    await instance.scrollToNumber(18, false);
+    window.scrollY = 500;
+    window.dispatchEvent(new Event('wheel'));
+
+    expect(emitted().pop()).toBe(6);
+  });
+});
+
 describe('PostStream.afterPostItems', () => {
   /**
    * The store is shared and never reset, so every discussion here claims its
