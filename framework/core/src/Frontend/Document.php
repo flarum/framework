@@ -10,8 +10,8 @@
 namespace Flarum\Frontend;
 
 use Flarum\Formatter\XsltPolyfill;
+use Flarum\Foundation\Config;
 use Flarum\Frontend\Driver\TitleDriverInterface;
-use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 use Illuminate\Contracts\Support\Renderable;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
@@ -290,7 +290,7 @@ class Document implements Renderable
 
     /**
      * Emit a tiny inline detector that synchronously document.write()s a
-     * <script src="…xslt-polyfill.min.js"> tag if the browser has no
+     * <script> tag for the polyfill (see XsltPolyfill::url()) if the browser has no
      * working XSLTProcessor. Because document.write of a script tag during
      * HTML parsing inserts it inline, the parser blocks until the polyfill
      * loads and executes — this guarantees window.XSLTProcessor is in
@@ -304,14 +304,13 @@ class Document implements Renderable
      */
     private function makeXsltPolyfillLoader()
     {
-        // @todo v2.0 inject FilesystemFactory as dependency instead
-        $url = XsltPolyfill::publicUrl(resolve(FilesystemFactory::class));
+        $url = XsltPolyfill::url(resolve(Config::class));
         if ($url === null) {
             return null;
         }
 
         // JSON-encode the URL with HTML-safe flags so it can't break out of
-        // the JS string context, even if a hostile asset URL contained
+        // the JS string context, even if the forum URL contained
         // quotes / angle brackets / ampersands. The JSON-encoded value is
         // already a JS string literal (with surrounding quotes), so it can
         // be concatenated into the document.write() argument directly.
