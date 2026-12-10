@@ -99,12 +99,10 @@ class Document implements Renderable
      * the forum/admin stylesheet so that user-supplied <style>/<link> blocks
      * correctly override core CSS.
      *
-     * Core's own entries have string keys, so extensions can tell them
-     * apart: favicon, favicon-svg, apple-touch-icon, apple-touch-startup-image,
-     * opensearch, manifest, fontawesome-rescue, fontawesome-cdn-preconnect,
-     * fontawesome-cdn-dns-prefetch, fontawesome-cdn, fontawesome-kit-preconnect,
-     * fontawesome-kit-dns-prefetch and fontawesome-kit. Append entries, or key
-     * them with your extension's ID as a prefix.
+     * Core's entries here and in $preHead are string-keyed (set in Content\Meta,
+     * FrontendServiceProvider and Forum\Content\HomeScreenApp). A content callback
+     * replaces or unsets one by key only at a lower priority than those (the
+     * default 0 is), as they write their keys over whatever is already there.
      */
     public array $head = [];
 
@@ -116,8 +114,6 @@ class Document implements Renderable
      *
      * Anything that depends on CSS variables, computed styles, or that
      * should be able to override the forum stylesheet belongs in $head.
-     *
-     * As in $head, core's own entry has a string key (color-scheme).
      */
     public array $preHead = [];
 
