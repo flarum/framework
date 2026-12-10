@@ -108,47 +108,51 @@ class XsltPolyfillTest extends TestCase
     }
 
     #[Test]
-    public function route_answers_a_matching_etag_with_not_modified(): void
+    public function route_does_not_cache_an_unversioned_request_for_long(): void
     {
-        $first = $this->send(
-            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
-        );
-        $etag = $first->getHeaderLine('ETag');
+        $response = $this->send($this->polyfillRequest('GET', '/xslt-polyfill'));
 
-        $this->assertNotEmpty($etag);
-
-        $second = $this->send(
-            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
-                ->withHeader('If-None-Match', $etag)
-        );
-
-        $this->assertEquals(304, $second->getStatusCode());
-        $this->assertSame('', $second->getBody()->getContents());
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertSame('public, max-age=300', $response->getHeaderLine('Cache-Control'));
     }
 
     #[Test]
-    public function route_matches_the_etag_apache_deflate_sends_back(): void
+    public function route_answers_not_modified_since_the_file_changed(): void
     {
+        $lastModified = $this->send(
+            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
+        )->getHeaderLine('Last-Modified');
+
+        $this->assertNotEmpty($lastModified);
+
         $response = $this->send(
             $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
-                ->withHeader('If-None-Match', '"xslt-polyfill-'.XsltPolyfill::version().'-gzip"')
+                ->withHeader('If-Modified-Since', $lastModified)
         );
 
         $this->assertEquals(304, $response->getStatusCode());
+        $this->assertSame('', $response->getBody()->getContents());
     }
 
     #[Test]
-    public function not_modified_echoes_the_etag_apache_deflate_gave_the_client(): void
+    public function route_serves_the_file_to_a_copy_older_than_it(): void
     {
-        $tag = '"xslt-polyfill-'.XsltPolyfill::version().'-gzip"';
-
         $response = $this->send(
             $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
-                ->withHeader('If-None-Match', $tag)
+                ->withHeader('If-Modified-Since', 'Thu, 01 Jan 1970 00:00:01 GMT')
         );
 
-        $this->assertEquals(304, $response->getStatusCode());
-        $this->assertSame($tag, $response->getHeaderLine('ETag'));
+        $this->assertEquals(200, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function route_sends_no_etag_for_servers_to_rewrite(): void
+    {
+        $response = $this->send(
+            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
+        );
+
+        $this->assertFalse($response->hasHeader('ETag'));
     }
 
     #[Test]
@@ -179,17 +183,6 @@ class XsltPolyfillTest extends TestCase
     }
 
     #[Test]
-    public function route_does_not_match_an_etag_list_without_ours(): void
-    {
-        $response = $this->send(
-            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
-                ->withHeader('If-None-Match', '"a,*", W/"other"')
-        );
-
-        $this->assertEquals(200, $response->getStatusCode());
-    }
-
-    #[Test]
     public function route_answers_head_with_headers_only(): void
     {
         $response = $this->send(
@@ -209,7 +202,6 @@ class XsltPolyfillTest extends TestCase
         );
 
         $this->assertStringStartsNotWith('text/javascript', $response->getHeaderLine('Content-Type'));
-        $this->assertFalse($response->hasHeader('ETag'));
     }
 
     /**
