@@ -63,7 +63,13 @@ class ClientRepository implements ClientRepositoryInterface
             ->where('revoked', false)
             ->first();
 
-        return $client;
+        // MySQL/MariaDB collations ignore case and trailing spaces, so a near-copy
+        // of an id that is never fetched itself would otherwise use the row.
+        if ($client === null || $client->id !== $clientIdentifier) {
+            return null;
+        }
+
+        return $this->allowed->allows($client) ? $client : null;
     }
 
     private function buildEntity(Client $client): ClientEntity

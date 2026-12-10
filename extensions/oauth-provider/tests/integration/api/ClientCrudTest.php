@@ -21,6 +21,8 @@ class ClientCrudTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
+    private const string URL_ID = 'https://app.example.com/oauth/client.json';
+
     public function setUp(): void
     {
         parent::setUp();
@@ -82,6 +84,17 @@ class ClientCrudTest extends TestCase
                     'scopes' => null,
                     'confidential' => 1,
                     'revoked' => 0,
+                    'created_at' => $now,
+                ],
+                [
+                    'id' => self::URL_ID,
+                    'name' => 'Metadata document',
+                    'secret' => null,
+                    'redirect_uris' => json_encode(['https://app.example.com/cb']),
+                    'scopes' => null,
+                    'confidential' => 0,
+                    'revoked' => 0,
+                    'source' => Client::SOURCE_METADATA_DOCUMENT,
                     'created_at' => $now,
                 ],
                 [
@@ -309,6 +322,30 @@ class ClientCrudTest extends TestCase
 
         $this->assertEquals(204, $response->getStatusCode());
         $this->assertNull(Client::query()->find('client-to-delete'));
+    }
+
+    #[Test]
+    public function admin_can_update_and_delete_a_client_by_its_encoded_url_id(): void
+    {
+        $path = '/api/oauth-provider-clients/'.rawurlencode(self::URL_ID);
+
+        $response = $this->send(
+            $this->request('PATCH', $path, [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'oauth-provider-clients', 'id' => self::URL_ID, 'attributes' => ['revoked' => true]]],
+            ])->withAttribute('bypassCsrfToken', true)
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertTrue((bool) Client::query()->find(self::URL_ID)?->revoked);
+
+        $response = $this->send(
+            $this->request('DELETE', $path, ['authenticatedAs' => 1])->withAttribute('bypassCsrfToken', true)
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertNull(Client::query()->find(self::URL_ID));
+        $this->assertNotNull(Client::query()->find('client-to-delete'));
     }
 
     #[Test]
