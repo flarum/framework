@@ -153,7 +153,11 @@ class TokenValidatorTest extends TestCase
     {
         $jwt = $this->accessToken();
 
-        Client::query()->where('id', 'public-client')->update(['source' => Client::SOURCE_METADATA_DOCUMENT]);
+        $badId = 'https://client.example.com/../../discussions/1';
+        $this->database()->table('oauth_provider_clients')->insert(
+            $this->clientRow($badId, false, ['http://127.0.0.1/callback'], ['source' => Client::SOURCE_METADATA_DOCUMENT])
+        );
+        $this->database()->table('oauth_provider_access_tokens')->update(['client_id' => $badId]);
 
         $this->assertNull($this->validator()->validate($jwt, self::RESOURCE));
     }

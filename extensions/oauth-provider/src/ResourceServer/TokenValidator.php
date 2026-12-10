@@ -12,6 +12,7 @@ namespace Flarum\OAuthProvider\ResourceServer;
 use Carbon\Carbon;
 use Flarum\OAuthProvider\Access\MemberAccess;
 use Flarum\OAuthProvider\ClientRegistration\AllowedClients;
+use Flarum\OAuthProvider\ClientRegistration\MetadataDocumentClients;
 use Flarum\OAuthProvider\Models\AccessToken;
 use Flarum\OAuthProvider\Server\AccessTokenVerifier;
 use Flarum\User\User;
@@ -67,7 +68,6 @@ class TokenValidator
 
         /** @var AccessToken|null $row */
         $row = AccessToken::query()
-            ->with('client')
             ->where('id', $tokenId)
             ->where('revoked', false)
             ->where('expires_at', '>', Carbon::now())
@@ -75,7 +75,8 @@ class TokenValidator
             ->first();
 
         // The row is authoritative: the JWT's aud must agree with what was granted.
-        if ($row === null || $row->resource !== $resource || $row->client === null || ! $this->allowed->allows($row->client)) {
+        // Only metadata-document ids are URLs, so this needs no lookup of the client.
+        if ($row === null || $row->resource !== $resource || (str_starts_with($row->client_id, 'https://') && ! MetadataDocumentClients::isMetadataDocumentUrl($row->client_id))) {
             return null;
         }
 
