@@ -345,6 +345,11 @@ describe('Application defers GET requests that fail while offline', () => {
 
 describe('Application restores a guest colour scheme for the tab session', () => {
   const setColorScheme = jest.spyOn(app, 'setColorScheme').mockImplementation(() => {});
+  const matchMedia = window.matchMedia;
+
+  afterEach(() => {
+    window.matchMedia = matchMedia;
+  });
 
   beforeEach(() => {
     setColorScheme.mockClear();
@@ -381,5 +386,12 @@ describe('Application restores a guest colour scheme for the tab session', () =>
     (app as any).initColorScheme();
 
     expect(setColorScheme).toHaveBeenCalledWith('light');
+  });
+});
+
+describe('Application follows the system colour scheme', () => {
+  test('the test environment reports a light system scheme that can be watched', () => {
+    expect(() => app.watchSystemColorSchemePreference(() => {})).not.toThrow();
+    expect(app.getSystemColorSchemePreference()).toBe('light');
   });
 });

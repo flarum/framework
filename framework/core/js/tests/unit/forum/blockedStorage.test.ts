@@ -57,9 +57,6 @@ describe('when the browser blocks storage', () => {
   });
 
   test('a guest can still have and choose a colour scheme', () => {
-    // The test environment's matchMedia can't be listened to.
-    jest.spyOn(app, 'watchSystemColorSchemePreference').mockImplementation(() => {});
-
     const user = app.session.user;
     app.session.user = null;
 
