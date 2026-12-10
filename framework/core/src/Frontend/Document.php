@@ -361,7 +361,7 @@ class Document implements Renderable
         // polyfills — comes after so it doesn't delay paint and so user
         // overrides like custom <style> blocks correctly win the cascade.
         $head = $this->makePreconnects();
-        $head = array_merge($head, $this->preHead);
+        $head = array_merge($head, array_values($this->preHead));
 
         foreach ($this->css as $url) {
             $head[] = '<link rel="stylesheet" href="'.e($url).'" fetchpriority="high">';
@@ -380,7 +380,7 @@ class Document implements Renderable
             $head[] = '<link rel="canonical" href="'.e(self::setPageParam($this->canonicalUrl, $this->page)).'">';
         }
 
-        $head = array_merge($head, $this->makePreloads());
+        $head = array_merge($head, array_values($this->makePreloads()));
 
         $head = array_merge($head, array_map(function ($content, $name) {
             return '<meta name="'.e($name).'" content="'.e($content).'">';
@@ -390,7 +390,7 @@ class Document implements Renderable
             $head[] = $polyfill;
         }
 
-        return implode("\n", array_merge($head, $this->head));
+        return implode("\n", array_merge($head, array_values($this->head)));
     }
 
     /**

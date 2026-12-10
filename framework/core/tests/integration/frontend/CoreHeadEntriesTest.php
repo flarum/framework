@@ -84,4 +84,27 @@ class CoreHeadEntriesTest extends TestCase
             $this->assertStringContainsString($markup, $body);
         }
     }
+
+    #[Test]
+    public function a_head_entry_keyed_like_a_pre_head_entry_leaves_both_in_place(): void
+    {
+        $this->extend(
+            (new Frontend('forum'))
+                ->content(function (Document $document) {
+                    $document->head['color-scheme'] = '<style id="acme-color-scheme"></style>';
+                })
+        );
+
+        $body = $this->send($this->request('GET', '/'))->getBody()->getContents();
+
+        $preHeadScript = strpos($body, 'applyColorScheme("auto")');
+        $stylesheet = strpos($body, '<link rel="stylesheet"');
+        $headEntry = strpos($body, '<style id="acme-color-scheme"></style>');
+
+        $this->assertNotFalse($preHeadScript);
+        $this->assertNotFalse($stylesheet);
+        $this->assertNotFalse($headEntry);
+        $this->assertLessThan($stylesheet, $preHeadScript);
+        $this->assertGreaterThan($stylesheet, $headEntry);
+    }
 }
