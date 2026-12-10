@@ -189,8 +189,7 @@ describe('the column menu', () => {
 
   it('closes when the deck scrolls under it, but not when it scrolls itself', () => {
     const { dropdown, menu } = openMenu({ top: 200 });
-    const toggle = jest.fn();
-    ($.fn as any).dropdown = toggle;
+    const toggle = jest.spyOn($.fn as any, 'dropdown').mockImplementation(() => {});
     dropdown.classList.add('open');
 
     menu.dispatchEvent(new Event('scroll'));
