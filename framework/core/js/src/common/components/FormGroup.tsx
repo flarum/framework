@@ -169,8 +169,7 @@ export type IFormGroupAttrs = ComponentAttrs &
  * <FormGroup stream={this.setting('acme.checkbox')}
  *            label={app.translator.trans('acme.admin.setting_label')}
  *            type="bool"
- *            help={app.translator.trans('acme.admin.setting_help')}
- *            className="Setting-item" />
+ *            help={app.translator.trans('acme.admin.setting_help')} />
  *
  * @example
  *
@@ -297,14 +296,15 @@ export default class FormGroup<CustomAttrs extends IFormGroupAttrs = IFormGroupA
    * A list of extension-defined custom setting components to be available.
    *
    * The ItemList key represents the value for the `type` attribute.
-   * All attributes passed are provided as arguments to the function added to the ItemList.
+   * All attributes passed are provided as arguments to the function added to the ItemList,
+   * with the `stream` attribute also passed as `bidi`.
    *
    * ItemList priority has no effect here.
    *
    * @example
    * ```tsx
    * extend(FormGroup.prototype, 'customFieldComponents', function (items) {
-   *   // `this` is the FormGroup; `attrs.bidi` is the field's value stream.
+   *   // `this` is the FormGroup.
    *
    *   // Prefixing the key with your extension ID is recommended to avoid collisions.
    *   items.add('my-ext.setting-component', (attrs) => {
