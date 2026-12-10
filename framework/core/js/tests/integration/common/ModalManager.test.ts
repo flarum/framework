@@ -10,6 +10,9 @@ import AlertManager from '../../../src/common/components/AlertManager';
 
 beforeAll(() => bootstrapForum());
 
+// Lets the rejection handlers run, and Node report a rejection nothing handled.
+const flushPromises = () => new Promise((resolve) => setTimeout(resolve));
+
 describe('ModalManager', () => {
   beforeAll(() => app.boot());
 
@@ -48,8 +51,7 @@ describe('ModalManager', () => {
     app.alerts.clear();
   });
 
-  // Jest fails the test on an unhandled rejection, which Node reports only once the microtasks drain.
-  test('a failed lazy modal nobody waits for leaves the error to the alert and the console', async () => {
+  test('a failed lazy modal nobody waits for is logged and shown in an alert', async () => {
     const state = new ModalManagerState();
     app.alerts.clear();
     const alerts = mq(AlertManager, { state: app.alerts });
@@ -58,7 +60,7 @@ describe('ModalManager', () => {
 
     try {
       state.show(() => Promise.reject(error));
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushPromises();
       alerts.redraw();
 
       expect(alerts).toHaveElement('.Alert--error');
@@ -69,14 +71,37 @@ describe('ModalManager', () => {
     }
   });
 
-  test('a missing modal class is reported and rejects', async () => {
+  test.each([undefined, null])('a missing modal class (%p) rejects and is logged once', async (componentClass) => {
     const state = new ModalManagerState();
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
 
     try {
-      await expect(state.show(undefined as any)).rejects.toThrow('The ModalManager can only show Modals.');
-      expect(consoleError).toHaveBeenCalledWith('The ModalManager can only show Modals.');
+      const error = await state.show(componentClass as any).catch((rejection) => rejection);
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(TypeError);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith(error);
     } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  test('a modal whose view throws while it is being shown is logged', async () => {
+    const state = new ModalManagerState();
+    const error = new Error('view failed');
+    const redraw = jest.spyOn(m.redraw, 'sync').mockImplementationOnce(() => {
+      throw error;
+    });
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      state.show(MyModal);
+      await flushPromises();
+
+      expect(consoleError).toHaveBeenCalledWith(error);
+    } finally {
+      redraw.mockRestore();
       consoleError.mockRestore();
     }
   });

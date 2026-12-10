@@ -63,6 +63,8 @@ export default class ModalManagerState {
    * If a value for `stackModal` is not provided, opening a new modal will close
    * any others currently being shown for backwards compatibility.
    *
+   * Rejects if the modal can't be shown; the error is logged either way, so a caller that doesn't wait needs no `.catch`.
+   *
    * @example <caption>Show a modal</caption>
    * app.modal.show(MyCoolModal, { attr: 'value' });
    *
@@ -75,19 +77,17 @@ export default class ModalManagerState {
    */
   show(componentClass: UnsafeModalClass | AsyncModalClass, attrs: Record<string, unknown> = {}, stackModal: boolean = false): Promise<void> {
     const shown = this.showModal(componentClass, attrs, stackModal);
-
-    // Failures are reported by the alert and the console; callers that don't wait mustn't also leave an unhandled rejection.
-    shown.catch(() => {});
+    shown.catch((error) => console.error(error));
 
     return shown;
   }
 
+  /**
+   * @internal
+   */
   protected async showModal(componentClass: UnsafeModalClass | AsyncModalClass, attrs: Record<string, unknown>, stackModal: boolean): Promise<void> {
     if (!(componentClass?.prototype instanceof Modal) && typeof componentClass !== 'function') {
-      // This is duplicated so that if the error is caught, an error message still shows up in the debug console.
-      const invalidModalWarning = 'The ModalManager can only show Modals.';
-      console.error(invalidModalWarning);
-      throw new Error(invalidModalWarning);
+      throw new Error('The ModalManager can only show Modals.');
     }
 
     if (!(componentClass.prototype instanceof Modal)) {
@@ -98,7 +98,6 @@ export default class ModalManagerState {
       try {
         componentClass = (await componentClass()).default;
       } catch (error) {
-        console.error(error);
         app.alerts.show({ type: 'error' }, app.translator.trans('core.lib.error.generic_message'));
         m.redraw();
         throw error;
