@@ -47,7 +47,7 @@ class Posts
 
         $params = [
             ...$queryParams,
-            'sort' => $sort && isset($sortMap[$sort]) ? $sortMap[$sort] : '-createdAt',
+            'sort' => is_string($sort) && isset($sortMap[$sort]) ? $sortMap[$sort] : '-createdAt',
             'page' => [
                 'number' => $page
             ],

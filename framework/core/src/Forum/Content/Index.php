@@ -44,7 +44,7 @@ class Index
 
         $params = [
             ...$queryParams,
-            'sort' => $sort && isset($sortMap[$sort]) ? $sortMap[$sort] : null,
+            'sort' => is_string($sort) && isset($sortMap[$sort]) ? $sortMap[$sort] : null,
             'page' => [
                 'number' => $page
             ],
