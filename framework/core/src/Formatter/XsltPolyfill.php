@@ -9,34 +9,44 @@
 
 namespace Flarum\Formatter;
 
+use Flarum\Foundation\Config;
 use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
-use RuntimeException;
 
 class XsltPolyfill
 {
     /**
-     * Resolve the public URL of the published xslt-polyfill bundle, if it
-     * can be served by the configured assets disk.
-     *
-     * Returns null when the disk has no public URL (e.g. an in-memory test
-     * disk), in which case callers should skip the polyfill entirely.
+     * No `.js` extension: the nginx config Flarum ships serves `*.js` from
+     * disk without falling back to index.php.
+     */
+    public const PATH = '/xslt-polyfill';
+
+    /**
+     * @return string|null
+     */
+    public static function url(Config $config)
+    {
+        if (self::findSource() === null) {
+            return null;
+        }
+
+        $url = rtrim((string) $config->url(), '/').self::PATH;
+
+        if (($version = self::version()) !== null) {
+            $url .= '?v='.rawurlencode($version);
+        }
+
+        return $url;
+    }
+
+    /**
+     * @deprecated since 1.8.23, use url(). The polyfill is no longer published to the assets disk.
      *
      * @param FilesystemFactory $filesystemFactory
      * @return string|null
      */
     public static function publicUrl(FilesystemFactory $filesystemFactory)
     {
-        try {
-            $url = $filesystemFactory->disk('flarum-assets')->url('xslt-polyfill/xslt-polyfill.min.js');
-        } catch (RuntimeException $e) {
-            return null;
-        }
-
-        if (($version = self::version()) !== null) {
-            $url .= '?v='.$version;
-        }
-
-        return $url;
+        return self::url(resolve(Config::class));
     }
 
     /**
@@ -61,9 +71,8 @@ class XsltPolyfill
     }
 
     /**
-     * Read the polyfill version from its package.json, used as a cache-bust
-     * query string on the published URL so browsers pick up new versions
-     * without waiting for heuristic revalidation.
+     * Read the polyfill version from its package.json. It is the cache key
+     * in url() and the ETag ServeXsltPolyfill sends.
      *
      * @return string|null
      */
