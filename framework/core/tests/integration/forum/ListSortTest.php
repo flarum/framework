@@ -68,4 +68,16 @@ class ListSortTest extends TestCase
 
         $this->assertEquals(['2', '1'], array_column($posts, 'id'));
     }
+
+    #[Test]
+    public function a_filter_given_as_a_string_is_ignored_by_a_discussion_search()
+    {
+        $this->assertEquals([], $this->preloaded('/all', 'discussions', ['filter' => 'x', 'q' => 'nothingmatchesthis']));
+    }
+
+    #[Test]
+    public function a_filter_given_as_a_string_is_ignored_by_a_post_search()
+    {
+        $this->assertEquals([], $this->preloaded('/posts', 'posts', ['filter' => 'x', 'q' => 'nothingmatchesthis']));
+    }
 }
