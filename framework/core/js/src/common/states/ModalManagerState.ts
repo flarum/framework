@@ -76,7 +76,7 @@ export default class ModalManagerState {
   show(componentClass: UnsafeModalClass | AsyncModalClass, attrs: Record<string, unknown> = {}, stackModal: boolean = false): Promise<void> {
     const shown = this.showModal(componentClass, attrs, stackModal);
 
-    // A failure has been shown already; an onclick that doesn't wait mustn't report it again as unhandled.
+    // Failures are reported by the alert and the console; callers that don't wait mustn't also leave an unhandled rejection.
     shown.catch(() => {});
 
     return shown;
@@ -98,6 +98,7 @@ export default class ModalManagerState {
       try {
         componentClass = (await componentClass()).default;
       } catch (error) {
+        console.error(error);
         app.alerts.show({ type: 'error' }, app.translator.trans('core.lib.error.generic_message'));
         m.redraw();
         throw error;
