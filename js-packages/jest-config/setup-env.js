@@ -33,7 +33,8 @@ window.matchMedia = () => ({
   removeListener: () => {},
 });
 window.scrollTo = () => {};
-window.ResizeObserver = class ResizeObserver {
+// jsdom has none; keep one a consumer's setupFiles already installed.
+window.ResizeObserver ??= class ResizeObserver {
   observe() {}
   unobserve() {}
   disconnect() {}
