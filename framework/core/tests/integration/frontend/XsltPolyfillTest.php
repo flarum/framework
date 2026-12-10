@@ -12,6 +12,7 @@ namespace Flarum\Tests\integration\frontend;
 use Flarum\Formatter\XsltPolyfill;
 use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ServerRequestInterface;
 
 class XsltPolyfillTest extends TestCase
 {
@@ -80,7 +81,7 @@ class XsltPolyfillTest extends TestCase
     public function route_serves_the_polyfill_as_javascript(): void
     {
         $response = $this->send(
-            $this->request('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
+            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
         );
 
         $this->assertEquals(200, $response->getStatusCode());
@@ -99,7 +100,7 @@ class XsltPolyfillTest extends TestCase
     public function route_serves_the_polyfill_without_long_caching_for_another_version(): void
     {
         $response = $this->send(
-            $this->request('GET', '/xslt-polyfill?v=0.0.1')
+            $this->polyfillRequest('GET', '/xslt-polyfill?v=0.0.1')
         );
 
         $this->assertEquals(200, $response->getStatusCode());
@@ -110,14 +111,14 @@ class XsltPolyfillTest extends TestCase
     public function route_answers_a_matching_etag_with_not_modified(): void
     {
         $first = $this->send(
-            $this->request('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
+            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
         );
         $etag = $first->getHeaderLine('ETag');
 
         $this->assertNotEmpty($etag);
 
         $second = $this->send(
-            $this->request('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
+            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
                 ->withHeader('If-None-Match', $etag)
         );
 
@@ -129,11 +130,36 @@ class XsltPolyfillTest extends TestCase
     public function route_matches_the_etag_apache_deflate_sends_back(): void
     {
         $response = $this->send(
-            $this->request('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
+            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
                 ->withHeader('If-None-Match', '"xslt-polyfill-'.XsltPolyfill::version().'-gzip"')
         );
 
         $this->assertEquals(304, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function not_modified_echoes_the_etag_apache_deflate_gave_the_client(): void
+    {
+        $tag = '"xslt-polyfill-'.XsltPolyfill::version().'-gzip"';
+
+        $response = $this->send(
+            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
+                ->withHeader('If-None-Match', $tag)
+        );
+
+        $this->assertEquals(304, $response->getStatusCode());
+        $this->assertSame($tag, $response->getHeaderLine('ETag'));
+    }
+
+    #[Test]
+    public function responses_send_an_expires_header_matching_their_lifetime(): void
+    {
+        $current = $this->send($this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version()));
+        $stale = $this->send($this->polyfillRequest('GET', '/xslt-polyfill?v=0.0.1'));
+
+        $this->assertGreaterThan(time() + 300 * 24 * 3600, strtotime($current->getHeaderLine('Expires')));
+        $this->assertLessThanOrEqual(time() + 300, strtotime($stale->getHeaderLine('Expires')));
+        $this->assertGreaterThan(time(), strtotime($stale->getHeaderLine('Expires')));
     }
 
     #[Test]
@@ -145,7 +171,7 @@ class XsltPolyfillTest extends TestCase
         $this->assertStringContainsString('"http://localhost/forum/xslt-polyfill?v=', $head);
 
         $response = $this->send(
-            $this->request('GET', '/forum/xslt-polyfill?v='.XsltPolyfill::version())
+            $this->polyfillRequest('GET', '/forum/xslt-polyfill?v='.XsltPolyfill::version())
         );
 
         $this->assertEquals(200, $response->getStatusCode());
@@ -156,7 +182,7 @@ class XsltPolyfillTest extends TestCase
     public function route_does_not_match_an_etag_list_without_ours(): void
     {
         $response = $this->send(
-            $this->request('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
+            $this->polyfillRequest('GET', '/xslt-polyfill?v='.XsltPolyfill::version())
                 ->withHeader('If-None-Match', '"a,*", W/"other"')
         );
 
@@ -167,7 +193,7 @@ class XsltPolyfillTest extends TestCase
     public function route_answers_head_with_headers_only(): void
     {
         $response = $this->send(
-            $this->request('HEAD', '/xslt-polyfill?v='.XsltPolyfill::version())
+            $this->polyfillRequest('HEAD', '/xslt-polyfill?v='.XsltPolyfill::version())
         );
 
         $this->assertEquals(200, $response->getStatusCode());
@@ -179,11 +205,21 @@ class XsltPolyfillTest extends TestCase
     public function route_rejects_other_methods(): void
     {
         $response = $this->send(
-            $this->request('POST', '/xslt-polyfill')
+            $this->polyfillRequest('POST', '/xslt-polyfill')
         );
 
         $this->assertStringStartsNotWith('text/javascript', $response->getHeaderLine('Content-Type'));
         $this->assertFalse($response->hasHeader('ETag'));
+    }
+
+    /**
+     * The test client doesn't fill query params from the URI the way a SAPI request does.
+     */
+    private function polyfillRequest(string $method, string $path): ServerRequestInterface
+    {
+        parse_str((string) parse_url($path, PHP_URL_QUERY), $query);
+
+        return $this->request($method, $path)->withQueryParams($query);
     }
 
     private function extractHead(string $html): string

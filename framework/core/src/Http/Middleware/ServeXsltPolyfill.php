@@ -35,19 +35,20 @@ class ServeXsltPolyfill implements Middleware
 
         // A page cached before an upgrade can still ask for an older version: serve it
         // the current file, but only briefly.
-        parse_str($request->getUri()->getQuery(), $query);
-
-        $cacheControl = ($query['v'] ?? null) === $version
-            ? 'public, max-age=31536000, immutable'
-            : 'public, max-age=300';
+        $maxAge = ($request->getQueryParams()['v'] ?? null) === $version ? 31536000 : 300;
 
         $headers = [
-            'Cache-Control' => $cacheControl,
+            'Cache-Control' => 'public, max-age='.$maxAge.($maxAge === 31536000 ? ', immutable' : ''),
+            // With an Expires header present, the mod_expires rules in Flarum's .htaccess leave the lifetime alone.
+            'Expires' => gmdate('D, d M Y H:i:s', time() + $maxAge).' GMT',
             'ETag' => $etag,
             'X-Content-Type-Options' => 'nosniff',
         ];
 
-        if ($this->etagMatches($request->getHeaderLine('If-None-Match'), $etag)) {
+        if (($matched = $this->matchingEtag($request->getHeaderLine('If-None-Match'), $etag)) !== null) {
+            // Apache skips the output filters on a 304, so send back the tag the client has.
+            $headers['ETag'] = $matched;
+
             return new Response('php://memory', 304, $headers);
         }
 
@@ -58,15 +59,24 @@ class ServeXsltPolyfill implements Middleware
         );
     }
 
-    private function etagMatches(string $ifNoneMatch, string $etag): bool
+    /**
+     * @return string|null
+     */
+    private function matchingEtag(string $ifNoneMatch, string $etag)
     {
         if (trim($ifNoneMatch) === '*') {
-            return true;
+            return $etag;
         }
 
         // Apache's mod_deflate appends -gzip to the ETag it forwards by default.
-        preg_match_all('/(?:W\/)?"([^"]*?)(?:-gzip)?"/', $ifNoneMatch, $matches);
+        preg_match_all('/(?:W\/)?("([^"]*?)(?:-gzip)?")/', $ifNoneMatch, $matches, PREG_SET_ORDER);
 
-        return in_array(trim($etag, '"'), $matches[1], true);
+        foreach ($matches as $match) {
+            if ($match[2] === trim($etag, '"')) {
+                return $match[1];
+            }
+        }
+
+        return null;
     }
 }
