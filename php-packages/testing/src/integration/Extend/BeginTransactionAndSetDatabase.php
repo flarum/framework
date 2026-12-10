@@ -39,11 +39,6 @@ class BeginTransactionAndSetDatabase implements ExtenderInterface
 
         $db->beginTransaction();
 
-        // Defers the checks to a commit the rolled-back test never reaches, so fixtures can be inserted in any order.
-        if ($db->getDriverName() === 'sqlite') {
-            $db->statement('PRAGMA defer_foreign_keys = ON');
-        }
-
         ($this->setDbOnTestCase)($db);
     }
 }

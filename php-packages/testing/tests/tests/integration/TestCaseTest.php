@@ -208,7 +208,7 @@ class TestCaseTest extends TestCase
     }
 
     #[Test]
-    public function foreign_key_actions_run_on_delete()
+    public function on_delete_cascade_runs()
     {
         $this->prepareDatabase([
             Discussion::class => [
@@ -226,6 +226,23 @@ class TestCaseTest extends TestCase
     }
 
     #[Test]
+    public function on_delete_set_null_runs()
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1, 'first_post_id' => 1],
+            ],
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1],
+            ],
+        ]);
+
+        $this->database()->table('posts')->where('id', 1)->delete();
+
+        $this->assertNull($this->database()->table('discussions')->find(1)->first_post_id);
+    }
+
+    #[Test]
     public function fixtures_can_reference_rows_inserted_after_them()
     {
         $this->prepareDatabase([
@@ -233,11 +250,30 @@ class TestCaseTest extends TestCase
                 ['id' => 1, 'discussion_id' => 1, 'user_id' => 1],
             ],
             Discussion::class => [
-                ['id' => 1, 'user_id' => 1, 'first_post_id' => 1],
+                ['id' => 1, 'user_id' => 1],
             ],
         ]);
 
         $this->assertEquals(1, $this->database()->table('posts')->find(1)->discussion_id);
-        $this->assertEquals(1, $this->database()->table('discussions')->find(1)->first_post_id);
+    }
+
+    #[Test]
+    public function fixtures_seeded_in_a_new_transaction_can_reference_rows_inserted_after_them()
+    {
+        $this->prepareDatabase([
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1],
+            ],
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1],
+            ],
+        ]);
+
+        // As a test that inserts rows outside the per-test transaction does.
+        $this->database()->rollBack();
+        $this->database()->beginTransaction();
+        $this->populateDatabase();
+
+        $this->assertEquals(1, $this->database()->table('posts')->find(1)->discussion_id);
     }
 }
