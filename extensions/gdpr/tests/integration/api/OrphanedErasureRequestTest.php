@@ -81,10 +81,10 @@ class OrphanedErasureRequestTest extends TestCase
         // command would delete the user.
         User::query()->findOrFail(4)->delete();
 
-        // The request is orphaned: still confirmed, with no user. Depending on whether
-        // the database enforces the `set null` foreign key, `user_id` is null or dangling.
+        // The request is orphaned: still confirmed, with no user.
         $request = ErasureRequest::query()->findOrFail(1);
         $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $request->status);
+        $this->assertNull($request->user_id);
         $this->assertNull($request->user);
 
         $this->assertEquals([2], $this->listedRequestIds());
