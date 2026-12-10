@@ -33,6 +33,12 @@ window.matchMedia = () => ({
   removeListener: () => {},
 });
 window.scrollTo = () => {};
+// jsdom has none; tests that need resize callbacks replace it with their own mock.
+window.ResizeObserver ??= class ResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 // Flarum specific globals.
 global.flarum = {
