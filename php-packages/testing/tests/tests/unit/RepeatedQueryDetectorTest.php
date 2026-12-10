@@ -126,8 +126,6 @@ class RepeatedQueryDetectorTest extends TestCase
     #[DataProvider('reservedAliasPrefixes')]
     public function per_record_loads_under_numbered_table_aliases_are_one_shape(string $prefix)
     {
-        // `loadExists()` / `loadCount()` alias the table with a counter that
-        // grows on every call, so each record's query names a new alias.
         $queries = [];
 
         for ($id = 1; $id <= 5; $id++) {
