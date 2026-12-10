@@ -60,6 +60,8 @@ class ClientMetadataDocumentTest extends TestCase
      */
     protected array $dns = [
         'client.example.com' => ['93.184.216.34'],
+        'www.client.example.com' => ['93.184.216.34'],
+        'other.example.com' => ['93.184.216.35'],
         'internal.example.com' => ['192.168.1.10'],
         'private.example.com' => ['10.0.0.5'],
         'nat64.example.com' => ['64:ff9b::a9fe:a9fe'],
@@ -99,7 +101,7 @@ class ClientMetadataDocumentTest extends TestCase
             /**
              * @param array<string, list<string>> $dns
              */
-            public function __construct(protected array $dns)
+            public function __construct(protected array &$dns)
             {
             }
 
@@ -628,6 +630,92 @@ class ClientMetadataDocumentTest extends TestCase
         $this->assertSame(400, $this->authorizeClient()->getStatusCode());
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function dotSegmentClientIds(): array
+    {
+        return [
+            'double dots' => ['https://client.example.com/../../../../discussions/1'],
+            'single dot' => ['https://client.example.com/oauth/./metadata.json'],
+            'percent-encoded dots' => ['https://client.example.com/%2e%2e/%2E%2E/discussions/1'],
+            'backslashes' => ['https://client.example.com/a\\..\\..\\discussions\\1'],
+            'dots around a tab' => ["https://client.example.com/.\t./discussions/1"],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('dotSegmentClientIds')]
+    public function client_id_with_dot_segments_is_never_fetched_or_stored(string $clientId): void
+    {
+        $this->http->append($this->document(['client_id' => $clientId]));
+
+        $response = $this->authorizeClient(clientId: $clientId);
+
+        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame('invalid_client', $this->oauthJson($response)['error']);
+        $this->assertCount(0, $this->history);
+        $this->assertNull(Client::query()->find($clientId));
+    }
+
+    #[Test]
+    #[DataProvider('dotSegmentClientIds')]
+    public function client_stored_with_a_forbidden_id_is_refused(string $clientId): void
+    {
+        $this->database()->table('oauth_provider_clients')->insert(
+            $this->clientRow($clientId, false, ['http://127.0.0.1:51234/callback'], [
+                'source' => Client::SOURCE_METADATA_DOCUMENT,
+                'metadata_expires_at' => Carbon::now()->addHour()->toDateTimeString(),
+            ])
+        );
+
+        $response = $this->authorizeClient(clientId: $clientId);
+
+        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame('invalid_client', $this->oauthJson($response)['error']);
+        $this->assertCount(0, $this->history);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function nearCopiesOfTheClientId(): array
+    {
+        return [
+            'trailing space' => [self::CLIENT_ID.' '],
+            'upper-case scheme' => ['HTTPS://client.example.com/oauth/metadata.json'],
+            'upper-case path' => ['https://client.example.com/OAUTH/metadata.json'],
+        ];
+    }
+
+    /**
+     * MariaDB's default collation ignores case and trailing spaces.
+     */
+    #[Test]
+    #[DataProvider('nearCopiesOfTheClientId')]
+    public function a_near_copy_of_a_stored_client_id_does_not_use_its_row(string $clientId): void
+    {
+        $this->database()->table('oauth_provider_clients')->insert(
+            $this->clientRow(self::CLIENT_ID, false, ['http://127.0.0.1:51234/callback'], [
+                'source' => Client::SOURCE_METADATA_DOCUMENT,
+                'metadata_expires_at' => Carbon::now()->addHour()->toDateTimeString(),
+            ])
+        );
+
+        $response = $this->authorizeClient(clientId: $clientId);
+
+        $this->assertContains($response->getStatusCode(), [400, 401], (string) $response->getBody());
+        $this->assertSame('invalid_client', $this->oauthJson($response)['error']);
+    }
+
+    #[Test]
+    public function a_malformed_redirect_is_refused(): void
+    {
+        $this->http->append(new Response(302, ['Location' => 'http://:80']));
+
+        $this->assertGenericFailure($this->authorizeClient(), 'invalid URL');
+    }
+
     #[Test]
     public function host_resolving_to_a_private_address_is_never_fetched(): void
     {
@@ -675,10 +763,50 @@ class ClientMetadataDocumentTest extends TestCase
     #[Test]
     public function redirect_to_a_private_address_is_not_followed(): void
     {
-        $this->http->append(new Response(302, ['Location' => 'https://internal.example.com/metadata.json']));
+        // A same-origin hop is still checked against the SSRF guard.
+        $this->beforeSend[] = fn () => $this->dns['client.example.com'] = $this->dns['internal.example.com'];
+        $this->http->append(new Response(302, ['Location' => '/moved/metadata.json']));
 
-        $this->assertSame(400, $this->authorizeClient()->getStatusCode());
+        $this->assertGenericFailure($this->authorizeClient(), 'non-public');
         $this->assertCount(1, $this->history);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function crossOriginRedirects(): array
+    {
+        return [
+            'another host' => ['https://other.example.com/metadata.json'],
+            'a subdomain' => ['https://www.client.example.com/oauth/metadata.json'],
+            'another port' => ['https://client.example.com:8443/oauth/metadata.json'],
+            'scheme-relative' => ['//other.example.com/metadata.json'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('crossOriginRedirects')]
+    public function redirect_to_another_origin_is_not_followed(string $location): void
+    {
+        // The redirect target serves a document repeating the client id, which proves nothing about its host.
+        $this->http->append(new Response(302, ['Location' => $location]), $this->document());
+
+        $this->assertGenericFailure($this->authorizeClient(), 'another origin');
+        $this->assertCount(1, $this->history);
+        $this->assertNull(Client::query()->find(self::CLIENT_ID));
+    }
+
+    #[Test]
+    public function redirect_within_the_client_id_origin_is_followed(): void
+    {
+        $this->http->append(new Response(302, ['Location' => 'https://CLIENT.example.com:443/moved/metadata.json']), $this->document());
+
+        $response = $this->authorizeClient();
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertCount(2, $this->history);
+        $this->assertSame('https://client.example.com/moved/metadata.json', (string) $this->history[1]['request']->getUri());
+        $this->assertStringContainsString('from client.example.com', (string) $response->getBody());
     }
 
     #[Test]

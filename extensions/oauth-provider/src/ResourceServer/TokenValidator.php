@@ -67,6 +67,7 @@ class TokenValidator
 
         /** @var AccessToken|null $row */
         $row = AccessToken::query()
+            ->with('client')
             ->where('id', $tokenId)
             ->where('revoked', false)
             ->where('expires_at', '>', Carbon::now())
@@ -74,7 +75,7 @@ class TokenValidator
             ->first();
 
         // The row is authoritative: the JWT's aud must agree with what was granted.
-        if ($row === null || $row->resource !== $resource) {
+        if ($row === null || $row->resource !== $resource || $row->client === null || ! $this->allowed->allows($row->client)) {
             return null;
         }
 

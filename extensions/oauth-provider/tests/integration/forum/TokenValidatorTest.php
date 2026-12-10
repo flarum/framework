@@ -149,6 +149,16 @@ class TokenValidatorTest extends TestCase
     }
 
     #[Test]
+    public function token_of_a_metadata_document_client_whose_id_is_not_accepted_is_refused(): void
+    {
+        $jwt = $this->accessToken();
+
+        Client::query()->where('id', 'public-client')->update(['source' => Client::SOURCE_METADATA_DOCUMENT]);
+
+        $this->assertNull($this->validator()->validate($jwt, self::RESOURCE));
+    }
+
+    #[Test]
     public function tampered_and_malformed_tokens_are_refused(): void
     {
         $jwt = $this->accessToken();
