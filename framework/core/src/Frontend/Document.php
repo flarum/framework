@@ -98,6 +98,11 @@ class Document implements Renderable
      * An array of strings to append to the page's <head>, rendered *after*
      * the forum/admin stylesheet so that user-supplied <style>/<link> blocks
      * correctly override core CSS.
+     *
+     * Core's own entries have string keys (favicon, favicon-svg,
+     * apple-touch-icon, apple-touch-startup-image, opensearch, manifest,
+     * fontawesome-*), so extensions can tell them apart. Append entries,
+     * or key them with your extension's ID as a prefix.
      */
     public array $head = [];
 
@@ -109,6 +114,8 @@ class Document implements Renderable
      *
      * Anything that depends on CSS variables, computed styles, or that
      * should be able to override the forum stylesheet belongs in $head.
+     *
+     * As in $head, core's own entry has a string key (color-scheme).
      */
     public array $preHead = [];
 
