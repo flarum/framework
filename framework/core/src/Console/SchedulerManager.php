@@ -44,6 +44,7 @@ class SchedulerManager
      *     overridable: bool,
      *     event: Event,
      *     defaultExpression: string,
+     *     defaultRepeatSeconds: ?int,
      *     defaultTimezone: ?string,
      * }>
      */
@@ -94,6 +95,7 @@ class SchedulerManager
                 'overridable' => $scheduled['overridable'] ?? true,
                 'event' => $event,
                 'defaultExpression' => $event->expression,
+                'defaultRepeatSeconds' => $event->repeatSeconds,
                 'defaultTimezone' => $defaultTimezone,
             ];
         }
@@ -118,8 +120,10 @@ class SchedulerManager
             $expression = $override['expression'] ?? null;
             if (is_string($expression) && $expression !== '' && CronExpression::isValidExpression($expression)) {
                 $event->cron($expression);
+                $event->repeatSeconds = null;
             } else {
                 $event->cron($task['defaultExpression']);
+                $event->repeatSeconds = $task['defaultRepeatSeconds'];
             }
 
             $timezone = $override['timezone'] ?? null;

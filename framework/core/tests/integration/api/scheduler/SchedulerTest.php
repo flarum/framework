@@ -198,6 +198,44 @@ class SchedulerTest extends TestCase
     }
 
     #[Test]
+    public function overriding_sub_minute_task_clears_and_restores_repeat_seconds(): void
+    {
+        $this->extend(
+            (new Extend\Console())
+                ->schedule('cache:clear', function (Event $event) {
+                    $event->everyTenSeconds();
+                })
+        );
+
+        $this->send(
+            $this->request('PATCH', '/api/scheduler/tasks', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'id' => 'cache:clear',
+                    'expression' => '0 0 * * *',
+                ],
+            ])
+        );
+
+        /** @var Schedule $schedule */
+        $schedule = $this->app()->getContainer()->make(Schedule::class);
+        $event = Arr::first($schedule->events(), fn (Event $e) => str_contains($e->command, 'cache:clear'));
+        $this->assertNull($event->repeatSeconds);
+
+        $this->send(
+            $this->request('PATCH', '/api/scheduler/tasks', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'id' => 'cache:clear',
+                    'reset' => true,
+                ],
+            ])
+        );
+
+        $this->assertSame(10, $event->repeatSeconds);
+    }
+
+    #[Test]
     public function invalid_cron_or_timezone_is_rejected(): void
     {
         $this->extend(
