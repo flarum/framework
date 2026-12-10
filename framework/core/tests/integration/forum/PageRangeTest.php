@@ -68,6 +68,16 @@ class PageRangeTest extends TestCase
         return array_combine($matches[1], $matches[2]);
     }
 
+    /**
+     * @return int[] the numbers of the posts the page lists
+     */
+    private function listedPosts(ResponseInterface $response): array
+    {
+        preg_match_all('/<p>Post (\d+)<\/p>/', (string) $response->getBody(), $matches);
+
+        return array_map('intval', $matches[1]);
+    }
+
     public static function pagesWithContent(): array
     {
         return [
@@ -171,6 +181,49 @@ class PageRangeTest extends TestCase
 
         $this->assertMatchesRegularExpression('/\?page=3$/', $links['next']);
         $this->assertEquals(200, $this->get('/d/1', 3)->getStatusCode());
+    }
+
+    #[Test]
+    public function a_link_to_the_last_post_of_a_page_shows_that_page()
+    {
+        $this->addPosts(21, 30);
+
+        $response = $this->get('/d/1/20');
+        $links = $this->links($response);
+
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $links['canonical']);
+        $this->assertArrayNotHasKey('prev', $links);
+        $this->assertMatchesRegularExpression('/\?page=2$/', $links['next']);
+        $this->assertEquals(range(1, 20), $this->listedPosts($response));
+    }
+
+    #[Test]
+    public function a_post_link_lists_the_posts_of_the_page_it_shows()
+    {
+        $this->addPosts(21, 30);
+
+        $response = $this->get('/d/1/25');
+        $links = $this->links($response);
+
+        $this->assertMatchesRegularExpression('/\?page=2$/', $links['canonical']);
+        $this->assertArrayHasKey('prev', $links);
+        $this->assertEquals(range(21, 30), $this->listedPosts($response));
+    }
+
+    #[Test]
+    public function a_post_link_finds_the_page_among_the_posts_the_actor_can_see()
+    {
+        $this->database()->table('posts')->whereBetween('id', [5, 9])->update(['hidden_at' => '2020-01-02 00:00:00', 'hidden_user_id' => 1]);
+        $this->addPosts(21, 30);
+
+        $guestView = $this->get('/d/1/25');
+
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $this->links($guestView)['canonical']);
+        $this->assertEquals([...range(1, 4), ...range(10, 25)], $this->listedPosts($guestView));
+
+        $adminView = $this->get('/d/1/25', null, 1);
+
+        $this->assertMatchesRegularExpression('/\?page=2$/', $this->links($adminView)['canonical']);
     }
 
     #[Test]

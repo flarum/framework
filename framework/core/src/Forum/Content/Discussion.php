@@ -12,7 +12,9 @@ namespace Flarum\Forum\Content;
 use Flarum\Api\Client;
 use Flarum\Frontend\Document;
 use Flarum\Http\Exception\RouteNotFoundException;
+use Flarum\Http\RequestUtil;
 use Flarum\Http\UrlGenerator;
+use Flarum\Post\PostRepository;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -22,7 +24,8 @@ class Discussion
     public function __construct(
         protected Client $api,
         protected UrlGenerator $url,
-        protected Factory $view
+        protected Factory $view,
+        protected PostRepository $posts
     ) {
     }
 
@@ -31,10 +34,14 @@ class Discussion
         $queryParams = $request->getQueryParams();
         $id = Arr::get($queryParams, 'id');
         $near = intval(Arr::get($queryParams, 'near'));
-        $requestedPage = max(1, intval(Arr::get($queryParams, 'page')));
-        $page = max($requestedPage, 1 + intdiv($near, 20));
+        $page = max(1, intval(Arr::get($queryParams, 'page')));
 
         $apiDocument = $this->getApiDocument($request, $id);
+
+        if ($near > 1) {
+            $index = $this->posts->getIndexForNumber(intval($id), $near, RequestUtil::getActor($request));
+            $page = max($page, (int) ceil($index / 20));
+        }
 
         $getResource = function ($link) use ($apiDocument) {
             return Arr::first($apiDocument->included, function ($value) use ($link) {
@@ -61,7 +68,6 @@ class Discussion
                 'discussion' => intval($id),
             ],
             'page' => [
-                'near' => $near,
                 'offset' => ($page - 1) * 20,
                 'limit' => 20,
             ],
@@ -71,13 +77,7 @@ class Discussion
         $lastPage = max(1, (int) ceil($postsApiDocument->meta->page->total / 20));
 
         if ($page > $lastPage) {
-            if ($requestedPage > $lastPage) {
-                throw new RouteNotFoundException();
-            }
-
-            // A post number can map past the actor's last page (gaps, hidden posts); keep the post's link working.
-
-            $page = $lastPage;
+            throw new RouteNotFoundException();
         }
 
         $posts = [];
