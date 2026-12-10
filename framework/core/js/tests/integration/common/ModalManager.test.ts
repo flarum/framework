@@ -48,6 +48,20 @@ describe('ModalManager', () => {
     app.alerts.clear();
   });
 
+  // Jest fails the test on an unhandled rejection, which Node reports only once the microtasks drain.
+  test('a failed lazy modal nobody waits for leaves the error to the alert', async () => {
+    const state = new ModalManagerState();
+    app.alerts.clear();
+    const alerts = mq(AlertManager, { state: app.alerts });
+
+    state.show(() => Promise.reject(new Error('ChunkLoadError')));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    alerts.redraw();
+
+    expect(alerts).toHaveElement('.Alert--error');
+    app.alerts.clear();
+  });
+
   test('can show and close a modal', () => {
     const manager = mq(ModalManager, { state: app.modal });
 
