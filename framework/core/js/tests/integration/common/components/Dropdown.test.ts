@@ -233,3 +233,35 @@ describe('Dropdown viewport alignment', () => {
     }
   });
 });
+
+describe('Dropdown opening', () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement('div');
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    m.mount(root, null);
+    root.remove();
+  });
+
+  it('opens when its toggle is clicked', () => {
+    const onshow = jest.fn();
+    m.mount(root, { view: () => m(Dropdown, { label: 'Sorting', onshow }, [m(Button, 'Latest')]) });
+
+    root.querySelector<HTMLButtonElement>('.Dropdown-toggle')!.click();
+
+    expect(root.firstElementChild!.classList.contains('open')).toBe(true);
+    expect(onshow).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles through the jQuery plugin', () => {
+    m.mount(root, { view: () => m(Dropdown, { label: 'Sorting' }, [m(Button, 'Latest')]) });
+    const toggle = root.querySelector('.Dropdown-toggle')!;
+
+    expect(() => ($(toggle) as any).dropdown('toggle')).not.toThrow();
+    expect(root.firstElementChild!.classList.contains('open')).toBe(true);
+  });
+});
