@@ -83,7 +83,7 @@ export default class ModalManagerState {
   }
 
   protected async showModal(componentClass: UnsafeModalClass | AsyncModalClass, attrs: Record<string, unknown>, stackModal: boolean): Promise<void> {
-    if (!(componentClass.prototype instanceof Modal) && typeof componentClass !== 'function') {
+    if (!(componentClass?.prototype instanceof Modal) && typeof componentClass !== 'function') {
       // This is duplicated so that if the error is caught, an error message still shows up in the debug console.
       const invalidModalWarning = 'The ModalManager can only show Modals.';
       console.error(invalidModalWarning);

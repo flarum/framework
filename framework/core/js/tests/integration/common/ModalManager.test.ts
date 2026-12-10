@@ -69,6 +69,18 @@ describe('ModalManager', () => {
     }
   });
 
+  test('a missing modal class is reported and rejects', async () => {
+    const state = new ModalManagerState();
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      await expect(state.show(undefined as any)).rejects.toThrow('The ModalManager can only show Modals.');
+      expect(consoleError).toHaveBeenCalledWith('The ModalManager can only show Modals.');
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   test('can show and close a modal', () => {
     const manager = mq(ModalManager, { state: app.modal });
 
