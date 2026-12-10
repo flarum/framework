@@ -36,7 +36,7 @@ window.matchMedia = (query) => ({
   removeListener: () => {},
   addEventListener: () => {},
   removeEventListener: () => {},
-  dispatchEvent: () => false,
+  dispatchEvent: () => true,
 });
 window.scrollTo = () => {};
 
