@@ -71,4 +71,18 @@ describe('TextEditor', () => {
 
     editor.remove();
   });
+
+  // On phones the submit button's visible label is hidden, leaving only its icon.
+  it('names the submit button after its label', async () => {
+    jest.spyOn(TextEditor.prototype, 'buildEditor').mockImplementation(() => ({} as any));
+
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    m.mount(root, { view: () => m(TextEditor as any, { composer: { editor: null }, submitLabel: 'Post Reply', value: '' }) });
+    await flushPromises();
+
+    expect(root.querySelector('.item-submit button')?.getAttribute('aria-label')).toBe('Post Reply');
+
+    m.mount(root, null);
+  });
 });
