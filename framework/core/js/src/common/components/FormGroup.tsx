@@ -306,8 +306,8 @@ export default class FormGroup<CustomAttrs extends IFormGroupAttrs = IFormGroupA
    *
    * @example
    * ```tsx
-   * extend(AdminPage.prototype, 'customFieldComponents', function (items) {
-   *   // You can access the AdminPage instance with `this` to access its `settings` property.
+   * extend(FormGroup.prototype, 'customFieldComponents', function (items) {
+   *   // `this` is the FormGroup; `attrs.bidi` is the field's value stream.
    *
    *   // Prefixing the key with your extension ID is recommended to avoid collisions.
    *   items.add('my-ext.setting-component', (attrs) => {
