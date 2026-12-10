@@ -101,9 +101,8 @@ class RepeatedQueryDetector
         // batched loads of different sizes are recognised as the same shape.
         $sql = preg_replace('/\bin\s*\([^()]*\)/i', 'in (?)', $sql);
 
-        // Aggregate loads and self-joins alias the table with a counter that
-        // grows on every call, so the same query names a new alias each time.
-        $sql = preg_replace('/\b(flarum|laravel)_reserved_\d+\b/', '$1_reserved_?', $sql);
+        // No leading \b: the table prefix is prepended to the alias too.
+        $sql = preg_replace('/(flarum|laravel)_reserved_\d+\b/', '$1_reserved_?', $sql);
 
         // Inlined numbers and quoted strings.
         $sql = preg_replace('/\b\d+\b/', '?', $sql);

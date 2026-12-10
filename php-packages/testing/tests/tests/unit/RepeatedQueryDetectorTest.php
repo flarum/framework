@@ -148,6 +148,7 @@ class RepeatedQueryDetectorTest extends TestCase
         return [
             'flarum' => ['flarum_reserved_'],
             'laravel' => ['laravel_reserved_'],
+            'table prefix' => ['flarum_c_flarum_reserved_'],
         ];
     }
 
