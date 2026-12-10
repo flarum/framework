@@ -386,7 +386,7 @@ class Document implements Renderable
 
     /**
      * Emit a tiny inline detector that synchronously document.write()s a
-     * <script src="…xslt-polyfill.min.js"> tag if the browser has no
+     * <script> tag for the polyfill (see XsltPolyfill::url()) if the browser has no
      * working XSLTProcessor. Because document.write of a script tag during
      * HTML parsing inserts it inline, the parser blocks until the polyfill
      * loads and executes — this guarantees window.XSLTProcessor is in
@@ -398,13 +398,13 @@ class Document implements Renderable
      */
     private function makeXsltPolyfillLoader(): ?string
     {
-        $url = XsltPolyfill::publicUrl($this->filesystem);
+        $url = XsltPolyfill::url($this->config);
         if ($url === null) {
             return null;
         }
 
         // JSON-encode the URL with HTML-safe flags so it can't break out of
-        // the JS string context, even if a hostile asset URL contained
+        // the JS string context, even if the forum URL contained
         // quotes / angle brackets / ampersands. The JSON-encoded value is
         // already a JS string literal (with surrounding quotes), so it can
         // be concatenated into the document.write() argument directly.
