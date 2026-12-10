@@ -99,10 +99,12 @@ class Document implements Renderable
      * the forum/admin stylesheet so that user-supplied <style>/<link> blocks
      * correctly override core CSS.
      *
-     * Core's own entries have string keys (favicon, favicon-svg,
-     * apple-touch-icon, apple-touch-startup-image, opensearch, manifest,
-     * fontawesome-*), so extensions can tell them apart. Append entries,
-     * or key them with your extension's ID as a prefix.
+     * Core's own entries have string keys, so extensions can tell them
+     * apart: favicon, favicon-svg, apple-touch-icon, apple-touch-startup-image,
+     * opensearch, manifest, fontawesome-rescue, fontawesome-cdn-preconnect,
+     * fontawesome-cdn-dns-prefetch, fontawesome-cdn, fontawesome-kit-preconnect,
+     * fontawesome-kit-dns-prefetch and fontawesome-kit. Append entries, or key
+     * them with your extension's ID as a prefix.
      */
     public array $head = [];
 
