@@ -75,6 +75,12 @@ describe('GlobalSearchState keeps only a well-formed sort and filter from the ad
     expect(new GlobalSearchState().stickyParams().filter).toEqual({});
   });
 
+  test('a filter list is no filter', () => {
+    visit('?filter[]=x');
+
+    expect(new GlobalSearchState().stickyParams().filter).toEqual({});
+  });
+
   test('a sort and a filter map pass through', () => {
     visit('?sort=oldest&filter[author]=alice');
 

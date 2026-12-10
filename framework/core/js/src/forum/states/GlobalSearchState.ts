@@ -88,7 +88,7 @@ export default class GlobalSearchState extends SearchState {
    */
   stickyParams(): SearchParams {
     // The server ignores a sort that is not a string and a filter that is not a map.
-    const sort = m.route.param('sort');
+    const sort: unknown = m.route.param('sort');
     const filter = m.route.param('filter');
 
     return {
@@ -96,7 +96,7 @@ export default class GlobalSearchState extends SearchState {
       q: this.routeSearch(),
       // Objects must be copied, otherwise they are passed by reference.
       // Which could end up undesirably modifying the mithril route params.
-      filter: Object.assign({}, typeof filter === 'object' ? filter : undefined),
+      filter: Object.assign({}, typeof filter === 'object' && !Array.isArray(filter) ? filter : undefined),
     };
   }
 
