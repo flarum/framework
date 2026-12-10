@@ -159,17 +159,14 @@ export type IFormGroupAttrs = ComponentAttrs &
   };
 
 /**
- * Builds a field component based on the provided attributes.
- * Depending on the type of input, you can set the type to 'bool', 'select', or
- * any standard <input> type. Any values inside the 'extra' object will be added
- * to the component as an attribute.
- *
- * Alternatively, you can pass a callback that will be executed in ExtensionPage's
- * context to include custom JSX elements.
+ * Builds a field component based on the provided attributes, bound to the
+ * `stream` attribute. Depending on the type of input, you can set the type to
+ * 'bool', 'select', a type from `customFieldComponents()`, or any standard
+ * <input> type. Attributes FormGroup does not use itself are passed on to the field.
  *
  * @example
  *
- * <FormGroup key="acme.checkbox"
+ * <FormGroup stream={this.setting('acme.checkbox')}
  *            label={app.translator.trans('acme.admin.setting_label')}
  *            type="bool"
  *            help={app.translator.trans('acme.admin.setting_help')}
@@ -177,7 +174,7 @@ export type IFormGroupAttrs = ComponentAttrs &
  *
  * @example
  *
- * <FormGroup key="acme.select"
+ * <FormGroup stream={this.setting('acme.select')}
  *            label={app.translator.trans('acme.admin.setting_label')}
  *            type="select"
  *            options={{
