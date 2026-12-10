@@ -33,9 +33,9 @@ class ListSortTest extends TestCase
     }
 
     /**
-     * @return array<int, array<string, mixed>> The preloaded resources of the given type, in page order.
+     * @return array<int, array<string, mixed>>
      */
-    protected function preloaded(string $path, string $type, array $query): array
+    protected function preloaded(string $path, array $query): array
     {
         $response = $this->send(
             $this->request('GET', $path)->withQueryParams($query)
@@ -47,16 +47,13 @@ class ListSortTest extends TestCase
 
         $payload = json_decode(html_entity_decode($matches[1]), true);
 
-        return array_values(array_filter(
-            $payload['apiDocument']['data'] ?? [],
-            fn (array $resource) => $resource['type'] === $type
-        ));
+        return $payload['apiDocument']['data'];
     }
 
     #[Test]
     public function a_sort_given_as_an_array_lists_discussions_in_the_default_order()
     {
-        $discussions = $this->preloaded('/all', 'discussions', ['sort' => ['oldest']]);
+        $discussions = $this->preloaded('/all', ['sort' => ['oldest']]);
 
         $this->assertEquals(['2', '1'], array_column($discussions, 'id'));
     }
@@ -64,7 +61,7 @@ class ListSortTest extends TestCase
     #[Test]
     public function a_sort_given_as_an_array_lists_posts_in_the_default_order()
     {
-        $posts = $this->preloaded('/posts', 'posts', ['sort' => ['oldest']]);
+        $posts = $this->preloaded('/posts', ['sort' => ['oldest']]);
 
         $this->assertEquals(['2', '1'], array_column($posts, 'id'));
     }
@@ -72,12 +69,12 @@ class ListSortTest extends TestCase
     #[Test]
     public function a_filter_given_as_a_string_is_ignored_by_a_discussion_search()
     {
-        $this->assertEquals([], $this->preloaded('/all', 'discussions', ['filter' => 'x', 'q' => 'nothingmatchesthis']));
+        $this->assertEquals([], $this->preloaded('/all', ['filter' => 'x', 'q' => 'nothingmatchesthis']));
     }
 
     #[Test]
     public function a_filter_given_as_a_string_is_ignored_by_a_post_search()
     {
-        $this->assertEquals([], $this->preloaded('/posts', 'posts', ['filter' => 'x', 'q' => 'nothingmatchesthis']));
+        $this->assertEquals([], $this->preloaded('/posts', ['filter' => 'x', 'q' => 'nothingmatchesthis']));
     }
 }
