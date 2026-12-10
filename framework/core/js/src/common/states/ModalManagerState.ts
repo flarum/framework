@@ -63,7 +63,7 @@ export default class ModalManagerState {
    * If a value for `stackModal` is not provided, opening a new modal will close
    * any others currently being shown for backwards compatibility.
    *
-   * Rejects if the modal can't be shown; the error is logged either way, so a caller that doesn't wait needs no `.catch`.
+   * Rejects if the modal can't be loaded or opened; the error is logged either way, so a caller that doesn't wait needs no `.catch`.
    *
    * @example <caption>Show a modal</caption>
    * app.modal.show(MyCoolModal, { attr: 'value' });
