@@ -198,8 +198,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     {
         /**
          * We temporarily disable foreign key checks to simplify this process.
-         * SQLite ignores this statement since we are inside a transaction.
-         * So we do that before starting a transaction.
+         * SQLite ignores this statement inside a transaction and defers its checks instead.
          * @see BeginTransactionAndSetDatabase
          */
         $this->database()->getSchemaBuilder()->disableForeignKeyConstraints();

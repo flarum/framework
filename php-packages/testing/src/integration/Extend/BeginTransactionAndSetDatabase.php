@@ -32,12 +32,17 @@ class BeginTransactionAndSetDatabase implements ExtenderInterface
         /** @var Connection $db */
         $db = $container->make(ConnectionInterface::class);
 
-        // SQLite requires this be done outside a transaction.
+        // SQLite ignores `PRAGMA foreign_keys` inside a transaction.
         if ($db->getDriverName() === 'sqlite') {
-            $db->getSchemaBuilder()->disableForeignKeyConstraints();
+            $db->getSchemaBuilder()->enableForeignKeyConstraints();
         }
 
         $db->beginTransaction();
+
+        // Defers the checks to a commit the rolled-back test never reaches, so fixtures can be inserted in any order.
+        if ($db->getDriverName() === 'sqlite') {
+            $db->statement('PRAGMA defer_foreign_keys = ON');
+        }
 
         ($this->setDbOnTestCase)($db);
     }

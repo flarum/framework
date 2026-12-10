@@ -9,10 +9,12 @@
 
 namespace Flarum\Testing\Tests\integration;
 
+use Flarum\Discussion\Discussion;
 use Flarum\Extend;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Foundation\Config;
 use Flarum\Locale\Translator;
+use Flarum\Post\Post;
 use Flarum\Settings\DefaultSettingsRepository;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\TestCase;
@@ -203,5 +205,39 @@ class TestCaseTest extends TestCase
         $baseAssetsUrl = $extensions->getAsset($currExtension, '');
 
         $this->assertEquals($expected, $baseAssetsUrl);
+    }
+
+    #[Test]
+    public function foreign_key_actions_run_on_delete()
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1],
+            ],
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1],
+            ],
+        ]);
+
+        // Through the query builder, as Discussion's deleted hook removes the posts itself.
+        $this->database()->table('discussions')->where('id', 1)->delete();
+
+        $this->assertNull($this->database()->table('posts')->find(1));
+    }
+
+    #[Test]
+    public function fixtures_can_reference_rows_inserted_after_them()
+    {
+        $this->prepareDatabase([
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1],
+            ],
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1, 'first_post_id' => 1],
+            ],
+        ]);
+
+        $this->assertEquals(1, $this->database()->table('posts')->find(1)->discussion_id);
+        $this->assertEquals(1, $this->database()->table('discussions')->find(1)->first_post_id);
     }
 }
