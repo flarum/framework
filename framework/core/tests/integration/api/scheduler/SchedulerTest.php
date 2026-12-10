@@ -236,6 +236,37 @@ class SchedulerTest extends TestCase
     }
 
     #[Test]
+    public function single_command_with_args_keeps_plain_id_while_duplicates_disambiguate(): void
+    {
+        $this->extend(
+            (new Extend\Console())
+                ->schedule('cache:clear', function (Event $event) {
+                    $event->daily();
+                }, ['--quiet'])
+                ->schedule('info', function (Event $event) {
+                    $event->daily();
+                }, ['--a'])
+                ->schedule('info', function (Event $event) {
+                    $event->hourly();
+                }, ['--b'])
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/api/scheduler', ['authenticatedAs' => 1])
+        );
+        $tasks = json_decode((string) $response->getBody(), true)['data'];
+
+        $cacheTask = Arr::first($tasks, fn (array $item) => $item['command'] === 'cache:clear');
+        $this->assertSame('cache:clear', $cacheTask['id']);
+
+        $infoTasks = array_values(array_filter($tasks, fn (array $item) => $item['command'] === 'info'));
+        $this->assertCount(2, $infoTasks);
+        $this->assertNotSame($infoTasks[0]['id'], $infoTasks[1]['id']);
+        $this->assertStringStartsWith('info:', $infoTasks[0]['id']);
+        $this->assertStringStartsWith('info:', $infoTasks[1]['id']);
+    }
+
+    #[Test]
     public function invalid_cron_or_timezone_is_rejected(): void
     {
         $this->extend(

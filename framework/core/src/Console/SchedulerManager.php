@@ -17,6 +17,7 @@ use Flarum\Locale\TranslatorInterface;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Container\Container;
 use ReflectionClass;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -39,7 +40,7 @@ class SchedulerManager
      * @var array<string, array{
      *     id: string,
      *     command: string,
-     *     args: array,
+     *     args: array<int|string, mixed>,
      *     extension: ?string,
      *     overridable: bool,
      *     event: Event,
@@ -63,7 +64,7 @@ class SchedulerManager
      *
      * @param array<int, array{
      *     command: string,
-     *     args?: array,
+     *     args?: array<int|string, mixed>,
      *     callback: callable,
      *     extension?: ?string,
      *     overridable?: bool,
@@ -72,6 +73,7 @@ class SchedulerManager
     public function registerEvents(LaravelSchedule $schedule, array $scheduledEntries): void
     {
         $this->tasks = [];
+        $commandCounts = array_count_values(array_column($scheduledEntries, 'command'));
 
         foreach ($scheduledEntries as $scheduled) {
             $args = $scheduled['args'] ?? [];
@@ -85,7 +87,8 @@ class SchedulerManager
                 ? $afterTimezone
                 : null;
 
-            $id = $this->uniqueTaskId($scheduled['command'], $args);
+            $disambiguate = ($commandCounts[$scheduled['command']] ?? 0) > 1;
+            $id = $this->uniqueTaskId($scheduled['command'], $args, $disambiguate);
 
             $this->tasks[$id] = [
                 'id' => $id,
@@ -211,12 +214,15 @@ class SchedulerManager
                 ]);
             }
 
-            $entry = array_filter([
-                'expression' => ($expression !== null && $expression !== '' && $expression !== $this->tasks[$id]['defaultExpression'])
-                    ? $expression
-                    : null,
-                'timezone' => ($timezone !== null && $timezone !== '') ? $timezone : null,
-            ], fn ($value) => $value !== null);
+            $entry = [];
+
+            if ($expression !== null && $expression !== '' && $expression !== $this->tasks[$id]['defaultExpression']) {
+                $entry['expression'] = $expression;
+            }
+
+            if ($timezone !== null && $timezone !== '') {
+                $entry['timezone'] = $timezone;
+            }
 
             if ($entry === []) {
                 unset($overrides[$id]);
@@ -225,7 +231,7 @@ class SchedulerManager
             }
         }
 
-        $this->settings->set(self::SETTING_OVERRIDES, json_encode($overrides));
+        $this->settings->set(self::SETTING_OVERRIDES, (string) json_encode($overrides));
         $this->applyOverrides();
     }
 
@@ -238,7 +244,9 @@ class SchedulerManager
         }
 
         if ($this->container->bound('config')) {
-            $appTimezone = $this->container['config']['app.timezone'] ?? null;
+            /** @var ConfigRepository $config */
+            $config = $this->container->make('config');
+            $appTimezone = $config->get('app.timezone');
 
             if (is_string($appTimezone) && self::isValidTimezone($appTimezone)) {
                 return $appTimezone;
@@ -273,11 +281,14 @@ class SchedulerManager
         return isset(self::$validTimezones[$timezone]);
     }
 
-    protected function uniqueTaskId(string $command, array $args): string
+    /**
+     * @param array<int|string, mixed> $args
+     */
+    protected function uniqueTaskId(string $command, array $args, bool $disambiguate = false): string
     {
         $base = $command;
 
-        if ($args !== []) {
+        if ($disambiguate && $args !== []) {
             $base .= ':'.substr(sha1((string) json_encode($args)), 0, 8);
         }
 
@@ -305,7 +316,7 @@ class SchedulerManager
     {
         try {
             return $event->nextRunDate('now', 0, false)->format(DateTimeInterface::ATOM);
-        } catch Throwable) {
+        } catch (Throwable) {
             return null;
         }
     }
@@ -340,11 +351,12 @@ class SchedulerManager
             }
 
             try {
-                /** @var Command $instance */
                 $instance = $this->container->make($command);
-                $name = $instance->getName() ?: ($attributeName ?? $command);
-                $description = $description ?? ($instance->getDescription() ?: $attributeDescription);
-            } catch Throwable {
+                if ($instance instanceof Command) {
+                    $name = $instance->getName() ?: ($attributeName ?? $command);
+                    $description = $description ?? ($instance->getDescription() ?: $attributeDescription);
+                }
+            } catch (Throwable) {
                 $name = $attributeName ?? $command;
                 $description = $description ?? $attributeDescription;
             }
@@ -357,6 +369,7 @@ class SchedulerManager
     }
 
     /**
+     * @param array<int|string, mixed> $args
      * @return string[]
      */
     protected function formatArgs(array $args): array
@@ -365,13 +378,13 @@ class SchedulerManager
 
         foreach ($args as $key => $value) {
             if (is_int($key)) {
-                $formatted[] = (string) $value;
+                $formatted[] = is_scalar($value) ? (string) $value : (string) json_encode($value);
             } elseif (is_bool($value)) {
                 if ($value) {
                     $formatted[] = (string) $key;
                 }
             } else {
-                $formatted[] = $key.'='.$value;
+                $formatted[] = $key.'='.(is_scalar($value) ? (string) $value : (string) json_encode($value));
             }
         }
 
@@ -384,7 +397,7 @@ class SchedulerManager
             $value = $this->settings->get($key);
 
             return is_string($value) ? $value : null;
-        } catch Throwable) {
+        } catch (Throwable) {
             // Tests or early console boots without a migrated settings table fall back to defaults.
             return null;
         }

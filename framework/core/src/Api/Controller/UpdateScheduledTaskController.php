@@ -28,7 +28,8 @@ class UpdateScheduledTaskController implements RequestHandlerInterface
     {
         RequestUtil::getActor($request)->assertAdmin();
 
-        $body = $request->getParsedBody();
+        $parsed = $request->getParsedBody();
+        $body = is_array($parsed) ? $parsed : [];
         $id = (string) Arr::get($body, 'id', '');
         $expression = Arr::get($body, 'expression');
         $timezone = Arr::get($body, 'timezone');
