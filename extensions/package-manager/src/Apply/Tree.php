@@ -122,7 +122,7 @@ class Tree
         $partial = self::partial($to);
         self::delete($partial);
 
-        if (! self::copy($from, $partial) || @file_put_contents($partial.'/'.self::COPIED, '') === false || ! @rename($partial, $to)) {
+        if (! self::copy($from, $partial) || @file_put_contents($partial.'/'.self::COPIED, self::source($from)) === false || ! @rename($partial, $to)) {
             self::delete($partial);
 
             return false;
@@ -149,10 +149,20 @@ class Tree
     /**
      * A move() killed after its copy was whole: delete what is left of the
      * source and drop the marker. True when there was one to finish.
+     *
+     * Only a copy OF $from: the marker names its source, so a put-back never
+     * deletes the old version in the trash as if it were what is left of the
+     * new version's move in from staging. A marker naming nothing was written
+     * by 2.1.0-beta.1 to 3, before it named its source: it counts only where
+     * $unnamed says so (by default, it does).
+     *
+     * @param \Closure():bool|null $unnamed whether a marker naming nothing is a copy of $from
      */
-    public static function finishMove(string $from, string $to): bool
+    public static function finishMove(string $from, string $to, ?\Closure $unnamed = null): bool
     {
-        if (! is_file($to.'/'.self::COPIED)) {
+        $marker = @file_get_contents($to.'/'.self::COPIED);
+
+        if ($marker === false || ($marker !== '' && $marker !== self::source($from)) || ($marker === '' && $unnamed !== null && ! $unnamed())) {
             return false;
         }
 
@@ -160,6 +170,14 @@ class Tree
         @unlink($to.'/'.self::COPIED);
 
         return true;
+    }
+
+    /** What a copy's marker says it was copied from: the same path however the parent folder was spelled. */
+    public static function source(string $from): string
+    {
+        $parent = realpath(dirname($from));
+
+        return ($parent === false ? dirname($from) : $parent).DIRECTORY_SEPARATOR.basename($from);
     }
 
     /** A link is copied as a link, never followed — see delete(). */

@@ -83,10 +83,10 @@ class Run
     /**
      * A run nobody has advanced for a while.
      *
-     * Reported, never acted on automatically, and never used to silently skip
-     * work. Refusing to dispatch while a task looks busy, and saying nothing,
-     * lets one dead run block every later one forever. Here a stale run is surfaced to the admin with its
-     * age and a button, and the decision is theirs.
+     * Reported to the admin with its age, and never used to skip work silently
+     * (that let one dead run block every later one). Continuation separately
+     * drives a run nobody has moved for a while, through the run's lock, so a
+     * stale run is carried on rather than decided about.
      */
     public function isStale(int $now, int $after = 120): bool
     {
@@ -180,6 +180,25 @@ class Run
             'phase' => 'finalise',
             'items' => [],
             'index' => 0,
+            'error' => null,
+            'errorStep' => null,
+            'errorPhase' => null,
+            'errorItem' => null,
+            'movedAt' => $now,
+            'log' => [...$this->log, $note],
+        ]);
+    }
+
+    /**
+     * Failed on the current item, which has since been completed by someone
+     * else (Run\Unfinished finishing a swap whose worker died): running again,
+     * from the next item.
+     */
+    public function recovered(int $now, string $note): self
+    {
+        return $this->copy([
+            'state' => self::RUNNING,
+            'index' => $this->index + 1,
             'error' => null,
             'errorStep' => null,
             'errorPhase' => null,

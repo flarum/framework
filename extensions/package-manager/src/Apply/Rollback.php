@@ -143,6 +143,14 @@ class Rollback
         $live = $this->path($this->vendorDir, $change->relativePath());
         $stash = $this->path($this->trashDir, $trashName);
 
+        // An earlier put-back copied the stash in across filesystems and was killed
+        // deleting it: the live copy is the whole one, what is left of the stash is not.
+        // A marker from the betas names no source, and they wrote one on forward copies
+        // from staging too: it is the stash's copy only if what is left of the stash matches it.
+        if (Tree::finishMove($stash, $live, fn (): bool => $this->holds($live, $stash))) {
+            return;
+        }
+
         if (! is_dir($stash)) {
             /*
              * The interrupted case: the process died before the stash, so the
@@ -168,6 +176,24 @@ class Rollback
         if (! Tree::move($stash, $live)) {
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.rollback.restore_failed', ['from' => $stash, 'to' => $live]));
         }
+    }
+
+    /** Whether every file left in $part is in $whole, the same. */
+    protected function holds(string $whole, string $part): bool
+    {
+        if (! is_dir($part)) {
+            return true;
+        }
+
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($part, \FilesystemIterator::SKIP_DOTS)) as $item) {
+            $there = $whole.substr($item->getPathname(), strlen($part));
+
+            if ($item->isLink() ? @readlink($there) !== @readlink($item->getPathname()) : (! is_file($there) || md5_file($there) !== md5_file($item->getPathname()))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Take out a package this apply had added. */

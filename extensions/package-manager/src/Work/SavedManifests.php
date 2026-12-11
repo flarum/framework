@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Work;
 
+use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Run\Run;
 
 /**
@@ -130,6 +131,13 @@ class SavedManifests
             return [];
         }
 
+        // Once the core bridge has started, vendor/ and the database are the new
+        // version and the new lock describes them; a put-back of the bridge
+        // (Rollback) brings the old manifests back itself. As ComposerSteps::doItem().
+        if (is_file($workDir.'/'.SwapFinisher::BRIDGE_STARTED)) {
+            return [];
+        }
+
         clearstatcache();
         $left = self::remembered($workDir);
         $files = [];
@@ -162,6 +170,13 @@ class SavedManifests
         self::remember($workDir, $installPath);
 
         return $done;
+    }
+
+    /** @return list<string> the manifests whose saved copy is not what is live */
+    public static function differing(string $workDir, string $installPath): array
+    {
+        return array_values(array_filter(self::FILES, fn (string $file): bool => is_file($workDir.'/'.$file.'.before')
+            && @file_get_contents($workDir.'/'.$file.'.before') !== @file_get_contents($installPath.'/'.$file)));
     }
 
     /** What the live manifests are now, written down in the run's work directory. */

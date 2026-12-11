@@ -165,7 +165,7 @@ class CrashRecoveryTest extends TestCase
 
     public function test_a_cross_device_install_killed_while_deleting_its_source_is_finished_on_resume(): void
     {
-        // flarum/framework#5357 review: the whole copy, marker inside, was in
+        // The whole copy, marker inside, was in
         // vendor/ but staging was half deleted. The resume stashed the NEW
         // version under the old one's stash name, and rollback restored it.
         $this->seedVendor(['acme/widget' => 'NEW widget v2']);
@@ -187,6 +187,52 @@ class CrashRecoveryTest extends TestCase
         (new Rollback(EnglishTranslator::make(), $this->dir('vendor'), $this->dir('trash'), $this->journal()))->run();
 
         $this->assertSame('OLD widget v1', $this->read('vendor/acme/widget/file.txt'));
+    }
+
+    /** A put-back's copy into vendor/ is whole once it carries the marker; what is left of its source in the trash is not. */
+    public function test_a_put_back_resumed_after_a_cross_filesystem_copy_keeps_the_whole_copy(): void
+    {
+        $root = $this->root;
+        mkdir("$root/vendor/acme", 0775, true);
+        mkdir("$root/trash", 0775, true);
+        $change = new Change(Change::REPLACE, 'acme/p', '1.0.0', '2.0.0');
+        $journal = new Journal(EnglishTranslator::make(), "$root/journal.jsonl");
+        $journal->complete($journal->begin(['change' => $change->toArray(), 'trash' => $change->trashName()]));
+
+        // The copy into vendor/ is whole; the process died while deleting the trash source.
+        $live = "$root/vendor/acme/p";
+        $stash = "$root/trash/".$change->trashName();
+        mkdir($live, 0775, true);
+        foreach (['a.php', 'b.php', 'c.php'] as $f) {
+            file_put_contents("$live/$f", "old $f");
+        }
+        touch("$live/".Tree::COPIED);
+        mkdir($stash, 0775, true);
+        file_put_contents("$stash/c.php", 'old c.php');
+
+        (new Rollback(EnglishTranslator::make(), "$root/vendor", "$root/trash", $journal))->run();
+
+        $this->assertSame(['a.php', 'b.php', 'c.php'], array_values(array_diff(scandir($live) ?: [], ['.', '..'])));
+        $this->assertDirectoryDoesNotExist($stash, 'what was left of the source is deleted, as the move would have');
+    }
+
+    /** The marker names the copy's source: a new version still finishing its own move in is not the put-back's copy. */
+    public function test_a_put_back_never_takes_a_forward_copy_for_its_own(): void
+    {
+        $this->seedStaging(['acme/widget' => 'NEW widget v2']);
+        $this->writeTree($this->dir('trash').'/acme+widget@1.0.0', 'OLD widget v1');
+        $change = new Change(Change::REPLACE, 'acme/widget', '1.0.0', '2.0.0');
+        $journal = $this->journal();
+        $journal->complete($journal->begin(['change' => $change->toArray(), 'trash' => $change->trashName()]));
+
+        // The new version copied in across filesystems, killed while deleting staging.
+        $this->seedVendor(['acme/widget' => 'NEW widget v2']);
+        unlink($this->dir('staging').'/acme/widget/file.txt');
+        file_put_contents($this->dir('vendor').'/acme/widget/'.Tree::COPIED, Tree::source($this->dir('staging').'/acme/widget'));
+
+        (new Rollback(EnglishTranslator::make(), $this->dir('vendor'), $this->dir('trash'), $journal))->run();
+
+        $this->assertSame('OLD widget v1', $this->read('vendor/acme/widget/file.txt'), 'the old version was deleted as if it were the half-moved source');
     }
 
     public function test_a_completed_apply_actually_changed_the_tree(): void
@@ -365,5 +411,60 @@ class CrashRecoveryTest extends TestCase
         }
 
         @rmdir($dir);
+    }
+
+    /**
+     * 2.1.0-beta.1 to 3 wrote an empty copy marker on forward copies from
+     * staging. Killed while deleting staging, the new version in vendor/
+     * carries one; a put-back must not read it as a finished copy of the stash.
+     */
+    public function test_a_put_back_over_a_beta_forward_copy_keeps_the_old_version(): void
+    {
+        mkdir($this->root.'/vendor/acme', 0775, true);
+        mkdir($this->root.'/trash', 0775, true);
+        $change = new Change(Change::REPLACE, 'acme/p', '1.0.0', '2.0.0');
+        $journal = new Journal(EnglishTranslator::make(), $this->root.'/journal.jsonl');
+        $journal->begin(['change' => $change->toArray(), 'trash' => $change->trashName()]);
+
+        $stash = $this->root.'/trash/'.$change->trashName();
+        mkdir($stash, 0775, true);
+        file_put_contents("$stash/a.php", 'old a.php');
+        $live = $this->root.'/vendor/acme/p';
+        mkdir($live, 0775, true);
+        file_put_contents("$live/a.php", 'new a.php');
+        file_put_contents("$live/".Tree::COPIED, '');
+
+        (new Rollback(EnglishTranslator::make(), $this->root.'/vendor', $this->root.'/trash', $journal))->run();
+
+        $this->assertSame('old a.php', @file_get_contents("$live/a.php"), 'the put-back deleted the only old copy and kept the new version');
+    }
+
+    /**
+     * The other case a marker naming nothing can mean: a beta put-back copied
+     * the stash in across filesystems and was killed deleting it. What is left
+     * of the stash matches the live copy, so the live copy is kept.
+     */
+    public function test_a_put_back_over_a_beta_copy_of_the_stash_keeps_the_whole_copy(): void
+    {
+        mkdir($this->root.'/vendor/acme', 0775, true);
+        mkdir($this->root.'/trash', 0775, true);
+        $change = new Change(Change::REPLACE, 'acme/p', '1.0.0', '2.0.0');
+        $journal = new Journal(EnglishTranslator::make(), $this->root.'/journal.jsonl');
+        $journal->begin(['change' => $change->toArray(), 'trash' => $change->trashName()]);
+
+        $stash = $this->root.'/trash/'.$change->trashName();
+        mkdir($stash, 0775, true);
+        file_put_contents("$stash/a.php", 'old a.php');
+        $live = $this->root.'/vendor/acme/p';
+        mkdir($live, 0775, true);
+        file_put_contents("$live/a.php", 'old a.php');
+        file_put_contents("$live/b.php", 'old b.php');
+        file_put_contents("$live/".Tree::COPIED, '');
+
+        (new Rollback(EnglishTranslator::make(), $this->root.'/vendor', $this->root.'/trash', $journal))->run();
+
+        $this->assertSame('old b.php', @file_get_contents("$live/b.php"), 'the half-deleted stash was installed over the whole copy');
+        $this->assertDirectoryDoesNotExist($stash);
+        $this->assertFileDoesNotExist("$live/".Tree::COPIED);
     }
 }

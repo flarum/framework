@@ -138,7 +138,8 @@ class SymlinkSafetyTest extends TestCase
 
         try {
             $this->applier()->applyOne($change);
-            $this->fail('a path install should be refused');
+
+            throw new Unreached('a path install should be refused');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('local path', $e->getMessage());
             $this->assertStringContainsString('git', $e->getMessage(), 'the refusal should say what to do instead');

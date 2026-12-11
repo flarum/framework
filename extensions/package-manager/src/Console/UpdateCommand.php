@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Console;
 
 use Flarum\Console\AbstractCommand;
+use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Host\Capability;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Plan\Nightly;
@@ -287,6 +288,13 @@ class UpdateCommand extends AbstractCommand
                 return null;
             }
 
+            // A swap still being finished or put back (only web requests are guarded): a new run would take its marker over.
+            if (Swapping::present($this->paths->vendor)) {
+                $this->error('An earlier update stopped while it was moving files, and has not been finished or put back yet. Open the forum once so it can settle it, then try again. Nothing was started.');
+
+                return null;
+            }
+
             // What a failed run could not put back itself; see SavedManifests.
             if ($existing !== null) {
                 SavedManifests::afterFailedRun($existing, (new WorkDir($this->translator, $this->paths->storage, $existing->id))->root(), $this->paths->base);
@@ -374,6 +382,9 @@ class UpdateCommand extends AbstractCommand
      */
     protected function pump(Run $run): int
     {
+        // Continuation leaves a run alone while the command line drives it (or stopped it on purpose).
+        @touch((new WorkDir($this->translator, $this->paths->storage, $run->id))->root().'/'.\Flarum\ExtensionManager\Run\Continuation::CLI_DRIVEN);
+
         $deadline = time() + max(60, (int) $this->input->getOption('timeout'));
         $replacedItself = false;
 
@@ -391,7 +402,7 @@ class UpdateCommand extends AbstractCommand
              * fail as soon as a constructor has changed (1.24.0 to 1.25.0,
              * "TranslatorInterface, string given" at Finishing up).
              */
-            if ($run->phase === 'apply' && in_array(static::SELF, $run->items, true)) {
+            if ($run->phase === 'apply' && (in_array(static::SELF, $run->items, true) || (new WorkDir($this->translator, $this->paths->storage, $run->id))->plans(static::SELF))) {
                 $replacedItself = true;
             }
 

@@ -3,6 +3,9 @@ import {
   isExactPin,
   dismissalApplies,
   hidesPage,
+  isSwappingAnswer,
+  canStop,
+  PAUSE_AFTER,
   pollOutcome,
   requestSequence,
   runIsLive,
@@ -10,6 +13,7 @@ import {
   shouldPoll,
   showingRun,
   sortForGrid,
+  stillStopping,
 } from '../../../src/admin/runState';
 
 /*
@@ -95,6 +99,17 @@ describe('a poll that cannot drive the run', () => {
   it('falls back to watching rather than giving up', () => {
     expect(pollOutcome(500, 1).action).toBe('watch');
     expect(pollOutcome(400, 3).action).toBe('watch');
+  });
+
+  // Pauses only when neither driving nor reading progress works.
+  it('pauses after repeated failures instead of trying silently for ever', () => {
+    expect(pollOutcome(502, PAUSE_AFTER - 1).action).toBe('watch');
+    expect(pollOutcome(502, PAUSE_AFTER).action).toBe('pause');
+  });
+
+  it('keeps watching while progress can still be read', () => {
+    expect(pollOutcome(502, PAUSE_AFTER, false).action).toBe('watch');
+    expect(pollOutcome(502, PAUSE_AFTER, true).action).toBe('pause');
   });
 
   it('backs off, but not without limit', () => {
@@ -270,5 +285,42 @@ describe('a late /state reply must not undo a newer change', () => {
 
     expect(seq.isCurrent(inFlight)).toBe(false);
     expect(seq.isCurrent(seq.next())).toBe(true);
+  });
+});
+
+describe('the forum answering while files are swapped', () => {
+  it('is the update working, not a failed poll', () => {
+    expect(isSwappingAnswer(503, { errors: [{ code: 'extension_manager_updating' }] })).toBe(true);
+  });
+
+  // Flarum's app.request asks for no JSON, so the forum answers HTML: the header decides.
+  it('is recognised by its header when the body is not JSON', () => {
+    expect(isSwappingAnswer(503, null, 'updating')).toBe(true);
+    expect(isSwappingAnswer(503, null, 'stuck')).toBe(false);
+  });
+
+  it('is only that answer', () => {
+    expect(isSwappingAnswer(503, { errors: [{ code: 'extension_manager_stuck' }] })).toBe(false);
+    expect(isSwappingAnswer(503, null)).toBe(false);
+    expect(isSwappingAnswer(500, { errors: [{ code: 'extension_manager_updating' }] })).toBe(false);
+  });
+});
+
+describe('stopping an update', () => {
+  it('is offered only before any file has moved', () => {
+    expect(canStop({ state: 'running', phase: 'plan' })).toBe(true);
+    expect(canStop({ state: 'running', phase: 'fetch' })).toBe(true);
+    expect(canStop({ state: 'running', phase: 'apply' })).toBe(false);
+    expect(canStop({ state: 'running', phase: 'finalise' })).toBe(false);
+    expect(canStop({ state: 'done', phase: 'plan' })).toBe(false);
+  });
+
+  // A 202 "stopping" left the button on "Stopping…" and disabled for the next run.
+  test('"Stopping…" ends once that run cannot be stopped, and never carries over to another run', () => {
+    expect(stillStopping(true, 'r1', { id: 'r1', state: 'running', phase: 'fetch' })).toBe(true);
+    expect(stillStopping(true, 'r1', { id: 'r1', state: 'running', phase: 'apply' })).toBe(false);
+    expect(stillStopping(true, 'r1', { id: 'r1', state: 'failed', phase: 'fetch' })).toBe(false);
+    expect(stillStopping(true, 'r1', { id: 'r2', state: 'running', phase: 'plan' })).toBe(false);
+    expect(stillStopping(false, 'r1', { id: 'r1', state: 'running', phase: 'plan' })).toBe(false);
   });
 });

@@ -13,6 +13,7 @@ use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Restore;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Host\StorageDir;
+use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunLock;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Work\ComposerRunner;
@@ -61,6 +62,11 @@ class RollbackController implements RequestHandlerInterface
 
         if ($run === null) {
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.nothing'), 'nothing_to_roll_back', 404);
+        }
+
+        // Never across a core version change: see RunStore::undoable().
+        if (in_array($run->state, [Run::DONE, Run::FAILED], true) && ! $this->runs->undoable($run)) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.core_changed'), 'core_changed');
         }
 
         $workDir = new WorkDir($this->translator, $this->paths->storage, $run->id);

@@ -291,7 +291,8 @@ class PruneTest extends TestCase
 
         try {
             $this->pruner()->prune('test');
-            $this->fail('a prune that cannot read what a rollback needs must not guess');
+
+            throw new Unreached('a prune that cannot read what a rollback needs must not guess');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('Nothing was removed', $e->getMessage());
         }
@@ -337,7 +338,8 @@ class PruneTest extends TestCase
         foreach (['..', '.', '', '../../../vendor', 'acme/widget', "a\0b"] as $name) {
             try {
                 $trash->remove($name);
-                $this->fail("'$name' must be refused");
+
+                throw new Unreached("'$name' must be refused");
             } catch (RuntimeException) {
                 $this->addToAssertionCount(1);
             }
@@ -346,7 +348,8 @@ class PruneTest extends TestCase
         foreach ([$outside, $this->mw.'/trash/../../../vendor/acme', $this->mw.'/trash/x/../../runs'] as $path) {
             try {
                 $trash->removeAt($path);
-                $this->fail("$path must be refused");
+
+                throw new Unreached("$path must be refused");
             } catch (RuntimeException) {
                 $this->addToAssertionCount(1);
             }

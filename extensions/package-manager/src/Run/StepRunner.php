@@ -158,6 +158,26 @@ class StepRunner
         }
     }
 
+    /**
+     * Run some work under the run's lock, or refuse while a step holds it: what
+     * Stop uses so it never lands in the middle of a step.
+     */
+    public function whileHolding(string $id, string $busy, \Closure $work): mixed
+    {
+        $lock = $this->acquire($id);
+
+        if ($lock === null) {
+            throw new \Flarum\ExtensionManager\Exception\RefusedException($busy, 'run_in_progress', 409);
+        }
+
+        try {
+            return $work();
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
     /** @return resource|null */
     protected function acquire(string $id)
     {
@@ -177,6 +197,18 @@ class StepRunner
 
         if ($run->isFinished()) {
             return $run;
+        }
+
+        /*
+         * Stop pressed while a step held the lock: honoured here, between items.
+         * Past the phases a stop can end, no new Stop is accepted; one accepted
+         * just before is still honoured on the apply phase's first step, which
+         * plans the swap and moves nothing.
+         */
+        $stop = Stopping::allowed($run) ? Stopping::pending($this->store->dir(), $id) : Stopping::close($this->store->dir(), $id);
+
+        if ($stop !== null && (Stopping::allowed($run) || ($run->phase === 'apply' && $run->total() === 0))) {
+            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
         }
 
         $phase = $run->phase;
@@ -278,6 +310,12 @@ class StepRunner
     /** Move to the next phase, or finish if that was the last one. */
     protected function leavePhase(Run $run): Run
     {
+        // A Stop accepted during this phase's last item is honoured before the
+        // next phase can begin (after fetch, that is the swap).
+        if (Stopping::allowed($run) && ($stop = Stopping::pending($this->store->dir(), $run->id)) !== null) {
+            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
+        }
+
         $order = Run::PHASES;
         $at = array_search($run->phase, $order, true);
         $next = $at === false ? null : ($order[$at + 1] ?? null);

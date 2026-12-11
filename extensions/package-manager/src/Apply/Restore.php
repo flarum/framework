@@ -54,9 +54,11 @@ class Restore
     }
 
     /**
+     * @param \Closure():void|null $beforeFiles called once the database check has passed and
+     *        just before the first file moves: a refusal never reaches it
      * @return array{undone: list<string>, note: ?string}
      */
-    public function run(): array
+    public function run(?\Closure $beforeFiles = null): array
     {
         /*
          * The database is checked first — refusing, changing nothing, when any
@@ -72,6 +74,10 @@ class Restore
             $this->vendorPath,
             resolve(ConnectionInterface::class)
         );
+
+        if ($beforeFiles !== null) {
+            $beforeFiles();
+        }
 
         $undone = array_merge($pending ? [$this->translator->trans('flarum-extension-manager.api.restore.migrations_queued')] : [], (new Rollback(
             $this->translator,
@@ -112,6 +118,12 @@ class Restore
                 }
             } catch (Throwable $e) {
                 $note = $this->translator->trans('flarum-extension-manager.api.restore.composer_failed', ['error' => $e->getMessage()]);
+            }
+
+            // Composer could not rebuild: the copy taken before the swap describes exactly the restored tree.
+            if ($note !== null && AutoloaderCopy::putBack($this->vendorPath, $this->workDirRoot)) {
+                $undone[] = $this->translator->trans('flarum-extension-manager.api.restore.record_from_copy');
+                $note = null;
             }
         }
 

@@ -12,6 +12,7 @@ namespace Flarum\ExtensionManager;
 use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Host\StorageDir;
+use Flarum\ExtensionManager\Run\Continuation;
 use Flarum\ExtensionManager\Run\Drivers;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
@@ -76,7 +77,9 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
              * the web root, and already backed up with the rest of the site. A
              * run's state is not secret but it is not public either.
              */
-            return new RunStore($container->make(TranslatorInterface::class), StorageDir::of($container->make(Paths::class)->storage).'/runs');
+            $paths = $container->make(Paths::class);
+
+            return new RunStore($container->make(TranslatorInterface::class), StorageDir::of($paths->storage).'/runs', $paths->vendor);
         });
 
         $this->container->singleton(Drivers::class, function ($container) {
@@ -138,5 +141,20 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
                 StorageDir::of($storage).'/locks'
             );
         });
+    }
+
+    /** Continuation, when a run is waiting for a driver. One stat per web request otherwise. */
+    public function boot(): void
+    {
+        if (PHP_SAPI === 'cli' || ! Continuation::canFinishResponseEarly()) {
+            return;
+        }
+
+        $runs = StorageDir::of($this->container->make(Paths::class)->storage).'/runs';
+        $id = Continuation::due($runs, time());
+
+        if ($id !== null) {
+            $this->container->make(Continuation::class)->afterResponse($id, $runs);
+        }
     }
 }

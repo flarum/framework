@@ -117,7 +117,8 @@ class PermissionsTest extends TestCase
 
         try {
             $steps->doItem('plan', 'check file permissions', $run);
-            $this->fail('a run that cannot move a package was allowed to start');
+
+            throw new Unreached('a run that cannot move a package was allowed to start');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString($this->dir.'/vendor/acme/widget', $e->getMessage());
         }

@@ -117,7 +117,7 @@ export function shouldPoll(run: RunLike | null | undefined, polling: boolean): b
   return !polling && runIsLive(run);
 }
 
-export type PollAction = 'drive' | 'watch' | 'stop';
+export type PollAction = 'drive' | 'watch' | 'pause';
 
 export interface PollOutcome {
   action: PollAction;
@@ -130,6 +130,9 @@ export interface PollOutcome {
 const BASE_DELAY = 1500;
 const MAX_DELAY = 15000;
 
+/** Failed drives in a row, with progress unreadable too, before the page pauses and offers Keep trying. */
+export const PAUSE_AFTER = 8;
+
 /**
  * What to do after an attempt to drive the run.
  *
@@ -137,18 +140,19 @@ const MAX_DELAY = 15000;
  * another driver may well be advancing it; this call simply did not land.
  *
  * And a failure to DRIVE is not a reason to stop WATCHING. `/extension-manager/step`
- * is a POST that takes the lock; `/extension-manager/state` is a GET that changes
- * nothing. When the first fails the second still works, and the panel's whole
+ * is a POST that takes the lock; `/extension-manager/state` is a GET that does not
+ * take it. When the first fails the second still works, and the panel's whole
  * job is to show progress. Falling back is what stops a completed update
  * looking frozen at step one.
  */
-export function pollOutcome(status: number | null, misses: number): PollOutcome {
+export function pollOutcome(status: number | null, misses: number, readsFailing = true): PollOutcome {
   if (misses === 0) {
     return { action: 'drive', delayMs: BASE_DELAY, message: 'none' };
   }
 
   return {
-    action: 'watch',
+    // While progress can still be read, keep watching: a worker may be advancing it.
+    action: misses >= PAUSE_AFTER && readsFailing ? 'pause' : 'watch',
     delayMs: Math.min(BASE_DELAY * misses, MAX_DELAY),
     /*
      * A 4xx here is an expired session far more often than anything else: the
@@ -249,4 +253,29 @@ export function requestSequence() {
       current++;
     },
   };
+}
+
+/**
+ * Whether a failed poll was the forum saying "the new files are going in" (a
+ * few seconds of 503 from Run\Unfinished), which is not a miss. The header is
+ * the reliable sign: the body is HTML when the request asked for no JSON.
+ */
+export function isSwappingAnswer(status: number | null, body: unknown, header: string | null = null): boolean {
+  const code = (body as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
+
+  return status === 503 && (header === 'updating' || code === 'extension_manager_updating');
+}
+
+/** Stop is offered only before any file has moved (Run\Stopping::PHASES). */
+export function canStop(run: RunLike | null | undefined): boolean {
+  return runIsLive(run) && (run?.phase === 'plan' || run?.phase === 'fetch');
+}
+
+/**
+ * Whether the panel still shows "Stopping…": only for the run the Stop was
+ * pressed on, and only while that run can still be stopped. A stop the run
+ * no longer honours, or the next run, must get a working Stop button again.
+ */
+export function stillStopping(stopping: boolean, stoppedRunId: string | null, run: (RunLike & { id?: string }) | null | undefined): boolean {
+  return stopping && !!run?.id && run.id === stoppedRunId && canStop(run);
 }

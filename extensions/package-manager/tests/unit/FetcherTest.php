@@ -94,7 +94,8 @@ class FetcherTest extends TestCase
 
         try {
             $fetcher->fetch('a/b', $this->source('http://example.test/a.zip'));
-            $this->fail('an http:// archive should have been refused');
+
+            throw new Unreached('an http:// archive should have been refused');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('HTTPS', $e->getMessage());
         }
@@ -114,7 +115,8 @@ class FetcherTest extends TestCase
 
         try {
             $fetcher->fetch('a/b', $this->source('https://example.test/a.zip'));
-            $this->fail('a redirect to http:// should have been refused');
+
+            throw new Unreached('a redirect to http:// should have been refused');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('allowed redirect protocols', $e->getMessage());
         }
@@ -185,7 +187,8 @@ class FetcherTest extends TestCase
 
         try {
             $this->fetchLocal($archive, 'a/b', 'definitely-not-the-right-hash');
-            $this->fail('a mismatched checksum should have stopped the fetch');
+
+            throw new Unreached('a mismatched checksum should have stopped the fetch');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('checksum', $e->getMessage());
         }
@@ -250,7 +253,8 @@ class FetcherTest extends TestCase
 
         try {
             $this->fetchLocal($broken, 'a/b');
-            $this->fail('the unzip was supposed to stop partway');
+
+            throw new Unreached('the unzip was supposed to stop partway');
         } catch (RuntimeException) {
         }
 
@@ -296,7 +300,8 @@ class FetcherTest extends TestCase
         // flarum/framework#5357: the raw URL went into the run's error, log and history.
         try {
             $this->fetcher([new Response(403)])->fetch('a/b', $this->source('https://repo.example.test/dist/a-b.zip?token=s3cr3t-value'));
-            $this->fail('the download was supposed to fail');
+
+            throw new Unreached('the download was supposed to fail');
         } catch (RuntimeException $e) {
             $this->assertStringNotContainsString('s3cr3t-value', $e->getMessage());
             $this->assertStringContainsString('repo.example.test', $e->getMessage());

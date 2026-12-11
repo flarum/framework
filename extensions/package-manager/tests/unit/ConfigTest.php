@@ -152,7 +152,8 @@ class ConfigTest extends TestCase
 
         try {
             $repos->add('vcs', 'not a url');
-            $this->fail('should have been refused');
+
+            throw new Unreached('should have been refused');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('repository URL', $e->getMessage());
         }
@@ -169,7 +170,8 @@ class ConfigTest extends TestCase
 
             try {
                 $repos->add('composer', $url);
-                $this->fail("$url should have been refused");
+
+                throw new Unreached("$url should have been refused");
             } catch (RuntimeException $e) {
                 $this->assertStringContainsString('secure-http', $e->getMessage());
             }
