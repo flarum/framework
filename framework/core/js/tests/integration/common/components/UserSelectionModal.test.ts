@@ -19,7 +19,10 @@ beforeAll(() => {
 });
 
 beforeEach(() => app.modal.close());
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 const alice = () => app.store.getById<User>('users', '2')!;
 const bob = () => app.store.getById<User>('users', '3')!;
@@ -37,6 +40,12 @@ async function open(attrs: Partial<IUserSelectionModalAttrs>) {
   manager.redraw();
 
   return manager;
+}
+
+async function search(manager: ReturnType<typeof mq>, query: string) {
+  manager.setValue('.UserSelectionModal-form-input input', query);
+  await jest.advanceTimersByTimeAsync(500);
+  manager.redraw();
 }
 
 describe('UserSelectionModal', () => {
@@ -95,5 +104,37 @@ describe('UserSelectionModal', () => {
     const manager = await open({ selected: [bob()], unavailable: (user: User) => (user === bob() ? 'Not available' : null) });
 
     expect(manager).toHaveElement('.UserSelectionModal-form-submit button[disabled]');
+  });
+
+  it.each(['constructor', '__proto__'])('searches for %s like any other name', async (query) => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    await search(manager, query);
+
+    expect(app.store.find).toHaveBeenLastCalledWith('users', { filter: { q: query } });
+    expect(manager).toHaveElement('.UserSearchResult[data-id="2"]');
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+  });
+
+  it('keeps a slow response under the query it was made for', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    let respondToAl!: (users: User[]) => void;
+    jest
+      .spyOn(app.store, 'find')
+      .mockImplementation(((type: string, params: { filter: { q: string } }) =>
+        params.filter.q === 'al' ? new Promise((resolve) => (respondToAl = resolve)) : Promise.resolve([bob()])) as never);
+
+    await search(manager, 'al');
+    await search(manager, 'bob');
+
+    respondToAl([alice()]);
+    await jest.advanceTimersByTimeAsync(500);
+    manager.redraw();
+
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+    expect(manager).not.toHaveElement('.UserSearchResult[data-id="2"]');
   });
 });
