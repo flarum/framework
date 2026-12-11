@@ -17,6 +17,10 @@ use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
+use PhpParser\Node\Stmt;
+use PhpParser\Node\Stmt\Declare_;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Return_;
 use PHPStan\Parser\Parser;
@@ -82,30 +86,58 @@ class Resolver
      *
      * @return Extender[]
      * @throws ParserErrorsException
-     * @throws \Exception
      */
     private function resolveExtendersFromFile($extenderFile): array
+    {
+        [$extenders] = $this->resolveExtendersFromStatements($this->parser->parseFile($extenderFile));
+
+        return $extenders;
+    }
+
+    /**
+     * @param Stmt[] $statements
+     * @return array{Extender[], bool}
+     */
+    private function resolveExtendersFromStatements(array $statements): array
     {
         /** @var Extender[] $extenders */
         $extenders = [];
 
-        $statements = $this->parser->parseFile($extenderFile);
-
-        if ($statements[0] instanceof Namespace_) {
-            $statements = $statements[0]->stmts;
-        }
-
         foreach ($statements as $statement) {
+            if ($statement instanceof Namespace_) {
+                [$nestedExtenders, $returned] = $this->resolveExtendersFromStatements($statement->stmts);
+                $extenders = array_merge($extenders, $nestedExtenders);
+
+                if ($returned) {
+                    return [$extenders, true];
+                }
+
+                continue;
+            }
+
+            if ($statement instanceof Declare_ && $statement->stmts !== null) {
+                [$nestedExtenders, $returned] = $this->resolveExtendersFromStatements($statement->stmts);
+                $extenders = array_merge($extenders, $nestedExtenders);
+
+                if ($returned) {
+                    return [$extenders, true];
+                }
+
+                continue;
+            }
+
             if ($statement instanceof Return_) {
                 $expression = $statement->expr;
 
                 if ($expression instanceof Array_) {
                     $extenders = array_merge($extenders, $this->resolveExtendersFromArray($expression));
                 }
+
+                return [$extenders, true];
             }
         }
 
-        return $extenders;
+        return [$extenders, false];
     }
 
     /**
@@ -121,6 +153,10 @@ class Resolver
             }
 
             $extender = $this->resolveExtender($item->value);
+
+            if ($extender === null) {
+                continue;
+            }
 
             if ($extender->isExtender('Conditional')) {
                 $extenders = array_merge($extenders, $this->resolveConditionalExtenders($item->value));
@@ -140,8 +176,8 @@ class Resolver
         $extenders = [];
 
         do {
-            $methodName = $methodCall->name->toString();
-            $argumentIndex = self::CONDITIONAL_EXTENDER_ARGUMENTS[$methodName] ?? null;
+            $methodName = $methodCall->name instanceof Identifier ? $methodCall->name->toString() : null;
+            $argumentIndex = $methodName !== null ? (self::CONDITIONAL_EXTENDER_ARGUMENTS[$methodName] ?? null) : null;
 
             if ($argumentIndex !== null) {
                 $expression = $methodCall->args[$argumentIndex]->value ?? null;
@@ -170,8 +206,8 @@ class Resolver
 
         if ($expression instanceof Closure) {
             foreach ($expression->stmts as $statement) {
-                if ($statement instanceof Return_ && $statement->expr instanceof Array_) {
-                    return $statement->expr;
+                if ($statement instanceof Return_) {
+                    return $statement->expr instanceof Array_ ? $statement->expr : null;
                 }
             }
         }
@@ -198,19 +234,28 @@ class Resolver
         return new ExtenderMethodCall($var->name->toString(), array_map(self::copyArgumentValue(...), $var->args));
     }
 
-    private function resolveExtender(MethodCall $value): Extender
+    private function resolveExtender(MethodCall $value): ?Extender
     {
-        $methodStack = [$this->resolveMethod($value)];
+        $methodStack = [];
 
-        while ($value->var instanceof MethodCall) {
-            $methodStack[] = $this->resolveMethod($value->var);
+        while (true) {
+            if (! $value->name instanceof Identifier || $value->isFirstClassCallable()) {
+                return null;
+            }
+
+            $methodStack[] = $this->resolveMethod($value);
+
+            if (! $value->var instanceof MethodCall) {
+                break;
+            }
+
             $value = $value->var;
         }
 
         $methodStack = array_reverse($methodStack);
 
-        if (! $value->var instanceof New_) {
-            throw new \Exception('Unable to resolve extender for '.$value->var::class);
+        if (! $value->var instanceof New_ || ! $value->var->class instanceof Name || $value->var->isFirstClassCallable()) {
+            return null;
         }
 
         return $this->resolveExtenderNew($value->var, $methodStack);
