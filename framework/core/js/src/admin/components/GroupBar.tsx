@@ -99,6 +99,7 @@ export default class GroupBar<CustomAttrs extends IGroupBarAttrs = IGroupBarAttr
       ghostClass: 'Group-Sortable-Placeholder',
 
       filter: '.Group--add',
+      preventOnFilter: false,
       onMove: (evt) => !evt.related.classList.contains('Group--add'),
 
       onSort: () => this.onSortUpdate(),
