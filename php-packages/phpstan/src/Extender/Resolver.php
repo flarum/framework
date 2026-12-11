@@ -17,6 +17,8 @@ use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Closure;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Stmt;
+use PhpParser\Node\Stmt\Declare_;
 use PhpParser\Node\Stmt\Namespace_;
 use PhpParser\Node\Stmt\Return_;
 use PHPStan\Parser\Parser;
@@ -86,16 +88,32 @@ class Resolver
      */
     private function resolveExtendersFromFile($extenderFile): array
     {
+        return $this->resolveExtendersFromStatements($this->parser->parseFile($extenderFile));
+    }
+
+    /**
+     * @param Stmt[] $statements
+     * @return Extender[]
+     * @throws \Exception
+     */
+    private function resolveExtendersFromStatements(array $statements): array
+    {
         /** @var Extender[] $extenders */
         $extenders = [];
 
-        $statements = $this->parser->parseFile($extenderFile);
-
-        if ($statements[0] instanceof Namespace_) {
-            $statements = $statements[0]->stmts;
-        }
-
         foreach ($statements as $statement) {
+            if ($statement instanceof Namespace_) {
+                $extenders = array_merge($extenders, $this->resolveExtendersFromStatements($statement->stmts));
+
+                continue;
+            }
+
+            if ($statement instanceof Declare_ && $statement->stmts !== null) {
+                $extenders = array_merge($extenders, $this->resolveExtendersFromStatements($statement->stmts));
+
+                continue;
+            }
+
             if ($statement instanceof Return_) {
                 $expression = $statement->expr;
 

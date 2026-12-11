@@ -50,6 +50,8 @@ parameters:
 	  - extensions/gdpr/src
 	  - php-packages/phpstan/tests/fixtures/conditional-model-cast/extend.php
 	  - php-packages/phpstan/tests/fixtures/conditional-model-cast/check.php
+	  - php-packages/phpstan/tests/fixtures/declare-before-namespace/extend.php
+	  - php-packages/phpstan/tests/fixtures/declare-before-namespace/check.php
 	  - php-packages/phpstan/tests/fixtures/optional-extension/extend.php
 	excludePaths:
 		- *.blade.php
