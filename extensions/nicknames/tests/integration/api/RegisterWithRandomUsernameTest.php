@@ -13,6 +13,7 @@ use Flarum\Extend;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class RegisterWithRandomUsernameTest extends TestCase
@@ -144,5 +145,36 @@ class RegisterWithRandomUsernameTest extends TestCase
         );
 
         $this->assertEquals(422, $response->getStatusCode());
+    }
+
+    #[Test]
+    #[DataProvider('blankUsernames')]
+    public function blank_username_is_rejected_when_randomization_enabled(string $username)
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/users', [
+                'json' => [
+                    'data' => [
+                        'attributes' => [
+                            'username' => $username,
+                            'nickname' => 'Test User',
+                            'email' => 'test@example.com',
+                            'password' => 'secure_password_123',
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertNull(User::query()->where('email', 'test@example.com')->first());
+    }
+
+    public static function blankUsernames(): array
+    {
+        return [
+            'empty' => [''],
+            'whitespace' => ['   '],
+        ];
     }
 }
