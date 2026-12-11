@@ -103,6 +103,29 @@ core:
         cjk_mode_help: Enable if your forum is primarily in Chinese, Japanese, or Korean. The database's word-based search cannot match parts of CJK text, so this switches to a substring match that can. It is slower on very large forums, where configuring a CJK-aware fulltext parser at the database level (such as MySQL/MariaDB's ngram parser) is a faster alternative. A single CJK character is often a whole word, so you may also want to lower the minimum search length.
         min_length_label: Minimum Search Length
         min_length_help: The number of characters a search needs before results are loaded. Default is 3. Lower values suit languages with short words, such as Chinese, Japanese, or Korean, but match more loosely. On MySQL/MariaDB's default word-based search, discussion and post searches do not find words shorter than the database's minimum word length (3 by default) unless CJK search is enabled.
+      scheduler:
+        section_label: Scheduler
+        timezone_label: Default Scheduler Timezone
+        timezone_help: Timezone used for scheduled tasks that do not specify one of their own. Daily tasks run at midnight in this timezone unless overridden.
+        tasks_label: Scheduled Tasks
+        tasks_help: Registered background commands and when they are next due to run. Override a task's timing or timezone to stagger workloads or align with off-peak hours.
+        no_tasks: No scheduled tasks are registered.
+        core_source: Core
+        overridden_badge: Overridden
+        locked_badge: Locked
+        locked_help: System-critical task; timing cannot be overridden.
+        next_run_label: "Next run: {time}"
+        default_schedule_label: "Default: {expression}"
+        edit_button: Edit schedule
+        edit_modal:
+          title: "Edit Schedule: {command}"
+          expression_label: Cron Expression
+          expression_help: "Standard 5-field cron format: minute hour day-of-month month day-of-week (e.g. <code>0 3 * * *</code>)."
+          timezone_label: Timezone
+          timezone_default_option: "Use default ({timezone})"
+          timezone_help: Choose a specific timezone for this task, or inherit the default.
+          submit_button: => core.ref.save_changes
+          reset_button: Reset to default
       sessions:
         section_label: Sessions
         lifetime_label: Session Length (minutes)
@@ -1379,6 +1402,11 @@ core:
       must_be_numeric_message: "The {filter} filter must be numeric."
       must_not_be_array_message: "The {filter} filter must not be an array."
       must_not_be_multidimensional_array_message: "The {filter} filter must not be a multidimensional array."
+    scheduler:
+      task_not_found: The requested scheduled task could not be found.
+      task_locked: This scheduled task cannot be overridden.
+      invalid_expression: The cron expression is not valid.
+      invalid_timezone: The selected timezone is not valid.
 
   # Translations in this namespace are used in emails sent by the forum.
   email:

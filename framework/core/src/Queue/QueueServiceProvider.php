@@ -245,6 +245,7 @@ class QueueServiceProvider extends AbstractServiceProvider
                     'callback' => function ($event) {
                         $event->everyMinute();
                     },
+                    'overridable' => false,
                 ];
             }
 

@@ -19,6 +19,8 @@ use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\Foundation\Console\AssetsPublishCommand;
 use Flarum\Foundation\Console\CacheClearCommand;
 use Flarum\Foundation\Console\InfoCommand;
+use Flarum\Settings\Event\Reset as SettingsReset;
+use Flarum\Settings\Event\Saved as SettingsSaved;
 use Flarum\User\Console\BackfillAvatarVariantsCommand;
 use Flarum\User\Console\ConvertAvatarsToWebpCommand;
 use Illuminate\Console\CacheCommandMutex;
@@ -88,14 +90,31 @@ class ConsoleServiceProvider extends AbstractServiceProvider
         $this->container->singleton('flarum.console.scheduled', function () {
             return [];
         });
+
+        $this->container->singleton(SchedulerManager::class);
     }
 
-    public function boot(Container $container, Dispatcher $events, LaravelSchedule $schedule): void
+    public function boot(Container $container, Dispatcher $events, LaravelSchedule $schedule, SchedulerManager $scheduler): void
     {
-        foreach ($container->make('flarum.console.scheduled') as $scheduled) {
-            $event = $schedule->command($scheduled['command'], $scheduled['args']);
-            $scheduled['callback']($event);
-        }
+        $scheduler->registerEvents($schedule, $container->make('flarum.console.scheduled'));
+
+        $events->listen(SettingsSaved::class, function (SettingsSaved $event) use ($scheduler) {
+            if (
+                array_key_exists(SchedulerManager::SETTING_TIMEZONE, $event->settings)
+                || array_key_exists(SchedulerManager::SETTING_OVERRIDES, $event->settings)
+            ) {
+                $scheduler->applyOverrides();
+            }
+        });
+
+        $events->listen(SettingsReset::class, function (SettingsReset $event) use ($scheduler) {
+            if (
+                in_array(SchedulerManager::SETTING_TIMEZONE, $event->keys, true)
+                || in_array(SchedulerManager::SETTING_OVERRIDES, $event->keys, true)
+            ) {
+                $scheduler->applyOverrides();
+            }
+        });
 
         $events->listen(CommandFinished::class, function (CommandFinished $event) use ($container) {
             $cache = $container->make(CacheRepository::class);

@@ -98,6 +98,8 @@ export interface AdminApplicationData extends ApplicationData {
   pausedQueues: string[];
   knownQueues: string[];
   schedulerStatus: string;
+  schedulerTasks?: ScheduledTask[];
+  schedulerTimezones?: string[];
   sessionDriver: string;
   imageDriver: string;
 
@@ -119,6 +121,22 @@ export interface AccessTokenLifetime {
   type: string;
   /** How long tokens of this type last, in seconds. Zero means they never expire. */
   lifetime: number;
+}
+
+export interface ScheduledTask {
+  id: string;
+  command: string;
+  args: string[];
+  description: string | null;
+  extension: string | null;
+  expression: string;
+  defaultExpression: string;
+  timezone: string;
+  defaultTimezone: string | null;
+  overridden: boolean;
+  overridable: boolean;
+  withoutOverlapping: boolean;
+  nextRunAt: string | null;
 }
 
 export default class AdminApplication extends Application {
