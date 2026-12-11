@@ -8,6 +8,22 @@ beforeAll(() => {
   app.boot();
 });
 
+const originalRouteParam = m.route.param;
+
+const visit = (search: string) => {
+  window.history.replaceState(null, '', `/${search}`);
+  m.route.param = ((key?: string) => {
+    const params = m.parseQueryString(window.location.search);
+
+    return key ? params[key] : params;
+  }) as typeof m.route.param;
+};
+
+afterEach(() => {
+  m.route.param = originalRouteParam;
+  window.history.replaceState(null, '', '/');
+});
+
 /**
  * A search arrives in the address from outside the forum: a browser's
  * address bar sends `?q=hello+world`. The router reads the address the way
@@ -15,22 +31,6 @@ beforeAll(() => {
  * "false" into booleans.
  */
 describe('GlobalSearchState reads the search from the address', () => {
-  const originalRouteParam = m.route.param;
-
-  const visit = (search: string) => {
-    window.history.replaceState(null, '', `/${search}`);
-    m.route.param = ((key?: string) => {
-      const params = m.parseQueryString(window.location.search);
-
-      return key ? params[key] : params;
-    }) as typeof m.route.param;
-  };
-
-  afterEach(() => {
-    m.route.param = originalRouteParam;
-    window.history.replaceState(null, '', '/');
-  });
-
   test('a "+" is a space', () => {
     visit('?q=hello+world');
 
@@ -59,6 +59,35 @@ describe('GlobalSearchState reads the search from the address', () => {
     visit('?sort=newest');
 
     expect(new GlobalSearchState().params().q).toBeUndefined();
+  });
+});
+
+describe('GlobalSearchState keeps only a well-formed sort and filter from the address', () => {
+  test('a sort that is not a string is no sort', () => {
+    visit('?sort[]=oldest');
+
+    expect(new GlobalSearchState().stickyParams().sort).toBeUndefined();
+  });
+
+  test('a filter that is not a map is no filter', () => {
+    visit('?filter=x');
+
+    expect(new GlobalSearchState().stickyParams().filter).toEqual({});
+  });
+
+  test('a filter list is no filter', () => {
+    visit('?filter[]=x');
+
+    expect(new GlobalSearchState().stickyParams().filter).toEqual({});
+  });
+
+  test('a sort and a filter map pass through', () => {
+    visit('?sort=oldest&filter[author]=alice');
+
+    const params = new GlobalSearchState().stickyParams();
+
+    expect(params.sort).toBe('oldest');
+    expect(params.filter).toEqual({ author: 'alice' });
   });
 });
 

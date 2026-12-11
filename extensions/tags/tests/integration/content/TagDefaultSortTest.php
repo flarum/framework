@@ -124,6 +124,24 @@ class TagDefaultSortTest extends TestCase
     }
 
     #[Test]
+    public function an_empty_sort_opens_in_the_tags_default_order()
+    {
+        $this->assertEquals(['First', 'Second', 'Third'], $this->titles('oldest-first', ['sort' => '']));
+    }
+
+    #[Test]
+    public function a_sort_given_as_an_array_opens_in_the_tags_default_order()
+    {
+        $this->assertEquals(['First', 'Second', 'Third'], $this->titles('oldest-first', ['sort' => ['newest']]));
+    }
+
+    #[Test]
+    public function a_filter_given_as_a_string_is_ignored()
+    {
+        $this->assertEquals(['First', 'Second', 'Third'], $this->titles('oldest-first', ['filter' => 'x']));
+    }
+
+    #[Test]
     public function a_default_sort_that_no_longer_exists_falls_back_quietly()
     {
         // The extension that registered this sort has gone. The page should
