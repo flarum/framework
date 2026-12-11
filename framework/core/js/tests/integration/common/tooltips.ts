@@ -11,8 +11,6 @@ import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 export async function useRealBootstrapTooltips() {
   bootstrapForum();
 
-  (global as any).jQuery = (window as any).jQuery = $;
-
   // jsdom has no CSS transitions, so make Bootstrap's feature detection find
   // them; it runs on DOM ready, after the import.
   Object.defineProperty((window as any).CSSStyleDeclaration.prototype, 'transition', { get: () => '', configurable: true });

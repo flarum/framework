@@ -23,7 +23,9 @@ global.document = dom.window.document;
 global.requestAnimationFrame = (callback) => callback();
 
 // Some other needed pollyfills.
-window.$ = jquery;
+window.$ = window.jQuery = jquery;
+// Imported here, not above: Bootstrap's plugins read the global jQuery when they load.
+await import('bootstrap/js/dropdown');
 window.testing = true;
 window.m = m;
 global.dayjs = dayjs;
