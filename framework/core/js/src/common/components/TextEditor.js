@@ -136,7 +136,13 @@ export default class TextEditor extends Component {
 
     items.add(
       'submit',
-      <Button icon="fas fa-paper-plane" className="Button Button--primary" itemClassName="App-primaryControl" onclick={this.onsubmit.bind(this)}>
+      <Button
+        icon="fas fa-paper-plane"
+        className="Button Button--primary"
+        itemClassName="App-primaryControl"
+        aria-label={this.attrs.submitLabel}
+        onclick={this.onsubmit.bind(this)}
+      >
         {this.attrs.submitLabel}
       </Button>
     );
