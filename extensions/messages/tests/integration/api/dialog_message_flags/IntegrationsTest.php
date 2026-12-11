@@ -119,10 +119,6 @@ class IntegrationsTest extends TestCase
     #[Test]
     public function erasing_the_author_resolves_the_reports_of_their_messages(): void
     {
-        if ($this->database()->getDriverName() === 'sqlite') {
-            $this->markTestSkipped('flarum/testing turns off foreign keys on SQLite, and the database cascades the reports.');
-        }
-
         $this->report(302, 3);
 
         $this->gdprDataType(Messages::class, 4)->delete();
