@@ -9,38 +9,38 @@
 
 namespace Flarum\Formatter;
 
+use Flarum\Foundation\Config;
 use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 
 class XsltPolyfill
 {
     /**
-     * Files to publish: path relative to findSource() => path relative to the assets root.
+     * No `.js` extension: the nginx config Flarum ships serves `*.js` from
+     * disk without falling back to index.php.
      */
-    public const FILES = [
-        'xslt-polyfill.min.js' => 'xslt-polyfill/xslt-polyfill.min.js',
-        'dist/xslt-wasm.js' => 'xslt-polyfill/dist/xslt-wasm.js',
-    ];
+    public const PATH = '/xslt-polyfill';
 
-    /**
-     * Resolve the public URL of the published xslt-polyfill bundle, if it
-     * can be served by the configured assets disk.
-     *
-     * Returns null when the disk has no public URL (e.g. an in-memory test
-     * disk), in which case callers should skip the polyfill entirely.
-     */
-    public static function publicUrl(FilesystemFactory $filesystemFactory): ?string
+    public static function url(Config $config): ?string
     {
-        try {
-            $url = $filesystemFactory->disk('flarum-assets')->url(self::FILES['xslt-polyfill.min.js']);
-        } catch (\RuntimeException) {
+        if (self::findSource() === null) {
             return null;
         }
 
+        $url = rtrim((string) $config->url(), '/').self::PATH;
+
         if (($version = self::version()) !== null) {
-            $url .= '?v='.$version;
+            $url .= '?v='.rawurlencode($version);
         }
 
         return $url;
+    }
+
+    /**
+     * @deprecated since 2.1, use url(). The polyfill is no longer published to the assets disk.
+     */
+    public static function publicUrl(FilesystemFactory $filesystemFactory): ?string
+    {
+        return self::url(resolve(Config::class));
     }
 
     /**
@@ -63,9 +63,8 @@ class XsltPolyfill
     }
 
     /**
-     * Read the polyfill version from its package.json, used as a cache-bust
-     * query string on the published URL so browsers pick up new versions
-     * without waiting for heuristic revalidation.
+     * Read the polyfill version from its package.json. It is the cache key
+     * in url() and the ETag ServeXsltPolyfill sends.
      */
     public static function version(): ?string
     {

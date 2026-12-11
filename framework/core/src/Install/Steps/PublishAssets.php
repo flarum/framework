@@ -9,7 +9,6 @@
 
 namespace Flarum\Install\Steps;
 
-use Flarum\Formatter\XsltPolyfill;
 use Flarum\Install\ReversibleStep;
 use Illuminate\Filesystem\Filesystem;
 
@@ -34,15 +33,6 @@ readonly class PublishAssets implements ReversibleStep
             "$this->vendorPath/flarum/font-awesome/webfonts",
             "$this->assetPath/fonts"
         );
-
-        if ($sourceDir = XsltPolyfill::findSource()) {
-            foreach (XsltPolyfill::FILES as $source => $target) {
-                if ($filesystem->exists("$sourceDir/$source")) {
-                    $filesystem->ensureDirectoryExists(dirname("$this->assetPath/$target"));
-                    $filesystem->copy("$sourceDir/$source", "$this->assetPath/$target");
-                }
-            }
-        }
     }
 
     public function revert(): void
@@ -50,6 +40,5 @@ readonly class PublishAssets implements ReversibleStep
         $filesystem = new Filesystem;
 
         $filesystem->deleteDirectory("$this->assetPath/fonts");
-        $filesystem->deleteDirectory("$this->assetPath/xslt-polyfill");
     }
 }
