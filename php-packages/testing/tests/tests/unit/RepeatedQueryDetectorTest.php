@@ -10,6 +10,7 @@
 namespace Flarum\Testing\Tests\unit;
 
 use Flarum\Testing\integration\RepeatedQueryDetector;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -119,6 +120,48 @@ class RepeatedQueryDetectorTest extends TestCase
 
         $this->assertCount(1, $repeats);
         $this->assertSame(5, $repeats[0]['count']);
+    }
+
+    #[Test]
+    #[DataProvider('reservedAliasPrefixes')]
+    public function per_record_loads_under_numbered_table_aliases_are_one_shape(string $prefix)
+    {
+        $queries = [];
+
+        for ($id = 1; $id <= 5; $id++) {
+            $alias = $prefix.$id;
+            $queries[] = [
+                "select `discussions`.*, exists(select * from `posts` where `$alias`.`id` = `posts`.`discussion_id`) as `posts_exists` from `discussions` as `$alias` where `$alias`.`id` = ?",
+                [$id * 10],
+            ];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertSame(5, $repeats[0]['count']);
+        $this->assertTrue(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    public static function reservedAliasPrefixes(): array
+    {
+        return [
+            'flarum' => ['flarum_reserved_'],
+            'laravel' => ['laravel_reserved_'],
+            'table prefix' => ['flarum_c_flarum_reserved_'],
+        ];
+    }
+
+    #[Test]
+    public function columns_named_with_a_trailing_number_are_distinct_shapes()
+    {
+        $queries = [];
+
+        for ($column = 1; $column <= 5; $column++) {
+            $queries[] = ["select `field_$column` from `profiles` where `id` = ?", [1]];
+        }
+
+        $this->assertSame([], RepeatedQueryDetector::findRepeats($this->log($queries), 5));
     }
 
     #[Test]
