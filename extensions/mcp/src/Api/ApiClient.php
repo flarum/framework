@@ -236,16 +236,16 @@ class ApiClient
     {
         if (! $this->middleware) {
             $exclude = [
-                ...array_diff($this->container->make('flarum.api_client.exclude_middleware'), [ThrottleApi::class]),
+                ...array_filter(
+                    $this->container->make('flarum.api_client.exclude_middleware'),
+                    fn (string $middleware) => ! is_a($middleware, ThrottleApi::class, true)
+                ),
                 'flarum.api.route_resolver',
             ];
 
             $this->middleware = (new ClientMiddlewarePipe(
                 $this->container,
-                array_values(array_filter(
-                    $this->container->make('flarum.api.middleware'),
-                    fn ($middleware) => ! in_array($middleware, $exclude, true)
-                ))
+                ClientMiddlewarePipe::excluding($this->container->make('flarum.api.middleware'), $exclude)
             ))->errorHandling(false);
         }
 

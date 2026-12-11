@@ -88,4 +88,28 @@ class ClientMiddlewarePipe implements MiddlewarePipeInterface
 
         return $this;
     }
+
+    /**
+     * The middleware of a stack an internal API client runs, in stack order.
+     *
+     * Subclasses of an excluded class are excluded too: an extension that
+     * replaces one with its own subclass still relies on the client skipping it.
+     * A container binding name matches only itself.
+     *
+     * @param array<string> $middlewares class names or container binding names
+     * @param array<string> $exclude class names or container binding names
+     * @return list<string>
+     */
+    public static function excluding(array $middlewares, array $exclude): array
+    {
+        return array_values(array_filter($middlewares, function ($middleware) use ($exclude) {
+            foreach ($exclude as $excluded) {
+                if ($middleware === $excluded || is_a($middleware, $excluded, true)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+    }
 }
