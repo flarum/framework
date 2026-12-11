@@ -10,6 +10,9 @@ import AlertManager from '../../../src/common/components/AlertManager';
 
 beforeAll(() => bootstrapForum());
 
+// Lets the rejection handlers run, and Node report a rejection nothing handled.
+const flushPromises = () => new Promise((resolve) => setTimeout(resolve));
+
 describe('ModalManager', () => {
   beforeAll(() => app.boot());
 
@@ -18,34 +21,125 @@ describe('ModalManager', () => {
     const manager = mq(ModalManager, { state });
     app.alerts.clear();
     const alerts = mq(AlertManager, { state: app.alerts });
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
     const error = new Error('ChunkLoadError');
     let rejectImport!: (reason: Error) => void;
-    const pending = state.show(
-      () =>
-        new Promise((resolve, reject) => {
-          rejectImport = reject;
-        })
-    );
 
-    manager.redraw();
-    expect(manager).toHaveElement('.Modal-backdrop .LoadingIndicator');
+    try {
+      const pending = state.show(
+        () =>
+          new Promise((resolve, reject) => {
+            rejectImport = reject;
+          })
+      );
 
-    const rejection = expect(pending).rejects.toBe(error);
-    rejectImport(error);
-    await rejection;
-    manager.redraw();
-    alerts.redraw();
+      manager.redraw();
+      expect(manager).toHaveElement('.Modal-backdrop .LoadingIndicator');
 
-    expect(manager).not.toHaveElement('.Modal-backdrop');
-    expect(manager).not.toHaveElement('.Modal');
-    expect(alerts).toHaveElement('.Alert--error');
-    expect(alerts).toContainRaw('Oops! Something went wrong. Please reload the page and try again.');
+      const rejection = expect(pending).rejects.toBe(error);
+      rejectImport(error);
+      await rejection;
+      manager.redraw();
+      alerts.redraw();
 
-    await state.show(MyModal);
-    manager.redraw();
-    expect(manager).toContainRaw('Hello, world!');
-    state.close();
+      expect(manager).not.toHaveElement('.Modal-backdrop');
+      expect(manager).not.toHaveElement('.Modal');
+      expect(alerts).toHaveElement('.Alert--error');
+      expect(alerts).toContainRaw('Oops! Something went wrong. Please reload the page and try again.');
+
+      await state.show(MyModal);
+      manager.redraw();
+      expect(manager).toContainRaw('Hello, world!');
+      state.close();
+    } finally {
+      consoleError.mockRestore();
+      app.alerts.clear();
+    }
+  });
+
+  test('a failed lazy modal nobody waits for is logged and shown in an alert', async () => {
+    const state = new ModalManagerState();
     app.alerts.clear();
+    const alerts = mq(AlertManager, { state: app.alerts });
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const error = new Error('ChunkLoadError');
+
+    try {
+      state.show(() => Promise.reject(error));
+      await flushPromises();
+      alerts.redraw();
+
+      expect(alerts).toHaveElement('.Alert--error');
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith(error);
+    } finally {
+      consoleError.mockRestore();
+      app.alerts.clear();
+    }
+  });
+
+  test.each([undefined, null])('a missing modal class (%p) rejects and is logged once', async (componentClass) => {
+    const state = new ModalManagerState();
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const error = await state.show(componentClass as never).catch((rejection) => rejection);
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(TypeError);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith(error);
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  test('a modal whose view throws while it is being shown is logged', async () => {
+    const state = new ModalManagerState();
+    const error = new Error('view failed');
+    const redraw = jest.spyOn(m.redraw, 'sync').mockImplementationOnce(() => {
+      throw error;
+    });
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      state.show(MyModal);
+      await flushPromises();
+
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith(error);
+    } finally {
+      redraw.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  test.each([
+    { failure: 'a lazy modal whose chunk fails to load', modal: (error: Error) => () => Promise.reject(error) },
+    {
+      failure: 'a modal whose view throws while it is being shown',
+      modal: (error: Error) => {
+        jest.spyOn(m.redraw, 'sync').mockImplementationOnce(() => {
+          throw error;
+        });
+
+        return MyModal;
+      },
+    },
+  ])('$failure rejects the caller that waits and is logged once', async ({ modal }) => {
+    const state = new ModalManagerState();
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const error = new Error('failed');
+
+    try {
+      await expect(state.show(modal(error))).rejects.toBe(error);
+
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith(error);
+    } finally {
+      jest.restoreAllMocks();
+      app.alerts.clear();
+    }
   });
 
   test('can show and close a modal', () => {
