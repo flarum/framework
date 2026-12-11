@@ -37,7 +37,7 @@ export default class AdminNav extends Component {
   }
 
   scrollToActive() {
-    const children = $('.Dropdown-menu').children('.active');
+    const children = this.$('.Dropdown-menu').children('.active');
     const nav = $('#admin-navigation');
     const time = app.previous.type ? 250 : 0;
 
