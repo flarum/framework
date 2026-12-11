@@ -351,13 +351,6 @@ describe('Application restores a guest colour scheme for the tab session', () =>
     sessionStorage.clear();
     app.session.user = undefined as any;
     app.forum.pushAttributes({ colorScheme: 'auto' });
-
-    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
-    })) as any;
   });
 
   test('a scheme stored this session is applied on boot', () => {

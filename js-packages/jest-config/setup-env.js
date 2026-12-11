@@ -28,9 +28,15 @@ window.testing = true;
 window.m = m;
 global.dayjs = dayjs;
 window.$.fn.tooltip = () => {};
-window.matchMedia = () => ({
+window.matchMedia = (query) => ({
+  matches: false,
+  media: query,
+  onchange: null,
   addListener: () => {},
   removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
 });
 window.scrollTo = () => {};
 
