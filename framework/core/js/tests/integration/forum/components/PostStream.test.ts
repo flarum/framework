@@ -10,19 +10,6 @@ import m from 'mithril';
 import mq from 'mithril-query';
 import { jest } from '@jest/globals';
 
-// Provide a minimal ResizeObserver stub for JSDOM environments where it
-// is not natively available, so that PostStream.oncreate can call
-// setupScrollAnchoring without throwing.
-if (typeof globalThis.ResizeObserver === 'undefined') {
-  // @ts-ignore
-  globalThis.ResizeObserver = class ResizeObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-    constructor(_cb: any) {}
-  };
-}
-
 beforeAll(() => bootstrapForum());
 
 describe('PostStream component', () => {
