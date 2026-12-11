@@ -14,7 +14,11 @@ namespace DeclareBeforeNamespaceFixture;
 use Flarum\Extend;
 use Flarum\User\User;
 
+$settings = new Extend\Settings();
+
 return [
+    $settings->default('declare_before_namespace.setting', 'value'),
+    $settings->default(...),
     (new Extend\Model(User::class))
         ->cast('declared_namespace_cast', 'boolean'),
 ];

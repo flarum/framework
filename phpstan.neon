@@ -48,6 +48,8 @@ parameters:
 	  - extensions/messages/extend.php
 	  - extensions/gdpr/extend.php
 	  - extensions/gdpr/src
+	  - php-packages/phpstan/tests/fixtures/block-declare-namespace/extend.php
+	  - php-packages/phpstan/tests/fixtures/block-declare-namespace/check.php
 	  - php-packages/phpstan/tests/fixtures/conditional-model-cast/extend.php
 	  - php-packages/phpstan/tests/fixtures/conditional-model-cast/check.php
 	  - php-packages/phpstan/tests/fixtures/declare-before-namespace/extend.php
@@ -56,6 +58,13 @@ parameters:
 	excludePaths:
 		- *.blade.php
 	ignoreErrors:
+		# Assert that unreachable extenders after an unconditional return are not registered.
+		-
+			message: '#Access to an undefined property Flarum\\User\\User::\$unreachable_after_return_cast\.#'
+			identifier: property.notFound
+			path: php-packages/phpstan/tests/fixtures/block-declare-namespace/check.php
+			count: 1
+			reportUnmatched: true
 		# Assert that these diagnostics still appear in the optional-extension fixture.
 		-
 			message: '#Class OptionalExtensionFixture\\Events\\MissingOutsideConditional not found\.#'
