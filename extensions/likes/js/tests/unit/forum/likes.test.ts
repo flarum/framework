@@ -46,7 +46,7 @@ describe('the like button', () => {
     const request = jest.spyOn(app, 'request');
 
     const saving = likeButton(post).attrs.onclick();
-    expect(save).toHaveBeenCalledWith({ isLiked: true }, expect.objectContaining({ modifyText: expect.any(Function) }));
+    expect(save).toHaveBeenCalledWith({ isLiked: true });
     expect((post as any).likes()).toEqual([user]);
     await saving;
     expect(user.likeCount()).toBe(1);
@@ -64,7 +64,7 @@ describe('the like button', () => {
 
     await likeButton(post).attrs.onclick();
 
-    expect(save).toHaveBeenCalledWith({ isLiked: false }, expect.objectContaining({ modifyText: expect.any(Function) }));
+    expect(save).toHaveBeenCalledWith({ isLiked: false });
     expect(user.likeCount()).toBe(0);
     expect(request).not.toHaveBeenCalled();
     expect((post as any).likes()).toEqual([]);
@@ -113,7 +113,7 @@ describe('the like button', () => {
     }
   });
 
-  it('sends clicks one at a time and keeps only the last one\'s likers and count', async () => {
+  it('sends clicks in order and keeps a newer unlike visible while the like succeeds', async () => {
     const user = app.session.user!;
     user.pushAttributes({ likeCount: 2 });
     const post = postWithoutLikes('75');
@@ -158,11 +158,67 @@ describe('the like button', () => {
 
     finishLike();
     await like;
+    expect(user.likeCount()).toBe(3);
+    expect((post as any).likes()).toEqual([]);
     await unlike;
 
     expect(request).toHaveBeenCalledTimes(2);
     expect(user.likeCount()).toBe(2);
     expect((post as any).likes()).toEqual([]);
+  });
+
+  it('redraws a queued like immediately and restores its likers on failure without losing the first post’s update', async () => {
+    const user = app.session.user!;
+    user.pushAttributes({ likeCount: 1 });
+    const first = postWithoutLikes('78');
+    const second = postWithoutLikes('79');
+    const other = app.store.pushPayload<User>({ data: { type: 'users', id: '82', attributes: { username: 'other' } } } as any);
+    first.pushData({ relationships: { likes: [user] } });
+    second.pushData({ relationships: { likes: [other] } });
+
+    const request = jest
+      .spyOn(app, 'request')
+      .mockImplementationOnce(async (options: any) => {
+        const text = JSON.stringify({
+          data: { type: 'posts', id: first.id(), relationships: { likes: { data: [{ type: 'users', id: other.id() }] } } },
+          meta: { actorLikeCount: 0 },
+        });
+        return JSON.parse(options.modifyText ? options.modifyText(text) : text);
+      })
+      .mockRejectedValueOnce(new Error('failed'));
+
+    const unlike = likeButton(first).attrs.onclick();
+    const redraw = jest.spyOn(globalThis.m, 'redraw');
+    const like = likeButton(second).attrs.onclick();
+    const immediate = redraw.mock.calls.length;
+    expect(request).toHaveBeenCalledTimes(1);
+    expect((second as any).likes()).toEqual([user, other]);
+
+    await unlike;
+    await expect(like).rejects.toThrow('failed');
+    expect((second as any).likes()).toEqual([other]);
+    expect((first as any).likes()).toEqual([other]);
+    expect(user.likeCount()).toBe(0);
+    expect(immediate).toBeGreaterThan(0);
+  });
+
+  it('restores the confirmed like when a queued unlike fails on the same post', async () => {
+    const user = app.session.user!;
+    const post = postWithoutLikes('80');
+    jest
+      .spyOn(app, 'request')
+      .mockResolvedValueOnce({
+        data: { type: 'posts', id: post.id(), relationships: { likes: { data: [{ type: 'users', id: user.id() }] } } },
+        meta: { actorLikeCount: 1 },
+      })
+      .mockRejectedValueOnce(new Error('failed'));
+
+    const like = likeButton(post).attrs.onclick();
+    const unlike = likeButton(post).attrs.onclick();
+    await like;
+    expect((post as any).likes()).toEqual([]);
+    await expect(unlike).rejects.toThrow('failed');
+    expect((post as any).likes()).toEqual([user]);
   });
 
   it('leaves the count alone when the response has no meta', async () => {
