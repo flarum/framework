@@ -56,7 +56,7 @@ return [
         ->endpoint(
             Endpoint\Update::class,
             function (Endpoint\Update $endpoint): Endpoint\Update {
-                return $endpoint->meta([PostResourceFields::actorLikeCount()]);
+                return $endpoint->meta([...$endpoint->meta, PostResourceFields::actorLikeCount()]);
             }
         ),
 

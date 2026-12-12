@@ -31,10 +31,8 @@ class LikeCount
             ->selectRaw('COUNT(*) as total')
             ->groupBy('post_likes.user_id');
 
-        // The discussion lock is the deletion's first statement, so the reads
-        // below see the committed rows. Only a caller that already had a
-        // transaction open can hold an older snapshot, and only then are the
-        // reads locking: they lock the neighboring pivot rows too.
+        // Nested deletions (including discussion cascades and erasure chunks)
+        // can inherit a snapshot from before the discussion was locked.
         if ($this->readsNeedLocks($db) && $db->transactionLevel() > 1) {
             $posts->sharedLock();
             $counts->sharedLock();
@@ -46,16 +44,11 @@ class LikeCount
             $removedByUser[(int) $id] = (int) $count;
         }
 
-        // Like mutations take the same locks before changing the pivot and counter.
-        // Hold these through the SQL deletion as well as the counter update.
+        // Acquire all user locks in one order, including any requested by
+        // the caller. They remain held until the outer transaction commits.
         $event->lockUsers(array_keys($removedByUser));
 
-        // The pivot rows for the deleted posts are removed by the cascading
-        // foreign key on post_likes.post_id. Every supported database enforces
-        // it: MySQL and PostgreSQL have had it since 2018, and SQLite forums
-        // upgraded from 1.x get it from
-        // 2026_11_22_000000_add_sqlite_post_likes_foreign_keys, because the
-        // 2018 ALTER compiled to nothing there.
+        // The foreign key cascades the pivot deletion.
         $event->afterDeletion(function () use ($db, $removedByUser) {
             $usersByCount = [];
             foreach ($removedByUser as $id => $count) {
@@ -73,17 +66,9 @@ class LikeCount
     }
 
     /**
-     * Move the stored counts of a post's likers by the change in whether the
-     * post counts.
-     *
-     * Must be called from the visibility transaction that holds the discussion
-     * lock (the `updated` listener on the post), so the pivot cannot change
-     * between reading the likers and moving their counts.
-     *
-     * A post counts only while it is a visible comment, so a visibility change
-     * moves each of its likers by exactly one. Recounting every post they
-     * liked is repair work, not something one approval should do, so this is a
-     * single set-based update per chunk.
+     * The visibility transaction holds the discussion lock shared by like
+     * mutations. Locking the pivot here would invert the order of a user
+     * deletion, which locks the user before cascading to post_likes.
      */
     public function adjustPostLikers(int $postId, int $delta): void
     {
@@ -92,23 +77,13 @@ class LikeCount
         }
 
         $db = User::query()->getConnection();
+        $userIds = $db->table('post_likes')->where('post_id', $postId)
+            ->orderBy('user_id')->pluck('user_id')->all();
 
-        $db->transaction(function () use ($db, $postId, $delta) {
-            $likers = $db->table('post_likes')->where('post_id', $postId)->orderBy('user_id');
-
-            if ($this->readsNeedLocks($db)) {
-                $likers->lockForUpdate();
-            }
-
-            $userIds = $likers->pluck('user_id')->all();
-
-            foreach (array_chunk($userIds, 1000) as $ids) {
-                // Same order as the like mutation and deletion: the users in
-                // ascending order before their counters change.
-                $db->table('users')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
-                $db->table('users')->whereIn('id', $ids)->update(['like_count' => self::delta($delta)]);
-            }
-        });
+        foreach (array_chunk($userIds, 1000) as $ids) {
+            $db->table('users')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+            $db->table('users')->whereIn('id', $ids)->update(['like_count' => self::delta($delta)]);
+        }
     }
 
     /**

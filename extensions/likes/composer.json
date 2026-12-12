@@ -94,6 +94,8 @@
     },
     "require-dev": {
         "flarum/testing": "^2.1.0-beta.4",
+        "flarum/approval": "*@dev",
+        "flarum/flags": "*@dev",
         "flarum/gdpr": "*@dev"
     }
 }

@@ -285,6 +285,13 @@ class UserLikeCountTest extends TestCase
         $db = $this->database();
         $level = $db->transactionLevel();
         $postTable = $db->getQueryGrammar()->wrapTable('posts');
+        $pivot = $db->getQueryGrammar()->wrapTable('post_likes');
+        $db->listen(function (QueryExecuted $query) use ($pivot) {
+            if (str_contains($query->sql, "from $pivot ")) {
+                $this->assertDoesNotMatchRegularExpression('/for update|lock in share mode/i', $query->sql);
+            }
+        });
+
         $visibilityUpdateWasTransactional = false;
         $db->listen(function (QueryExecuted $query) use ($db, $level, $postTable, &$visibilityUpdateWasTransactional) {
             if (str_starts_with($query->sql, "update $postTable") && str_contains($query->sql, 'is_private')) {
