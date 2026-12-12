@@ -28,7 +28,9 @@ function refreshMentionsList(mentions: IMentionsPageState): void {
   // refresh the reader is still waiting for has already started above.
   if (app.current.get('mentions') !== mentions) return;
 
-  const request = posts.revalidate();
+  // goto advances the list generation, so a late initial page or load-more
+  // response cannot replace or append to the refreshed results.
+  const request = posts.isLoading() ? posts.goto(1) : posts.revalidate();
 
   refreshing.set(posts, request);
 

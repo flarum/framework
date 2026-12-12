@@ -2,6 +2,7 @@ import { extend } from 'flarum/common/extend';
 import app from 'flarum/forum/app';
 import Post from 'flarum/common/models/Post';
 import type User from 'flarum/common/models/User';
+import { rememberMentionCount } from './keepNewestMentionCount';
 import revalidateMentionsPage from './revalidateMentionsPage';
 
 /**
@@ -103,22 +104,19 @@ export default function refreshMentionsOnPostSave(): void {
   });
 }
 
-/**
- * Give the users already in the store the counts from an update response.
- *
- * The response can name users the reader has not loaded, and pushing it would
- * create user records holding only an id and a count, so only models already
- * in the store are updated. A count is only applied when the actor may read
- * it, which the server decides by leaving it out; the model drops it if it
- * already holds a newer one.
- */
+/** Keep counts for unloaded recipients without creating incomplete user records. */
 function applyCounts(affected: AffectedMentionUser[]): void {
   let updated = false;
 
   for (const { id, mentionCount, mentionCountRevision } of affected) {
     const user = app.store.getById<User>('users', String(id));
 
-    if (!user || typeof mentionCount !== 'number') continue;
+    if (typeof mentionCount !== 'number') continue;
+
+    if (!user) {
+      if (typeof mentionCountRevision === 'number') rememberMentionCount(String(id), { mentionCount, mentionCountRevision });
+      continue;
+    }
 
     user.pushAttributes(typeof mentionCountRevision === 'number' ? { mentionCount, mentionCountRevision } : { mentionCount });
     updated = true;

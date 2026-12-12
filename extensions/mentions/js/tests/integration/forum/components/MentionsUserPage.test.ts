@@ -2,6 +2,8 @@ import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import { makeUser } from '@flarum/jest-config/factory';
 import app from 'flarum/forum/app';
+import type Discussion from 'flarum/common/models/Discussion';
+import refreshMentionsOnDiscussionDelete from '../../../../src/forum/utils/refreshMentionsOnDiscussionDelete';
 import Post from 'flarum/common/models/Post';
 import type User from 'flarum/common/models/User';
 import PageState from 'flarum/common/states/PageState';
@@ -18,6 +20,7 @@ beforeAll(() => {
 
   keepNewestMentionCount();
   refreshMentionsOnPostSave();
+  refreshMentionsOnDiscussionDelete();
 });
 
 let originalRequest: typeof app.request;
@@ -89,7 +92,7 @@ function newPost(number = 5) {
 }
 
 /** An update response whose `affectedMentionUsers` attribute names the users whose count changed. */
-const savedPost = (affectedUsers: { id: string; mentionCount?: number }[] = []) => ({
+const savedPost = (affectedUsers: { id: string; mentionCount?: number; mentionCountRevision?: number }[] = []) => ({
   data: {
     type: 'posts',
     id: '1',
@@ -476,6 +479,58 @@ describe('a Mentions tab and a saved post', () => {
 
     expect(revalidate).toHaveBeenCalledTimes(2);
     expect(idsInList(posts)).toEqual(['1', '2']);
+  });
+
+  it('keeps the newest edit while the first profile request is pending', async () => {
+    app.current = new PageState(null, {});
+    let finish!: (payload: any) => void;
+    app.request = jest.fn((options: any) => {
+      if (options.method === 'GET') return new Promise((resolve) => (finish = resolve));
+      return Promise.resolve(savedPost([{ id: '83', mentionCount: 0, mentionCountRevision: 5 }]));
+    }) as any;
+
+    const profile = app.store.find<User>('users', '83');
+    await post().save({ content: 'removed' });
+    expect(app.store.getById('users', '83')).toBeUndefined();
+
+    finish(userPayload('83', 1, 4));
+    const user = await profile;
+    expect(user.username()).toBe('user83');
+    expect(user.mentionCount()).toBe(0);
+    expect(user.mentionCountRevision()).toBe(5);
+  });
+
+  it('ignores an initial listing that arrives after the edit refresh', async () => {
+    let finish!: (items: any) => void;
+    jest
+      .spyOn(app.store, 'find')
+      .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)) as any)
+      .mockResolvedValueOnce(pageOf([]) as any);
+    const { posts } = await openMentionsPage('3');
+    app.request = jest.fn(async () => savedPost([{ id: '3', mentionCount: 0, mentionCountRevision: 5 }])) as any;
+    await post().save({ content: 'removed' });
+    await flush();
+    expect(posts.isLoading()).toBe(false);
+    expect(idsInList(posts)).toEqual([]);
+
+    finish(pageOf(['1']));
+    await flush();
+    expect(idsInList(posts)).toEqual([]);
+  });
+
+  it('refreshes a cached badge on returning after permanent discussion deletion', async () => {
+    app.current = new PageState(null, {});
+    const user = app.store.pushPayload<User>(userPayload('3', 41, 6) as any);
+    const discussion = app.store.pushPayload<Discussion>({ data: { type: 'discussions', id: '70' } } as any);
+    app.request = jest.fn(async (options: any) => {
+      if (options.method === 'GET') return options.url.includes('/users/') ? userPayload('3', 40, 7) : { data: [] };
+    }) as any;
+
+    await discussion.delete();
+    expect(app.request).toHaveBeenCalledTimes(1);
+    await openMentionsPage('3');
+    expect(user.mentionCount()).toBe(40);
+    expect(user.mentionCountRevision()).toBe(7);
   });
 
   // Ian's first case: a native edit removes the only mention and the badge goes
