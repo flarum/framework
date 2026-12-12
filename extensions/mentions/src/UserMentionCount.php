@@ -60,12 +60,33 @@ class UserMentionCount
                 ->whereColumn('post_mentions_user.mentions_user_id', 'users.id')
         )->selectRaw('COUNT(*)');
 
+        $postgres = $db->getDriverName() === 'pgsql';
+
+        if ($postgres) {
+            // Take locks in the same order even across batch boundaries.
+            sort($userIds, SORT_NUMERIC);
+        }
+
         // A popular user can be mentioned in many posts, so write the counts
         // in bounded batches: one UPDATE per batch, not one per user.
         foreach (array_chunk($userIds, 1000) as $ids) {
-            $db->table('users')
-                ->whereIn('id', $ids)
-                ->increment('mention_count_revision', 1, ['mention_count' => $mentionCount]);
+            $users = $db->table('users')->whereIn('id', $ids);
+            $update = fn () => $users->increment('mention_count_revision', 1, ['mention_count' => $mentionCount]);
+
+            if (! $postgres) {
+                $update();
+
+                continue;
+            }
+
+            // PostgreSQL takes the UPDATE's snapshot before waiting for a row
+            // lock. Wait in a separate statement so the recount sees mentions
+            // committed by the previous writer. NO KEY UPDATE lets concurrent
+            // mention inserts keep their foreign key locks.
+            $db->transaction(function () use ($users, $update) {
+                (clone $users)->orderBy('id')->lock('for no key update')->get(['id']);
+                $update();
+            });
         }
     }
 }

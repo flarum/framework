@@ -17,6 +17,7 @@ use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Database\Events\QueryExecuted;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -424,6 +425,40 @@ class UserMentionCountTest extends TestCase
         sort($sorted);
         $this->assertSame($sorted, $revisions, 'Each count change must raise the revision.');
         $this->assertCount(count($revisions), array_unique($revisions), 'No two count changes may share a revision: '.implode(', ', $revisions));
+    }
+
+    #[Test]
+    public function postgres_recounts_mentions_that_become_visible_while_waiting_for_the_recipient(): void
+    {
+        $db = $this->database();
+
+        if ($db->getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('PostgreSQL statement snapshots');
+        }
+
+        $this->reply('@"potato"#3 hello');
+        $revision = $this->mentionCountRevisionOf(3);
+        $outer = $db->transactionLevel();
+        $levels = [];
+
+        // Fixtures are inside the test transaction. Simulate another writer's
+        // mention becoming visible as the recipient lock is granted.
+        $db->listen(function (QueryExecuted $query) use ($db, &$levels) {
+            if (str_contains($query->sql, 'for no key update')) {
+                $levels[] = $db->transactionLevel();
+                $this->assertStringContainsString('order by "id" asc', $query->sql);
+                $this->assertSame([3, 4], $query->bindings);
+                $db->table('post_mentions_user')->insert(['post_id' => 1, 'mentions_user_id' => 3]);
+            } elseif (str_starts_with($query->sql, 'update') && str_contains($query->sql, 'mention_count_revision')) {
+                $levels[] = $db->transactionLevel();
+            }
+        });
+
+        $this->app()->getContainer()->make(UserMentionCount::class)->refresh([4, 3, '3']);
+
+        $this->assertSame(2, $this->mentionCountOf(3));
+        $this->assertSame($revision + 1, $this->mentionCountRevisionOf(3));
+        $this->assertSame([$outer + 1, $outer + 1], $levels);
     }
 
     #[Test]
