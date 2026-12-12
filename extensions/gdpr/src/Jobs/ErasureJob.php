@@ -53,6 +53,10 @@ class ErasureJob extends GdprJob
         UrlGenerator $url,
         ViewFactory $view,
     ): void {
+        if (! $this->erasureRequest->isProcessing()) {
+            return;
+        }
+
         $this->translator = $translator;
         $this->filesystemFactory = $filesystemFactory;
         $this->settings = $settings;
@@ -116,7 +120,12 @@ class ErasureJob extends GdprJob
 
     public function failed(?\Throwable $exception = null): void
     {
-        $request = $this->erasureRequest;
+        $request = $this->erasureRequest->fresh();
+
+        if (! $request?->isProcessing()) {
+            return;
+        }
+
         $user = User::query()->find($request->user_id);
 
         // A failure sending the completion email must not reopen a completed erasure.
@@ -124,20 +133,19 @@ class ErasureJob extends GdprJob
             return;
         }
 
-        $request->status = $request->user_confirmed_at
+        $request->status = $request->status !== ErasureRequest::STATUS_MANUAL && $request->user_confirmed_at
             ? ErasureRequest::STATUS_USER_CONFIRMED
             : ErasureRequest::STATUS_MANUAL;
         $request->processed_at = null;
         $request->failure_count++;
         $request->save();
 
-        // A request that always fails is picked up again on every scheduled
-        // run, so it has to be possible to see that it keeps failing.
         resolve(LoggerInterface::class)->error(sprintf(
-            'Erasure request %d for user %d failed (attempt %d) and will be retried.',
+            'Erasure request %d for user %d failed (attempt %d). %s',
             $request->id,
             $request->user_id,
-            $request->failure_count
+            $request->failure_count,
+            $request->isConfirmed() ? 'The scheduler will retry it.' : 'A manual retry is required.'
         ), ['exception' => $exception]);
     }
 

@@ -14,14 +14,17 @@ use Flarum\Discussion\Discussion;
 use Flarum\Extend\Event;
 use Flarum\Gdpr\Console\ProcessEraseRequests;
 use Flarum\Gdpr\Events\Erasing;
+use Flarum\Gdpr\Jobs\ErasureJob;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Post\Event\DeletingPosts;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Contracts\Queue\Queue;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 /**
@@ -157,6 +160,76 @@ class ErasureFailureTest extends TestCase
 
         $this->assertSame(ErasureRequest::STATUS_PROCESSED, ErasureRequest::query()->findOrFail(2)->status);
         $this->assertNull(User::query()->find(4));
+    }
+
+    #[Test]
+    public function retrying_a_failed_job_after_cancellation_leaves_the_account_intact(): void
+    {
+        $container = $this->app()->getContainer();
+        $request = ErasureRequest::query()->findOrFail(1);
+        $request->status = ErasureRequest::STATUS_PROCESSED;
+        $request->processed_at = Carbon::now();
+        $request->processed_mode = ErasureRequest::MODE_DELETION;
+        $request->save();
+
+        $job = new ErasureJob($request);
+        $payload = serialize($job);
+        $job->failed(new RuntimeException('Temporary failure'));
+
+        $response = $this->send($this->request('POST', '/api/user-erasure-requests/1/cancel', [
+            'authenticatedAs' => 3,
+        ]));
+        $this->assertSame(204, $response->getStatusCode());
+
+        $container->call([unserialize($payload), 'handle']);
+
+        $this->assertNotNull(User::query()->find(3));
+        $this->assertSame(ErasureRequest::STATUS_CANCELLED, $request->fresh()->status);
+    }
+
+    #[Test]
+    public function a_rejected_push_is_retried_on_the_next_scheduled_run(): void
+    {
+        $this->setting('flarum-gdpr.default-erasure', ErasureRequest::MODE_DELETION);
+        $container = $this->app()->getContainer();
+        ErasureRequest::query()->whereKey(1)->update(['user_confirmed_at' => Carbon::now()->subDays(31)]);
+
+        $queue = $this->createMock(Queue::class);
+        $queue->expects($this->once())->method('push')->willThrowException(new RuntimeException('Queue unavailable'));
+        $container->call([new ProcessEraseRequests(), 'handle'], ['queue' => $queue]);
+
+        $request = ErasureRequest::query()->findOrFail(1);
+        $this->assertSame(ErasureRequest::STATUS_USER_CONFIRMED, $request->status);
+        $this->assertNull($request->processed_at);
+        $this->assertSame(1, $request->failure_count);
+
+        $container->call([new ProcessEraseRequests(), 'handle']);
+        $this->assertNull(User::query()->find(3));
+        $this->assertSame(0, $request->fresh()->failure_count);
+    }
+
+    #[Test]
+    public function a_failed_manual_erasure_requires_a_manual_retry_even_with_an_old_confirmation(): void
+    {
+        $container = $this->app()->getContainer();
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error')->with($this->stringContains('manual retry'));
+        $container->instance(LoggerInterface::class, $logger);
+
+        $request = ErasureRequest::query()->findOrFail(1);
+        $request->status = ErasureRequest::STATUS_MANUAL;
+        $request->user_confirmed_at = Carbon::now()->subDays(31);
+        $request->processed_at = Carbon::now();
+        $request->processed_mode = ErasureRequest::MODE_DELETION;
+        $request->save();
+
+        (new ErasureJob($request))->failed(new RuntimeException('Temporary failure'));
+        $container->call([new ProcessEraseRequests(), 'handle']);
+
+        $request->refresh();
+        $this->assertSame(ErasureRequest::STATUS_MANUAL, $request->status);
+        $this->assertNull($request->processed_at);
+        $this->assertSame(1, $request->failure_count);
     }
 
     protected function attemptErasure(): ResponseInterface
