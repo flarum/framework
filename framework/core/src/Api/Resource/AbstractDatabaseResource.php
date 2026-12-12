@@ -339,12 +339,7 @@ abstract class AbstractDatabaseResource extends AbstractResource implements
             return;
         }
 
-        // Eloquent also reports false when a `deleting` listener vetoes the
-        // delete, and the row is still there: that is a refusal, not a missing
-        // resource, and answering 404 would claim a resource the caller can
-        // see is gone. Only a row that really went missing between the lookup
-        // and the delete is 404; a vetoed delete answers like one that removed
-        // nothing, as it did before.
+        // A deleting listener can veto the delete. Only a missing row warrants a 404.
         if (! $model->newQueryWithoutScopes()->whereKey($model->getKey())->exists()) {
             throw (new ModelNotFoundException())->setModel($this->model(), [$model->getKey()]);
         }

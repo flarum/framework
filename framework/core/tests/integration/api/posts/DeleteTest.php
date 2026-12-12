@@ -138,6 +138,8 @@ class DeleteTest extends TestCase
         $db = $this->database();
         $post = CommentPost::findOrFail(5);
 
+        $post->afterDelete(fn () => $db->table('discussions')->where('id', $post->discussion_id)->update(['title' => 'Callback ran']));
+
         $db->beginTransaction();
         $post->delete();
         $db->rollBack();
@@ -148,14 +150,10 @@ class DeleteTest extends TestCase
         $post->delete();
 
         $this->assertFalse($db->table('posts')->where('id', 5)->exists());
+        $this->assertSame('Callback ran', $db->table('discussions')->where('id', $post->discussion_id)->value('title'));
         $this->assertCount(1, array_filter($post->releaseEvents(), fn ($event) => $event instanceof Deleted));
     }
 
-    /**
-     * The same retry applies to deleting one post: its own transaction is
-     * retried, so the events its failed attempt raised must not be raised a
-     * second time.
-     */
     #[Test]
     public function a_retried_delete_dispatches_the_deleted_event_once()
     {

@@ -89,7 +89,7 @@ class Post extends AbstractModel
      *
      * @see self::conflictAttempts()
      */
-    public const CONFLICT_ATTEMPTS = 3;
+    public const int CONFLICT_ATTEMPTS = 3;
 
     /**
      * The attributes that decide whether a post is visible. A change to one of
@@ -102,7 +102,7 @@ class Post extends AbstractModel
     /**
      * Whether the current save already holds the discussion lock.
      */
-    private bool $discussionLocked = false;
+    protected bool $discussionLocked = false;
 
     public static function boot()
     {
@@ -152,6 +152,7 @@ class Post extends AbstractModel
 
         $db = $this->getConnection();
         $pendingEvents = $this->pendingEvents;
+        $callbacks = $this->afterDeleteCallbacks;
 
         for ($attempt = 0; $attempt < self::conflictAttempts($db); $attempt++) {
             $moved = false;
@@ -160,9 +161,10 @@ class Post extends AbstractModel
                 $post,
                 fn () => parent::delete(),
                 [],
-                function () use ($post, $db, $pendingEvents, &$discussionId, &$moved) {
+                function () use ($post, $db, $pendingEvents, $callbacks, &$discussionId, &$moved) {
                     $this->exists = true;
                     $this->pendingEvents = $pendingEvents;
+                    $this->afterDeleteCallbacks = $callbacks;
 
                     // Checking the current row by primary key avoids using a
                     // stale discussion from the model or an earlier snapshot.
@@ -185,9 +187,10 @@ class Post extends AbstractModel
 
                     // Restore the model even when an enclosing transaction
                     // rolls back after this savepoint succeeds.
-                    $db->afterRollBack(function () use ($pendingEvents) {
+                    $db->afterRollBack(function () use ($pendingEvents, $callbacks) {
                         $this->exists = true;
                         $this->pendingEvents = $pendingEvents;
+                        $this->afterDeleteCallbacks = $callbacks;
                     });
 
                     return true;
@@ -207,53 +210,54 @@ class Post extends AbstractModel
 
     public function save(array $options = [])
     {
-        // Only visibility changes need the discussion locked. The lock has to
-        // be taken before the saving listeners: ModelPrivate checkers derive
-        // `is_private` from other attributes there (Approval derives it from
-        // `is_approved`), and extensions that keep a per-post counter refresh it
-        // from `updated`. Ordinary edits take neither the lock nor a transaction.
+        // Privacy checkers derive is_private during saving. Lock before they
+        // run so updated listeners see the correct visibility transition.
         if (! $this->exists || ! $this->visibilityIsDirty()) {
             return parent::save($options);
         }
 
-        return $this->withDiscussionLock(function () use ($options) {
-            $this->discussionLocked = true;
-
-            try {
-                $this->syncOriginalFromLock();
-
-                return parent::save($options);
-            } finally {
-                $this->discussionLocked = false;
-            }
-        });
+        return $this->saveWithVisibilityLock(fn () => parent::save($options));
     }
 
     protected function performUpdate(Builder $query)
     {
-        // A saving listener may have changed visibility after save() looked.
-        // The saving listeners themselves ran unlocked, but the visibility write
-        // and the `updated` listeners, which is what has to be serialized, still
-        // run under the lock. A visibility change made in an `updating`
-        // listener is not covered: it is made after this check.
+        // A saving listener may have changed visibility after save() checked.
         if (! $this->discussionLocked && $this->visibilityIsDirty()) {
-            return $this->withDiscussionLock(function () use ($query) {
-                $this->discussionLocked = true;
-
-                try {
-                    $this->syncOriginalFromLock();
-
-                    return parent::performUpdate($query);
-                } finally {
-                    $this->discussionLocked = false;
-                }
-            });
+            return $this->saveWithVisibilityLock(fn () => parent::performUpdate($query));
         }
 
         return parent::performUpdate($query);
     }
 
-    private function visibilityIsDirty(): bool
+    protected function saveWithVisibilityLock(\Closure $save): bool
+    {
+        // A failed attempt can sync the original attributes, raise events
+        // and drain callbacks. Replay the same change against the next lock.
+        $attributes = $this->getAttributes();
+        $original = $this->original;
+        $changes = $this->changes;
+        $events = $this->pendingEvents;
+        $callbacks = $this->afterSaveCallbacks;
+
+        return $this->withDiscussionLock(function () use ($save, $attributes, $original, $changes, $events, $callbacks) {
+            $this->setRawAttributes($attributes);
+            $this->original = $original;
+            $this->changes = $changes;
+            $this->pendingEvents = $events;
+            $this->afterSaveCallbacks = $callbacks;
+            $this->discussionLocked = true;
+
+            try {
+                $this->syncOriginalFromLock();
+
+                return $save();
+            } finally {
+                $this->discussionLocked = false;
+            }
+        }, self::conflictAttempts($this->getConnection()));
+    }
+
+    protected function visibilityIsDirty(): bool
     {
         return $this->isDirty(static::$visibilityAttributes);
     }
@@ -286,7 +290,7 @@ class Post extends AbstractModel
      * `setRawAttributes()` also drops the cast caches, which `save()` would
      * otherwise merge back over the row.
      */
-    private function syncOriginalFromLock(): void
+    protected function syncOriginalFromLock(): void
     {
         $intended = $this->getDirty();
         $stored = $this->newModelQuery()->whereKey($this->getKey())->lockForUpdate()->first();

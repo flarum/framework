@@ -126,14 +126,16 @@ class Discussion extends AbstractModel
         // them, and a rollback does not clear them, so a failed attempt's
         // events would be raised again on the retry and dispatched twice.
         $pendingEvents = $this->pendingEvents;
+        $callbacks = $this->afterDeleteCallbacks;
 
         // The cascade deletes posts, whose per-post counters can collide with
         // another request's writes. MariaDB then reports a deadlock or a changed
         // record, so retry here, at the outermost transaction, rather than in
         // the cascade.
-        return $db->transaction(function () use ($db, $pendingEvents) {
+        return $db->transaction(function () use ($db, $pendingEvents, $callbacks) {
             $this->exists = true;
             $this->pendingEvents = $pendingEvents;
+            $this->afterDeleteCallbacks = $callbacks;
 
             // Prevent another post from being inserted before the cascade.
             $stored = $this->newModelQuery()->whereKey($this->getKey())->lockForUpdate()->first(['id']);
@@ -146,9 +148,10 @@ class Discussion extends AbstractModel
                 return false;
             }
 
-            $db->afterRollBack(function () use ($pendingEvents) {
+            $db->afterRollBack(function () use ($pendingEvents, $callbacks) {
                 $this->exists = true;
                 $this->pendingEvents = $pendingEvents;
+                $this->afterDeleteCallbacks = $callbacks;
             });
 
             // The cascade includes posts whose types are no longer registered.

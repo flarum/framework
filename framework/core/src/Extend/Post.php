@@ -33,10 +33,8 @@ class Post implements ExtenderInterface
     }
 
     /**
-     * Register an attribute that decides whether a post is visible, such as a
-     * flag that hides it from most users. A change to it is saved under the
-     * discussion lock, so that counters kept per post stay correct when
-     * visibility changes at the same time as another write.
+     * Register a post column that a privacy checker uses to derive is_private.
+     * Changes to this column take the discussion lock before saving listeners run.
      *
      * A change made in an `updating` listener is not covered by the lock.
      *
