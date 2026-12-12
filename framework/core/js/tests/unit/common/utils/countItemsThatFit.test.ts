@@ -89,6 +89,28 @@ describe('countItemsThatFit', () => {
     });
   });
 
+  describe('when the list has its own gap', () => {
+    test('counts gaps between items when deciding if everything fits', () => {
+      // 100 + 24 + 100 + 24 + 100 = 348, so 340 is not enough once gaps count.
+      expect(countItemsThatFit([100, 100, 100], 348, TOGGLE, 24)).toBe(3);
+      expect(countItemsThatFit([100, 100, 100], 340, TOGGLE, 24)).toBe(2);
+    });
+
+    test('reserves a gap before the toggle when collapsing', () => {
+      // With two items kept: 100 + 24 + 100 (items+gap) + 24 (gap before toggle) + 50 = 298.
+      expect(countItemsThatFit([100, 100, 100], 298, TOGGLE, 24)).toBe(2);
+      expect(countItemsThatFit([100, 100, 100], 297, TOGGLE, 24)).toBe(1);
+    });
+
+    test('does not add a gap when there is only one item', () => {
+      expect(countItemsThatFit([100], 100, TOGGLE, 24)).toBe(1);
+    });
+
+    test('a zero gap behaves like before', () => {
+      expect(countItemsThatFit([100, 100, 100], 299, TOGGLE, 0)).toBe(2);
+    });
+  });
+
   describe('stability', () => {
     // The layout oscillated once because the count was nudged after being
     // calculated: with three items and two fitting, a rule bumped the result

@@ -17,15 +17,18 @@
  * @param available  Room the row has to lay items out in.
  * @param toggleWidth Width of the overflow toggle, needed whenever at least one
  *                    item is collapsed.
+ * @param gap        The gap between adjacent items on the row (e.g. a CSS
+ *                   `column-gap`). Counted between visible items and once
+ *                   before the toggle when items collapse.
  * @returns How many leading items to show. Everything after them belongs in the
  *          overflow menu.
  */
-export default function countItemsThatFit(itemWidths: number[], available: number, toggleWidth: number): number {
+export default function countItemsThatFit(itemWidths: number[], available: number, toggleWidth: number, gap: number = 0): number {
   const itemCount = itemWidths.length;
 
   if (itemCount === 0) return 0;
 
-  const total = itemWidths.reduce((sum, width) => sum + width, 0);
+  const total = itemWidths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, itemCount - 1);
 
   // Everything fits, so no toggle is needed and nothing is held back.
   if (total <= available) return itemCount;
@@ -36,8 +39,10 @@ export default function countItemsThatFit(itemWidths: number[], available: numbe
   let fits = 0;
 
   for (let i = 0; i < itemCount; i++) {
-    if (used + itemWidths[i] + toggleWidth > available) break;
-    used += itemWidths[i];
+    const gapBeforeItem = i > 0 ? gap : 0;
+
+    if (used + gapBeforeItem + itemWidths[i] + gap + toggleWidth > available) break;
+    used += gapBeforeItem + itemWidths[i];
     fits++;
   }
 
