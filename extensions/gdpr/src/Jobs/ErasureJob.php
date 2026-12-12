@@ -9,6 +9,7 @@
 
 namespace Flarum\Gdpr\Jobs;
 
+use Carbon\Carbon;
 use Flarum\Foundation\ValidationException;
 use Flarum\Gdpr\DataProcessor;
 use Flarum\Gdpr\Events\Erased;
@@ -63,7 +64,10 @@ class ErasureJob extends GdprJob
         $user = User::find($this->erasureRequest->user_id);
 
         // The user may have been deleted since the request was made.
+        // There is nothing left to erase, but the request is still done.
         if (! $user?->exists) {
+            $this->markProcessed();
+
             return;
         }
 
@@ -93,7 +97,13 @@ class ErasureJob extends GdprJob
         // re-uses the same translator instance, so this carries through.
         $translator->setLocale($user->getPreference('locale') ?? $this->settings->get('default_locale'));
 
-        $this->{$mode}($user, $processor);
+        // Erase and mark the request processed atomically: if any data type
+        // throws, none of the changes are kept and the request stays open, so
+        // it can be processed again.
+        $connection->transaction(function () use ($user, $processor, $mode) {
+            $this->{$mode}($user, $processor);
+            $this->markProcessed();
+        });
 
         $this->sendUserConfirmation($mode, $username, $email, $mailer, $translator, $view);
 
@@ -118,6 +128,19 @@ class ErasureJob extends GdprJob
         foreach ($processor->types() as $type => $extension) {
             (new $type($user, $this->erasureRequest, $this->filesystemFactory, $this->settings, $this->url, $this->translator))->anonymize();
         }
+    }
+
+    private function markProcessed(): void
+    {
+        $this->erasureRequest->processed_at = Carbon::now();
+
+        // A manual request (started from the admin user deletion endpoint)
+        // keeps that status, as it was not processed through the normal flow.
+        if ($this->erasureRequest->status === ErasureRequest::STATUS_USER_CONFIRMED) {
+            $this->erasureRequest->status = ErasureRequest::STATUS_PROCESSED;
+        }
+
+        $this->erasureRequest->save();
     }
 
     private function sendUserConfirmation(string $mode, string $username, string $email, Mailer $mailer, TranslatorInterface $translator, ViewFactory $view): void

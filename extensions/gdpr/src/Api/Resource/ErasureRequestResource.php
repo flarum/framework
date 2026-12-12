@@ -190,8 +190,8 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
     public function updating(object $model, OriginalContext $context): ?object
     {
-        $model->status = ErasureRequest::STATUS_PROCESSED;
-        $model->processed_at = Carbon::now();
+        // The request is marked processed by ErasureJob once every data type
+        // has succeeded, so a failed erasure stays visible and can be retried.
         $model->processed_by = $context->getActor()->id;
 
         return $model;
@@ -200,6 +200,10 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
     public function updated(object $model, OriginalContext $context): ?object
     {
         $this->queue->push(new ErasureJob($model));
+
+        // With a synchronous queue the job has already run and updated the
+        // request, so show its outcome instead of the pre-job state.
+        $model->refresh();
 
         return $model;
     }
