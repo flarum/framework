@@ -42,8 +42,27 @@ export default abstract class FormModal<ModalAttrs extends IFormModalAttrs = IFo
 
     m.redraw();
 
-    if (error.status === 422 && error.response?.errors) {
-      this.$('form [name=' + (error.response.errors as any[])[0].source.pointer.replace('/data/attributes/', '') + ']').trigger('select');
+    if (error.status === 422 && error.response?.errors?.length) {
+      for (const err of error.response.errors as any[]) {
+        const pointer = err?.source?.pointer;
+        const name = typeof pointer === 'string' ? pointer.split('/').pop() : undefined;
+
+        if (!name) {
+          continue;
+        }
+
+        const escaped =
+          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(name)
+            : name.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\a ').replace(/\r/g, '\\d ').replace(/\f/g, '\\c ');
+        const $field = this.$(`form [name="${escaped}"]`);
+
+        $field.trigger('select');
+
+        if ($field.length !== 0) {
+          break;
+        }
+      }
     } else {
       this.onready();
     }
