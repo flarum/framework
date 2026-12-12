@@ -184,6 +184,15 @@ class UserMentionCountTest extends TestCase
         $this->assertSame(0, $this->mentionCountOf(3));
     }
 
+    private function profileMentionIdsAsAdmin(int $userId): array
+    {
+        $response = $this->send($this->request('GET', '/api/posts', ['authenticatedAs' => 1])
+            ->withQueryParams(['filter' => ['profileMention' => (string) $userId]]));
+        $this->assertEquals(200, $response->getStatusCode());
+
+        return array_column(json_decode($response->getBody(), true)['data'], 'id');
+    }
+
     #[Test]
     public function editing_a_hidden_post_does_not_restore_its_count()
     {
@@ -191,6 +200,7 @@ class UserMentionCountTest extends TestCase
         $this->patchPost($postId, 1, ['isHidden' => true]);
         $this->patchPost($postId, 1, ['content' => '@"potato"#3 edited']);
         $this->assertSame(0, $this->mentionCountOf(3));
+        $this->assertSame([], $this->profileMentionIdsAsAdmin(3));
 
         $response = $this->send($this->request('GET', '/api/users/3', ['authenticatedAs' => 3]));
         $this->assertEquals(200, $response->getStatusCode());
@@ -202,6 +212,7 @@ class UserMentionCountTest extends TestCase
 
         $this->patchPost($postId, 1, ['isHidden' => false]);
         $this->assertSame(1, $this->mentionCountOf(3));
+        $this->assertSame([(string) $postId], $this->profileMentionIdsAsAdmin(3));
     }
 
     #[Test]
@@ -491,11 +502,13 @@ class UserMentionCountTest extends TestCase
 
         $postId = $this->reply('@"potato"#3 awaiting approval', 2);
         $this->assertSame(0, $this->mentionCountOf(3));
+        $this->assertSame([], $this->profileMentionIdsAsAdmin(3));
 
         $payload = $this->patchPost($postId, 1, ['isApproved' => true]);
 
         $this->assertSame([3 => 1], $this->affectedMentionCounts($payload));
         $this->assertSame(1, $this->mentionCountOf(3));
+        $this->assertSame([(string) $postId], $this->profileMentionIdsAsAdmin(3));
         $response = $this->send($this->request('GET', '/api/users/3', ['authenticatedAs' => 3]));
         $this->assertEquals(200, $response->getStatusCode());
         $this->assertSame(1, json_decode($response->getBody(), true)['data']['attributes']['mentionCount']);

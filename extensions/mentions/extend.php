@@ -130,6 +130,7 @@ return [
 
     (new Extend\SearchDriver(DatabaseSearchDriver::class))
         ->addFilter(PostSearcher::class, Filter\MentionedFilter::class)
+        ->addFilter(PostSearcher::class, Filter\ProfileMentionFilter::class)
         ->addFilter(PostSearcher::class, Filter\MentionedPostFilter::class),
 
     // Tag mentions

@@ -62,8 +62,7 @@ export default class MentionsUserPage extends PostsUserPage {
   params(user: User): PostListParams {
     return {
       filter: {
-        type: 'comment',
-        mentioned: user.id(),
+        profileMention: user.id(),
       },
     };
   }
