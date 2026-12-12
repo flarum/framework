@@ -10,7 +10,9 @@
 namespace Flarum\Tests\unit\Http;
 
 use Flarum\Http\RequestUtil;
+use Flarum\Http\SessionAccessToken;
 use Flarum\Testing\unit\TestCase;
+use Flarum\User\User;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -31,6 +33,11 @@ class RequestUtilTest extends TestCase
         $request = new ServerRequest([], [], '/', 'GET');
 
         return $request->withQueryParams($limit === null ? [] : ['page' => ['limit' => $limit]]);
+    }
+
+    private function requestWithPageNumber(mixed $number): ServerRequestInterface
+    {
+        return (new ServerRequest([], [], '/', 'GET'))->withQueryParams(['page' => ['number' => $number]]);
     }
 
     #[Test]
@@ -149,5 +156,69 @@ class RequestUtilTest extends TestCase
             '',
             RequestUtil::getPreferredContentType($request, ['application/vnd.api+json', 'text/html'])
         );
+    }
+
+    #[Test]
+    public function extract_offset_accepts_the_largest_page_whose_offset_fits(): void
+    {
+        $page = intdiv(PHP_INT_MAX, 20) + 1;
+
+        $this->assertSame(($page - 1) * 20, RequestUtil::extractOffset($this->requestWithPageNumber((string) $page), 20));
+    }
+
+    #[Test]
+    public function extract_offset_rejects_the_first_page_whose_offset_overflows(): void
+    {
+        $this->expectException(BadRequestException::class);
+
+        RequestUtil::extractOffset($this->requestWithPageNumber((string) (intdiv(PHP_INT_MAX, 20) + 2)), 20);
+    }
+
+    #[Test]
+    public function extract_offset_accepts_an_int_page_number(): void
+    {
+        $this->assertSame(40, RequestUtil::extractOffset($this->requestWithPageNumber(3), 20));
+    }
+
+    #[Test]
+    public function extract_offset_rejects_an_overflowing_int_page_number(): void
+    {
+        $this->expectException(BadRequestException::class);
+
+        RequestUtil::extractOffset($this->requestWithPageNumber(PHP_INT_MAX), 20);
+    }
+
+    #[Test]
+    public function extract_offset_is_zero_for_a_page_number_without_a_limit(): void
+    {
+        $this->assertSame(0, RequestUtil::extractOffset($this->requestWithPageNumber('2'), null));
+    }
+
+    #[Test]
+    public function extract_offset_validates_a_page_number_without_a_limit(): void
+    {
+        $this->expectException(BadRequestException::class);
+
+        RequestUtil::extractOffset($this->requestWithPageNumber('abc'), null);
+    }
+
+    #[Test]
+    public function the_access_token_belongs_to_the_current_actor(): void
+    {
+        $token = new SessionAccessToken();
+        $request = RequestUtil::withActor(new ServerRequest([], [], '/', 'GET'), new User(), $token);
+
+        $this->assertSame($token, RequestUtil::getAccessToken($request));
+
+        // Swapped later, e.g. by middleware acting on another user's behalf.
+        RequestUtil::withActor($request, new User());
+
+        $this->assertNull(RequestUtil::getAccessToken($request));
+    }
+
+    #[Test]
+    public function a_request_without_an_actor_has_no_access_token(): void
+    {
+        $this->assertNull(RequestUtil::getAccessToken(new ServerRequest([], [], '/', 'GET')));
     }
 }

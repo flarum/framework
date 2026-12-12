@@ -8,11 +8,21 @@ const feature = {
   description: null,
   extension: 'acme-tldr',
   permission: 'ai.feature.acme-tldr.summaries',
+  system: false,
+};
+
+const systemFeature = {
+  key: 'acme-antispam.check',
+  label: 'acme-antispam.admin.check_label',
+  description: null,
+  extension: 'acme-antispam',
+  permission: null,
+  system: true,
 };
 
 describe('feature permissions', () => {
   beforeEach(() => {
-    payload.features = [feature] as any;
+    payload.features = [systemFeature, feature] as any;
     bootAdmin();
   });
 
@@ -24,5 +34,12 @@ describe('feature permissions', () => {
     const permission = app.registry.getExtensionPermissions('flarum-ai', 'reply').get(feature.permission);
 
     expect(permission.allowGuest).toBe(true);
+  });
+
+  it('lists no permission for a feature only the forum uses', () => {
+    const permissions = app.registry.getExtensionPermissions('flarum-ai', 'reply');
+
+    expect(permissions.toArray().length).toBe(1);
+    expect(permissions.has(feature.permission)).toBe(true);
   });
 });

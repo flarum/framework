@@ -211,7 +211,16 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
     // @ts-ignore
     app.alerts.showLoading();
 
-    const chunkUrl = this.chunkUrl(chunkId, namespace, url) ?? this.rebuiltChunkUrl(url, namespace) ?? url;
+    const location = this.chunkLocation(chunkId, namespace, url);
+    const chunkUrl = location ? this.versionedChunkUrl(location.namespace, location.urlPath) : url;
+
+    // A file under the chunk's bare name can hold another build's module ids.
+    if (location && !chunkUrl) {
+      // @ts-ignore
+      app.alerts.clearLoading();
+
+      return done({ type: 'missing', target: { src: this.chunkPath(location.namespace, location.urlPath) } });
+    }
 
     const load = (): Promise<void> =>
       original(
@@ -247,12 +256,19 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
     return await load();
   }
 
+  /**
+   * Null when the chunk is unknown, or this page has no revision for it.
+   */
   chunkUrl(chunkId: number | string, namespace?: string, url?: string): string | null {
     const chunk = this.getChunk(chunkId.toString(), namespace, url);
 
     if (!chunk) return null;
 
     return this.versionedChunkUrl(chunk.namespace, chunk.urlPath);
+  }
+
+  private chunkLocation(chunkId: number | string, namespace?: string, url?: string): { namespace: string; urlPath: string } | null {
+    return this.getChunk(chunkId.toString(), namespace, url) ?? this.rebuiltChunkLocation(url, namespace);
   }
 
   /**
@@ -275,7 +291,7 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
    * the url it asked for carries that path. Nothing here depends on the
    * registry, only on the layout the asset compiler already writes.
    */
-  private rebuiltChunkUrl(url?: string, namespace?: string): string | null {
+  private rebuiltChunkLocation(url?: string, namespace?: string): { namespace: string; urlPath: string } | null {
     if (!url || !namespace) return null;
 
     // `…/forum/components/DeckPickerModal.js?v=1` → `forum/components/DeckPickerModal`.
@@ -283,7 +299,7 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
 
     if (!urlPath) return null;
 
-    return this.versionedChunkUrl(namespace, urlPath);
+    return { namespace, urlPath };
   }
 
   /**
@@ -299,14 +315,12 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
   }
 
   /**
-   * A chunk's url, carrying the revision recorded for it so a rebuild is not
-   * served from cache.
+   * Chunks are only written under their revisioned name.
    */
-  private versionedChunkUrl(namespace: string, urlPath: string): string {
+  private versionedChunkUrl(namespace: string, urlPath: string): string | null {
     this._revisions ??= JSON.parse(document.getElementById('flarum-rev-manifest')?.textContent ?? '{}');
 
-    // @ts-ignore cannot import the app object here, so we use the global one.
-    const path = `${app.forum.attribute<string>('jsChunksBaseUrl')}/${namespace}/${urlPath}.js`;
+    const path = this.chunkPath(namespace, urlPath);
 
     // The paths in the revision are stored as (relative path from the assets path) + the path.
     // @ts-ignore
@@ -314,7 +328,14 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
     const key = path.replace(assetsPath, '').replace(/^\//, '');
     const revision = this._revisions[key];
 
-    return revision ? `${path.slice(0, -3)}.${revision}.js` : path;
+    if (!revision) return null;
+
+    return `${path.slice(0, -3)}.${revision}.js`;
+  }
+
+  private chunkPath(namespace: string, urlPath: string): string {
+    // @ts-ignore cannot import the app object here, so we use the global one.
+    return `${app.forum.attribute<string>('jsChunksBaseUrl')}/${namespace}/${urlPath}.js`;
   }
 
   async asyncModuleImport(path: string): Promise<any> {

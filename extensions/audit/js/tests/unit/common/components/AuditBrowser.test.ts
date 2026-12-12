@@ -5,6 +5,7 @@ import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 import AuditBrowser from '../../../../src/common/components/AuditBrowser';
+import AuditLog from '../../../../src/common/models/AuditLog';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const coreJsDir = resolve(testDir, '../../../../../../../framework/core/js');
@@ -89,6 +90,42 @@ function press(key: string, init: KeyboardEventInit = {}) {
 
   return { down, up };
 }
+
+describe('AuditBrowser pagination', () => {
+  it('loads the next page without requesting an exact count', async () => {
+    const logs = Array.from(
+      { length: 25 },
+      (_, index) =>
+        new AuditLog({
+          type: 'audit',
+          id: String(25 - index),
+          attributes: { action: 'user.created', client: 'cli', createdAt: '2026-12-01T00:00:00Z', payload: {} },
+        })
+    );
+    const find = jest
+      .fn()
+      .mockResolvedValueOnce(Object.assign(logs.slice(0, 24), { payload: { links: { next: '/api/audit?page[offset]=24' } } }))
+      .mockResolvedValueOnce(Object.assign(logs.slice(24), { payload: { links: {} } }));
+    const loadMore = () => root.querySelector<HTMLButtonElement>('.AuditMore button');
+
+    m.mount(root, null);
+    app.store.find = find as typeof app.store.find;
+    m.mount(root, { view: () => m(AuditBrowser) });
+    await Promise.resolve();
+    m.redraw.sync();
+
+    expect(find.mock.calls[0][1].page).toEqual({ total: 0 });
+    expect(root.querySelectorAll('.AuditItem')).toHaveLength(24);
+    expect(loadMore()).not.toBeNull();
+    loadMore()!.click();
+    await Promise.resolve();
+    m.redraw.sync();
+
+    expect(find.mock.calls[1][1].page).toEqual({ offset: 24, total: 0 });
+    expect(root.querySelectorAll('.AuditItem')).toHaveLength(25);
+    expect(loadMore()).toBeNull();
+  });
+});
 
 describe('AuditBrowser filter box', () => {
   it('applies the typed filter on Enter', () => {

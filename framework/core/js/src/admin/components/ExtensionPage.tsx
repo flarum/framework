@@ -23,6 +23,7 @@ import InfoTile from '../../common/components/InfoTile';
 import Alert from '../../common/components/Alert';
 import Tabs, { type TabItem } from '../../common/components/Tabs';
 import type { SettingsTabConfig } from '../utils/AdminRegistry';
+import type Stream from '../../common/utils/Stream';
 
 /**
  * Renders whatever its `render` attr returns, when it is rendered.
@@ -73,6 +74,11 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
 
   /** The last `?tab=` this page was routed with. */
   protected requestedTab?: string;
+
+  protected shownTab: string | null = null;
+
+  /** The tab each setting's unsaved change was started on. */
+  protected settingEditedOn = new Map<string, string>();
 
   infoFields = {
     discuss: 'fas fa-comment-alt',
@@ -340,6 +346,8 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     }
 
     if (tabs.length === 1) {
+      this.shownTab = tabs[0].id;
+
       if (tabs[0].id === 'permissions') return permissionsBlock(this.extension.id);
 
       return this.usesDefaultContent(tabs[0].id) ? (
@@ -352,6 +360,7 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     }
 
     const active = tabs.find((tab) => tab.id === this.activePageTab) ? this.activePageTab! : tabs[0].id;
+    this.shownTab = active;
 
     return (
       <div className="ExtensionPage-tabs">
@@ -405,6 +414,28 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     );
   }
 
+  setting(key: string, fallback: string = '', label?: Mithril.Children): Stream<string> {
+    const created = !this.settings[key];
+    const stream = super.setting(key, fallback, label);
+
+    if (created) {
+      let initial = true;
+      let previous = stream();
+
+      stream.map((value) => {
+        // A change that starts from the saved value starts a new unsaved change, wherever the last one was.
+        if (!initial && this.shownTab && (previous === app.data.settings[key] || !this.settingEditedOn.has(key))) {
+          this.settingEditedOn.set(key, this.shownTab);
+        }
+
+        initial = false;
+        previous = value;
+      });
+    }
+
+    return stream;
+  }
+
   settingsRegistryKey(): string {
     return this.extension.id;
   }
@@ -442,7 +473,8 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
    * The tabs holding settings with unsaved changes.
    *
    * Changes to settings the registry doesn't know about, such as those inside a
-   * custom setting, count against the tab that custom setting is on, when there is only one.
+   * custom setting, count against the tab they were made on, or else the only tab
+   * with custom settings.
    */
   unsavedTabs(): Set<string> {
     const dirty = Object.keys(this.dirty());
@@ -470,7 +502,7 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     });
 
     dirty.forEach((key) => {
-      const tab = tabOfKey.get(key) ?? (customTabs.size === 1 ? [...customTabs][0] : undefined);
+      const tab = tabOfKey.get(key) ?? this.settingEditedOn.get(key) ?? (customTabs.size === 1 ? [...customTabs][0] : undefined);
 
       if (tab) result.add(tab);
     });
@@ -480,21 +512,33 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
 
   topItems() {
     const items = new ItemList<Mithril.Children>();
+    const commit = this.extension.commit || undefined;
 
-    items.add('version', <span className="ExtensionVersion">{this.extension.version}</span>);
+    items.add(
+      'version',
+      <span className="ExtensionVersion" title={commit}>
+        {commit ? `${this.extension.version} (${commit.slice(0, 7)})` : this.extension.version}
+      </span>
+    );
 
     if (!this.isEnabled()) {
-      const purge = () => {
-        if (confirm(extractText(app.translator.trans('core.admin.extension.confirm_purge')))) {
-          app
-            .request({
-              url: app.forum.attribute('apiUrl') + '/extensions/' + this.extension.id,
-              method: 'DELETE',
-            })
-            .then(() => window.location.reload());
+      const purge = async () => {
+        const confirmed = await app.confirm({
+          message: app.translator.trans('core.admin.extension.confirm_purge'),
+          confirmText: app.translator.trans('core.admin.extension.purge_button'),
+          danger: true,
+        });
 
-          app.modal.show(LoadingModal);
-        }
+        if (!confirmed) return;
+
+        app
+          .request({
+            url: app.forum.attribute('apiUrl') + '/extensions/' + this.extension.id,
+            method: 'DELETE',
+          })
+          .then(() => window.location.reload());
+
+        app.modal.show(LoadingModal);
       };
 
       items.add(

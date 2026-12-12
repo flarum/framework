@@ -28,6 +28,8 @@ class MessagingPermission
 
     public const MESSAGE_USERS_WITHOUT_PERMISSION = 'dialog.messageUsersWithoutPermission';
 
+    public const REMOVE_MEMBERS = 'dialog.removeMembers';
+
     public static function canReply(User $user): bool
     {
         return $user->hasPermission(self::SEND);
@@ -73,5 +75,34 @@ class MessagingPermission
         return $dialog->users->every(
             fn (User $member) => $member->is($actor) || self::canReply($member)
         );
+    }
+
+    /**
+     * Whether the actor may bring people or recipient Groups into a group:
+     * anyone who can write in it and start conversations, as bringing someone
+     * in starts one for them. Membership is the caller's to check.
+     */
+    public static function canAddMembersTo(User $actor, Dialog $dialog): bool
+    {
+        return $dialog->isGroup() && $actor->can('sendAnyMessage') && self::canSendIn($actor, $dialog);
+    }
+
+    /**
+     * Whether the actor may take others out of a group, or bring back those who
+     * left or were taken out: whoever started it, and those allowed to.
+     * Only the latter may take administrators out: see canRemoveAdministrators().
+     * Membership is the caller's to check.
+     */
+    public static function canRemoveMembersFrom(User $actor, Dialog $dialog): bool
+    {
+        return $dialog->isGroup() && ($dialog->user_id === $actor->id || $actor->hasPermission(self::REMOVE_MEMBERS));
+    }
+
+    /**
+     * Starting the group isn't enough to take administrators out of it.
+     */
+    public static function canRemoveAdministrators(User $actor): bool
+    {
+        return $actor->hasPermission(self::REMOVE_MEMBERS);
     }
 }

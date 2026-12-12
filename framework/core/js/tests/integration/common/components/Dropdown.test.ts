@@ -1,6 +1,7 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import Dropdown from '../../../../src/common/components/Dropdown';
 import SelectDropdown from '../../../../src/common/components/SelectDropdown';
+import SplitDropdown from '../../../../src/common/components/SplitDropdown';
 import Button from '../../../../src/common/components/Button';
 import m from 'mithril';
 import mq from 'mithril-query';
@@ -10,6 +11,14 @@ import app from '../../../../src/forum/app';
 beforeAll(() => bootstrapForum());
 
 describe('Dropdown displays as expected', () => {
+  it('renders a split dropdown with a tooltip on its primary action', () => {
+    const dropdown = mq(m(SplitDropdown, { tooltip: 'Get an email when there are new posts' }, [m(Button, 'Follow'), m(Button, 'Ignore')]));
+
+    // The tooltip describes the action; the button is named after its label.
+    expect(dropdown).toHaveElement('button.SplitDropdown-button[aria-label="Follow"]');
+    expect(dropdown).toHaveElement('button.Dropdown-toggle');
+  });
+
   it('renders', () => {
     const dropdown = mq(
       m(
@@ -47,6 +56,46 @@ describe('Dropdown displays as expected', () => {
     const dropdown = mq(m(Dropdown, { label: 'Sorting', accessibleToggleLabel: 'Change sorting' }, [m(Button, 'one')]));
 
     expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', 'Change sorting');
+  });
+
+  it('keeps a visible label that the accessible label only contains inside a word', () => {
+    const dropdown = mq(m(Dropdown, { label: 'P', accessibleToggleLabel: 'Select text type' }, [m(Button, 'one')]));
+
+    expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', 'P, Select text type');
+  });
+
+  it('does not repeat a multi-word visible label the accessible label already contains', () => {
+    const dropdown = mq(m(Dropdown, { label: 'Text type', accessibleToggleLabel: 'Select text type' }, [m(Button, 'one')]));
+
+    expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', 'Select text type');
+  });
+
+  it.each([
+    ['Ж', 'Выберите режим', 'Ж, Выберите режим'],
+    ['Café', 'Choose a café', 'Choose a café'],
+    ['通知', '查看通知', '查看通知'],
+    ['C++', 'Choose a C-style language', 'C++, Choose a C-style language'],
+    ['+', 'Insert +', 'Insert +'],
+    ['…', 'More actions', '…, More actions'],
+  ])('matches the visible label %s against %s as whole words', (label, description, expected) => {
+    const dropdown = mq(m(Dropdown, { label, accessibleToggleLabel: description }, [m(Button, 'one')]));
+
+    expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', expected);
+  });
+
+  it.each([
+    ['pt_BR', 'P', 'Select text type', 'P, Select text type'],
+    ['tr', 'Kategori', 'KATEGORİ seçin', 'KATEGORİ seçin'],
+  ])('matches labels in the document language %s', (lang, label, description, expected) => {
+    document.documentElement.lang = lang;
+
+    try {
+      const dropdown = mq(m(Dropdown, { label, accessibleToggleLabel: description }, [m(Button, 'one')]));
+
+      expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', expected);
+    } finally {
+      document.documentElement.lang = '';
+    }
   });
 
   it('names a select dropdown after its active option', () => {

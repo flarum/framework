@@ -3,8 +3,56 @@ import Component, { ComponentAttrs } from '../Component';
 import listItems, { ModdedChildrenWithItemName } from '../helpers/listItems';
 import extractText from '../utils/extractText';
 import type Mithril from 'mithril';
-import Tooltip from './Tooltip';
+import Tooltip, { type TooltipAttrs } from './Tooltip';
 import Icon from './Icon';
+
+// `flarum-tsconfig` stops at the ES2020 lib; `Intl.Segmenter` is in `es2022.intl`.
+type WordSegmenter = { segment(text: string): Iterable<{ segment: string }> };
+const Segmenter = (Intl as unknown as { Segmenter?: new (locale?: string, options?: { granularity: 'word' }) => WordSegmenter }).Segmenter;
+
+let cachedLocale: { lang: string; locale?: string; segmenter?: WordSegmenter } | undefined;
+
+function documentLocale() {
+  const lang = document.documentElement.lang;
+
+  if (cachedLocale?.lang !== lang) {
+    let locale: string | undefined;
+
+    // Language packs may set a tag `Intl` rejects (e.g. `pt_BR`), which would throw while rendering.
+    try {
+      locale = Intl.getCanonicalLocales(lang || [])[0];
+    } catch {}
+
+    cachedLocale = { lang, locale, segmenter: Segmenter && new Segmenter(locale, { granularity: 'word' }) };
+  }
+
+  return cachedLocale;
+}
+
+/**
+ * Words and symbols, without whitespace. Segmentation finds the words in
+ * scripts written without spaces; symbols stay so that "C++" is not "C".
+ */
+function tokens(text: string): string[] {
+  const { locale, segmenter } = documentLocale();
+  const value = text.toLocaleLowerCase(locale);
+  const parts = segmenter
+    ? Array.from(segmenter.segment(value), (part) => part.segment)
+    : (value.match(/[\p{L}\p{M}\p{N}]+(?:[.,'’][\p{L}\p{M}\p{N}]+)*|\S/gu) ?? []);
+
+  return parts.filter((part) => part.trim());
+}
+
+/**
+ * Whether `needle` appears in `text` as whole tokens, so that a label such as
+ * "P" is not taken as already part of "Select text type".
+ */
+function containsTokens(text: string, needle: string): boolean {
+  const haystack = tokens(text);
+  const sequence = tokens(needle);
+
+  return haystack.some((_, start) => sequence.every((token, i) => haystack[start + i] === token));
+}
 
 export interface IDropdownAttrs extends ComponentAttrs {
   /** A class name to apply to the dropdown toggle button. */
@@ -63,10 +111,45 @@ export default class Dropdown<CustomAttrs extends IDropdownAttrs = IDropdownAttr
 
     return (
       <div className={'ButtonGroup Dropdown dropdown ' + this.attrs.className + ' itemCount' + items.length + (this.showing ? ' open' : '')}>
-        {this.getButton(vnode.children as Mithril.ChildArray)}
+        {this.renderButton(vnode.children as Mithril.ChildArray)}
         {renderItems && this.getMenu(items)}
       </div>
     );
+  }
+
+  protected renderButton(children: Mithril.ChildArray): Mithril.Vnode<any, any> {
+    return this.wrapButton(this.getButton(children));
+  }
+
+  protected wrapButton(button: Mithril.Vnode<any, any>): Mithril.Vnode<any, any> {
+    const tooltip = this.getButtonTooltip(button);
+
+    if (!tooltip) return button;
+
+    return (
+      <Tooltip position="bottom" {...tooltip} tooltipVisible={this.showing ? false : undefined}>
+        {button}
+      </Tooltip>
+    );
+  }
+
+  protected getButtonTooltip(button: Mithril.Vnode<any, any>): TooltipAttrs | undefined {
+    const { tooltip } = this.attrs;
+
+    if (!tooltip) return;
+
+    return { text: tooltip, ariaLabel: this.getButtonAriaLabel(button) };
+  }
+
+  /**
+   * The toggle's own accessible name, if it has one.
+   *
+   * `Button` accepts translation arrays for `aria-label`, so flatten it the
+   * way `Button` does: an array passed straight to `setAttribute` would be
+   * comma-joined, and an empty one would wipe the name.
+   */
+  protected getButtonAriaLabel(button: Mithril.Vnode<any, any>): string | undefined {
+    return extractText(button.attrs['aria-label']).trim() || undefined;
   }
 
   oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
@@ -165,7 +248,7 @@ export default class Dropdown<CustomAttrs extends IDropdownAttrs = IDropdownAttr
    * Get the template for the button.
    */
   getButton(children: Mithril.ChildArray): Mithril.Vnode<any, any> {
-    let button = (
+    return (
       <button
         type="button"
         className={'Dropdown-toggle ' + this.attrs.buttonClassName}
@@ -178,16 +261,6 @@ export default class Dropdown<CustomAttrs extends IDropdownAttrs = IDropdownAttr
         {this.getButtonContent(children)}
       </button>
     );
-
-    if (this.attrs.tooltip) {
-      button = (
-        <Tooltip text={this.attrs.tooltip} position="bottom">
-          {button}
-        </Tooltip>
-      );
-    }
-
-    return button;
   }
 
   /**
@@ -211,7 +284,7 @@ export default class Dropdown<CustomAttrs extends IDropdownAttrs = IDropdownAttr
     const visible = this.getVisibleLabel(children);
 
     if (!visible) return description;
-    if (!description || description.toLowerCase().includes(visible.toLowerCase())) return description || visible;
+    if (!description || containsTokens(description, visible)) return description || visible;
 
     return `${visible}, ${description}`;
   }

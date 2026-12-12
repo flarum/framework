@@ -256,13 +256,20 @@ $context->api->endpoint(string $type, string $endpoint, string $method, string $
   `JsonApi::forResource(..)->forEndpoint(..)->handle($request)`. That covers method,
   URI `/api/...`, query params, parsed JSON:API body, the actor
   (`RequestUtil::withActor`), the `routeName` attribute `"{type}.{endpoint}"` (with the
-  resource's `routeNamePrefix()` when it has one) and `bypassCsrfToken`. `process()` is
+  resource's `routeNamePrefix()` when it has one), `routeParameters` and
+  `bypassCsrfToken`. `process()` is
   **never** used: it skips the endpoint's `authenticated()/can()` gates and the model
   lookup (findings FND-258, FND-291).
-- Before `handle()`, the client calls the `flarum.api.throttlers` stack (the
-  `ThrottleApi` middleware's `throttle($request)`) with the same request. Core's post
-  flood control and every extension throttler therefore apply to MCP writes.
-  `bypassThrottling` is never set.
+- Around `handle()`, the request goes through the `api` middleware that core's
+  `Api\Client` runs, less route resolution, with error handling off, and with
+  `ThrottleApi` kept even if the client's exclusions drop it. Extensions' middleware
+  sets per-request state there (e.g. flarum/messages' dialog state user), and core's
+  post flood control and every extension throttler apply to MCP writes.
+  `bypassThrottling` is never set. A middleware that answers with an error response
+  instead of throwing is reported like the matching exception: 404 as not found, 5xx
+  as an internal error (details stay on the server), anything else from its
+  `errors` (`ErrorResponse`). Route parameters join the query after the middleware,
+  as `RouteHandlerFactory::toApiResource()` does.
 - The client resolves the resource by type through `JsonApi::getResource($type)`.
   Endpoints are looked up by name on `resolveEndpoints()`.
 - `ApiResult` wraps the decoded JSON:API document:
@@ -281,10 +288,14 @@ The `included` resources are simplified the same way and returned under `include
 de-duplicated. Normalisation:
 - Attributes ending in `Html` are converted to plain text with paragraph breaks and
   links kept as `text (url)`. They are emitted under the same name without the `Html`
-  suffix, unless a raw attribute of that name already exists.
-- String values over 4000 characters are truncated with `… [truncated, N more characters]`.
+  suffix, unless a raw attribute of that name already exists; then they stay HTML and
+  are truncated as below.
+- String values over 4000 characters are truncated with `… [truncated, N more characters]`,
+  except in the primary data of `get_resource`, which returns a single resource's
+  strings in full (a long post's source, for editing).
 - The whole tool payload is capped at 100 000 characters. On overflow, list results
-  are cut and `meta.truncated: true` plus a `next` page hint is added.
+  are cut and `meta.truncated: true` plus a `next` page hint is added; a single
+  resource has its longest strings truncated until it fits.
 
 ## Generic tools (auto-discovered)
 
@@ -344,7 +355,7 @@ Exposure rules:
 | `list_notifications` | tool | yes | Requires sign-in. Unread first, limit ≤ 50. Reads through core's `NotificationRepository` (the grouping and subject visibility of the Index endpoint), not the Index endpoint, which marks the actor's notifications seen; listing changes nothing. |
 | `start_discussion` | tool | no | `title`, `content` (Markdown / BBCode as the forum supports), plus integration args (`tags`). |
 | `reply_to_discussion` | tool | no | `discussionId`, `content`. |
-| `edit_post` | tool | no | `postId`, `content`. |
+| `edit_post` | tool | no | `postId`, and either `content` (the whole new source) or `edits` (≤ 50 `{find, replace}`, applied in order; each `find` must match the comment's current source exactly once, overlaps included, and the result must not be empty). |
 | `mark_notifications_read` | tool | no | `ids?` (all when omitted). |
 | `flarum://forum` | resource | n/a | The forum overview (below). |
 | `flarum://discussions/{id}` | template | n/a | Same output as `read_discussion` (first 20 posts), except that the paging hints are the URIs of the neighbouring pages: `paging.next.uri` and `paging.previous.uri`. |
@@ -367,6 +378,7 @@ That way the bundled set exercises the same public extender third parties use.
 | subscriptions | `follow_discussion` tool, with `state` `follow` \| `ignore` \| `none`. |
 | lock, sticky | Generic `update_resource` on `discussions` with `isLocked` / `isSticky` (already allowed). They contribute `instructions()` only. |
 | messages | Tools `list_conversations`, `read_conversation`, `send_message` (requires sign-in; read and write follow flarum/messages' permissions). |
+| audit | No tools. The bearer is authenticated after audit's forum middleware ran for a guest, so a listener on `Flarum\Mcp\Event\Authenticated` (dispatched once a request is admitted, for its bearer or a guest) sets audit's actor and records the client as `mcp`. Third parties with forum-stack actor state can listen to the same event. |
 | mentions | `instructions()` describing the mention syntax (`@"Display Name"#p123`, `@username`). |
 | suspend, approval | Generic writes allowed on the attributes they add (`suspendedUntil`, `suspendReason`, `isApproved`); the field gates do the authorization. |
 
@@ -566,7 +578,7 @@ oauth-provider's `Extend\Scope`, together with the resource through `Extend\Reso
 - flarum/mcp `require`s `flarum/core ^2.1`, `flarum/oauth-provider *@dev` (monorepo
   version), and `mcp/sdk ~0.9.0`.
 - Bundled integrations are soft (`Extend\Conditional`) on tags, likes, subscriptions,
-  lock, sticky, messages, mentions, suspend and approval.
+  lock, sticky, messages, mentions, suspend, approval and audit.
 - No dependency on flarum/ai or flarum/flags.
 - `flarum-monorepo.json` gains `oauth-provider` (already on the branch) and `mcp`.
 

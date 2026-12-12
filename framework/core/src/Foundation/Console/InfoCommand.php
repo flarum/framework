@@ -92,6 +92,7 @@ class InfoCommand extends AbstractCommand
         $this->output->writeln('<info>Installation path:</info> '.getcwd());
         $this->output->writeln('<info>Queue driver:</info> '.$this->appInfo->identifyQueueDriver());
         $this->output->writeln('<info>Session driver:</info> '.$this->appInfo->identifySessionDriver());
+        $this->output->writeln('<info>Image driver:</info> '.$this->appInfo->identifyImageDriver());
 
         if ($this->appInfo->scheduledTasksRegistered()) {
             $this->output->writeln('<info>Scheduler status:</info> '.$this->appInfo->getSchedulerStatus());
@@ -130,6 +131,7 @@ class InfoCommand extends AbstractCommand
 
         foreach ($this->extensions->getEnabledExtensions() as $extension) {
             $abandoned = $extension->getAbandoned();
+            $commit = $this->findPackageVersion($extension->getPath()) ?? $extension->getCommit();
             $notesText = '';
 
             if ($abandoned) {
@@ -140,7 +142,7 @@ class InfoCommand extends AbstractCommand
                     $table->addRow([
                         "<error>{$extension->getId()}</error>",
                         "<error>{$extension->getVersion()}</error>",
-                        "<error>{$this->findPackageVersion($extension->getPath())}</error>",
+                        "<error>{$commit}</error>",
                         "<error>{$notesText}</error>"
                     ]);
                 } else {
@@ -149,7 +151,7 @@ class InfoCommand extends AbstractCommand
                     $table->addRow([
                         "<comment>{$extension->getId()}</comment>",
                         "<comment>{$extension->getVersion()}</comment>",
-                        "<comment>{$this->findPackageVersion($extension->getPath())}</comment>",
+                        "<comment>{$commit}</comment>",
                         "<comment>{$notesText}</comment>"
                     ]);
                 }
@@ -157,7 +159,7 @@ class InfoCommand extends AbstractCommand
                 $table->addRow([
                     $extension->getId(),
                     $extension->getVersion(),
-                    $this->findPackageVersion($extension->getPath()),
+                    $commit,
                     $notesText
                 ]);
             }

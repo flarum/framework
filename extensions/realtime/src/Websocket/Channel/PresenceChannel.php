@@ -22,6 +22,11 @@ class PresenceChannel extends Channel
 
         $user = json_decode($payload->channel_data);
 
+        // The rest (the credential) is signed in for the server alone.
+        if ($user instanceof stdClass) {
+            $user = (object) array_intersect_key((array) $user, ['user_id' => true, 'user_info' => true]);
+        }
+
         $this->manager
             ->userJoinedPresenceChannel($connection, $user, $this->getName(), $payload)
             ->then(function () use ($connection) {
@@ -49,15 +54,15 @@ class PresenceChannel extends Channel
                         ]));
                     });
             })
-            ->then(function () use ($connection, $user, $payload) {
+            ->then(function () use ($connection, $user) {
                 $this->manager
                     ->getMemberSockets($user->user_id, $this->getName())
-                    ->then(function ($sockets) use ($payload, $connection) {
+                    ->then(function ($sockets) use ($user, $connection) {
                         if (count($sockets) === 1) {
                             $memberAddedPayload = [
                                 'event' => 'pusher_internal:member_added',
                                 'channel' => $this->getName(),
-                                'data' => $payload->channel_data,
+                                'data' => json_encode($user),
                             ];
 
                             $this->broadcastToEveryoneExcept(

@@ -17,7 +17,6 @@ use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
-use Illuminate\Database\PostgresConnection;
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -88,11 +87,7 @@ class ListTest extends TestCase
 
         $ids = Arr::pluck($data, 'id');
 
-        if ($this->database() instanceof PostgresConnection) {
-            $this->assertEqualsCanonicalizing(['3', '4', '5'], $ids);
-        } else {
-            $this->assertEqualsCanonicalizing(['1', '4', '5'], $ids);
-        }
+        $this->assertSame(['5', '4', '3'], $ids);
     }
 
     #[Test]
@@ -137,5 +132,22 @@ class ListTest extends TestCase
         );
 
         $this->assertEquals(401, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function a_filter_is_a_bad_request()
+    {
+        $response = $this->send(
+            $this->request('GET', '/api/flags', [
+                'authenticatedAs' => 1
+            ])->withQueryParams(['filter' => ['id' => '1']])
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(400, $response->getStatusCode(), $body);
+        $error = json_decode($body, true)['errors'][0] ?? [];
+        $this->assertEquals('Invalid filter: id', $error['detail'] ?? null, $body);
+        $this->assertEquals('filter[id]', $error['source']['parameter'] ?? null, $body);
     }
 }

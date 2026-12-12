@@ -245,25 +245,33 @@ export default class OAuthClientsPage extends ExtensionPage {
     this.loadClients();
   }
 
-  deleteClient(client: OAuthClient) {
-    if (!confirm(app.translator.trans('flarum-oauth-provider.admin.clients.delete_confirm') as unknown as string)) {
-      return;
-    }
+  async deleteClient(client: OAuthClient) {
+    const confirmed = await app.confirm({
+      message: app.translator.trans('flarum-oauth-provider.admin.clients.delete_confirm'),
+      confirmText: app.translator.trans('flarum-oauth-provider.admin.clients.delete_button'),
+      danger: true,
+    });
+
+    if (!confirmed) return;
 
     client.delete().then(() => this.loadClients());
   }
 
-  rotateSecret(client: OAuthClient) {
-    if (!confirm(app.translator.trans('flarum-oauth-provider.admin.clients.rotate_confirm') as unknown as string)) {
-      return;
-    }
+  async rotateSecret(client: OAuthClient) {
+    const confirmed = await app.confirm({
+      message: app.translator.trans('flarum-oauth-provider.admin.clients.rotate_confirm'),
+      confirmText: app.translator.trans('flarum-oauth-provider.admin.clients.rotate_button'),
+      danger: true,
+    });
+
+    if (!confirmed) return;
 
     const clientId = client.id();
 
     app
       .request<{ data: { attributes: { plainSecret: string | null } } }>({
         method: 'POST',
-        url: `${app.forum.attribute('apiUrl')}/oauth-provider-clients/${clientId}/rotate-secret`,
+        url: `${app.forum.attribute('apiUrl')}/oauth-provider-clients/${encodeURIComponent(clientId!)}/rotate-secret`,
       })
       .then((response) => {
         const plainSecret = response?.data?.attributes?.plainSecret ?? null;

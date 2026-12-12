@@ -35,8 +35,13 @@
 .Alert-controls {
   list-style-type: none;
   padding: 0;
-  margin: 0 -8px 0 8px;
-  display: inline-block;
+  margin-block: 0;
+  margin-inline: 0 -8px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  // Clears the buttons' -10px block margins so wrapped controls' hit areas don't overlap.
+  row-gap: 20px;
 
   > li {
     display: inline-block;
@@ -60,6 +65,10 @@
     > .Button {
       margin: -10px;
       vertical-align: 0;
+
+      @media @phone {
+        white-space: normal;
+      }
     }
   }
 
@@ -75,6 +84,14 @@
   font-weight: bold;
   align-items: center;
   gap: 8px;
+}
+.Alert-container {
+  column-gap: 8px;
+
+  @media @phone {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
 }
 .Alert-container,
 .Alert-content,

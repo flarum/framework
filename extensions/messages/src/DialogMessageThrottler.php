@@ -17,9 +17,9 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Rate limits sending, the way core's PostCreationThrottler limits posting.
- * A pause between messages (and group renames, which post a notice), and caps on how many conversations one member can
- * open in an hour and how many people those reach, as a group reaches several
- * at once. The caps are what stop a fresh account working through the member
+ * A pause between messages (and before renaming or adding to a group), and
+ * caps on how many conversations one member can open in an hour and how many
+ * people they reach, by opening them and by bringing people into groups. The caps are what stop a fresh account working through the member
  * list, each message going out as an email from the forum's own address.
  */
 class DialogMessageThrottler
@@ -31,8 +31,8 @@ class DialogMessageThrottler
     public static int $newDialogsPerHour = 10;
 
     /**
-     * People one member may reach in an hour through conversations they open.
-     * A group reaches several at once. Never fewer than one message may go
+     * People one member may reach in an hour through conversations they open
+     * and people and Groups they bring into groups. Never fewer than one message may go
      * to (RecipientLimit), so the largest group the forum allows can be
      * started.
      */
@@ -51,8 +51,10 @@ class DialogMessageThrottler
         // Naming a group posts a notice everyone in it sees, so it waits as a
         // message does. Not marking it read, through the same endpoint.
         $renaming = $route === 'dialogs.update' && Arr::has($body, 'data.attributes.name');
+        // Bringing people into a group reaches them as opening one would.
+        $adding = $route === 'dialogs.addMembers';
 
-        if ($route !== 'dialog-messages.create' && ! $renaming) {
+        if ($route !== 'dialog-messages.create' && ! $renaming && ! $adding) {
             return null;
         }
 
@@ -62,9 +64,9 @@ class DialogMessageThrottler
             return false;
         }
 
-        // Leaving a group is no message of theirs to pause after.
+        // Who comes and goes is no message of theirs to pause after.
         if (DialogMessage::where('user_id', $actor->id)
-            ->where('type', '!=', DialogMessage::USER_LEFT)
+            ->whereNotIn('type', DialogMessage::MEMBERSHIP_NOTICES)
             ->where('created_at', '>=', Carbon::now()->subSeconds(self::$timeout))
             ->exists()) {
             return true;
@@ -72,6 +74,13 @@ class DialogMessageThrottler
 
         if ($renaming) {
             return null;
+        }
+
+        if ($adding) {
+            $reaching = count(array_filter((array) Arr::get($body, 'data.attributes.users', []), fn ($user) => is_array($user)))
+                + $this->membersOf(NewRecipients::ids(Arr::get($body, 'data.attributes.groups', [])) ?? [], $actor);
+
+            return $reaching && $this->reachedThisHour($actor) + $reaching > max(self::$newRecipientsPerHour, $this->recipientLimit->get()) ? true : null;
         }
 
         // A message with no dialog opens one, unless the pair already talk
@@ -91,12 +100,7 @@ class DialogMessageThrottler
                 return true;
             }
 
-            $recorded = Dialog::query()->whereIn('id', $opened);
-            $reached = (int) (clone $recorded)->sum('recipient_count');
-            // Older conversations predate the stored reach count.
-            $reached += UserDialogState::query()
-                ->whereIn('dialog_id', $recorded->whereNull('recipient_count')->select('id'))
-                ->where('user_id', '!=', $actor->id)->count();
+            $reached = $this->reachedThisHour($actor, $opened->all());
 
             // A message to more than the limit is refused anyway, saying so,
             // rather than throttled.
@@ -108,6 +112,47 @@ class DialogMessageThrottler
         }
 
         return null;
+    }
+
+    /**
+     * How many people the member has reached in the last hour: through the
+     * conversations they opened, and those they brought into groups.
+     *
+     * @param int[]|null $opened The conversations they opened, if known.
+     */
+    private function reachedThisHour(User $actor, ?array $opened = null): int
+    {
+        $actorId = $actor->id;
+        $since = Carbon::now()->subHour();
+
+        $opened ??= DialogMessage::query()
+            ->where('user_id', $actorId)
+            ->where('number', 1)
+            ->where('created_at', '>=', $since)
+            ->pluck('dialog_id')
+            ->all();
+
+        $recorded = Dialog::query()->whereIn('id', $opened);
+        $reached = (int) (clone $recorded)->sum('recipient_count');
+        // Older conversations predate the stored reach count.
+        $reached += UserDialogState::query()
+            ->whereIn('dialog_id', $recorded->whereNull('recipient_count')->select('id'))
+            ->where('user_id', '!=', $actorId)->count();
+
+        // Each notice lists those it brought in: people, and Groups, which
+        // reach their members.
+        $groups = [];
+
+        DialogMessage::query()
+            ->where('user_id', $actorId)
+            ->whereIn('type', [DialogMessage::USERS_ADDED, DialogMessage::GROUPS_ADDED])
+            ->where('created_at', '>=', $since)
+            ->each(function (DialogMessage $notice) use (&$reached, &$groups) {
+                $reached += count((array) ($notice->eventData()['users'] ?? []));
+                $groups = [...$groups, ...(array) ($notice->eventData()['groups'] ?? [])];
+            });
+
+        return $reached + $this->membersOf(array_map('intval', $groups), $actor);
     }
 
     /**
@@ -148,5 +193,27 @@ class DialogMessageThrottler
             ->exists();
 
         return $continues ? 0 : 1;
+    }
+
+    /**
+     * How many members the Groups have, besides the actor, counting only those
+     * the actor may address: others are refused anyway, and their size isn't
+     * the actor's to learn from being throttled or not.
+     *
+     * @param int[] $groupIds
+     */
+    private function membersOf(array $groupIds, User $actor): int
+    {
+        $groupIds = array_intersect(array_unique($groupIds), resolve(RecipientGroups::class)->ids());
+
+        if (! $groupIds || ! $actor->hasPermission(RecipientGroups::PERMISSION)) {
+            return 0;
+        }
+
+        return (int) UserDialogState::query()->getConnection()->table('group_user')
+            ->whereIn('group_id', $groupIds)
+            ->where('user_id', '!=', $actor->id)
+            ->distinct()
+            ->count('user_id');
     }
 }

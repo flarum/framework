@@ -48,16 +48,19 @@ class IdTokenBuilder
         /** @var AccessTokenModel|null $persisted */
         $persisted = AccessTokenModel::query()->find($accessToken->getIdentifier());
 
+        $key = $this->keys->signingKey();
+
         $config = Configuration::forAsymmetricSigner(
             new Sha256(),
-            InMemory::plainText($this->keys->privateKey()->getKeyContents()),
-            InMemory::plainText($this->keys->publicKey()->getKeyContents()),
+            InMemory::plainText($key->getKeyContents()),
+            InMemory::plainText(KeyManager::publicKeyOf($key->getKeyContents())),
         );
 
         $now = new DateTimeImmutable();
         $expiry = $accessToken->getExpiryDateTime();
 
         $builder = $config->builder()
+            ->withHeader('kid', $key->id)
             ->issuedBy($this->issuer())
             ->relatedTo((string) $accessToken->getUserIdentifier())
             ->permittedFor($accessToken->getClient()->getIdentifier())

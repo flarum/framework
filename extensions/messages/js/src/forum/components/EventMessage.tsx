@@ -34,6 +34,14 @@ export default class EventMessage<CustomAttrs extends IEventMessageAttrs = IEven
         return 'fas fa-sign-out-alt';
       case 'renamed':
         return 'fas fa-pencil-alt';
+      case 'usersAdded':
+        return 'fas fa-user-plus';
+      case 'usersRemoved':
+        return 'fas fa-user-minus';
+      case 'groupsAdded':
+        return 'fas fa-users';
+      case 'groupsRemoved':
+        return 'fas fa-users-slash';
       default:
         return 'fas fa-info-circle';
     }

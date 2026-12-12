@@ -1,4 +1,5 @@
 import app from '../../forum/app';
+import type Mithril from 'mithril';
 import subclassOf from '../../common/utils/subclassOf';
 import Stream from '../../common/utils/Stream';
 import Component from '../../common/Component';
@@ -18,6 +19,18 @@ class ComposerState {
    * The composer's current position.
    */
   position = ComposerState.Position.HIDDEN;
+
+  /**
+   * Whether the composer went full screen only because the screen is short,
+   * so it docks again when the screen is no longer short.
+   */
+  protected fullScreenForShortScreen = false;
+
+  /**
+   * Whether the screen was short when it last changed shape. A soft keyboard
+   * shrinking the window mustn't make a tall screen count as short.
+   */
+  protected shortScreen?: boolean;
 
   /**
    * The composer's intended height, which can be modified by the user
@@ -66,6 +79,9 @@ class ComposerState {
 
   protected onExit: { callback: () => boolean; message: string } | null = null;
 
+  // Shared, so Escape held down in the editor asks once rather than stacking dialogs.
+  protected pendingExitConfirmation: Promise<boolean> | null = null;
+
   /**
    * Fields of the composer.
    */
@@ -86,7 +102,8 @@ class ComposerState {
 
     const body = { componentClass, attrs };
 
-    if (this.preventExit()) return;
+    // Without an await when nothing would be lost: callers may `show()` right after `load()`.
+    if (this.needsExitConfirmation() && !(await this.confirmExit())) return;
 
     // If we load a similar component into the composer, then Mithril will be
     // able to diff the old/new contents and some DOM-related state from the
@@ -143,7 +160,9 @@ class ComposerState {
 
     if (this.position === ComposerState.Position.NORMAL || this.position === ComposerState.Position.FULLSCREEN) return;
 
-    this.position = ComposerState.Position.NORMAL;
+    // At its usual height, a docked composer would leave a short screen's page almost no room.
+    this.position = this.isShortScreen() ? ComposerState.Position.FULLSCREEN : ComposerState.Position.NORMAL;
+    this.fullScreenForShortScreen = this.position === ComposerState.Position.FULLSCREEN;
     m.redraw.sync();
 
     // Sleep for a short time to allow the composer to render before subsequent actions.
@@ -162,10 +181,19 @@ class ComposerState {
    * Confirm with the user so they don't lose their content, then close the
    * composer.
    */
-  close() {
-    if (this.preventExit()) return;
+  close(): Promise<void> {
+    // Callers may rely on the composer being hidden as soon as this returns.
+    if (!this.needsExitConfirmation()) {
+      this.hide();
+      return Promise.resolve();
+    }
 
-    this.hide();
+    const body = this.body;
+
+    return this.confirmExit().then((confirmed) => {
+      // A `load()` waiting on the same answer may already have replaced the body.
+      if (confirmed && this.body === body) this.hide();
+    });
   }
 
   /**
@@ -175,6 +203,7 @@ class ComposerState {
     if (!this.isVisible()) return;
 
     this.position = ComposerState.Position.MINIMIZED;
+    this.fullScreenForShortScreen = false;
     m.redraw();
   }
 
@@ -186,6 +215,7 @@ class ComposerState {
     if (!this.isVisible()) return;
 
     this.position = ComposerState.Position.FULLSCREEN;
+    this.fullScreenForShortScreen = false;
     m.redraw();
   }
 
@@ -196,6 +226,7 @@ class ComposerState {
     if (this.position !== ComposerState.Position.FULLSCREEN) return;
 
     this.position = ComposerState.Position.NORMAL;
+    this.fullScreenForShortScreen = false;
     m.redraw();
   }
 
@@ -247,6 +278,39 @@ class ComposerState {
   }
 
   /**
+   * Whether the screen is wider than a phone's but too short for the page and
+   * a docked composer to share it, as on a phone held sideways.
+   */
+  isShortScreen(): boolean {
+    return this.shortScreen ?? this.measureShortScreen();
+  }
+
+  protected measureShortScreen(): boolean {
+    return app.screen() !== 'phone' && window.innerHeight <= 500;
+  }
+
+  /**
+   * Fit the composer's position to a screen that has changed shape, as when
+   * the device is rotated.
+   */
+  screenChanged() {
+    const wasShort = this.isShortScreen();
+    this.shortScreen = this.measureShortScreen();
+
+    // Only on becoming short, so a user who left full screen isn't sent back while resizing a short window.
+    if (this.position === ComposerState.Position.NORMAL && this.shortScreen && !wasShort) {
+      this.fullScreen();
+      this.fullScreenForShortScreen = true;
+    } else if (
+      this.position === ComposerState.Position.FULLSCREEN &&
+      (app.screen() === 'phone' || (this.fullScreenForShortScreen && !this.isShortScreen()))
+    ) {
+      // A phone's styles hide the control to exit full screen, and its composer covers the page already.
+      this.exitFullScreen();
+    }
+  }
+
+  /**
    * Check whether or not the user is currently composing a reply to a
    * discussion.
    *
@@ -258,8 +322,62 @@ class ComposerState {
   }
 
   /**
+   * Ask the user whether to discard their content, when closing the composer
+   * would lose it.
+   *
+   * @return Whether the composer may close.
+   */
+  confirmExit(): Promise<boolean> {
+    if (!this.needsExitConfirmation()) return Promise.resolve(true);
+
+    return (this.pendingExitConfirmation ??= app
+      .confirm({
+        message: this.exitConfirmationMessage(),
+        confirmText: app.translator.trans('core.forum.composer.discard_button'),
+        cancelText: app.translator.trans('core.forum.composer.keep_writing_button'),
+        danger: true,
+      })
+      .finally(() => (this.pendingExitConfirmation = null)));
+  }
+
+  /**
+   * Whether `confirmExit()` is waiting for the user's answer. `app.confirm()` doesn't
+   * block timers, so timed work such as autosaving can check this to wait for it.
+   */
+  isConfirmingExit(): boolean {
+    return this.pendingExitConfirmation !== null;
+  }
+
+  /**
+   * Whether closing the composer would lose the user's content: by default, what
+   * the `preventClosingWhen()` callback returns. Override it when the content is
+   * kept elsewhere, such as in a saved draft. `ComposerBody` also asks it before
+   * the browser leaves the page.
+   */
+  hasUnsavedChanges(): boolean {
+    return !!this.onExit?.callback();
+  }
+
+  /**
+   * Whether to ask the user before closing the composer or replacing its body.
+   * `load()`, `close()` and `confirmExit()` all check it; leaving the page doesn't.
+   */
+  needsExitConfirmation(): boolean {
+    return this.isVisible() && this.hasUnsavedChanges();
+  }
+
+  /**
+   * The message `confirmExit()` asks with: by default, the one given to `preventClosingWhen()`.
+   */
+  exitConfirmationMessage(): Mithril.Children {
+    return this.onExit?.message;
+  }
+
+  /**
    * Confirm with the user that they want to close the composer and lose their
    * content.
+   *
+   * @deprecated Use `confirmExit()`, which asks in a Flarum dialog rather than the browser's.
    *
    * @return Whether or not the exit was cancelled.
    */
@@ -278,7 +396,7 @@ class ComposerState {
    *
    * The provided callback will be used to determine whether asking for
    * confirmation is necessary. If the callback returns true at the time of
-   * closing, the provided text will be shown in a standard confirmation dialog.
+   * closing, the provided text will be shown with `app.confirm()`.
    */
   preventClosingWhen(callback: () => boolean, message: string) {
     this.onExit = { callback, message };
@@ -289,13 +407,20 @@ class ComposerState {
    * @returns {number}
    */
   minimumHeight() {
-    return 200;
+    return this.isShortScreen() ? Math.min(150, this.availableHeight() / 2) : 200;
   }
 
   /**
    * Maximum height of the Composer.
    */
   maximumHeight(): number {
+    const available = this.availableHeight();
+
+    // On a short screen, the page keeps as much room below the header as the composer's minimum.
+    return this.isShortScreen() ? available - this.minimumHeight() : available;
+  }
+
+  protected availableHeight(): number {
     return $(window).height()! - $('#header').outerHeight()!;
   }
 

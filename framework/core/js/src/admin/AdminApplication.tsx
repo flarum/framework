@@ -20,6 +20,7 @@ export interface Extension {
   id: string;
   name: string;
   version: string;
+  commit?: string | null;
   description?: string;
   icon?: {
     name: string;
@@ -98,6 +99,7 @@ export interface AdminApplicationData extends ApplicationData {
   knownQueues: string[];
   schedulerStatus: string;
   sessionDriver: string;
+  imageDriver: string;
 
   sessionByConfig: boolean;
   sessionLifetime: number;

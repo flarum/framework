@@ -11,6 +11,7 @@ import InfoTile from '../../common/components/InfoTile';
 import { MaintenanceMode } from '../../common/Application';
 import Button from '../../common/components/Button';
 import Switch from '../../common/components/Switch';
+import Select from '../../common/components/Select';
 import classList from '../../common/utils/classList';
 import ExtensionBisect from './ExtensionBisect';
 import { DatabaseDriver } from '../AdminApplication';
@@ -187,18 +188,15 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
             aria-label={app.translator.trans('core.admin.advanced.sessions.duration_value_label')}
             oninput={(e: InputEvent) => update(Number((e.target as HTMLInputElement).value), current.unit)}
           />
-          <select
-            className="FormControl SessionLifetime-unit"
+          <Select
+            wrapperAttrs={{ className: 'SessionLifetime-unit' }}
             value={current.unit}
             aria-label={app.translator.trans('core.admin.advanced.sessions.duration_unit_label')}
-            onchange={(e: InputEvent) => update(current.value, (e.target as HTMLSelectElement).value as DurationUnit)}
-          >
-            {DURATION_UNITS.map(({ unit }) => (
-              <option key={unit} value={unit}>
-                {app.translator.trans(`core.admin.advanced.sessions.units.${unit}`)}
-              </option>
-            ))}
-          </select>
+            options={Object.fromEntries(
+              DURATION_UNITS.map(({ unit }) => [unit, extractText(app.translator.trans(`core.admin.advanced.sessions.units.${unit}`))])
+            )}
+            onchange={(unit: DurationUnit) => update(current.value, unit)}
+          />
         </div>
       </div>
     );

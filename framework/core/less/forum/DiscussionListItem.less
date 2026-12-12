@@ -17,7 +17,8 @@
   color: var(--muted-color);
   display: flex;
   gap: 16px;
-  padding: 12px 26px 12px 0;
+  padding-block: 12px;
+  padding-inline: 0 26px;
 
   > * {
     flex-grow: 0;
@@ -117,7 +118,7 @@
   align-items: center;
   gap: 6px;
 
-  .unread & {
+  button& {
     cursor: pointer;
   }
 }

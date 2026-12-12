@@ -55,10 +55,11 @@ class DiscussionChunkPreloadTest extends TestCase
         preg_match('/"jsChunksBaseUrl":("[^"]*")/', $html, $base);
         preg_match('/<script id="flarum-rev-manifest" type="application\/json">(.*?)<\/script>/s', $html, $manifest);
 
-        $file = "core/$path.js";
-        $revision = json_decode($manifest[1], true)["js/$file"] ?? null;
+        $revision = json_decode($manifest[1], true)["js/core/$path.js"] ?? null;
 
-        return json_decode($base[1]).'/core/'.$path.($revision ? ".$revision" : '').'.js';
+        $this->assertNotNull($revision, "$path has a revision");
+
+        return json_decode($base[1]).'/core/'.$path.".$revision.js";
     }
 
     #[Test]

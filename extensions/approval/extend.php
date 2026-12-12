@@ -35,7 +35,9 @@ return [
     // Posts should be approved by default
     (new Extend\Model(Post::class))
         ->default('is_approved', true)
-        ->cast('is_approved', 'bool'),
+        ->cast('is_approved', 'bool')
+        ->default('is_approved_silently', false)
+        ->cast('is_approved_silently', 'bool'),
 
     // Approving a post changes its visibility, which is saved under the
     // discussion lock.
@@ -65,7 +67,8 @@ return [
         ->scope(Access\ScopePrivatePostVisibility::class, 'viewPrivate'),
 
     (new Extend\ModelVisibility(Discussion::class))
-        ->scope(Access\ScopePrivateDiscussionVisibility::class, 'viewPrivate'),
+        ->scope(Access\ScopePrivateDiscussionVisibility::class, 'viewPrivate')
+        ->scope(Access\ScopeEmptyDiscussionVisibility::class, 'viewEmpty'),
 
     (new Extend\ModelPrivate(Discussion::class))
         ->checker(Listener\UnapproveNewContent::markUnapprovedContentAsPrivate(...)),

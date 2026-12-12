@@ -124,7 +124,7 @@ class Client
             $request = $request
                 ->withAttribute('ipAddress', $this->parent->getAttribute('ipAddress'))
                 ->withAttribute('session', $this->parent->getAttribute('session'));
-            $request = RequestUtil::withActor($request, RequestUtil::getActor($this->parent));
+            $request = RequestUtil::withActor($request, RequestUtil::getActor($this->parent), RequestUtil::getAccessToken($this->parent));
             $request = RequestUtil::withPostSource($request, RequestUtil::getPostSource($this->parent));
         }
 

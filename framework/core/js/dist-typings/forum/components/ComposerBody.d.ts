@@ -21,6 +21,7 @@ export default abstract class ComposerBody<CustomAttrs extends IComposerBodyAttr
     protected loading: boolean;
     protected composer: ComposerState;
     protected jumpToPreview?: () => void;
+    protected asksBeforeExit: boolean;
     static focusOnSelector: null | (() => string);
     oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
     view(): JSX.Element;

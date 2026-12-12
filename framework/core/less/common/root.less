@@ -195,11 +195,11 @@
 [data-theme=dark-hc], [data-theme=light-hc] {
   [data-colored-header=true]& {
     --header-bg: @header-bg-colored-dark;
-    --header-color: @header-color-colored-dark;
-    --header-control-bg: @header-control-bg-colored-dark;
-    --header-control-color: darken(@header-control-color-colored-dark, 15);
+    --header-color: @header-color-colored-hc;
+    --header-control-bg: @header-control-bg-colored-hc;
+    --header-control-color: @header-color-colored-hc;
 
-    .light-contents-vars(@header-color-colored-dark, @header-control-bg-colored-dark, darken(@header-control-color-colored-dark, 15), 'header-colored');
+    .light-contents-vars(@header-color-colored-hc, @header-control-bg-colored-hc, @header-color-colored-hc, 'header-colored');
   }
 
   // Fields get an edge, and a focus ring in their own text colour: the

@@ -428,6 +428,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
             'description' => 'test-ext.writer_help',
             'extension' => null,
             'permission' => 'ai.feature.'.self::FEATURE,
+            'system' => false,
         ]], $payload['flarum-ai']['features']);
     }
 

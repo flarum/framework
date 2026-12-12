@@ -104,6 +104,9 @@
 // read as one field rather than as two unrelated ones stacked up.
 .SessionLifetime-input {
   display: flex;
+  // .Form-group aligns its children to flex-start, which would shrink this row
+  // to its content and leave the flex bases below no room to apply.
+  align-self: stretch;
   gap: 8px;
   align-items: center;
 }

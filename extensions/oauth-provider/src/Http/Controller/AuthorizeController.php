@@ -46,6 +46,9 @@ class AuthorizeController implements RequestHandlerInterface
     /** Session key: re-authentication tickets mapped to the login they were issued under. */
     protected const string REAUTH_TICKETS = 'flarum-oauth-provider.reauth_tickets';
 
+    /** Hidden form field binding a consent screen to the redirect target it showed. */
+    public const string CONSENT_TOKEN_PARAM = 'oauth_consent_token';
+
     /** Query parameter carrying a request's re-authentication ticket back from the login form. */
     public const string REAUTH_TICKET_PARAM = 'oauth_reauth_ticket';
 
@@ -90,6 +93,15 @@ class AuthorizeController implements RequestHandlerInterface
         try {
             $authRequest = $server->validateAuthorizationRequest($request);
         } catch (OAuthServerException $exception) {
+            if ($exception->hasRedirect()) {
+                /** @var Client|null $client */
+                $client = is_string($clientId) ? Client::query()->find($clientId) : null;
+
+                if (! $this->trustsRedirect($client, RequestUtil::getActor($request), array_values((array) $client?->redirect_uris))) {
+                    return $this->untrustedRedirectError($client, $client?->name, Client::hostOf((string) $exception->getRedirectUri()), $exception->getErrorType());
+                }
+            }
+
             return $this->withIssuer($exception->generateHttpResponse(new \Laminas\Diactoros\Response()));
         }
 
@@ -124,16 +136,11 @@ class AuthorizeController implements RequestHandlerInterface
 
         if ($needsReAuth) {
             if ($promptNone) {
-                return $this->authorizationError($authRequest, 'login_required', 'The user needs to authenticate.');
+                return $this->errorBeforeConsent($authRequest, $actor, 'login_required', 'The user needs to authenticate.');
             }
 
             $base = $this->url->to('forum')->base();
-
-            // Build the return-to as a path+query on the configured forum URL so
-            // the scheme matches (avoids http/https mismatches behind proxies).
-            $uri = $request->getUri();
-            $returnPath = $uri->getPath();
-            $returnQuery = $uri->getQuery();
+            $returnQuery = $request->getUri()->getQuery();
 
             // A request that demands a fresh login returns with a ticket tying
             // the next login to it, so it neither satisfies nor is satisfied by
@@ -141,13 +148,10 @@ class AuthorizeController implements RequestHandlerInterface
             if ($forcesReAuth && $session !== null) {
                 $returnQuery = $this->withQueryParam($returnQuery, self::REAUTH_TICKET_PARAM, $this->reAuthTicket($session, $ticket));
             } elseif (! $actor->isGuest()) {
-                return $this->authorizationError($authRequest, 'login_required', 'The user needs to authenticate.');
+                return $this->errorBeforeConsent($authRequest, $actor, 'login_required', 'The user needs to authenticate.');
             }
 
-            if ($returnQuery !== '') {
-                $returnPath .= '?'.$returnQuery;
-            }
-            $returnTo = urlencode($base.$returnPath);
+            $returnTo = urlencode($this->forumUrl($request, $returnQuery));
 
             // A signed-in user must be shown the login form anyway.
             $reAuth = $actor->isGuest() ? '' : '&oauth_reauth=1';
@@ -159,7 +163,7 @@ class AuthorizeController implements RequestHandlerInterface
         if (! $this->access->allows($actor)) {
             $this->forgetReAuthTicket($session, $ticket);
 
-            return $this->authorizationError($authRequest, 'access_denied', 'This account may not connect applications.');
+            return $this->errorBeforeConsent($authRequest, $actor, 'access_denied', 'This account may not connect applications.');
         }
 
         $clientId = $authRequest->getClient()->getIdentifier();
@@ -169,29 +173,36 @@ class AuthorizeController implements RequestHandlerInterface
         $params = $request->getParsedBody() ?? [];
         $method = strtoupper($request->getMethod());
 
-        // The consent form was submitted — record the decision.
+        // A decision is honoured only while its binding token matches the
+        // redirect target in force; on a mismatch $redirectChanged redraws the
+        // screen below with no shortcut, so a stale Cancel can't grant either.
+        $redirectChanged = false;
+
         if ($method === 'POST' && isset($params['oauth_consent_approved'])) {
-            $approved = $params['oauth_consent_approved'] === '1';
+            if ($this->consentBindingMatches($session, $params[self::CONSENT_TOKEN_PARAM] ?? null, $clientId, $redirectUris)) {
+                $approved = $params['oauth_consent_approved'] === '1';
+                $createdConsentId = $approved ? $this->rememberConsent((int) $actor->id, $clientId, $requestedScopes, $redirectUris) : null;
 
-            $createdConsentId = $approved ? $this->rememberConsent((int) $actor->id, $clientId, $requestedScopes, $redirectUris) : null;
+                $this->forgetReAuthTicket($session, $ticket);
 
-            $this->forgetReAuthTicket($session, $ticket);
+                return $this->completeAuthorization($authRequest, $server, $actor, $session, $approved, $nonce, $authTime, consented: $approved, createdConsentId: $createdConsentId);
+            }
 
-            return $this->completeAuthorization($authRequest, $server, $actor, $session, $approved, $nonce, $authTime, consented: $approved, createdConsentId: $createdConsentId);
+            $redirectChanged = true;
         }
 
         // Previously-granted consent still covers this request — skip the prompt
         // unless the client explicitly asked for re-consent via prompt=consent.
-        if (! in_array('consent', $prompts, true) && $this->hasExistingConsent((int) $actor->id, $clientId, $requestedScopes, $redirectUris)) {
+        if (! $redirectChanged && ! in_array('consent', $prompts, true) && $this->hasExistingConsent((int) $actor->id, $clientId, $requestedScopes, $redirectUris)) {
             $this->forgetReAuthTicket($session, $ticket);
 
             return $this->completeAuthorization($authRequest, $server, $actor, $session, true, $nonce, $authTime, consented: false);
         }
 
-        if ($promptNone) {
+        if (! $redirectChanged && $promptNone) {
             $this->forgetReAuthTicket($session, $ticket);
 
-            return $this->authorizationError($authRequest, 'interaction_required', 'The user needs to grant consent.');
+            return $this->errorBeforeConsent($authRequest, $actor, 'interaction_required', 'The user needs to grant consent.');
         }
 
         $scopeDescriptions = [];
@@ -202,6 +213,8 @@ class AuthorizeController implements RequestHandlerInterface
 
         $csrfToken = $request->getAttribute('session')?->token();
 
+        $consentToken = $this->consentBindingToken($session, $clientId, $redirectUris);
+
         /** @var Client|null $clientModel */
         $clientModel = Client::query()->find($clientId);
 
@@ -209,7 +222,10 @@ class AuthorizeController implements RequestHandlerInterface
         // choose their own name, so they are marked unverified and the user
         // is shown where they would be sent back to.
         $selfDescribed = $clientModel !== null && $clientModel->source !== Client::SOURCE_ADMIN;
-        $redirectHost = $selfDescribed ? $this->redirectHost($authRequest) : null;
+        $destinationHost = $this->redirectHost($authRequest);
+        // The standing "you'll be sent to" line is for self-described clients;
+        // the changed-details notice names the destination for any client.
+        $redirectHost = $selfDescribed ? $destinationHost : null;
 
         // Only a host the server has checked names the client: the metadata
         // document's own URL. A self-registered client's client_uri is its own
@@ -225,11 +241,14 @@ class AuthorizeController implements RequestHandlerInterface
             'redirectHost' => $redirectHost,
             'scopes' => $scopeDescriptions,
             'actor' => $actor,
-            'formAction' => (string) $request->getUri(),
+            'actorClass' => RequestUtil::getActorHtmlClass($request),
+            'formAction' => $this->forumUrl($request, $request->getUri()->getQuery()),
             'csrfToken' => $csrfToken,
-            // Replayed as hidden fields; only plain string parameters belong
-            // to an authorization request.
-            'queryParams' => array_filter($queryParams, is_string(...)),
+            'consentToken' => $consentToken,
+            // The redirect target changed while the previous screen was open;
+            // warn so a reflexive second approval isn't taken for granted.
+            'redirectChanged' => $redirectChanged,
+            'destinationHost' => $destinationHost,
         ])->render();
 
         return new HtmlResponse($html);
@@ -312,12 +331,80 @@ class AuthorizeController implements RequestHandlerInterface
         return $response;
     }
 
+    /**
+     * Not the request URI as received: behind a TLS-terminating proxy it may be
+     * http://, and the base path of a subfolder install has been stripped from it.
+     */
+    protected function forumUrl(Request $request, string $query): string
+    {
+        $url = $this->url->to('forum')->base().$request->getUri()->getPath();
+
+        return $query === '' ? $url : $url.'?'.$query;
+    }
+
     protected function redirectHost(AuthorizationRequest $authRequest): ?string
     {
         $redirectUri = $authRequest->getRedirectUri() ?? (array) $authRequest->getClient()->getRedirectUri();
         $redirectUri = is_array($redirectUri) ? (string) reset($redirectUri) : $redirectUri;
 
         return Client::hostOf($redirectUri);
+    }
+
+    /**
+     * A self-described client's redirect URI is its own claim, so errors go
+     * back to it only once the member has approved the client (RFC 9700 §4.11.2).
+     */
+    protected function errorBeforeConsent(AuthorizationRequest $authRequest, User $actor, string $error, string $description): ResponseInterface
+    {
+        /** @var Client|null $client */
+        $client = Client::query()->find($authRequest->getClient()->getIdentifier());
+        $validatedUris = array_values((array) $authRequest->getClient()->getRedirectUri());
+
+        if (! $this->trustsRedirect($client, $actor, $validatedUris)) {
+            return $this->untrustedRedirectError($client, $authRequest->getClient()->getName(), $this->redirectHost($authRequest), $error);
+        }
+
+        return $this->authorizationError($authRequest, $error, $description);
+    }
+
+    /**
+     * @param list<string> $redirectUris The redirect URIs the request was validated against.
+     */
+    protected function trustsRedirect(?Client $client, User $actor, array $redirectUris): bool
+    {
+        // Gone since the request was validated: nothing vouches for its URIs.
+        if ($client === null) {
+            return false;
+        }
+
+        if ($client->source === Client::SOURCE_ADMIN) {
+            return true;
+        }
+
+        return ! $actor->isGuest()
+            && (bool) $this->activeConsent((int) $actor->id, $client->id)?->coversRedirectUris($redirectUris);
+    }
+
+    protected function untrustedRedirectError(?Client $client, ?string $clientName, ?string $redirectHost, string $error): ResponseInterface
+    {
+        $html = $this->view->make('flarum-oauth-provider::error', [
+            'clientName' => $clientName,
+            'unverified' => $client !== null && $client->source !== Client::SOURCE_ADMIN,
+            'redirectHost' => $redirectHost,
+            'error' => $error,
+        ])->render();
+
+        return new HtmlResponse($html, 400);
+    }
+
+    protected function activeConsent(int $userId, string $clientId): ?Consent
+    {
+        /** @var Consent|null */
+        return Consent::query()
+            ->where('user_id', $userId)
+            ->where('client_id', $clientId)
+            ->where('revoked', false)
+            ->first();
     }
 
     /**
@@ -374,12 +461,7 @@ class AuthorizeController implements RequestHandlerInterface
      */
     protected function stillConsented(User $actor, AuthorizationRequest $authRequest): bool
     {
-        /** @var Consent|null $consent */
-        $consent = Consent::query()
-            ->where('user_id', $actor->id)
-            ->where('client_id', $authRequest->getClient()->getIdentifier())
-            ->where('revoked', false)
-            ->first();
+        $consent = $this->activeConsent((int) $actor->id, $authRequest->getClient()->getIdentifier());
 
         return $consent !== null && $consent->covers(array_map(fn ($scope) => $scope->getIdentifier(), $authRequest->getScopes()));
     }
@@ -493,6 +575,46 @@ class AuthorizeController implements RequestHandlerInterface
         $session->put(self::REAUTH_TICKETS, $tickets);
     }
 
+    /**
+     * A token binding a consent screen to the client and redirect target it was
+     * drawn for, keyed by the session's own secret. It rides the form and is
+     * rechecked on submit, so a stale approval can be told from a current one
+     * with no server-side state to lose or evict. Empty when the session has no
+     * token (so nothing to key on); the browser flow this guards always has one.
+     *
+     * @param list<string> $redirectUris
+     */
+    protected function consentBindingToken(?Session $session, string $clientId, array $redirectUris): string
+    {
+        $secret = $session?->token();
+
+        if (! is_string($secret) || $secret === '') {
+            return '';
+        }
+
+        return hash_hmac('sha256', $clientId.'|'.Consent::hashRedirectUris($redirectUris), $secret);
+    }
+
+    /**
+     * Whether a submitted binding token matches the client and redirect target
+     * now in force. No token at all is allowed: the rendered browser form always
+     * carries one, so a token-less POST is the shipped test helper or another
+     * programmatic caller, and a forged cross-site POST is already stopped by
+     * the CSRF check. A token that is present but malformed or stale is refused.
+     *
+     * @param list<string> $redirectUris
+     */
+    protected function consentBindingMatches(?Session $session, mixed $submitted, string $clientId, array $redirectUris): bool
+    {
+        if ($submitted === null) {
+            return true;
+        }
+
+        $expected = $this->consentBindingToken($session, $clientId, $redirectUris);
+
+        return is_string($submitted) && $expected !== '' && hash_equals($expected, $submitted);
+    }
+
     protected function loginFingerprint(?Session $session): string
     {
         $token = $session?->get('access_token');
@@ -505,12 +627,7 @@ class AuthorizeController implements RequestHandlerInterface
      */
     protected function hasExistingConsent(int $userId, string $clientId, array $requestedScopes, array $redirectUris): bool
     {
-        /** @var Consent|null $consent */
-        $consent = Consent::query()
-            ->where('user_id', $userId)
-            ->where('client_id', $clientId)
-            ->where('revoked', false)
-            ->first();
+        $consent = $this->activeConsent($userId, $clientId);
 
         // A client that changed where it sends codes (a refetched metadata
         // document, say) has to ask again.

@@ -174,8 +174,11 @@ class UserResource extends AbstractDatabaseResource
                         ]);
                     }
 
+                    /** @var User $user */
+                    $user = $context->model;
+
                     return $this->bus->dispatch(
-                        new UploadAvatar((int) $context->modelId, $file, $context->getActor())
+                        new UploadAvatar($user->id, $file, $context->getActor())
                     );
                 }),
             Endpoint\Endpoint::make('avatar.delete')
@@ -183,8 +186,11 @@ class UserResource extends AbstractDatabaseResource
                 ->authenticated()
                 ->can('editAvatar')
                 ->action(function (Context $context) {
+                    /** @var User $user */
+                    $user = $context->model;
+
                     return $this->bus->dispatch(
-                        new DeleteAvatar(Arr::get($context->request->getQueryParams(), 'id'), $context->getActor())
+                        new DeleteAvatar($user->id, $context->getActor())
                     );
                 }),
             Endpoint\Endpoint::make('notificationPreferences.reset')

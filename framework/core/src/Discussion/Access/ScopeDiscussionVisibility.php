@@ -44,12 +44,17 @@ class ScopeDiscussionVisibility
 
         // Hide discussions with no comments, unless they are authored by the
         // current user, or the user is allowed to edit the discussion's posts.
+        // comment_count leaves out private comments, so `viewEmpty` lets
+        // extensions show a discussion whose comments are all private.
         if (! $actor->hasPermission('discussion.editPosts')) {
             $query->where(function ($query) use ($actor) {
                 $query->where('discussions.comment_count', '>', 0)
                     ->orWhere('discussions.user_id', $actor->id)
                     ->orWhere(function ($query) use ($actor) {
                         $query->whereVisibleTo($actor, 'editPosts');
+                    })
+                    ->orWhere(function ($query) use ($actor) {
+                        $query->whereVisibleTo($actor, 'viewEmpty');
                     });
             });
         }

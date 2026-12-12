@@ -18,8 +18,11 @@ use Flarum\Bus\Dispatcher;
 use Flarum\Group\Group;
 use Flarum\Locale\Translator;
 use Flarum\Messages\Access\MessagingPermission;
+use Flarum\Messages\Api\LoadNoticeSubjects;
+use Flarum\Messages\Command\AddDialogMembers;
 use Flarum\Messages\Command\LeaveDialog;
 use Flarum\Messages\Command\ReadDialog;
+use Flarum\Messages\Command\RemoveDialogMembers;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogEventMessages;
 use Flarum\Messages\DialogMessage;
@@ -68,10 +71,12 @@ class DialogResource extends Resource\AbstractDatabaseResource
         return [
             Endpoint\Show::make()
                 ->authenticated()
-                ->eagerLoad(['state', 'users.groups', 'groups']),
+                ->eagerLoad(['state', 'users.groups', 'groups'])
+                ->beforeSerialization(LoadNoticeSubjects::forDialogs(...)),
             Endpoint\Update::make()
                 ->authenticated()
-                ->eagerLoad(['state', 'users.groups', 'groups']),
+                ->eagerLoad(['state', 'users.groups', 'groups'])
+                ->beforeSerialization(LoadNoticeSubjects::forDialogs(...)),
             Endpoint\Endpoint::make('read')
                 ->route('POST', '/read')
                 ->authenticated()
@@ -96,11 +101,24 @@ class DialogResource extends Resource\AbstractDatabaseResource
                     );
                 })
                 ->response(fn () => new EmptyResponse(204)),
+            // Bring people or recipient Groups into a group, or take them out:
+            // `{"data": {"attributes": {"users": [{id}], "groups": [{id}]}}}`.
+            Endpoint\Endpoint::make('addMembers')
+                ->route('POST', '/{id}/add-members')
+                ->authenticated()
+                ->defaultInclude(['users', 'groups'])
+                ->action(fn (Context $context) => $this->changeMembers(AddDialogMembers::class, $context)),
+            Endpoint\Endpoint::make('removeMembers')
+                ->route('POST', '/{id}/remove-members')
+                ->authenticated()
+                ->defaultInclude(['users', 'groups'])
+                ->action(fn (Context $context) => $this->changeMembers(RemoveDialogMembers::class, $context)),
             Endpoint\Index::make()
                 ->authenticated()
                 ->defaultSort('-lastMessageAt')
                 ->paginate()
-                ->eagerLoad(['users.groups', 'state', 'groups']),
+                ->eagerLoad(['users.groups', 'state', 'groups'])
+                ->beforeSerialization(LoadNoticeSubjects::forDialogs(...)),
         ];
     }
 
@@ -146,6 +164,15 @@ class DialogResource extends Resource\AbstractDatabaseResource
             Schema\Boolean::make('canRename')
                 ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
                 ->get(fn (Dialog $dialog, Context $context) => $this->names->canRename($context->getActor(), $dialog)),
+            Schema\Boolean::make('canAddMembers')
+                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
+                ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canAddMembersTo($context->getActor(), $dialog)),
+            Schema\Boolean::make('canRemoveMembers')
+                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
+                ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canRemoveMembersFrom($context->getActor(), $dialog)),
+            Schema\Boolean::make('canRemoveAdministrators')
+                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self && MessagingPermission::canRemoveMembersFrom($context->getActor(), $dialog))
+                ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canRemoveAdministrators($context->getActor())),
             Schema\Str::make('type')
                 ->description('The dialog type. direct is a conversation between members.')
                 ->minLength(3)
@@ -251,6 +278,19 @@ class DialogResource extends Resource\AbstractDatabaseResource
                 ->type('users')
                 ->includable(),
         ];
+    }
+
+    /**
+     * @param class-string<AddDialogMembers|RemoveDialogMembers> $command
+     */
+    protected function changeMembers(string $command, Context $context): Dialog
+    {
+        $this->bus->dispatch(
+            new $command((int) $context->modelId, $context->getActor(), (array) Arr::get($context->body(), 'data.attributes', []))
+        );
+
+        // As the Show endpoint loads it.
+        return Dialog::query()->with(['state', 'users.groups', 'groups'])->findOrFail($context->modelId);
     }
 
     /**

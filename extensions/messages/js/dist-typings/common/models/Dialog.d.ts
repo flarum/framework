@@ -47,6 +47,9 @@ export default class Dialog extends Model {
     isGroup(): boolean;
     /** In a direct conversation, the other member. In a group, the first of them; see recipients(). */
     recipient(): User | null | undefined;
+    canAddMembers(): boolean | undefined;
+    canRemoveMembers(): boolean | undefined;
+    canRemoveAdministrators(): boolean | undefined;
     /** Every member but the viewer, once the members are known. */
     recipients(): User[];
 }

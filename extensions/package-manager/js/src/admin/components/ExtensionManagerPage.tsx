@@ -3,7 +3,7 @@ import type RequestError from 'flarum/common/utils/RequestError';
 import apiUrl from '../apiUrl';
 import { alertError, errorPayload, serverMessage } from '../errors';
 import { confirmRollback, requestRollback } from '../rollback';
-import { cardOffers, dismissalApplies, hidesPage, requestSequence, runIsLive, showingRun, sortForGrid } from '../runState';
+import { cardOffers, dismissalApplies, hidesPage, reloadAfter, requestSequence, runIsLive, showingRun, sortForGrid } from '../runState';
 import type {
   CheckPayload,
   Installed,
@@ -25,7 +25,6 @@ import Alert from 'flarum/common/components/Alert';
 import ItemList from 'flarum/common/utils/ItemList';
 import type { TabItem } from 'flarum/common/components/Tabs';
 import type Mithril from 'mithril';
-import { confirmAction } from './ConfirmModal';
 import HostPanel from './HostPanel';
 import TrashPanel from './TrashPanel';
 import RunPanel from './RunPanel';
@@ -382,16 +381,16 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
    * The finished panel comes straight back, because the run is on disk.
    */
   protected reloadIfSelf(run: Run | null) {
-    // Flarum core too: the page's own JavaScript and version are core's.
-    const reloads = (run?.packages || []).some((p) => p === SELF_PACKAGE || p === 'flarum/core');
     /*
-     * And after an install. A new extension is missing from the admin
-     * sidebar until the page reloads, so it could not be opened and switched
-     * on, which is the obvious next step (ClaudiusH, 2026-10-09). So the page
-     * reloads onto the new extension's own page.
+     * Flarum core too: the page's own JavaScript and version are core's. And
+     * after an install: a new extension is missing from the admin sidebar
+     * until the page reloads, so it could not be opened and switched on, which
+     * is the obvious next step (ClaudiusH, 2026-10-09). So the page reloads
+     * onto the new extension's own page, unless the run has abandoned packages:
+     * then it reloads onto the run's panel, which lists them (see reloadAfter()).
      */
-    const installed = run?.state === 'done' && run.mode === 'install' && (run.packages || []).length === 1 ? run.packages[0] : null;
-    if (!run || !['done', 'rolled-back'].includes(run.state) || (!reloads && !installed)) return;
+    const { reload, open: installed } = reloadAfter(run, SELF_PACKAGE);
+    if (!run || !reload) return;
 
     const key = 'extension-manager.reloaded.' + run.id + '.' + run.state;
 
@@ -548,21 +547,22 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     const list = Array.isArray(entry) ? entry : [entry];
     const names = packages ?? list.map((e) => e.package);
 
-    confirmAction({
-      title: app.translator.trans('flarum-extension-manager.admin.extensions.update'),
-      message: app.translator.trans('flarum-extension-manager.admin.extensions.repin_confirm', { count: list.length }),
-      details: (
-        <ul className="ExtensionManager-confirm-list">
-          {list.map((e) => (
-            <li key={e.package}>
-              <code>{e.package}</code> {e.constraint} → {e.update?.to ?? '?'}
-            </li>
-          ))}
-        </ul>
-      ),
-      confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.update'),
-      onconfirm: () => this.start(names, 'update', true),
-    });
+    app
+      .confirm({
+        title: app.translator.trans('flarum-extension-manager.admin.extensions.update'),
+        message: app.translator.trans('flarum-extension-manager.admin.extensions.repin_confirm', { count: list.length }),
+        details: (
+          <ul className="ExtensionManager-confirm-list">
+            {list.map((e) => (
+              <li key={e.package}>
+                <code>{e.package}</code> {e.constraint} → {e.update?.to ?? '?'}
+              </li>
+            ))}
+          </ul>
+        ),
+        confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.update'),
+      })
+      .then((confirmed) => confirmed && this.start(names, 'update', true));
   }
 
   /**
@@ -571,13 +571,14 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
    * removal can too, but somebody should still mean it.
    */
   confirmRemove(e: Installed) {
-    confirmAction({
-      title: app.translator.trans('flarum-extension-manager.admin.extensions.remove_files'),
-      message: app.translator.trans('flarum-extension-manager.admin.extensions.remove_confirm', { name: e.name }),
-      confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.remove'),
-      danger: true,
-      onconfirm: () => this.start([e.package], 'remove'),
-    });
+    app
+      .confirm({
+        title: app.translator.trans('flarum-extension-manager.admin.extensions.remove_files'),
+        message: app.translator.trans('flarum-extension-manager.admin.extensions.remove_confirm', { name: e.name }),
+        confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.remove'),
+        danger: true,
+      })
+      .then((confirmed) => confirmed && this.start([e.package], 'remove'));
   }
 
   /**

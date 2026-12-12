@@ -56,6 +56,7 @@ return [
 
     (new Extend\Event())
         ->listen(Saving::class, Listener\SavingUser::class)
+        ->listen('eloquent.updated: '.User::class, Listener\EndSessionsOfSuspendedUser::class)
         ->listen(Suspended::class, Listener\SendNotificationWhenUserIsSuspended::class)
         ->listen(Unsuspended::class, Listener\SendNotificationWhenUserIsUnsuspended::class),
 

@@ -55,7 +55,7 @@ class AuthenticateWithHeader implements Middleware
                     $actor->save();
                 }
 
-                $request = RequestUtil::withActor($request, $actor);
+                $request = RequestUtil::withActor($request, $actor, $token ?? null);
                 $request = RequestUtil::withPostSource($request, new PostSource(PostSource::API));
                 $request = $request->withAttribute('bypassCsrfToken', true);
                 $request = $request->withoutAttribute('session');

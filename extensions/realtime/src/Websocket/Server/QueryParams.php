@@ -50,6 +50,8 @@ class QueryParams
      */
     public function get(string $name): string
     {
-        return $this->all()[$name] ?? '';
+        $value = $this->all()[$name] ?? '';
+
+        return is_string($value) ? $value : '';
     }
 }

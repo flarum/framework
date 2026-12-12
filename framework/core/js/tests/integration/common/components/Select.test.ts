@@ -24,6 +24,7 @@ describe('Select displays as expected', () => {
     });
 
     expect(select).toHaveElementAttr('.Select', 'data-test', 'test');
+    expect(select).not.toHaveElement('[wrapperattrs]');
     expect(select).toContainRaw('Option A');
     expect(select).toContainRaw('Option B');
     expect(select).toContainRaw('Option C');

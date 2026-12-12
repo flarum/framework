@@ -1,6 +1,9 @@
 flarum-realtime:
     forum:
         discussion-removed: This discussion has been removed.
+        session-ended:
+            log-in: => core.ref.log_in
+            message: Your session has ended, so this page is no longer updating. Log in again to continue.
         push:
             discussion-list-new-activity: "{count, plural, one {Show # updated discussion} other {Show # updated discussions}}"
             discussion-list-new-activity-with-auto-release: "{count, plural, one {# discussion has} other {# discussions have}} updated activity and will be released in {releaseTimeout} seconds. Click to show now."

@@ -29,6 +29,7 @@ export default abstract class ComposerBody<CustomAttrs extends IComposerBodyAttr
   protected loading = false;
   protected composer!: ComposerState;
   protected jumpToPreview?: () => void;
+  protected asksBeforeExit = false;
 
   static focusOnSelector: null | (() => string) = null;
 
@@ -42,6 +43,7 @@ export default abstract class ComposerBody<CustomAttrs extends IComposerBodyAttr
     // confirmation question to ask.
     if (this.attrs.confirmExit) {
       this.composer.preventClosingWhen(() => this.hasChanges(), this.attrs.confirmExit);
+      this.asksBeforeExit = true;
     }
 
     this.composer.fields!.content(this.attrs.originalContent || '');
@@ -49,7 +51,7 @@ export default abstract class ComposerBody<CustomAttrs extends IComposerBodyAttr
 
   view() {
     return (
-      <ConfirmDocumentUnload when={this.hasChanges.bind(this)}>
+      <ConfirmDocumentUnload when={() => (this.asksBeforeExit ? this.composer.hasUnsavedChanges() : this.hasChanges())}>
         <div className={classList('ComposerBody', this.attrs.className)}>
           <Avatar user={this.attrs.user} className="ComposerBody-avatar" />
           <div className="ComposerBody-content">

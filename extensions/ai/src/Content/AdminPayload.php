@@ -66,6 +66,7 @@ class AdminPayload
                 'description' => $feature->description,
                 'extension' => $feature->extension,
                 'permission' => $feature->permission(),
+                'system' => $feature->system,
             ], $this->features->all())),
             // On every admin page, so the dashboard can warn too.
             'modelIssues' => $this->health->forAdmin(),
