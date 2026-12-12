@@ -15,6 +15,7 @@ use Flarum\Database\IntegerKey;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -334,7 +335,14 @@ abstract class AbstractDatabaseResource extends AbstractResource implements
      */
     public function delete(object $model, Context $context): void
     {
-        $model->delete();
+        if ($model->delete() !== false) {
+            return;
+        }
+
+        // A deleting listener can veto the delete. Only a missing row warrants a 404.
+        if (! $model->newQueryWithoutScopes()->whereKey($model->getKey())->exists()) {
+            throw (new ModelNotFoundException())->setModel($this->model(), [$model->getKey()]);
+        }
     }
 
     /**

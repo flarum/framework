@@ -93,6 +93,9 @@
         "test:setup": "Sets up a database for use with integration tests. Execute this only once."
     },
     "require-dev": {
-        "flarum/testing": "^2.1.0-beta.4"
+        "flarum/testing": "^2.1.0-beta.4",
+        "flarum/approval": "*@dev",
+        "flarum/flags": "*@dev",
+        "flarum/gdpr": "*@dev"
     }
 }

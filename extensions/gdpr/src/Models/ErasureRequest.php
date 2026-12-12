@@ -31,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $processed_mode
  * @property Carbon|null $cancelled_at
  * @property string|null $confirmation_ip
+ * @property int         $failure_count
  */
 class ErasureRequest extends AbstractModel
 {
@@ -52,6 +53,7 @@ class ErasureRequest extends AbstractModel
         'user_confirmed_at' => 'datetime',
         'processed_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'failure_count' => 'integer',
     ];
 
     protected $guarded = ['id'];
@@ -69,6 +71,12 @@ class ErasureRequest extends AbstractModel
     public function isConfirmed(): bool
     {
         return $this->status === ErasureRequest::STATUS_USER_CONFIRMED && $this->user_confirmed_at;
+    }
+
+    public function isProcessing(): bool
+    {
+        return $this->processed_at && ! $this->isCancelled()
+            && in_array($this->status, [self::STATUS_PROCESSED, self::STATUS_MANUAL], true);
     }
 
     public function isCancelled(): bool
