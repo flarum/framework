@@ -11,11 +11,13 @@ import DialogMessage from '../../common/models/DialogMessage';
 import Avatar from 'flarum/common/components/Avatar';
 import Tooltip from 'flarum/common/components/Tooltip';
 import type Dialog from '../../common/models/Dialog';
+import recipientUnavailable from '../utils/recipientUnavailable';
 
 export interface IMessageComposerAttrs extends IComposerBodyAttrs {
   replyingTo?: Dialog;
   onsubmit?: (message: DialogMessage) => void;
   recipients?: User[];
+  recipientGroups?: Group[];
 }
 
 /**
@@ -54,7 +56,8 @@ export default class MessageComposer<CustomAttrs extends IMessageComposerAttrs =
 
     this.recipients = this.composer.fields.recipients;
     this.composer.fields.recipientGroups =
-      this.composer.fields.recipientGroups || Stream((this.attrs.replyingTo?.groups() || []).filter((group): group is Group => !!group));
+      this.composer.fields.recipientGroups ||
+      Stream((this.attrs.replyingTo?.groups() || this.attrs.recipientGroups || []).filter((group): group is Group => !!group));
     this.recipientGroups = this.composer.fields.recipientGroups;
   }
 
@@ -126,16 +129,8 @@ export default class MessageComposer<CustomAttrs extends IMessageComposerAttrs =
     return Math.max(MessageComposer.SHOWN_RECIPIENTS - this.recipientGroups().length, 0);
   }
 
-  /**
-   * Why someone can't be picked as a recipient, if they can't: they couldn't
-   * reply. The server still has the final say when the message is sent.
-   */
   recipientUnavailable(user: User): Mithril.Children {
-    if (app.session.user!.canMessageUsersWithoutPermission() || user.canSendAnyMessage() !== false) {
-      return null;
-    }
-
-    return app.translator.trans('flarum-messages.forum.recipient_selection_modal.cannot_reply_text');
+    return recipientUnavailable(user);
   }
 
   /**

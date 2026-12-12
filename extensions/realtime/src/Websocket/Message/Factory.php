@@ -23,7 +23,11 @@ class Factory
     ): Message {
         $payload = json_decode($message->getPayload());
 
-        return Str::startsWith($payload->event, 'pusher:')
+        if (! $payload instanceof \stdClass) {
+            $payload = new \stdClass;
+        }
+
+        return isset($payload->event) && is_string($payload->event) && Str::startsWith($payload->event, 'pusher:')
             ? new ProtocolMessage($payload, $connection, $manager)
             : new Message($payload, $connection, $manager);
     }

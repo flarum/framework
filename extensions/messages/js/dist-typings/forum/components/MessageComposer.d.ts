@@ -9,6 +9,7 @@ export interface IMessageComposerAttrs extends IComposerBodyAttrs {
     replyingTo?: Dialog;
     onsubmit?: (message: DialogMessage) => void;
     recipients?: User[];
+    recipientGroups?: Group[];
 }
 /**
  * The `MessageComposer` component displays the composer content for sending
@@ -26,10 +27,6 @@ export default class MessageComposer<CustomAttrs extends IMessageComposerAttrs =
     headerItems(): import("flarum/common/utils/ItemList").default<Mithril.Children>;
     /** How many recipients to show by avatar: the groups, all shown, take their places first. */
     shownRecipients(): number;
-    /**
-     * Why someone can't be picked as a recipient, if they can't: they couldn't
-     * reply. The server still has the final say when the message is sent.
-     */
     recipientUnavailable(user: User): Mithril.Children;
     /**
      * Get the data to submit to the server when the discussion is saved.

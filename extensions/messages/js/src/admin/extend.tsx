@@ -122,6 +122,16 @@ export default [
     )
     .permission(
       () => ({
+        icon: 'fas fa-user-minus',
+        label: app.translator.trans('flarum-messages.admin.permissions.remove_members_label'),
+        permission: 'dialog.removeMembers',
+        allowGuest: false,
+      }),
+      'moderate',
+      96
+    )
+    .permission(
+      () => ({
         icon: 'fas fa-times',
         label: app.translator.trans('flarum-messages.admin.permissions.delete_messages_forever_label'),
         permission: 'dialog.deleteMessages',
@@ -150,4 +160,32 @@ export default [
       'moderate',
       94
     ),
+
+  // flarum/flags is an optional dependency, so it has loaded before this runs.
+  ...('flarum-flags' in flarum.extensions
+    ? [
+        new Extend.Admin()
+          .permission(
+            () => ({
+              icon: 'fas fa-flag',
+              label: app.translator.trans('flarum-messages.admin.permissions.flag_messages_label'),
+              permission: 'dialog.flagMessages',
+              allowGuest: false,
+            }),
+            'reply',
+            79
+          )
+          // Admins only until a group is given it: reports hold private messages.
+          .permission(
+            () => ({
+              icon: 'fas fa-flag',
+              label: app.translator.trans('flarum-messages.admin.permissions.view_message_flags_label'),
+              permission: 'dialog.viewFlags',
+              allowGuest: false,
+            }),
+            'moderate',
+            93
+          ),
+      ]
+    : []),
 ];

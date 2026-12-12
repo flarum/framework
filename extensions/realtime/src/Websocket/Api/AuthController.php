@@ -9,6 +9,7 @@
 
 namespace Flarum\Realtime\Websocket\Api;
 
+use Flarum\Api\ApiKey;
 use Flarum\Discussion\Discussion;
 use Flarum\Http\RequestUtil;
 use Flarum\Realtime\Push\Payload\Generator;
@@ -25,6 +26,11 @@ use Pusher\Pusher;
 
 class AuthController implements RequestHandlerInterface
 {
+    // A channel's subject names the method that checks it, so it must not be
+    // able to name any other.
+    private const PRIVATE_CHANNELS = ['user', 'typing', 'typingIdentified', 'privateMessageTyping', 'privateMessageTypingIdentified'];
+    private const PRESENCE_CHANNELS = ['online'];
+
     private User $actor;
 
     public function __construct(
@@ -41,10 +47,13 @@ class AuthController implements RequestHandlerInterface
 
         $this->actor = RequestUtil::getActor($request);
         $channel = Arr::get($attributes, 'channel_name');
+        // The websocket server needs it to drop the socket once the user is logged
+        // out or this token is gone.
+        $binding = $this->actor->isGuest() ? null : json_encode(['user' => $this->actor->id, ...$this->credential($request)]);
 
         if ($channel === TypingActivity::CHANNEL) {
             if ($this->typingActivity()) {
-                $body = $this->pusher->authorizeChannel($channel, Arr::get($attributes, 'socket_id'));
+                $body = $this->pusher->authorizeChannel($channel, Arr::get($attributes, 'socket_id'), $binding);
 
                 return new JsonResponse(json_decode($body, true));
             }
@@ -52,10 +61,10 @@ class AuthController implements RequestHandlerInterface
             return new EmptyResponse(403);
         }
 
-        if (preg_match('~^private-index-typing-tag=(?<id>[0-9]+)$~', $channel, $m)) {
+        if (preg_match('~^private-index-typing-tag=(?<id>[1-9][0-9]*)$~', $channel, $m)) {
             if ($this->indexTypingTag((int) $m['id'])) {
                 $socketId = Arr::get($attributes, 'socket_id');
-                $body = $this->pusher->authorizeChannel($channel, $socketId);
+                $body = $this->pusher->authorizeChannel($channel, $socketId, $binding);
 
                 return new JsonResponse(json_decode($body, true));
             }
@@ -63,31 +72,32 @@ class AuthController implements RequestHandlerInterface
             return new EmptyResponse(403);
         }
 
-        if (preg_match('~^private-(?<subject>[a-zA-Z]+)=(?<id>[0-9]+)$~', $channel, $m)) {
-            if (method_exists($this, $m['subject']) && call_user_func([$this, $m['subject']], $m['id'])) {
+        if (preg_match('~^private-(?<subject>[a-zA-Z]+)=(?<id>[1-9][0-9]*)$~', $channel, $m)) {
+            if (in_array($m['subject'], self::PRIVATE_CHANNELS, true) && $this->{$m['subject']}((int) $m['id'])) {
                 $socketId = Arr::get($attributes, 'socket_id');
-
-                // Compute the auth body
-                $body = $this->pusher->authorizeChannel($channel, $socketId);
+                $body = $this->pusher->authorizeChannel($channel, $socketId, $binding);
 
                 return new JsonResponse(json_decode($body, true));
             }
         }
 
         if (preg_match('~^presence-(?<subject>[a-z-]+)$~', $channel, $m)) {
-            if (! $this->actor->isGuest() && method_exists($this, $m['subject'])
+            if (! $this->actor->isGuest() && in_array($m['subject'], self::PRESENCE_CHANNELS, true)
                 && $this->presenceAuthorizer->authorize($m['subject'], $this->actor)
             ) {
-                $payload = call_user_func([$this, $m['subject']], $this->actor);
+                $payload = $this->{$m['subject']}($this->actor);
 
                 // Only if the method returns anything, will we allow authentication.
                 if ($payload) {
-                    $socketId = Arr::get($attributes, 'socket_id');
-                    $body = $this->pusher->authorizePresenceChannel(
+                    // The websocket server keeps the credential from the other members.
+                    $body = $this->pusher->authorizeChannel(
                         $channel,
-                        $socketId,
-                        (string) $this->actor->id,
-                        $payload
+                        Arr::get($attributes, 'socket_id'),
+                        json_encode([
+                            'user_id' => (string) $this->actor->id,
+                            'user_info' => $payload,
+                            ...$this->credential($request),
+                        ])
                     );
 
                     return new JsonResponse(json_decode($body, true));
@@ -96,6 +106,18 @@ class AuthController implements RequestHandlerInterface
         }
 
         return new EmptyResponse(403);
+    }
+
+    /**
+     * @return array{token: ?int}|array{apiKey: int}
+     */
+    private function credential(ServerRequestInterface $request): array
+    {
+        $apiKey = $request->getAttribute('apiKey');
+
+        return $apiKey instanceof ApiKey
+            ? ['apiKey' => $apiKey->id]
+            : ['token' => RequestUtil::getAccessToken($request)?->id];
     }
 
     protected function user(int $id): bool

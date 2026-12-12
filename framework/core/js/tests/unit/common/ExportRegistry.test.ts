@@ -25,13 +25,41 @@ function makeScriptLoader(outcomes: ('load' | 'error')[]) {
   return loader;
 }
 
+async function withManifest<T>(revisions: Record<string, string>, run: () => T | Promise<T>): Promise<T> {
+  const manifest = document.createElement('script');
+  manifest.id = 'flarum-rev-manifest';
+  manifest.type = 'application/json';
+  manifest.textContent = JSON.stringify(revisions);
+  document.body.appendChild(manifest);
+
+  try {
+    return await run();
+  } finally {
+    manifest.remove();
+  }
+}
+
+function withForumAttributes<T>(run: () => T): T {
+  const attributes: Record<string, string> = {
+    jsChunksBaseUrl: 'https://cdn.example.com/assets/js',
+    assetsBaseUrl: 'https://cdn.example.com/assets',
+  };
+  const forum = (app as any).forum;
+  (app as any).forum = { attribute: (key: string) => attributes[key] };
+
+  try {
+    return run();
+  } finally {
+    (app as any).forum = forum;
+  }
+}
+
 let warnSpy: ReturnType<typeof jest.spyOn>;
 
 beforeEach(() => {
   setOnline(true);
 
-  // The tests don't register any chunks, so the registry legitimately warns
-  // that it has no URL for the chunk and falls back to the one we pass in.
+  // Most tests don't register their chunk, which the registry warns about.
   warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -169,20 +197,18 @@ describe('ExportRegistry chunk ids shared between builds (#5027)', () => {
     const original = makeScriptLoader(['load']);
     const done = jest.fn(() => Promise.resolve());
 
-    const attributes: Record<string, string> = {
-      jsChunksBaseUrl: 'https://cdn.example.com/assets/js',
-      assetsBaseUrl: 'https://cdn.example.com/assets',
-    };
-    const forum = (app as any).forum;
-    (app as any).forum = { attribute: (key: string) => attributes[key] };
+    await withManifest({ 'js/flarum-deck/forum/utils/loadSortable.js': 'abc123' }, () =>
+      withForumAttributes(() =>
+        registry.loadChunk(original as any, 'https://cdn.example.com/assets/forum/utils/loadSortable.js', done as any, 0, 371, 'flarum-deck')
+      )
+    );
 
-    try {
-      await registry.loadChunk(original as any, 'https://cdn.example.com/assets/forum/utils/loadSortable.js', done as any, 0, 371, 'flarum-deck');
-    } finally {
-      (app as any).forum = forum;
-    }
-
-    expect(original).toHaveBeenCalledWith('https://cdn.example.com/assets/js/flarum-deck/forum/utils/loadSortable.js', expect.any(Function), 0, 371);
+    expect(original).toHaveBeenCalledWith(
+      'https://cdn.example.com/assets/js/flarum-deck/forum/utils/loadSortable.abc123.js',
+      expect.any(Function),
+      0,
+      371
+    );
   });
 });
 
@@ -202,71 +228,28 @@ describe('ExportRegistry chunks that are not registered yet (#5103)', () => {
   // The namespace is known even when the chunk is not registered, and webpack
   // names the file after the chunk's url path, so the correct URL can be
   // rebuilt from the two.
-  function withForumAttributes<T>(run: () => T): T {
-    const attributes: Record<string, string> = {
-      jsChunksBaseUrl: 'https://cdn.example.com/assets/js',
-      assetsBaseUrl: 'https://cdn.example.com/assets',
-    };
-    const forum = (app as any).forum;
-    (app as any).forum = { attribute: (key: string) => attributes[key] };
-
-    try {
-      return run();
-    } finally {
-      (app as any).forum = forum;
-    }
-  }
-
-  it('loads a chunk from its immutable revision filename', async () => {
-    const manifest = document.createElement('script');
-    manifest.id = 'flarum-rev-manifest';
-    manifest.type = 'application/json';
-    manifest.textContent = JSON.stringify({ 'js/flarum-deck/forum/components/DeckPickerModal.js': 'abc123' });
-    document.body.appendChild(manifest);
-    try {
-      const registry = new ExportRegistry();
-      const original = makeScriptLoader(['load']);
-      await withForumAttributes(() =>
-        registry.loadChunk(
-          original as any,
-          'https://cdn.example.com/assets/forum/components/DeckPickerModal.js',
-          jest.fn() as any,
-          0,
-          436,
-          'flarum-deck'
-        )
-      );
-      expect(original).toHaveBeenCalledWith(
-        'https://cdn.example.com/assets/js/flarum-deck/forum/components/DeckPickerModal.abc123.js',
-        expect.any(Function),
-        0,
-        436
-      );
-    } finally {
-      manifest.remove();
-    }
-  });
-
   it('rebuilds the url of an unregistered chunk from its namespace', async () => {
     const registry = new ExportRegistry();
     const original = makeScriptLoader(['load']);
     const done = jest.fn(() => Promise.resolve());
 
-    await withForumAttributes(() =>
-      registry.loadChunk(
-        original as any,
-        // What webpack asks for: the entry bundle's directory plus the chunk
-        // file name, with no `js/<namespace>` in between.
-        'https://cdn.example.com/assets/forum/components/DeckPickerModal.js',
-        done as any,
-        0,
-        436,
-        'flarum-deck'
+    await withManifest({ 'js/flarum-deck/forum/components/DeckPickerModal.js': 'abc123' }, () =>
+      withForumAttributes(() =>
+        registry.loadChunk(
+          original as any,
+          // What webpack asks for: the entry bundle's directory plus the chunk
+          // file name, with no `js/<namespace>` in between.
+          'https://cdn.example.com/assets/forum/components/DeckPickerModal.js',
+          done as any,
+          0,
+          436,
+          'flarum-deck'
+        )
       )
     );
 
     expect(original).toHaveBeenCalledWith(
-      'https://cdn.example.com/assets/js/flarum-deck/forum/components/DeckPickerModal.js',
+      'https://cdn.example.com/assets/js/flarum-deck/forum/components/DeckPickerModal.abc123.js',
       expect.any(Function),
       0,
       436
@@ -278,19 +261,21 @@ describe('ExportRegistry chunks that are not registered yet (#5103)', () => {
     const original = makeScriptLoader(['load']);
     const done = jest.fn(() => Promise.resolve());
 
-    await withForumAttributes(() =>
-      registry.loadChunk(
-        original as any,
-        'https://cdn.example.com/assets/forum/components/DeckPickerModal.js?v=abc123',
-        done as any,
-        0,
-        436,
-        'flarum-deck'
+    await withManifest({ 'js/flarum-deck/forum/components/DeckPickerModal.js': 'abc123' }, () =>
+      withForumAttributes(() =>
+        registry.loadChunk(
+          original as any,
+          'https://cdn.example.com/assets/forum/components/DeckPickerModal.js?v=abc123',
+          done as any,
+          0,
+          436,
+          'flarum-deck'
+        )
       )
     );
 
     expect(original).toHaveBeenCalledWith(
-      'https://cdn.example.com/assets/js/flarum-deck/forum/components/DeckPickerModal.js',
+      'https://cdn.example.com/assets/js/flarum-deck/forum/components/DeckPickerModal.abc123.js',
       expect.any(Function),
       0,
       436
@@ -319,16 +304,100 @@ describe('ExportRegistry chunks that are not registered yet (#5103)', () => {
     const original = makeScriptLoader(['load']);
     const done = jest.fn(() => Promise.resolve());
 
-    await withForumAttributes(() =>
-      registry.loadChunk(original as any, 'https://cdn.example.com/assets/whatever/it/asked/for.js', done as any, 0, 436, 'flarum-deck')
+    await withManifest({ 'js/flarum-deck/forum/components/DeckPickerModal.js': 'abc123' }, () =>
+      withForumAttributes(() =>
+        registry.loadChunk(original as any, 'https://cdn.example.com/assets/whatever/it/asked/for.js', done as any, 0, 436, 'flarum-deck')
+      )
     );
 
     expect(original).toHaveBeenCalledWith(
-      'https://cdn.example.com/assets/js/flarum-deck/forum/components/DeckPickerModal.js',
+      'https://cdn.example.com/assets/js/flarum-deck/forum/components/DeckPickerModal.abc123.js',
       expect.any(Function),
       0,
       436
     );
+  });
+});
+
+describe('ExportRegistry chunks the page has no revision for (#5676)', () => {
+  // Bare names were written by builds before #5415 and hold their module ids.
+  function failedLoad(original: jest.Mock, done: jest.Mock) {
+    expect(original).not.toHaveBeenCalled();
+    expect(done).toHaveBeenCalledTimes(1);
+
+    return done.mock.calls[0][0] as { type: string; target: { src: string } };
+  }
+
+  it('fails a registered chunk rather than loading it by its bare name', async () => {
+    const registry = new ExportRegistry();
+    registry.addChunkModule(366, 8139, 'core', 'forum/components/Composer');
+
+    const original = makeScriptLoader(['load']);
+    const done = jest.fn();
+
+    await withManifest({ 'js/core/forum/components/ReplyComposer.js': 'abc123' }, () =>
+      withForumAttributes(() =>
+        registry.loadChunk(original as any, 'https://cdn.example.com/assets/forum/components/Composer.js', done as any, 0, 366, 'core')
+      )
+    );
+
+    const event = failedLoad(original, done);
+    expect(event.type).toBe('missing');
+    expect(event.target.src).toBe('https://cdn.example.com/assets/js/core/forum/components/Composer.js');
+  });
+
+  it('fails an unregistered chunk rather than loading it by its bare name', async () => {
+    const registry = new ExportRegistry();
+    const original = makeScriptLoader(['load']);
+    const done = jest.fn();
+
+    await withManifest({}, () =>
+      withForumAttributes(() =>
+        registry.loadChunk(original as any, 'https://cdn.example.com/assets/forum/components/DeckPickerModal.js', done as any, 0, 436, 'flarum-deck')
+      )
+    );
+
+    expect(failedLoad(original, done).target.src).toBe('https://cdn.example.com/assets/js/flarum-deck/forum/components/DeckPickerModal.js');
+  });
+
+  it('fails a chunk an older bundle finds by its file name rather than loading it by its bare name', async () => {
+    const registry = new ExportRegistry();
+    registry.addChunkModule(436, 500, 'flarum-deck', 'forum/components/DeckPickerModal');
+
+    const original = makeScriptLoader(['load']);
+    const done = jest.fn();
+
+    await withManifest({}, () =>
+      withForumAttributes(() =>
+        registry.loadChunk(original as any, 'https://cdn.example.com/assets/forum/components/DeckPickerModal.js', done as any, 0, 436)
+      )
+    );
+
+    expect(failedLoad(original, done).target.src).toBe('https://cdn.example.com/assets/js/flarum-deck/forum/components/DeckPickerModal.js');
+  });
+
+  it('clears the loading indicator when it fails a chunk', async () => {
+    const registry = new ExportRegistry();
+    const clearLoading = jest.spyOn((app as any).alerts, 'clearLoading');
+
+    try {
+      await withManifest({}, () =>
+        withForumAttributes(() =>
+          registry.loadChunk(
+            makeScriptLoader(['load']) as any,
+            'https://cdn.example.com/assets/forum/components/DeckPickerModal.js',
+            jest.fn() as any,
+            0,
+            436,
+            'flarum-deck'
+          )
+        )
+      );
+
+      expect(clearLoading).toHaveBeenCalled();
+    } finally {
+      clearLoading.mockRestore();
+    }
   });
 });
 

@@ -115,6 +115,34 @@ class HttpControllerRequestStateTest extends TestCase
         $this->assertSame([[200, 'probe-b']], $b->responses);
     }
 
+    #[Test]
+    public function a_non_numeric_content_length_is_refused(): void
+    {
+        // An \Exception gets this connection a 400 through onError; an \Error would end the daemon.
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->controller->onOpen($this->connection(), new Request('POST', '/apps/1/events', ['Content-Length' => 'abc']));
+    }
+
+    #[Test]
+    public function a_content_length_over_the_limit_is_refused_before_buffering(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->controller->onOpen($this->connection(), new Request('POST', '/apps/1/events', ['Content-Length' => (string) PHP_INT_MAX]));
+    }
+
+    #[Test]
+    public function a_body_longer_than_its_content_length_is_refused(): void
+    {
+        $connection = $this->connection();
+        $this->controller->onOpen($connection, new Request('POST', '/apps/1/events', ['Content-Length' => '10'], 'abc'));
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $this->controller->onMessage($connection, str_repeat('A', 1024));
+    }
+
     /**
      * A signed request to trigger an event on no channels, as the forum's Pusher
      * client sends it.

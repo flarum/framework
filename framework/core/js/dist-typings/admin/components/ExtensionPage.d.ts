@@ -6,6 +6,7 @@ import { IPageAttrs } from '../../common/components/Page';
 import type Mithril from 'mithril';
 import { type TabItem } from '../../common/components/Tabs';
 import type { SettingsTabConfig } from '../utils/AdminRegistry';
+import type Stream from '../../common/utils/Stream';
 export interface ExtensionPageAttrs extends IPageAttrs {
     id: string;
     /** The settings tab to open, from the `?tab=` query parameter. */
@@ -20,6 +21,9 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     activePageTab: string | null;
     /** The last `?tab=` this page was routed with. */
     protected requestedTab?: string;
+    protected shownTab: string | null;
+    /** The tab each setting's unsaved change was started on. */
+    protected settingEditedOn: Map<string, string>;
     infoFields: {
         discuss: string;
         documentation: string;
@@ -79,6 +83,7 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
      * The settings, for pages laid out without tabs.
      */
     content(vnode: Mithril.VnodeDOM<Attrs, this>): JSX.Element;
+    setting(key: string, fallback?: string, label?: Mithril.Children): Stream<string>;
     settingsRegistryKey(): string;
     settingsFormControls(): ItemList<Mithril.Children>;
     noSettingsMessage(): Mithril.Children;
@@ -86,7 +91,8 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
      * The tabs holding settings with unsaved changes.
      *
      * Changes to settings the registry doesn't know about, such as those inside a
-     * custom setting, count against the tab that custom setting is on, when there is only one.
+     * custom setting, count against the tab they were made on, or else the only tab
+     * with custom settings.
      */
     unsavedTabs(): Set<string>;
     topItems(): ItemList<Mithril.Children>;

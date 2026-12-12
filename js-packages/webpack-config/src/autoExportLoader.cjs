@@ -134,7 +134,11 @@ function addAutoExports(source, pathToModule, moduleName) {
       //      these can be `export function|class|enum|.. Name ..`
       //      or `export { ... };
       {
-        const matches = [...source.matchAll(/export\s+?(?:\* as|function|{\s*([A-z0-9, ]+)+\s?}|const|let|abstract\s?|class)+?\s?([A-Za-z_]*)?/gm)];
+        const matches = [
+          ...source.matchAll(
+            /export\s+?(?:\* as|function|\{\s*([A-z0-9, ]+)+\s?\}|const|let|abstract\s?|class)+?\s?([\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*)?/gmu
+          ),
+        ];
 
         if (matches.length) {
           const map = matches.reduce((map, match) => {

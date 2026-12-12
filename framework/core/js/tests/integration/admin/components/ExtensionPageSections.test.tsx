@@ -27,9 +27,22 @@ beforeAll(() =>
       'acme-both': extension('acme-both'),
       'acme-empty': extension('acme-empty'),
       'acme-custom': extension('acme-custom'),
+      'acme-custom-tabs': extension('acme-custom-tabs'),
     },
     settings: {
-      extensions_enabled: JSON.stringify(['acme-flat', 'acme-sections', 'acme-tabs', 'acme-perms', 'acme-both', 'acme-empty', 'acme-custom']),
+      extensions_enabled: JSON.stringify([
+        'acme-flat',
+        'acme-sections',
+        'acme-tabs',
+        'acme-perms',
+        'acme-both',
+        'acme-empty',
+        'acme-custom',
+        'acme-custom-tabs',
+      ]),
+      'acme-custom-tabs.driver.key': '',
+      'acme-custom-tabs.registered': '',
+      'acme-custom-tabs.other': '',
     },
     dbDriver: 'sqlite',
   })
@@ -75,6 +88,43 @@ describe('ExtensionPage settings layout', () => {
       .setting(() => ({ setting: 'acme-custom.one', type: 'text', label: 'Custom one' }))
       .permission(() => ({ icon: 'fas fa-eye', label: 'View custom', permission: 'acme.viewCustom' }), 'view')
       .extend(app, { name: 'acme-custom', exports: {} });
+
+    const CustomInput = {
+      view: ({ attrs }: { attrs: { page: ExtensionPage; setting: string } }) => {
+        const value = attrs.page.setting(attrs.setting);
+
+        return <input className={attrs.setting.replace(/\./g, '-')} value={value()} oninput={(e: InputEvent) => value((e.target as HTMLInputElement).value)} />;
+      },
+    };
+
+    new Admin('acme-custom-tabs')
+      .tab(() => ({ id: 'one', label: 'One' }), 20)
+      .tab(() => ({ id: 'two', label: 'Two' }), 10)
+      .section(() => ({ id: 'first', label: 'First', tab: 'one' }))
+      .section(() => ({ id: 'second', label: 'Second', tab: 'two' }))
+      .setting(() => ({ setting: 'acme-custom-tabs.registered', type: 'text', label: 'Registered', section: 'second' }))
+      .customSetting(
+        function (this: ExtensionPage) {
+          return [
+            <CustomInput page={this} setting="acme-custom-tabs.driver.key" />,
+            <CustomInput page={this} setting="acme-custom-tabs.registered" />,
+            <span className="reads-other">{this.setting('acme-custom-tabs.other')()}</span>,
+          ];
+        },
+        0,
+        'first'
+      )
+      .customSetting(
+        function (this: ExtensionPage) {
+          return [
+            <CustomInput page={this} setting="acme-custom-tabs.other" />,
+            <CustomInput page={this} setting="acme-custom-tabs.never-saved" />,
+          ];
+        },
+        0,
+        'second'
+      )
+      .extend(app, { name: 'acme-custom-tabs', exports: {} });
 
     app.boot();
   });
@@ -289,6 +339,123 @@ describe('ExtensionPage settings layout', () => {
 
     page.setting('acme-tabs.tuned')('changed');
     expect([...page.unsavedTabs()]).toEqual(['advanced']);
+  });
+
+  describe('unsaved changes inside custom settings on two tabs', () => {
+    const marked = (page: any) => Array.from(page.find('[role=tab] .Tabs-indicator') as Element[]).map((el: Element) => el.closest('[role=tab]')!.getAttribute('data-tab'));
+
+    beforeEach(() => {
+      jest.spyOn(m.route, 'set').mockImplementation((() => {}) as typeof m.route.set);
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test('mark the tab the custom setting is on', () => {
+      const page = mq(ExtensionPage, { id: 'acme-custom-tabs', tab: 'one' });
+
+      expect(marked(page)).toEqual([]);
+
+      page.setValue('.acme-custom-tabs-driver-key', 'changed');
+      page.redraw();
+      expect(marked(page)).toEqual(['one']);
+
+      page.click('[role=tab][data-tab=two]');
+      page.setValue('.acme-custom-tabs-other', 'changed');
+      page.redraw();
+      expect(marked(page)).toEqual(['one', 'two']);
+    });
+
+    test('a key in the registry counts against its own tab wherever it was first used', () => {
+      const page = mq(ExtensionPage, { id: 'acme-custom-tabs', tab: 'one' });
+
+      page.setValue('.acme-custom-tabs-registered', 'changed');
+      page.redraw();
+
+      expect(marked(page)).toEqual(['two']);
+    });
+
+    test('a key read on one tab and edited on another marks the tab it was edited on', () => {
+      const page = mq(ExtensionPage, { id: 'acme-custom-tabs', tab: 'one' });
+      expect(page).toHaveElement('.reads-other');
+
+      page.click('[role=tab][data-tab=two]');
+      page.setValue('.acme-custom-tabs-other', 'changed');
+      page.redraw();
+
+      expect(marked(page)).toEqual(['two']);
+    });
+
+    test('opening a tab with a never-saved key marks nothing', () => {
+      const page = mq(ExtensionPage, { id: 'acme-custom-tabs', tab: 'two' });
+      page.redraw();
+
+      expect(marked(page)).toEqual([]);
+    });
+
+    const mount = (tab: string, oninit?: (page: ExtensionPage) => void) => {
+      let state!: ExtensionPage;
+      const page = mq({
+        view: () =>
+          m(ExtensionPage, {
+            id: 'acme-custom-tabs',
+            tab,
+            oninit: (vnode: any) => {
+              state = vnode.state;
+              oninit?.(state);
+            },
+          }),
+      });
+
+      return { page, other: () => state.setting('acme-custom-tabs.other') };
+    };
+
+    test('a change undone or saved on one tab and made again on another marks only the other', () => {
+      const { page, other } = mount('one');
+
+      other()('changed');
+      other()('');
+      page.click('[role=tab][data-tab=two]');
+      other()('changed');
+      page.redraw();
+      expect(marked(page)).toEqual(['two']);
+
+      app.data.settings['acme-custom-tabs.other'] = 'changed';
+      page.click('[role=tab][data-tab=one]');
+      other()('again');
+      page.redraw();
+      expect(marked(page)).toEqual(['one']);
+      app.data.settings['acme-custom-tabs.other'] = '';
+    });
+
+    test('writing the saved value back does not claim the tab', () => {
+      const { page, other } = mount('one');
+
+      other()('');
+      page.click('[role=tab][data-tab=two]');
+      other()('changed');
+      page.redraw();
+
+      expect(marked(page)).toEqual(['two']);
+    });
+
+    test('a key changed before any tab was shown is placed where it is next changed', () => {
+      const { page, other } = mount('one', (state) => state.setting('acme-custom-tabs.other')('early'));
+
+      expect(marked(page)).toEqual([]);
+
+      page.click('[role=tab][data-tab=two]');
+      other()('changed');
+      page.redraw();
+      expect(marked(page)).toEqual(['two']);
+    });
+  });
+
+  test('without tabs of its own, changes inside a custom setting mark the General tab', () => {
+    const page = new ExtensionPage();
+    page.extension = app.data.extensions['acme-sections'];
+
+    page.setting('acme-sections.custom')('changed');
+    expect([...page.unsavedTabs()]).toEqual(['general']);
   });
 
   test('sections render in priority order with their settings, and empty ones are skipped', () => {

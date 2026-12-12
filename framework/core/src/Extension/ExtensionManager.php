@@ -118,21 +118,6 @@ class ExtensionManager
                 $extension->calculateDependencies($installedSet);
             }
 
-            $needsReset = false;
-            /** @var Extension[] $enabledExtensions */
-            $enabledExtensions = [];
-            foreach ($this->getEnabled() as $enabledKey) {
-                if ($extensions->has($enabledKey)) {
-                    $enabledExtensions[] = $extensions->get($enabledKey);
-                } else {
-                    $needsReset = true;
-                }
-            }
-
-            if ($needsReset) {
-                $this->setEnabledExtensions($enabledExtensions);
-            }
-
             $this->extensions = $extensions->sortBy(function ($extension) {
                 return $extension->getTitle();
             });
@@ -422,8 +407,11 @@ class ExtensionManager
     {
         return $this->pendingEnabledExtensions
             ?? ($this->container->bound(MigrationContext::class) ? $this->container->make(MigrationContext::class)->enabledExtensionIds : null)
-            ?? json_decode($this->config->get('extensions_enabled'), true)
-            ?? [];
+            // Skips ids that aren't installed, but leaves them in the setting until `migrate` runs.
+            ?? array_values(array_filter(
+                json_decode((string) $this->config->get('extensions_enabled'), true) ?? [],
+                fn ($id) => $this->getExtensions()->has($id)
+            ));
     }
 
     /**

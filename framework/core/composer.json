@@ -97,10 +97,10 @@
         "symfony/translation-contracts": "^2.5",
         "symfony/webhook": "^7.4",
         "symfony/yaml": "^7.4",
-        "wikimedia/less.php": "^5.3"
+        "wikimedia/less.php": "^5.4"
     },
     "require-dev": {
-        "flarum/testing": "^2.1",
+        "flarum/testing": "^2.1.0-beta.4",
         "symfony/var-dumper": "^7.4"
     },
     "conflict": {

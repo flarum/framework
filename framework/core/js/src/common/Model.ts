@@ -270,9 +270,11 @@ export default abstract class Model {
 
   /**
    * Construct a path to the API endpoint for this resource.
+   *
+   * The ID is encoded so that a URL used as an ID stays one path segment.
    */
   protected apiEndpoint(): string {
-    return '/' + this.data.type + ('id' in this.data ? '/' + this.data.id : '');
+    return '/' + this.data.type + ('id' in this.data ? '/' + encodeURIComponent(this.data.id) : '');
   }
 
   protected copyData(): ModelData {

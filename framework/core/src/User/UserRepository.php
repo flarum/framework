@@ -116,24 +116,16 @@ class UserRepository
      */
     public function getIdsForUsername(string $string, ?User $actor = null): array
     {
-        $string = $this->escapeLikeString($string);
+        $escaped = $this->escapeLikeString($string);
 
-        $query = $this->query();
+        $query = $this->query()->whereLike('username', '%'.$escaped.'%');
 
-        match ($query->getConnection()->getDriverName()) {
-            'pgsql' => $query
-                ->where('username', 'ilike', '%'.$string.'%')
-                ->orderByRaw('username = ? desc', [$string])
-                ->orderByRaw('username ilike ? desc', [$string.'%']),
-            'sqlite' => $query
-                ->whereRaw('LOWER(username) LIKE ?', ['%'.strtolower($string).'%'])
-                ->orderByRaw('LOWER(username) = ? desc', [strtolower($string)])
-                ->orderByRaw('LOWER(username) LIKE ? desc', [strtolower($string).'%']),
-            default => $query
-                ->where('username', 'like', '%'.$string.'%')
-                ->orderByRaw('username = ? desc', [$string])
-                ->orderByRaw('username like ? desc', [$string.'%']),
-        };
+        // The exact name first, then names starting with it.
+        foreach ([$escaped, $escaped.'%'] as $pattern) {
+            $rank = $query->getQuery()->newQuery()->whereLike('username', $pattern);
+
+            $query->orderByRaw('CASE WHEN '.substr($query->getQuery()->getGrammar()->compileWheres($rank), 6).' THEN 0 ELSE 1 END', $rank->getBindings());
+        }
 
         return $this->scopeVisibleTo($query, $actor)->pluck('id')->all();
     }

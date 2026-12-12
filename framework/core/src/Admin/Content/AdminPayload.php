@@ -132,6 +132,7 @@ class AdminPayload
     public function __invoke(Document $document, Request $request): void
     {
         $settings = $this->settings->all();
+        $settings['extensions_enabled'] = json_encode($this->extensions->getEnabled());
 
         $this->events->dispatch(
             new Deserializing($settings)
@@ -175,6 +176,7 @@ class AdminPayload
         $document->payload['pausedQueues'] = $this->pausedQueues();
         $document->payload['knownQueues'] = $this->container->make('flarum.queue.queues');
         $document->payload['sessionDriver'] = $this->appInfo->identifySessionDriver(true);
+        $document->payload['imageDriver'] = $this->appInfo->identifyImageDriver();
 
         /**
          * Used in the admin user list. Implemented as this as it matches the API in flarum/statistics.

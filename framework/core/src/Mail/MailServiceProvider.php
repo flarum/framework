@@ -62,7 +62,8 @@ class MailServiceProvider extends AbstractServiceProvider
             $settings = $container->make(SettingsRepositoryInterface::class);
             $driverName = $settings->get('mail_driver');
 
-            $driverClass = Arr::get($drivers, $driverName);
+            // Arr::get() returns the whole array for a null key.
+            $driverClass = $driverName === null ? null : Arr::get($drivers, $driverName);
 
             return $driverClass
                 ? $container->make($driverClass)

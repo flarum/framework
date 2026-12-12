@@ -5,12 +5,15 @@ flarum-messages:
     permissions:
       delete_messages_forever_label: Delete messages forever
       edit_own_messages_label: Edit own messages
+      flag_messages_label: Report messages
       message_groups_label: Start conversations with groups
       send_messages_label: Send private messages
       message_users_without_permission_label: Message users without messaging permission
+      remove_members_label: Remove people from group conversations
       delete_own_messages_label: Delete own messages
       send_without_throttle_label: Send messages without throttling
       view_ips_label: View IP addresses of messages
+      view_message_flags_label: View and dismiss reported messages
     sections:
       groups:
         description: Conversations started with several members at once.
@@ -26,6 +29,11 @@ flarum-messages:
 
   # Translations in this namespace are used by the forum user interface.
   forum:
+    compose_link:
+      cannot_send_message_text: You don't have permission to send messages.
+      more_recipients_text: "{count, plural, one {# other} other {# others}}"
+      recipients_skipped_text: "{count, plural, one {This recipient couldn't be added} other {These recipients couldn't be added}}: {recipients}"
+
     composer:
       discard_confirmation: You have not sent your message. Are you sure you want to discard it?
       placeholder: Write a message...
@@ -39,6 +47,9 @@ flarum-messages:
       submit_button: => core.ref.save_changes
       title: Edit message
 
+    add_members_modal:
+      title: Add people to this conversation
+
     dialog_list:
       load_more_button: => core.ref.load_more
       mark_as_read_tooltip: Mark as read
@@ -49,16 +60,19 @@ flarum-messages:
       view_all: View all messages
 
     dialog_section:
-      back_label: Go back
       cannot_reply_text: This user cannot reply
       controls:
+        add_members_button: Add people
         details_button: Details
         leave_button: Leave conversation
         rename_button: Rename conversation
       controls_toggle_label: Dialog control actions
       details_modal:
+        add_members_button: Add people or groups
         created_at: Creation date
         recipients: Participants
+        remove_button: "Remove {name}"
+        remove_confirmation: "Remove {name} from this conversation? They won't see it, or be told about new messages in it, unless someone adds them again. What they wrote stays."
         title: Conversation details
       leave_confirmation: Leave this conversation? You won't see it, or be told about new messages in it, again. What you wrote stays for the others.
       members_button: "{count, plural, one {# member} other {# members}}"
@@ -90,7 +104,26 @@ flarum-messages:
       delete_forever_button: => core.ref.delete_forever
       delete_forever_confirmation: Are you sure you want to delete this message forever? This action cannot be undone.
       edit_button: => core.ref.edit
+      report_button: Report
       restore_button: => core.ref.restore
+
+    # These translations are used by the reported messages in the flags dropdown, with flarum/flags.
+    message_flags:
+      empty_text: No reported messages
+      item_text: "{username} in a private conversation"
+      load_more_button: => core.ref.load_more
+      title: Reported Messages
+
+    # These translations are used by the report a moderator opens, with flarum/flags.
+    message_flag_modal:
+      dismiss_button: Dismiss Reports
+      edited_text: (edited)
+      privacy_text: You can't open this conversation. These are the messages its reporters chose to share, as they read them when they reported it.
+      reported_by_text: "Reported by {username} {time}"
+      reported_by_with_reason_text: "Reported by {username} as {reason} {time}"
+      reported_label: Reported
+      show_copy_button: "Show what they shared ({count, plural, one {# message} other {# messages}})"
+      title: Reported Message
 
     messages_page:
       cannot_send_message_button: Can't Send a Message
@@ -99,6 +132,7 @@ flarum-messages:
         title: Messages
         subtitle: Your private conversations with other users
       mark_all_as_read_tooltip: Mark all as read
+      no_dialog_text: Choose a conversation to read it
       refresh_tooltip: Refresh
       send_message_button: Send a Message
       stream:
@@ -108,11 +142,29 @@ flarum-messages:
         renamed_text: "{username} named the conversation “{name}”"
         start_of_the_conversation: Start of the conversation
         user_left_text: "{username} left the conversation"
+        users_added_text: "{username} added {users}"
+        users_removed_text: "{username} removed {users}"
+        groups_added_text: "{username} added {groups}"
+        groups_removed_text: "{username} removed {groups}"
         time_lapsed_text: => core.forum.post_stream.time_lapsed_text
       title: Messages
 
     read_by_modal:
       title: Read by
+
+    # These translations are used by the modal for reporting a message, with flarum/flags.
+    report_message:
+      confirmation_message: Thank you for reporting this message. Our moderators will look into it.
+      dismiss_button: => core.ref.okay
+      include_context_help: "Moderators will also see up to {count} messages before and after this one, but never the rest of the conversation."
+      include_context_label: Share the messages around it
+      message_only_help: Moderators will see only this message. They can't open the conversation.
+      reason_inappropriate_text: "This message is offensive, abusive, or violates our <a>community guidelines</a>."
+      reason_inappropriate_text_no_guidelines: This message is offensive or abusive.
+      reason_other_placeholder: Please tell our moderators what's wrong
+      reason_spam_text: This message is an advertisement.
+      submit_button: Report Message
+      title: Report Message
 
     rename_dialog_modal:
       help_text: Everyone in the conversation sees this name. Leave it empty to show who is in it instead.
@@ -124,6 +176,7 @@ flarum-messages:
       groups_heading: Groups
       groups_help: Current and future members of these groups can read the whole conversation. Up to 10 groups.
       cannot_reply_text: Can't reply to messages
+      refuses_new_messages_text: Doesn't accept new messages
       title: Select the recipients of this message
 
     search_source:
@@ -134,10 +187,13 @@ flarum-messages:
       notify_message_liked_label: Someone likes one of my messages
       notify_message_received_label: Someone sends me a message
       privacy_disclose_read_receipts_label: Show others when I've read their messages (and see when they've read mine)
+      privacy_refuse_new_messages_help: Forum staff can still message you, and conversations you're already in carry on.
+      privacy_refuse_new_messages_label: Don't let others start private conversations with me
 
     user_controls:
       send_message_button: Send a message
       cannot_reply_text: This user cannot reply
+      refuses_new_messages_text: This user doesn't accept new messages
 
     notifications:
       message_liked_text: "{username} liked your message"
@@ -173,6 +229,10 @@ flarum-messages:
   lib:
     too_many_groups_message: "A message can go to at most {count} groups."
     groups_unavailable_message: These groups cannot receive messages.
+    not_members_message: Only those in the conversation can be taken out of it.
+    cannot_remove_administrator_message: Only a moderator can take administrators out of a conversation.
+    cannot_remove_member_message: Only a moderator can make this change to who is in the conversation.
+    cannot_bring_back_message: Only whoever started the conversation, or a moderator, can bring back someone who left it or was taken out.
 
     dialog:
       private_group_title: Private conversation
@@ -180,6 +240,9 @@ flarum-messages:
       group_title: "{names}{others, plural, =0 {} other { +#}}"
     no_other_members_message: There is no one else in this conversation.
     recipient_cannot_reply_message: "{username} can't reply to messages."
+    recipient_refuses_message: "{username} doesn't accept new messages."
+    remove_yourself_message: Leave the conversation to take yourself out of it.
+    add_yourself_message: You can't add yourself to a conversation.
     recipient_unavailable_message: "{username} can't receive messages."
     too_many_recipients_message: "{count, plural, one {A message can only go to one member.} other {A message can go to at most # members.}}"
 
@@ -190,7 +253,7 @@ flarum-gdpr:
       messages:
         export_description: Your private messages, with when they were sent and from which address.
         anonymize_description: The addresses your private messages were sent from, and how far you have read each conversation, are removed. The messages stay.
-        delete_description: Your private messages are deleted.
+        delete_description: Your private messages are deleted, along with any copies of them in reports to moderators.
 
 # Labels for the audit log entries this extension produces, shown by the
 # (optional) flarum/audit browser. Under its namespace, so it resolves them.
@@ -206,6 +269,12 @@ flarum-audit:
         message_hidden: Deleted a private message by {username}
         message_restored: Restored a private message by {username}
         message_deleted: Permanently deleted a private message by {username}
+        member_added: Added {username} to a private conversation
+        member_removed: Removed {username} from a private conversation
+        group_added: Added group {group_id} to a private conversation
+        group_removed: Removed group {group_id} from a private conversation
+        message_flagged: Reported a private message by {username}
+        message_flags_dismissed: Dismissed reports of a private message by {username}
 
 # Labels for the statistics this extension adds, shown by the (optional)
 # flarum/statistics widgets. Under its namespace, so it resolves them.

@@ -16,6 +16,7 @@ use Flarum\Http\AccessToken;
 use Flarum\Http\DeveloperAccessToken;
 use Flarum\Http\Event\DeveloperTokenCreated;
 use Flarum\Http\RememberAccessToken;
+use Flarum\Http\RequestUtil;
 use Flarum\Http\SessionAccessToken;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\User\Exception\PermissionDeniedException;
@@ -87,10 +88,7 @@ class AccessTokenResource extends AbstractDatabaseResource
             Schema\DateTime::make('lastActivityAt'),
             Schema\Boolean::make('isCurrent')
                 ->get(function (#[\SensitiveParameter] AccessToken $token, Context $context) {
-                    /** @var Session|null $session */
-                    $session = $context->request->getAttribute('session');
-
-                    return $session !== null && $token->token === $session->get('access_token');
+                    return RequestUtil::getAccessToken($context->request)?->id === $token->id;
                 }),
             Schema\Boolean::make('isSessionToken')
                 ->get(function (#[\SensitiveParameter] AccessToken $token) {

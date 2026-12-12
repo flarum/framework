@@ -24,7 +24,7 @@ export default class DialogListState<P extends DialogListParams = DialogListPara
 
   requestParams(): PaginatedListRequestParams {
     const params = {
-      include: ['lastMessage.user', 'users.groups', 'groups'],
+      include: ['lastMessage.user', 'lastMessage.eventUsers', 'lastMessage.eventGroups', 'users.groups', 'groups'],
       filter: this.params.filter || {},
       sort: this.activeSort(),
     };

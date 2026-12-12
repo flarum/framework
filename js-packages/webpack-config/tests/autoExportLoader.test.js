@@ -131,3 +131,12 @@ test('A default exported anonymous class that extends another is left as it was'
   expect(output).not.toContain(', extends)');
   expect(await registered('src/common/defaults/anonymousClassExtends.js')).toEqual([]);
 });
+
+test('Named exports are registered under their whole names, digits and all', async () => {
+  const [module] = await registered('src/common/foos/namedExportsWithDigits.js');
+
+  expect(module.id).toBe('common/foos/namedExportsWithDigits');
+  expect(Object.keys(module.value)).toEqual(['base64urlToBuffer', 'toUtf8', 'Vec2', '$field', 'a$b', 'título']);
+  expect(module.value.$field).toBe('field');
+  expect(module.value.título).toBe('title');
+});

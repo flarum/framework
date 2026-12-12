@@ -31,7 +31,8 @@ class Discussion
         $queryParams = $request->getQueryParams();
         $id = Arr::get($queryParams, 'id');
         $near = intval(Arr::get($queryParams, 'near'));
-        $page = max(1, intval(Arr::get($queryParams, 'page')), 1 + intdiv($near, 20));
+        $requestedPage = max(1, intval(Arr::get($queryParams, 'page')));
+        $page = max($requestedPage, 1 + intdiv($near, 20));
 
         $apiDocument = $this->getApiDocument($request, $id);
 
@@ -67,6 +68,18 @@ class Discussion
         ];
 
         $postsApiDocument = $this->getPostsApiDocument($request, $params);
+        $lastPage = max(1, (int) ceil($postsApiDocument->meta->page->total / 20));
+
+        if ($page > $lastPage) {
+            if ($requestedPage > $lastPage) {
+                throw new RouteNotFoundException();
+            }
+
+            // A post number can map past the actor's last page (gaps, hidden posts); keep the post's link working.
+
+            $page = $lastPage;
+        }
+
         $posts = [];
 
         foreach ($postsApiDocument->data as $resource) {
@@ -76,7 +89,7 @@ class Discussion
         }
 
         $hasPrevPage = $page > 1;
-        $hasNextPage = $page < 1 + intval($apiDocument->data->attributes->commentCount / 20);
+        $hasNextPage = $page < $lastPage;
 
         $document->title = $apiDocument->data->attributes->title;
         $document->content = $this->view->make('flarum.forum::frontend.content.discussion', compact('apiDocument', 'page', 'hasPrevPage', 'hasNextPage', 'getResource', 'posts', 'url'));

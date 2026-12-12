@@ -46,7 +46,7 @@ export default class DialogsDeckSource implements DeckColumnSource {
   protected async newer(): Promise<Dialog[]> {
     const latest = await app.store.find<Dialog[]>('dialogs', {
       sort: '-lastMessageAt',
-      include: 'lastMessage,lastMessage.user',
+      include: 'lastMessage,lastMessage.user,lastMessage.eventUsers,lastMessage.eventGroups',
       page: { limit: 5, total: 0 },
     });
 

@@ -1,3 +1,4 @@
+import type Mithril from 'mithril';
 import Stream from '../../common/utils/Stream';
 import type EditorDriverInterface from '../../common/utils/EditorDriverInterface';
 import type ComposerBody from '../components/ComposerBody';
@@ -13,6 +14,16 @@ declare class ComposerState {
      * The composer's current position.
      */
     position: string;
+    /**
+     * Whether the composer went full screen only because the screen is short,
+     * so it docks again when the screen is no longer short.
+     */
+    protected fullScreenForShortScreen: boolean;
+    /**
+     * Whether the screen was short when it last changed shape. A soft keyboard
+     * shrinking the window mustn't make a tall screen count as short.
+     */
+    protected shortScreen?: boolean;
     /**
      * The composer's intended height, which can be modified by the user
      * (by dragging the composer handle).
@@ -50,6 +61,7 @@ declare class ComposerState {
         callback: () => boolean;
         message: string;
     } | null;
+    protected pendingExitConfirmation: Promise<boolean> | null;
     /**
      * Fields of the composer.
      */
@@ -82,7 +94,7 @@ declare class ComposerState {
      * Confirm with the user so they don't lose their content, then close the
      * composer.
      */
-    close(): void;
+    close(): Promise<void>;
     /**
      * Minimize the composer. Has no effect if the composer is hidden.
      */
@@ -122,6 +134,17 @@ declare class ComposerState {
      */
     isFullScreen(): boolean;
     /**
+     * Whether the screen is wider than a phone's but too short for the page and
+     * a docked composer to share it, as on a phone held sideways.
+     */
+    isShortScreen(): boolean;
+    protected measureShortScreen(): boolean;
+    /**
+     * Fit the composer's position to a screen that has changed shape, as when
+     * the device is rotated.
+     */
+    screenChanged(): void;
+    /**
      * Check whether or not the user is currently composing a reply to a
      * discussion.
      *
@@ -130,8 +153,38 @@ declare class ComposerState {
      */
     composingReplyTo(discussion: Discussion): boolean;
     /**
+     * Ask the user whether to discard their content, when closing the composer
+     * would lose it.
+     *
+     * @return Whether the composer may close.
+     */
+    confirmExit(): Promise<boolean>;
+    /**
+     * Whether `confirmExit()` is waiting for the user's answer. `app.confirm()` doesn't
+     * block timers, so timed work such as autosaving can check this to wait for it.
+     */
+    isConfirmingExit(): boolean;
+    /**
+     * Whether closing the composer would lose the user's content: by default, what
+     * the `preventClosingWhen()` callback returns. Override it when the content is
+     * kept elsewhere, such as in a saved draft. `ComposerBody` also asks it before
+     * the browser leaves the page.
+     */
+    hasUnsavedChanges(): boolean;
+    /**
+     * Whether to ask the user before closing the composer or replacing its body.
+     * `load()`, `close()` and `confirmExit()` all check it; leaving the page doesn't.
+     */
+    needsExitConfirmation(): boolean;
+    /**
+     * The message `confirmExit()` asks with: by default, the one given to `preventClosingWhen()`.
+     */
+    exitConfirmationMessage(): Mithril.Children;
+    /**
      * Confirm with the user that they want to close the composer and lose their
      * content.
+     *
+     * @deprecated Use `confirmExit()`, which asks in a Flarum dialog rather than the browser's.
      *
      * @return Whether or not the exit was cancelled.
      */
@@ -141,7 +194,7 @@ declare class ComposerState {
      *
      * The provided callback will be used to determine whether asking for
      * confirmation is necessary. If the callback returns true at the time of
-     * closing, the provided text will be shown in a standard confirmation dialog.
+     * closing, the provided text will be shown with `app.confirm()`.
      */
     preventClosingWhen(callback: () => boolean, message: string): void;
     /**
@@ -153,6 +206,7 @@ declare class ComposerState {
      * Maximum height of the Composer.
      */
     maximumHeight(): number;
+    protected availableHeight(): number;
     /**
      * Computed the composer's current height, based on the intended height, and
      * the composer's current state. This will be applied to the composer

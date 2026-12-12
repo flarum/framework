@@ -25,25 +25,13 @@ class NicknameFullTextFilter extends AbstractFulltextFilter
     ) {
     }
 
-    /**
-     * Case-insensitive on every driver, as core's own user search is:
-     * PostgreSQL's LIKE isn't.
-     */
     private function getUserSearchSubQuery(string $searchValue): Builder
     {
-        $query = $this->users->query()->select('id');
-
-        return match ($query->getConnection()->getDriverName()) {
-            'pgsql' => $query
-                ->where('username', 'ilike', "%{$searchValue}%")
-                ->orWhere('nickname', 'ilike', "%{$searchValue}%"),
-            'sqlite' => $query
-                ->whereRaw('LOWER(username) LIKE ?', ['%'.mb_strtolower($searchValue).'%'])
-                ->orWhereRaw('LOWER(nickname) LIKE ?', ['%'.mb_strtolower($searchValue).'%']),
-            default => $query
-                ->where('username', 'like', "%{$searchValue}%")
-                ->orWhere('nickname', 'like', "%{$searchValue}%"),
-        };
+        return $this->users
+            ->query()
+            ->select('id')
+            ->whereLike('username', "%{$searchValue}%")
+            ->orWhereLike('nickname', "%{$searchValue}%");
     }
 
     /**
@@ -52,6 +40,8 @@ class NicknameFullTextFilter extends AbstractFulltextFilter
      */
     public function search(SearchState $state, string $value): void
     {
+        $value = addcslashes($value, '\\%_');
+
         $state->getQuery()
             ->whereIn(
                 'id',
@@ -62,9 +52,12 @@ class NicknameFullTextFilter extends AbstractFulltextFilter
             $grammar = $query->getGrammar();
             $username = $grammar->wrap('users.username');
             $nickname = $grammar->wrap('users.nickname');
+            $startsWith = $query->getQuery()->newQuery()
+                ->whereLike('users.username', "$value%")
+                ->orWhereLike('users.nickname', "$value%");
 
             $query
-                ->orderByRaw("CASE WHEN LOWER($username) LIKE ? OR LOWER($nickname) LIKE ? THEN 0 ELSE 1 END", array_fill(0, 2, mb_strtolower($value).'%'))
+                ->orderByRaw('CASE WHEN '.substr($grammar->compileWheres($startsWith), 6).' THEN 0 ELSE 1 END', $startsWith->getBindings())
                 ->orderByRaw("COALESCE($nickname, $username)");
         });
     }

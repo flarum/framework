@@ -21,7 +21,7 @@
   }
 
   &-icon {
-    margin-right: 2px;
+    margin-inline-end: 2px;
   }
 }
 
@@ -39,7 +39,7 @@
 
     &.colored, &--colored {
       --tag-color: var(--tag-bg);
-      margin-right: 5px;
+      margin-inline-end: 5px;
       background-color: var(--contrast-color, var(--body-bg));
     }
   }
@@ -50,6 +50,10 @@
   }
 }
 .TagsLabel {
+  // Lays the labels out in the page's direction even inside text in the
+  // other one, so the first label's rounded corners stay on the outside.
+  unicode-bidi: isolate;
+
   .DiscussionTaggedPost & {
     margin: 0 2px;
   }
@@ -58,13 +62,12 @@
     border-radius: 0;
 
     &:first-child {
-      border-radius: var(--border-radius) 0 0 var(--border-radius);
+      border-start-start-radius: var(--border-radius);
+      border-end-start-radius: var(--border-radius);
     }
     &:last-child {
-      border-radius: 0 var(--border-radius) var(--border-radius) 0;
-    }
-    &:first-child:last-child {
-      border-radius: var(--border-radius);
+      border-start-end-radius: var(--border-radius);
+      border-end-end-radius: var(--border-radius);
     }
   }
 }

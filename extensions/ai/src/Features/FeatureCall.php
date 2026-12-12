@@ -37,7 +37,8 @@ use LogicException;
  * before anything is sent: the feature is off, there's no connection, or a
  * limit is used up. A member or guest without the feature's permission gets a
  * PermissionDeniedException. Check {@see available()} first to decide whether
- * to offer the feature at all.
+ * to offer the feature at all. A feature registered with
+ * {@see \Flarum\Ai\Extend\Ai::systemFeature()} is only called `->asSystem()`.
  *
  * In tests, laravel/ai's fakes work as usual (`YourAgent::fake([...])`), and
  * {@see \Flarum\Ai\Testing\InteractsWithAi} sets up a connection and turns the
@@ -61,9 +62,15 @@ class FeatureCall
     /**
      * Makes the call for a member or guest. They need the feature's permission,
      * and the call counts against their daily limit, or the guests' shared one.
+     *
+     * @throws LogicException when only the forum itself uses the feature
      */
     public function as(User $actor): static
     {
+        if ($this->feature->system) {
+            throw new LogicException("The AI feature \"{$this->feature->key}\" is only used by the forum itself: call it ->asSystem().");
+        }
+
         $call = clone $this;
         $call->actor = $actor;
         $call->system = false;
@@ -95,7 +102,7 @@ class FeatureCall
 
         return $this->settings->get($this->feature->key)['enabled']
             && $this->connection() !== null
-            && ($this->actor === null || $this->actor->hasPermission($this->feature->permission()));
+            && ($this->actor === null || $this->permits($this->actor));
     }
 
     /**
@@ -215,11 +222,18 @@ class FeatureCall
 
         $connection = $this->connection() ?? throw new NotConfiguredException($this->feature->key);
 
-        if ($context->actor !== null && ! $context->actor->hasPermission($this->feature->permission())) {
+        if ($context->actor !== null && ! $this->permits($context->actor)) {
             throw new PermissionDeniedException();
         }
 
         return $connection;
+    }
+
+    protected function permits(User $actor): bool
+    {
+        $permission = $this->feature->permission();
+
+        return $permission !== null && $actor->hasPermission($permission);
     }
 
     /**

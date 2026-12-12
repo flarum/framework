@@ -102,6 +102,8 @@ export default abstract class Model {
     delete(body?: FlarumRequestOptions<void>['body'], options?: Omit<FlarumRequestOptions<void>, 'url'>): Promise<void>;
     /**
      * Construct a path to the API endpoint for this resource.
+     *
+     * The ID is encoded so that a URL used as an ID stays one path segment.
      */
     protected apiEndpoint(): string;
     protected copyData(): ModelData;

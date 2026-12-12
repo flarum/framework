@@ -144,7 +144,7 @@ class ShowTest extends TestCase
     }
 
     #[Test]
-    public function user_allowed_to_view_private_discussion_and_its_posts_can_see_it_when_its_comments_are_all_private()
+    public function user_allowed_to_view_private_discussion_and_its_posts_cannot_see_it_when_its_comments_are_all_private()
     {
         $this->grantViewPrivateDiscussionsToUser(3);
         $this->grantViewPrivatePostsToUser(3);
@@ -155,7 +155,36 @@ class ShowTest extends TestCase
             ])
         );
 
+        $this->assertEquals(404, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function user_an_extension_shows_empty_discussions_to_can_see_private_discussion_when_its_comments_are_all_private()
+    {
+        $this->grantViewPrivateDiscussionsToUser(3);
+        $this->grantViewEmptyDiscussionsToUser(3);
+
+        $response = $this->send(
+            $this->request('GET', '/api/discussions/5', [
+                'authenticatedAs' => 3,
+            ])
+        );
+
         $this->assertEquals(200, $response->getStatusCode(), $response->getBody()->getContents());
+    }
+
+    #[Test]
+    public function showing_empty_discussions_does_not_show_private_ones()
+    {
+        $this->grantViewEmptyDiscussionsToUser(3);
+
+        $response = $this->send(
+            $this->request('GET', '/api/discussions/5', [
+                'authenticatedAs' => 3,
+            ])
+        );
+
+        $this->assertEquals(404, $response->getStatusCode());
     }
 
     #[Test]
@@ -223,6 +252,18 @@ class ShowTest extends TestCase
                         $query->orWhereRaw('1=1');
                     }
                 }, 'viewPrivate')
+        );
+    }
+
+    private function grantViewEmptyDiscussionsToUser(int $userId): void
+    {
+        $this->extend(
+            (new Extend\ModelVisibility(Discussion::class))
+                ->scope(function (User $actor, Builder $query) use ($userId) {
+                    if ($actor->id === $userId) {
+                        $query->orWhereRaw('1=1');
+                    }
+                }, 'viewEmpty')
         );
     }
 

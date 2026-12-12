@@ -78,10 +78,14 @@ class RevokeController implements RequestHandlerInterface
 
     protected function revokeRefreshToken(string $token, string $clientId): bool
     {
-        try {
-            $payload = json_decode(Crypto::decrypt($token, $this->keys->encryptionKey()), true);
-        } catch (\Throwable) {
-            return false;
+        $payload = null;
+
+        foreach ($this->keys->decryptionKeys() as $key) {
+            try {
+                $payload = json_decode(Crypto::decrypt($token, $key), true);
+                break;
+            } catch (\Throwable) {
+            }
         }
 
         if (! is_array($payload) || ($payload['client_id'] ?? null) !== $clientId || ! isset($payload['refresh_token_id'])) {

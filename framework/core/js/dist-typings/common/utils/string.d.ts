@@ -42,7 +42,7 @@ export declare function ucfirst(string: string): string;
  */
 export declare function camelCaseToSnakeCase(str: string): string;
 /**
- * Generate a random string (a-z, 0-9) of a given length.
+ * Generate a random string (0-9, a-f) of a given length.
  *
  * Providing a length of less than 0 will result in an error.
  *

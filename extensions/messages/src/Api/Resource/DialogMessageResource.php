@@ -23,11 +23,12 @@ use Flarum\Foundation\ValidationException;
 use Flarum\Group\Group;
 use Flarum\Locale\Translator;
 use Flarum\Messages\Access\MessagingPermission;
+use Flarum\Messages\Api\LoadNoticeSubjects;
 use Flarum\Messages\Command\ReadDialog;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogAudience;
 use Flarum\Messages\DialogMessage;
-use Flarum\Messages\RecipientGroups;
+use Flarum\Messages\NewRecipients;
 use Flarum\Messages\RecipientLimit;
 use Flarum\User\User;
 use Illuminate\Database\ConnectionInterface;
@@ -68,7 +69,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
         protected ExtensionManager $extensions,
         protected ConnectionInterface $db,
         protected RecipientLimit $recipientLimit,
-        protected RecipientGroups $groups,
+        protected NewRecipients $newRecipients,
     ) {
     }
 
@@ -132,15 +133,19 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
             // With each message's conversation: its members, which its title
             // is made from, and the member's own read state; with its members,
             // their groups, which serialising each of them reads. Otherwise a
-            // query per conversation, or per member.
+            // query per conversation, or per member. The authors' groups, which
+            // serialising each author reads, are included for their badges:
+            // someone in only through a recipient group isn't among the
+            // members, so nothing else brings them.
             Endpoint\Show::make()
                 ->authenticated()
-                ->defaultInclude(['user', 'dialog', 'editedUser'])
+                ->defaultInclude(['user', 'user.groups', 'dialog', 'editedUser', 'eventUsers', 'eventGroups'])
                 ->eagerLoadWhenIncluded(['dialog' => ['dialog.users', 'dialog.state', 'dialog.groups'], 'dialog.users' => ['dialog.users.groups']]),
             Endpoint\Index::make()
                 ->authenticated()
-                ->defaultInclude(['user', 'dialog', 'editedUser'])
-                ->eagerLoadWhenIncluded(['dialog' => ['dialog.users', 'dialog.state', 'dialog.groups'], 'dialog.users' => ['dialog.users.groups']])
+                ->defaultInclude(['user', 'user.groups', 'dialog', 'editedUser', 'eventUsers', 'eventGroups'])
+                ->beforeSerialization(fn (Context $context, mixed $data) => resolve(LoadNoticeSubjects::class)($context, $data))
+                ->eagerLoadWhenIncluded(['user' => ['user.groups'], 'dialog' => ['dialog.users', 'dialog.state', 'dialog.groups'], 'dialog.users' => ['dialog.users.groups']])
                 ->defaultSort('-number')
                 // Whether each message can be edited or deleted turns on its
                 // conversation, and whether its members can still be written
@@ -206,11 +211,11 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 ->description('Position of the message in its dialog, from 1.'),
             // A member's message, or a notice such as someone leaving.
             Schema\Str::make('type')
-                ->description('"comment" for a member\'s message, or a notice: "userLeft" or "renamed".'),
+                ->description('"comment" for a member\'s message, or a notice: "userLeft", "renamed", "usersAdded", "usersRemoved", "groupsAdded" or "groupsRemoved".'),
             Schema\Arr::make('eventData')
-                ->description('Details of a notice, such as who left or the new name. Absent on comments.')
+                ->description('Details of a notice: the new name, or the IDs of the people (users) or groups brought in or taken out. Absent on comments.')
                 ->visible(fn (DialogMessage $message) => ! $message->isComment())
-                ->get(fn (DialogMessage $message) => $message->eventData()),
+                ->get(fn (DialogMessage $message, Context $context) => $this->eventData($message, $context)),
             Schema\Str::make('content')
                 ->description('The message, in the forum\'s input format (Markdown or BBCode, as enabled). Shown only to those who can edit it.')
                 ->requiredOnCreate()
@@ -305,6 +310,18 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 ->type('dialogs')
                 ->includable()
                 ->writableOnCreate(),
+            Schema\Relationship\ToMany::make('eventUsers')
+                ->description('The people a notice says were brought in or taken out.')
+                ->type('users')
+                ->includable()
+                ->visible(fn (DialogMessage $message) => ! $message->isComment())
+                ->get(fn (DialogMessage $message, Context $context) => $this->noticeSubjects($message, $context, 'eventUsers')),
+            Schema\Relationship\ToMany::make('eventGroups')
+                ->description('The recipient Groups a notice says were brought in or taken out.')
+                ->type('groups')
+                ->includable()
+                ->visible(fn (DialogMessage $message) => ! $message->isComment())
+                ->get(fn (DialogMessage $message, Context $context) => $this->noticeSubjects($message, $context, 'eventGroups')),
             // What a deleted message mentioned is part of what it said.
             Schema\Relationship\ToMany::make('mentionsUsers')
                 ->type('users')
@@ -356,24 +373,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 array_filter(Arr::pluck($data['attributes']['users'] ?? [], 'id'), fn (mixed $id) => $id && (int) $id !== $actor->id)
             )));
 
-            $inputGroups = $data['attributes']['groups'] ?? [];
-            foreach ($inputGroups as $group) {
-                $id = is_array($group) ? ($group['id'] ?? null) : null;
-                if ((! is_int($id) && ! is_string($id)) || ! preg_match('/^[1-9][0-9]*$/D', (string) $id)) {
-                    throw new ValidationException(['groups' => $this->translator->trans('flarum-messages.lib.groups_unavailable_message')]);
-                }
-            }
-            $groups = array_values(array_unique(array_map('intval', Arr::pluck($inputGroups, 'id'))));
-            if (count($groups) > RecipientGroups::LIMIT) {
-                throw new ValidationException(['groups' => $this->translator->trans('flarum-messages.lib.too_many_groups_message', ['count' => RecipientGroups::LIMIT])]);
-            }
-            if ($groups) {
-                $actor->assertCan(RecipientGroups::PERMISSION);
-                $found = Group::whereVisibleTo($actor)->whereIn('id', $groups)->get();
-                if ($found->count() !== count($groups) || $found->contains(fn ($group) => ! $this->groups->canAddress($actor, $group))) {
-                    throw new ValidationException(['groups' => $this->translator->trans('flarum-messages.lib.groups_unavailable_message')]);
-                }
-            }
+            $groups = $this->newRecipients->groupIds($actor, $data['attributes']['groups'] ?? []);
 
             // Before anything is looked up: a message can't reach more members
             // than the forum allows.
@@ -392,7 +392,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 ]);
             }
 
-            $this->assertRecipientsCanBeMessaged($actor, $users, group: (bool) $groups || count($users) > 1);
+            $this->newRecipients->assertCanBeMessaged($actor, $users, group: (bool) $groups || count($users) > 1);
 
             // Written with the message, in create(): a message that fails to
             // save must not leave a conversation with nothing in it behind.
@@ -438,7 +438,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
      */
     protected function dialogFor(DialogMessage $model, array $users, User $actor, array $groups = []): Dialog
     {
-        $dialog = ! $groups && count($users) === 1 ? Dialog::for($model, $users) : Dialog::startGroup();
+        $dialog = ! $groups && count($users) === 1 ? Dialog::for($model, $users) : Dialog::startGroup($actor);
 
         $dialog->groups()->attach($groups);
 
@@ -501,43 +501,30 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
     }
 
     /**
-     * Nobody can message someone another extension rules out: flarum/gdpr does
-     * for anonymised accounts. And a new dialog's recipients must be able to
-     * reply, unless the actor may message users without messaging permission
-     * or, for a direct message, the dialog the pair already share has been
-     * opened to replies. A new group is opened by nobody yet.
-     *
-     * @param int[] $userIds
+     * Every visible field is read, included or not: so only when asked for.
      */
-    protected function assertRecipientsCanBeMessaged(User $actor, array $userIds, bool $group = false): void
+    protected function noticeSubjects(DialogMessage $message, Context $context, string $relation): array
     {
-        $canMessageUsersWithoutPermission = MessagingPermission::canMessageUsersWithoutPermission($actor);
-
-        // With their groups: whether each can reply is read off them.
-        foreach (User::query()->with('groups')->whereIn('id', $userIds)->get() as $recipient) {
-            if ($actor->cannot('message', $recipient)) {
-                throw new ValidationException([
-                    'users' => $this->translator->trans('flarum-messages.lib.recipient_unavailable_message', ['username' => $recipient->display_name]),
-                ]);
-            }
-
-            if ($canMessageUsersWithoutPermission || MessagingPermission::canReply($recipient)) {
-                continue;
-            }
-
-            $opened = ! $group && Dialog::query()
-                ->where('type', Dialog::DIRECT)
-                ->where('anyone_can_reply', true)
-                ->whereRelation('users', 'user_id', $actor->id)
-                ->whereRelation('users', 'user_id', $recipient->id)
-                ->exists();
-
-            if (! $opened) {
-                throw new ValidationException([
-                    'users' => $this->translator->trans('flarum-messages.lib.recipient_cannot_reply_message', ['username' => $recipient->display_name]),
-                ]);
-            }
+        if ($context->include === null) {
+            return [];
         }
+
+        return LoadNoticeSubjects::of($message, $context->getActor(), $relation);
+    }
+
+    /**
+     * What the notice records, but only the recipient Groups the actor may
+     * see: a hidden one's ID is not theirs to learn.
+     */
+    protected function eventData(DialogMessage $message, Context $context): array
+    {
+        $data = $message->eventData();
+
+        if (isset($data['groups'])) {
+            $data['groups'] = array_map(fn (Group $group) => $group->id, LoadNoticeSubjects::of($message, $context->getActor(), 'eventGroups'));
+        }
+
+        return $data;
     }
 
     /**

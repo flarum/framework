@@ -13,8 +13,10 @@ use InvalidArgumentException;
 
 /**
  * Something an extension uses AI for, registered with
- * {@see \Flarum\Ai\Extend\Ai::feature()}. The admin turns it on, chooses its
- * connection and model, limits its tokens and decides who may use it.
+ * {@see \Flarum\Ai\Extend\Ai::feature()} or
+ * {@see \Flarum\Ai\Extend\Ai::systemFeature()}. The admin turns it on, chooses its
+ * connection and model, limits its tokens and decides who may use it, unless
+ * only the forum itself uses it.
  */
 class Feature
 {
@@ -36,17 +38,20 @@ class Feature
         /** A translation key for a sentence on what it does. */
         public readonly ?string $description,
         /** The ID of the extension that registered it. */
-        public readonly ?string $extension
+        public readonly ?string $extension,
+        /** Whether only the forum itself uses it, with no permission for members or guests. */
+        public readonly bool $system = false
     ) {
         static::assertValidKey($key, $extension);
     }
 
     /**
-     * The permission a member or guest needs to use the feature.
+     * The permission a member or guest needs to use the feature, or null when
+     * only the forum itself uses it.
      */
-    public function permission(): string
+    public function permission(): ?string
     {
-        return 'ai.feature.'.$this->key;
+        return $this->system ? null : 'ai.feature.'.$this->key;
     }
 
     /**

@@ -117,7 +117,16 @@ class RequestUtil
         return self::getActor($request)->isGuest() ? 'guest-user' : 'logged-in';
     }
 
-    public static function withActor(Request $request, User $actor): Request
+    /**
+     * The access token the actor was authenticated with: none for guests, API
+     * keys, or an actor set without one.
+     */
+    public static function getAccessToken(Request $request): ?AccessToken
+    {
+        return $request->getAttribute('actorReference')?->getAccessToken();
+    }
+
+    public static function withActor(Request $request, User $actor, ?AccessToken $accessToken = null): Request
     {
         $actorReference = $request->getAttribute('actorReference');
 
@@ -126,7 +135,7 @@ class RequestUtil
             $request = $request->withAttribute('actorReference', $actorReference);
         }
 
-        $actorReference->setActor($actor);
+        $actorReference->setActor($actor, $accessToken);
 
         return $request;
     }

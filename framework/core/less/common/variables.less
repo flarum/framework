@@ -76,15 +76,32 @@
 @header-control-bg-dark:               @control-bg-dark;
 @header-control-color-dark:            @control-color-dark;
 
+// The coloured header's text is whichever text colour contrasts better, as on
+// the primary button: below this luminance, the light one. Text colours Less
+// can't measure, such as a var(), are compared as white and black.
+@header-text-threshold:                if((iscolor(@text-on-dark)) and (iscolor(@text-on-light)), sqrt((unit(luma(@text-on-dark)) / 100 + 0.05) * (unit(luma(@text-on-light)) / 100 + 0.05)) - 0.05, @header-text-threshold-hc);
+@header-text-threshold-hc:             sqrt(1.05 * 0.05) - 0.05;
+
+// 1 when the text is lighter than the header. Taken from the text itself, so a
+// theme's own text colour still steers the fill and controls.
+@header-text-lighter-colored-light:    if((iscolor(@header-color-colored-light)), if((luma(@header-color-colored-light) > luma(@header-bg-colored-light)), 1, 0), if((unit(luma(@header-bg-colored-light)) / 100 < @header-text-threshold), 1, 0));
+@header-text-lighter-colored-dark:     if((iscolor(@header-color-colored-dark)), if((luma(@header-color-colored-dark) > luma(@header-bg-colored-dark)), 1, 0), if((unit(luma(@header-bg-colored-dark)) / 100 < @header-text-threshold), 1, 0));
+
+// The fill moves away from the text, unless the header is too close to black
+// or white to move further that way.
 @header-bg-colored-light:              @primary-color;
-@header-color-colored-light:           @body-bg-light;
-@header-control-bg-colored-light:      mix(#000, @header-bg-colored-light, 10%);
-@header-control-color-colored-light:   mix(@body-bg-light, @header-bg-colored-light, 60%);
+@header-color-colored-light:           if((unit(luma(@header-bg-colored-light)) / 100 < @header-text-threshold), @text-on-dark, @text-on-light);
+@header-control-bg-colored-light:      if((@header-text-lighter-colored-light = 1), if((luma(@header-bg-colored-light) < 5%), mix(#fff, @header-bg-colored-light, 10%), mix(#000, @header-bg-colored-light, 10%)), if((luma(@header-bg-colored-light) < 60%), mix(#fff, @header-bg-colored-light, 20%), mix(#000, @header-bg-colored-light, 10%)));
+@header-control-color-colored-light:   mix(if((iscolor(@header-color-colored-light)), @header-color-colored-light, if((@header-text-lighter-colored-light = 1), #fff, #000)), @header-bg-colored-light, 60%);
 
 @header-bg-colored-dark:               @primary-color;
-@header-color-colored-dark:            @body-bg-dark;
-@header-control-bg-colored-dark:       mix(#000, @header-bg-colored-dark, 10%);
-@header-control-color-colored-dark:    mix(@body-bg-dark, @header-bg-colored-dark, 60%);
+@header-color-colored-dark:            if((unit(luma(@header-bg-colored-dark)) / 100 < @header-text-threshold), @text-on-dark, @text-on-light);
+@header-control-bg-colored-dark:       if((@header-text-lighter-colored-dark = 1), if((luma(@header-bg-colored-dark) < 5%), mix(#fff, @header-bg-colored-dark, 10%), mix(#000, @header-bg-colored-dark, 10%)), if((luma(@header-bg-colored-dark) < 60%), mix(#fff, @header-bg-colored-dark, 20%), mix(#000, @header-bg-colored-dark, 10%)));
+@header-control-color-colored-dark:    mix(if((iscolor(@header-color-colored-dark)), @header-color-colored-dark, if((@header-text-lighter-colored-dark = 1), #fff, #000)), @header-bg-colored-dark, 60%);
+
+// The high-contrast schemes' text and controls are black or white.
+@header-color-colored-hc:              if((unit(luma(@header-bg-colored-dark)) / 100 < @header-text-threshold-hc), #fff, #000);
+@header-control-bg-colored-hc:         if((unit(luma(@header-bg-colored-dark)) / 100 < @header-text-threshold-hc), if((luma(@header-bg-colored-dark) < 5%), mix(#fff, @header-bg-colored-dark, 10%), mix(#000, @header-bg-colored-dark, 10%)), if((luma(@header-bg-colored-dark) < 60%), mix(#fff, @header-bg-colored-dark, 20%), mix(#000, @header-bg-colored-dark, 10%)));
 
 // COMMON COLORS
 

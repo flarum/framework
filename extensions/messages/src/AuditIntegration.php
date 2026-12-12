@@ -11,11 +11,15 @@ namespace Flarum\Messages;
 
 use Flarum\Audit\AuditLogger;
 use Flarum\Group\Group;
+use Flarum\Messages\Dialog\Event\MembersAdded;
+use Flarum\Messages\Dialog\Event\MembersRemoved;
 use Flarum\Messages\DialogMessage\Event\Created;
 use Flarum\Messages\DialogMessage\Event\Deleted;
 use Flarum\Messages\DialogMessage\Event\Hidden;
 use Flarum\Messages\DialogMessage\Event\Restored;
 use Flarum\Messages\DialogMessage\Event\Revised;
+use Flarum\Messages\DialogMessageFlag\Event\Created as FlagCreated;
+use Flarum\Messages\DialogMessageFlag\Event\Dismissed as FlagsDismissed;
 use Flarum\User\User;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -35,6 +39,12 @@ class AuditIntegration
         'dialog.message_hidden',
         'dialog.message_restored',
         'dialog.message_deleted',
+        'dialog.member_added',
+        'dialog.member_removed',
+        'dialog.group_added',
+        'dialog.group_removed',
+        'dialog.message_flagged',
+        'dialog.message_flags_dismissed',
     ];
 
     public function __invoke(Container $container): void
@@ -48,6 +58,20 @@ class AuditIntegration
         $events->listen(Hidden::class, fn (Hidden $event) => $this->messageChanged('dialog.message_hidden', $event->message));
         $events->listen(Restored::class, fn (Restored $event) => $this->messageChanged('dialog.message_restored', $event->message));
         $events->listen(Deleted::class, fn (Deleted $event) => $this->messageChanged('dialog.message_deleted', $event->message, $event->dialogId));
+
+        $events->listen(FlagCreated::class, fn (FlagCreated $event) => AuditLogger::log('dialog.message_flagged', [
+            'dialog_id' => $event->dialogId,
+            'message_id' => $event->messageId,
+            'user_id' => $event->authorId,
+        ]));
+        $events->listen(FlagsDismissed::class, fn (FlagsDismissed $event) => AuditLogger::log('dialog.message_flags_dismissed', [
+            'dialog_id' => $event->dialogId,
+            'message_id' => $event->messageId,
+            'user_id' => $event->authorId,
+        ]));
+
+        $events->listen(MembersAdded::class, fn (MembersAdded $event) => $this->membersChanged('added', $event->dialog, $event->userIds, $event->groupIds));
+        $events->listen(MembersRemoved::class, fn (MembersRemoved $event) => $this->membersChanged('removed', $event->dialog, $event->userIds, $event->groupIds));
     }
 
     public function messageCreated(Created $event): void
@@ -78,6 +102,21 @@ class AuditIntegration
             'dialog_id' => $dialog->id,
             'group_id' => $group->id,
         ]));
+    }
+
+    /**
+     * @param int[] $userIds
+     * @param int[] $groupIds
+     */
+    public function membersChanged(string $change, Dialog $dialog, array $userIds, array $groupIds): void
+    {
+        foreach ($userIds as $userId) {
+            AuditLogger::log("dialog.member_$change", ['dialog_id' => $dialog->id, 'user_id' => $userId]);
+        }
+
+        foreach ($groupIds as $groupId) {
+            AuditLogger::log("dialog.group_$change", ['dialog_id' => $dialog->id, 'group_id' => $groupId]);
+        }
     }
 
     public function messageChanged(string $action, DialogMessage $message, ?int $dialogId = null): void

@@ -31,6 +31,10 @@ class ExtensionManagerManifestTest extends TestCase
      */
     private array $writes = [];
 
+    private string $storedEnabled = '["flarum-tags","flarum-markdown"]';
+
+    private SettingsRepositoryInterface $settings;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -57,16 +61,20 @@ class ExtensionManagerManifestTest extends TestCase
             file_put_contents($path, $manifest);
         }
 
-        $settings = $this->createStub(SettingsRepositoryInterface::class);
-        $settings->method('get')->willReturnCallback(function (string $key) {
-            return $key === 'extensions_enabled' ? '["flarum-tags","flarum-markdown"]' : null;
+        $this->settings = $this->createStub(SettingsRepositoryInterface::class);
+        $this->settings->method('get')->willReturnCallback(function (string $key) {
+            return $key === 'extensions_enabled' ? $this->storedEnabled : null;
         });
-        $settings->method('set')->willReturnCallback(function (string $key, $value) {
+        $this->settings->method('set')->willReturnCallback(function (string $key, $value) {
             $this->writes[] = [$key, $value];
+
+            if ($key === 'extensions_enabled') {
+                $this->storedEnabled = $value;
+            }
         });
 
         return new ExtensionManager(
-            $settings,
+            $this->settings,
             new Paths([
                 'base' => dirname($this->vendor),
                 'public' => dirname($this->vendor),
@@ -119,16 +127,84 @@ class ExtensionManagerManifestTest extends TestCase
     }
 
     /**
-     * A manifest that parses is authoritative. If it lists no extensions then the enabled
-     * ones really are gone, and pruning them is the existing self-healing behaviour.
+     * A manifest that parses is authoritative: enabled extensions missing from it aren't booted.
      */
     #[Test]
     public function prunes_enabled_extensions_when_the_manifest_is_readable_and_empty(): void
     {
-        $extensions = $this->manager('{"packages":[]}')->getExtensions();
+        $manager = $this->manager('{"packages":[]}');
 
-        $this->assertCount(0, $extensions);
-        $this->assertSame([['extensions_enabled', '[]']], $this->writes);
+        $this->assertCount(0, $manager->getExtensions());
+        $this->assertSame([], $manager->getEnabled());
+        $this->assertSame([], $manager->getEnabledExtensions());
+    }
+
+    /**
+     * extensions_enabled is shared with every codebase on the same database, such as the next
+     * release during a deploy, which may have the extension this one lacks.
+     */
+    #[Test]
+    public function reading_does_not_save_the_pruned_enabled_extensions(): void
+    {
+        $manager = $this->manager(json_encode(['packages' => [
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Tags']]],
+        ]]));
+
+        $manager->getExtensions();
+
+        $this->assertSame([], $this->writes);
+        $this->assertSame(['flarum-tags'], $manager->getEnabled());
+        $this->assertFalse($manager->isEnabled('flarum-markdown'));
+    }
+
+    /**
+     * `migrate` is where the stored list catches up with what Composer installed or removed.
+     */
+    #[Test]
+    public function syncing_the_extension_order_saves_the_pruned_enabled_extensions(): void
+    {
+        $manager = $this->manager(json_encode(['packages' => [
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Tags']]],
+        ]]));
+
+        $manager->syncExtensionOrder();
+
+        $this->assertSame([['extensions_enabled', '["flarum-tags"]']], $this->writes);
+    }
+
+    /**
+     * Bisect writes the setting directly, then rebuilds caches in the same process.
+     */
+    #[Test]
+    public function the_enabled_list_follows_direct_writes_to_the_setting(): void
+    {
+        $manager = $this->manager(json_encode(['packages' => [
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Tags']]],
+            ['name' => 'flarum/mentions', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Mentions']]],
+        ]]));
+
+        $this->assertSame(['flarum-tags'], $manager->getEnabled());
+
+        $this->settings->set('extensions_enabled', '["flarum-mentions"]');
+
+        $this->assertSame(['flarum-mentions'], $manager->getEnabled());
+    }
+
+    /**
+     * Another release may be missing an unrelated extension; that must not change what boots here.
+     */
+    #[Test]
+    public function a_missing_id_does_not_change_which_installed_extensions_are_enabled(): void
+    {
+        $this->storedEnabled = '["acme-x","flarum-tags","acme-gone"]';
+
+        $manager = $this->manager(json_encode(['packages' => [
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Tags']]],
+            ['name' => 'acme/y', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Y']]],
+            ['name' => 'acme/x', 'type' => 'flarum-extension', 'require' => ['acme/y' => '*'], 'extra' => ['flarum-extension' => ['title' => 'X']]],
+        ]]));
+
+        $this->assertSame(['acme-x', 'flarum-tags'], $manager->getEnabled());
     }
 
     #[Test]

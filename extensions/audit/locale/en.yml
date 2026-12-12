@@ -67,6 +67,7 @@ flarum-audit:
                 session: Web session
                 api_key: API key
                 access_token: Access token
+                mcp: MCP
                 cli: Command line
                 unknown: Unknown client
             controls:
@@ -127,6 +128,8 @@ flarum-audit:
                 logged_in_with_provider: Logged in {username} account using {provider}
                 logged_out: Logged out {username} account
                 logged_out_everywhere: Logged out {username} account everywhere
+                login_failed: Failed to log in to {username}'s account
+                login_failed_unmatched: Failed to log in with an unknown username or email
                 password_changed: Changed {username}'s password
                 password_change_requested: Requested to change {username}'s password
                 password_reset_attempted: Requested a password reset for {username}

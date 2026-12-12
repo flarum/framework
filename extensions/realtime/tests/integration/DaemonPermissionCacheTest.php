@@ -76,6 +76,14 @@ class DaemonPermissionCacheTest extends TestCase
             {
             }
 
+            protected function pruneTerminations(LoopInterface $loop): void
+            {
+            }
+
+            protected function sweepRevokedTokens(LoopInterface $loop): void
+            {
+            }
+
             protected function broadcastAssetsRevisionOnStartup(LoopInterface $loop): void
             {
             }

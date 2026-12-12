@@ -1,11 +1,37 @@
 .MessagesPage {
   padding-bottom: 0;
+
+  // The forum's links would come between the conversation and its header, in
+  // room it needs; they are a step back, on the list.
+  &--dialog .Page-sidebar {
+    @media @tablet {
+      display: none;
+    }
+  }
 }
 
+// On a screen with little height, such as a phone on its side, the composer
+// leaves room for little else: the messages have it all, however little.
+@media (max-height: 500px) {
+  .MessagesPage--composing {
+    .Hero {
+      display: none;
+    }
+
+    .MessagesPage-content {
+      min-height: 0;
+    }
+  }
+}
+
+// The height is measured by the page. Only a screen too short for even a few
+// lines of messages scrolls the page as well.
 .MessagesPage-content {
   --messages-page-gap: 32px;
   display: flex;
   gap: var(--messages-page-gap);
+  height: var(--messages-content-height, auto);
+  min-height: 140px;
 
   .Avatar {
     --size: 40px;
@@ -13,83 +39,172 @@
 }
 
 .MessagesPage-sidebar {
+  display: flex;
+  flex-direction: column;
   flex-shrink: 0;
   width: 100%;
+  min-height: 0;
 
   .MessagesPage-content--onDialog & {
-    // margin-inline-start: calc(~"0px - 100% - var(--messages-page-gap)");
     display: none;
   }
 
-  @media @tablet-up {
+  @media @desktop-up {
     width: 280px;
 
     .MessagesPage-content--onDialog & {
-      // margin-inline-start: 0;
-      display: block;
+      display: flex;
     }
   }
 }
 
 .DialogSection {
+  display: flex;
+  flex-direction: column;
   flex-grow: 1;
   min-width: 0;
+  min-height: 0;
 
-  @media @tablet-up {
+  @media @desktop-up {
     padding-inline-start: 32px;
   }
+}
 
-  &-header {
+.MessagesPage-noDialog {
+  display: none;
+  flex-grow: 1;
+  align-items: center;
+  justify-content: center;
+
+  @media @desktop-up {
     display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 16px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--control-bg);
-
-    a {
-      color: var(--text-color);
-    }
-
-    &-actions {
-      flex-shrink: 0;
-      margin-inline-start: auto;
-    }
-
-    // The room left beside the avatars and buttons, which the title may
-    // shrink into: without it, a phone set a long title a word to a line.
-    &-info {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex: 1 1 auto;
-      min-width: 0;
-    }
   }
+}
 
-  // A group's title: one line, ending in an ellipsis. On a phone the member
-  // count goes under it, to leave it the width.
-  &--group &-header-info-title {
-    display: block;
-    min-width: 0;
-    // Stacked on a phone, where it would otherwise size to its text.
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &--group .DialogSection-members {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-
+.MessagesPageHero {
+  // On a phone the header already titles the page. The heading stays for
+  // screen readers: the header's title is a dropdown button, not a heading.
   @media @phone {
-    &--group &-header-info {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0;
+    &:not(.MessagesPageHero--dialog) {
+      .visually-hidden();
     }
+  }
+
+  @media @tablet {
+    .container {
+      padding-top: 20px;
+      padding-bottom: 20px;
+    }
+  }
+
+  // A screen with little height that is wider than a phone, as most phones on
+  // their side, keeps it for the list.
+  @media (max-height: 500px) {
+    .container {
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+
+    .Hero-subtitle {
+      display: none;
+    }
+  }
+
+  &--dialog .container {
+    padding-top: 12px;
+    padding-bottom: 12px;
+
+    @media @tablet-up {
+      padding-top: 16px;
+      padding-bottom: 16px;
+    }
+  }
+
+  a {
+    color: inherit;
+  }
+}
+
+.MessagesPageHero-dialog {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+
+  .Avatar {
+    --size: 40px;
+    flex-shrink: 0;
+  }
+
+  @media @tablet-up {
+    gap: 16px;
+  }
+
+  // In line with the conversation, beside the list.
+  @media @desktop-up {
+    padding-inline-start: calc(~"280px + var(--messages-page-gap, 32px) + 32px");
+  }
+}
+
+.MessagesPageHero-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.MessagesPageHero-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.Hero .MessagesPageHero-title {
+  // The name keeps its room, less one badge and the gap before it; the
+  // badges have what is left.
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  line-height: 1.3;
+
+  &:has(+ .MessagesPageHero-badges) {
+    max-width: calc(~"100% - 30px");
+  }
+
+  @media @tablet-up {
+    font-size: 20px;
+  }
+}
+
+.MessagesPageHero-badges {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  gap: 2px;
+  // Room for the badges' shadow inside the clipping.
+  margin: -4px -4px -6px;
+  padding: 4px 4px 6px;
+  list-style: none;
+}
+
+.MessagesPageHero-members.Button,
+.MessagesPageHero-cannotReply {
+  padding: 0;
+  font-size: 0.8rem;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.MessagesPageHero-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-inline-start: auto;
+
+  .Button--icon {
+    color: inherit;
   }
 }
 
@@ -148,6 +263,31 @@
       inset-inline-end: 0;
       padding-inline-start: 6px;
       background: var(--body-bg);
+    }
+
+    // An open composer moves its first header item into the app's header bar.
+    .Composer.normal .ComposerBody-header > li:first-child &-more {
+      background: var(--header-bg);
+    }
+
+    // Only a coloured header needs its own colours: the plain one keeps the
+    // high-contrast themes' stronger control colour. The header's text colour,
+    // not its muted control colour, as this is small text.
+    [data-colored-header=true] .Composer.normal .ComposerBody-header > li:first-child & {
+      color: var(--header-color);
+
+      .Button--outline {
+        color: inherit;
+        border-color: color-mix(in srgb, currentColor 40%, transparent);
+
+        &:hover,
+        &:focus-visible,
+        &:active,
+        &.active {
+          border-color: currentColor;
+          background: var(--header-control-bg);
+        }
+      }
     }
   }
 }
@@ -420,48 +560,49 @@
   mask-image: linear-gradient(180deg, transparent 0%, var(--body-bg) 3%, var(--body-bg) 97%, transparent 100%);
 }
 
-.MessageStream, .DialogList {
-  --additional-gap: 52px;
-  max-height: calc(100vh - var(--header-height) - 140px - var(--additional-gap));
-  // The viewport as it is, under a phone browser's bars.
-  max-height: calc(100dvh - var(--header-height) - 140px - var(--additional-gap));
+.MessageStream, .MessagesPage .DialogList {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
-
-  @media @tablet-up {
-    --additional-gap: 235px;
-  }
 }
 
+
 .MessageStream .ReplyPlaceholder {
+  // A discussion's gap before its reply box; the last message is spaced already.
+  margin-top: 0;
   margin-bottom: 24px;
+}
+
+// A bar saying no one is typing takes a phone's room for a message.
+.MessageStream .TypingUsersContainer:not(.TypingUsersContainer-active) {
+  display: none;
 }
 
 // The groups a group conversation is addressed to, then the first few of its
 // members: tiles of one size, overlapping, and how many more.
-.DialogSection-header-avatars {
+.MessagesPageHero-avatars {
   display: flex;
   align-items: center;
   flex-shrink: 0;
 
   > .Avatar,
-  > .DialogSection-header-group {
+  > .MessagesPageHero-group {
     position: relative;
-    box-shadow: 0 0 0 2px var(--body-bg);
+    box-shadow: 0 0 0 2px var(--hero-bg);
 
     &:hover {
       z-index: 1;
     }
 
-    // A hovered group's tooltip is inserted between the tiles.
     & ~ .Avatar,
-    & ~ .DialogSection-header-group {
+    & ~ .MessagesPageHero-group {
       margin-inline-start: -10px;
     }
   }
 
   // An avatar's size, its icon kept near a badge's: at the tile's scale it
   // would crowd the circle.
-  > .DialogSection-header-group {
+  > .MessagesPageHero-group {
     .Badge--size(40px);
 
     &, .Badge-icon {
@@ -470,16 +611,10 @@
   }
 }
 
-.DialogSection-header-more {
+.MessagesPageHero-more {
   margin-inline-start: 6px;
   font-size: 0.85rem;
   font-weight: bold;
-  color: var(--control-color);
-}
-
-.DialogSection-members {
-  padding: 0;
-  font-size: 0.8rem;
   color: var(--control-color);
 }
 
@@ -508,30 +643,6 @@
   &-time {
     color: var(--muted-more-color);
     font-size: 0.85em;
-  }
-}
-
-.DialogSection-header-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.DialogSection-header-info-title {
-  display: flex;
-  flex-direction: column;
-}
-
-.DialogSection-header-info-helperText {
-  font-size: 0.8rem;
-  font-weight: normal;
-  color: var(--control-color);
-}
-
-.DialogSection-back {
-  display: flex;
-
-  @media @tablet-up {
-    display: none;
   }
 }
 
@@ -590,6 +701,16 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.DetailsModal-remove {
+  margin-inline-start: auto;
+  color: var(--muted-color);
+}
+
+.DetailsModal-addMembers {
+  margin-top: 8px;
+  padding-inline: 0;
 }
 
 // A private message in the global search results, laid out like a user result.
@@ -657,4 +778,96 @@
 }
 .MessageComposer-group {
   white-space: nowrap;
+}
+
+// As flags' FlagPostModal, whose reasons it shares.
+.ReportMessageModal {
+  .Form-group {
+    margin-bottom: 20px;
+  }
+  .checkbox {
+    margin-bottom: 12px;
+
+    strong {
+      display: block;
+      color: var(--text-color);
+    }
+  }
+}
+
+.MessageFlagModal {
+  &-reports {
+    list-style: none;
+    margin: 0 0 16px;
+    padding: 0;
+  }
+
+  &-report {
+    padding: 8px 12px;
+    border-inline-start: 3px solid transparent;
+
+    &.active {
+      border-inline-start-color: var(--primary-color);
+      background: var(--control-bg);
+      border-radius: var(--border-radius);
+    }
+  }
+
+  &-reportDetail {
+    margin-top: 4px;
+    color: var(--muted-color);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  &-message {
+    padding: 12px;
+    border-radius: var(--border-radius);
+
+    & + & {
+      margin-top: 8px;
+    }
+
+    &--reported {
+      border: 2px solid var(--primary-color);
+    }
+
+    .Post-body {
+      word-break: break-word;
+    }
+  }
+
+  &-messageHeader {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-weight: bold;
+
+    .Avatar {
+      --size: 24px;
+    }
+  }
+
+  &-messageTime,
+  &-messageEdited {
+    font-weight: normal;
+    color: var(--muted-color);
+    font-size: 12px;
+  }
+
+  &-reportedLabel {
+    margin-inline-start: auto;
+    color: var(--primary-color);
+    font-size: 12px;
+    text-transform: uppercase;
+  }
+
+  &-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
 }

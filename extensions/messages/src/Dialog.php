@@ -30,6 +30,7 @@ use InvalidArgumentException;
  * @property string $type
  * @property string|null $name
  * @property int|null $recipient_count
+ * @property int|null $user_id
  * @property bool $anyone_can_reply
  * @property \Carbon\Carbon $created_at
  * @property \Carbon\Carbon $updated_at
@@ -40,6 +41,7 @@ use InvalidArgumentException;
  * @property-read DialogMessage|null $firstMessage
  * @property-read DialogMessage|null $lastMessage
  * @property-read User|null $lastMessageUser
+ * @property-read User|null $user
  * @property-read UserDialogState|null $state
  */
 class Dialog extends AbstractModel
@@ -55,6 +57,7 @@ class Dialog extends AbstractModel
         'last_message_at' => 'datetime',
         'anyone_can_reply' => 'boolean',
         'recipient_count' => 'integer',
+        'user_id' => 'integer',
     ];
 
     public $timestamps = true;
@@ -122,6 +125,12 @@ class Dialog extends AbstractModel
         return $this->belongsTo(User::class, 'last_message_user_id');
     }
 
+    /** Who started the conversation. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function state(?User $user = null): HasOne
     {
         $user = $user ?: static::$stateUser;
@@ -159,15 +168,17 @@ class Dialog extends AbstractModel
             ->whereRelation('users', 'user_id', $otherUserId)
             ->firstOrCreate([
                 'type' => self::DIRECT,
+            ], [
+                'user_id' => $model->user_id,
             ]);
     }
 
     /**
      * A new group conversation, with no members yet.
      */
-    public static function startGroup(): self
+    public static function startGroup(User $starter): self
     {
-        return self::query()->create(['type' => self::GROUP]);
+        return self::query()->create(['type' => self::GROUP, 'user_id' => $starter->id]);
     }
 
     public function isGroup(): bool

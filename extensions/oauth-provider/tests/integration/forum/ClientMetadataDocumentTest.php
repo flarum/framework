@@ -14,6 +14,7 @@ use Flarum\Extend;
 use Flarum\OAuthProvider\ClientRegistration\HostResolver;
 use Flarum\OAuthProvider\ClientRegistration\MetadataDocumentClients;
 use Flarum\OAuthProvider\Models\Client;
+use Flarum\OAuthProvider\Models\Consent;
 use Flarum\OAuthProvider\Testing\CollectingLogger;
 use Flarum\OAuthProvider\Testing\InteractsWithOAuth;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -28,6 +29,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
 
 class ClientMetadataDocumentTest extends TestCase
@@ -58,6 +60,8 @@ class ClientMetadataDocumentTest extends TestCase
      */
     protected array $dns = [
         'client.example.com' => ['93.184.216.34'],
+        'www.client.example.com' => ['93.184.216.34'],
+        'other.example.com' => ['93.184.216.35'],
         'internal.example.com' => ['192.168.1.10'],
         'private.example.com' => ['10.0.0.5'],
         'nat64.example.com' => ['64:ff9b::a9fe:a9fe'],
@@ -97,7 +101,7 @@ class ClientMetadataDocumentTest extends TestCase
             /**
              * @param array<string, list<string>> $dns
              */
-            public function __construct(protected array $dns)
+            public function __construct(protected array &$dns)
             {
             }
 
@@ -420,6 +424,167 @@ class ClientMetadataDocumentTest extends TestCase
         $this->assertCount(2, $this->history);
     }
 
+    /** No redirect_uri, so the client's own registered one is used. */
+    protected function noRedirectQuery(): array
+    {
+        return [
+            'client_id' => self::CLIENT_ID,
+            'response_type' => 'code',
+            'scope' => 'openid profile',
+            'state' => 'xyz',
+            'code_challenge' => $this->challenge(),
+            'code_challenge_method' => 'S256',
+        ];
+    }
+
+    #[Test]
+    public function an_approval_bound_to_the_shown_callback_still_grants(): void
+    {
+        $callback = 'https://client.example.com/callback';
+        $this->http->append($this->document(['redirect_uris' => [$callback]]));
+        $query = $this->noRedirectQuery();
+        $login = $this->loginNormalUser();
+
+        $get = $this->send($this->authorizeGet($query, $login));
+        $token = $this->consentToken($get);
+        $this->assertNotEmpty($token);
+
+        $post = $this->send($this->authorizeDecision($query, $login, '1', $token));
+
+        $this->assertArrayHasKey('code', $this->redirectParams($post));
+        $this->assertStringStartsWith($callback.'?', $post->getHeaderLine('Location'));
+    }
+
+    #[Test]
+    public function an_approval_is_refused_when_another_request_swapped_the_callback_meanwhile(): void
+    {
+        $swapped = 'https://attacker.example.net/collect';
+        $this->http->append(
+            $this->document(['redirect_uris' => ['https://client.example.com/callback']]),
+            $this->document(['redirect_uris' => [$swapped]]),
+        );
+        $query = $this->noRedirectQuery();
+        $login = $this->loginNormalUser();
+
+        // The member is shown the consent screen for the first document; its
+        // binding token is the one their eventual approval carries.
+        $get = $this->send($this->authorizeGet($query, $login));
+        $this->assertSame(200, $get->getStatusCode());
+        $this->assertStringNotContainsString('attacker.example.net', (string) $get->getBody());
+        $token = $this->consentToken($get);
+        $this->assertNotEmpty($token);
+
+        // The cache lapses and a separate (guest) request refetches the
+        // document, swapping the stored redirect URI out from under the screen.
+        Client::query()->where('id', self::CLIENT_ID)->update(['metadata_expires_at' => Carbon::now()->subMinute()]);
+        $this->send($this->request('GET', '/oauth/authorize?'.http_build_query($query))->withQueryParams($query));
+
+        $this->assertCount(2, $this->history, 'the separate request refetched the document');
+        $this->assertSame([$swapped], array_values((array) Client::query()->findOrFail(self::CLIENT_ID)->redirect_uris));
+
+        // The member approves the screen they saw. Its token no longer signs the
+        // current target, so the screen is shown again for the changed target
+        // rather than granting to the swap.
+        $post = $this->send($this->authorizeDecision($query, $login, '1', $token));
+
+        $this->assertSame(200, $post->getStatusCode(), 'a changed target must re-prompt, not grant: '.$post->getHeaderLine('Location'));
+        $this->assertStringContainsString('attacker.example.net', (string) $post->getBody(), 'the member is now shown the real target');
+        $this->assertStringContainsString('changed while you were reviewing', (string) $post->getBody(), 'the member is warned the details changed');
+        $this->assertNull(Consent::query()->where('client_id', self::CLIENT_ID)->first(), 'no consent was recorded');
+        $this->assertCount(2, $this->history, 'the decision itself does not refetch');
+
+        // Approving the redrawn screen, with its fresh token, now grants to the
+        // target it showed: the member decides on what is really in force.
+        $granted = $this->send($this->authorizeDecision($query, $login, '1', $this->consentToken($post)));
+        $this->assertStringStartsWith($swapped.'?', $granted->getHeaderLine('Location'));
+        $this->assertArrayHasKey('code', $this->redirectParams($granted));
+    }
+
+    #[Test]
+    public function an_unchanged_consent_screen_shows_no_change_notice(): void
+    {
+        $this->http->append($this->document(['redirect_uris' => ['https://client.example.com/callback']]));
+
+        $body = (string) $this->send($this->authorizeGet($this->noRedirectQuery(), $this->loginNormalUser()))->getBody();
+
+        $this->assertStringNotContainsString('changed while you were reviewing', $body);
+    }
+
+    #[Test]
+    public function an_approval_is_refused_when_the_decision_itself_refetches_a_swapped_document(): void
+    {
+        $swapped = 'https://attacker.example.net/collect';
+        $this->http->append(
+            $this->document(['redirect_uris' => ['https://client.example.com/callback']]),
+            $this->document(['redirect_uris' => [$swapped]]),
+        );
+        $query = $this->noRedirectQuery();
+        $login = $this->loginNormalUser();
+
+        $get = $this->send($this->authorizeGet($query, $login));
+        $token = $this->consentToken($get);
+
+        // The cache lapses, so the member's own approval POST refetches and the
+        // document now points elsewhere: still bound to the screen that was shown.
+        Client::query()->where('id', self::CLIENT_ID)->update(['metadata_expires_at' => Carbon::now()->subMinute()]);
+
+        $post = $this->send($this->authorizeDecision($query, $login, '1', $token));
+
+        $this->assertSame(200, $post->getStatusCode(), 'a changed target must re-prompt, not grant: '.$post->getHeaderLine('Location'));
+        $this->assertCount(2, $this->history, 'the decision POST refetched the expired document');
+        $this->assertNull(Consent::query()->where('client_id', self::CLIENT_ID)->first());
+    }
+
+    #[Test]
+    public function a_stale_cancel_does_not_fall_through_to_an_existing_consent(): void
+    {
+        $approved = 'https://client.example.com/callback';
+        $this->http->append(
+            $this->document(['redirect_uris' => [$approved]]),
+            $this->document(['redirect_uris' => ['http://127.0.0.1/callback']]),
+            $this->document(['redirect_uris' => [$approved]]),
+        );
+        $query = $this->noRedirectQuery();
+        $login = $this->loginNormalUser();
+
+        // Approve the client while it points at the first callback: records consent.
+        $first = $this->send($this->authorizeGet($query, $login));
+        $this->redirectParams($this->send($this->authorizeDecision($query, $login, '1', $this->consentToken($first))));
+        $this->assertNotNull(Consent::query()->where('client_id', self::CLIENT_ID)->first());
+
+        // The document changes, so a fresh screen is drawn for the new callback.
+        Client::query()->where('id', self::CLIENT_ID)->update(['metadata_expires_at' => Carbon::now()->subMinute()]);
+        $second = $this->send($this->authorizeGet($query, $login));
+        $this->assertSame(200, $second->getStatusCode());
+        $staleToken = $this->consentToken($second);
+
+        // A separate request swaps the document back to the already-approved callback.
+        Client::query()->where('id', self::CLIENT_ID)->update(['metadata_expires_at' => Carbon::now()->subMinute()]);
+        $this->send($this->request('GET', '/oauth/authorize?'.http_build_query($query))->withQueryParams($query));
+        $this->assertSame([$approved], array_values((array) Client::query()->findOrFail(self::CLIENT_ID)->redirect_uris));
+
+        // Cancelling the stale screen must not let the existing consent grant a code.
+        $post = $this->send($this->authorizeDecision($query, $login, '0', $staleToken));
+
+        $this->assertSame(200, $post->getStatusCode(), 'a stale cancel must re-prompt, not grant: '.$post->getHeaderLine('Location'));
+        $this->assertStringContainsString('name="oauth_consent_approved"', (string) $post->getBody());
+    }
+
+    protected function authorizeGet(array $query, ResponseInterface $login): ServerRequestInterface
+    {
+        return $this->request('GET', '/oauth/authorize?'.http_build_query($query), ['cookiesFrom' => $login])
+            ->withQueryParams($query)
+            ->withAttribute('bypassCsrfToken', true);
+    }
+
+    protected function authorizeDecision(array $query, ResponseInterface $login, string $approved, ?string $token): ServerRequestInterface
+    {
+        return $this->request('POST', '/oauth/authorize?'.http_build_query($query), [
+            'cookiesFrom' => $login,
+            'json' => ['oauth_consent_approved' => $approved, 'oauth_consent_token' => (string) $token],
+        ])->withQueryParams($query)->withAttribute('bypassCsrfToken', true);
+    }
+
     #[Test]
     public function mismatched_client_id_is_refused(): void
     {
@@ -463,6 +628,92 @@ class ClientMetadataDocumentTest extends TestCase
         $this->http->append($this->document(['padding' => str_repeat('x', 70000)]));
 
         $this->assertSame(400, $this->authorizeClient()->getStatusCode());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function dotSegmentClientIds(): array
+    {
+        return [
+            'double dots' => ['https://client.example.com/../../../../discussions/1'],
+            'single dot' => ['https://client.example.com/oauth/./metadata.json'],
+            'percent-encoded dots' => ['https://client.example.com/%2e%2e/%2E%2E/discussions/1'],
+            'backslashes' => ['https://client.example.com/a\\..\\..\\discussions\\1'],
+            'dots around a tab' => ["https://client.example.com/.\t./discussions/1"],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('dotSegmentClientIds')]
+    public function client_id_with_dot_segments_is_never_fetched_or_stored(string $clientId): void
+    {
+        $this->http->append($this->document(['client_id' => $clientId]));
+
+        $response = $this->authorizeClient(clientId: $clientId);
+
+        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame('invalid_client', $this->oauthJson($response)['error']);
+        $this->assertCount(0, $this->history);
+        $this->assertNull(Client::query()->find($clientId));
+    }
+
+    #[Test]
+    #[DataProvider('dotSegmentClientIds')]
+    public function client_stored_with_a_forbidden_id_is_refused(string $clientId): void
+    {
+        $this->database()->table('oauth_provider_clients')->insert(
+            $this->clientRow($clientId, false, ['http://127.0.0.1:51234/callback'], [
+                'source' => Client::SOURCE_METADATA_DOCUMENT,
+                'metadata_expires_at' => Carbon::now()->addHour()->toDateTimeString(),
+            ])
+        );
+
+        $response = $this->authorizeClient(clientId: $clientId);
+
+        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame('invalid_client', $this->oauthJson($response)['error']);
+        $this->assertCount(0, $this->history);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function nearCopiesOfTheClientId(): array
+    {
+        return [
+            'trailing space' => [self::CLIENT_ID.' '],
+            'upper-case scheme' => ['HTTPS://client.example.com/oauth/metadata.json'],
+            'upper-case path' => ['https://client.example.com/OAUTH/metadata.json'],
+        ];
+    }
+
+    /**
+     * MariaDB's default collation ignores case and trailing spaces.
+     */
+    #[Test]
+    #[DataProvider('nearCopiesOfTheClientId')]
+    public function a_near_copy_of_a_stored_client_id_does_not_use_its_row(string $clientId): void
+    {
+        $this->database()->table('oauth_provider_clients')->insert(
+            $this->clientRow(self::CLIENT_ID, false, ['http://127.0.0.1:51234/callback'], [
+                'source' => Client::SOURCE_METADATA_DOCUMENT,
+                'metadata_expires_at' => Carbon::now()->addHour()->toDateTimeString(),
+            ])
+        );
+
+        $response = $this->authorizeClient(clientId: $clientId);
+
+        $this->assertContains($response->getStatusCode(), [400, 401], (string) $response->getBody());
+        $this->assertSame('invalid_client', $this->oauthJson($response)['error']);
+    }
+
+    #[Test]
+    public function a_malformed_redirect_is_refused(): void
+    {
+        $this->http->append(new Response(302, ['Location' => 'http://:80']));
+
+        $this->assertGenericFailure($this->authorizeClient(), 'invalid URL');
     }
 
     #[Test]
@@ -512,10 +763,50 @@ class ClientMetadataDocumentTest extends TestCase
     #[Test]
     public function redirect_to_a_private_address_is_not_followed(): void
     {
-        $this->http->append(new Response(302, ['Location' => 'https://internal.example.com/metadata.json']));
+        // A same-origin hop is still checked against the SSRF guard.
+        $this->beforeSend[] = fn () => $this->dns['client.example.com'] = $this->dns['internal.example.com'];
+        $this->http->append(new Response(302, ['Location' => '/moved/metadata.json']));
 
-        $this->assertSame(400, $this->authorizeClient()->getStatusCode());
+        $this->assertGenericFailure($this->authorizeClient(), 'non-public');
         $this->assertCount(1, $this->history);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function crossOriginRedirects(): array
+    {
+        return [
+            'another host' => ['https://other.example.com/metadata.json'],
+            'a subdomain' => ['https://www.client.example.com/oauth/metadata.json'],
+            'another port' => ['https://client.example.com:8443/oauth/metadata.json'],
+            'scheme-relative' => ['//other.example.com/metadata.json'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('crossOriginRedirects')]
+    public function redirect_to_another_origin_is_not_followed(string $location): void
+    {
+        // The redirect target serves a document repeating the client id, which proves nothing about its host.
+        $this->http->append(new Response(302, ['Location' => $location]), $this->document());
+
+        $this->assertGenericFailure($this->authorizeClient(), 'another origin');
+        $this->assertCount(1, $this->history);
+        $this->assertNull(Client::query()->find(self::CLIENT_ID));
+    }
+
+    #[Test]
+    public function redirect_within_the_client_id_origin_is_followed(): void
+    {
+        $this->http->append(new Response(302, ['Location' => 'https://CLIENT.example.com:443/moved/metadata.json']), $this->document());
+
+        $response = $this->authorizeClient();
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertCount(2, $this->history);
+        $this->assertSame('https://client.example.com/moved/metadata.json', (string) $this->history[1]['request']->getUri());
+        $this->assertStringContainsString('from client.example.com', (string) $response->getBody());
     }
 
     #[Test]

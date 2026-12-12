@@ -99,6 +99,18 @@ export default class Dialog extends Model {
     return !users ? null : users.find((user) => user && user.id() !== app.session.user!.id());
   }
 
+  canAddMembers() {
+    return Model.attribute<boolean | undefined>('canAddMembers').call(this);
+  }
+
+  canRemoveMembers() {
+    return Model.attribute<boolean | undefined>('canRemoveMembers').call(this);
+  }
+
+  canRemoveAdministrators() {
+    return Model.attribute<boolean | undefined>('canRemoveAdministrators').call(this);
+  }
+
   /** Every member but the viewer, once the members are known. */
   recipients(): User[] {
     return (this.users() || []).filter((user) => user && user.id() !== app.session.user?.id()) as User[];

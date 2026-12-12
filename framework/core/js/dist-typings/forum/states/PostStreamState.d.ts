@@ -16,6 +16,11 @@ export default class PostStreamState {
     paused: boolean;
     loadPageTimeouts: Record<number, NodeJS.Timeout>;
     pagesLoading: number;
+    /**
+     * How far, in total, loading pages has scrolled the page to keep the reader's
+     * place, so that it isn't mistaken for the reader scrolling.
+     */
+    scrollAdjustment: number;
     index: number;
     number: number;
     /**
@@ -106,6 +111,16 @@ export default class PostStreamState {
      * index is already loaded, the promise will be resolved immediately.
      */
     loadNearIndex(index: number): Promise<void>;
+    /**
+     * The index the loaded window will start at once `_loadNext()` has unloaded
+     * the page two pages back.
+     */
+    startAfterLoadingNext(): number;
+    /**
+     * The index the loaded window will end before (exclusive) once
+     * `_loadPrevious()` has unloaded the page two pages on.
+     */
+    endAfterLoadingPrevious(): number;
     /**
      * Load the next page of posts.
      */

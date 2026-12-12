@@ -50,13 +50,63 @@ class Manager
      * That subscription is an authenticated identity claim: AuthController only
      * signs it when the actor's own id matches, and the signature is verified
      * against the socket ID before the subscription is accepted. So the channel
-     * name tells us, authoritatively, who is on the other end of a socket —
-     * something private channels otherwise can't (only presence channels carry
-     * member data, and using one for typing would leak every reader's identity).
+     * name tells us, authoritatively, who is on the other end of a socket.
      *
      * @var array<string, int>
      */
     private array $socketUsers = [];
+
+    /**
+     * socketId => hrtime when the socket opened, for every open socket, whether
+     * or not it has subscribed to anything.
+     *
+     * @var array<string, int>
+     */
+    private array $openedAt = [];
+
+    /**
+     * userId => hrtime of their last termination. A signature never expires, so
+     * one obtained before a revocation, for a socket not yet subscribed, would
+     * still verify after it. Sockets opened before the cutoff may no longer join
+     * that user's channel.
+     *
+     * @var array<int, int>
+     */
+    private array $terminatedAt = [];
+
+    /**
+     * socketId => channelName => the user and credential the forum signed into
+     * that private or presence subscription. A credential is an access token
+     * (`token:<id>`) or an API key (`apiKey:<id>`). Both are also deleted in
+     * bulk, and tokens expire, without events, so they're checked periodically. See
+     * {@link \Flarum\Realtime\Websocket\RevokedTokenSweep}.
+     *
+     * @var array<string, array<string, array{user: ?int, credential: ?string}>>
+     */
+    private array $socketBindings = [];
+
+    /**
+     * credential => hrtime it was found revoked, so a signature bound to it, held
+     * for a socket that hadn't subscribed yet, is refused before it's served
+     * anything. Kept for {@see REVOKED_HORIZON} at most: a signature used
+     * after that is served until the quick check of new credentials drops it.
+     *
+     * @var array<string, int>
+     */
+    private array $revokedCredentials = [];
+
+    private const REVOKED_HORIZON = 600 * 1_000_000_000;
+
+    /**
+     * credential => socketId => the sockets refused for it, and on which channels,
+     * to be answered once the credential is checked again.
+     *
+     * @var array<string, array<string, array{connection: ConnectionInterface, channels: array<string, true>}>>
+     */
+    private array $declined = [];
+
+    /** @var array<string, true> */
+    private array $newCredentials = [];
 
     public function __construct(Settings $settings, Config $config)
     {
@@ -122,12 +172,23 @@ class Manager
         $isNewChannel = ! $this->has($channelName);
         $channel = $this->findOrCreate($channelName);
 
-        // subscribe() throws on an invalid private/presence signature. A channel
-        // we created only to serve this attempt must not outlive the rejection,
-        // or an unauthenticated client could fill the registry with empty
-        // channels one failed signature at a time.
+        // An invalid private/presence signature throws. A channel we created only
+        // to serve this attempt must not outlive the rejection, or an
+        // unauthenticated client could fill the registry with empty channels one
+        // failed signature at a time.
         try {
-            $subscribed = $channel->subscribe($connection, $payload);
+            $binding = $this->binding($channel, $connection, $payload);
+
+            // Checked before subscribe(), which tells a presence channel's
+            // members, and the socket, who is there. After the signature, so an
+            // unauthenticated client can't probe which users or credentials were revoked.
+            $refusal = match (true) {
+                $this->openedBeforeTermination($connection, $binding['user'] ?? null) => 'terminate',
+                isset($binding['credential'], $this->revokedCredentials[$binding['credential']]) => 'decline',
+                default => null,
+            };
+
+            $subscribed = $refusal === null && $channel->subscribe($connection, $payload);
         } catch (\Throwable $e) {
             if ($isNewChannel && ! $channel->hasConnections()) {
                 unset($this->channels[$channelName]);
@@ -136,12 +197,23 @@ class Manager
             throw $e;
         }
 
-        $this->connections[$socketId] = true;
-        $this->connectionsAllowed = count($this->connections) < $this->maxConnections;
+        if ($refusal === 'terminate') {
+            $this->terminate($connection);
+        } elseif ($refusal === 'decline') {
+            // Not closed: a reconnect would bring the same credential back, and if
+            // the forum still accepts it, that would loop. Checked again in case
+            // the daemon got it wrong (a clock ahead of the forum's, say).
+            $this->declined[$binding['credential']][$socketId]['connection'] = $connection;
+            $this->declined[$binding['credential']][$socketId]['channels'][$channelName] = true;
+            $this->recheckCredentials([$binding['credential']]);
+        }
 
         if ($subscribed) {
+            $this->connections[$socketId] = true;
+            $this->connectionsAllowed = count($this->connections) < $this->maxConnections;
             $this->socketChannels[$socketId][$channelName] = true;
             $this->rememberUserChannel($connection, $channelName);
+            $this->bind($connection, $channelName, $binding);
         } elseif ($isNewChannel && ! $channel->hasConnections()) {
             // A channel that declined the subscription and holds no one else.
             unset($this->channels[$channelName]);
@@ -158,9 +230,15 @@ class Manager
 
         $channel = $this->find($channelName);
 
-        if ($this->isUserChannel($channelName)) {
+        /** @phpstan-ignore-next-line */
+        if (isset($this->socketChannels[$connection->socketId][$channelName])) {
             /** @phpstan-ignore-next-line */
-            unset($this->socketUsers[$connection->socketId]);
+            unset($this->socketBindings[$connection->socketId][$channelName]);
+
+            if ($this->isUserChannel($channelName)) {
+                /** @phpstan-ignore-next-line */
+                unset($this->socketUsers[$connection->socketId]);
+            }
         }
 
         /** @phpstan-ignore-next-line */
@@ -191,14 +269,195 @@ class Manager
 
     private function isUserChannel(string $channelName): bool
     {
-        return (bool) preg_match('/^private-user=\d+$/', $channelName);
+        return (bool) preg_match('/^private-user=[1-9]\d*$/', $channelName);
     }
 
     private function rememberUserChannel(ConnectionInterface $connection, string $channelName): void
     {
-        if (preg_match('/^private-user=(\d+)$/', $channelName, $m)) {
+        if (preg_match('/^private-user=([1-9]\d*)$/', $channelName, $m)) {
             /** @phpstan-ignore-next-line */
             $this->socketUsers[$connection->socketId] = (int) $m[1];
+        }
+    }
+
+    /**
+     * Verifies the signature first: nothing in the payload is trusted before.
+     *
+     * @return array{user: ?int, credential: ?string}|null
+     */
+    private function binding(Channel $channel, ConnectionInterface $connection, stdClass $payload): ?array
+    {
+        $name = $channel->getName();
+
+        if (! Str::startsWith($name, ['private-', 'presence-'])) {
+            return null;
+        }
+
+        $channel->verifySignature($connection, $payload);
+
+        $data = $payload->channel_data ?? null;
+        $data = is_string($data) ? json_decode($data, true) : null;
+
+        if (! is_array($data)) {
+            $data = [];
+        }
+
+        if (preg_match('/^private-user=([1-9]\d*)$/', $name, $m)) {
+            $user = (int) $m[1];
+        } elseif (Str::startsWith($name, 'presence-')) {
+            $user = isset($data['user_id']) && ctype_digit((string) $data['user_id']) ? (int) $data['user_id'] : null;
+        } else {
+            $user = is_int($data['user'] ?? null) ? $data['user'] : null;
+        }
+
+        $credential = match (true) {
+            is_int($data['token'] ?? null) => "token:{$data['token']}",
+            is_int($data['apiKey'] ?? null) => "apiKey:{$data['apiKey']}",
+            default => null,
+        };
+
+        return $user === null && $credential === null ? null : ['user' => $user, 'credential' => $credential];
+    }
+
+    /**
+     * @param array{user: ?int, credential: ?string}|null $binding
+     */
+    private function bind(ConnectionInterface $connection, string $channelName, ?array $binding): void
+    {
+        if ($binding === null) {
+            return;
+        }
+
+        $credential = $binding['credential'];
+
+        // A credential this socket already holds is being watched; checking it on
+        // every channel joined would query again on each page a user opens.
+        /** @phpstan-ignore-next-line */
+        if ($credential !== null && ! in_array($credential, array_column($this->socketBindings[$connection->socketId] ?? [], 'credential'), true)) {
+            $this->newCredentials[$credential] = true;
+        }
+
+        /** @phpstan-ignore-next-line */
+        $this->socketBindings[$connection->socketId][$channelName] = $binding;
+    }
+
+    /**
+     * @param string[] $credentials
+     */
+    public function recheckCredentials(array $credentials): void
+    {
+        foreach ($credentials as $credential) {
+            $this->newCredentials[$credential] = true;
+        }
+    }
+
+    /**
+     * @param string[] $credentials
+     */
+    public function credentialsValid(array $credentials): void
+    {
+        foreach ($credentials as $id) {
+            unset($this->revokedCredentials[$id]);
+
+            // pusher-js never retries a subscription it got no answer to.
+            foreach ($this->declined[$id] ?? [] as $socketId => $declined) {
+                if (isset($this->openedAt[$socketId])) {
+                    $this->terminate($declined['connection']);
+                }
+            }
+
+            unset($this->declined[$id]);
+        }
+    }
+
+    /**
+     * Credentials bound since the last call: one revoked before any socket used
+     * it isn't known yet, so a signature held for it would otherwise be served
+     * until the next full sweep.
+     *
+     * @return string[]
+     */
+    public function takeNewCredentials(): array
+    {
+        $credentials = array_keys($this->newCredentials);
+        $this->newCredentials = [];
+
+        return $credentials;
+    }
+
+    /**
+     * @return string[]
+     */
+    public function credentialsInUse(): array
+    {
+        $credentials = [];
+
+        foreach ($this->socketBindings as $bindings) {
+            foreach ($bindings as $binding) {
+                if ($binding['credential'] !== null) {
+                    $credentials[$binding['credential']] = true;
+                }
+            }
+        }
+
+        return array_keys($credentials);
+    }
+
+    /**
+     * @param string[] $credentials
+     */
+    public function terminateCredentialConnections(array $credentials): void
+    {
+        $now = hrtime(true);
+
+        foreach ($credentials as $credential) {
+            $this->revokedCredentials[$credential] = $now;
+            $this->refuseDeclined($credential);
+        }
+
+        $credentials = array_flip($credentials);
+
+        $this->terminateBound(fn (array $binding) => $binding['credential'] !== null && isset($credentials[$binding['credential']]));
+    }
+
+    /**
+     * The same error pusher-js gets for a refused authorization, so the client
+     * stops waiting on the subscription and can tell the user.
+     */
+    private function refuseDeclined(string $credential): void
+    {
+        foreach ($this->declined[$credential] ?? [] as $socketId => $declined) {
+            if (! isset($this->openedAt[$socketId])) {
+                continue;
+            }
+
+            foreach (array_keys($declined['channels']) as $channelName) {
+                $declined['connection']->send(json_encode([
+                    'event' => 'pusher:subscription_error',
+                    'channel' => $channelName,
+                    'data' => json_encode(['type' => 'AuthError', 'error' => 'The session has ended.', 'status' => 403]),
+                ]));
+            }
+        }
+
+        unset($this->declined[$credential]);
+    }
+
+    /**
+     * @param callable(array{user: ?int, credential: ?string}): bool $matches
+     */
+    private function terminateBound(callable $matches): void
+    {
+        foreach ($this->socketBindings as $socketId => $bindings) {
+            foreach ($bindings as $channelName => $binding) {
+                if ($matches($binding)) {
+                    if ($connection = $this->find($channelName)?->connections()[$socketId] ?? null) {
+                        $this->terminate($connection);
+                    }
+
+                    break;
+                }
+            }
         }
     }
 
@@ -217,11 +476,78 @@ class Manager
         });
 
         /** @phpstan-ignore-next-line */
-        unset($this->connections[$connection->socketId], $this->socketUsers[$connection->socketId], $this->socketChannels[$connection->socketId]);
+        unset($this->connections[$connection->socketId], $this->socketUsers[$connection->socketId], $this->socketChannels[$connection->socketId], $this->openedAt[$connection->socketId], $this->socketBindings[$connection->socketId]);
 
         $this->connectionsAllowed = count($this->connections) < $this->maxConnections;
 
         return $this->createFulfilledPromise(true);
+    }
+
+    public function connectionOpened(ConnectionInterface $connection): void
+    {
+        /** @phpstan-ignore-next-line */
+        $this->openedAt[$connection->socketId] = hrtime(true);
+    }
+
+    public function terminateUserConnections(int $userId): void
+    {
+        $this->terminatedAt[$userId] = hrtime(true);
+
+        foreach ($this->find("private-user=$userId")?->connections() ?? [] as $connection) {
+            $this->terminate($connection);
+        }
+
+        $this->terminateBound(fn (array $binding) => $binding['user'] === $userId);
+    }
+
+    /**
+     * Forget cutoffs older than every open socket: only a socket opened before
+     * them could hold a signature they'd refuse.
+     */
+    public function pruneTerminations(): void
+    {
+        $oldest = $this->openedAt ? min($this->openedAt) : PHP_INT_MAX;
+        $cutoff = max($oldest, hrtime(true) - self::REVOKED_HORIZON);
+
+        $this->terminatedAt = array_filter($this->terminatedAt, fn (int $at) => $at >= $oldest);
+        $this->revokedCredentials = array_filter($this->revokedCredentials, fn (int $at) => $at >= $cutoff);
+
+        foreach ($this->declined as $credential => $sockets) {
+            $sockets = array_intersect_key($sockets, $this->openedAt);
+
+            if ($sockets && isset($this->revokedCredentials[$credential])) {
+                $this->declined[$credential] = $sockets;
+            } else {
+                unset($this->declined[$credential]);
+            }
+        }
+    }
+
+    private function openedBeforeTermination(ConnectionInterface $connection, ?int $userId): bool
+    {
+        if ($userId === null || ! isset($this->terminatedAt[$userId])) {
+            return false;
+        }
+
+        /** @phpstan-ignore-next-line */
+        return ($this->openedAt[$connection->socketId] ?? 0) <= $this->terminatedAt[$userId];
+    }
+
+    /**
+     * Close code 4200 makes pusher-js reconnect at once, on a new socket: a
+     * session that is still valid authorizes again, a revoked one is refused.
+     */
+    private function terminate(ConnectionInterface $connection): void
+    {
+        // Before the stream closes, so the socket is out of every broadcast list
+        // and the forum's channel listing.
+        /** @phpstan-ignore-next-line */
+        foreach (array_keys($this->socketChannels[$connection->socketId] ?? []) as $name) {
+            $this->unsubscribeFromChannel($connection, $name, new stdClass());
+        }
+
+        /** @phpstan-ignore-next-line Ratchet's interface omits the close code its connections take. */
+        $connection->close(4200);
     }
 
     public function findOrCreate(string $channel): ?Channel

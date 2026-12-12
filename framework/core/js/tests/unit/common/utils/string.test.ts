@@ -165,4 +165,48 @@ describe('string', () => {
     const stringToTransform = 'helloWorld';
     expect(string.camelCaseToSnakeCase(stringToTransform)).toBe('hello_world');
   });
+
+  describe('generateRandomString', () => {
+    it('throws when length is less than 0', () => {
+      expect(() => string.generateRandomString(-1)).toThrow('Cannot generate a random string with length less than 0.');
+    });
+
+    it('returns an empty string when length is 0', () => {
+      expect(string.generateRandomString(0)).toBe('');
+    });
+
+    it.each([2, 16, 32])('returns a hex string of exact even length %i', (length) => {
+      const result = string.generateRandomString(length);
+      expect(result).toHaveLength(length);
+      expect(result).toMatch(/^[0-9a-f]+$/);
+    });
+
+    it.each([1, 5, 15])('returns a hex string of exact odd length %i', (length) => {
+      const result = string.generateRandomString(length);
+      expect(result).toHaveLength(length);
+      expect(result).toMatch(/^[0-9a-f]+$/);
+    });
+
+    it('handles lengths exceeding the 65,536-byte getRandomValues quota', () => {
+      const originalGetRandomValues = window.crypto.getRandomValues.bind(window.crypto);
+      const chunkLengths: number[] = [];
+      window.crypto.getRandomValues = ((view: ArrayBufferView) => {
+        chunkLengths.push(view.byteLength);
+        const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+        bytes.fill(chunkLengths.length === 1 ? 0xaa : 0xbb);
+        return view;
+      }) as typeof window.crypto.getRandomValues;
+
+      try {
+        const result = string.generateRandomString(131073);
+        expect(chunkLengths).toEqual([65536, 1]);
+        expect(result).toHaveLength(131073);
+        expect(result.slice(0, 4)).toBe('aaaa');
+        expect(result.slice(131068, 131072)).toBe('aaaa');
+        expect(result.slice(131072)).toBe('b');
+      } finally {
+        window.crypto.getRandomValues = originalGetRandomValues;
+      }
+    });
+  });
 });

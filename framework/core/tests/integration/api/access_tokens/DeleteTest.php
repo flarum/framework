@@ -10,6 +10,7 @@
 namespace Flarum\Tests\integration\api\access_tokens;
 
 use Carbon\Carbon;
+use Flarum\Api\ApiKey;
 use Flarum\Group\Group;
 use Flarum\Http\AccessToken;
 use Flarum\Http\DeveloperAccessToken;
@@ -17,7 +18,9 @@ use Flarum\Http\RememberAccessToken;
 use Flarum\Http\SessionAccessToken;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\Event\OtherSessionsTerminated;
 use Flarum\User\User;
+use Illuminate\Contracts\Events\Dispatcher;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -160,6 +163,76 @@ class DeleteTest extends TestCase
     }
 
     #[Test]
+    public function terminating_all_other_sessions_with_a_token_header_keeps_that_token()
+    {
+        $this->prepareDatabase([
+            AccessToken::class => [
+                ['id' => 7, 'token' => 'g', 'user_id' => 1, 'last_activity_at' => Carbon::now(), 'type' => 'session_remember'],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/sessions')->withAddedHeader('Authorization', 'Token g')
+        );
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(
+            ['g'],
+            AccessToken::query()
+                ->where('user_id', 1)
+                ->whereIn('type', [SessionAccessToken::$type, RememberAccessToken::$type])
+                ->pluck('token')
+                ->all()
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/api/access-tokens')->withAddedHeader('Authorization', 'Token g')
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
+    public function terminating_all_other_sessions_with_an_api_key_ends_every_session()
+    {
+        $this->prepareDatabase([
+            ApiKey::class => [
+                ['key' => 'apikey', 'user_id' => 1, 'created_at' => Carbon::now()->toDateTimeString()],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/sessions')->withAddedHeader('Authorization', 'Token apikey')
+        );
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(
+            0,
+            AccessToken::query()
+                ->where('user_id', 1)
+                ->whereIn('type', [SessionAccessToken::$type, RememberAccessToken::$type])
+                ->count()
+        );
+    }
+
+    #[Test]
+    public function user_can_delete_the_token_a_token_header_authenticated_with()
+    {
+        $this->prepareDatabase([
+            AccessToken::class => [
+                ['id' => 7, 'token' => 'g', 'user_id' => 1, 'last_activity_at' => Carbon::now(), 'type' => 'session_remember'],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/access-tokens/7')->withAddedHeader('Authorization', 'Token g')
+        );
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertNull(AccessToken::query()->find(7));
+    }
+
+    #[Test]
     public function terminting_all_other_sessions_does_not_delete_dev_tokens()
     {
         $response = $this->send(
@@ -176,6 +249,57 @@ class DeleteTest extends TestCase
                 ->where('type', DeveloperAccessToken::$type)
                 ->count()
         );
+    }
+
+    #[Test]
+    public function terminating_all_other_sessions_dispatches_an_event_after_the_tokens_are_gone()
+    {
+        $dispatched = [];
+
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(
+            OtherSessionsTerminated::class,
+            function (OtherSessionsTerminated $event) use (&$dispatched) {
+                $dispatched[] = [
+                    $event->user->id,
+                    AccessToken::query()->where('user_id', 1)->where('type', SessionAccessToken::$type)->count(),
+                ];
+            }
+        );
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/sessions', [
+                'authenticatedAs' => 1,
+            ])
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertSame([[1, 0]], $dispatched);
+    }
+
+    #[Test]
+    public function terminating_no_other_sessions_dispatches_no_event()
+    {
+        $this->app();
+
+        AccessToken::query()->where('user_id', 2)->whereIn('type', [SessionAccessToken::$type, RememberAccessToken::$type])->delete();
+
+        $dispatched = false;
+
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(
+            OtherSessionsTerminated::class,
+            function () use (&$dispatched) {
+                $dispatched = true;
+            }
+        );
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/sessions', [
+                'authenticatedAs' => 2,
+            ])
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertFalse($dispatched);
     }
 
     public static function canDeleteTokensDataProvider(): array

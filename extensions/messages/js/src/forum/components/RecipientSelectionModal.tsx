@@ -7,6 +7,9 @@ import type Mithril from 'mithril';
 
 export interface IRecipientSelectionModalAttrs extends IUserSelectionModalAttrs {
   selectedGroups?: Group[];
+  excludedGroups?: Group[];
+  /** How many more groups may be chosen: fewer than 10 where some are in already. */
+  maxGroups?: number;
   onsubmitGroups: (groups: Group[]) => void;
 }
 
@@ -22,7 +25,7 @@ export default class RecipientSelectionModal extends UserSelectionModal<IRecipie
   content(): Mithril.Children {
     const groups = [
       ...new Set([...this.selectedGroups(), ...app.store.all<Group>('groups').filter((group) => group.attribute<boolean>('canMessage') === true)]),
-    ];
+    ].filter((group) => !this.attrs.excludedGroups?.includes(group));
     return [
       super.content(),
       groups.length > 0 && (
@@ -38,7 +41,8 @@ export default class RecipientSelectionModal extends UserSelectionModal<IRecipie
                   data-group={group.id()}
                   checked={this.selectedGroups().includes(group)}
                   disabled={
-                    !this.selectedGroups().includes(group) && (group.attribute<boolean>('canMessage') !== true || this.selectedGroups().length >= 10)
+                    !this.selectedGroups().includes(group) &&
+                    (group.attribute<boolean>('canMessage') !== true || this.selectedGroups().length >= this.maxGroups())
                   }
                   onchange={() =>
                     this.selectedGroups(
@@ -56,10 +60,14 @@ export default class RecipientSelectionModal extends UserSelectionModal<IRecipie
     ];
   }
 
+  maxGroups(): number {
+    return this.attrs.maxGroups ?? 10;
+  }
+
   meetsRequirements(): boolean {
     return (
       this.selectedGroups().every((group) => group.attribute<boolean>('canMessage') === true) &&
-      this.selectedGroups().length <= 10 &&
+      this.selectedGroups().length <= this.maxGroups() &&
       (super.meetsRequirements() || (this.selected().length === 0 && this.selectedGroups().length > 0))
     );
   }
