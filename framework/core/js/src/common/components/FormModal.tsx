@@ -45,13 +45,22 @@ export default abstract class FormModal<ModalAttrs extends IFormModalAttrs = IFo
     if (error.status === 422 && error.response?.errors?.length) {
       for (const err of error.response.errors as any[]) {
         const pointer = err?.source?.pointer;
-        const match = typeof pointer === 'string' ? /^\/data\/(?:attributes|relationships)\/(.+)$/.exec(pointer) : null;
+
+        if (typeof pointer !== 'string') {
+          continue;
+        }
+
+        if (pointer === '/data/attributes' || pointer === '/data/relationships') {
+          continue;
+        }
+
+        const match = /^\/data\/(?:attributes|relationships)\/(.+)$/.exec(pointer);
 
         if (!match) {
           continue;
         }
 
-        const [segment] = match[1].split('/');
+        const segment = match[1].split('/')[0];
         const name = segment.replace(/~1/g, '/').replace(/~0/g, '~');
 
         if (!name) {
