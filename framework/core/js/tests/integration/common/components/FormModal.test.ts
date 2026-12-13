@@ -116,12 +116,40 @@ describe('FormModal onerror', () => {
     expect(selected).toEqual([]);
   });
 
-  it('falls through to a later error with a usable pointer', () => {
+  it('falls through unmatched pointers and stops at the first matching field', () => {
     const { modal, selected } = modalWithFields(['title', 'user']);
-    const error = requestError([{ detail: 'first' }, { source: { pointer: '/data/relationships/user' } }]);
+    const error = requestError([
+      { detail: 'first' },
+      { source: { pointer: '/data/relationships/missing' } },
+      { source: { pointer: '/data/attributes/title' } },
+      { source: { pointer: '/data/relationships/user' } },
+    ]);
 
     expect(() => modal.onerror(error)).not.toThrow();
-    expect(selected).toEqual(['user']);
+    expect(selected).toEqual(['title']);
+  });
+
+  it('skips a pointer that identifies the attributes container', () => {
+    const { modal, selected } = modalWithFields(['attributes', 'title']);
+    const error = requestError([{ source: { pointer: '/data/attributes' } }, { source: { pointer: '/data/attributes/title' } }]);
+
+    expect(() => modal.onerror(error)).not.toThrow();
+    expect(selected).toEqual(['title']);
+  });
+
+  it('does not select an unrelated field for a nested relationship pointer', () => {
+    const { modal, selected } = modalWithFields(['id', 'title']);
+    const error = requestError([{ source: { pointer: '/data/relationships/user/data/id' } }, { source: { pointer: '/data/attributes/title' } }]);
+
+    expect(() => modal.onerror(error)).not.toThrow();
+    expect(selected).toEqual(['title']);
+  });
+
+  it('unescapes JSON pointer tokens in field names', () => {
+    const { modal, selected } = modalWithFields(['a/b']);
+
+    expect(() => modal.onerror(requestError([{ source: { pointer: '/data/attributes/a~1b' } }]))).not.toThrow();
+    expect(selected).toEqual(['a/b']);
   });
 });
 
