@@ -145,6 +145,22 @@ describe('FormModal onerror', () => {
     expect(selected).toEqual(['title']);
   });
 
+  it('resolves a nested relationship pointer to the relationship field, not the nested segment', () => {
+    const { modal, selected } = modalWithFields(['id', 'user', 'title']);
+    const error = requestError([{ source: { pointer: '/data/relationships/user/data/id' } }, { source: { pointer: '/data/attributes/title' } }]);
+
+    expect(() => modal.onerror(error)).not.toThrow();
+    expect(selected).toEqual(['user']);
+  });
+
+  it('skips a pointer that identifies the relationships container', () => {
+    const { modal, selected } = modalWithFields(['relationships', 'title']);
+    const error = requestError([{ source: { pointer: '/data/relationships' } }, { source: { pointer: '/data/attributes/title' } }]);
+
+    expect(() => modal.onerror(error)).not.toThrow();
+    expect(selected).toEqual(['title']);
+  });
+
   it('unescapes JSON pointer tokens in field names', () => {
     const { modal, selected } = modalWithFields(['a/b']);
 
