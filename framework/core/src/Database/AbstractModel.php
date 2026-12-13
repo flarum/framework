@@ -55,12 +55,15 @@ abstract class AbstractModel extends Eloquent
     public static array $defaults = [];
 
     /**
-     * Resolved casts, keyed by model class.
+     * Resolved custom casts from `$customCasts` across the class hierarchy,
+     * keyed by model class.
      *
      * Eloquent asks for the casts on every attribute access, so resolving the
      * class hierarchy each time is measurable: an index request resolved them
-     * over 130,000 times. The result only changes when an extender registers
-     * new casts, which is what flushCastsCache() is for.
+     * over 130,000 times. Instance casts (such as query-time `withCasts()` or
+     * `mergeCasts()`) live on `$this->casts` and are merged via `parent::getCasts()`
+     * on each call. The cached custom casts only change when an extender
+     * registers new casts, which is what flushCastsCache() is for.
      *
      * @var array<class-string, array<string, string>>
      */
@@ -114,17 +117,21 @@ abstract class AbstractModel extends Eloquent
 
     public function getCasts(): array
     {
-        if (isset(static::$castsCache[static::class])) {
-            return static::$castsCache[static::class];
+        if (! isset(static::$castsCache[static::class])) {
+            $customCasts = [];
+
+            foreach (array_merge(array_reverse(class_parents($this)), [static::class]) as $class) {
+                $customCasts = array_merge($customCasts, Arr::get(static::$customCasts, $class, []));
+            }
+
+            static::$castsCache[static::class] = $customCasts;
         }
 
-        $casts = parent::getCasts();
-
-        foreach (array_merge(array_reverse(class_parents($this)), [static::class]) as $class) {
-            $casts = array_merge($casts, Arr::get(static::$customCasts, $class, []));
+        if (static::$castsCache[static::class] === []) {
+            return parent::getCasts();
         }
 
-        return static::$castsCache[static::class] = $casts;
+        return array_merge(parent::getCasts(), static::$castsCache[static::class]);
     }
 
     /**
