@@ -71,8 +71,12 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
     if (e.shiftKey || e.metaKey || e.ctrlKey || e.button === 1) e.stopPropagation();
   }
 
-  onclick() {
+  onclick(e?: MouseEvent) {
     if (app.drawer.isOpen()) {
+      // In the drawer this control opens a page, not the dropdown. Keep the
+      // click from Bootstrap's toggle, or the dropdown stays open and covers
+      // the drawer the next time it opens.
+      e?.stopPropagation();
       this.goToRoute();
     } else {
       // A list that fails to load has shown its own error.

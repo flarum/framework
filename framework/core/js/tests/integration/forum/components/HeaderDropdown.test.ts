@@ -20,10 +20,19 @@ class TestHeaderDropdown extends HeaderDropdown {
     return null;
   }
 
-  goToRoute() {}
+  goToRoute() {
+    goToRoute();
+  }
 }
 
-beforeAll(useRealBootstrapTooltips);
+const goToRoute = jest.fn();
+
+beforeAll(async () => {
+  await useRealBootstrapTooltips();
+  // The forum loads Bootstrap's dropdown plugin, whose document-level click
+  // handler opens any dropdown whose toggle is clicked.
+  await import('bootstrap/js/dropdown');
+});
 
 let root: HTMLElement | undefined;
 let drawer: HTMLElement | undefined;
@@ -96,4 +105,28 @@ test('does not show a tooltip while the phone drawer is open', () => {
   $(button).trigger('mouseleave');
   $(button).trigger('mouseenter');
   expect($('.tooltip.in .tooltip-inner').text()).toBe('Notifications');
+});
+
+test('opens its page from the phone drawer without leaving the dropdown open', () => {
+  drawer = document.createElement('div');
+  drawer.id = 'drawer';
+  document.body.appendChild(drawer);
+
+  root = document.createElement('div');
+  drawer.appendChild(root);
+  const load = jest.fn();
+  m.mount(root, { view: () => m(TestHeaderDropdown, { label: 'Notifications', state: { load } }) });
+
+  app.drawer.show();
+
+  goToRoute.mockClear();
+  root.querySelector<HTMLElement>('button.Dropdown-toggle')!.click();
+
+  expect(goToRoute).toHaveBeenCalledTimes(1);
+  expect(load).not.toHaveBeenCalled();
+
+  // The drawer closes on the route change, but a dropdown left open would be
+  // the first thing shown when it opens again: on phones an open dropdown is
+  // a sheet over everything, drawer included.
+  expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(false);
 });
