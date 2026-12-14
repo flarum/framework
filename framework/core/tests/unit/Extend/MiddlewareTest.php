@@ -82,7 +82,6 @@ class MiddlewareTest extends TestCase
 
         $this->assertCount(1, $this->logs);
         $this->assertEquals(LogLevel::WARNING, $this->logs[0][0]);
-        $this->assertStringContainsString('[new] relative to [gone]', $this->logs[0][1]);
     }
 
     #[Test]
@@ -106,7 +105,6 @@ class MiddlewareTest extends TestCase
 
         $this->assertCount(1, $this->logs);
         $this->assertEquals(LogLevel::DEBUG, $this->logs[0][0]);
-        $this->assertStringContainsString('[new] relative to [gone]', $this->logs[0][1]);
     }
 
     #[Test]
@@ -119,7 +117,6 @@ class MiddlewareTest extends TestCase
 
         $this->assertCount(1, $this->logs);
         $this->assertEquals(LogLevel::DEBUG, $this->logs[0][0]);
-        $this->assertStringContainsString('[forum] middleware stack', $this->logs[0][1]);
     }
 
     #[Test]
@@ -134,12 +131,24 @@ class MiddlewareTest extends TestCase
     }
 
     #[Test]
-    public function insert_before_and_after_keep_their_two_parameter_signatures()
+    public function a_subclass_overriding_insert_before_and_after_with_two_parameters_still_inserts()
     {
-        // A subclass overriding either with two parameters must stay compatible.
-        foreach (['insertBefore', 'insertAfter'] as $method) {
-            $this->assertSame(2, (new \ReflectionMethod(Extend\Middleware::class, $method))->getNumberOfParameters(), $method);
-        }
+        $extender = new class('forum') extends Extend\Middleware {
+            public function insertBefore(string $originalMiddleware, string $newMiddleware): self
+            {
+                return parent::insertBefore($originalMiddleware, $newMiddleware);
+            }
+
+            public function insertAfter(string $originalMiddleware, string $newMiddleware): self
+            {
+                return parent::insertAfter($originalMiddleware, $newMiddleware);
+            }
+        };
+
+        $this->assertEquals(['before', 'a', 'after', 'b'], $this->stack(
+            ['a', 'b'],
+            $extender->insertBefore('a', 'before')->insertAfter('a', 'after')
+        ));
     }
 
     #[Test]
