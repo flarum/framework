@@ -75,8 +75,14 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
     if (app.drawer.isOpen()) {
       // In the drawer this control opens a page, not the dropdown. Keep the
       // click from Bootstrap's toggle, or the dropdown stays open and covers
-      // the drawer the next time it opens.
-      e?.stopPropagation();
+      // the drawer the next time it opens. Bootstrap listens on the document,
+      // and also on the button itself once a CloseWatcher has toggled it, so
+      // stop the click here rather than only its bubbling.
+      e?.stopImmediatePropagation();
+
+      // Opening a page closes the drawer, but tapping the page that is already
+      // open changes nothing; close it here.
+      app.drawer.hide();
       this.goToRoute();
     } else {
       // A list that fails to load has shown its own error.
