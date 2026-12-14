@@ -1,4 +1,5 @@
 import app from '../../app';
+import Icon from '../../components/Icon';
 import Select from '../../components/Select';
 import type Model from '../../Model';
 import ItemList from '../../utils/ItemList';
@@ -51,7 +52,7 @@ export function formGroup(ctx: InputContext, control: Mithril.Children, id?: str
 export type Choices = [string, string][];
 
 /**
- * A native select over ordered choices, `ctx.stream` holding the value (`''` for none).
+ * Core's `Select` markup over ordered choices, `ctx.stream` holding the value (`''` for none).
  */
 export function orderedSelect(choices: Choices, ctx: InputContext, attrs: Record<string, unknown> = {}): Mithril.Children {
   const value = ctx.stream() ?? '';
@@ -71,6 +72,7 @@ export function orderedSelect(choices: Choices, ctx: InputContext, attrs: Record
           </option>
         ))}
       </select>
+      <Icon name="fas fa-sort" className="Select-caret" />
     </span>
   );
 }

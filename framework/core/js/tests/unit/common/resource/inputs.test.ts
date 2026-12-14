@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
+import Select from '../../../../src/common/components/Select';
 import Model from '../../../../src/common/Model';
 import Stream from '../../../../src/common/utils/Stream';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
@@ -30,6 +31,15 @@ const things = descriptor([fd('title', 'string', { constraints: { maxLength: 120
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const model = (id: string) => ({ id: () => id, attribute: () => `Item ${id}` }) as any;
+
+const childSkeleton = (element: Element) => Array.from(element.children, (child) => `${child.localName}.${child.className}`);
+
+function expectCoreSelectMarkup(out: any) {
+  const coreSelect: Element = mq(Select, { options: { a: 'A' } }).first('*');
+  const wrapper: Element = out.first(`${coreSelect.localName}.${coreSelect.className}`);
+
+  expect(childSkeleton(wrapper)).toEqual(childSkeleton(coreSelect));
+}
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -106,6 +116,7 @@ describe('default filter inputs', () => {
     });
 
     expect(out.find('option').map((o: any) => o.getAttribute('value'))).toEqual(['', '1', '0']);
+    expectCoreSelectMarkup(out);
   });
 
   test('types without a renderer fall back to a bare input, not a FormGroup', () => {
@@ -360,6 +371,7 @@ describe('RelationInput', () => {
 
     expect(out.find('option').map((o: any) => o.getAttribute('value'))).toEqual(['', '12', '3', '7']);
     expect(out.first('option').textContent).toBe('None');
+    expectCoreSelectMarkup(out);
   });
 
   test('a pending search hides "Load more" until its first page lands', () => {

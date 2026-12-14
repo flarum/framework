@@ -1,6 +1,7 @@
 import app from '../../app';
 import Component, { type ComponentAttrs } from '../../Component';
 import Button from '../../components/Button';
+import Icon from '../../components/Icon';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import Switch from '../../components/Switch';
 import type Model from '../../Model';
@@ -124,8 +125,8 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     const selected = this.selected()[0] ?? null;
     const value = selected ? selected.id() : '';
 
-    // A native select over ordered options: core's Select takes an object, which would put
-    // integer-like ids first and lose the search relevance and "Load more" order.
+    // Core's Select markup, not Select itself: its options object would put integer-like ids
+    // first and lose the search relevance and "Load more" order.
     return (
       <span className="Select">
         <select
@@ -142,6 +143,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
             </option>
           ))}
         </select>
+        <Icon name="fas fa-sort" className="Select-caret" />
       </span>
     );
   }
