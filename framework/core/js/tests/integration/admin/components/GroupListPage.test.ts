@@ -202,6 +202,16 @@ describe('GroupListPage', () => {
     expect(app.resources.get('widgets').constructor).toBe(ResourceDefinition);
   });
 
+  test('the definition names the type by the descriptor label', async () => {
+    const descriptor = groupsDescriptor();
+    descriptor.label = { one: 'Team', other: 'Teams' };
+    request.mockImplementation(() => Promise.resolve(schemaDocument(descriptor, 'groups')));
+
+    const definition = await new GroupDefinition().load();
+
+    expect([definition.label(1), definition.label(2)]).toEqual(['Team', 'Teams']);
+  });
+
   test('create opens the form modal; delete opens the delete modal naming the group', async () => {
     const out = await rendered();
 
@@ -230,16 +240,8 @@ describe('GroupListPage', () => {
     );
 
     expect(extractText(modal.title())).toBe(
-      app.translator.trans(
-        'core.admin.resource.form.create_title',
-        { label: app.translator.trans('core.admin.groups.label', { count: 1 }, true) },
-        true
-      )
+      app.translator.trans('core.admin.resource.form.create_title', { label: groupsDescriptor().label!.one }, true)
     );
-    expect([new GroupDefinition().label(1), new GroupDefinition().label(2)]).toEqual([
-      app.translator.trans('core.admin.groups.label', { count: 1 }, true),
-      app.translator.trans('core.admin.groups.label', { count: 2 }, true),
-    ]);
     expect(out).toHaveElement('input[name=nameSingular][required][placeholder="Singular (e.g. Mod)"]');
     expect(out).toHaveElement('input[name=namePlural][required]');
     expect(out).toHaveElement('.ResourceForm-field--color .ColorInput');

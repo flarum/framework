@@ -19,7 +19,6 @@ core:
         user: User
       current_session: Current session
       description: "See and revoke the sessions and developer tokens of your forum's users."
-      label: "{count, plural, one {Access token} other {Access tokens}}"
       never: Never
       revoke:
         bulk_confirmation: "{count, plural, one {Revoke # access token? Whatever is signed in with it is logged out at once.} other {Revoke # access tokens? Whatever is signed in with them is logged out at once.}}"
@@ -578,7 +577,6 @@ core:
         name_singular: Name (singular)
       icon_image_text: => core.ref.icon_image_text
       icon_text: => core.ref.icon_text
-      label: "{count, plural, one {Group} other {Groups}}"
       title: Groups
 
     # These translations are used in the secondary header.
@@ -822,7 +820,6 @@ core:
 
         invalid_column_content: Invalid
 
-      label: "{count, plural, one {User} other {Users}}"
       title: => core.ref.users
 
   # Translations in this namespace are used by the forum user interface.

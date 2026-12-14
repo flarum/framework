@@ -6,7 +6,6 @@ import { patchFilter } from '../../../common/resource/fieldsFromDescriptor';
 import ResourceDefinition from '../../../common/resource/ResourceDefinition';
 import type { FieldDescriptor, FilterDescriptor, FilterResolver } from '../../../common/resource/types';
 import type ItemList from '../../../common/utils/ItemList';
-import extractText from '../../../common/utils/extractText';
 
 /**
  * The users definition (`app.resources.get('users')`). Its built-in `delete` stays on the rows (the
@@ -18,10 +17,6 @@ import extractText from '../../../common/utils/extractText';
 export default class UsersDefinition extends ResourceDefinition<User> {
   constructor(type: string = 'users') {
     super(type);
-  }
-
-  label(count: number): string {
-    return extractText(app.translator.trans('core.admin.users.label', { count }));
   }
 
   /**

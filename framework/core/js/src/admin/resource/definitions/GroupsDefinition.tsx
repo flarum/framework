@@ -8,7 +8,6 @@ import ResourceDefinition from '../../../common/resource/ResourceDefinition';
 import { patchInput } from '../../../common/resource/field';
 import type { Field } from '../../../common/resource/types';
 import type ItemList from '../../../common/utils/ItemList';
-import extractText from '../../../common/utils/extractText';
 
 /**
  * The groups definition (`app.resources.get('groups')`): a badge column in front of the names, help
@@ -85,9 +84,5 @@ export default class GroupsDefinition extends ResourceDefinition<Group> {
   /** A handful of records, nothing to export. */
   canExport(): boolean {
     return false;
-  }
-
-  label(count: number): string {
-    return extractText(app.translator.trans('core.admin.groups.label', { count }));
   }
 }

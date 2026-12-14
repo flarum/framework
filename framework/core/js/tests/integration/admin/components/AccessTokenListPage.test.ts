@@ -248,7 +248,6 @@ describe('AccessTokenListPage', () => {
     expect(modal).toContainRaw('Backup script');
     expect(modal).toContainRaw('normal');
     expect(modal).toHaveElement('.AccessTokenRevokeModal-submit');
-    expect(new AccessTokenDefinition().label(2)).toBe(app.translator.trans('core.admin.access_tokens.label', { count: 2 }, true));
     expect(new AccessTokenDefinition().recordLabel(tokens()[2])).toBe(
       `${app.translator.trans('core.admin.access_tokens.types.session_remember', {}, true)} (Chrome on Mac)`
     );
@@ -256,6 +255,16 @@ describe('AccessTokenListPage', () => {
 
   test('the definition comes from app.resources', () => {
     expect(app.resources.get('access-tokens')).toBeInstanceOf(AccessTokenDefinition);
+  });
+
+  test('the definition names the type by the descriptor label', async () => {
+    const descriptor = accessTokensDescriptor();
+    descriptor.label = { one: 'Login', other: 'Logins' };
+    app.request = jest.fn(() => Promise.resolve(schemaDocument(descriptor, 'access-tokens'))) as any;
+
+    const definition = await new AccessTokenDefinition().load();
+
+    expect([definition.label(1), definition.label(2)]).toEqual(['Login', 'Logins']);
   });
 
   test('filters come from the descriptor, with readable type labels', async () => {

@@ -26,10 +26,6 @@ export default class AccessTokensDefinition extends ResourceDefinition<AccessTok
     return false;
   }
 
-  label(count: number): string {
-    return extractText(app.translator.trans('core.admin.access_tokens.label', { count }));
-  }
-
   /**
    * A developer token's title, else its type and device.
    */

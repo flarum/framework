@@ -341,6 +341,14 @@ describe('UserListPage', () => {
       expect((page as any).definition).toBeInstanceOf(UserResourceDefinition);
     });
 
+    test('the definition names the type by the descriptor label', async () => {
+      descriptor.label = { one: 'Member', other: 'Members' };
+
+      const definition = await new UserResourceDefinition().load();
+
+      expect([definition.label(1), definition.label(2)]).toEqual(['Member', 'Members']);
+    });
+
     test('override() on the definition prototype affects the page', async () => {
       patch(UserResourceDefinition.prototype, 'canExport');
       override(UserResourceDefinition.prototype, 'canExport', () => false);
