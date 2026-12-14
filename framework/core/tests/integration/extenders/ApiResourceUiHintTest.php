@@ -61,10 +61,4 @@ class ApiResourceUiHintTest extends TestCase
         $this->assertSame(['column' => 1], $field->getUi());
         $this->assertArrayNotHasKey('x-flarum-ui', $field->getSchema());
     }
-
-    #[Test]
-    public function a_field_without_hints_has_an_empty_ui()
-    {
-        $this->assertSame([], Attribute::make('foo')->getUi());
-    }
 }

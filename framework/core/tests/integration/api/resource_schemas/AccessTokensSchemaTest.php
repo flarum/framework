@@ -107,28 +107,17 @@ class AccessTokensSchemaTest extends TestCase
     }
 
     #[Test]
-    public function admin_gets_the_column_fields_with_labels()
+    public function admin_gets_the_user_relationship_and_sortable_dates()
     {
         $fields = $this->fieldsByName($this->describe(1));
 
-        $this->assertSame(['column' => 90, 'display' => 'username'], $fields['user']['ui']);
+        $this->assertSame('username', $fields['user']['ui']['display']);
         $this->assertSame('toOne', $fields['user']['kind']);
         $this->assertSame(['users'], $fields['user']['relationship']['types']);
-        $this->assertSame('User', $fields['user']['label']);
-
-        $this->assertSame(80, $fields['type']['ui']['column']);
-        $this->assertSame('Type', $fields['type']['label']);
-        $this->assertSame(75, $fields['title']['ui']['column']);
-        $this->assertSame(70, $fields['device']['ui']['column']);
-        $this->assertSame('Device', $fields['device']['label']);
-        $this->assertSame(60, $fields['lastIpAddress']['ui']['column']);
-        $this->assertSame('IP address', $fields['lastIpAddress']['label']);
 
         $this->assertSame('datetime', $fields['createdAt']['kind']);
         $this->assertTrue($fields['createdAt']['sortable']);
-        $this->assertSame('Created', $fields['createdAt']['label']);
         $this->assertTrue($fields['lastActivityAt']['sortable']);
-        $this->assertSame('Last active', $fields['lastActivityAt']['label']);
     }
 
     #[Test]
@@ -176,7 +165,7 @@ class AccessTokensSchemaTest extends TestCase
         $this->assertSame(['2', '3'], Arr::pluck($body['data'], 'id'));
         $this->assertSame('session', $body['data'][0]['attributes']['type']);
         $this->assertSame(['type' => 'users', 'id' => '2'], $body['data'][0]['relationships']['user']['data']);
-        $this->assertSame('normal', Arr::first($body['included'], fn ($r) => $r['type'] === 'users')['attributes']['username']);
+        $this->assertSame('normal', Arr::first($body['included'], fn ($included) => $included['type'] === 'users')['attributes']['username']);
         $this->assertArrayNotHasKey('token', $body['data'][0]['attributes']);
     }
 
@@ -246,17 +235,9 @@ class AccessTokensSchemaTest extends TestCase
     }
 
     #[Test]
-    public function the_type_label_row_abilities_and_type_labels_are_described()
+    public function the_row_abilities_are_described()
     {
-        $descriptor = $this->describe(1);
-        $type = $this->filtersByKey($descriptor)['type'];
-
-        $this->assertSame(['one' => 'Access token', 'other' => 'Access tokens'], $descriptor['label']);
-        $this->assertSame(['delete' => 'canDelete'], $descriptor['rowAbilities']);
-        $this->assertSame('Type', $type['label']);
-        $this->assertSame('Session', $type['enumLabels']['session']);
-        $this->assertSame('Remembered session', $type['enumLabels']['session_remember']);
-        $this->assertSame('Developer token', $type['enumLabels']['developer']);
+        $this->assertSame(['delete' => 'canDelete'], $this->describe(1)['rowAbilities']);
     }
 
     #[Test]

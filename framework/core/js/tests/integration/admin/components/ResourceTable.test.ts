@@ -142,8 +142,8 @@ describe('ResourceTable', () => {
 
   test('passing columns replaces the inferred columns and the actions column', async () => {
     const columns = new ItemList<ColumnData<Thing>>();
-    columns.add('label', { name: 'Label', content: (m) => `#${m.id()} ${m.attribute('name')}`, className: 'Thing-label' }, 20);
-    columns.add('price', { name: 'Cost', content: (m) => String(m.attribute('price')), sort: 'price' }, 10);
+    columns.add('label', { name: 'Label', content: (model) => `#${model.id()} ${model.attribute('name')}`, className: 'Thing-label' }, 20);
+    columns.add('price', { name: 'Cost', content: (model) => String(model.attribute('price')), sort: 'price' }, 10);
 
     const out = await rendered({ columns, className: 'Things-grid' });
 
@@ -206,7 +206,7 @@ describe('ResourceTable', () => {
   describe('loading', () => {
     test('the first load shows no rows; a sort keeps the rows on screen until the new page arrives', async () => {
       let resolve!: (value: unknown) => void;
-      find.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+      find.mockImplementationOnce(() => new Promise((settle) => (resolve = settle)));
 
       const out = mq(ResourceTable, { definition: new ResourceDefinition<Thing>('things') });
       await flush();
@@ -223,7 +223,7 @@ describe('ResourceTable', () => {
       expect(out).not.toHaveElement('.ResourceTable-container--loading');
       expect(out.find('tr[data-id]')).toHaveLength(2);
 
-      find.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+      find.mockImplementationOnce(() => new Promise((settle) => (resolve = settle)));
       out.click('th[data-column-name=price] button');
       out.redraw();
 
@@ -267,7 +267,7 @@ describe('ResourceTable', () => {
 
       find.mockImplementation(() => Promise.reject(new Error('500')));
       out.setValue('input.ResourceTable-search', 'knife');
-      await new Promise((r) => setTimeout(r, SEARCH_DELAY + 50));
+      await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY + 50));
       await flush();
       out.redraw();
 
@@ -281,7 +281,7 @@ describe('ResourceTable', () => {
 
       out.setValue('input.ResourceTable-search', 'knife');
       table.onremove({} as any);
-      await new Promise((r) => setTimeout(r, SEARCH_DELAY + 50));
+      await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY + 50));
 
       expect(find.mock.calls.length).toBe(calls);
     });
@@ -345,9 +345,9 @@ describe('ResourceTable', () => {
 
     function customColumns(): ItemList<ColumnData<Thing>> {
       const columns = new ItemList<ColumnData<Thing>>();
-      columns.add('label', { name: 'Label', content: (m) => `#${m.id()}`, toggleable: false }, 30);
-      columns.add('name', { name: 'Name', content: (m) => String(m.attribute('name')) }, 20);
-      columns.add('price', { name: 'Price', content: (m) => String(m.attribute('price')), hidden: true }, 10);
+      columns.add('label', { name: 'Label', content: (model) => `#${model.id()}`, toggleable: false }, 30);
+      columns.add('name', { name: 'Name', content: (model) => String(model.attribute('name')) }, 20);
+      columns.add('price', { name: 'Price', content: (model) => String(model.attribute('price')), hidden: true }, 10);
 
       return columns;
     }
@@ -363,7 +363,6 @@ describe('ResourceTable', () => {
       expect(out).not.toHaveElement('td[data-column-name=price]');
       expect(out).toHaveElement('td[data-column-name=name]');
       expect(out).not.toHaveElement('.ResourceTable-columnToggle input[name="price"]:checked');
-      expect(JSON.parse(window.localStorage.getItem('flarum.resourceTable.things.columns')!)).toEqual({ price: false });
 
       toggle(out, 'price', true);
 
@@ -612,7 +611,7 @@ describe('ResourceTable', () => {
         out.click('.ResourceTable-batchBar .ResourceTable-bulkDelete');
         await confirmAction();
         await flush();
-        await new Promise((r) => setTimeout(r, 10));
+        await new Promise((resolve) => setTimeout(resolve, 10));
 
         expect(await modalClass((app.modal.show as jest.Mock<any>).mock.calls.at(-1)![0])).toBe(BulkResultModal);
         expect(rejections).toEqual([]);
@@ -639,10 +638,11 @@ describe('ResourceTable', () => {
 
       out.click('.ResourceTable-batchBar .ResourceTable-bulkDelete');
 
-      // The confirmation is a modal counting the deletable rows, never the native dialog.
+      expect(request).not.toHaveBeenCalled();
+
       const dialog = await confirmAction();
 
-      expect(dialog).toContainRaw('Delete 2 entries?');
+      expect(dialog).toContainRaw(app.translator.trans('core.lib.resource.bulk.delete_confirmation', { count: 2 }, true));
       expect(confirm).not.toHaveBeenCalled();
 
       const deletes = request.mock.calls.map(([options]) => options).filter((options) => options.method === 'DELETE');
@@ -651,7 +651,7 @@ describe('ResourceTable', () => {
       expect(await modalClass((app.modal.show as jest.Mock<any>).mock.calls.at(-1)![0])).toBe(BulkResultModal);
 
       const summary = (app.modal.show as jest.Mock).mock.calls.at(-1)![1] as { summary: BulkSummary<Thing> };
-      expect(summary.summary.ok.map((m) => m.id())).toEqual(['1', '3']);
+      expect(summary.summary.ok.map((model) => model.id())).toEqual(['1', '3']);
       expect(summary.summary.failed).toEqual([]);
       expect(summary.summary.skipped).toEqual([]);
 
@@ -686,8 +686,8 @@ describe('ResourceTable', () => {
       expect(out.find('.ResourceTable-toolbar')).toHaveLength(1);
       expect(out).toHaveElement('.ResourceTable-toolbar.ResourceTable-batchBar[role=group]');
       expect(out).not.toHaveElement('.ResourceTable-toolbarView');
-      expect(out.first('.ResourceTable-batchCount').textContent).toBe('2 items selected');
-      expect(out.first('.ResourceTable-status').textContent).toBe('2 items selected');
+      expect(out.first('.ResourceTable-batchCount').textContent).toBe(app.translator.trans('core.admin.resource.table.selected', { count: 2 }, true));
+      expect(out.first('.ResourceTable-status').textContent).toBe(app.translator.trans('core.admin.resource.table.selected', { count: 2 }, true));
       expect(out).toHaveElement('.ResourceTable-batchActions .ResourceTable-bulkArchive.ResourceTable-batchButton');
       expect(out).toHaveElement('.ResourceTable-batchActions .ResourceTable-batchDivider + .ResourceTable-batchCancel');
 
@@ -702,9 +702,13 @@ describe('ResourceTable', () => {
       const out = await rendered();
 
       expect(out.find('tr[data-id="1"] .ResourceTable-rowMenu')).toHaveLength(1);
-      expect(out).toHaveElementAttr('tr[data-id="1"] .ResourceTable-rowMenu .Dropdown-toggle', 'aria-label', 'Actions for Thing 1');
+      expect(out).toHaveElementAttr(
+        'tr[data-id="1"] .ResourceTable-rowMenu .Dropdown-toggle',
+        'aria-label',
+        app.translator.trans('core.admin.resource.table.row_actions_label', { name: 'Thing 1' }, true)
+      );
       expect(out).toHaveElement('tr[data-id="1"] .ResourceTable-rowMenu .Dropdown-toggle .fa-ellipsis-h');
-      expect(out.find('tr[data-id="1"] .ResourceTable-rowMenu .Dropdown-menu > li').map((li: any) => li.className)).toEqual([
+      expect(out.find('tr[data-id="1"] .ResourceTable-rowMenu .Dropdown-menu > li').map((item: any) => item.className)).toEqual([
         'item-edit',
         'Dropdown-separator',
         'item-delete',
@@ -734,7 +738,9 @@ describe('ResourceTable', () => {
       expect(out).toHaveElement('.ResourceTable-pagination .Pagination');
       expect(out).not.toHaveElement('.ResourceTable-prevNext');
       expect(out).toHaveElementAttr('.Pagination-input', 'value', '2');
-      expect(out.first('.Pagination-pageNumber').textContent).toContain('of 3');
+      expect(out.first('.Pagination-pageNumber').textContent).toContain(
+        app.translator.trans('core.lib.pagination.page_counter', { current: '', total: 3 }, true)
+      );
 
       out.click('.Pagination-next');
       await flush();
@@ -754,7 +760,7 @@ describe('ResourceTable', () => {
       expect(out).not.toHaveElement('.Pagination');
       expect(out).toHaveElement('.ResourceTable-prev[disabled]');
       expect(out).not.toHaveElement('.ResourceTable-next[disabled]');
-      expect(out.first('.ResourceTable-page').textContent).toBe('Page 1');
+      expect(out.first('.ResourceTable-page').textContent).toBe(app.translator.trans('core.admin.resource.table.page', { page: 1 }, true));
     });
 
     test('a single page shows no pagination', async () => {
@@ -772,14 +778,14 @@ describe('ResourceTable', () => {
       const empty = await rendered();
 
       expect(empty).toHaveElement('.ResourceTable-emptyState');
-      expect(empty).toContainRaw('Nothing here yet');
+      expect(empty).toContainRaw(app.translator.trans('core.admin.resource.table.empty_title', {}, true));
       expect(empty).toHaveElement('.ResourceTable-emptyState .ResourceTable-emptyCreate');
       expect(empty).not.toHaveElement('.ResourceTable-pagination');
 
       window.history.replaceState(null, '', '/admin#/things?q=nothing');
       const filtered = await rendered();
 
-      expect(filtered).toContainRaw('No results');
+      expect(filtered).toContainRaw(app.translator.trans('core.admin.resource.table.no_results_title', {}, true));
       expect(filtered).not.toHaveElement('.ResourceTable-emptyCreate');
 
       filtered.click('.ResourceTable-emptyClear');
@@ -927,8 +933,8 @@ describe('ResourceTable', () => {
       expect(await modalClass(modal)).toBe(ResourceActionModal);
 
       const dialog = mq(ResourceActionModal, { state: {}, animateShow: () => {}, animateHide: jest.fn(), ...attrs });
-      expect(dialog).toContainRaw('Delete 1 entry?');
-      expect(attrs.models.map((m: Thing) => m.id())).toEqual(['1']);
+      expect(dialog).toContainRaw(app.translator.trans('core.lib.resource.bulk.delete_confirmation', { count: 1 }, true));
+      expect(attrs.models.map((model: Thing) => model.id())).toEqual(['1']);
       expect(dialog).not.toHaveElement('.ResourceActionModal-skipped');
     });
 
@@ -1011,15 +1017,15 @@ describe('ResourceTable', () => {
 
     test('BulkResultModal groups failures by error code, then detail, one line each with the records', () => {
       const error = (errors: unknown[]) => new RequestError(422, JSON.stringify({ errors }), {} as any, {} as any);
-      const [a, b, c, d] = ['11', '12', '13', '14'].map((id) => thing(id));
+      const [denied, alsoDenied, locked, offline] = ['11', '12', '13', '14'].map((id) => thing(id));
       const summary = {
         ok: [],
         skipped: [],
         failed: [
-          { model: a, error: error([{ code: 'permission_denied', detail: 'You may not.' }]) },
-          { model: b, error: error([{ code: 'permission_denied', detail: 'You may not.' }]) },
-          { model: c, error: error([{ detail: 'Locked.' }]) },
-          { model: d, error: new Error('network') },
+          { model: denied, error: error([{ code: 'permission_denied', detail: 'You may not.' }]) },
+          { model: alsoDenied, error: error([{ code: 'permission_denied', detail: 'You may not.' }]) },
+          { model: locked, error: error([{ detail: 'Locked.' }]) },
+          { model: offline, error: new Error('network') },
         ],
       };
 
@@ -1033,8 +1039,8 @@ describe('ResourceTable', () => {
 
       expect(modal.find('.BulkResultModal-failed details').length).toBe(3);
       expect(modal).toHaveElementAttr('details[data-key=permission_denied]', 'data-count', '2');
-      expect(modal).toContainRaw('2 entries not processed: You may not.');
-      expect(modal).toContainRaw('1 entry not processed: Locked.');
+      expect(modal).toContainRaw(app.translator.trans('core.lib.resource.bulk.result_failed_group', { count: 2, reason: 'You may not.' }, true));
+      expect(modal).toContainRaw(app.translator.trans('core.lib.resource.bulk.result_failed_group', { count: 1, reason: 'Locked.' }, true));
       expect(modal).toHaveElement('details[data-key=unknown] li[data-id="14"]');
       expect(modal).toContainRaw('Thing 12');
     });

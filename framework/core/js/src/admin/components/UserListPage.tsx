@@ -18,7 +18,7 @@ import CreateUserModal from './CreateUserModal';
 import Icon from '../../common/components/Icon';
 import { renderColumn } from '../../common/resource/field';
 import RelationInput from '../../common/resource/inputs/RelationInput';
-import ResourceDefinition from '../../common/resource/ResourceDefinition';
+import type ResourceDefinition from '../../common/resource/ResourceDefinition';
 import type ResourceListState from '../../common/resource/ResourceListState';
 import type { Field } from '../../common/resource/types';
 import LoadingIndicator from '../../common/components/LoadingIndicator';
@@ -209,7 +209,7 @@ export default class UserListPage extends AdminPage {
         name: app.translator.trans('core.admin.users.grid.columns.display_name.title'),
         content: (user: User) => user.displayName(),
         // Nickname display names carry zero-width spaces (the nickname driver's email hardening).
-        csv: (user: User) => (user.displayName() ?? '').replace(/\u200B/g, ''),
+        csv: (user: User) => user.displayName().replace(/\u200B/g, ''),
       },
       85
     );

@@ -86,7 +86,7 @@ export function toCsv(rows: unknown[][], header: string[]): string {
 function today(): string {
   const now = new Date();
 
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
 }
 
 function abortError(signal: AbortSignal): unknown {

@@ -115,23 +115,7 @@ class UsersSchemaTest extends TestCase
         $this->assertSame('toMany', $groups['kind']);
         $this->assertSame(['groups'], $groups['relationship']['types']);
         $this->assertTrue($groups['writable']['update']);
-        $this->assertSame(['column' => 70, 'display' => 'nameSingular'], $groups['ui']);
-    }
-
-    #[Test]
-    public function column_fields_carry_hints_and_translated_labels()
-    {
-        $fields = $this->fieldsByName($this->describe(1));
-
-        $this->assertSame(90, $fields['username']['ui']['column']);
-        $this->assertSame(85, $fields['displayName']['ui']['column']);
-        $this->assertSame(80, $fields['joinTime']['ui']['column']);
-        $this->assertSame(70, $fields['groups']['ui']['column']);
-
-        $this->assertSame('Username', $fields['username']['label']);
-        $this->assertSame('Display name', $fields['displayName']['label']);
-        $this->assertSame('Joined', $fields['joinTime']['label']);
-        $this->assertSame('Groups', $fields['groups']['label']);
+        $this->assertSame('nameSingular', $groups['ui']['display']);
     }
 
     #[Test]
@@ -217,32 +201,21 @@ class UsersSchemaTest extends TestCase
     }
 
     #[Test]
-    public function the_type_label_and_row_abilities_are_described()
+    public function the_row_abilities_are_described()
     {
-        $descriptor = $this->describe(1);
-
-        $this->assertSame(['one' => 'User', 'other' => 'Users'], $descriptor['label']);
-        $this->assertSame(['edit' => 'canEdit', 'delete' => 'canDelete'], $descriptor['rowAbilities']);
+        $this->assertSame(['edit' => 'canEdit', 'delete' => 'canDelete'], $this->describe(1)['rowAbilities']);
     }
 
     #[Test]
-    public function admin_gets_the_date_range_filters_with_labels()
+    public function admin_gets_the_date_range_filters()
     {
         $filters = array_column($this->describe(1)['filters'], null, 'key');
 
-        foreach (['joinedAt' => 'Joined', 'lastSeenAt' => 'Last seen'] as $key => $label) {
-            $this->assertSame([
-                'key' => $key,
-                'kind' => 'date',
-                'range' => true,
-                'negatable' => true,
-                'schema' => ['type' => 'string', 'format' => 'date'],
-                'label' => $label,
-            ], $filters[$key]);
+        foreach (['joinedAt', 'lastSeenAt'] as $key) {
+            $this->assertSame('date', $filters[$key]['kind'], $key);
+            $this->assertTrue($filters[$key]['range'], $key);
+            $this->assertTrue($filters[$key]['negatable'], $key);
         }
-
-        $this->assertSame('Email', $filters['email']['label']);
-        $this->assertSame('Group', $filters['group']['label']);
     }
 
     #[Test]

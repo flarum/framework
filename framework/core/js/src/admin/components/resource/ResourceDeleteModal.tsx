@@ -39,9 +39,7 @@ export default class ResourceDeleteModal<
     ];
   }
 
-  /**
-   * The modal body: the `confirmation` naming the record.
-   */
+  /** `confirmation`, naming the record. */
   bodyItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
@@ -58,9 +56,7 @@ export default class ResourceDeleteModal<
     return items;
   }
 
-  /**
-   * The footer buttons: `cancel` and `submit`.
-   */
+  /** `cancel` and `submit`. */
   footerItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
@@ -107,11 +103,13 @@ export default class ResourceDeleteModal<
 
     model
       .delete({}, { errorHandler: this.onerror.bind(this) })
-      .then(() => {
-        this.attrs.ondeleted?.(model);
-        this.hide();
-      })
-      .catch(() => {})
+      .then(
+        () => {
+          this.attrs.ondeleted?.(model);
+          this.hide();
+        },
+        () => {}
+      )
       .finally(() => this.loaded());
   }
 }

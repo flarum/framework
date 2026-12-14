@@ -59,6 +59,11 @@ const gadgets = descriptor([fd('name', 'string', { sortable: true }), fd('active
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+const chipText = (label: string, value: string) => app.translator.trans('core.admin.resource.table.filter_label', { label, value }, true);
+const no = () => app.translator.trans('core.lib.resource.filter.no', {}, true);
+const rangeValue = (from: string, to: string) => app.translator.trans('core.lib.resource.filter.range_value', { from, to }, true);
+const rangeOpen = () => app.translator.trans('core.lib.resource.filter.range_open', {}, true);
+
 function results(models: Model[], meta: Record<string, unknown> = {}) {
   return Object.assign([...models], { payload: { data: [], meta, links: {} } });
 }
@@ -153,16 +158,22 @@ describe('ResourceTable toolbar', () => {
     const { out } = await rendered({ definition: new KeepActive('gadgets') });
 
     expect(out.find('.ResourceTable-toolbarView .ResourceTable-filterPanel')).toHaveLength(1);
-    expect(out.first('.ResourceTable-filterPanel .Dropdown-toggle').textContent).toContain('Filter');
+    expect(out.first('.ResourceTable-filterPanel .Dropdown-toggle').textContent).toContain(
+      app.translator.trans('core.admin.resource.table.filter_button', {}, true)
+    );
     expect(out).not.toHaveElement('.ResourceTable-filterButtonLabel[data-count]');
-    expect(out).toHaveElementAttr('.ResourceTable-filterPanel .Dropdown-toggle', 'aria-label', 'Filter');
+    expect(out).toHaveElementAttr(
+      '.ResourceTable-filterPanel .Dropdown-toggle',
+      'aria-label',
+      app.translator.trans('core.admin.resource.table.filter_toggle_label', { count: 0 }, true)
+    );
     // Five described filters, then the gadgets' gambits as search filter chips.
     expect(out.find('.ResourceTable-filterPanel .ResourceTable-filterGroup')).toHaveLength(6);
     expect(out.find('.ResourceTable-filterPanel .ResourceTable-filterGroup').at(-1).className).toContain('ResourceTable-filterGroup--search');
     expect(out.first('.ResourceTable-filterGroup--status .ResourceTable-filterGroupLabel').textContent).toBe('Status');
     expect(out.find('.ResourceTable-filterGroupItem--status button')).toHaveLength(3);
     expect(out).toHaveElement('.ResourceTable-filterGroupItem--status.active button[data-value=""]');
-    expect(out.find('.ResourceTable-filterGroupItem--active button[data-value]').map((b: any) => b.getAttribute('data-value'))).toEqual([
+    expect(out.find('.ResourceTable-filterGroupItem--active button[data-value]').map((button: any) => button.getAttribute('data-value'))).toEqual([
       '',
       '1',
       '0',
@@ -175,7 +186,11 @@ describe('ResourceTable toolbar', () => {
     expect(lastParams()).toMatchObject({ filter: { status: 'live' }, page: { offset: 0 } });
     expect(out).toHaveElement('.ResourceTable-filterPanel .Dropdown-toggle.is-active');
     expect(out).toHaveElementAttr('.ResourceTable-filterButtonLabel', 'data-count', '1');
-    expect(out).toHaveElementAttr('.ResourceTable-filterPanel .Dropdown-toggle', 'aria-label', 'Filter, 1 active');
+    expect(out).toHaveElementAttr(
+      '.ResourceTable-filterPanel .Dropdown-toggle',
+      'aria-label',
+      app.translator.trans('core.admin.resource.table.filter_toggle_label', { count: 1 }, true)
+    );
     expect(out).toHaveElement('.ResourceTable-filterGroupItem--status.active button[data-value=live]');
   });
 
@@ -186,7 +201,7 @@ describe('ResourceTable toolbar', () => {
     expect(out).toHaveElement('.ResourceTable-searchGroup label.visually-hidden[for="ResourceTable-search-gadgets"]');
   });
 
-  test('one toolbar row: search and Filter left; refresh, settings and create right; no sort dropdown or count', async () => {
+  test('one toolbar row: search and Filter left; refresh and settings right; no filter tags without a filter', async () => {
     const { out } = await rendered();
 
     expect(out.find('.ResourceTable-toolbar')).toHaveLength(1);
@@ -194,8 +209,6 @@ describe('ResourceTable toolbar', () => {
     expect(out).toHaveElement('.ResourceTable-toolbarView .ResourceTable-filterPanel');
     expect(out).toHaveElement('.ResourceTable-toolbarActions .ResourceTable-refresh');
     expect(out).toHaveElement('.ResourceTable-toolbarActions .ResourceTable-settings');
-    expect(out).not.toHaveElement('.ResourceTable-sortDropdown');
-    expect(out).not.toHaveElement('.ResourceTable-count');
     expect(out).not.toHaveElement('.ResourceTable-filterTags');
   });
 
@@ -218,7 +231,7 @@ describe('ResourceTable toolbar', () => {
     const reloaded = (await rendered({ definition: new KeepActive('gadgets') })).out;
 
     expect(lastParams().filter).toEqual({ '-active': '1' });
-    expect(reloaded).toContainRaw('Active: No');
+    expect(reloaded).toContainRaw(chipText('Active', no()));
     expect(reloaded).toHaveElement('.ResourceTable-filterGroupItem--active.active button[data-value="0"]');
   });
 
@@ -250,9 +263,13 @@ describe('ResourceTable toolbar', () => {
 
     expect(out).not.toHaveElement('.ResourceTable-filterTags .ResourceTable-chip--email');
     expect(out.find('.ResourceTable-filterTags .ResourceTable-chip')).toHaveLength(2);
-    expect(out).toContainRaw('Status: live');
-    expect(out).toContainRaw('Active: No');
-    expect(out).toHaveElementAttr('.ResourceTable-chip--status button', 'aria-label', 'Remove filter Status');
+    expect(out).toContainRaw(chipText('Status', 'live'));
+    expect(out).toContainRaw(chipText('Active', no()));
+    expect(out).toHaveElementAttr(
+      '.ResourceTable-chip--status button',
+      'aria-label',
+      app.translator.trans('core.admin.resource.table.remove_filter_label', { label: 'Status' }, true)
+    );
 
     out.click('.ResourceTable-chip--status button');
     await settle(out);
@@ -275,7 +292,11 @@ describe('ResourceTable toolbar', () => {
     const { out } = await rendered();
 
     expect(out).toHaveElement('.ResourceTable-chip--email.ResourceTable-chip--overridden');
-    expect(out).toHaveElementAttr('.ResourceTable-chip--email .ResourceTable-chipText', 'title', 'Overridden by the search');
+    expect(out).toHaveElementAttr(
+      '.ResourceTable-chip--email .ResourceTable-chipText',
+      'title',
+      app.translator.trans('core.admin.resource.table.overridden_by_search', {}, true)
+    );
   });
 
   test('a negated gambit overrides the chip that sends the same negated key', async () => {
@@ -294,7 +315,11 @@ describe('ResourceTable toolbar', () => {
 
     expect(out).toHaveElement('.ResourceTable-chip--active.ResourceTable-chip--conflict');
     expect(out).not.toHaveElement('.ResourceTable-chip--active.ResourceTable-chip--overridden');
-    expect(out).toHaveElementAttr('.ResourceTable-chip--active .ResourceTable-chipText', 'title', 'Conflicts with the search');
+    expect(out).toHaveElementAttr(
+      '.ResourceTable-chip--active .ResourceTable-chipText',
+      'title',
+      app.translator.trans('core.admin.resource.table.conflicts_with_search', {}, true)
+    );
   });
 
   test('a relationship menu whose records failed to load shows an error row with Retry', async () => {
@@ -322,7 +347,11 @@ describe('ResourceTable toolbar', () => {
   test('the settings menu holds the column toggles, "Export CSV" and the phone sort select', async () => {
     const { out } = await rendered();
 
-    expect(out).toHaveElementAttr('.ResourceTable-settings .Dropdown-toggle', 'aria-label', 'Table settings');
+    expect(out).toHaveElementAttr(
+      '.ResourceTable-settings .Dropdown-toggle',
+      'aria-label',
+      app.translator.trans('core.admin.resource.table.settings_label', {}, true)
+    );
     expect(out).toHaveElement('.ResourceTable-settings .ResourceTable-columnToggle input[name=name]');
     expect(out).toHaveElement('.ResourceTable-settings .ResourceTable-export');
     expect(out).toHaveElement('.ResourceTable-settings li.ResourceTable-sortItem select');
@@ -349,7 +378,7 @@ describe('ResourceTable toolbar', () => {
     await settle(out);
 
     expect(lastParams().filter).toEqual({ owner: '8' });
-    expect(out).toContainRaw('Owner: Owner 8');
+    expect(out).toContainRaw(chipText('Owner', 'Owner 8'));
     expect(out).toHaveElement('.ResourceTable-filterGroupItem--owner.active button[data-value="8"]');
   });
 
@@ -404,7 +433,7 @@ describe('ResourceTable toolbar', () => {
 
       expect(widgetParams().filter).toMatchObject({ status: 'draft,live' });
       expect(out.find('.ResourceTable-chip--status')).toHaveLength(2);
-      expect(out).toContainRaw('Status: Draft');
+      expect(out).toContainRaw(chipText('Status', 'Draft'));
 
       out.click('.ResourceTable-chip--status button');
       await settle(out);
@@ -436,8 +465,8 @@ describe('ResourceTable toolbar', () => {
       const { out } = await widgetTable();
 
       expect(widgetParams().filter).toEqual({ scope: 'mine', joined: '2024-01-01..', posts: '..10' });
-      expect(out).toContainRaw('Joined: 2024-01-01 – …');
-      expect(out).toContainRaw('Posts: … – 10');
+      expect(out).toContainRaw(chipText('Joined', rangeValue('2024-01-01', rangeOpen())));
+      expect(out).toContainRaw(chipText('Posts', rangeValue(rangeOpen(), '10')));
     });
 
     test('a ui.hidden column starts hidden until the user shows it', async () => {

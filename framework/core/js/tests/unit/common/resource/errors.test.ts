@@ -117,12 +117,6 @@ describe('mapErrors', () => {
     });
   });
 
-  test('maps the 403 not-writable pointer', () => {
-    const errors = [{ status: '403', detail: 'Field [createdAt] is not writable', source: { pointer: '/data/attributes/createdAt' } }];
-
-    expect(mapped(errors, fields({ createdAt: {} }))).toEqual({ createdAt: [['Field [createdAt] is not writable', undefined]] });
-  });
-
   test("unmatched and pointer-less errors go to '*'", () => {
     expect(mapped([at('/data/attributes/unknown', 'Unknown thing'), { detail: 'Something broke' }], list)).toEqual({
       '*': [

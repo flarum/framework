@@ -259,7 +259,7 @@ describe('ResourceListState', () => {
     await first;
 
     expect(state.currentPage()).toBe(3);
-    expect((state.getItems() as any).length).toBe(1);
+    expect(state.getItems()).toHaveLength(1);
     expect((state.getPages()[0].items as any).n).toBe(3);
     expect(state.totalItems).toBe(300);
     expect(state.isLoading()).toBe(false);
@@ -440,24 +440,33 @@ describe('ResourceListState', () => {
     expect(({} as any).polluted).toBeUndefined();
   });
 
-  test.each([
-    ['{'],
-    ['null'],
-    ['[]'],
-    ['"str"'],
-    ['42'],
-    ['{"sort":{"x":1},"filter":[1,2]}'],
-    ['{"sort":"-password","filter":{"__proto__":{"polluted":"1"},"constructor":"x","include":"groups","status":"draft,evil"}}'],
-  ])('a malformed saved view %s is ignored without throwing', async (raw) => {
-    window.localStorage.setItem('flarum.resourceTable.things.view', raw);
+  test.each([['{'], ['null'], ['[]'], ['"str"'], ['42'], ['{"sort":{"x":1},"filter":[1,2]}']])(
+    'a malformed saved view %s is ignored without throwing',
+    async (raw) => {
+      window.localStorage.setItem('flarum.resourceTable.things.view', raw);
+
+      await loaded();
+
+      const params = (find.mock.calls.at(-1) as any)[1];
+      expect(params.sort).toBeUndefined();
+      expect(params.include).toBeUndefined();
+      expect(params.filter).toBeUndefined();
+      expect(({} as any).polluted).toBeUndefined();
+    }
+  );
+
+  test('a saved view keeps only the allowed enum values', async () => {
+    window.localStorage.setItem(
+      'flarum.resourceTable.things.view',
+      '{"sort":"-password","filter":{"__proto__":{"polluted":"1"},"constructor":"x","include":"groups","status":"draft,evil"}}'
+    );
 
     await loaded();
 
     const params = (find.mock.calls.at(-1) as any)[1];
     expect(params.sort).toBeUndefined();
     expect(params.include).toBeUndefined();
-    Object.keys(params.filter ?? {}).forEach((key) => expect(['status']).toContain(key));
-    if (params.filter?.status) expect(params.filter.status).toBe('draft');
+    expect(params.filter).toEqual({ status: 'draft' });
     expect(({} as any).polluted).toBeUndefined();
   });
 });
@@ -474,7 +483,7 @@ describe('ResourceDefinition.filters', () => {
     const filters = (await new ResourceDefinition('things').load()).filters();
     const input = (key: string) => filters.get(key).input as any;
 
-    expect(filters.toArray().length).toBe(4);
+    expect(filters.toArray()).toHaveLength(4);
     expect(input('status')).toEqual({
       type: 'enum',
       choices: [
@@ -499,7 +508,7 @@ describe('ResourceDefinition.filters', () => {
     const resolvers = jest.spyOn(definition, 'filterResolvers');
     const fields = jest.spyOn(definition, 'fields');
 
-    expect(definition.filters().toArray().length).toBe(4);
+    expect(definition.filters().toArray()).toHaveLength(4);
     expect(resolvers).toHaveBeenCalledTimes(1);
     expect(fields).not.toHaveBeenCalled();
   });

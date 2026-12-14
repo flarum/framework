@@ -135,7 +135,7 @@ describe('GroupListPage', () => {
     expect(out).toHaveElement('.ResourceTable--groups');
     expect(out.find('tbody tr').length).toBe(5);
 
-    const headers = out.find('th[data-column-name]').map((th: any) => th.getAttribute('data-column-name'));
+    const headers = out.find('th[data-column-name]').map((header: any) => header.getAttribute('data-column-name'));
 
     expect(headers).toEqual(['badge', 'nameSingular', 'namePlural', 'isHidden', 'actions']);
     expect(out).toHaveElement('tbody .Badge.Badge--group--1');
@@ -159,7 +159,6 @@ describe('GroupListPage', () => {
     const out = await rendered();
 
     expect(out.find('.ResourceTable-edit').length).toBe(5);
-    // Mod and Ninja only (the first delete is Mod's, see below).
     expect(out.find('.ResourceTable-delete').length).toBe(2);
   });
 
@@ -171,14 +170,14 @@ describe('GroupListPage', () => {
 
     out.first('.ResourceTable-selectAll').checked = true;
     out.trigger('.ResourceTable-selectAll', 'change');
-    expect(out.first('.ResourceTable-batchCount').textContent).toBe('2 items selected');
+    expect(out.first('.ResourceTable-batchCount').textContent).toBe(app.translator.trans('core.admin.resource.table.selected', { count: 2 }, true));
     out.click('.ResourceTable-batchBar .ResourceTable-bulkDelete');
 
     const [modal, attrs] = (app.modal.show as jest.Mock<any>).mock.calls.at(-1) as [unknown, any];
     const { out: dialog } = await render(ResourceActionModal, modalAttrs(attrs));
 
     expect(await modalClass(modal)).toBe(ResourceActionModal);
-    expect(dialog).toContainRaw('Delete 2 entries?');
+    expect(dialog).toContainRaw(app.translator.trans('core.lib.resource.bulk.delete_confirmation', { count: 2 }, true));
     expect(dialog).not.toHaveElement('.ResourceActionModal-skipped');
   });
 
@@ -230,8 +229,17 @@ describe('GroupListPage', () => {
       modalAttrs({ definition: new GroupDefinition(), model: null, onsaved })
     );
 
-    expect(extractText(modal.title())).toBe('Create Group');
-    expect([new GroupDefinition().label(1), new GroupDefinition().label(2)]).toEqual(['Group', 'Groups']);
+    expect(extractText(modal.title())).toBe(
+      app.translator.trans(
+        'core.admin.resource.form.create_title',
+        { label: app.translator.trans('core.admin.groups.label', { count: 1 }, true) },
+        true
+      )
+    );
+    expect([new GroupDefinition().label(1), new GroupDefinition().label(2)]).toEqual([
+      app.translator.trans('core.admin.groups.label', { count: 1 }, true),
+      app.translator.trans('core.admin.groups.label', { count: 2 }, true),
+    ]);
     expect(out).toHaveElement('input[name=nameSingular][required][placeholder="Singular (e.g. Mod)"]');
     expect(out).toHaveElement('input[name=namePlural][required]');
     expect(out).toHaveElement('.ResourceForm-field--color .ColorInput');
@@ -262,7 +270,7 @@ describe('GroupListPage', () => {
     const admin = app.store.getById<Group>('groups', '1')!;
     const { out, modal } = await render<ResourceFormModal<Group>>(ResourceFormModal, modalAttrs({ definition: new GroupDefinition(), model: admin }));
 
-    expect(out).toContainRaw('Edit Admin');
+    expect(out).toContainRaw(app.translator.trans('core.admin.resource.form.edit_title', { name: 'Admin' }, true));
 
     modal.formState!.stream('color')('#000000');
     out.redraw();
@@ -328,7 +336,7 @@ describe('GroupListPage', () => {
 
     test('the image URL and srcset are neither inputs nor columns', async () => {
       const out = await rendered();
-      const headers = out.find('th[data-column-name]').map((th: any) => th.getAttribute('data-column-name'));
+      const headers = out.find('th[data-column-name]').map((header: any) => header.getAttribute('data-column-name'));
 
       expect(headers).not.toContain('iconImageUrl');
       expect(headers).not.toContain('iconImageSrcset');

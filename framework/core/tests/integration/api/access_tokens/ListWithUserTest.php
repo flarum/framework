@@ -33,22 +33,22 @@ class ListWithUserTest extends TestCase
     {
         parent::setUp();
 
-        $t = Carbon::parse('2024-01-01 00:00:00');
+        $time = Carbon::parse('2024-01-01 00:00:00');
         $users = [
             $this->normalUser(),
             ['id' => 3, 'username' => 'owner', 'email' => 'owner@private.local', 'is_email_confirmed' => 0],
             ['id' => 5, 'username' => 'tokenmod', 'email' => 'tm@machine.local', 'is_email_confirmed' => 1],
         ];
         $tokens = [
-            ['id' => 100, 'token' => 'ownersessiontokenvalue00000000000000000', 'user_id' => 3, 'type' => 'session', 'last_activity_at' => $t, 'created_at' => $t, 'last_ip_address' => '10.0.0.3'],
-            ['id' => 101, 'token' => 'ownerdevelopertokenvalue000000000000000', 'user_id' => 3, 'type' => 'developer', 'title' => 'owner dev', 'last_activity_at' => $t, 'created_at' => $t],
-            ['id' => 103, 'token' => 'normaldevelopertokenvalue00000000000000', 'user_id' => 2, 'type' => 'developer', 'title' => 'own dev', 'last_activity_at' => $t, 'created_at' => $t],
+            ['id' => 100, 'token' => 'ownersessiontokenvalue00000000000000000', 'user_id' => 3, 'type' => 'session', 'last_activity_at' => $time, 'created_at' => $time, 'last_ip_address' => '10.0.0.3'],
+            ['id' => 101, 'token' => 'ownerdevelopertokenvalue000000000000000', 'user_id' => 3, 'type' => 'developer', 'title' => 'owner dev', 'last_activity_at' => $time, 'created_at' => $time],
+            ['id' => 103, 'token' => 'normaldevelopertokenvalue00000000000000', 'user_id' => 2, 'type' => 'developer', 'title' => 'own dev', 'last_activity_at' => $time, 'created_at' => $time],
         ];
 
         for ($i = 0; $i < self::OWNER_COUNT; $i++) {
             $userId = 20 + $i;
             $users[] = ['id' => $userId, 'username' => 'owner'.$userId, 'email' => 'owner'.$userId.'@machine.local', 'is_email_confirmed' => 1];
-            $tokens[] = ['id' => 200 + $i, 'token' => 'token'.$userId, 'user_id' => $userId, 'type' => 'developer', 'last_activity_at' => $t, 'created_at' => $t];
+            $tokens[] = ['id' => 200 + $i, 'token' => 'token'.$userId, 'user_id' => $userId, 'type' => 'developer', 'last_activity_at' => $time, 'created_at' => $time];
         }
 
         $this->prepareDatabase([

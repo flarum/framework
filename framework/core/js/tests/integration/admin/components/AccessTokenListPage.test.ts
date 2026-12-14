@@ -117,7 +117,7 @@ describe('AccessTokenListPage', () => {
     const out = await rendered();
 
     expect(out).toHaveElement('.AccessTokenListPage');
-    expect(out).toContainRaw('Access Tokens');
+    expect(out).toContainRaw(app.translator.trans('core.admin.access_tokens.title', {}, true));
     expect(out).toHaveElement('.ResourceTable--access-tokens');
     expect(out.find('tbody tr').length).toBe(3);
   });
@@ -156,14 +156,14 @@ describe('AccessTokenListPage', () => {
   test('columns: user, type, title, device, IP, dates; never the token', async () => {
     const out = await rendered();
 
-    const headers = out.find('th[data-column-name]').map((th: any) => th.getAttribute('data-column-name'));
+    const headers = out.find('th[data-column-name]').map((header: any) => header.getAttribute('data-column-name'));
 
     expect(headers).toEqual(['user', 'type', 'title', 'device', 'lastIpAddress', 'createdAt', 'lastActivityAt', 'actions']);
     expect(out).not.toHaveElement('[data-column-name=token]');
 
     expect(out).toHaveElement('a.AccessTokenList-user[href$="/u/normal"]');
-    expect(out).toContainRaw('Remembered session');
-    expect(out).toContainRaw('Developer token');
+    expect(out).toContainRaw(app.translator.trans('core.admin.access_tokens.types.session_remember', {}, true));
+    expect(out).toContainRaw(app.translator.trans('core.admin.access_tokens.types.developer', {}, true));
     expect(out).toContainRaw('Backup script');
     expect(out).toHaveElement('.IPAddress');
     expect(out).toHaveElement('time[data-humantime]');
@@ -218,7 +218,7 @@ describe('AccessTokenListPage', () => {
 
     const dialog = mq(ResourceActionModal, { state: {}, animateShow: () => {}, animateHide: () => {}, ...attrs });
 
-    expect(dialog).toContainRaw('Revoke 2 access tokens?');
+    expect(dialog).toContainRaw(app.translator.trans('core.admin.access_tokens.revoke.bulk_confirmation', { count: 2 }, true));
     dialog.trigger('form', 'submit', {} as Event);
     await flush();
     await flush();
@@ -235,21 +235,23 @@ describe('AccessTokenListPage', () => {
   });
 
   test('the revoke modal says revoke and names the token and its user', () => {
-    const t = tokens()[1];
+    const developerToken = tokens()[1];
     const modal = mq(AccessTokenRevokeModal, {
       definition: new AccessTokenDefinition(),
-      model: t,
+      model: developerToken,
       state: { close: () => {} },
       animateShow: () => {},
       animateHide: () => {},
     } as any);
 
-    expect(modal).toContainRaw('Revoke Access Token');
+    expect(modal).toContainRaw(app.translator.trans('core.admin.access_tokens.revoke.title', {}, true));
     expect(modal).toContainRaw('Backup script');
     expect(modal).toContainRaw('normal');
     expect(modal).toHaveElement('.AccessTokenRevokeModal-submit');
-    expect(new AccessTokenDefinition().label(2)).toBe('Access tokens');
-    expect(new AccessTokenDefinition().recordLabel(tokens()[2])).toBe('Remembered session (Chrome on Mac)');
+    expect(new AccessTokenDefinition().label(2)).toBe(app.translator.trans('core.admin.access_tokens.label', { count: 2 }, true));
+    expect(new AccessTokenDefinition().recordLabel(tokens()[2])).toBe(
+      `${app.translator.trans('core.admin.access_tokens.types.session_remember', {}, true)} (Chrome on Mac)`
+    );
   });
 
   test('the definition comes from app.resources', () => {
@@ -266,9 +268,9 @@ describe('AccessTokenListPage', () => {
     const type = definition.filters().get('type');
 
     expect((type.input as any).choices).toEqual([
-      ['developer', 'Developer token'],
-      ['session_remember', 'Remembered session'],
-      ['session', 'Session'],
+      ['developer', app.translator.trans('core.admin.access_tokens.types.developer', {}, true)],
+      ['session_remember', app.translator.trans('core.admin.access_tokens.types.session_remember', {}, true)],
+      ['session', app.translator.trans('core.admin.access_tokens.types.session', {}, true)],
     ]);
     expect(definition.filters().get('user').input).toMatchObject({ type: 'relation', related: 'users' });
   });

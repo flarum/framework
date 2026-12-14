@@ -70,7 +70,7 @@ export async function awaitTables(out: { redraw: () => void }): Promise<void> {
  * loader it was given for an async modal.
  */
 export async function modalClass(modal: unknown): Promise<unknown> {
-  if (typeof modal === 'function' && !('prototype' in modal && (modal as any).prototype?.view)) {
+  if (typeof modal === 'function' && !('prototype' in modal && modal.prototype.view)) {
     return ((await (modal as () => Promise<{ default: unknown }>)()) as { default: unknown }).default;
   }
 

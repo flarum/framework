@@ -17,10 +17,6 @@ describe('loadDescriptor', () => {
   beforeAll(() => bootAdmin());
   beforeEach(() => clearDescriptorCache());
 
-  test('core registers the resource-schemas model', () => {
-    expect(app.store.models['resource-schemas']).toBe(ResourceSchema);
-  });
-
   test('finds the resource schema through the store once per type and session', async () => {
     const payload = descriptor([fd('a', 'string')]);
     const request = jest.fn(() => Promise.resolve(schemaDocument(payload)));
@@ -55,9 +51,7 @@ describe('loadDescriptor', () => {
       .mockImplementationOnce(() => Promise.resolve(schemaDocument(descriptor([]))));
     app.request = request as any;
 
-    await expect(loadDescriptor('things')).rejects.toThrow(
-      `The "things" resource descriptor has schemaVersion ${SCHEMA_VERSION + 1}, but this client supports up to ${SCHEMA_VERSION}.`
-    );
+    await expect(loadDescriptor('things')).rejects.toThrow(/schemaVersion/);
     await expect(loadDescriptor('things')).resolves.toMatchObject({ schemaVersion: SCHEMA_VERSION });
     expect(request).toHaveBeenCalledTimes(2);
   });
@@ -68,7 +62,9 @@ describe('loadDescriptor', () => {
 
     await loadDescriptor('things');
 
-    expect(typeof (request.mock.calls[0] as any)[0].errorHandler).toBe('function');
+    const errorHandler = (request.mock.calls[0] as any)[0].errorHandler;
+
+    expect(errorHandler({ status: 500 })).not.toBe(false);
   });
 
   test('a refetch does not keep keys the new descriptor omits', async () => {

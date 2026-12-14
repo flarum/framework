@@ -586,9 +586,9 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     const type = this.attrs.definition.type;
     const id = `ResourceTable-search-${type}`;
     const value = this.searchText();
-    const onchange = (v: string) => {
+    const onchange = (text: string) => {
       this.heldSearch = null;
-      this.searchDraft.set('q', v, (q) => this.list.setQuery(q));
+      this.searchDraft.set('q', text, (query) => this.list.setQuery(query));
     };
 
     const input = (
@@ -1030,16 +1030,14 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
   }
 
   /** Reload the current page, keeping the rows on screen. */
-  reload(page: number = this.list.currentPage()): Promise<void> {
-    return this.list.goto(Math.max(1, page));
+  reload(): Promise<void> {
+    return this.list.goto(this.list.currentPage());
   }
 
-  /** `ResourceFormModal` for a new record. */
   create(): void {
     app.modal.show(() => import('./ResourceFormModal'), { definition: this.attrs.definition, model: null, onsaved: () => this.reload() });
   }
 
-  /** `ResourceFormModal` for the record. */
   edit(model: M): void {
     app.modal.show(() => import('./ResourceFormModal'), { definition: this.attrs.definition, model, onsaved: () => this.reload() });
   }

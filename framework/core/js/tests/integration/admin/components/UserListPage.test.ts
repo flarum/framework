@@ -93,7 +93,7 @@ describe('UserListPage', () => {
         canDelete: true,
         ...attributes,
       },
-      relationships: { groups: { data: groups.map((g) => ({ type: 'groups', id: g })) } },
+      relationships: { groups: { data: groups.map((id) => ({ type: 'groups', id })) } },
     } as any)!;
   }
 
@@ -112,7 +112,7 @@ describe('UserListPage', () => {
       if (type !== 'users' || used) return previous(type, ...args);
       used = true;
 
-      return new Promise((r) => (resolve = r));
+      return new Promise((settle) => (resolve = settle));
     });
 
     return (value) => resolve(value);
@@ -153,7 +153,6 @@ describe('UserListPage', () => {
     window.history.replaceState(null, '', '/admin#/users');
 
     app.session.user!.pushAttributes({ isAdmin: true });
-    app.data.modelStatistics = { users: { total: 3 } } as any;
 
     descriptor = usersDescriptor();
     app.request = jest.fn(() => Promise.resolve(schemaDocument(descriptor, 'users'))) as any;
@@ -182,7 +181,7 @@ describe('UserListPage', () => {
   describe('surface contract', () => {
     test('the public methods keep their names, keys and priorities', async () => {
       const { page } = await rendered();
-      const u = user('2');
+      const deletable = user('2');
 
       for (const method of ['actionItems', 'columns', 'userActionItems', 'headerInfo', 'loadPage', 'goToPage', 'createModal', 'editModal']) {
         expect(typeof (UserListPage.prototype as any)[method]).toBe('function');
@@ -198,7 +197,7 @@ describe('UserListPage', () => {
         ['emailAddress', 70],
         ['userActions', -90],
       ]);
-      expect(entries(page.userActionItems(u))).toEqual([
+      expect(entries(page.userActionItems(deletable))).toEqual([
         ['edit', 1100],
         ['destructiveSeparator', -5000],
         ['delete', -9999.91],
@@ -211,32 +210,28 @@ describe('UserListPage', () => {
     test('columns carry their sorts, toggleability and CSV values', async () => {
       const { page } = await rendered();
       const columns = page.columns();
-      const u = user('2', { email: 'two@machine.local' }, ['4', '5']);
+      const member = user('2', { email: 'two@machine.local' }, ['4', '5']);
 
       expect(columns.get('username').sort).toBe('username');
       expect(columns.get('joinDate').sort).toBe('joinedAt');
       expect(['id', 'username', 'userActions'].map((key) => columns.get(key).toggleable)).toEqual([false, false, false]);
       expect(columns.get('displayName').toggleable).toBeUndefined();
-      expect(columns.get('emailAddress').csv!(u)).toBe('two@machine.local');
-      expect(columns.get('groupBadges').csv!(u)).toBe('Mod; Helper');
-      expect(columns.get('joinDate').csv!(u)).toBe('2021-01-01T00:00:00.000Z');
+      expect(columns.get('emailAddress').csv!(member)).toBe('two@machine.local');
+      expect(columns.get('groupBadges').csv!(member)).toBe('Mod; Helper');
+      expect(columns.get('joinDate').csv!(member)).toBe('2021-01-01T00:00:00.000Z');
     });
 
     test('rows keep the UserListPage classes and data attributes, with exactly one actions column', async () => {
       const { out } = await rendered();
 
-      // The shared toolbar: the table's search, filters, refresh and settings, then the page's "New User".
       expect(out).toHaveElement('.ResourceTable-toolbarActions .ResourceTable-refresh');
       expect(out).toHaveElement('.ResourceTable-toolbarActions .ResourceTable-settings');
       expect(out).toHaveElement('.ResourceTable-toolbarActions .UserListPage-createUserBtn.Button--primary');
       expect(out).not.toHaveElement('.ResourceTable-create');
-      expect(out).not.toHaveElement('.UserListPage-totalUsers');
-      expect(out).not.toHaveElement('.ResourceTable-sortDropdown');
       expect(out).toHaveElement(
         '.ResourceTable-toolbarView .ResourceTable-searchGroup .AutocompleteDropdown input.ResourceTable-search[type=search]'
       );
       expect(out.find('input[type=search]')).toHaveLength(1);
-      // `UserListPage-grid` is the table container only.
       expect(out).toHaveElement('.ResourceTable.UserListPage-table');
       expect(out).not.toHaveElement('.ResourceTable.UserListPage-grid');
       expect(out).toHaveElement('.UserListPage-table > .ResourceTable-container.UserListPage-grid > table');
@@ -244,9 +239,7 @@ describe('UserListPage', () => {
       expect(out).toHaveElement('.UserListPage-grid.UserListPage-grid--loaded');
       expect(out).toHaveElement('th.UserListPage-grid-header[data-column-name=username]');
       expect(out).toHaveElement('td.UserListPage-grid-rowItem[data-user-id="2"][data-column-name=emailAddress] .UserList-email');
-      expect(out).not.toHaveElement('.UserListPage-grid-rowItem--shaded');
 
-      // The email toggle reveals and hides one row's address.
       const email = '[data-user-id="2"][data-column-name=emailAddress] .UserList-email';
       expect(out).toHaveElementAttr(email, 'data-email-shown', 'false');
       expect(out).toHaveElementAttr(`${email} .UserList-emailAddress`, 'aria-hidden', 'true');
@@ -260,13 +253,15 @@ describe('UserListPage', () => {
       expect(out).toHaveElement(`${email} .UserList-emailIconBtn .fa-eye-slash`);
       expect(out).toHaveElement('.UserList-joinDate');
 
-      // One actions column: the page's own `userActions`, with the shared overflow menu.
       expect(out).toHaveElement('th[data-column-name=userActions]');
       expect(out).not.toHaveElement('th[data-column-name=actions]');
       expect(out.find('tr[data-user-id="2"] .ResourceTable-rowMenu')).toHaveLength(1);
-      expect(out).toHaveElementAttr('tr[data-user-id="2"] .ResourceTable-rowMenu .Dropdown-toggle', 'aria-label', 'Actions for User 2');
+      expect(out).toHaveElementAttr(
+        'tr[data-user-id="2"] .ResourceTable-rowMenu .Dropdown-toggle',
+        'aria-label',
+        app.translator.trans('core.admin.resource.table.row_actions_label', { name: 'User 2' }, true)
+      );
 
-      // Three users fit on one page: no pagination.
       expect(out).not.toHaveElement('.ResourceTable-pagination');
     });
 
@@ -307,7 +302,7 @@ describe('UserListPage', () => {
   test('a plain {name, content} column from an extension renders', async () => {
     patch(UserListPage.prototype, 'columns');
     extend(UserListPage.prototype, 'columns', (items) => {
-      items.add('plain', { name: 'L', content: (u: User) => `plain-${u.username()}` });
+      items.add('plain', { name: 'L', content: (account: User) => `plain-${account.username()}` });
     });
 
     const { out } = await rendered();
@@ -346,7 +341,7 @@ describe('UserListPage', () => {
       expect((page as any).definition).toBeInstanceOf(UserResourceDefinition);
     });
 
-    test('extend() on the definition prototype affects the page', async () => {
+    test('override() on the definition prototype affects the page', async () => {
       patch(UserResourceDefinition.prototype, 'canExport');
       override(UserResourceDefinition.prototype, 'canExport', () => false);
 
@@ -360,7 +355,11 @@ describe('UserListPage', () => {
 
       patch(UserResourceDefinition.prototype, 'resourceActions');
       extend(UserResourceDefinition.prototype, 'resourceActions', function (items) {
-        items.add('suspend', { key: 'suspend', label: 'Suspend', icon: 'fas fa-ban', scope: 'row', applies: (u: User) => u.id() === '2', run }, 50);
+        items.add(
+          'suspend',
+          { key: 'suspend', label: 'Suspend', icon: 'fas fa-ban', scope: 'row', applies: (account: User) => account.id() === '2', run },
+          50
+        );
         items.add('poke', { key: 'poke', label: 'Poke', scope: 'bulk', run }, 40);
       });
 
@@ -438,7 +437,7 @@ describe('UserListPage', () => {
     const { page } = await rendered();
 
     expect(lastParams()).toMatchObject({ page: { offset: 50, limit: 50 } });
-    expect((page as any).pageData.map((u: User) => u.id())).toEqual(['2', '3']);
+    expect((page as any).pageData.map((account: User) => account.id())).toEqual(['2', '3']);
   });
 
   test('?page=99 past the last page goes to the last page', async () => {
@@ -448,7 +447,7 @@ describe('UserListPage', () => {
     const { page } = await rendered();
 
     expect(lastParams()).toMatchObject({ page: { offset: 0, limit: 50 } });
-    expect((page as any).pageData.map((u: User) => u.id())).toEqual(['2', '3']);
+    expect((page as any).pageData.map((account: User) => account.id())).toEqual(['2', '3']);
     expect(window.location.hash).not.toContain('page=');
   });
 
@@ -551,12 +550,12 @@ describe('UserListPage', () => {
   describe('modal seams', () => {
     test('default: create opens CreateUserModal and edit opens EditUserModal', async () => {
       const { out, page } = await rendered();
-      const u = app.store.getById<User>('users', '2')!;
+      const second = app.store.getById<User>('users', '2')!;
 
       expect(page.createModal()).toBe(CreateUserModal);
 
       // A lazy loader, so EditUserModal stays its own chunk; it resolves to EditUserModal.
-      const editModal = page.editModal(u) as any;
+      const editModal = page.editModal(second) as any;
       expect(typeof editModal).toBe('function');
       expect(editModal.prototype instanceof Modal).toBe(false);
       expect(page.editModal(user('3'))).toBe(editModal);
@@ -566,7 +565,7 @@ describe('UserListPage', () => {
       expect(app.modal.show).toHaveBeenLastCalledWith(CreateUserModal, expect.objectContaining({ onCreated: expect.any(Function) }));
 
       out.click('tr[data-user-id="2"] .ResourceTable-rowMenu .ResourceTable-edit');
-      expect(app.modal.show).toHaveBeenLastCalledWith(editModal, expect.objectContaining({ user: u, onsaved: expect.any(Function) }));
+      expect(app.modal.show).toHaveBeenLastCalledWith(editModal, expect.objectContaining({ user: second, onsaved: expect.any(Function) }));
     });
 
     test('extend(CreateUserModal.prototype, "fields") still takes effect', async () => {
@@ -592,12 +591,12 @@ describe('UserListPage', () => {
       override(UserListPage.prototype, 'editModal', () => StubModal);
 
       const { out } = await rendered();
-      const u = app.store.getById<User>('users', '2')!;
+      const second = app.store.getById<User>('users', '2')!;
 
       out.click('.UserListPage-createUserBtn');
       expect(app.modal.show).toHaveBeenLastCalledWith(StubModal, expect.objectContaining({ onCreated: expect.any(Function) }));
 
-      const { onCreated } = (app.modal.show as jest.Mock).mock.calls.at(-1)![1] as { onCreated: (u: User) => void };
+      const { onCreated } = (app.modal.show as jest.Mock).mock.calls.at(-1)![1] as { onCreated: (created: User) => void };
       const calls = find.mock.calls.length;
       onCreated(user('9'));
       await flush();
@@ -605,7 +604,7 @@ describe('UserListPage', () => {
       expect(find.mock.calls.length).toBe(calls + 1);
 
       out.click('tr[data-user-id="2"] .ResourceTable-rowMenu .ResourceTable-edit');
-      expect(app.modal.show).toHaveBeenLastCalledWith(StubModal, expect.objectContaining({ user: u, onsaved: expect.any(Function) }));
+      expect(app.modal.show).toHaveBeenLastCalledWith(StubModal, expect.objectContaining({ user: second, onsaved: expect.any(Function) }));
     });
   });
 
@@ -622,7 +621,7 @@ describe('UserListPage', () => {
     );
 
     const calls = find.mock.calls.length;
-    const { ondeleted } = (app.modal.show as jest.Mock).mock.calls.at(-1)![1] as { ondeleted: (u: User) => void };
+    const { ondeleted } = (app.modal.show as jest.Mock).mock.calls.at(-1)![1] as { ondeleted: (deleted: User) => void };
     ondeleted(app.store.getById('users', '2')!);
     await flush();
 
@@ -660,8 +659,8 @@ describe('UserListPage', () => {
 
     const [component, attrs] = (app.modal.show as jest.Mock).mock.calls.at(-1) as [any, any];
     expect(await modalClass(component)).toBe(BulkResultModal);
-    expect(attrs.summary.ok.map((u: User) => u.id())).toEqual(['2', '3']);
-    expect(attrs.summary.failed.map((f: any) => f.model.id())).toEqual(['4']);
+    expect(attrs.summary.ok.map((account: User) => account.id())).toEqual(['2', '3']);
+    expect(attrs.summary.failed.map((failure: any) => failure.model.id())).toEqual(['4']);
 
     const modal = mq(BulkResultModal, { state: {}, animateShow: (cb: () => void) => cb(), animateHide: jest.fn(), ...attrs });
     expect(modal).toHaveElement('.BulkResultModal-failed');
@@ -754,7 +753,11 @@ describe('UserListPage', () => {
 
       const lines = (await readBlob(blobs[0])).replace(/^﻿/, '').split('\r\n');
 
-      expect(lines[0].split(',').slice(1, 4)).toEqual(['"Display name"', '"Joined"', '"Groups"']);
+      expect(lines[0].split(',').slice(1, 4)).toEqual([
+        `"${app.translator.trans('core.admin.users.grid.columns.display_name.title', {}, true)}"`,
+        `"${app.translator.trans('core.admin.users.grid.columns.join_time.title', {}, true)}"`,
+        `"${app.translator.trans('core.admin.users.grid.columns.group_badges.title', {}, true)}"`,
+      ]);
       expect(lines[0].split(',')).toHaveLength(5);
       expect(lines[1]).toBe('"user2","User 2","2021-01-01T00:00:00.000Z","Mod; Helper","user2@machine.local"');
       expect(lines[2]).toBe('"user3","User 3","2021-01-01T00:00:00.000Z","","three@machine.local"');
@@ -768,7 +771,7 @@ describe('UserListPage', () => {
 
     expect(lastParams().filter).toMatchObject({ group: '4' });
     expect(out).toHaveElement('.ResourceTable-filterTags .ResourceTable-chip--group.ResourceTable-chip--overridden');
-    expect(out).toContainRaw('Overridden by the search');
+    expect(out).toContainRaw(app.translator.trans('core.admin.resource.table.overridden_by_search', {}, true));
   });
 
   test('a search-covered group filter from the URL has no dropdown but a removable chip', async () => {

@@ -29,7 +29,7 @@ export type BulkProgress = (done: number, total: number) => void;
  * A table picks its runner in `ResourceTable.bulkRunner()`.
  */
 export interface BulkRunner {
-  run<M>(models: M[], op: (model: M) => Promise<unknown>, onProgress?: BulkProgress): Promise<BulkResult<M>>;
+  run<M>(models: M[], operation: (model: M) => Promise<unknown>, onProgress?: BulkProgress): Promise<BulkResult<M>>;
 }
 
 /**
@@ -55,7 +55,7 @@ export interface BulkActionContext<M extends Model = Model> {
 export class ConcurrentBulkRunner implements BulkRunner {
   constructor(readonly concurrency: number = 3) {}
 
-  async run<M>(models: M[], op: (model: M) => Promise<unknown>, onProgress?: BulkProgress): Promise<BulkResult<M>> {
+  async run<M>(models: M[], operation: (model: M) => Promise<unknown>, onProgress?: BulkProgress): Promise<BulkResult<M>> {
     const outcomes: ({ ok: true } | { ok: false; error: unknown })[] = new Array(models.length);
     let next = 0;
     let done = 0;
@@ -65,7 +65,7 @@ export class ConcurrentBulkRunner implements BulkRunner {
         const index = next++;
 
         try {
-          await op(models[index]);
+          await operation(models[index]);
           outcomes[index] = { ok: true };
         } catch (error) {
           outcomes[index] = { ok: false, error };

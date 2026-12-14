@@ -20,8 +20,8 @@ export function rangeFilterInput(spec: InputSpec, ctx: InputContext<string>): Mi
       value={value}
       step={type === 'number' ? 'any' : undefined}
       aria-label={app.translator.trans(`core.lib.resource.filter.range_${which}_label`, { label }, true)}
-      oninput={(e: InputEvent) => {
-        const next = (e.target as HTMLInputElement).value;
+      oninput={(event: InputEvent) => {
+        const next = (event.target as HTMLInputElement).value;
 
         ctx.stream(which === 'from' ? formatRange(next, to) : formatRange(from, next));
       }}

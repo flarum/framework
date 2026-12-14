@@ -233,15 +233,15 @@ describe('ResourceFormModal', () => {
 
   describe('with ui hints', () => {
     function hinted() {
-      const d = usersDescriptor();
-      const field = (name: string) => d.fields.find((f) => f.name === name)!;
+      const descriptor = usersDescriptor();
+      const field = (name: string) => descriptor.fields.find((candidate) => candidate.name === name)!;
 
       field('email').ui = { ...field('email').ui, help: 'Used for notifications.', group: 'Account', priority: 5 };
       field('password').ui = { ...field('password').ui, group: 'Account', markRequired: true };
       field('username').constraints = { ...field('username').constraints, messages: { required: 'Every user needs a name.' } };
       field('isEmailConfirmed').ui = { ...field('isEmailConfirmed').ui, visibleWhen: [{ rule: 'with', fields: ['email'] }] };
 
-      return d;
+      return descriptor;
     }
 
     beforeEach(() => {

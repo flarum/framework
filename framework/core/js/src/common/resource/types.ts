@@ -190,7 +190,7 @@ export interface FieldContext<M extends Model, V> {
  */
 export interface InputSpec extends CommonFieldOptions {
   type: string;
-  [attr: string]: any;
+  [attribute: string]: any;
 }
 
 /**
@@ -214,7 +214,7 @@ export interface InputContext<V = unknown> {
 export type InputRenderer = (spec: InputSpec, ctx: InputContext<any>) => Mithril.Children;
 
 export interface FieldColumn<M extends Model> {
-  render?(m: M): Mithril.Children;
+  render?(model: M): Mithril.Children;
   sort?: string;
   /** From a numeric `ui.column`; the field's own priority otherwise. */
   priority?: number;
@@ -230,14 +230,14 @@ export interface Field<M extends Model, V = unknown> {
   label: Mithril.Children;
   column?: false | FieldColumn<M>;
   input?: false | InputSpec | ((ctx: FieldContext<M, V>) => Mithril.Children);
-  value?(m: M | null): V;
+  value?(model: M | null): V;
   /** `initial` is the value the form started with, for serializers that diff below field level. */
-  serialize?(v: V, initial?: V): SaveData;
+  serialize?(value: V, initial?: V): SaveData;
   /**
    * `values` are the form's current input values (`ResourceFormState.liveValues()`), absent outside
    * forms and while the form builds its streams; return true then if the field depends only on them.
    */
-  when?(m: M | null, values?: Record<string, unknown>): boolean;
+  when?(model: M | null, values?: Record<string, unknown>): boolean;
   /**
    * More paths the field claims server errors for, besides its key (and its snake_case key): each
    * a path below `/data/attributes` (or `/data/relationships`), `/`-separated, a `/` or `~` inside
@@ -336,13 +336,13 @@ export interface FieldValidationContext<M extends Model, V = unknown> {
   check(value: unknown, descriptor?: FieldDescriptor, options?: { values?: Record<string, unknown>; sent?: boolean }): string[];
 }
 
-export type InputResolver = (d: FieldDescriptor) => Partial<Field<any>> | null;
+export type InputResolver = (descriptor: FieldDescriptor) => Partial<Field<any>> | null;
 
 /**
- * Maps a described filter to its input. `d` is the descriptor of the same-named field, null when
- * there is none. Return `null` to fall through to the next resolver.
+ * Maps a described filter to its input. `descriptor` is the same-named field's, null when there is
+ * none. Return `null` to fall through to the next resolver.
  */
-export type FilterResolver = (filter: FilterDescriptor, d: FieldDescriptor | null) => Filter['input'] | null;
+export type FilterResolver = (filter: FilterDescriptor, descriptor: FieldDescriptor | null) => Filter['input'] | null;
 
 export interface FilterContext {
   stream: Stream<string>;

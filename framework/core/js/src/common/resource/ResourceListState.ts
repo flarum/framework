@@ -156,7 +156,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     Object.entries(saved.filter ?? {}).forEach(([key, value]) => {
       if (!filters.includes(key)) return;
 
-      const allowed = this.definition.descriptor?.filters?.find((f) => f.key === key)?.enum;
+      const allowed = this.definition.descriptor?.filters?.find((described) => described.key === key)?.enum;
 
       if (allowed && value !== '') {
         value = value
@@ -286,8 +286,8 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return this.update({ ...this.params, sort });
   }
 
-  setQuery(q: string): Promise<void> {
-    return this.update({ ...this.params, q });
+  setQuery(query: string): Promise<void> {
+    return this.update({ ...this.params, q: query });
   }
 
   setFilter(key: string, value: string | null | undefined): Promise<void> {
@@ -519,7 +519,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
   /** Drop empty values so the params, the request and the URL agree. */
   protected clean(params: ResourceListParams): ResourceListParams {
     const out: ResourceListParams = {};
-    const filter = Object.fromEntries(Object.entries(params.filter ?? {}).filter(([, v]) => v !== ''));
+    const filter = Object.fromEntries(Object.entries(params.filter ?? {}).filter(([, value]) => value !== ''));
 
     if (params.sort) out.sort = params.sort;
     if (params.q) out.q = params.q;

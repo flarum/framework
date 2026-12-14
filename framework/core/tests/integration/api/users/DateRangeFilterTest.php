@@ -196,6 +196,6 @@ class DateRangeFilterTest extends TestCase
             $this->request('GET', '/api/users', ['authenticatedAs' => 1])->withQueryParams(['filter' => ['joinedAt' => ['2024-01-01', '..']]])
         );
 
-        $this->assertLessThan(500, $array->getStatusCode());
+        $this->assertSame(422, $array->getStatusCode(), (string) $array->getBody());
     }
 }

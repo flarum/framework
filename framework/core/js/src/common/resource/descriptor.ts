@@ -7,8 +7,8 @@ import type { FieldConstraints, FieldDescriptor, FormMode, RequiredCondition, Re
  */
 export const SCHEMA_VERSION = 1;
 
-export function isRelation(d: FieldDescriptor | null | undefined): boolean {
-  return d?.kind === 'toOne' || d?.kind === 'toMany';
+export function isRelation(descriptor: FieldDescriptor | null | undefined): boolean {
+  return descriptor?.kind === 'toOne' || descriptor?.kind === 'toMany';
 }
 
 /**
@@ -92,15 +92,15 @@ export function isPaginatedType(type: string): Promise<boolean> {
   return answer;
 }
 
-export function isWritable(d: FieldDescriptor, mode: FormMode): boolean {
-  return !!d.writable?.[mode];
+export function isWritable(descriptor: FieldDescriptor, mode: FormMode): boolean {
+  return !!descriptor.writable?.[mode];
 }
 
 /**
  * The field's constraints in `mode`: `constraintsOnUpdate` replaces `constraints` on update.
  */
-export function constraintsFor(d: FieldDescriptor, mode: FormMode): FieldConstraints {
-  return (mode === 'update' ? d.constraintsOnUpdate : undefined) ?? d.constraints ?? {};
+export function constraintsFor(descriptor: FieldDescriptor, mode: FormMode): FieldConstraints {
+  return (mode === 'update' ? descriptor.constraintsOnUpdate : undefined) ?? descriptor.constraints ?? {};
 }
 
 const ACCEPTED = ['yes', 'on', '1', 'true'];
@@ -128,11 +128,11 @@ export function conditionHolds(condition: RequiredCondition, values: Record<stri
   const present = (name: string) => !isAbsent(values[name]);
   const [first] = condition.fields;
   const value = comparable(values[first]);
-  const matches = (list: string[]) => value.some((v) => list.includes(v.toLowerCase()));
+  const matches = (list: string[]) => value.some((item) => list.includes(item.toLowerCase()));
   const equals = () => {
     const list = condition.values ?? [];
 
-    return value.some((v) => list.includes(v)) || (list.includes(null) && (values[first] === null || values[first] === undefined));
+    return value.some((item) => list.includes(item)) || (list.includes(null) && (values[first] === null || values[first] === undefined));
   };
 
   switch (condition.rule) {
@@ -162,8 +162,8 @@ export function conditionHolds(condition: RequiredCondition, values: Record<stri
  * `requiredWhen` conditions holds for `values` (the form's current values by field name; omitted
  * means an empty form). `requiredConditional` adds nothing here: the server decides those.
  */
-export function isRequired(d: FieldDescriptor, mode: FormMode, values: Record<string, unknown> = {}): boolean {
-  if (d.required?.[mode]) return true;
+export function isRequired(descriptor: FieldDescriptor, mode: FormMode, values: Record<string, unknown> = {}): boolean {
+  if (descriptor.required?.[mode]) return true;
 
-  return (d.requiredWhen?.[mode] ?? []).some((condition) => conditionHolds(condition, values));
+  return (descriptor.requiredWhen?.[mode] ?? []).some((condition) => conditionHolds(condition, values));
 }

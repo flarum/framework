@@ -63,7 +63,7 @@ export default class ViewPreferences {
     if (typeof sort === 'string' && sort !== '') view.sort = sort;
 
     if (filter !== null && typeof filter === 'object' && !Array.isArray(filter)) {
-      const entries = Object.entries(filter).filter(([, v]) => typeof v === 'string');
+      const entries = Object.entries(filter).filter(([, filterValue]) => typeof filterValue === 'string');
 
       if (entries.length) view.filter = Object.fromEntries(entries) as Record<string, string>;
     }

@@ -10,8 +10,8 @@ import type { Field, InputSpec, SaveData } from './types';
 /**
  * The related model(s) of a relationship as currently held in the store.
  */
-export function relatedValue(m: Model | null, key: string, many: boolean): Model | Model[] | null {
-  const data = m?.data.relationships?.[key]?.data as ModelIdentifier | ModelIdentifier[] | undefined;
+export function relatedValue(model: Model | null, key: string, many: boolean): Model | Model[] | null {
+  const data = model?.data.relationships?.[key]?.data as ModelIdentifier | ModelIdentifier[] | undefined;
   const find = (identifier: ModelIdentifier) => app.store.getById(identifier.type, identifier.id) ?? null;
 
   if (many) {
@@ -25,32 +25,32 @@ export function relatedValue(m: Model | null, key: string, many: boolean): Model
  * The current value of a field on a model: the field's getter, else the relationship (relations),
  * else the raw attribute.
  */
-export function fieldValue<M extends Model>(key: string, f: Field<M>, m: M | null): unknown {
-  if (f.value) {
-    return f.value(m);
+export function fieldValue<M extends Model>(key: string, field: Field<M>, model: M | null): unknown {
+  if (field.value) {
+    return field.value(model);
   }
 
-  if (isRelation(f.descriptor)) {
-    return relatedValue(m, key, f.descriptor!.kind === 'toMany');
+  if (isRelation(field.descriptor)) {
+    return relatedValue(model, key, field.descriptor!.kind === 'toMany');
   }
 
-  return m?.attribute(key) ?? null;
+  return model?.attribute(key) ?? null;
 }
 
 /**
- * The save data for one field value: the field's serializer, else `{ relationships: { [key]: v } }`
- * for relations, else `{ [key]: v }`.
+ * The save data for one field value: the field's serializer, else `{ relationships: { [key]: value } }`
+ * for relations, else `{ [key]: value }`.
  */
-export function fieldSave<M extends Model>(key: string, f: Field<M>, v: unknown, initial?: unknown): SaveData {
-  if (f.serialize) {
-    return f.serialize(v, initial);
+export function fieldSave<M extends Model>(key: string, field: Field<M>, value: unknown, initial?: unknown): SaveData {
+  if (field.serialize) {
+    return field.serialize(value, initial);
   }
 
-  if (isRelation(f.descriptor)) {
-    return { relationships: { [key]: v as Model | Model[] | null } };
+  if (isRelation(field.descriptor)) {
+    return { relationships: { [key]: value as Model | Model[] | null } };
   }
 
-  return { [key]: v };
+  return { [key]: value };
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -107,11 +107,11 @@ export function mergeSaveData(...parts: SaveData[]): SaveData {
  * A comparable snapshot of a field value: models become identifiers, `''`/`undefined` become `null`.
  */
 export function snapshot(value: unknown): string {
-  return JSON.stringify(value ?? null, (_key, v) => {
-    if (v instanceof Model) return { type: v.data.type, id: v.id() };
-    if (v === '' || v === undefined) return null;
+  return JSON.stringify(value ?? null, (_key, member) => {
+    if (member instanceof Model) return { type: member.data.type, id: member.id() };
+    if (member === '' || member === undefined) return null;
 
-    return v;
+    return member;
   });
 }
 
@@ -119,19 +119,19 @@ export function snapshot(value: unknown): string {
  * Render a column cell: the column's renderer, else the value as text (relations by their
  * `ui.display` attribute, else `relatedRecordLabel()`'s fallbacks).
  */
-export function renderColumn<M extends Model>(key: string, f: Field<M>, m: M): Mithril.Children {
-  if (f.column && f.column.render) {
-    return f.column.render(m);
+export function renderColumn<M extends Model>(key: string, field: Field<M>, model: M): Mithril.Children {
+  if (field.column && field.column.render) {
+    return field.column.render(model);
   }
 
-  const value = fieldValue(key, f, m);
-  const display = f.descriptor?.ui?.display;
-  const text = (v: unknown): string => {
-    if (v instanceof Model) return relatedRecordLabel(v, display);
-    if (v === null || v === undefined) return '';
-    if (typeof v === 'object') return JSON.stringify(v);
+  const value = fieldValue(key, field, model);
+  const display = field.descriptor?.ui?.display;
+  const text = (item: unknown): string => {
+    if (item instanceof Model) return relatedRecordLabel(item, display);
+    if (item === null || item === undefined) return '';
+    if (typeof item === 'object') return JSON.stringify(item);
 
-    return String(v);
+    return String(item);
   };
 
   return Array.isArray(value) ? value.map(text).join(', ') : text(value);

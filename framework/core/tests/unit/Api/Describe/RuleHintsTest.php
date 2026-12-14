@@ -9,12 +9,16 @@
 
 namespace Flarum\Tests\unit\Api\Describe;
 
+use Closure;
 use Flarum\Api\Describe\RuleHints;
 use Flarum\Testing\unit\TestCase;
+use Illuminate\Contracts\Validation\ImplicitRule;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\ExcludeIf;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use stdClass;
 
 class RuleHintsTest extends TestCase
 {
@@ -115,7 +119,7 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function ignores_rule_objects_and_closures()
     {
-        $hints = RuleHints::parse([new \stdClass, fn () => true]);
+        $hints = RuleHints::parse([new stdClass, fn () => true]);
 
         $this->assertSame([], $hints);
     }
@@ -208,7 +212,7 @@ class RuleHintsTest extends TestCase
     {
         return [
             'requiredIf closure' => [[Rule::requiredIf(fn () => true)]],
-            'implicit rule object' => [[new class implements \Illuminate\Contracts\Validation\ImplicitRule {
+            'implicit rule object' => [[new class implements ImplicitRule {
                 public function passes($attribute, $value)
                 {
                     return true;
@@ -331,7 +335,7 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function value_lists_are_recognised_in_every_form()
     {
-        foreach (['in:a,b', 'required|not_in:x', 'enum:'.\stdClass::class, Rule::in(['a']), Rule::notIn(['a'])] as $rule) {
+        foreach (['in:a,b', 'required|not_in:x', 'enum:'.stdClass::class, Rule::in(['a']), Rule::notIn(['a'])] as $rule) {
             $this->assertTrue(RuleHints::isValueList($rule), is_string($rule) ? $rule : get_class($rule));
         }
 
@@ -547,11 +551,11 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function a_custom_rule_with_a_protected_condition_does_not_break_parsing()
     {
-        $rule = new class implements \Illuminate\Contracts\Validation\ValidationRule {
+        $rule = new class implements ValidationRule {
             protected $condition = 'whatever';
             protected string $uninitialized;
 
-            public function validate(string $attribute, mixed $value, \Closure $fail): void
+            public function validate(string $attribute, mixed $value, Closure $fail): void
             {
             }
         };
@@ -563,10 +567,10 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function a_custom_rule_with_an_uninitialized_typed_condition_does_not_break_parsing()
     {
-        $rule = new class implements \Illuminate\Contracts\Validation\ValidationRule {
+        $rule = new class implements ValidationRule {
             public bool $condition;
 
-            public function validate(string $attribute, mixed $value, \Closure $fail): void
+            public function validate(string $attribute, mixed $value, Closure $fail): void
             {
             }
         };

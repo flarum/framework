@@ -21,8 +21,6 @@ export interface ResourceFormModalAttrs<M extends Model = Model> extends IFormMo
   model?: M | null;
   /** Called with the saved record before the modal closes. */
   onsaved?: (model: M) => void;
-  /** The input factory for the fields; default `definition.formInputs()`. */
-  inputs?: InputFactory;
 }
 
 /**
@@ -53,7 +51,7 @@ export default class ResourceFormModal<
   oninit(vnode: Mithril.Vnode<Attrs, this>) {
     super.oninit(vnode);
 
-    this.inputs = this.attrs.inputs ?? this.attrs.definition.formInputs();
+    this.inputs = this.attrs.definition.formInputs();
 
     ResourceFormState.create<M>(this.attrs.definition, this.attrs.model ?? null).then(
       (state) => {
@@ -154,23 +152,14 @@ export default class ResourceFormModal<
     return items;
   }
 
-  /**
-   * Render one field: its input, its error below.
-   */
   fieldView(key: string, field: Field<M>): Mithril.Children {
     return renderFormField(this.formState!, this.inputs, key, field);
   }
 
-  /**
-   * The save data of the changed fields.
-   */
   data(): SaveData {
     return this.formState?.buildSaveData() ?? {};
   }
 
-  /**
-   * What the submit sends; `data()` by default.
-   */
   submitData(): SaveData {
     return this.data();
   }

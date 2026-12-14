@@ -514,7 +514,7 @@ class FieldDescriber
      * @param array<string, true> $requiredModes write modes in which the field is (conditionally) required
      * @return array{constraints?: array<string, mixed>, constraintsOnUpdate?: array<string, mixed>}
      */
-    protected function constraintsByMode(Field $field, string $kind, array $rules, array $contexts = [], array $requiredModes = [], string $label = ''): array
+    protected function constraintsByMode(Field $field, string $kind, array $rules, array $contexts, array $requiredModes, string $label): array
     {
         $type = $this->typeConstraints($field);
 
@@ -645,7 +645,7 @@ class FieldDescriber
      * @param array<string, mixed> $constraints
      * @return array<string, string>
      */
-    protected function messages(Field $field, Context $context, array $rules, array $constraints, bool $required, string $label = ''): array
+    protected function messages(Field $field, Context $context, array $rules, array $constraints, bool $required, string $label): array
     {
         if (! method_exists($field, 'getValidationMessages')) {
             return [];

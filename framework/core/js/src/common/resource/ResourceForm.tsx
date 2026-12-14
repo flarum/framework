@@ -52,19 +52,19 @@ export function renderFieldError(error: string, id?: string): Mithril.Children {
  * `any` for other numbers). Resource forms are `novalidate`, so these only shape the control (and
  * what assistive technology announces); they never block a submit the server would accept.
  */
-export function nativeAttrs(d: FieldDescriptor, mode: FormMode): Record<string, string | number> {
-  const c = constraintsFor(d, mode);
+export function nativeAttrs(descriptor: FieldDescriptor, mode: FormMode): Record<string, string | number> {
+  const constraints = constraintsFor(descriptor, mode);
   const attrs: Record<string, string | number> = {};
 
-  if (d.kind === 'string') {
-    if (c.minLength !== undefined) attrs.minlength = c.minLength;
-    if (c.maxLength !== undefined) attrs.maxlength = c.maxLength;
+  if (descriptor.kind === 'string') {
+    if (constraints.minLength !== undefined) attrs.minlength = constraints.minLength;
+    if (constraints.maxLength !== undefined) attrs.maxlength = constraints.maxLength;
   }
 
-  if (d.kind === 'integer' || d.kind === 'number') {
-    if (c.minimum !== undefined) attrs.min = c.minimum;
-    if (c.maximum !== undefined) attrs.max = c.maximum;
-    attrs.step = c.multipleOf ?? (d.kind === 'integer' ? 1 : 'any');
+  if (descriptor.kind === 'integer' || descriptor.kind === 'number') {
+    if (constraints.minimum !== undefined) attrs.min = constraints.minimum;
+    if (constraints.maximum !== undefined) attrs.max = constraints.maximum;
+    attrs.step = constraints.multipleOf ?? (descriptor.kind === 'integer' ? 1 : 'any');
   }
 
   return attrs;
@@ -75,15 +75,15 @@ export function nativeAttrs(d: FieldDescriptor, mode: FormMode): Record<string, 
  * spec's own attributes win, except those an inferred input took from the create-mode constraints
  * (or its default `step`), which follow the mode.
  */
-function withNativeAttrs(spec: InputSpec, d: FieldDescriptor | undefined, mode: FormMode): InputSpec {
-  if (!d) return spec;
+function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefined, mode: FormMode): InputSpec {
+  if (!descriptor) return spec;
 
-  const attrs = nativeAttrs(d, mode);
-  const inferred = nativeAttrs(d, 'create');
+  const attrs = nativeAttrs(descriptor, mode);
+  const inferred = nativeAttrs(descriptor, 'create');
   const own: InputSpec = { ...spec };
 
   Object.keys(attrs).forEach((key) => {
-    if (own[key] !== undefined && (own[key] === inferred[key] || (key === 'step' && own.step === (d.kind === 'integer' ? 1 : 'any')))) {
+    if (own[key] !== undefined && (own[key] === inferred[key] || (key === 'step' && own.step === (descriptor.kind === 'integer' ? 1 : 'any')))) {
       delete own[key];
     }
   });
@@ -152,7 +152,7 @@ export function renderFormField<M extends Model>(
  * negative priority (errors, submit).
  */
 export function groupFormItems<M extends Model>(state: ResourceFormState<M>, items: ItemList<Mithril.Children>): Mithril.Children[] {
-  const entries = Object.entries(items.toObject()).sort(([, a], [, b]) => b.priority - a.priority);
+  const entries = Object.entries(items.toObject()).sort(([, first], [, second]) => second.priority - first.priority);
   const visible = state.visibleFields();
   const groups = new Map<string, Mithril.Children[]>();
   const before: Mithril.Children[] = [];
@@ -298,9 +298,6 @@ export default class ResourceForm<M extends Model = Model, Attrs extends Resourc
     return renderFormField(this.formState!, this.inputs, key, field, this.errorView.bind(this));
   }
 
-  /**
-   * Focus the first field with an error, unless focus is already in it.
-   */
   focusFirstInvalid(): void {
     focusFirstControl(this.root?.querySelector('.ResourceForm-field.has-error'));
   }

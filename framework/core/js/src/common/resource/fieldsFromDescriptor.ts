@@ -4,19 +4,19 @@ import { isWritable } from './descriptor';
 import { resolveInput } from './resolvers';
 import type { Field, FieldColumn, FieldDescriptor, Filter, InputResolver, ResourceDescriptor } from './types';
 
-function column<M extends Model>(d: FieldDescriptor, resolved: Partial<Field<M>>): Field<M>['column'] {
-  const hint = d.ui?.column;
+function column<M extends Model>(descriptor: FieldDescriptor, resolved: Partial<Field<M>>): Field<M>['column'] {
+  const hint = descriptor.ui?.column;
 
-  if (d.visible === false || hint === false || resolved.column === false) return false;
-  if (hint === undefined && !d.sortable) return false;
+  if (descriptor.visible === false || hint === false || resolved.column === false) return false;
+  if (hint === undefined && !descriptor.sortable) return false;
 
-  const col: FieldColumn<M> = { ...(resolved.column || {}) };
+  const fieldColumn: FieldColumn<M> = { ...(resolved.column || {}) };
 
-  if (d.sortable) col.sort = d.name;
-  if (typeof hint === 'number') col.priority = hint;
-  if (d.ui?.hidden) col.hidden = true;
+  if (descriptor.sortable) fieldColumn.sort = descriptor.name;
+  if (typeof hint === 'number') fieldColumn.priority = hint;
+  if (descriptor.ui?.hidden) fieldColumn.hidden = true;
 
-  return col;
+  return fieldColumn;
 }
 
 /**
@@ -29,12 +29,12 @@ function column<M extends Model>(d: FieldDescriptor, resolved: Partial<Field<M>>
  * `ui.priority` (higher first; absent counts as 0), then in declaration order.
  */
 export function fieldsFromDescriptor<M extends Model>(
-  d: ResourceDescriptor,
-  resolvers: ItemList<InputResolver> | ((d: FieldDescriptor) => Partial<Field<M>> | null)
+  resource: ResourceDescriptor,
+  resolvers: ItemList<InputResolver> | ((descriptor: FieldDescriptor) => Partial<Field<M>> | null)
 ): ItemList<Field<M>> {
   const fields = new ItemList<Field<M>>();
-  const count = d.fields.length;
-  const ordered = [...d.fields].sort((a, b) => (b.ui?.priority ?? 0) - (a.ui?.priority ?? 0));
+  const count = resource.fields.length;
+  const ordered = [...resource.fields].sort((first, second) => (second.ui?.priority ?? 0) - (first.ui?.priority ?? 0));
 
   ordered.forEach((descriptor, index) => {
     const resolved = (typeof resolvers === 'function' ? resolvers(descriptor) : resolveInput(descriptor, resolvers)) ?? { input: false };
@@ -64,17 +64,17 @@ export function fieldsFromDescriptor<M extends Model>(
 /**
  * Shallow-merge `patch` into the field at `key`. No-op if the key is absent.
  */
-export function patchField<M extends Model>(f: ItemList<Field<M>>, key: string, patch: Partial<Field<M>>): void {
-  if (!f.has(key)) return;
+export function patchField<M extends Model>(fields: ItemList<Field<M>>, key: string, patch: Partial<Field<M>>): void {
+  if (!fields.has(key)) return;
 
-  f.setContent(key, { ...f.get(key), ...patch });
+  fields.setContent(key, { ...fields.get(key), ...patch });
 }
 
 /**
  * Shallow-merge `patch` into the filter at `key`. No-op if the key is absent.
  */
-export function patchFilter(f: ItemList<Filter>, key: string, patch: Partial<Filter>): void {
-  if (!f.has(key)) return;
+export function patchFilter(filters: ItemList<Filter>, key: string, patch: Partial<Filter>): void {
+  if (!filters.has(key)) return;
 
-  f.setContent(key, { ...f.get(key), ...patch });
+  filters.setContent(key, { ...filters.get(key), ...patch });
 }

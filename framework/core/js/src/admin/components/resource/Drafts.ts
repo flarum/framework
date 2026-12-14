@@ -3,11 +3,11 @@
  * and is committed once it stops, so the redraw a slow commit triggers never reverts it.
  */
 export default class Drafts {
+  /** How long typing has to pause before a commit, in ms. */
+  protected static readonly DELAY = 300;
+
   protected values: Record<string, string> = {};
   protected timers: Record<string, ReturnType<typeof setTimeout>> = {};
-
-  /** How long typing has to stop before a commit, in ms. */
-  constructor(readonly delay: number = 300) {}
 
   has(key: string): boolean {
     return key in this.values;
@@ -34,7 +34,7 @@ export default class Drafts {
           m.redraw();
         });
       m.redraw();
-    }, this.delay);
+    }, Drafts.DELAY);
   }
 
   /** Drop the drafts whose key passes `test` (default: all), uncommitted. */

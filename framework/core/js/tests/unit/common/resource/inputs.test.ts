@@ -29,6 +29,8 @@ const things = descriptor([fd('title', 'string', { constraints: { maxLength: 120
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+const model = (id: string) => ({ id: () => id, attribute: () => `Item ${id}` }) as any;
+
 afterEach(() => jest.restoreAllMocks());
 
 describe('InputFactory', () => {
@@ -279,7 +281,6 @@ describe('RelationInput', () => {
   });
 
   test('pages through results: the next link offers "load more", which appends the next page', async () => {
-    const model = (id: string) => ({ id: () => id, attribute: () => `Item ${id}` }) as any;
     const pages: Record<number, any> = {
       0: Object.assign([model('1'), model('2')], { payload: { links: { next: '…' } } }),
       2: Object.assign([model('2'), model('3')], { payload: { links: {} } }),
@@ -327,6 +328,7 @@ describe('RelationInput', () => {
 
     expect(RelationInput.isSearchable('groups')).toBe(false);
     expect(RelationInput.isSearchable('categories')).toBe(true);
+    expect(RelationInput.isSearchable('users')).toBe(true);
     expect(groups).not.toHaveElement('input.ResourceRelationInput-search');
     expect(forced).toHaveElement('input.ResourceRelationInput-search');
   });
@@ -340,7 +342,6 @@ describe('RelationInput', () => {
   });
 
   test('the single picker keeps the loaded order, integer-like ids included', async () => {
-    const model = (id: string) => ({ id: () => id, attribute: () => `Item ${id}` }) as any;
     jest
       .spyOn(app.store, 'find')
       .mockImplementation(jest.fn(() => Promise.resolve(Object.assign([model('12'), model('3'), model('7')], { payload: { links: {} } }))) as any);

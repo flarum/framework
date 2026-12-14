@@ -244,7 +244,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
    * The `[value, label]` choices of a choice filter (yes/no, enum), "Any" first unless the filter
    * is required; null for others.
    */
-  choices(_key: string, filter: Filter): [string, Mithril.Children][] | null {
+  choices(filter: Filter): [string, Mithril.Children][] | null {
     if (typeof filter.input === 'function') return null;
 
     const any: [string, Mithril.Children][] = filter.required ? [] : [['', anyLabel()]];
@@ -299,7 +299,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
   /** The menu of one filter dropdown. */
   menuItems(key: string, filter: Filter): Mithril.Children[] {
-    const choices = this.choices(key, filter);
+    const choices = this.choices(filter);
     const current = this.list.getFilter(key);
     const values = this.values(filter, current);
 
@@ -475,7 +475,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
   /** How one value (one item of a multiple filter) reads: its choice, record or range label. */
   itemLabel(key: string, filter: Filter, value: string): Mithril.Children {
-    const choice = this.choices(key, filter)?.find(([v]) => v === value);
+    const choice = this.choices(filter)?.find(([choiceValue]) => choiceValue === value);
 
     if (choice) return choice[1];
 

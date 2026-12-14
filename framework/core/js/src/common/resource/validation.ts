@@ -31,16 +31,12 @@ export class ValidationError extends Error {
   }
 }
 
-function message(key: string, params: Record<string, unknown> = {}): string {
-  return app.translator.trans(key, params, true);
-}
-
 /**
- * The server's custom message for a constraint (`c.messages[rule]`) when it sent one, else the
+ * The server's custom message for a constraint (`constraints.messages[rule]`) when it sent one, else the
  * generic translation `core.lib.resource.validation.{key}`.
  */
-function ruleMessage(c: FieldConstraints, rule: string, key: string, params: Record<string, unknown> = {}): string {
-  return c.messages?.[rule] ?? message(`core.lib.resource.validation.${key}`, params);
+function ruleMessage(constraints: FieldConstraints, rule: string, key: string, params: Record<string, unknown> = {}): string {
+  return constraints.messages?.[rule] ?? app.translator.trans(`core.lib.resource.validation.${key}`, params, true);
 }
 
 /**
@@ -130,18 +126,21 @@ const FORMAT_MESSAGES: Record<string, string> = {
   'hex-color': 'hex_color',
 };
 
-/** Whether `n` is a multiple of `step`, tolerating float error (`0.3` of `0.1`). */
-function isMultipleOf(n: number, step: number): boolean {
-  const ratio = n / step;
+/** Whether `value` is a multiple of `step`, tolerating float error (`0.3` of `0.1`). */
+function isMultipleOf(value: number, step: number): boolean {
+  const ratio = value / step;
 
   return Math.abs(ratio - Math.round(ratio)) <= 1e-9 * Math.max(1, Math.abs(ratio));
 }
 
-function patternErrors(field: FieldDescriptor, c: FieldConstraints, value: string): boolean {
-  const list = [...(c.pattern !== undefined ? [{ pattern: c.pattern, flags: c.patternFlags }] : []), ...(c.patterns ?? [])];
+function patternErrors(field: FieldDescriptor, constraints: FieldConstraints, value: string): boolean {
+  const list = [
+    ...(constraints.pattern !== undefined ? [{ pattern: constraints.pattern, flags: constraints.patternFlags }] : []),
+    ...(constraints.patterns ?? []),
+  ];
 
-  return list.some((p) => {
-    const regex = pattern(field, p.pattern, p.flags ?? '');
+  return list.some((entry) => {
+    const regex = pattern(field, entry.pattern, entry.flags ?? '');
 
     return !!regex && !regex.test(value);
   });
@@ -160,66 +159,80 @@ export interface ValidateOptions {
  * pattern JS cannot compile and an unknown format. Callers skip `conditional` fields.
  */
 export function validateValue(field: FieldDescriptor, value: unknown, mode: FormMode, options: ValidateOptions = {}): string[] {
-  const c = constraintsFor(field, mode);
+  const constraints = constraintsFor(field, mode);
 
   if (isAbsent(value)) {
-    if (isRequired(field, mode, options.values)) return [ruleMessage(c, 'required', 'required')];
+    if (isRequired(field, mode, options.values)) return [ruleMessage(constraints, 'required', 'required')];
 
-    return c.filled && options.sent !== false ? [ruleMessage(c, 'filled', 'required')] : [];
+    return constraints.filled && options.sent !== false ? [ruleMessage(constraints, 'filled', 'required')] : [];
   }
 
   const errors: string[] = [];
   const scalar = typeof value === 'string' || typeof value === 'number';
 
-  if (c.accepted && !ACCEPTED.includes(value)) errors.push(ruleMessage(c, 'accepted', 'accepted'));
-  if (c.declined && !DECLINED.includes(value)) errors.push(ruleMessage(c, 'declined', 'declined'));
+  if (constraints.accepted && !ACCEPTED.includes(value)) errors.push(ruleMessage(constraints, 'accepted', 'accepted'));
+  if (constraints.declined && !DECLINED.includes(value)) errors.push(ruleMessage(constraints, 'declined', 'declined'));
 
   if (typeof value === 'string') {
     const length = [...value].length;
 
-    if (c.minLength !== undefined && length < c.minLength) errors.push(ruleMessage(c, 'minLength', 'min_length', { count: c.minLength }));
-    if (c.maxLength !== undefined && length > c.maxLength) errors.push(ruleMessage(c, 'maxLength', 'max_length', { count: c.maxLength }));
-    if (patternErrors(field, c, value)) errors.push(ruleMessage(c, 'pattern', 'pattern'));
+    if (constraints.minLength !== undefined && length < constraints.minLength) {
+      errors.push(ruleMessage(constraints, 'minLength', 'min_length', { count: constraints.minLength }));
+    }
+    if (constraints.maxLength !== undefined && length > constraints.maxLength) {
+      errors.push(ruleMessage(constraints, 'maxLength', 'max_length', { count: constraints.maxLength }));
+    }
+    if (patternErrors(field, constraints, value)) errors.push(ruleMessage(constraints, 'pattern', 'pattern'));
 
-    if (c.format !== undefined && !formatHolds(c.format, value)) {
-      errors.push(ruleMessage(c, 'format', FORMAT_MESSAGES[c.format]));
+    if (constraints.format !== undefined && !formatHolds(constraints.format, value)) {
+      errors.push(ruleMessage(constraints, 'format', FORMAT_MESSAGES[constraints.format]));
     }
   }
 
-  if (c.enum && scalar && !c.enum.includes(String(value))) errors.push(ruleMessage(c, 'enum', 'enum'));
+  if (constraints.enum && scalar && !constraints.enum.includes(String(value))) errors.push(ruleMessage(constraints, 'enum', 'enum'));
 
   if (field.kind === 'integer' && ((typeof value === 'number' && !Number.isInteger(value)) || (typeof value === 'string' && !INTEGER.test(value)))) {
-    errors.push(ruleMessage(c, 'integer', 'integer'));
+    errors.push(ruleMessage(constraints, 'integer', 'integer'));
   }
 
   if (scalar) {
-    const n = Number(value);
+    const number = Number(value);
 
-    if (Number.isFinite(n)) {
-      if (c.minimum !== undefined && n < c.minimum) errors.push(ruleMessage(c, 'minimum', 'minimum', { min: c.minimum }));
-      if (c.maximum !== undefined && n > c.maximum) errors.push(ruleMessage(c, 'maximum', 'maximum', { max: c.maximum }));
-      if (c.exclusiveMinimum !== undefined && n <= c.exclusiveMinimum) {
-        errors.push(ruleMessage(c, 'exclusiveMinimum', 'exclusive_minimum', { min: c.exclusiveMinimum }));
+    if (Number.isFinite(number)) {
+      if (constraints.minimum !== undefined && number < constraints.minimum) {
+        errors.push(ruleMessage(constraints, 'minimum', 'minimum', { min: constraints.minimum }));
       }
-      if (c.exclusiveMaximum !== undefined && n >= c.exclusiveMaximum) {
-        errors.push(ruleMessage(c, 'exclusiveMaximum', 'exclusive_maximum', { max: c.exclusiveMaximum }));
+      if (constraints.maximum !== undefined && number > constraints.maximum) {
+        errors.push(ruleMessage(constraints, 'maximum', 'maximum', { max: constraints.maximum }));
       }
-      if (c.multipleOf && !isMultipleOf(n, c.multipleOf)) errors.push(ruleMessage(c, 'multipleOf', 'multiple_of', { value: c.multipleOf }));
+      if (constraints.exclusiveMinimum !== undefined && number <= constraints.exclusiveMinimum) {
+        errors.push(ruleMessage(constraints, 'exclusiveMinimum', 'exclusive_minimum', { min: constraints.exclusiveMinimum }));
+      }
+      if (constraints.exclusiveMaximum !== undefined && number >= constraints.exclusiveMaximum) {
+        errors.push(ruleMessage(constraints, 'exclusiveMaximum', 'exclusive_maximum', { max: constraints.exclusiveMaximum }));
+      }
+      if (constraints.multipleOf && !isMultipleOf(number, constraints.multipleOf)) {
+        errors.push(ruleMessage(constraints, 'multipleOf', 'multiple_of', { value: constraints.multipleOf }));
+      }
     }
   }
 
   if (Array.isArray(value)) {
-    if (c.minItems !== undefined && value.length < c.minItems) errors.push(ruleMessage(c, 'minItems', 'min_items', { count: c.minItems }));
-    if (c.maxItems !== undefined && value.length > c.maxItems) errors.push(ruleMessage(c, 'maxItems', 'max_items', { count: c.maxItems }));
-
-    if (c.uniqueItems && new Set(value.map((item) => snapshot(item))).size < value.length) {
-      errors.push(ruleMessage(c, 'uniqueItems', 'unique_items'));
+    if (constraints.minItems !== undefined && value.length < constraints.minItems) {
+      errors.push(ruleMessage(constraints, 'minItems', 'min_items', { count: constraints.minItems }));
+    }
+    if (constraints.maxItems !== undefined && value.length > constraints.maxItems) {
+      errors.push(ruleMessage(constraints, 'maxItems', 'max_items', { count: constraints.maxItems }));
     }
 
-    const allowed = c.items?.enum;
+    if (constraints.uniqueItems && new Set(value.map((item) => snapshot(item))).size < value.length) {
+      errors.push(ruleMessage(constraints, 'uniqueItems', 'unique_items'));
+    }
+
+    const allowed = constraints.items?.enum;
 
     if (allowed && value.some((item) => (typeof item === 'string' || typeof item === 'number') && !allowed.includes(String(item)))) {
-      errors.push(ruleMessage(c, 'items', 'items_enum'));
+      errors.push(ruleMessage(constraints, 'items', 'items_enum'));
     }
   }
 

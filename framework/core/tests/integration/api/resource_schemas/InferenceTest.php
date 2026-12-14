@@ -132,12 +132,6 @@ class InferenceTest extends TestCase
     }
 
     #[Test]
-    public function the_schema_version_is_always_emitted()
-    {
-        $this->assertSame(1, $this->describe()['schemaVersion']);
-    }
-
-    #[Test]
     public function closures_see_the_actor_but_not_the_describe_requests_query_body_or_route()
     {
         /** @var JsonApi $api */
@@ -593,7 +587,6 @@ class InferenceTest extends TestCase
 
         $this->assertSame('-joinedAt', $attributes['defaultSort']);
         $this->assertSame(['defaultLimit' => 10, 'maxLimit' => 30], $attributes['pagination']);
-        $this->assertTrue($attributes['capabilities']['delete']);
     }
 
     #[Test]

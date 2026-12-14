@@ -106,8 +106,8 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
             placeholder={app.translator.trans('core.lib.search.placeholder', {}, true)}
             aria-label={app.translator.trans('core.lib.search.placeholder', {}, true)}
             disabled={this.attrs.disabled}
-            oninput={(e: InputEvent) => this.search((e.target as HTMLInputElement).value)}
-            onkeydown={(e: KeyboardEvent) => this.onsearchkeydown(e)}
+            oninput={(event: InputEvent) => this.search((event.target as HTMLInputElement).value)}
+            onkeydown={(event: KeyboardEvent) => this.onsearchkeydown(event)}
           />
         )}
         {this.attrs.multiple ? this.multipleView() : this.singleView()}
@@ -133,7 +133,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
           name={this.attrs.name}
           value={value}
           disabled={this.attrs.disabled}
-          onchange={(e: Event) => this.select((e.target as HTMLSelectElement).value)}
+          onchange={(event: Event) => this.select((event.target as HTMLSelectElement).value)}
           onfocus={() => this.loaded || this.loadItems()}
         >
           {this.options().map((option) => (
@@ -201,10 +201,10 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
   /**
    * Enter searches right away instead of submitting the form the picker sits in.
    */
-  onsearchkeydown(e: KeyboardEvent) {
-    if (e.key !== 'Enter') return;
+  onsearchkeydown(event: KeyboardEvent) {
+    if (event.key !== 'Enter') return;
 
-    e.preventDefault();
+    event.preventDefault();
 
     if (this.searchTimeout) clearTimeout(this.searchTimeout);
 
@@ -238,7 +238,9 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
   toggle(item: Model) {
     const current = this.selected();
 
-    this.attrs.stream(current.some((i) => i.id() === item.id()) ? current.filter((i) => i.id() !== item.id()) : [...current, item]);
+    this.attrs.stream(
+      current.some((selected) => selected.id() === item.id()) ? current.filter((selected) => selected.id() !== item.id()) : [...current, item]
+    );
   }
 
   search(query: string) {
@@ -255,18 +257,8 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     this.searchTimeout = setTimeout(() => this.loadItems(), RelationInput.SEARCH_DELAY);
   }
 
-  /**
-   * One page of rows from `offset`, and whether the API has more (a `next` link).
-   */
   fetchPage(offset: number): Promise<{ items: Model[]; hasMore: boolean }> {
     return RelationInput.fetchPage(this.attrs.type, { offset, limit: this.attrs.pageSize ?? RelationInput.PAGE_SIZE, query: this.query });
-  }
-
-  /**
-   * Whether `type`'s list endpoint is paginated, see `isPaginatedType()`.
-   */
-  static isPaginated(type: string): Promise<boolean> {
-    return isPaginatedType(type);
   }
 
   /**
@@ -278,7 +270,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     type: string,
     { offset, limit, query = '' }: { offset: number; limit: number; query?: string }
   ): Promise<{ items: Model[]; hasMore: boolean }> {
-    const paginated = await RelationInput.isPaginated(type);
+    const paginated = await isPaginatedType(type);
     const params: Record<string, unknown> = paginated ? { page: { offset, limit } } : {};
 
     if (query) params.filter = { q: query };
@@ -293,7 +285,6 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     return this.load(false);
   }
 
-  /** The next page, appended. */
   loadMore(): Promise<void> {
     return this.load(true);
   }

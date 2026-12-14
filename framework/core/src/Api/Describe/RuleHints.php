@@ -51,7 +51,7 @@ class RuleHints
     protected const array BRACKETS = ['(' => ')', '{' => '}', '[' => ']', '<' => '>'];
 
     /**
-     * Escapes a JS `RegExp` in unicode mode (the client always compiles with `u`)
+     * Escapes that a JS `RegExp` in unicode mode (the client always compiles with `u`)
      * reads the same way as PCRE. Everything else is either PCRE-only (`\Z`, `\h`,
      * `\R`, `\v`, `\N`, `\e`, `\a`, ...) or an identity escape that `u` mode rejects.
      * `\p`, `\x`, `\c`, `\k`, digits, `\b`/`\B` and `-` are checked separately.

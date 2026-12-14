@@ -46,7 +46,7 @@ function claims(key: string, field: Field<any>): string[][] {
 }
 
 function startsWith(segments: string[], prefix: string[]): boolean {
-  return prefix.length <= segments.length && prefix.every((segment, i) => segment === segments[i]);
+  return prefix.length <= segments.length && prefix.every((segment, index) => segment === segments[index]);
 }
 
 /**

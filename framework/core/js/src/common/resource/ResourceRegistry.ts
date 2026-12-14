@@ -15,7 +15,6 @@ export default class ResourceRegistry {
 
   constructor(protected readonly fallback: ResourceDefinitionClass) {}
 
-  /** Register (or replace) the definition class of `type`. */
   register<M extends Model>(type: string, definition: ResourceDefinitionClass<M>): this {
     this.definitions.set(type, definition);
 

@@ -62,7 +62,7 @@ export function orderedSelect(choices: Choices, ctx: InputContext, attrs: Record
         className="Select-input FormControl"
         name={ctx.name}
         value={value}
-        onchange={(e: Event) => ctx.stream((e.target as HTMLSelectElement).value)}
+        onchange={(event: Event) => ctx.stream((event.target as HTMLSelectElement).value)}
         {...attrs}
       >
         {choices.map(([optionValue, label]) => (
@@ -154,7 +154,7 @@ export const bareFilterInput: InputRenderer = (spec, ctx) => (
     type={spec.type}
     value={ctx.stream()}
     aria-label={labelText(ctx)}
-    oninput={(e: InputEvent) => ctx.stream((e.target as HTMLInputElement).value)}
+    oninput={(event: InputEvent) => ctx.stream((event.target as HTMLInputElement).value)}
   />
 );
 
@@ -178,7 +178,7 @@ export function defaultFilterInputs(): ItemList<InputRenderer> {
       name={ctx.name}
       options={spec.options}
       value={ctx.stream()}
-      onchange={(v: string) => ctx.stream(v)}
+      onchange={(value: string) => ctx.stream(value)}
       aria-label={labelText(ctx)}
     />
   ));
@@ -192,7 +192,7 @@ export function defaultFilterInputs(): ItemList<InputRenderer> {
         value={ctx.stream()}
         placeholder={labelText(ctx)}
         aria-label={labelText(ctx)}
-        oninput={(e: InputEvent) => ctx.stream((e.target as HTMLInputElement).value)}
+        oninput={(event: InputEvent) => ctx.stream((event.target as HTMLInputElement).value)}
       />
     ))
   );

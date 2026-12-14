@@ -12,11 +12,7 @@ export default class CsvExport<M extends Model = Model> {
   /** The running export, if any. */
   running: { controller: AbortController; rows: number; total: number | null } | null = null;
 
-  constructor(
-    readonly list: ResourceListState<M>,
-    /** Stop after this many rows, with a warning. Default: `exportCsv()`'s. */
-    readonly maxRows?: number
-  ) {}
+  constructor(readonly list: ResourceListState<M>) {}
 
   /** Run the export over `columns`; a no-op while one runs. Settles once it ends, failed or cancelled. */
   start(columns: [string, ExportColumn<M>][]): Promise<void> {
@@ -30,7 +26,6 @@ export default class CsvExport<M extends Model = Model> {
       .then(({ exportCsv }) =>
         exportCsv(this.list, {
           columns,
-          maxRows: this.maxRows,
           signal: controller.signal,
           onProgress: (rows, total) => {
             if (this.running) Object.assign(this.running, { rows, total });

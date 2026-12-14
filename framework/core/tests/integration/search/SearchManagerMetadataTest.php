@@ -12,6 +12,7 @@ namespace Flarum\Tests\integration\search;
 use Flarum\Discussion\Discussion;
 use Flarum\Discussion\Search\DiscussionSearcher;
 use Flarum\Extend;
+use Flarum\Search\AbstractDriver;
 use Flarum\Search\Database\DatabaseSearchDriver;
 use Flarum\Search\Filter\FilterInterface;
 use Flarum\Search\SearchManager;
@@ -191,7 +192,7 @@ class CustomMetadataFilter implements FilterInterface
     }
 }
 
-class ExternalSearchDriver extends \Flarum\Search\AbstractDriver
+class ExternalSearchDriver extends AbstractDriver
 {
     public static function name(): string
     {

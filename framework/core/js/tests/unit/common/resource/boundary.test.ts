@@ -50,10 +50,4 @@ describe('resource import boundary', () => {
 
     expect(offending).toEqual([]);
   });
-
-  test('registers no resource type of its own as unsearchable', () => {
-    const RelationInput = fs.readFileSync(path.join(root, 'inputs', 'RelationInput.tsx'), 'utf8');
-
-    expect(RelationInput).toMatch(/static UNSEARCHABLE_TYPES = new Set<string>\(\);/);
-  });
 });

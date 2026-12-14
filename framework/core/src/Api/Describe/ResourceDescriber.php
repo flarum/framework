@@ -375,7 +375,7 @@ class ResourceDescriber
 
         foreach ($resource->resolveSorts() as $sort) {
             try {
-                if (! method_exists($sort, 'isVisible') || $sort->isVisible($context)) {
+                if ($sort->isVisible($context)) {
                     $names[] = $sort->name;
                 }
             } catch (Throwable) {
@@ -446,7 +446,7 @@ class ResourceDescriber
      * @param list<FieldDescription> $fields
      * @return list<FilterDescription>
      */
-    protected function filters(string $type, array $descriptions, array $fields = []): array
+    protected function filters(string $type, array $descriptions, array $fields): array
     {
         $fieldsByName = array_column($fields, null, 'name');
         $described = [];

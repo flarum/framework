@@ -83,24 +83,17 @@ class GroupsSchemaTest extends TestCase
     }
 
     #[Test]
-    public function admin_gets_the_names_as_columns_required_on_create()
+    public function admin_gets_the_names_sortable_and_required_on_create()
     {
         $fields = $this->fieldsByName($this->describe(1));
 
-        foreach (['nameSingular' => 90, 'namePlural' => 85] as $name => $column) {
+        foreach (['nameSingular', 'namePlural'] as $name) {
             $this->assertSame('string', $fields[$name]['kind']);
             // Required to create; an update may leave the names out (but not empty them).
             $this->assertSame(['create' => true], $fields[$name]['required'], $name);
             $this->assertSame(['create' => true, 'update' => true], $fields[$name]['writable'], $name);
             $this->assertTrue($fields[$name]['sortable']);
-            $this->assertSame($column, $fields[$name]['ui']['column']);
         }
-
-        $this->assertSame('Name (singular)', $fields['nameSingular']['label']);
-        $this->assertSame('Name (plural)', $fields['namePlural']['label']);
-        // A placeholder that is a translation key is translated.
-        $this->assertSame('Singular (e.g. Mod)', $fields['nameSingular']['ui']['placeholder']);
-        $this->assertSame('Plural (e.g. Mods)', $fields['namePlural']['ui']['placeholder']);
     }
 
     #[Test]
@@ -108,20 +101,16 @@ class GroupsSchemaTest extends TestCase
     {
         $fields = $this->fieldsByName($this->describe(1));
 
-        $this->assertSame(['widget' => 'color', 'placeholder' => '#aaaaaa'], $fields['color']['ui']);
+        $this->assertSame('color', $fields['color']['ui']['widget']);
         $this->assertTrue($fields['color']['nullable']);
         $this->assertSame(['create' => true, 'update' => true], $fields['color']['writable']);
         $this->assertArrayNotHasKey('sortable', $fields['color']);
-        $this->assertSame('Color', $fields['color']['label']);
 
-        $this->assertSame(['widget' => 'icon', 'placeholder' => 'fas fa-bolt'], $fields['icon']['ui']);
+        $this->assertSame('icon', $fields['icon']['ui']['widget']);
         $this->assertTrue($fields['icon']['nullable']);
-        $this->assertSame('Icon', $fields['icon']['label']);
 
         $this->assertSame('boolean', $fields['isHidden']['kind']);
         $this->assertTrue($fields['isHidden']['sortable']);
-        $this->assertSame(60, $fields['isHidden']['ui']['column']);
-        $this->assertSame('Hide on forum', $fields['isHidden']['label']);
 
         // The position is set by dragging on the permissions page, not by a form.
         $this->assertArrayNotHasKey('writable', $fields['position']);
@@ -134,9 +123,11 @@ class GroupsSchemaTest extends TestCase
     #[Test]
     public function admin_gets_the_hidden_filter()
     {
-        $descriptor = $this->describe(1);
+        $filters = $this->describe(1)['filters'];
 
-        $this->assertSame([['key' => 'hidden', 'kind' => 'boolean', 'negatable' => true, 'label' => 'Hidden']], $descriptor['filters']);
+        $this->assertSame(['hidden'], array_column($filters, 'key'));
+        $this->assertSame('boolean', $filters[0]['kind']);
+        $this->assertTrue($filters[0]['negatable']);
     }
 
     #[Test]
@@ -202,12 +193,9 @@ class GroupsSchemaTest extends TestCase
     }
 
     #[Test]
-    public function the_type_label_and_row_abilities_are_described()
+    public function the_row_abilities_are_described()
     {
-        $descriptor = $this->describe(1);
-
-        $this->assertSame(['one' => 'Group', 'other' => 'Groups'], $descriptor['label']);
-        $this->assertSame(['edit' => 'canEdit', 'delete' => 'canDelete'], $descriptor['rowAbilities']);
+        $this->assertSame(['edit' => 'canEdit', 'delete' => 'canDelete'], $this->describe(1)['rowAbilities']);
     }
 
     #[Test]

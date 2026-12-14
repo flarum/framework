@@ -1,6 +1,7 @@
 import type Mithril from 'mithril';
 import type Model from '../Model';
 import ItemList from '../utils/ItemList';
+import { ucfirst } from '../utils/string';
 import { deleteAction, editAction, type ResourceAction } from './actions';
 import { loadDescriptor } from './descriptor';
 import recordLabel from './recordLabel';
@@ -18,7 +19,7 @@ function humanize(value: string): string {
     .replace(/[-_]+/g, ' ')
     .toLowerCase();
 
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return ucfirst(words);
 }
 
 /**
@@ -54,10 +55,10 @@ export default class ResourceDefinition<M extends Model = Model> {
    * A described field's input and the value/serialize/column overrides that go with it, null for
    * none: the first matching `resolvers` entry (`fields()` passes its one `inputResolvers()` build;
    * omitted, the list is built for this call). Override it to decide one field outright and return
-   * `super.fieldInput(d, resolvers)` for the rest.
+   * `super.fieldInput(descriptor, resolvers)` for the rest.
    */
-  fieldInput(d: FieldDescriptor, resolvers: ItemList<InputResolver> = this.inputResolvers()): Partial<Field<M>> | null {
-    return resolveInput(d, resolvers);
+  fieldInput(descriptor: FieldDescriptor, resolvers: ItemList<InputResolver> = this.inputResolvers()): Partial<Field<M>> | null {
+    return resolveInput(descriptor, resolvers);
   }
 
   /**
@@ -86,7 +87,7 @@ export default class ResourceDefinition<M extends Model = Model> {
 
     const resolvers = this.inputResolvers();
 
-    return fieldsFromDescriptor<M>(this.descriptor, (d) => this.fieldInput(d, resolvers));
+    return fieldsFromDescriptor<M>(this.descriptor, (descriptor) => this.fieldInput(descriptor, resolvers));
   }
 
   /**
@@ -99,13 +100,17 @@ export default class ResourceDefinition<M extends Model = Model> {
   }
 
   /**
-   * A described filter's input; `d` is the same-named field's descriptor, null when there is none.
+   * A described filter's input; `descriptor` is the same-named field's, null when there is none.
    * The first matching `resolvers` entry (`filters()` passes its one `filterResolvers()` build;
    * omitted, the list is built for this call). Override it to decide one filter outright and return
-   * `super.filterInput(filter, d, resolvers)` for the rest.
+   * `super.filterInput(filter, descriptor, resolvers)` for the rest.
    */
-  filterInput(filter: FilterDescriptor, d: FieldDescriptor | null, resolvers: ItemList<FilterResolver> = this.filterResolvers()): Filter['input'] {
-    return resolveFilterInput(filter, d, resolvers);
+  filterInput(
+    filter: FilterDescriptor,
+    descriptor: FieldDescriptor | null,
+    resolvers: ItemList<FilterResolver> = this.filterResolvers()
+  ): Filter['input'] {
+    return resolveFilterInput(filter, descriptor, resolvers);
   }
 
   /**
@@ -126,7 +131,7 @@ export default class ResourceDefinition<M extends Model = Model> {
     const resolvers = this.filterResolvers();
 
     described.forEach((filter, index) => {
-      const field = descriptor.fields.find((f) => f.name === filter.key) ?? null;
+      const field = descriptor.fields.find((candidate) => candidate.name === filter.key) ?? null;
 
       filters.add(
         filter.key,
@@ -161,7 +166,7 @@ export default class ResourceDefinition<M extends Model = Model> {
     return items;
   }
 
-  toolbar(_s: ResourceListState<M>): ItemList<Mithril.Children> {
+  toolbar(_state: ResourceListState<M>): ItemList<Mithril.Children> {
     return new ItemList<Mithril.Children>();
   }
 

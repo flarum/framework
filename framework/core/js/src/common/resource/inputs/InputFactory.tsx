@@ -16,9 +16,6 @@ export default class InputFactory {
     protected fallbackRenderer?: InputRenderer
   ) {}
 
-  /**
-   * Add a renderer for `type`, or replace the registered one.
-   */
   register(type: string, renderer: InputRenderer): this {
     if (this.registry.has(type)) this.registry.setContent(type, renderer);
     else this.registry.add(type, renderer);
@@ -26,9 +23,6 @@ export default class InputFactory {
     return this;
   }
 
-  /**
-   * Remove the renderer for `type`, so it renders through the fallback. No-op if none is registered.
-   */
   unregister(type: string): this {
     this.registry.remove(type);
 

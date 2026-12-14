@@ -13,7 +13,7 @@ import ResourceListState from '../../../../src/common/resource/ResourceListState
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
 import ViewPreferences from '../../../../src/common/resource/ViewPreferences';
 import { deleteAction, executeAction } from '../../../../src/common/resource/actions';
-import { BulkDeleteDefinition, bootAdmin, descriptor, fd, modalAttrs, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
+import { bootAdmin, descriptor, fd, modalAttrs, schemaDocument } from '../../../unit/common/resource/fixtures';
 
 class Thing extends Model {}
 
@@ -156,24 +156,6 @@ describe('resource UI with markup in data and descriptor strings', () => {
     expect(out).toHaveElement('b');
     expect(out).not.toHaveElement('img');
     expect(out).not.toHaveElement('script');
-  });
-
-  test('a bulk delete asks for confirmation first; a row without canDelete cannot be selected', async () => {
-    const out = mq(ResourceTable, { definition: new BulkDeleteDefinition<Thing>('things') });
-    await flush();
-    await flush();
-    out.redraw();
-    const request = jest.fn(() => Promise.resolve());
-    app.request = request as any;
-
-    out.first('tr[data-id="1"] input.ResourceTable-select').checked = true;
-    out.trigger('tr[data-id="1"] input.ResourceTable-select', 'change');
-    expect(out).toHaveElement('tr[data-id="2"] input.ResourceTable-select[disabled]');
-    out.click('.ResourceTable-batchBar .ResourceTable-bulkDelete');
-    await flush();
-
-    expect(await modalClass((app.modal.show as jest.Mock<any>).mock.calls.at(-1)![0])).toBe(ResourceActionModal);
-    expect(request).not.toHaveBeenCalled();
   });
 
   test('a selection holding a row without canDelete, or an id not on the page, deletes nothing', async () => {

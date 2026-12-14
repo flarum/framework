@@ -10,10 +10,10 @@ import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, 
 /** Strings longer than this get a textarea. */
 const TEXTAREA_THRESHOLD = 255;
 
-const empty = (v: unknown): boolean => v === '' || v === null || v === undefined;
+const empty = (value: unknown): boolean => value === '' || value === null || value === undefined;
 
-function stringAttrs(d: FieldDescriptor): Record<string, unknown> {
-  return d.constraints?.maxLength !== undefined ? { maxlength: d.constraints.maxLength } : {};
+function stringAttrs(descriptor: FieldDescriptor): Record<string, unknown> {
+  return descriptor.constraints?.maxLength !== undefined ? { maxlength: descriptor.constraints.maxLength } : {};
 }
 
 /**
@@ -21,11 +21,15 @@ function stringAttrs(d: FieldDescriptor): Record<string, unknown> {
  * the field is not nullable and has one (strings: ""), else as null. Only a changed field is
  * serialized, so a cleared non-nullable field reaches the server, whose 422 lands on the field.
  */
-export function serializer(d: FieldDescriptor, convert: (v: any) => unknown = (v) => v, emptyValue?: unknown): Field<any>['serialize'] {
-  return (v) => {
-    if (!empty(v)) return { [d.name]: convert(v) };
+export function serializer(
+  descriptor: FieldDescriptor,
+  convert: (value: any) => unknown = (value) => value,
+  emptyValue?: unknown
+): Field<any>['serialize'] {
+  return (value) => {
+    if (!empty(value)) return { [descriptor.name]: convert(value) };
 
-    return { [d.name]: d.nullable || emptyValue === undefined ? null : emptyValue };
+    return { [descriptor.name]: descriptor.nullable || emptyValue === undefined ? null : emptyValue };
   };
 }
 
@@ -54,8 +58,8 @@ export function relatedRecordLabel(model: Model, display?: string): string {
   return String(model.id());
 }
 
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
+function pad(value: number): string {
+  return String(value).padStart(2, '0');
 }
 
 /**
@@ -71,10 +75,10 @@ export function toLocalDateTime(value: unknown): string | null {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function dateColumn(d: FieldDescriptor): Field<any>['column'] {
+function dateColumn(descriptor: FieldDescriptor): Field<any>['column'] {
   return {
     render: (model: Model) => {
-      const raw = model.attribute<string | null>(d.name);
+      const raw = model.attribute<string | null>(descriptor.name);
 
       if (!raw) return null;
 
@@ -106,15 +110,15 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
   // The inputs read a string, so a missing value starts empty.
   resolvers.add(
     'widget',
-    (d) => {
-      const widget = d.ui?.widget;
+    (descriptor) => {
+      const widget = descriptor.ui?.widget;
 
-      if (d.kind !== 'string' || typeof widget !== 'string' || widget === '' || widget === 'hidden') return null;
+      if (descriptor.kind !== 'string' || typeof widget !== 'string' || widget === '' || widget === 'hidden') return null;
 
       return {
-        input: { type: WIDGET_ALIASES[widget] ?? widget, ...stringAttrs(d) },
-        value: (model) => (model?.attribute(d.name) as string | null | undefined) ?? '',
-        serialize: serializer(d, (v) => v, ''),
+        input: { type: WIDGET_ALIASES[widget] ?? widget, ...stringAttrs(descriptor) },
+        value: (model) => (model?.attribute(descriptor.name) as string | null | undefined) ?? '',
+        serialize: serializer(descriptor, (value) => value, ''),
       };
     },
     60
@@ -122,10 +126,10 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
   resolvers.add(
     'relation',
-    (d) => {
-      if (!isRelation(d)) return null;
+    (descriptor) => {
+      if (!isRelation(descriptor)) return null;
 
-      const type = d.relationship?.types[0];
+      const type = descriptor.relationship?.types[0];
 
       if (!type) return { input: false };
 
@@ -134,9 +138,9 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
         input: {
           type: 'relation',
           related: type,
-          multiple: d.kind === 'toMany',
-          ...(d.ui?.display ? { display: d.ui.display } : {}),
-          nullable: !!d.nullable,
+          multiple: descriptor.kind === 'toMany',
+          ...(descriptor.ui?.display ? { display: descriptor.ui.display } : {}),
+          nullable: !!descriptor.nullable,
         },
       };
     },
@@ -145,12 +149,12 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
   resolvers.add(
     'enum',
-    (d) => {
-      if (d.kind !== 'string' || !d.constraints?.enum) return null;
+    (descriptor) => {
+      if (descriptor.kind !== 'string' || !descriptor.constraints?.enum) return null;
 
       return {
-        input: { type: 'enum', choices: choices(d.constraints.enum, d.enumLabels), nullable: !!d.nullable },
-        serialize: serializer(d, (v) => v, ''),
+        input: { type: 'enum', choices: choices(descriptor.constraints.enum, descriptor.enumLabels), nullable: !!descriptor.nullable },
+        serialize: serializer(descriptor, (value) => value, ''),
       };
     },
     40
@@ -158,11 +162,11 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
   resolvers.add(
     'boolean',
-    (d) =>
-      d.kind === 'boolean'
+    (descriptor) =>
+      descriptor.kind === 'boolean'
         ? {
             input: { type: 'switch' },
-            column: { render: (model: Model) => (model.attribute(d.name) ? Icon.component({ name: 'fas fa-check' }) : null) },
+            column: { render: (model: Model) => (model.attribute(descriptor.name) ? Icon.component({ name: 'fas fa-check' }) : null) },
           }
         : null,
     30
@@ -170,16 +174,16 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
   resolvers.add(
     'number',
-    (d) => {
-      if (d.kind !== 'integer' && d.kind !== 'number') return null;
+    (descriptor) => {
+      if (descriptor.kind !== 'integer' && descriptor.kind !== 'number') return null;
 
-      const attrs: Record<string, unknown> = { step: d.kind === 'integer' ? 1 : 'any' };
-      if (d.constraints?.minimum !== undefined) attrs.min = d.constraints.minimum;
-      if (d.constraints?.maximum !== undefined) attrs.max = d.constraints.maximum;
+      const attrs: Record<string, unknown> = { step: descriptor.kind === 'integer' ? 1 : 'any' };
+      if (descriptor.constraints?.minimum !== undefined) attrs.min = descriptor.constraints.minimum;
+      if (descriptor.constraints?.maximum !== undefined) attrs.max = descriptor.constraints.maximum;
 
       return {
         input: { type: 'number', ...attrs },
-        serialize: serializer(d, Number),
+        serialize: serializer(descriptor, Number),
       };
     },
     30
@@ -187,13 +191,13 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
   resolvers.add(
     'date',
-    (d) =>
-      d.kind === 'date'
+    (descriptor) =>
+      descriptor.kind === 'date'
         ? {
             input: { type: 'date' },
-            value: (model) => (model?.attribute(d.name) as string | null | undefined)?.slice(0, 10) ?? null,
-            serialize: serializer(d),
-            column: dateColumn(d),
+            value: (model) => (model?.attribute(descriptor.name) as string | null | undefined)?.slice(0, 10) ?? null,
+            serialize: serializer(descriptor),
+            column: dateColumn(descriptor),
           }
         : null,
     30
@@ -201,13 +205,13 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
   resolvers.add(
     'datetime',
-    (d) =>
-      d.kind === 'datetime'
+    (descriptor) =>
+      descriptor.kind === 'datetime'
         ? {
             input: { type: 'datetime-local' },
-            value: (model) => toLocalDateTime(model?.attribute(d.name)),
-            serialize: serializer(d, (v) => new Date(v).toISOString()),
-            column: dateColumn(d),
+            value: (model) => toLocalDateTime(model?.attribute(descriptor.name)),
+            serialize: serializer(descriptor, (value) => new Date(value).toISOString()),
+            column: dateColumn(descriptor),
           }
         : null,
     30
@@ -215,11 +219,11 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
   resolvers.add(
     'textarea',
-    (d) => {
-      const max = d.constraints?.maxLength;
+    (descriptor) => {
+      const max = descriptor.constraints?.maxLength;
 
-      return d.kind === 'string' && max !== undefined && max > TEXTAREA_THRESHOLD
-        ? { input: { type: 'textarea', ...stringAttrs(d) }, serialize: serializer(d, (v) => v, '') }
+      return descriptor.kind === 'string' && max !== undefined && max > TEXTAREA_THRESHOLD
+        ? { input: { type: 'textarea', ...stringAttrs(descriptor) }, serialize: serializer(descriptor, (value) => value, '') }
         : null;
     },
     20
@@ -227,13 +231,13 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
   resolvers.add(
     'string',
-    (d) => {
-      if (d.kind !== 'string') return null;
+    (descriptor) => {
+      if (descriptor.kind !== 'string') return null;
 
-      const format = d.constraints?.format;
+      const format = descriptor.constraints?.format;
       const type = format === 'email' ? 'email' : format === 'uri' ? 'url' : 'text';
 
-      return { input: { type, ...stringAttrs(d) }, serialize: serializer(d, (v) => v, '') };
+      return { input: { type, ...stringAttrs(descriptor) }, serialize: serializer(descriptor, (value) => value, '') };
     },
     10
   );
@@ -248,11 +252,13 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
  * The first non-null resolver result by priority. A field with `ui.hidden` gets a column that
  * starts hidden (unless the resolver dropped the column).
  */
-export function resolveInput(d: FieldDescriptor, resolvers: ItemList<InputResolver>): Partial<Field<any>> {
+export function resolveInput(descriptor: FieldDescriptor, resolvers: ItemList<InputResolver>): Partial<Field<any>> {
   for (const resolver of resolvers.toArray()) {
-    const resolved = resolver(d);
+    const resolved = resolver(descriptor);
 
-    if (resolved) return d.ui?.hidden && resolved.column !== false ? { ...resolved, column: { ...(resolved.column || {}), hidden: true } } : resolved;
+    if (resolved) {
+      return descriptor.ui?.hidden && resolved.column !== false ? { ...resolved, column: { ...(resolved.column || {}), hidden: true } } : resolved;
+    }
   }
 
   return { input: false };
@@ -271,24 +277,25 @@ export function defaultFilterResolvers(): ItemList<FilterResolver> {
 
   resolvers.add(
     'enum',
-    (filter, d) => {
-      const values = filter.kind === 'enum' && filter.enum ? filter.enum : d?.kind === 'string' ? d.constraints?.enum : undefined;
+    (filter, descriptor) => {
+      const values = filter.kind === 'enum' && filter.enum ? filter.enum : descriptor?.kind === 'string' ? descriptor.constraints?.enum : undefined;
 
-      return values ? { type: 'enum', choices: choices(values, filter.enumLabels ?? d?.enumLabels), ...multiple(filter) } : null;
+      return values ? { type: 'enum', choices: choices(values, filter.enumLabels ?? descriptor?.enumLabels), ...multiple(filter) } : null;
     },
     40
   );
 
-  resolvers.add('boolean', (filter, d) => (filter.kind === 'boolean' || d?.kind === 'boolean' ? { type: 'tri-state' } : null), 30);
+  resolvers.add('boolean', (filter, descriptor) => (filter.kind === 'boolean' || descriptor?.kind === 'boolean' ? { type: 'tri-state' } : null), 30);
 
   resolvers.add(
     'relation',
-    (filter, d) => {
-      const related = filter.kind === 'relationship' && filter.related ? filter.related : isRelation(d) ? d!.relationship?.types[0] : undefined;
+    (filter, descriptor) => {
+      const related =
+        filter.kind === 'relationship' && filter.related ? filter.related : isRelation(descriptor) ? descriptor!.relationship?.types[0] : undefined;
 
       if (!related) return null;
 
-      return { type: 'relation', related, ...(d?.ui?.display ? { display: d.ui.display } : {}), ...multiple(filter) };
+      return { type: 'relation', related, ...(descriptor?.ui?.display ? { display: descriptor.ui.display } : {}), ...multiple(filter) };
     },
     30
   );
@@ -344,9 +351,13 @@ export function splitList(value: string): string[] {
 /**
  * The first non-null filter resolver result by priority.
  */
-export function resolveFilterInput(filter: FilterDescriptor, d: FieldDescriptor | null, resolvers: ItemList<FilterResolver>): Filter['input'] {
+export function resolveFilterInput(
+  filter: FilterDescriptor,
+  descriptor: FieldDescriptor | null,
+  resolvers: ItemList<FilterResolver>
+): Filter['input'] {
   for (const resolver of resolvers.toArray()) {
-    const resolved = resolver(filter, d);
+    const resolved = resolver(filter, descriptor);
 
     if (resolved) return resolved;
   }
