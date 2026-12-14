@@ -72,7 +72,12 @@ trait SavesAndValidatesData
         $only = $this->precognitiveFields($context);
 
         if ($only !== null && array_intersect($only, $fieldNames)) {
-            $rules = array_map(fn (array $typeRules) => $this->onlyRulesFor($typeRules, $only), $rules);
+            // A rule key belongs to the field named by its first segment: `groups.*` stays with `groups`.
+            $rules = array_map(fn (array $typeRules) => array_filter(
+                $typeRules,
+                fn (string $key) => in_array(explode('.', $key, 2)[0], $only, true),
+                ARRAY_FILTER_USE_KEY
+            ), $rules);
         }
 
         if (method_exists($collection, 'validationFactory')) {
@@ -108,22 +113,6 @@ trait SavesAndValidatesData
     protected function precognitiveFields(Context $context): ?array
     {
         return Precognition::active($context->request) ? Precognition::validateOnly($context->request) : null;
-    }
-
-    /**
-     * A rule key belongs to the field named by its first segment: `groups.*` stays with `groups`.
-     *
-     * @param array<string, mixed> $rules
-     * @param string[] $only
-     * @return array<string, mixed>
-     */
-    protected function onlyRulesFor(array $rules, array $only): array
-    {
-        return array_filter(
-            $rules,
-            fn (string $key) => in_array(explode('.', $key, 2)[0], $only, true),
-            ARRAY_FILTER_USE_KEY
-        );
     }
 
     /**

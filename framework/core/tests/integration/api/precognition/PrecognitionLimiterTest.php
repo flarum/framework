@@ -72,7 +72,6 @@ class PrecognitionLimiterTest extends TestCase
         $this->assertEquals(429, $response->getStatusCode());
         $this->assertEquals('true', $response->getHeaderLine('Precognition'));
 
-        // Another address has its own budget.
         $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.2'))->getStatusCode());
     }
 
@@ -83,7 +82,6 @@ class PrecognitionLimiterTest extends TestCase
             'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['username' => 'renamed']],
         ], 1, $ip));
 
-        // Every precognitive request counts, whatever it answers.
         for ($i = 0; $i < 3; $i++) {
             $this->assertEquals(204, $this->send($rename("10.1.0.$i"))->getStatusCode());
         }
@@ -91,12 +89,10 @@ class PrecognitionLimiterTest extends TestCase
         // A new token (each request creates one) from a new address: still limited.
         $this->assertEquals(429, $this->send($rename('10.2.0.1'))->getStatusCode());
 
-        // Normal requests are not counted and not limited by it.
         $this->assertEquals(200, $this->send($this->jsonRequest('PATCH', '/api/users/2', [
             'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['username' => 'renamed']],
         ], 1))->getStatusCode());
 
-        // A guest from the same address as the user's requests has a separate budget.
         $this->assertEquals(422, $this->send($this->guestRegistration('10.1.0.0'))->getStatusCode());
     }
 

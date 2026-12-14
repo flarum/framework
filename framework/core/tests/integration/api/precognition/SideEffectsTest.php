@@ -65,7 +65,7 @@ class SideEffectsTest extends TestCase
         ];
 
         // Build every request first: authenticating as a user creates an access token.
-        $requests = array_map(fn (array $r) => $this->precognitive($this->jsonRequest($r[0], $r[1], $r[3], $r[2])), $requests);
+        $requests = array_map(fn (array $request) => $this->precognitive($this->jsonRequest($request[0], $request[1], $request[3], $request[2])), $requests);
 
         $before = $this->snapshot();
 

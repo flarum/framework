@@ -34,7 +34,7 @@ trait PrecognitionTestHelpers
             $request = $this->request($method, $path, array_filter([
                 'json' => $json,
                 'authenticatedAs' => $as,
-            ], fn ($v) => $v !== null));
+            ], fn ($value) => $value !== null));
         } else {
             $request = new ServerRequest(['REMOTE_ADDR' => $ip], [], $path, $method);
 

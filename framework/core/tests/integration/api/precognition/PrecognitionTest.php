@@ -153,7 +153,6 @@ class PrecognitionTest extends TestCase
     #[Test]
     public function non_writable_field_is_forbidden()
     {
-        // A normal user cannot change another user's username.
         $response = $this->send($this->precognitive($this->request('PATCH', '/api/users/1', [
             'authenticatedAs' => 2,
             'json' => ['data' => ['type' => 'users', 'id' => '1', 'attributes' => ['username' => 'hijack']]],
@@ -223,7 +222,6 @@ class PrecognitionTest extends TestCase
         $this->assertEquals(429, $response->getStatusCode(), (string) $response->getBody());
         $this->assertEquals('true', $response->getHeaderLine('Precognition'));
 
-        // Another actor has its own budget, and normal requests are not counted.
         $guest = $this->precognitive($this->request('POST', '/api/users', [
             'json' => ['data' => ['type' => 'users', 'attributes' => ['username' => 'newcomer', 'email' => 'newcomer@machine.local', 'password' => 'too-obscure']]],
         ])->withAttribute('bypassCsrfToken', true));
