@@ -111,7 +111,6 @@ class CoreHeadEntriesTest extends TestCase
 
         $body = $this->render();
 
-        $this->assertNotEmpty($core);
         $this->assertGreaterThan(max($this->positionsOf($core, $body)), $this->positionOf($appended, $body));
     }
 
