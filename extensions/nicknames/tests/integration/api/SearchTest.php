@@ -32,6 +32,8 @@ class SearchTest extends TestCase
                 ['id' => 2, 'username' => 'jd123', 'nickname' => 'Jane Doe', 'email' => 'jd@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 3, 'username' => 'doeful', 'email' => 'doeful@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 4, 'username' => 'bob', 'email' => 'bob@machine.local', 'is_email_confirmed' => 1],
+                ['id' => 5, 'username' => 'elo', 'nickname' => 'Élodie Ørsted', 'email' => 'elo@machine.local', 'is_email_confirmed' => 1],
+                ['id' => 6, 'username' => 'aelo', 'nickname' => 'A Élodie', 'email' => 'aelo@machine.local', 'is_email_confirmed' => 1],
             ],
         ]);
     }
@@ -41,6 +43,19 @@ class SearchTest extends TestCase
     {
         $this->assertSame(['jd123'], $this->search('Jane'));
         $this->assertEqualsCanonicalizing(['jd123', 'doeful'], $this->search('doe'));
+    }
+
+    #[Test]
+    public function matches_a_nickname_in_any_case(): void
+    {
+        $this->assertSame(['elo'], $this->search('ørsted'));
+        $this->assertSame(['elo'], $this->search('ØRSTED'));
+    }
+
+    #[Test]
+    public function non_ascii_names_starting_with_the_text_come_first(): void
+    {
+        $this->assertSame(['elo', 'aelo'], $this->search('élodie'));
     }
 
     #[Test]

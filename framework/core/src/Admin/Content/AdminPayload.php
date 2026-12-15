@@ -132,6 +132,7 @@ class AdminPayload
     public function __invoke(Document $document, Request $request): void
     {
         $settings = $this->settings->all();
+        $settings['extensions_enabled'] = json_encode($this->extensions->getEnabled());
 
         $this->events->dispatch(
             new Deserializing($settings)

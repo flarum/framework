@@ -134,6 +134,33 @@ class AuditTest extends TestCase
     }
 
     #[Test]
+    public function admin_deleting_their_own_account_is_logged_as_the_actor()
+    {
+        $this->prepareDatabase([
+            User::class => [
+                ['id' => 7, 'username' => 'admin2', 'email' => 'admin2@machine.local', 'is_email_confirmed' => 1],
+            ],
+            'group_user' => [
+                ['user_id' => 7, 'group_id' => Group::ADMINISTRATOR_ID],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/users/7', [
+                'authenticatedAs' => 7,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertNull(User::find(7));
+
+        $this->assertLogExists('user.gdpr_deleted', [
+            'user_id' => 7,
+            'processed_by' => 7,
+        ], 7);
+    }
+
+    #[Test]
     public function system_processed_erasure_is_logged_with_no_actor()
     {
         $this->setting('flarum-gdpr.default-erasure', ErasureRequest::MODE_DELETION);

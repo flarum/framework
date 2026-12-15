@@ -160,4 +160,32 @@ export default [
       'moderate',
       94
     ),
+
+  // flarum/flags is an optional dependency, so it has loaded before this runs.
+  ...('flarum-flags' in flarum.extensions
+    ? [
+        new Extend.Admin()
+          .permission(
+            () => ({
+              icon: 'fas fa-flag',
+              label: app.translator.trans('flarum-messages.admin.permissions.flag_messages_label'),
+              permission: 'dialog.flagMessages',
+              allowGuest: false,
+            }),
+            'reply',
+            79
+          )
+          // Admins only until a group is given it: reports hold private messages.
+          .permission(
+            () => ({
+              icon: 'fas fa-flag',
+              label: app.translator.trans('flarum-messages.admin.permissions.view_message_flags_label'),
+              permission: 'dialog.viewFlags',
+              allowGuest: false,
+            }),
+            'moderate',
+            93
+          ),
+      ]
+    : []),
 ];

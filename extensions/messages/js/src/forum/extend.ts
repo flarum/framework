@@ -5,6 +5,7 @@ import type Dialog from '../common/models/Dialog';
 import extendDeck from './extendDeck';
 import MessageLikedNotification from './components/MessageLikedNotification';
 import ComposeLinkResolver from './resolvers/ComposeLinkResolver';
+import DialogMessageFlag from './models/DialogMessageFlag';
 
 export default [
   ...commonExtend,
@@ -18,6 +19,9 @@ export default [
 
   // flarum/likes is an optional dependency, so it has loaded before this runs.
   ...('flarum-likes' in flarum.extensions ? [new Extend.Notification().add('messageLiked', MessageLikedNotification)] : []),
+
+  // flarum/flags is an optional dependency, so it has loaded before this runs.
+  ...('flarum-flags' in flarum.extensions ? [new Extend.Store().add('dialog-message-flags', DialogMessageFlag)] : []),
 
   // flarum/deck is an optional dependency, so it has loaded before this runs.
   ...('flarum-deck' in flarum.extensions ? extendDeck() : []),

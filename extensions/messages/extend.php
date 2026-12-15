@@ -145,6 +145,30 @@ return [
             (new Extend\Event())
                 ->subscribe(Listener\SendNotificationWhenMessageLiked::class),
         ])
+        // Members report messages to moderators, who read the report's copy:
+        // reports never let anyone into a conversation.
+        ->whenExtensionEnabled('flarum-flags', fn () => [
+            new Extend\ApiResource(Api\Resource\DialogMessageFlagResource::class),
+
+            (new Extend\ApiResource(Api\Resource\DialogMessageResource::class))
+                ->fields(Api\DialogMessageFlagFields::message(...)),
+
+            (new Extend\ApiResource(Resource\ForumResource::class))
+                ->fields(Api\DialogMessageFlagFields::forum(...)),
+
+            (new Extend\ApiResource(Resource\UserResource::class))
+                ->fields(Api\DialogMessageFlagFields::user(...)),
+
+            (new Extend\ModelVisibility(DialogMessageFlag::class))
+                ->scope(Access\ScopeDialogMessageFlagVisibility::class),
+        ])
+        ->when(fn (ExtensionManager $extensions) => $extensions->isEnabled('flarum-flags') && $extensions->isEnabled('flarum-realtime'), fn () => [
+            (new RealtimeExtend())
+                ->broadcastToUsers(
+                    [DialogMessageFlag\Event\Created::class, DialogMessageFlag\Event\Dismissed::class],
+                    MessageFlagCounts::signals(...),
+                ),
+        ])
         // Messages are personal data: exported with the member, addresses removed
         // when they are anonymised, gone when they are erased.
         ->whenExtensionEnabled('flarum-gdpr', fn () => [

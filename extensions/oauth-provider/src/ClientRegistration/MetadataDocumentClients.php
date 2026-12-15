@@ -15,6 +15,7 @@ use Flarum\OAuthProvider\Models\Client;
 use Flarum\OAuthProvider\Scope\ScopeRegistry;
 use GuzzleHttp\Client as HttpClient;
 use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriComparator;
 use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
@@ -87,13 +88,27 @@ class MetadataDocumentClients
             return false;
         }
 
+        // Browsers drop tabs and line breaks and read "\" as "/", which would hide a dot segment.
+        if (preg_match('/[^\x21-\x7E]|\\\\/', $clientId)) {
+            return false;
+        }
+
         $parts = parse_url($clientId);
 
         return $parts !== false
             && ! empty($parts['host'])
             && isset($parts['path']) && $parts['path'] !== '/'
+            && ! self::hasDotSegments($parts['path'])
             && ! isset($parts['fragment'])
             && ! isset($parts['user']);
+    }
+
+    /**
+     * The draft forbids "." and ".." segments; "%2e" is resolved like ".".
+     */
+    protected static function hasDotSegments(string $path): bool
+    {
+        return preg_match('~(?:^|/)(?:\.|%2e){1,2}(?:/|$)~i', $path) === 1;
     }
 
     /**
@@ -118,6 +133,11 @@ class MetadataDocumentClients
 
         if ($client !== null && ($client->source !== Client::SOURCE_METADATA_DOCUMENT || $client->revoked)) {
             return;
+        }
+
+        // A collation match on another id: that row's document is not served at this URL.
+        if ($client !== null && $client->id !== $clientId) {
+            throw new ClientMetadataException(self::GENERIC_ERROR, 'invalid_client');
         }
 
         if ($client?->metadata_expires_at?->isFuture()) {
@@ -280,7 +300,19 @@ class MetadataDocumentClients
             $status = $response->getStatusCode();
 
             if ($status >= 300 && $status < 400 && $response->hasHeader('Location')) {
-                $url = (string) UriResolver::resolve(new Uri($url), new Uri($response->getHeaderLine('Location')));
+                try {
+                    $current = new Uri($url);
+                    $next = UriResolver::resolve($current, new Uri($response->getHeaderLine('Location')));
+                } catch (\InvalidArgumentException) {
+                    throw new ClientMetadataException('The client metadata document redirects to an invalid URL.');
+                }
+
+                // The consent screen names the client_id's host, so only that origin may serve the document.
+                if (UriComparator::isCrossOrigin($current, $next)) {
+                    throw new ClientMetadataException('The client metadata document redirects to another origin.');
+                }
+
+                $url = (string) $next;
 
                 continue;
             }

@@ -14,7 +14,7 @@
     .placeholder(var(~"--@{name}-control-color", @control-color));
 
     &:focus {
-      color: @color;
+      color: var(~"--@{name}-color", @color);
       background: var(~"--@{name}-control-bg-shaded", fadein(darken(@control-bg, 5%), 10%));
     }
   }

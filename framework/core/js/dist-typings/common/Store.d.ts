@@ -9,13 +9,15 @@ export interface MetaInformation {
     [key: string]: any;
 }
 export interface ApiQueryParamsSingle {
-    fields?: string[];
+    /** Sparse fieldsets: resource type to comma-separated field names. */
+    fields?: Record<string, string>;
     include?: string;
     bySlug?: boolean;
     meta?: MetaInformation;
 }
 export interface ApiQueryParamsPlural {
-    fields?: string[];
+    /** Sparse fieldsets: resource type to comma-separated field names. */
+    fields?: Record<string, string>;
     include?: string;
     /** Get the endpoint's default includes as well as those named in `include`. */
     withDefaultIncludes?: boolean;

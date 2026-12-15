@@ -23,16 +23,30 @@ global.document = dom.window.document;
 global.requestAnimationFrame = (callback) => callback();
 
 // Some other needed pollyfills.
-window.$ = jquery;
+window.$ = window.jQuery = jquery;
+// Imported here, not above: Bootstrap's plugins read the global jQuery when they load.
+await import('bootstrap/js/dropdown');
 window.testing = true;
 window.m = m;
 global.dayjs = dayjs;
 window.$.fn.tooltip = () => {};
-window.matchMedia = () => ({
+window.matchMedia = (query) => ({
+  matches: false,
+  media: query,
+  onchange: null,
   addListener: () => {},
   removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
 });
 window.scrollTo = () => {};
+// ??= keeps a ResizeObserver a consumer's setupFiles already installed.
+window.ResizeObserver ??= class ResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 // Flarum specific globals.
 global.flarum = {

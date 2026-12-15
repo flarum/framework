@@ -93,11 +93,12 @@ export default class PostStream extends Component<import("../../common/Component
         endNumber: number | undefined;
     };
     /**
-     * Resolve a definitive post number from the current settling target, for use
-     * as an immediate-emit fallback when the DOM scan finds no loaded post.
+     * Resolve a definitive post number from the current settling target. It is
+     * emitted in place of the viewport's post when the DOM scan finds no loaded
+     * post, or when the page ends before the target could reach the top.
      *
      * Returns undefined when no number can be determined (placeholder targets,
-     * reply targets) — callers should skip the emit in that case.
+     * reply targets) — callers then keep the viewport's post, if any.
      *
      * @returns {number|undefined}
      */
@@ -201,6 +202,27 @@ export default class PostStream extends Component<import("../../common/Component
      * paints, preventing visible flicker.
      */
     reScrollToTarget(): void;
+    /**
+     * The item that settling keeps in place; empty while it isn't rendered.
+     *
+     * @return {JQuery|undefined}
+     */
+    $settlingTargetItem(): JQuery | undefined;
+    /**
+     * The scroll position that puts the settling target's item in place.
+     *
+     * @param {JQuery} $item
+     * @return {number}
+     */
+    targetScrollTop($item: JQuery): number;
+    /**
+     * Whether the page ends before the settling target's post could reach the
+     * top of the viewport, leaving it in view below posts it was jumped past.
+     *
+     * @param {number} top
+     * @return {boolean}
+     */
+    isTargetBelowPageEnd(top: number): boolean;
     /**
      * Begin settling mode for the given target. Fully tears down any in-progress
      * settling first to avoid listener and timer leaks on consecutive jumps, then
