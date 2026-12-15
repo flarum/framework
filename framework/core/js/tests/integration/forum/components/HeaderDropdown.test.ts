@@ -51,6 +51,8 @@ afterEach(() => {
   app.drawer.hide();
   drawer?.remove();
   drawer = undefined;
+  delete (document.documentElement as any).ontouchstart;
+  $('.dropdown-backdrop').remove();
   removeTooltips();
   jest.restoreAllMocks();
 });
@@ -164,4 +166,76 @@ test('closes the phone drawer even when its page is already open', () => {
   root.querySelector<HTMLElement>('button.Dropdown-toggle')!.click();
 
   expect(app.drawer.isOpen()).toBe(false);
+});
+
+// The keys with which Bootstrap opens a closed dropdown from its own keydown
+// handler on the document, by triggering a jQuery click on the toggle. Its
+// handler cancels that click, so the browser never clicks the button and the
+// component's `onclick` never runs.
+const openingKeys: [string, number][] = [
+  [' ', 32],
+  ['ArrowDown', 40],
+  ['ArrowUp', 38],
+];
+
+/** Presses a key on an element the way a keyboard does; Bootstrap reads `which`. */
+function keydown(element: Element, key: string, which: number) {
+  const event = new KeyboardEvent('keydown', { key, which, keyCode: which, bubbles: true, cancelable: true } as KeyboardEventInit);
+  element.dispatchEvent(event);
+
+  return event;
+}
+
+test.each(openingKeys)('does not open from the phone drawer with %p', (key, which) => {
+  drawer = document.createElement('div');
+  drawer.id = 'drawer';
+  document.body.appendChild(drawer);
+
+  root = document.createElement('div');
+  drawer.appendChild(root);
+  const load = jest.fn();
+  m.mount(root, { view: () => m(TestHeaderDropdown, { label: 'Notifications', state: { load } }) });
+
+  // On touch devices Bootstrap also covers the page with a backdrop while a
+  // dropdown is open.
+  (document.documentElement as any).ontouchstart = null;
+
+  app.drawer.show();
+
+  const button = root.querySelector<HTMLElement>('button.Dropdown-toggle')!;
+  button.focus();
+  const event = keydown(button, key, which);
+
+  // On phones an open dropdown is a sheet over the drawer.
+  expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(false);
+  expect(document.querySelector('.dropdown-backdrop')).toBeNull();
+  expect(load).not.toHaveBeenCalled();
+
+  // Space goes on to click the button when the key comes up, which opens the
+  // page as a tap does; cancelling the keydown would stop that. The arrows do
+  // nothing, nor scroll the drawer.
+  expect(event.defaultPrevented).toBe(key !== ' ');
+});
+
+test.each(openingKeys)('loads its list when %p opens it', (key, which) => {
+  root = document.createElement('div');
+  document.body.appendChild(root);
+  const load = jest.fn();
+  // Extensions hook onto `onclick` to load lists of their own.
+  const onclick = jest.spyOn(TestHeaderDropdown.prototype, 'onclick');
+  m.mount(root, { view: () => m(TestHeaderDropdown, { label: 'Notifications', state: { load } }) });
+
+  const button = root.querySelector<HTMLElement>('button.Dropdown-toggle')!;
+  button.focus();
+  keydown(button, key, which);
+
+  expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(true);
+  expect(onclick).toHaveBeenCalledTimes(1);
+  expect(load).toHaveBeenCalledTimes(1);
+
+  // The arrows then move through the open list without loading it again.
+  keydown(button, 'ArrowDown', 40);
+
+  expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(true);
+  expect(load).toHaveBeenCalledTimes(1);
 });

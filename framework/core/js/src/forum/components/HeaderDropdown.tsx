@@ -37,8 +37,36 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
 
     vdom.attrs.className = classList(vdom.attrs.className, [newCount && 'new']);
     vdom.attrs.onclick = this.onclick.bind(this);
+    vdom.attrs.onkeydown = this.onkeydown.bind(this);
 
     return vdom;
+  }
+
+  /**
+   * Bootstrap opens a closed dropdown on Space, ↑ and ↓ from a keydown handler
+   * on the document. It does so with a click that it cancels, so the browser
+   * never clicks the button and `onclick` doesn't run.
+   */
+  onkeydown(e: KeyboardEvent) {
+    if (![' ', 'ArrowUp', 'ArrowDown'].includes(e.key) || this.element.classList.contains('open')) {
+      // Tab and other keys pass through the toggle without changing anything.
+      e.redraw = false;
+      return;
+    }
+
+    if (app.drawer.isOpen()) {
+      // In the drawer the control opens its page rather than a dropdown, which
+      // would be a sheet over the drawer. Space clicks the button when the key
+      // comes up, so `onclick` opens the page; the arrows do nothing.
+      e.stopPropagation();
+      e.redraw = false;
+
+      if (e.key !== ' ') e.preventDefault();
+    } else {
+      // Load the list as a click does, through `onclick`, which extensions
+      // hook to load lists of their own.
+      this.onclick();
+    }
   }
 
   getButtonContent(): Mithril.ChildArray {
