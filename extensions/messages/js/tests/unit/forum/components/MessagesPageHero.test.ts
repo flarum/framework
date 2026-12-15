@@ -10,6 +10,8 @@ import commonExtenders from '../../../../src/common/extend';
 import Dialog from '../../../../src/common/models/Dialog';
 import MessagesPageHero from '../../../../src/forum/components/MessagesPageHero';
 import Tooltip from 'flarum/common/components/Tooltip';
+import ItemList from 'flarum/common/utils/ItemList';
+import type Mithril from 'mithril';
 
 beforeAll(() => {
   bootstrapForum();
@@ -49,6 +51,34 @@ function conversation(recipient: { canSendAnyMessage: boolean }, dialog: { canSe
 
   return app.store.getById<Dialog>('dialogs', id)!;
 }
+
+describe("a conversation's header", () => {
+  it("puts the other member's badge tooltips in body", () => {
+    const dialog = conversation({ canSendAnyMessage: true }, { canSendMessage: true, anyoneCanReply: false });
+    app.store.pushPayload({ data: [{ type: 'groups', id: '1', attributes: { nameSingular: 'Admin', namePlural: 'Admins', icon: 'fas fa-wrench' } }] } as any);
+    dialog.recipient()!.pushData({ relationships: { groups: { data: [{ type: 'groups', id: '1' }] } } });
+
+    const badges = (vnode: any): any[] => (vnode?.attrs && 'tooltipContainer' in vnode.attrs ? [vnode] : (vnode?.children || []).flatMap?.(badges) || []);
+    const found = [hero(dialog).info()].flat(Infinity).flatMap(badges);
+
+    expect(found.map((badge: any) => badge.attrs.tooltipContainer)).toEqual(['body']);
+  });
+
+  it('leaves badges that are not Badge components as they are', () => {
+    const dialog = conversation({ canSendAnyMessage: true }, { canSendMessage: true, anyoneCanReply: false });
+    const plain = m('span.Badge', { title: 'Custom' });
+    jest.spyOn(dialog.recipient()!, 'badges').mockImplementation(() => {
+      const items = new ItemList<Mithril.Children>();
+      items.add('custom', plain);
+      return items;
+    });
+
+    hero(dialog).info();
+
+    expect(plain.attrs).not.toHaveProperty('tooltipContainer');
+    jest.restoreAllMocks();
+  });
+});
 
 const saysCannotReply = (dialog: Dialog) => MessagesPageHero.prototype.recipientCannotReply.call({ attrs: { dialog } } as any);
 

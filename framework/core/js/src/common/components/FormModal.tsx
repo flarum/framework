@@ -40,12 +40,45 @@ export default abstract class FormModal<ModalAttrs extends IFormModalAttrs = IFo
   onerror(error: RequestError): void {
     this.alertAttrs = error.alert;
 
-    m.redraw();
+    // Fields disabled while loading can't take focus, so they are drawn enabled
+    // for it. The caller still clears `loading` itself, as another request may own it.
+    const loading = this.loading;
+    this.loading = false;
+    m.redraw.sync();
 
-    if (error.status === 422 && error.response?.errors) {
-      this.$('form [name=' + (error.response.errors as any[])[0].source.pointer.replace('/data/attributes/', '') + ']').trigger('select');
+    if (error.status === 422 && error.response?.errors?.length) {
+      for (const err of error.response.errors as any[]) {
+        const pointer = err?.source?.pointer;
+
+        if (typeof pointer !== 'string') {
+          continue;
+        }
+
+        const match = /^\/data\/(?:attributes|relationships)\/([^/]+)/.exec(pointer);
+
+        if (!match) {
+          continue;
+        }
+
+        const name = match[1].replace(/~1/g, '/').replace(/~0/g, '~');
+        const $field = this.$(`form [name="${$.escapeSelector(name)}"]`).filter(':enabled');
+
+        if ($field.length === 0) {
+          continue;
+        }
+
+        // Radio buttons share a name: the chosen one is where the keyboard enters the group.
+        const $checked = $field.filter(':checked');
+
+        ($checked.length ? $checked : $field).first().trigger('focus').trigger('select');
+
+        break;
+      }
     } else {
       this.onready();
     }
+
+    this.loading = loading;
+    m.redraw();
   }
 }

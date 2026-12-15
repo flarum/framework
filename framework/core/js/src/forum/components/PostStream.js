@@ -475,11 +475,12 @@ export default class PostStream extends Component {
   }
 
   /**
-   * Resolve a definitive post number from the current settling target, for use
-   * as an immediate-emit fallback when the DOM scan finds no loaded post.
+   * Resolve a definitive post number from the current settling target. It is
+   * emitted in place of the viewport's post when the DOM scan finds no loaded
+   * post, or when the page ends before the target could reach the top.
    *
    * Returns undefined when no number can be determined (placeholder targets,
-   * reply targets) — callers should skip the emit in that case.
+   * reply targets) — callers then keep the viewport's post, if any.
    *
    * @returns {number|undefined}
    */
@@ -487,8 +488,10 @@ export default class PostStream extends Component {
     const target = this.settlingTarget;
     if (!target) return undefined;
 
+    // A route passes the number as a string; the host compares it with the
+    // viewport's numbers.
     if ('number' in target) {
-      return target.number;
+      return Number(target.number) || undefined;
     }
 
     if ('index' in target && !target.reply) {
@@ -524,8 +527,8 @@ export default class PostStream extends Component {
   calculatePosition(top = window.scrollY, { fallbackToTarget = false } = {}) {
     let { startNumber, endNumber } = this.computeVisiblePosition(top);
 
-    if (!startNumber && fallbackToTarget) {
-      startNumber = this.resolveTargetStartNumber();
+    if ((!startNumber && fallbackToTarget) || this.isTargetBelowPageEnd(top)) {
+      startNumber = this.resolveTargetStartNumber() || startNumber;
     }
 
     if (startNumber) {
@@ -651,6 +654,9 @@ export default class PostStream extends Component {
     return Promise.all([$container.promise(), this.stream.loadPromise]).then(() => {
       m.redraw.sync();
 
+      // The stream was removed while the jump was under way.
+      if (!this.element.isConnected) return;
+
       // Rendering post contents will probably throw off our position.
       // To counter this, we'll scroll either:
       //   - To the reply placeholder (aligned with composer top)
@@ -669,13 +675,6 @@ export default class PostStream extends Component {
         $(window).scrollTop(itemOffset.top - this.getMarginTop());
       }
 
-      // Emit the URL update immediately now that the scroll has landed and the
-      // DOM reflects the rendered posts. If all visible items are loading
-      // placeholders (no data-number), fallbackToTarget resolves the number
-      // directly from the target descriptor. Either way the user sees the
-      // correct URL without waiting for the stability timer.
-      this.calculatePosition(window.scrollY, { fallbackToTarget: true });
-
       // Enter "settling" mode. After the initial scroll, asynchronous content
       // (images, embeds, etc.) may cause post elements to resize, shifting the
       // target post out of view. During settling, a ResizeObserver watches for
@@ -690,6 +689,16 @@ export default class PostStream extends Component {
       // beginSettling tears down any previous settling first, preventing event
       // listener and timer leaks on consecutive programmatic jumps.
       this.beginSettling(this.stream.targetPost);
+
+      // Emit the URL update immediately now that the scroll has landed and the
+      // DOM reflects the rendered posts. If all visible items are loading
+      // placeholders (no data-number), fallbackToTarget resolves the number
+      // directly from the target descriptor. When the page ends before the
+      // target could reach the top, the target is named rather than the posts
+      // above it, which the reader jumped past: the next page renders them out
+      // of the viewport, or on the last page they stay in view above it. Either
+      // way the user sees the correct URL without waiting for the stability timer.
+      this.calculatePosition(window.scrollY, { fallbackToTarget: true });
 
       // We want to adjust this again after posts have been loaded in
       // and position adjusted so that the scrubber's height is accurate.
@@ -734,20 +743,52 @@ export default class PostStream extends Component {
    * paints, preventing visible flicker.
    */
   reScrollToTarget() {
-    const target = this.settlingTarget;
-    if (!target) return;
-
-    let $item;
-    if ('number' in target) {
-      $item = this.$(`.PostStream-item[data-number=${target.number}]`);
-    } else if ('index' in target) {
-      $item = target.reply ? this.$replyItem() : this.$(`.PostStream-item[data-index=${target.index}]`);
-    }
+    const $item = this.$settlingTargetItem();
 
     if (!$item || !$item.length) return;
 
-    const desiredTop = target.reply ? this.replyScrollTop($item) : $item.is(':first-child') ? 0 : $item.offset().top - this.getMarginTop();
-    $(window).scrollTop(desiredTop);
+    $(window).scrollTop(this.targetScrollTop($item));
+  }
+
+  /**
+   * The item that settling keeps in place; empty while it isn't rendered.
+   *
+   * @return {JQuery|undefined}
+   */
+  $settlingTargetItem() {
+    const target = this.settlingTarget;
+    if (!target) return;
+
+    if ('number' in target) {
+      return this.$(`.PostStream-item[data-number=${target.number}]`);
+    } else if ('index' in target) {
+      return target.reply ? this.$replyItem() : this.$(`.PostStream-item[data-index=${target.index}]`);
+    }
+  }
+
+  /**
+   * The scroll position that puts the settling target's item in place.
+   *
+   * @param {JQuery} $item
+   * @return {number}
+   */
+  targetScrollTop($item) {
+    return this.settlingTarget.reply ? this.replyScrollTop($item) : $item.is(':first-child') ? 0 : $item.offset().top - this.getMarginTop();
+  }
+
+  /**
+   * Whether the page ends before the settling target's post could reach the
+   * top of the viewport, leaving it in view below posts it was jumped past.
+   *
+   * @param {number} top
+   * @return {boolean}
+   */
+  isTargetBelowPageEnd(top) {
+    if (!this.settlingTarget || this.settlingTarget.reply) return false;
+
+    const $item = this.$settlingTargetItem();
+
+    return !!$item?.length && top >= $(document).height() - $(window).height() - 1 && top < this.targetScrollTop($item) - 1;
   }
 
   /**
@@ -815,13 +856,13 @@ export default class PostStream extends Component {
   endSettling({ updatePosition = true } = {}) {
     if (!this.settling) return;
     this.settling = false;
-    this.settlingTarget = null;
     this.stopSettlingListeners();
     clearTimeout(this.settlingStabilityTimer);
     clearTimeout(this.settlingHardTimer);
     this.settlingStabilityTimer = null;
     this.settlingHardTimer = null;
     if (updatePosition) this.calculatePosition();
+    this.settlingTarget = null;
   }
 
   /**

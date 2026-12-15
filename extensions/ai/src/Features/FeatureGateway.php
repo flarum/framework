@@ -74,6 +74,7 @@ class FeatureGateway implements StepTextGateway
         StepContext $stepContext,
     ): StepResponse {
         return $this->withFallback($model, fn (string $model) => $this->withTemperature(
+            $provider,
             $model,
             $options,
             fn (TextGenerationOptions $options) => $this->gateway->generateTextStep($provider, $model, $instructions, $messages, $tools, $schema, $options, $timeout, $stepContext)
@@ -94,7 +95,7 @@ class FeatureGateway implements StepTextGateway
     ): Generator {
         // Started here, so a request that fails fails before anything is sent on.
         $stream = $this->withFallback($model, function (string $model) use ($invocationId, $provider, $instructions, $messages, $tools, $schema, $options, $timeout, $stepContext): Generator {
-            return $this->withTemperature($model, $options, function (TextGenerationOptions $options) use ($invocationId, $provider, $model, $instructions, $messages, $tools, $schema, $timeout, $stepContext): Generator {
+            return $this->withTemperature($provider, $model, $options, function (TextGenerationOptions $options) use ($invocationId, $provider, $model, $instructions, $messages, $tools, $schema, $timeout, $stepContext): Generator {
                 $stream = $this->gateway->generateStreamStep($invocationId, $provider, $model, $instructions, $messages, $tools, $schema, $options, $timeout, $stepContext);
                 $stream->current();
 
@@ -168,10 +169,10 @@ class FeatureGateway implements StepTextGateway
      * @param Closure(TextGenerationOptions $options): T $send
      * @return T
      */
-    protected function withTemperature(string $model, ?TextGenerationOptions $options, Closure $send): mixed
+    protected function withTemperature(TextProvider $provider, string $model, ?TextGenerationOptions $options, Closure $send): mixed
     {
         $known = $this->temperatures->refused($this->feature, $this->connection, $model);
-        $sent = $this->options($options, $known);
+        $sent = $this->options($provider, $options, $known);
 
         try {
             return $send($sent);
@@ -184,16 +185,23 @@ class FeatureGateway implements StepTextGateway
 
             $this->quietly(fn () => $this->temperatures->remember($this->feature, $this->connection, $model), $model);
 
-            return $send($this->options($options, true));
+            return $send($this->options($provider, $options, true));
         }
     }
 
     /**
      * @param bool $withoutTemperature For a model that refuses one: the agent's own too.
      */
-    protected function options(?TextGenerationOptions $options, bool $withoutTemperature = false): TextGenerationOptions
+    protected function options(TextProvider $provider, ?TextGenerationOptions $options, bool $withoutTemperature = false): TextGenerationOptions
     {
         $values = $options ? get_object_vars($options) : [];
+
+        // laravel/ai silently drops a temperature for Claude models it doesn't
+        // list as taking one. Provider options are sent as they are, so the
+        // model itself refuses the admin's, or takes it.
+        if (! $withoutTemperature && $this->temperature !== null && $provider->driver() === 'anthropic') {
+            $values['providerOptions'] = [...($values['providerOptions'] ?? []), 'temperature' => $this->temperature];
+        }
 
         return new TextGenerationOptions(...[
             ...$values,

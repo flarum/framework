@@ -5,6 +5,7 @@ flarum-messages:
     permissions:
       delete_messages_forever_label: Delete messages forever
       edit_own_messages_label: Edit own messages
+      flag_messages_label: Report messages
       message_groups_label: Start conversations with groups
       send_messages_label: Send private messages
       message_users_without_permission_label: Message users without messaging permission
@@ -12,6 +13,7 @@ flarum-messages:
       delete_own_messages_label: Delete own messages
       send_without_throttle_label: Send messages without throttling
       view_ips_label: View IP addresses of messages
+      view_message_flags_label: View and dismiss reported messages
     sections:
       groups:
         description: Conversations started with several members at once.
@@ -102,7 +104,26 @@ flarum-messages:
       delete_forever_button: => core.ref.delete_forever
       delete_forever_confirmation: Are you sure you want to delete this message forever? This action cannot be undone.
       edit_button: => core.ref.edit
+      report_button: Report
       restore_button: => core.ref.restore
+
+    # These translations are used by the reported messages in the flags dropdown, with flarum/flags.
+    message_flags:
+      empty_text: No reported messages
+      item_text: "{username} in a private conversation"
+      load_more_button: => core.ref.load_more
+      title: Reported Messages
+
+    # These translations are used by the report a moderator opens, with flarum/flags.
+    message_flag_modal:
+      dismiss_button: Dismiss Reports
+      edited_text: (edited)
+      privacy_text: You can't open this conversation. These are the messages its reporters chose to share, as they read them when they reported it.
+      reported_by_text: "Reported by {username} {time}"
+      reported_by_with_reason_text: "Reported by {username} as {reason} {time}"
+      reported_label: Reported
+      show_copy_button: "Show what they shared ({count, plural, one {# message} other {# messages}})"
+      title: Reported Message
 
     messages_page:
       cannot_send_message_button: Can't Send a Message
@@ -130,6 +151,20 @@ flarum-messages:
 
     read_by_modal:
       title: Read by
+
+    # These translations are used by the modal for reporting a message, with flarum/flags.
+    report_message:
+      confirmation_message: Thank you for reporting this message. Our moderators will look into it.
+      dismiss_button: => core.ref.okay
+      include_context_help: "Moderators will also see up to {count} messages before and after this one, but never the rest of the conversation."
+      include_context_label: Share the messages around it
+      message_only_help: Moderators will see only this message. They can't open the conversation.
+      reason_inappropriate_text: "This message is offensive, abusive, or violates our <a>community guidelines</a>."
+      reason_inappropriate_text_no_guidelines: This message is offensive or abusive.
+      reason_other_placeholder: Please tell our moderators what's wrong
+      reason_spam_text: This message is an advertisement.
+      submit_button: Report Message
+      title: Report Message
 
     rename_dialog_modal:
       help_text: Everyone in the conversation sees this name. Leave it empty to show who is in it instead.
@@ -218,7 +253,7 @@ flarum-gdpr:
       messages:
         export_description: Your private messages, with when they were sent and from which address.
         anonymize_description: The addresses your private messages were sent from, and how far you have read each conversation, are removed. The messages stay.
-        delete_description: Your private messages are deleted.
+        delete_description: Your private messages are deleted, along with any copies of them in reports to moderators.
 
 # Labels for the audit log entries this extension produces, shown by the
 # (optional) flarum/audit browser. Under its namespace, so it resolves them.
@@ -238,6 +273,8 @@ flarum-audit:
         member_removed: Removed {username} from a private conversation
         group_added: Added group {group_id} to a private conversation
         group_removed: Removed group {group_id} from a private conversation
+        message_flagged: Reported a private message by {username}
+        message_flags_dismissed: Dismissed reports of a private message by {username}
 
 # Labels for the statistics this extension adds, shown by the (optional)
 # flarum/statistics widgets. Under its namespace, so it resolves them.

@@ -12,7 +12,9 @@ namespace Flarum\Forum\Content;
 use Flarum\Api\Client;
 use Flarum\Frontend\Document;
 use Flarum\Http\Exception\RouteNotFoundException;
+use Flarum\Http\RequestUtil;
 use Flarum\Http\UrlGenerator;
+use Flarum\Post\PostRepository;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -22,7 +24,8 @@ class Discussion
     public function __construct(
         protected Client $api,
         protected UrlGenerator $url,
-        protected Factory $view
+        protected Factory $view,
+        protected PostRepository $posts
     ) {
     }
 
@@ -31,9 +34,16 @@ class Discussion
         $queryParams = $request->getQueryParams();
         $id = Arr::get($queryParams, 'id');
         $near = intval(Arr::get($queryParams, 'near'));
-        $page = max(1, intval(Arr::get($queryParams, 'page')), 1 + intdiv($near, 20));
+        $requestedPage = max(1, intval(Arr::get($queryParams, 'page')));
 
         $apiDocument = $this->getApiDocument($request, $id);
+
+        // A post link shows the page its post is on; an explicit page only has to exist.
+        $page = match (true) {
+            $near > 1 => max(1, (int) ceil($this->posts->getIndexForNumber(intval($id), $near, RequestUtil::getActor($request)) / 20)),
+            $near === 1 => 1,
+            default => $requestedPage,
+        };
 
         $getResource = function ($link) use ($apiDocument) {
             return Arr::first($apiDocument->included, function ($value) use ($link) {
@@ -60,13 +70,26 @@ class Discussion
                 'discussion' => intval($id),
             ],
             'page' => [
-                'near' => $near,
                 'offset' => ($page - 1) * 20,
                 'limit' => 20,
             ],
         ];
 
         $postsApiDocument = $this->getPostsApiDocument($request, $params);
+        $lastPage = max(1, (int) ceil($postsApiDocument->meta->page->total / 20));
+
+        if ($requestedPage > $lastPage) {
+            throw new RouteNotFoundException();
+        }
+
+        // The listing can count fewer posts than the position lookup did (posts deleted in between,
+        // an extension narrowing the posts endpoint); the post's page then lies past the end.
+        if ($page > $lastPage) {
+            $page = $lastPage;
+            $params['page']['offset'] = ($page - 1) * 20;
+            $postsApiDocument = $this->getPostsApiDocument($request, $params);
+        }
+
         $posts = [];
 
         foreach ($postsApiDocument->data as $resource) {
@@ -76,7 +99,7 @@ class Discussion
         }
 
         $hasPrevPage = $page > 1;
-        $hasNextPage = $page < 1 + intval($apiDocument->data->attributes->commentCount / 20);
+        $hasNextPage = $page < $lastPage;
 
         $document->title = $apiDocument->data->attributes->title;
         $document->content = $this->view->make('flarum.forum::frontend.content.discussion', compact('apiDocument', 'page', 'hasPrevPage', 'hasNextPage', 'getResource', 'posts', 'url'));

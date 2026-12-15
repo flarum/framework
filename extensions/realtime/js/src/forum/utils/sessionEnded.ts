@@ -27,9 +27,12 @@ export function userChannelRefused(error?: { status?: number }): void {
  * and which only a successful request through `app.request` picks up. Fetched on
  * the click: earlier requests from the ended session can each replace it.
  */
-export function logInAgain(): Promise<unknown> {
+export function logInAgain(): Promise<void> {
   return app.request({ method: 'GET', url: app.forum.attribute<string>('apiUrl'), errorHandler: () => {} }).then(
-    () => app.modal.show(() => import('flarum/forum/components/LogInModal')),
+    () => {
+      // Not returned: `show()` reports its own failure, and nothing handles the promise `onclick` gets.
+      app.modal.show(() => import('flarum/forum/components/LogInModal'));
+    },
     () => window.location.reload()
   );
 }

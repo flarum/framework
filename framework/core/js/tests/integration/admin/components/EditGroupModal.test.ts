@@ -32,6 +32,10 @@ describe('EditGroupModal', () => {
     expect(render(id)).toHaveElement('.EditGroupModal-delete');
   });
 
+  test.each(['nameSingular', 'namePlural', 'color', 'icon'])('names the %s field after its API attribute, so an error can focus it', (name) => {
+    expect(render('4')).toHaveElement(`input[name=${name}]`);
+  });
+
   describe('icon image help text', () => {
     beforeAll(() => app.translator.addTranslations({ 'core.admin.edit_group.icon_image_animated_webp_text': 'Needs Imagick.' }));
     afterEach(() => delete (app.data as any).imageDriver);

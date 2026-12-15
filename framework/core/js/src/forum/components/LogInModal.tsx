@@ -164,7 +164,9 @@ export default class LogInModal<CustomAttrs extends ILoginModalAttrs = ILoginMod
   }
 
   onready() {
-    this.$('[name=' + (this.identification() ? 'password' : 'identification') + ']').trigger('select');
+    this.$('[name=' + (this.identification() ? 'password' : 'identification') + ']')
+      .trigger('focus')
+      .trigger('select');
   }
 
   onsubmit(e: SubmitEvent) {

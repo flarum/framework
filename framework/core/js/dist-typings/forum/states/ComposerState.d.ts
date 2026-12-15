@@ -1,3 +1,4 @@
+import type Mithril from 'mithril';
 import Stream from '../../common/utils/Stream';
 import type EditorDriverInterface from '../../common/utils/EditorDriverInterface';
 import type ComposerBody from '../components/ComposerBody';
@@ -158,7 +159,27 @@ declare class ComposerState {
      * @return Whether the composer may close.
      */
     confirmExit(): Promise<boolean>;
-    protected needsExitConfirmation(): boolean;
+    /**
+     * Whether `confirmExit()` is waiting for the user's answer. `app.confirm()` doesn't
+     * block timers, so timed work such as autosaving can check this to wait for it.
+     */
+    isConfirmingExit(): boolean;
+    /**
+     * Whether closing the composer would lose the user's content: by default, what
+     * the `preventClosingWhen()` callback returns. Override it when the content is
+     * kept elsewhere, such as in a saved draft. `ComposerBody` also asks it before
+     * the browser leaves the page.
+     */
+    hasUnsavedChanges(): boolean;
+    /**
+     * Whether to ask the user before closing the composer or replacing its body.
+     * `load()`, `close()` and `confirmExit()` all check it; leaving the page doesn't.
+     */
+    needsExitConfirmation(): boolean;
+    /**
+     * The message `confirmExit()` asks with: by default, the one given to `preventClosingWhen()`.
+     */
+    exitConfirmationMessage(): Mithril.Children;
     /**
      * Confirm with the user that they want to close the composer and lose their
      * content.

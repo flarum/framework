@@ -271,7 +271,7 @@ export default class OAuthClientsPage extends ExtensionPage {
     app
       .request<{ data: { attributes: { plainSecret: string | null } } }>({
         method: 'POST',
-        url: `${app.forum.attribute('apiUrl')}/oauth-provider-clients/${clientId}/rotate-secret`,
+        url: `${app.forum.attribute('apiUrl')}/oauth-provider-clients/${encodeURIComponent(clientId!)}/rotate-secret`,
       })
       .then((response) => {
         const plainSecret = response?.data?.attributes?.plainSecret ?? null;

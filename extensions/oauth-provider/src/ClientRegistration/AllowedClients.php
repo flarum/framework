@@ -52,6 +52,11 @@ class AllowedClients
 
     public function allows(Client $client): bool
     {
+        // A metadata-document id that is no longer accepted is never fetched again, so its row is never corrected.
+        if ($client->source === Client::SOURCE_METADATA_DOCUMENT && ! MetadataDocumentClients::isMetadataDocumentUrl($client->id)) {
+            return false;
+        }
+
         return in_array($client->source, $this->sources(), true);
     }
 

@@ -779,3 +779,95 @@
 .MessageComposer-group {
   white-space: nowrap;
 }
+
+// As flags' FlagPostModal, whose reasons it shares.
+.ReportMessageModal {
+  .Form-group {
+    margin-bottom: 20px;
+  }
+  .checkbox {
+    margin-bottom: 12px;
+
+    strong {
+      display: block;
+      color: var(--text-color);
+    }
+  }
+}
+
+.MessageFlagModal {
+  &-reports {
+    list-style: none;
+    margin: 0 0 16px;
+    padding: 0;
+  }
+
+  &-report {
+    padding: 8px 12px;
+    border-inline-start: 3px solid transparent;
+
+    &.active {
+      border-inline-start-color: var(--primary-color);
+      background: var(--control-bg);
+      border-radius: var(--border-radius);
+    }
+  }
+
+  &-reportDetail {
+    margin-top: 4px;
+    color: var(--muted-color);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  &-message {
+    padding: 12px;
+    border-radius: var(--border-radius);
+
+    & + & {
+      margin-top: 8px;
+    }
+
+    &--reported {
+      border: 2px solid var(--primary-color);
+    }
+
+    .Post-body {
+      word-break: break-word;
+    }
+  }
+
+  &-messageHeader {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-weight: bold;
+
+    .Avatar {
+      --size: 24px;
+    }
+  }
+
+  &-messageTime,
+  &-messageEdited {
+    font-weight: normal;
+    color: var(--muted-color);
+    font-size: 12px;
+  }
+
+  &-reportedLabel {
+    margin-inline-start: auto;
+    color: var(--primary-color);
+    font-size: 12px;
+    text-transform: uppercase;
+  }
+
+  &-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}

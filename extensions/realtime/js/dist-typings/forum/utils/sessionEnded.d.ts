@@ -10,4 +10,4 @@ export declare function userChannelRefused(error?: {
  * and which only a successful request through `app.request` picks up. Fetched on
  * the click: earlier requests from the ended session can each replace it.
  */
-export declare function logInAgain(): Promise<unknown>;
+export declare function logInAgain(): Promise<void>;

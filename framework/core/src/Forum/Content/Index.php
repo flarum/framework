@@ -12,6 +12,7 @@ namespace Flarum\Forum\Content;
 use Flarum\Api\Client;
 use Flarum\Api\Resource\DiscussionResource;
 use Flarum\Frontend\Document;
+use Flarum\Http\Exception\RouteNotFoundException;
 use Flarum\Http\UrlGenerator;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Settings\SettingsRepositoryInterface;
@@ -55,6 +56,10 @@ class Index
         }
 
         $apiDocument = $this->getApiDocument($request, $params);
+
+        if ($page > 1 && empty($apiDocument->data)) {
+            throw new RouteNotFoundException();
+        }
         $defaultRoute = $this->settings->get('default_route');
 
         $document->title = $this->translator->trans('core.forum.index.meta_title_text');
