@@ -11,15 +11,21 @@ namespace Flarum\Gdpr\tests\integration\api;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Gdpr\Console\ProcessEraseRequests;
 use Flarum\Gdpr\Data\Type;
 use Flarum\Gdpr\DataProcessor;
+use Flarum\Gdpr\Events\Erased;
 use Flarum\Gdpr\Extend\UserData;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\AvatarUploader;
 use Flarum\User\User;
+use Illuminate\Contracts\Filesystem\Factory;
+use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 /**
@@ -34,9 +40,12 @@ class ErasureRollbackTest extends TestCase
     {
         parent::setUp();
 
+        SelectiveThrowingType::$failingUserIds = [5];
+        SelectiveThrowingType::$calls = 0;
+
         $this->extension('flarum-gdpr');
 
-        $this->extend((new UserData())->addType(ThrowingType::class));
+        $this->extend((new UserData())->addType(SelectiveThrowingType::class));
 
         $this->setting('mail_driver', 'log');
         $this->setting('flarum-gdpr.allow-deletion', true);
@@ -45,7 +54,8 @@ class ErasureRollbackTest extends TestCase
             User::class => [
                 $this->normalUser(),
                 ['id' => 3, 'username' => 'moderator', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'moderator@machine.local', 'is_email_confirmed' => 1],
-                ['id' => 5, 'username' => 'user5', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'user5@machine.local', 'is_email_confirmed' => 1],
+                ['id' => 5, 'username' => 'user5', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'user5@machine.local', 'is_email_confirmed' => 1, 'avatar_url' => 'rollback-avatar.png'],
+                ['id' => 6, 'username' => 'user6', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'user6@machine.local', 'is_email_confirmed' => 1],
             ],
             'group_user' => [
                 ['user_id' => 3, 'group_id' => 4],
@@ -61,20 +71,31 @@ class ErasureRollbackTest extends TestCase
             ],
             'gdpr_erasure' => [
                 ['id' => 1, 'user_id' => 5, 'verification_token' => 'abc123', 'status' => 'user_confirmed', 'created_at' => Carbon::now(), 'user_confirmed_at' => Carbon::now()],
+                ['id' => 2, 'user_id' => 6, 'verification_token' => 'def456', 'status' => 'user_confirmed', 'created_at' => Carbon::now(), 'user_confirmed_at' => Carbon::now()],
             ],
         ]);
     }
 
-    protected function process(): \Psr\Http\Message\ResponseInterface
+    public function tearDown(): void
+    {
+        $disk = $this->app()->getContainer()->make(Factory::class)->disk('flarum-avatars');
+        if ($disk->exists('rollback-avatar.png')) {
+            $disk->delete('rollback-avatar.png');
+        }
+
+        parent::tearDown();
+    }
+
+    protected function process(int $id = 1, string $mode = ErasureRequest::MODE_DELETION): \Psr\Http\Message\ResponseInterface
     {
         return $this->send(
-            $this->request('PATCH', '/api/user-erasure-requests/1', [
+            $this->request('PATCH', "/api/user-erasure-requests/$id", [
                 'authenticatedAs' => 3,
                 'json' => [
                     'data' => [
                         'attributes' => [
                             'processorComment' => 'Processed',
-                            'processedMode' => ErasureRequest::MODE_DELETION,
+                            'processedMode' => $mode,
                         ],
                     ],
                 ],
@@ -83,43 +104,184 @@ class ErasureRollbackTest extends TestCase
     }
 
     #[Test]
-    public function a_failing_data_type_rolls_back_the_erasure_and_leaves_the_request_open()
+    public function a_failing_data_type_rolls_back_the_erasure_and_preserves_avatar_and_request_state()
     {
+        $disk = $this->app()->getContainer()->make(Factory::class)->disk('flarum-avatars');
+        $disk->put('rollback-avatar.png', 'avatar-bytes');
+
         $response = $this->process();
 
         $this->assertEquals(500, $response->getStatusCode());
 
-        // Nothing the earlier data types did survives.
+        // Nothing the earlier data types did survives, including the avatar file in deletion mode.
         $this->assertNotNull(User::find(5));
         $this->assertNotNull(Post::find(1));
         $this->assertNotNull(Discussion::find(1));
+        $this->assertTrue($disk->exists('rollback-avatar.png'), 'Avatar file must survive a rolled-back deletion.');
 
         $request = ErasureRequest::find(1);
         $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $request->status);
         $this->assertNull($request->processed_at);
+        $this->assertNull($request->processed_by);
+        $this->assertNull($request->processed_mode);
+        $this->assertNull($request->processor_comment);
     }
 
     #[Test]
     public function a_failed_request_can_be_processed_again()
     {
-        $this->assertEquals(500, $this->process()->getStatusCode());
+        $disk = $this->app()->getContainer()->make(Factory::class)->disk('flarum-avatars');
+        $disk->put('rollback-avatar.png', 'avatar-bytes');
 
-        DataProcessor::removeType(ThrowingType::class);
+        $this->assertEquals(500, $this->process()->getStatusCode());
+        $this->assertTrue($disk->exists('rollback-avatar.png'));
+
+        DataProcessor::removeType(SelectiveThrowingType::class);
 
         $response = $this->process();
 
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
 
         $this->assertNull(User::find(5));
+        $this->assertFalse($disk->exists('rollback-avatar.png'), 'Avatar file must be deleted once erasure commits.');
 
         $request = ErasureRequest::find(1);
         $this->assertEquals(ErasureRequest::STATUS_PROCESSED, $request->status);
         $this->assertNotNull($request->processed_at);
     }
+
+    #[Test]
+    public function manual_erasure_leaves_processed_at_null_on_failure_and_sets_it_on_success()
+    {
+        $this->app();
+
+        // First, pre-populate an old processed_at on user 5's request to verify reuse clears it.
+        ErasureRequest::query()->whereKey(1)->update([
+            'status' => ErasureRequest::STATUS_PROCESSED,
+            'processed_at' => Carbon::now()->subDay(),
+            'cancelled_at' => Carbon::now()->subDays(2),
+            'processor_comment' => 'Old comment',
+        ]);
+
+        $failedResponse = $this->send(
+            $this->request('DELETE', '/api/users/5', [
+                'authenticatedAs' => 1,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+
+        $this->assertEquals(500, $failedResponse->getStatusCode());
+        $this->assertNotNull(User::find(5));
+
+        $request = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_MANUAL, $request->status);
+        $this->assertNull($request->processed_at);
+        $this->assertNull($request->cancelled_at);
+        $this->assertNull($request->processor_comment);
+
+        DataProcessor::removeType(SelectiveThrowingType::class);
+
+        $okResponse = $this->send(
+            $this->request('DELETE', '/api/users/5', [
+                'authenticatedAs' => 1,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+
+        $this->assertEquals(204, $okResponse->getStatusCode(), (string) $okResponse->getBody());
+        $this->assertNull(User::find(5));
+
+        $request = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_MANUAL, $request->status);
+        $this->assertNotNull($request->processed_at);
+    }
+
+    #[Test]
+    public function scheduled_command_continues_past_a_failing_request_resets_mode_and_caps_retries()
+    {
+        $app = $this->app();
+
+        $oldDate = Carbon::now()->subDays(31);
+        ErasureRequest::query()->whereKey(1)->update([
+            'user_confirmed_at' => $oldDate,
+            // Stale fields from a hypothetical earlier admin deletion attempt.
+            'processed_by' => 3,
+            'processed_mode' => ErasureRequest::MODE_DELETION,
+        ]);
+        ErasureRequest::query()->whereKey(2)->update([
+            'user_confirmed_at' => $oldDate,
+        ]);
+
+        // Run 1: request #1 fails, but request #2 still succeeds in the same run.
+        $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
+
+        $failed = ErasureRequest::find(1);
+        $succeeded = ErasureRequest::find(2);
+
+        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $failed->status);
+        $this->assertNull($failed->processed_at);
+        $this->assertNull($failed->processed_by);
+        $this->assertNull($failed->processed_mode);
+        $this->assertEquals(1, $failed->auto_attempts);
+        $this->assertNotNull(User::find(5));
+
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSED, $succeeded->status);
+        $this->assertNotNull($succeeded->processed_at);
+        $this->assertEquals(ErasureRequest::MODE_ANONYMIZATION, $succeeded->processed_mode);
+        $this->assertNull($succeeded->processed_by);
+
+        // Runs 2 and 3 reach MAX_ATTEMPTS; Run 4 must stop retrying request #1.
+        $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
+        $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
+        $this->assertEquals(ProcessEraseRequests::MAX_ATTEMPTS, ErasureRequest::find(1)->auto_attempts);
+        $this->assertEquals(ProcessEraseRequests::MAX_ATTEMPTS, SelectiveThrowingType::$calls);
+
+        $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
+        $this->assertEquals(ProcessEraseRequests::MAX_ATTEMPTS, ErasureRequest::find(1)->auto_attempts);
+        $this->assertEquals(ProcessEraseRequests::MAX_ATTEMPTS, SelectiveThrowingType::$calls);
+    }
+
+    #[Test]
+    public function post_commit_avatar_disk_failure_still_dispatches_erased_event()
+    {
+        SelectiveThrowingType::$failingUserIds = [];
+
+        $container = $this->app()->getContainer();
+
+        $container->instance(
+            AvatarUploader::class,
+            new class(
+                $container->make(Factory::class),
+                $container->make(ConnectionInterface::class),
+                $container->make(LoggerInterface::class),
+            ) extends AvatarUploader {
+                protected function deleteAllVariantsNow(string $basePath): void
+                {
+                    throw new RuntimeException('Avatar disk unavailable.');
+                }
+            }
+        );
+
+        $erasedDispatched = false;
+        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched) {
+            $erasedDispatched = true;
+        });
+
+        $response = $this->process(1, ErasureRequest::MODE_ANONYMIZATION);
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertTrue($erasedDispatched, 'Erased event must still fire when post-commit avatar cleanup throws.');
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSED, ErasureRequest::find(1)->status);
+    }
 }
 
-class ThrowingType extends Type
+class SelectiveThrowingType extends Type
 {
+    /** @var int[] */
+    public static array $failingUserIds = [5];
+
+    public static int $calls = 0;
+
     public static function dataType(): string
     {
         return 'throwing';
@@ -142,7 +304,11 @@ class ThrowingType extends Type
 
     public function anonymize(): void
     {
-        throw new RuntimeException('This data type always fails.');
+        if (in_array($this->user->id, self::$failingUserIds, true)) {
+            self::$calls++;
+
+            throw new RuntimeException('This data type always fails for this user.');
+        }
     }
 
     public static function deleteDescription(): string
@@ -152,6 +318,10 @@ class ThrowingType extends Type
 
     public function delete(): void
     {
-        throw new RuntimeException('This data type always fails.');
+        if (in_array($this->user->id, self::$failingUserIds, true)) {
+            self::$calls++;
+
+            throw new RuntimeException('This data type always fails for this user.');
+        }
     }
 }

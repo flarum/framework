@@ -28,6 +28,7 @@ use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Schema\Builder;
 use Illuminate\Mail\Message;
 use RuntimeException;
+use Throwable;
 
 class ErasureJob extends GdprJob
 {
@@ -60,50 +61,92 @@ class ErasureJob extends GdprJob
 
         $this->schema = $connection->getSchemaBuilder();
 
-        /** @var User|null */
-        $user = User::find($this->erasureRequest->user_id);
+        $erased = false;
+        $username = '';
+        $email = '';
+        $mode = '';
+        $user = null;
 
-        // The user may have been deleted since the request was made.
-        // There is nothing left to erase, but the request is still done.
-        if (! $user?->exists) {
-            $this->markProcessed();
+        try {
+            // Lock and re-read the request inside the transaction so a
+            // concurrent cancellation or duplicate job cannot erase the user,
+            // and any failing data type rolls back all database changes cleanly.
+            $connection->transaction(function () use (
+                $processor,
+                $events,
+                $translator,
+                &$erased,
+                &$username,
+                &$email,
+                &$mode,
+                &$user
+            ) {
+                /** @var ErasureRequest|null $request */
+                $request = ErasureRequest::query()
+                    ->lockForUpdate()
+                    ->find($this->erasureRequest->id);
 
+                if (
+                    ! $request
+                    || $request->isCancelled()
+                    || $request->processed_at !== null
+                    || ! in_array($request->status, [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_MANUAL], true)
+                ) {
+                    return;
+                }
+
+                $this->erasureRequest = $request;
+
+                /** @var User|null $user */
+                $user = User::find($request->user_id);
+
+                // The user may have been deleted since the request was made.
+                if (! $user?->exists) {
+                    $this->markProcessed($request);
+
+                    return;
+                }
+
+                // Store these props here, as they'll be erased/anonymized in a moment.
+                $username = $user->getDisplayNameAttribute();
+                $email = $user->email;
+
+                $mode = $request->processed_mode;
+
+                if (! $mode) {
+                    throw new RuntimeException('Erasure request has no mode set.');
+                }
+
+                if ($this->settings->get('flarum-gdpr.allow-anonymization') === false && $mode === ErasureRequest::MODE_ANONYMIZATION) {
+                    throw new ValidationException(['mode' => 'Anonymization is not enabled.']);
+                }
+                if ($this->settings->get('flarum-gdpr.allow-deletion') === false && $mode === ErasureRequest::MODE_DELETION) {
+                    throw new ValidationException(['mode' => 'Deletion is not enabled.']);
+                }
+
+                $events->dispatch(new Erasing($request));
+
+                // Capture the user's locale on the shared translator before
+                // anonymization wipes their preferences. The completion email below
+                // re-uses the same translator instance, so this carries through.
+                $translator->setLocale($user->getPreference('locale') ?? $this->settings->get('default_locale'));
+
+                $this->{$mode}($user, $processor);
+                $this->markProcessed($request);
+
+                $erased = true;
+            });
+        } catch (Throwable $e) {
+            if ($this->job === null) {
+                $this->releaseOnFailure();
+            }
+
+            throw $e;
+        }
+
+        if (! $erased) {
             return;
         }
-
-        // Store these props here, as they'll be erased/anonymized in a moment
-        $username = $user->getDisplayNameAttribute();
-        $email = $user->email;
-
-        $mode = $this->erasureRequest->processed_mode;
-
-        if (! $mode) {
-            throw new RuntimeException('Erasure request has no mode set.');
-        }
-
-        if ($this->settings->get('flarum-gdpr.allow-anonymization') === false && $mode === ErasureRequest::MODE_ANONYMIZATION) {
-            throw new ValidationException(['mode' => 'Anonymization is not enabled.']);
-        }
-        if ($this->settings->get('flarum-gdpr.allow-deletion') === false && $mode === ErasureRequest::MODE_DELETION) {
-            throw new ValidationException(['mode' => 'Deletion is not enabled.']);
-        }
-
-        $events->dispatch(new Erasing(
-            $this->erasureRequest
-        ));
-
-        // Capture the user's locale on the shared translator before
-        // anonymization wipes their preferences. The completion email below
-        // re-uses the same translator instance, so this carries through.
-        $translator->setLocale($user->getPreference('locale') ?? $this->settings->get('default_locale'));
-
-        // Erase and mark the request processed atomically: if any data type
-        // throws, none of the changes are kept and the request stays open, so
-        // it can be processed again.
-        $connection->transaction(function () use ($user, $processor, $mode) {
-            $this->{$mode}($user, $processor);
-            $this->markProcessed();
-        });
 
         $this->sendUserConfirmation($mode, $username, $email, $mailer, $translator, $view);
 
@@ -114,6 +157,16 @@ class ErasureJob extends GdprJob
             $user,
             $this->erasureRequest
         ));
+    }
+
+    public function failed(Throwable $e): void
+    {
+        $this->releaseOnFailure();
+    }
+
+    private function releaseOnFailure(): void
+    {
+        $this->erasureRequest->releaseProcessing();
     }
 
     private function deletion(User $user, DataProcessor $processor): void
@@ -130,17 +183,17 @@ class ErasureJob extends GdprJob
         }
     }
 
-    private function markProcessed(): void
+    private function markProcessed(ErasureRequest $request): void
     {
-        $this->erasureRequest->processed_at = Carbon::now();
+        $request->processed_at = Carbon::now();
 
-        // A manual request (started from the admin user deletion endpoint)
-        // keeps that status, as it was not processed through the normal flow.
-        if ($this->erasureRequest->status === ErasureRequest::STATUS_USER_CONFIRMED) {
-            $this->erasureRequest->status = ErasureRequest::STATUS_PROCESSED;
+        // Manual requests keep STATUS_MANUAL; requests processed through the
+        // moderator or scheduled flow move from STATUS_PROCESSING to STATUS_PROCESSED.
+        if ($request->status === ErasureRequest::STATUS_PROCESSING) {
+            $request->status = ErasureRequest::STATUS_PROCESSED;
         }
 
-        $this->erasureRequest->save();
+        $request->save();
     }
 
     private function sendUserConfirmation(string $mode, string $username, string $email, Mailer $mailer, TranslatorInterface $translator, ViewFactory $view): void

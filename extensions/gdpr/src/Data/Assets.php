@@ -55,13 +55,10 @@ class Assets extends Type
         if ($this->user->avatar_url) {
             $fileName = $this->getAvatarFileName();
 
-            // Files cannot be rolled back with the database, so only delete
-            // them once the erasure transaction has committed. Delegate to
-            // AvatarUploader so all HiDPI variants (@2x, @3x) are removed too,
-            // not just the base file.
-            $this->user->getConnection()->afterCommit(
-                fn () => resolve(AvatarUploader::class)->deleteAllVariants($fileName)
-            );
+            // Delegate to AvatarUploader so all HiDPI variants (@2x, @3x) are
+            // removed after the erasure transaction commits and post-commit
+            // disk errors are logged instead of aborting the job.
+            resolve(AvatarUploader::class)->deleteAllVariants($fileName);
         }
     }
 

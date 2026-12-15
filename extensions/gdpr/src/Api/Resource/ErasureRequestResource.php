@@ -100,6 +100,11 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                     if ($actor->loginProviders()->count() === 0 && ! $actor->checkPassword(Arr::get($context->body(), 'meta.password', ''))) {
                         throw new ValidationException(['password' => 'Incorrect password']);
                     }
+
+                    $existing = ErasureRequest::query()->where('user_id', $actor->id)->first();
+                    if ($existing && $existing->status === ErasureRequest::STATUS_PROCESSING) {
+                        throw new ValidationException(['request' => 'This erasure request is already being processed.']);
+                    }
                 }),
             Endpoint\Update::make()
                 ->can('process'),
@@ -175,6 +180,11 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
         $model->verification_token = Str::random(40);
         $model->created_at = Carbon::now();
         $model->cancelled_at = null;
+        $model->processed_at = null;
+        $model->processed_by = null;
+        $model->processed_mode = null;
+        $model->processor_comment = null;
+        $model->auto_attempts = 0;
 
         return $model;
     }
@@ -190,16 +200,22 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
     public function updating(object $model, OriginalContext $context): ?object
     {
-        // The request is marked processed by ErasureJob once every data type
-        // has succeeded, so a failed erasure stays visible and can be retried.
+        $model->status = ErasureRequest::STATUS_PROCESSING;
         $model->processed_by = $context->getActor()->id;
+        $model->processed_at = null;
 
         return $model;
     }
 
     public function updated(object $model, OriginalContext $context): ?object
     {
-        $this->queue->push(new ErasureJob($model));
+        try {
+            $this->queue->push(new ErasureJob($model));
+        } catch (\Throwable $e) {
+            $model->releaseProcessing();
+
+            throw $e;
+        }
 
         // With a synchronous queue the job has already run and updated the
         // request, so show its outcome instead of the pre-job state.

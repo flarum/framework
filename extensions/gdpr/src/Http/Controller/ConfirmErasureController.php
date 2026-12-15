@@ -47,7 +47,7 @@ class ConfirmErasureController implements RequestHandlerInterface
             throw new ValidationException(['user' => 'Erase requests cannot be confirmed by different users.']);
         }
 
-        if (in_array($erasureRequest->status, [ErasureRequest::STATUS_PROCESSED, ErasureRequest::STATUS_MANUAL])) {
+        if (in_array($erasureRequest->status, [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_PROCESSED, ErasureRequest::STATUS_MANUAL])) {
             throw new ValidationException(['request' => 'This erasure request has already been processed.']);
         }
 
@@ -58,6 +58,7 @@ class ConfirmErasureController implements RequestHandlerInterface
         $erasureRequest->cancelled_at = null;
         $erasureRequest->verification_token = null;
         $erasureRequest->confirmation_ip = $ip;
+        $erasureRequest->auto_attempts = 0;
         $erasureRequest->save();
 
         // Attribute to the request's owner: confirmation may arrive via the

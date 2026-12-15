@@ -71,7 +71,11 @@ class UserResourceDeleteEndpoint
         $erasureRequest->status = ErasureRequest::STATUS_MANUAL;
         $erasureRequest->created_at = Carbon::now();
         $erasureRequest->processed_mode = $mode;
+        $erasureRequest->processed_at = null;
         $erasureRequest->processed_by = $actor->id;
+        $erasureRequest->cancelled_at = null;
+        $erasureRequest->processor_comment = null;
+        $erasureRequest->auto_attempts = 0;
 
         $erasureRequest->save();
 

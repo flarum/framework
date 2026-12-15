@@ -15,26 +15,61 @@ use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Queue\Queue;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 class ProcessEraseRequests extends Command
 {
     const days = 30;
+    const MAX_ATTEMPTS = 3;
     protected $signature = 'gdpr:process-erase-requests';
     protected $description = 'Process open erase requests with community default erase mode.';
 
-    public function handle(Queue $queue, SettingsRepositoryInterface $settings): void
+    public function handle(Queue $queue, SettingsRepositoryInterface $settings, LoggerInterface $logger): void
     {
+        $defaultMode = $settings->get('flarum-gdpr.default-erasure');
+        $comment = 'Automatically processed after '.static::days.' days through scheduled task.';
+
         ErasureRequest::query()
+            ->where('status', ErasureRequest::STATUS_USER_CONFIRMED)
             ->whereNotNull('user_confirmed_at')
             ->whereNull('processed_at')
             ->where('user_confirmed_at', '<=', Carbon::now()->subDays(static::days))
             ->whereNull('cancelled_at')
-            ->each(function (ErasureRequest $request) use ($queue, $settings) {
-                $request->processed_mode = $request->processed_mode ?? $settings->get('flarum-gdpr.default-erasure');
-                $request->processor_comment = 'Automatically processed after '.static::days.' days through scheduled task.';
-                $request->save();
+            ->where('auto_attempts', '<', static::MAX_ATTEMPTS)
+            ->each(function (ErasureRequest $request) use ($queue, $logger, $defaultMode, $comment) {
+                $claimed = ErasureRequest::query()
+                    ->whereKey($request->id)
+                    ->where('status', ErasureRequest::STATUS_USER_CONFIRMED)
+                    ->whereNull('processed_at')
+                    ->whereNull('cancelled_at')
+                    ->where('auto_attempts', '<', static::MAX_ATTEMPTS)
+                    ->update([
+                        'status' => ErasureRequest::STATUS_PROCESSING,
+                        'processed_by' => null,
+                        'processed_mode' => $defaultMode,
+                        'processor_comment' => $comment,
+                        'auto_attempts' => $request->auto_attempts + 1,
+                    ]);
 
-                $queue->push(new ErasureJob($request));
+                if ($claimed === 0) {
+                    return;
+                }
+
+                $request->refresh();
+
+                try {
+                    $queue->push(new ErasureJob($request));
+                } catch (Throwable $e) {
+                    $request->releaseProcessing();
+
+                    $message = sprintf('Failed to process scheduled erasure request #%d: %s', $request->id, $e->getMessage());
+                    $logger->error($message, ['exception' => $e, 'erasure_request_id' => $request->id]);
+
+                    if ($this->output !== null) {
+                        $this->error($message);
+                    }
+                }
             });
     }
 }
