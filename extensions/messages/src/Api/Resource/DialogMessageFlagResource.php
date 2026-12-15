@@ -119,14 +119,7 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
     public function fields(): array
     {
         return [
-            Schema\Str::make('reason')
-                ->writableOnCreate()
-                ->nullable()
-                ->maxLength(255)
-                ->requiredOnCreateWithout(['reasonDetail'])
-                ->validationMessages([
-                    'reason.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
-                ]),
+            // Before `reason`: when both are missing, the form focuses the field of the first error.
             Schema\Str::make('reasonDetail')
                 ->writableOnCreate()
                 ->nullable()
@@ -134,6 +127,14 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
                 ->requiredOnCreateWithout(['reason'])
                 ->validationMessages([
                     'reasonDetail.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
+                ]),
+            Schema\Str::make('reason')
+                ->writableOnCreate()
+                ->nullable()
+                ->maxLength(255)
+                ->requiredOnCreateWithout(['reasonDetail'])
+                ->validationMessages([
+                    'reason.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
                 ]),
             Schema\Boolean::make('includeContext')
                 ->description('Write-only: share the messages around the reported one with moderators.')

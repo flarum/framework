@@ -169,6 +169,106 @@ describe('FormModal onerror', () => {
   });
 });
 
+describe('FormModal focus after an error', () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement('div');
+    document.body.appendChild(root);
+  });
+
+  afterEach(() => {
+    m.mount(root, null);
+    root.remove();
+  });
+
+  // In the document, because detached elements can't take focus.
+  function loadingModal(component: typeof TestFormModal): TestFormModal {
+    let modal!: TestFormModal;
+
+    m.mount(root, {
+      view: () =>
+        m(component as any, {
+          state: new ModalManagerState(),
+          animateShow: () => {},
+          animateHide: () => {},
+          oncreate: (vnode: any) => (modal = vnode.state),
+        }),
+    });
+
+    (modal as any).loading = true;
+    m.redraw.sync();
+
+    expect(root.querySelectorAll('input:disabled')).toHaveLength(root.querySelectorAll('input').length);
+
+    return modal;
+  }
+
+  function errorWithStatus(status: number, errors: unknown[] = []): RequestError {
+    const error = new RequestError(status, JSON.stringify({ errors }), { url: '/api/test' } as any, {} as any);
+
+    error.alert = { type: 'error', content: 'Failed' };
+
+    return error;
+  }
+
+  it('focuses the invalid field, which was disabled while loading', () => {
+    const modal = loadingModal(DisabledWhileLoadingModal);
+
+    modal.onerror(errorWithStatus(422, [{ source: { pointer: '/data/attributes/email' } }]));
+
+    expect((document.activeElement as HTMLInputElement).name).toBe('email');
+  });
+
+  it('focuses the first field when the error is not about a field', () => {
+    const modal = loadingModal(DisabledWhileLoadingModal);
+
+    modal.onerror(errorWithStatus(500));
+
+    expect((document.activeElement as HTMLInputElement).name).toBe('username');
+  });
+
+  it('passes over a field that stays disabled', () => {
+    const modal = loadingModal(DisabledWhileLoadingModal);
+
+    modal.onerror(errorWithStatus(422, [{ source: { pointer: '/data/attributes/provided' } }, { source: { pointer: '/data/attributes/email' } }]));
+
+    expect((document.activeElement as HTMLInputElement).name).toBe('email');
+  });
+
+  it('leaves the loading state to whoever set it', () => {
+    const modal = loadingModal(DisabledWhileLoadingModal);
+
+    modal.onerror(errorWithStatus(422, [{ source: { pointer: '/data/attributes/email' } }]));
+
+    expect((modal as any).loading).toBe(true);
+  });
+
+  it('redraws again later, for changes made once the request has rejected', async () => {
+    const modal = loadingModal(DisabledWhileLoadingModal);
+
+    modal.onerror(errorWithStatus(500));
+    (modal as any).loading = false;
+    modal.alertAttrs = { type: 'error', content: 'Changed afterwards' };
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(root.textContent).toContain('Changed afterwards');
+  });
+
+  it.each([
+    ['the first option of a radio group with none chosen', null, 'spam'],
+    ['the chosen option of a radio group', 'other', 'other'],
+  ])('focuses %s', (_, chosen, expected) => {
+    const modal = loadingModal(DisabledWhileLoadingModal);
+
+    if (chosen) root.querySelector<HTMLInputElement>(`input[value=${chosen}]`)!.checked = true;
+
+    modal.onerror(errorWithStatus(422, [{ source: { pointer: '/data/attributes/reason' } }]));
+
+    expect((document.activeElement as HTMLInputElement).value).toBe(expected);
+  });
+});
+
 class TestFormModal extends FormModal {
   className(): string {
     return 'TestClass';
@@ -185,5 +285,17 @@ class TestFormModal extends FormModal {
   onsubmit(e: SubmitEvent) {
     // @ts-ignore
     this.attrs.onsubmit?.(e);
+  }
+}
+
+class DisabledWhileLoadingModal extends TestFormModal {
+  content(): any {
+    return [
+      m('input', { name: 'username', disabled: this.loading }),
+      m('input', { name: 'email', disabled: this.loading }),
+      m('input', { name: 'provided', disabled: true }),
+      m('input', { type: 'radio', name: 'reason', value: 'spam', disabled: this.loading }),
+      m('input', { type: 'radio', name: 'reason', value: 'other', disabled: this.loading }),
+    ];
   }
 }

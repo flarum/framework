@@ -40,7 +40,11 @@ export default abstract class FormModal<ModalAttrs extends IFormModalAttrs = IFo
   onerror(error: RequestError): void {
     this.alertAttrs = error.alert;
 
-    m.redraw();
+    // Fields disabled while loading can't take focus, so they are drawn enabled
+    // for it. The caller still clears `loading` itself, as another request may own it.
+    const loading = this.loading;
+    this.loading = false;
+    m.redraw.sync();
 
     if (error.status === 422 && error.response?.errors?.length) {
       for (const err of error.response.errors as any[]) {
@@ -50,35 +54,31 @@ export default abstract class FormModal<ModalAttrs extends IFormModalAttrs = IFo
           continue;
         }
 
-        if (pointer === '/data/attributes' || pointer === '/data/relationships') {
-          continue;
-        }
-
-        const match = /^\/data\/(?:attributes|relationships)\/(.+)$/.exec(pointer);
+        const match = /^\/data\/(?:attributes|relationships)\/([^/]+)/.exec(pointer);
 
         if (!match) {
           continue;
         }
 
-        const segment = match[1].split('/')[0];
-        const name = segment.replace(/~1/g, '/').replace(/~0/g, '~');
-
-        if (!name) {
-          continue;
-        }
-
-        const $field = this.$(`form [name="${$.escapeSelector(name)}"]`);
+        const name = match[1].replace(/~1/g, '/').replace(/~0/g, '~');
+        const $field = this.$(`form [name="${$.escapeSelector(name)}"]`).filter(':enabled');
 
         if ($field.length === 0) {
           continue;
         }
 
-        $field.trigger('select');
+        // Radio buttons share a name: the chosen one is where the keyboard enters the group.
+        const $checked = $field.filter(':checked');
+
+        ($checked.length ? $checked : $field).first().trigger('focus').trigger('select');
 
         break;
       }
     } else {
       this.onready();
     }
+
+    this.loading = loading;
+    m.redraw();
   }
 }

@@ -184,6 +184,15 @@ class ReportTest extends TestCase
     }
 
     #[Test]
+    public function a_report_for_another_reason_without_details_points_at_the_details_first(): void
+    {
+        [$status, $body] = $this->report(307, 3, ['reason' => null, 'reasonDetail' => '']);
+
+        $this->assertEquals(422, $status, json_encode($body));
+        $this->assertEquals('/data/attributes/reasonDetail', $body['errors'][0]['source']['pointer']);
+    }
+
+    #[Test]
     public function a_report_needs_a_message(): void
     {
         [$status, $body] = $this->post(3, ['type' => 'dialog-message-flags', 'attributes' => ['reason' => 'spam']]);
