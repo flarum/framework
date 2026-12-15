@@ -71,8 +71,15 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
     if (e.shiftKey || e.metaKey || e.ctrlKey || e.button === 1) e.stopPropagation();
   }
 
-  onclick() {
+  onclick(e?: MouseEvent) {
     if (app.drawer.isOpen()) {
+      // Bootstrap also binds to the button itself once a CloseWatcher has
+      // toggled it, so stopping the bubbling isn't enough.
+      e?.stopImmediatePropagation();
+
+      // Opening a page closes the drawer, but tapping the page that is already
+      // open changes nothing; close it here.
+      app.drawer.hide();
       this.goToRoute();
     } else {
       // A list that fails to load has shown its own error.
