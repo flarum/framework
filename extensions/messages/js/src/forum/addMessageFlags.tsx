@@ -37,17 +37,8 @@ export default function addMessageFlags() {
     (vdom.children as Mithril.ChildArray).push(<MessageFlagList state={state} />);
   });
 
-  // In the drawer the tap opens the flags page, which loads the list itself.
-  // Read the drawer before the original runs, as it closes the drawer.
-  override(FlagsDropdown.prototype, 'onclick', function (original: (e?: MouseEvent) => void, e?: MouseEvent) {
-    const inDrawer = app.drawer.isOpen();
-
-    original(e);
-
-    if (canViewMessageFlags() && !inDrawer) app.messageFlags.load().catch(() => {});
-  });
-
-  extend('ext:flarum/flags/forum/components/FlagsPage', 'oninit', function () {
+  // The list is created when it's shown: in the open dropdown, or on the page.
+  extend('ext:flarum/flags/forum/components/FlagList', 'oninit', function () {
     if (canViewMessageFlags()) app.messageFlags.load().catch(() => {});
   });
 
