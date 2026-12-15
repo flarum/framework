@@ -99,11 +99,9 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
   }
 
   /**
-   * On phones the header is in the drawer, where the control opens its page
-   * rather than a dropdown, which would be a sheet over the drawer. This goes
-   * by width, not by whether the drawer is open: it closes as the page opens
-   * but takes a moment to slide away, and a quick second tap or key press
-   * lands on the control while it does.
+   * On phones the header stays in the drawer as it slides away. Check the
+   * width as well because the drawer already reports itself closed while
+   * its controls can still receive a second tap or key press.
    */
   inDrawer(): boolean {
     return app.drawer.isOpen() || app.drawer.drawerAvailableMediaQuery.matches;
@@ -114,6 +112,10 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
       // Bootstrap also binds to the button itself once a CloseWatcher has
       // toggled it, so stopping the bubbling isn't enough.
       e?.stopImmediatePropagation();
+
+      // Ignore a second click while the drawer slides away to avoid adding
+      // the same page to browser history twice.
+      if (!app.drawer.isOpen()) return;
 
       // Opening a page closes the drawer, but tapping the page that is already
       // open changes nothing; close it here.

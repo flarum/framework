@@ -222,7 +222,7 @@ test.each(openingKeys)('does not open from the phone drawer with %p', (key, whic
   expect(event.defaultPrevented).toBe(key !== ' ');
 });
 
-test('opens its page, not the dropdown, from Space then Enter in the phone drawer', () => {
+test('opens its page only once and keeps the dropdown closed on Space then Enter in the phone drawer', () => {
   drawer = document.createElement('div');
   drawer.id = 'drawer';
   document.body.appendChild(drawer);
@@ -249,7 +249,7 @@ test('opens its page, not the dropdown, from Space then Enter in the phone drawe
   keydown(button, 'Enter', 13);
   button.click();
 
-  expect(goToRoute).toHaveBeenCalledTimes(2);
+  expect(goToRoute).toHaveBeenCalledTimes(1);
   expect(load).not.toHaveBeenCalled();
   expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(false);
   expect(document.querySelector('.dropdown-backdrop')).toBeNull();
@@ -296,7 +296,7 @@ test.each(openingKeys)('loads its list when %p opens it', (key, which) => {
   expect(onclick).toHaveBeenCalledTimes(1);
   expect(load).toHaveBeenCalledTimes(1);
 
-  // The arrows then move through the open list without loading it again.
+  // Arrow Down leaves the dropdown open without reloading the list.
   keydown(button, 'ArrowDown', 40);
 
   expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(true);
