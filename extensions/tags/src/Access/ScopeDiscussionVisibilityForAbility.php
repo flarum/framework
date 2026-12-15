@@ -38,9 +38,10 @@ class ScopeDiscussionVisibilityForAbility
 
         $hasGlobalPermission = $actor->hasPermission($permission) || $actor->hasPermission("discussion.$permission");
 
-        // Like the tags DiscussionPolicy, an ability other than `view` counts only
-        // restricted tags, and without the global permission one must grant it.
-        // Unlike the policy, a restricted parent must grant it too.
+        // An ability other than `view` counts only restricted tags, so an open
+        // child is ignored. A restricted child counts and fails when its restricted
+        // parent does not grant the ability; the tags DiscussionPolicy checks the
+        // tag alone. Without the global permission, at least one counted tag must pass.
         $onlyRestrictedTags = $ability !== 'view';
         $requiresPermittedTag = $onlyRestrictedTags && ! $hasGlobalPermission;
 
