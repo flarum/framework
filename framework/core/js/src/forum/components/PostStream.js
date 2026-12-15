@@ -475,11 +475,12 @@ export default class PostStream extends Component {
   }
 
   /**
-   * Resolve a definitive post number from the current settling target, for use
-   * as an immediate-emit fallback when the DOM scan finds no loaded post.
+   * Resolve a definitive post number from the current settling target. It is
+   * emitted in place of the viewport's post when the DOM scan finds no loaded
+   * post, or when the page ends before the target could reach the top.
    *
    * Returns undefined when no number can be determined (placeholder targets,
-   * reply targets) — callers should skip the emit in that case.
+   * reply targets) — callers then keep the viewport's post, if any.
    *
    * @returns {number|undefined}
    */
@@ -694,7 +695,8 @@ export default class PostStream extends Component {
       // placeholders (no data-number), fallbackToTarget resolves the number
       // directly from the target descriptor. When the page ends before the
       // target could reach the top, the target is named rather than the posts
-      // above it, which leave the viewport once the next page renders. Either
+      // above it, which the reader jumped past: the next page renders them out
+      // of the viewport, or on the last page they stay in view above it. Either
       // way the user sees the correct URL without waiting for the stability timer.
       this.calculatePosition(window.scrollY, { fallbackToTarget: true });
 
