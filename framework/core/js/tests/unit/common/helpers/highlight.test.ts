@@ -22,6 +22,20 @@ describe('highlight', () => {
     expect(highlight(string, phrase).children).toBe('Hello, <mark>world</mark>!');
   });
 
+  it.each([
+    ['Ian (mod)', 'Ian (', '<mark>Ian (</mark>mod)'],
+    ['C++ and C', 'c++', '<mark>C++</mark> and C'],
+    ['a.b axb', 'a.b', '<mark>a.b</mark> axb'],
+  ])('should take a phrase literally: %s, %s', (string, phrase, expected) => {
+    // @ts-ignore
+    expect(highlight(string, phrase).children).toBe(expected);
+  });
+
+  it('should truncate around a phrase taken literally', () => {
+    // @ts-ignore
+    expect(highlight('axb axb axb a.b', 'a.b', 6).children).toBe('...xb <mark>a.b</mark>');
+  });
+
   it('should escape plain text, and highlight within it', () => {
     // @ts-ignore
     expect(highlight('Write <username> & more', 'more').children).toBe('Write &lt;username&gt; &amp; <mark>more</mark>');
