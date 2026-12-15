@@ -55,17 +55,17 @@ abstract class AbstractModel extends Eloquent
     public static array $defaults = [];
 
     /**
-     * Resolved custom casts from `$customCasts` across the class hierarchy,
-     * keyed by model class.
+     * One index request resolved casts over 130,000 times. Reuse them only
+     * for identical instance casts and key settings to prevent leaks.
+     * Casts from Extend\Model take precedence over query-time casts.
      *
-     * Eloquent asks for the casts on every attribute access, so resolving the
-     * class hierarchy each time is measurable: an index request resolved them
-     * over 130,000 times. Instance casts (such as query-time `withCasts()` or
-     * `mergeCasts()`) live on `$this->casts` and are merged via `parent::getCasts()`
-     * on each call. The cached custom casts only change when an extender
-     * registers new casts, which is what flushCastsCache() is for.
-     *
-     * @var array<class-string, array<string, string>>
+     * @var array<class-string, array{
+     *     instance: array<string, string>,
+     *     incrementing: bool,
+     *     keyName: string,
+     *     keyType: string,
+     *     resolved: array<string, string>
+     * }>
      */
     protected static array $castsCache = [];
 
@@ -117,21 +117,35 @@ abstract class AbstractModel extends Eloquent
 
     public function getCasts(): array
     {
-        if (! isset(static::$castsCache[static::class])) {
-            $customCasts = [];
+        $cached = static::$castsCache[static::class] ?? null;
+        $incrementing = $this->getIncrementing();
+        $keyName = $this->getKeyName();
+        $keyType = $this->getKeyType();
 
-            foreach (array_merge(array_reverse(class_parents($this)), [static::class]) as $class) {
-                $customCasts = array_merge($customCasts, Arr::get(static::$customCasts, $class, []));
-            }
-
-            static::$castsCache[static::class] = $customCasts;
+        if ($cached !== null
+            && $cached['instance'] === $this->casts
+            && $cached['incrementing'] === $incrementing
+            && $cached['keyName'] === $keyName
+            && $cached['keyType'] === $keyType
+        ) {
+            return $cached['resolved'];
         }
 
-        if (static::$castsCache[static::class] === []) {
-            return parent::getCasts();
+        $casts = parent::getCasts();
+
+        foreach (array_merge(array_reverse(class_parents($this)), [static::class]) as $class) {
+            $casts = array_merge($casts, Arr::get(static::$customCasts, $class, []));
         }
 
-        return array_merge(parent::getCasts(), static::$castsCache[static::class]);
+        static::$castsCache[static::class] = [
+            'instance' => $this->casts,
+            'incrementing' => $incrementing,
+            'keyName' => $keyName,
+            'keyType' => $keyType,
+            'resolved' => $casts,
+        ];
+
+        return $casts;
     }
 
     /**

@@ -279,6 +279,7 @@ class AccessToken extends AbstractModel
             /** @var AccessToken $instance */
             $instance = new $class;
             $instance->exists = true;
+            $instance->mergeCasts($this->casts);
             $instance->setRawAttributes($attributes, true);
             $instance->setConnection($connection ?: $this->connection);
 

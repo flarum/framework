@@ -117,7 +117,6 @@ class AbstractModelCastsTest extends TestCase
     {
         AbstractModel::$customCasts[AbstractModelCastsTestModel::class] = ['extended' => 'int'];
 
-        // Prime the cache on a plain instance first.
         (new AbstractModelCastsTestModel)->getCasts();
 
         $model = (new AbstractModelCastsTestModel)
@@ -130,6 +129,32 @@ class AbstractModelCastsTest extends TestCase
         $this->assertSame('int', $casts['extended'] ?? null);
         $this->assertSame('datetime', $casts['query_time'] ?? null);
         $this->assertInstanceOf(CarbonInterface::class, $model->getAttribute('query_time'));
+    }
+
+    public function test_merge_casts_updates_previously_resolved_casts_on_the_same_instance(): void
+    {
+        $model = new AbstractModelCastsTestModel;
+        $this->assertSame('bool', $model->getCasts()['is_native']);
+
+        $model->mergeCasts(['is_native' => 'int']);
+
+        $this->assertSame('int', $model->getCasts()['is_native']);
+    }
+
+    public function test_cached_casts_follow_changes_to_the_primary_key(): void
+    {
+        $model = new AbstractModelCastsTestModel;
+        $this->assertSame('int', $model->getCasts()['id']);
+
+        $model->setKeyName('uuid');
+        $this->assertArrayNotHasKey('id', $model->getCasts());
+        $this->assertSame('int', $model->getCasts()['uuid']);
+
+        $model->setKeyType('string');
+        $this->assertSame('string', $model->getCasts()['uuid']);
+
+        $model->setIncrementing(false);
+        $this->assertArrayNotHasKey('uuid', $model->getCasts());
     }
 
     public function test_instance_casts_added_before_caching_do_not_leak_to_other_instances(): void
@@ -147,14 +172,12 @@ class AbstractModelCastsTest extends TestCase
 
     public function test_instance_casts_work_without_custom_casts_registered(): void
     {
-        // Uncached first with mergeCasts -> must not leak to later instances.
         $first = (new AbstractModelCastsTestModel)->mergeCasts(['first_only' => 'int']);
         $this->assertSame('int', $first->getCasts()['first_only'] ?? null);
 
         $second = new AbstractModelCastsTestModel;
         $this->assertArrayNotHasKey('first_only', $second->getCasts());
 
-        // Cached now -> mergeCasts on a later instance must still apply.
         $third = (new AbstractModelCastsTestModel)->mergeCasts(['third_only' => 'datetime']);
         $this->assertSame('datetime', $third->getCasts()['third_only'] ?? null);
         $this->assertArrayNotHasKey('third_only', $second->getCasts());
