@@ -107,7 +107,6 @@ class Installation
                 'dom',
                 'fileinfo',
                 'gd',
-                'json',
                 'mbstring',
                 'openssl',
                 'tokenizer',
