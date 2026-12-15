@@ -83,9 +83,9 @@ describe('ModalManager', () => {
     expect(consoleError).toHaveBeenCalledWith(error);
   });
 
-  test('a modal whose view throws while it is being shown is logged', async () => {
+  test('an unexpected error while opening a modal nobody waits for is logged once', async () => {
     const state = new ModalManagerState();
-    const error = new Error('view failed');
+    const error = new Error('opening failed');
     jest.spyOn(m.redraw, 'sync').mockImplementationOnce(() => {
       throw error;
     });
@@ -101,7 +101,7 @@ describe('ModalManager', () => {
   test.each([
     { failure: 'a lazy modal whose chunk fails to load', modal: (error: Error) => () => Promise.reject(error) },
     {
-      failure: 'a modal whose view throws while it is being shown',
+      failure: 'an unexpected error while opening a modal',
       modal: (error: Error) => {
         jest.spyOn(m.redraw, 'sync').mockImplementationOnce(() => {
           throw error;
