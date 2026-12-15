@@ -27,9 +27,16 @@
       --font-size: 1.6rem;
       font-size: var(--font-size);
       width: calc(~"var(--font-size) + 4rem");
+      flex-shrink: 0;
       display: flex;
       align-items: center;
       justify-content: center;
+    }
+
+    // An unrecognised client's user agent can be long and have no spaces.
+    &-title-main,
+    &-info .LabelValue-value {
+      overflow-wrap: anywhere;
     }
 
     &-title {
