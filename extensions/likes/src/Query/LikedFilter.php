@@ -30,7 +30,6 @@ class LikedFilter implements FilterInterface, DescribesFilter
     }
 
     /**
-     * The value is a post id: the filter keeps the users who liked that post.
      * Ungated, like `filter()`.
      */
     public function describe(User $actor): ?array
