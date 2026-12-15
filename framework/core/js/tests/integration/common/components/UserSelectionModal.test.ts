@@ -136,5 +136,33 @@ describe('UserSelectionModal', () => {
 
     expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
     expect(manager).not.toHaveElement('.UserSearchResult[data-id="2"]');
+
+    const searches = (app.store.find as jest.Mock).mock.calls.length;
+    await search(manager, 'al');
+
+    expect(manager).toHaveElement('.UserSearchResult[data-id="2"]');
+    expect(manager).not.toHaveElement('.UserSearchResult[data-id="3"]');
+    expect(app.store.find).toHaveBeenCalledTimes(searches);
+  });
+
+  it('still searches for what was typed before an earlier response arrived', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    let respondToAl!: (users: User[]) => void;
+    jest
+      .spyOn(app.store, 'find')
+      .mockImplementation(((type: string, params: { filter: { q: string } }) =>
+        params.filter.q === 'al' ? new Promise((resolve) => (respondToAl = resolve)) : Promise.resolve([bob()])) as never);
+
+    await search(manager, 'al');
+    manager.setValue('.UserSelectionModal-form-input input', 'bob');
+    respondToAl([alice()]);
+    await jest.advanceTimersByTimeAsync(500);
+    manager.redraw();
+
+    expect(app.store.find).toHaveBeenLastCalledWith('users', { filter: { q: 'bob' } });
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+    expect(manager).not.toHaveElement('.UserSearchResult[data-id="2"]');
   });
 });

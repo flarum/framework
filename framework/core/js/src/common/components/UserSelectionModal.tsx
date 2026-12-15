@@ -38,7 +38,8 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
   protected search: Stream<string> = Stream('');
   protected selected!: Stream<User[]>;
   protected focused = false;
-  protected results = Stream(new Map<string, User[]>());
+  // No prototype, so that searching for e.g. "constructor" doesn't find an inherited member.
+  protected results = Stream<Record<string, User[] | null>>(Object.create(null));
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -58,7 +59,7 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
   }
 
   content(): Mithril.Children {
-    let list = this.attrs.maxItems && this.selected().length === this.attrs.maxItems ? this.selected() : this.results().get(this.search()) || [];
+    let list = this.attrs.maxItems && this.selected().length === this.attrs.maxItems ? this.selected() : this.results()[this.search()] || [];
 
     const excluded = this.attrs.excluded;
 
@@ -117,11 +118,11 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
         </div>
       </div>,
 
-      this.loading || this.results().has(this.search()) ? (
+      this.loading || this.results()[this.search()] ? (
         <div className="Modal-footer">
           {this.loading ? (
             <LoadingIndicator />
-          ) : !this.results().get(this.search())?.length ? (
+          ) : !this.results()[this.search()]?.length ? (
             <InfoTile icon="fas fa-search">{app.translator.trans('core.lib.user_selection_modal.empty_results')}</InfoTile>
           ) : (
             <ul className="UserSelectionModal-list Dropdown-menu">{list.map((user) => this.userListItem(user))}</ul>
@@ -181,7 +182,7 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
   protected load = throttle(500, () => {
     const query = this.search();
 
-    if (this.results().has(query)) return;
+    if (this.results()[query]) return;
 
     if (this.attrs.maxItems && this.selected().length === this.attrs.maxItems) return;
 
@@ -190,7 +191,7 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
     return app.store
       .find<User[]>('users', { filter: { q: query } })
       .then((results) => {
-        this.results().set(query, results);
+        this.results(Object.assign(Object.create(null), this.results(), { [query]: results }));
       })
       .finally(() => {
         this.loading = false;
