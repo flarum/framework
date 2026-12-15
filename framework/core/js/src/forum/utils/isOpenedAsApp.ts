@@ -8,5 +8,5 @@
 export default function isOpenedAsApp(): boolean {
   if ((navigator as Navigator & { standalone?: boolean }).standalone) return true;
 
-  return typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches;
+  return window.matchMedia('(display-mode: standalone)').matches;
 }
