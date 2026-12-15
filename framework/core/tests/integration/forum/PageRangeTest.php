@@ -139,27 +139,20 @@ class PageRangeTest extends TestCase
         $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*\?page=2$/', $links['next']);
     }
 
-    public static function postLinksPastTheLastPage(): array
-    {
-        return [
-            'the last post' => ['/d/1/20'],
-            'a number past the last post' => ['/d/1/100'],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('postLinksPastTheLastPage')]
-    public function a_post_link_past_the_last_page_points_at_the_last_page(string $path)
+    public function a_post_number_past_the_last_post_points_at_the_last_page()
     {
-        $response = $this->get($path);
+        $this->addPosts(21, 30);
+
+        $response = $this->get('/d/1/100');
 
         $this->assertEquals(200, $response->getStatusCode());
 
         $links = $this->links($response);
 
-        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $links['canonical']);
-        $this->assertArrayNotHasKey('prev', $links);
+        $this->assertMatchesRegularExpression('/\?page=2$/', $links['canonical']);
         $this->assertArrayNotHasKey('next', $links);
+        $this->assertEquals(range(21, 30), $this->listedPosts($response));
     }
 
     #[Test]
