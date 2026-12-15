@@ -129,19 +129,20 @@ class FlagResource extends AbstractDatabaseResource
     {
         return [
             Schema\Str::make('type'),
-            Schema\Str::make('reason')
-                ->writableOnCreate()
-                ->nullable()
-                ->requiredOnCreateWithout(['reasonDetail'])
-                ->validationMessages([
-                    'reason.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
-                ]),
+            // Before `reason`: when both are missing, the form focuses the field of the first error.
             Schema\Str::make('reasonDetail')
                 ->writableOnCreate()
                 ->nullable()
                 ->requiredOnCreateWithout(['reason'])
                 ->validationMessages([
                     'reasonDetail.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
+                ]),
+            Schema\Str::make('reason')
+                ->writableOnCreate()
+                ->nullable()
+                ->requiredOnCreateWithout(['reasonDetail'])
+                ->validationMessages([
+                    'reason.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
                 ]),
             Schema\DateTime::make('createdAt'),
 
