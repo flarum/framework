@@ -78,8 +78,15 @@ class Discussion
         $postsApiDocument = $this->getPostsApiDocument($request, $params);
         $lastPage = max(1, (int) ceil($postsApiDocument->meta->page->total / 20));
 
-        if ($page > $lastPage || $requestedPage > $lastPage) {
+        if ($requestedPage > $lastPage) {
             throw new RouteNotFoundException();
+        }
+
+        // Posts deleted since the post's position was looked up can leave its page past the end.
+        if ($page > $lastPage) {
+            $page = $lastPage;
+            $params['page']['offset'] = ($page - 1) * 20;
+            $postsApiDocument = $this->getPostsApiDocument($request, $params);
         }
 
         $posts = [];

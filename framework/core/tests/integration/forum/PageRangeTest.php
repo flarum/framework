@@ -11,7 +11,9 @@ namespace Flarum\Tests\integration\forum;
 
 use Flarum\Discussion\Discussion;
 use Flarum\Post\Post;
+use Flarum\Post\PostRepository;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
@@ -229,6 +231,29 @@ class PageRangeTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
         $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $this->links($response)['canonical']);
         $this->assertEquals(range(1, 20), $this->listedPosts($response));
+    }
+
+    #[Test]
+    public function a_post_link_shows_the_last_page_when_a_post_is_deleted_after_its_page_was_found()
+    {
+        $this->addPosts(21, 21);
+
+        $this->app()->getContainer()->instance(PostRepository::class, new class extends PostRepository {
+            public function getIndexForNumber(int $discussionId, int $number, ?User $actor = null): int
+            {
+                $index = parent::getIndexForNumber($discussionId, $number, $actor);
+
+                Post::query()->where('id', 5)->delete();
+
+                return $index;
+            }
+        });
+
+        $response = $this->get('/d/1/21');
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $this->links($response)['canonical']);
+        $this->assertEquals([...range(1, 4), ...range(6, 21)], $this->listedPosts($response));
     }
 
     #[Test]
