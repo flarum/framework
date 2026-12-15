@@ -39,10 +39,10 @@ export default function addMessageFlags() {
 
   // In the drawer the tap opens the flags page, which loads the list itself.
   // Read the drawer before the original runs, as it closes the drawer.
-  override(FlagsDropdown.prototype, 'onclick', function (original: (...args: unknown[]) => void, ...args: unknown[]) {
+  override(FlagsDropdown.prototype, 'onclick', function (original: (e?: MouseEvent) => void, e?: MouseEvent) {
     const inDrawer = app.drawer.isOpen();
 
-    original(...args);
+    original(e);
 
     if (canViewMessageFlags() && !inDrawer) app.messageFlags.load().catch(() => {});
   });
