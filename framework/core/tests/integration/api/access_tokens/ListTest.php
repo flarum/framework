@@ -148,6 +148,91 @@ class ListTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('deviceDataProvider')]
+    public function device_describes_the_client_that_last_used_the_token(?string $userAgent, ?string $expected)
+    {
+        $this->prepareDatabase([
+            AccessToken::class => [
+                ['id' => 7, 'token' => 'g', 'user_id' => 1, 'last_activity_at' => Carbon::now(), 'last_user_agent' => $userAgent, 'type' => 'developer'],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('GET', '/api/access-tokens', ['authenticatedAs' => 1])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+
+        $data = json_decode((string) $response->getBody(), true)['data'];
+        $attributes = Arr::pluck($data, 'attributes', 'id')[7];
+
+        $this->assertArrayHasKey('device', $attributes);
+        $this->assertSame($expected, $attributes['device']);
+    }
+
+    public static function deviceDataProvider(): array
+    {
+        return [
+            'browser and system' => ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36', 'Chrome on Linux'],
+            'browser only' => ['Mozilla/5.0 Firefox/120.0', 'Firefox'],
+            'system only' => ['MyApp (Linux)', 'Linux'],
+            'neither' => ['GuzzleHttp/7', 'GuzzleHttp/7'],
+            'generic browser token' => ['Mozilla/5.0 (compatible; UptimeRobot/2.0)', 'Mozilla/5.0 (compatible; UptimeRobot/2.0)'],
+            'generic browser token and system' => ['Mozilla/5.0 (Windows NT 10.0; en-US) WindowsPowerShell/5.1', 'Windows'],
+            'empty' => ['', null],
+            'blank' => [' ', null],
+            'none' => [null, null],
+        ];
+    }
+
+    #[Test]
+    public function a_user_agent_that_is_not_valid_utf8_does_not_break_the_list()
+    {
+        $this->app();
+
+        if ($this->database()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Only SQLite stores bytes that are not valid UTF-8.');
+        }
+
+        $this->database()->table('access_tokens')->where('id', 3)->update(['last_user_agent' => "Caf\xE9Client/1.0"]);
+
+        $response = $this->send(
+            $this->request('GET', '/api/access-tokens', ['authenticatedAs' => 1])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+
+        $data = json_decode((string) $response->getBody(), true)['data'];
+
+        $this->assertSame('Caf?Client/1.0', Arr::pluck($data, 'attributes', 'id')[3]['device']);
+    }
+
+    #[Test]
+    public function device_is_not_taken_from_the_viewer_when_the_token_has_no_user_agent()
+    {
+        $previous = $_SERVER['HTTP_USER_AGENT'] ?? null;
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
+
+        try {
+            $response = $this->send(
+                $this->request('GET', '/api/access-tokens', ['authenticatedAs' => 1])
+            );
+        } finally {
+            if ($previous === null) {
+                unset($_SERVER['HTTP_USER_AGENT']);
+            } else {
+                $_SERVER['HTTP_USER_AGENT'] = $previous;
+            }
+        }
+
+        $data = json_decode((string) $response->getBody(), true)['data'];
+        $attributes = Arr::pluck($data, 'attributes', 'id')[3];
+
+        $this->assertArrayHasKey('device', $attributes);
+        $this->assertNull($attributes['device']);
+    }
+
+    #[Test]
     #[DataProvider('canViewTokensDataProvider')]
     public function user_can_view_access_tokens(int $authenticatedAs, array $canViewIds)
     {

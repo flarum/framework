@@ -73,7 +73,7 @@ export default class AccessTokensList<CustomAttrs extends IAccessTokensListAttrs
       items.add(
         'title',
         <div className="AccessTokensList-item-title">
-          <span className="AccessTokensList-item-title-main">{token.device()}</span>
+          <span className="AccessTokensList-item-title-main">{token.device() || app.translator.trans('core.forum.security.unknown_device')}</span>
           {token.isCurrent() && [
             ' — ',
             <span className="AccessTokensList-item-title-sub">{app.translator.trans('core.forum.security.current_active_session')}</span>,
