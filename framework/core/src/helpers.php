@@ -7,6 +7,7 @@
  * LICENSE file that was distributed with this source code.
  */
 
+use Flarum\Foundation\ErrorHandling\Reporter;
 use Flarum\Foundation\Paths;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository;
@@ -116,5 +117,19 @@ if (! function_exists('config')) {
     function config(string $key, mixed $default = null): mixed
     {
         return resolve(Repository::class)->get($key, $default);
+    }
+}
+
+if (! function_exists('report')) {
+    /**
+     * @deprecated perpetually.
+     *
+     * Report an exception through the registered error reporters.
+     */
+    function report(Throwable $exception): void
+    {
+        foreach (Container::getInstance()->tagged(Reporter::class) as $reporter) {
+            $reporter->report($exception);
+        }
     }
 }
