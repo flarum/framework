@@ -669,6 +669,21 @@ describe('PostStream jump position', () => {
     expect(emitted().pop()).toBe(6);
   });
 
+  it('names a target routed as a string by the same number the viewport gives once settled', async () => {
+    const { discussion, stream } = seed(60, 20);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    stream.targetPost = { number: '20' as any };
+    await instance.scrollToNumber('20', false);
+    stream.visibleEnd = 40;
+    m.redraw.sync();
+    window.scrollY = 1900;
+    instance.endSettling();
+
+    expect(new Set(emitted())).toEqual(new Set([20]));
+  });
+
   it('names no position once the stream is removed during a jump', async () => {
     const { discussion, stream } = seed(60, 20);
     const instance = mount(discussion, stream);

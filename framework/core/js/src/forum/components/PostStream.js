@@ -487,8 +487,10 @@ export default class PostStream extends Component {
     const target = this.settlingTarget;
     if (!target) return undefined;
 
+    // A route passes the number as a string; the host compares it with the
+    // viewport's numbers.
     if ('number' in target) {
-      return target.number;
+      return Number(target.number) || undefined;
     }
 
     if ('index' in target && !target.reply) {
