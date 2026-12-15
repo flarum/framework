@@ -98,7 +98,12 @@ class AuditIntegration
 
         // Attribute the log entry to the processor. A null processor (system erasure) leaves the
         // actor null, which the audit log renders as a system/guest action.
-        AuditLogger::$actor = $processedBy ? User::find($processedBy) : null;
+        // Someone who deleted their own account can no longer be looked up.
+        AuditLogger::$actor = match (true) {
+            ! $processedBy => null,
+            (int) $processedBy === $event->user->id => $event->user,
+            default => User::find($processedBy),
+        };
 
         AuditLogger::log($action, [
             'user_id' => $event->user->id,
