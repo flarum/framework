@@ -30,6 +30,14 @@ export default class PostStreamState {
    */
   scrollAdjustment = 0;
 
+  /**
+   * Posts that arrived but wait for their page's anchored redraw, so that an
+   * earlier redraw can't draw them without keeping the reader in place.
+   *
+   * @internal
+   */
+  arrivingPostIds = new Set<string>();
+
   index = 0;
   number = 1;
 
@@ -290,7 +298,8 @@ export default class PostStreamState {
     this.pagesLoading++;
 
     const redraw = () => {
-      if (start < this.visibleStart || end > this.visibleEnd) return;
+      // The stream moved on, so there is nothing to anchor, but it may show posts that were held back.
+      if (start < this.visibleStart || end > this.visibleEnd) return m.redraw();
 
       const anchorIndex = backwards ? this.visibleEnd - 1 : this.visibleStart;
       const scrollY = window.scrollY;
@@ -301,9 +310,16 @@ export default class PostStreamState {
 
     this.loadPageTimeouts[start] = setTimeout(
       () => {
+        const arriving = this.discussion
+          .postIds()
+          .slice(start, end)
+          .filter((id) => !this.loadedPost(id));
+        arriving.forEach((id) => this.arrivingPostIds.add(id));
+
         this.loadRange(start, end)
           // In a frame: during momentum scrolling iOS drops scroll writes made from other tasks.
           .then(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+          .finally(() => arriving.forEach((id) => this.arrivingPostIds.delete(id)))
           .then(redraw)
           // The request has shown its own error. Scroll loading waits while a
           // page is loading, so the count must come down either way.
@@ -327,9 +343,9 @@ export default class PostStreamState {
       .postIds()
       .slice(start, end)
       .forEach((id) => {
-        const post = app.store.getById<Post>('posts', id);
+        const post = this.loadedPost(id);
 
-        if (post && post.discussion() && typeof post.canEdit() !== 'undefined') {
+        if (post) {
           loaded.push(post);
         } else {
           loadIds.push(id);
@@ -369,11 +385,18 @@ export default class PostStreamState {
     return this.discussion
       .postIds()
       .slice(this.visibleStart, this.visibleEnd)
-      .map((id) => {
-        const post = app.store.getById<Post>('posts', id);
+      .map((id) => (this.arrivingPostIds.has(id) ? null : this.loadedPost(id)));
+  }
 
-        return post && post.discussion() && typeof post.canEdit() !== 'undefined' ? post : null;
-      });
+  /**
+   * The post with the given ID, if the store holds all of it.
+   *
+   * @internal
+   */
+  protected loadedPost(id: string): Post | null {
+    const post = app.store.getById<Post>('posts', id);
+
+    return post && post.discussion() && typeof post.canEdit() !== 'undefined' ? post : null;
   }
 
   /**

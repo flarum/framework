@@ -41,8 +41,14 @@ function seedStore(postCount: number, loadedOffsets: number[]): { discussion: Di
     },
   });
 
+  pushPosts(discussionId, postIds, loadedOffsets);
+
+  return { discussion: app.store.getById<Discussion>('discussions', discussionId)!, postIds };
+}
+
+function pushPosts(discussionId: string, postIds: string[], offsets: number[]) {
   app.store.pushPayload({
-    data: loadedOffsets.map((offset) => ({
+    data: offsets.map((offset) => ({
       id: postIds[offset],
       type: 'posts',
       attributes: {
@@ -55,8 +61,6 @@ function seedStore(postCount: number, loadedOffsets: number[]): { discussion: Di
       relationships: { discussion: { data: { id: discussionId, type: 'discussions' } } },
     })),
   });
-
-  return { discussion: app.store.getById<Discussion>('discussions', discussionId)!, postIds };
 }
 
 function postsFor(ids: string[]): Post[] {
@@ -294,6 +298,80 @@ describe('PostStreamState page unloading', () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(sync).toHaveBeenCalledTimes(2);
+    expect(stream.pagesLoading).toBe(0);
+
+    jest.restoreAllMocks();
+  });
+
+  // Another redraw before that frame would draw the posts without keeping the reader in place.
+  it('keeps the placeholders of arriving posts until their frame', async () => {
+    const { discussion, postIds } = seedStore(120, []);
+    const stream = new PostStreamState(discussion, []);
+    stream.reset(0, 40);
+    const arrived = Array.from({ length: 20 }, (_, i) => 20 + i);
+    jest.spyOn(stream, 'loadRange').mockImplementation(async () => {
+      pushPosts(discussion.id()!, postIds, arrived);
+      return [];
+    });
+    const frames: FrameRequestCallback[] = [];
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+    jest.spyOn(m.redraw, 'sync').mockImplementation(() => {});
+
+    stream.loadPage(20, 40);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(stream.posts()[20]).toBeNull();
+
+    frames.forEach((callback) => callback(0));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(stream.posts()[20]).not.toBeNull();
+
+    jest.restoreAllMocks();
+  });
+
+  it('draws the arrived posts after a jump moved the stream away from their page', async () => {
+    const { discussion, postIds } = seedStore(120, []);
+    const stream = new PostStreamState(discussion, []);
+    stream.reset(0, 40);
+    jest.spyOn(stream, 'loadRange').mockImplementation(async () => {
+      pushPosts(
+        discussion.id()!,
+        postIds,
+        Array.from({ length: 20 }, (_, i) => 20 + i)
+      );
+      return [];
+    });
+    const frames: FrameRequestCallback[] = [];
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+    const redraw = jest.spyOn(m, 'redraw').mockImplementation(() => {});
+    Object.assign(m.redraw, { sync: jest.fn() });
+
+    stream.loadPage(20, 40);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    stream.reset(30, 70);
+    frames.forEach((callback) => callback(0));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(redraw).toHaveBeenCalled();
+
+    jest.restoreAllMocks();
+  });
+
+  it('stops holding back the posts of a page that failed to load', async () => {
+    const { discussion, postIds } = seedStore(120, []);
+    const stream = new PostStreamState(discussion, []);
+    stream.reset(0, 40);
+    jest.spyOn(stream, 'loadRange').mockImplementation(async () => {
+      pushPosts(discussion.id()!, postIds, [20]);
+      throw new Error('request failed');
+    });
+    jest.spyOn(m.redraw, 'sync').mockImplementation(() => {});
+
+    stream.loadPage(20, 40);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(stream.posts()[20]).not.toBeNull();
     expect(stream.pagesLoading).toBe(0);
 
     jest.restoreAllMocks();
