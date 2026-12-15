@@ -54,10 +54,9 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
       return;
     }
 
-    if (app.drawer.isOpen()) {
-      // In the drawer the control opens its page rather than a dropdown, which
-      // would be a sheet over the drawer. Space clicks the button when the key
-      // comes up, so `onclick` opens the page; the arrows do nothing.
+    if (this.inDrawer()) {
+      // Space clicks the button when the key comes up, so `onclick` opens the
+      // page; the arrows do nothing.
       e.stopPropagation();
       e.redraw = false;
 
@@ -99,8 +98,19 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
     if (e.shiftKey || e.metaKey || e.ctrlKey || e.button === 1) e.stopPropagation();
   }
 
+  /**
+   * On phones the header is in the drawer, where the control opens its page
+   * rather than a dropdown, which would be a sheet over the drawer. This goes
+   * by width, not by whether the drawer is open: it closes as the page opens
+   * but takes a moment to slide away, and a quick second tap or key press
+   * lands on the control while it does.
+   */
+  inDrawer(): boolean {
+    return app.drawer.isOpen() || app.drawer.drawerAvailableMediaQuery.matches;
+  }
+
   onclick(e?: MouseEvent) {
-    if (app.drawer.isOpen()) {
+    if (this.inDrawer()) {
       // Bootstrap also binds to the button itself once a CloseWatcher has
       // toggled it, so stopping the bubbling isn't enough.
       e?.stopImmediatePropagation();

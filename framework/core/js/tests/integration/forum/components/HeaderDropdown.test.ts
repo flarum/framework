@@ -32,6 +32,11 @@ beforeAll(useRealBootstrapTooltips);
 let root: HTMLElement | undefined;
 let drawer: HTMLElement | undefined;
 
+/** Makes the page as narrow as a phone's, where the header is in the drawer. */
+function atPhoneWidth() {
+  jest.replaceProperty(app.drawer.drawerAvailableMediaQuery, 'matches', true);
+}
+
 beforeEach(() => {
   // The forum bootstrap creates the drawer's focus trap before the test adds a
   // #drawer element, so activating it would throw for want of a container.
@@ -215,6 +220,64 @@ test.each(openingKeys)('does not open from the phone drawer with %p', (key, whic
   // page as a tap does; cancelling the keydown would stop that. The arrows do
   // nothing, nor scroll the drawer.
   expect(event.defaultPrevented).toBe(key !== ' ');
+});
+
+test('opens its page, not the dropdown, from Space then Enter in the phone drawer', () => {
+  drawer = document.createElement('div');
+  drawer.id = 'drawer';
+  document.body.appendChild(drawer);
+
+  root = document.createElement('div');
+  drawer.appendChild(root);
+  const load = jest.fn();
+  m.mount(root, { view: () => m(TestHeaderDropdown, { label: 'Notifications', state: { load } }) });
+
+  (document.documentElement as any).ontouchstart = null;
+
+  atPhoneWidth();
+  app.drawer.show();
+
+  const button = root.querySelector<HTMLElement>('button.Dropdown-toggle')!;
+  button.focus();
+  goToRoute.mockClear();
+
+  // Space clicks the button when the key comes up, which opens the page and
+  // closes the drawer. Enter straight after clicks it again while the drawer
+  // is still sliding away, as a quick second tap does.
+  keydown(button, ' ', 32);
+  button.click();
+  keydown(button, 'Enter', 13);
+  button.click();
+
+  expect(goToRoute).toHaveBeenCalledTimes(2);
+  expect(load).not.toHaveBeenCalled();
+  expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(false);
+  expect(document.querySelector('.dropdown-backdrop')).toBeNull();
+});
+
+test.each(openingKeys)('does not open with %p while the phone drawer slides away', (key, which) => {
+  drawer = document.createElement('div');
+  drawer.id = 'drawer';
+  document.body.appendChild(drawer);
+
+  root = document.createElement('div');
+  drawer.appendChild(root);
+  const load = jest.fn();
+  m.mount(root, { view: () => m(TestHeaderDropdown, { label: 'Notifications', state: { load } }) });
+
+  (document.documentElement as any).ontouchstart = null;
+
+  // The drawer has just closed, but the control can still have focus until it
+  // has slid out of view.
+  atPhoneWidth();
+
+  const button = root.querySelector<HTMLElement>('button.Dropdown-toggle')!;
+  button.focus();
+  keydown(button, key, which);
+
+  expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(false);
+  expect(document.querySelector('.dropdown-backdrop')).toBeNull();
+  expect(load).not.toHaveBeenCalled();
 });
 
 test.each(openingKeys)('loads its list when %p opens it', (key, which) => {
