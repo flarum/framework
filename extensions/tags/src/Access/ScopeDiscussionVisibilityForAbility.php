@@ -41,7 +41,7 @@ class ScopeDiscussionVisibilityForAbility
         // An ability other than `view` counts only restricted tags, so an open
         // child is ignored. A restricted child counts and fails when its restricted
         // parent does not grant the ability; the tags DiscussionPolicy checks the
-        // tag alone. Without the global permission, at least one counted tag must pass.
+        // tag alone.
         $onlyRestrictedTags = $ability !== 'view';
         $requiresPermittedTag = $onlyRestrictedTags && ! $hasGlobalPermission;
 
