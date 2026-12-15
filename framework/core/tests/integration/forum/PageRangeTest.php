@@ -140,6 +140,20 @@ class PageRangeTest extends TestCase
     }
 
     #[Test]
+    public function a_link_to_the_last_post_of_a_full_last_page_shows_that_page()
+    {
+        $response = $this->get('/d/1/20');
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $links = $this->links($response);
+
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $links['canonical']);
+        $this->assertArrayNotHasKey('prev', $links);
+        $this->assertArrayNotHasKey('next', $links);
+    }
+
+    #[Test]
     public function a_post_number_past_the_last_post_points_at_the_last_page()
     {
         $this->addPosts(21, 30);
