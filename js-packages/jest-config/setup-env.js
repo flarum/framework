@@ -33,6 +33,12 @@ window.matchMedia = () => ({
   removeListener: () => {},
 });
 window.scrollTo = () => {};
+// ??= keeps a ResizeObserver a consumer's setupFiles already installed.
+window.ResizeObserver ??= class ResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 // Flarum specific globals.
 global.flarum = {
