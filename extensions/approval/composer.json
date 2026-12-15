@@ -22,6 +22,9 @@
         "flarum/core": "^2.1.0-beta.4",
         "flarum/flags": "^2.1.0-beta.4"
     },
+    "conflict": {
+        "flarum/tags": "<2.1"
+    },
     "autoload": {
         "psr-4": {
             "Flarum\\Approval\\": "src/"
