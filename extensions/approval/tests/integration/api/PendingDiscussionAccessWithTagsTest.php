@@ -57,6 +57,7 @@ class PendingDiscussionAccessWithTagsTest extends TestCase
                 ['id' => 4, 'username' => 'approver', 'email' => 'approver@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 5, 'username' => 'member', 'email' => 'member@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 6, 'username' => 'moderator', 'email' => 'moderator@machine.local', 'is_email_confirmed' => 1],
+                ['id' => 7, 'username' => 'approverwithoutparent', 'email' => 'approverwithoutparent@machine.local', 'is_email_confirmed' => 1],
             ],
             Discussion::class => [$pending(1), $pending(2), $pending(3), $pending(4), $pending(5), $pending(6), $pending(7)],
             Post::class => [$pendingPost(1), $pendingPost(2), $pendingPost(3), $pendingPost(4), $pendingPost(5), $pendingPost(6), $pendingPost(7)],
@@ -78,11 +79,13 @@ class PendingDiscussionAccessWithTagsTest extends TestCase
                 ['id' => 10, 'name_singular' => 'Tag approver', 'name_plural' => 'Tag approvers', 'is_hidden' => 0],
                 ['id' => 11, 'name_singular' => 'Approver', 'name_plural' => 'Approvers', 'is_hidden' => 0],
                 ['id' => 12, 'name_singular' => 'Moderator', 'name_plural' => 'Moderators', 'is_hidden' => 0],
+                ['id' => 13, 'name_singular' => 'Approver without parent view', 'name_plural' => 'Approvers without parent view', 'is_hidden' => 0],
             ],
             'group_user' => [
                 ['user_id' => 3, 'group_id' => 10],
                 ['user_id' => 4, 'group_id' => 11],
                 ['user_id' => 6, 'group_id' => 12],
+                ['user_id' => 7, 'group_id' => 13],
             ],
             'group_permission' => [
                 ['group_id' => 10, 'permission' => 'tag1.viewForum'],
@@ -98,6 +101,7 @@ class PendingDiscussionAccessWithTagsTest extends TestCase
                 ['group_id' => 12, 'permission' => 'tag2.viewForum'],
                 ['group_id' => 12, 'permission' => 'discussion.approvePosts'],
                 ['group_id' => 12, 'permission' => 'discussion.editPosts'],
+                ['group_id' => 13, 'permission' => 'discussion.approvePosts'],
             ],
         ]);
 
@@ -116,6 +120,7 @@ class PendingDiscussionAccessWithTagsTest extends TestCase
             'global approver, restricted tag that grants approval' => [4, 1, true],
             'global approver, restricted tag that does not grant approval' => [4, 2, false],
             'global approver, unrestricted child of a restricted tag that does not grant approval' => [4, 5, true],
+            'global approver who may not view the parent, unrestricted child of a restricted tag' => [7, 5, false],
             'global approver, two restricted tags, one does not grant approval' => [4, 6, false],
             'global approver, private for another reason, restricted tag that does not grant approval' => [4, 7, false],
             'global approver who may edit posts, unrestricted tag' => [6, 3, true],
