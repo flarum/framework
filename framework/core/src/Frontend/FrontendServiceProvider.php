@@ -139,7 +139,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
                                 .'src:url("'.self::bundledFontUrl($container, $file.'.woff2').'") format("woff2")}';
                         }
 
-                        $document->head[] = '<script>window.flarumRescueIconFonts=function(){var f=window.flarumRescueIconFonts;if(f.done)return;f.done=true;'
+                        $document->head['fontawesome-rescue'] = '<script>window.flarumRescueIconFonts=function(){var f=window.flarumRescueIconFonts;if(f.done)return;f.done=true;'
                             .'var s=document.createElement("style");s.textContent='.json_encode($faces).';document.head.appendChild(s)};</script>';
                     }
 
@@ -151,8 +151,8 @@ class FrontendServiceProvider extends AbstractServiceProvider
                             $cdnParts = parse_url($cdnUrl);
                             if (! empty($cdnParts['host'])) {
                                 $cdnOrigin = e($cdnParts['scheme'].'://'.$cdnParts['host']);
-                                $document->head[] = '<link rel="preconnect" href="'.$cdnOrigin.'" crossorigin>';
-                                $document->head[] = '<link rel="dns-prefetch" href="'.$cdnOrigin.'">';
+                                $document->head['fontawesome-cdn-preconnect'] = '<link rel="preconnect" href="'.$cdnOrigin.'" crossorigin>';
+                                $document->head['fontawesome-cdn-dns-prefetch'] = '<link rel="dns-prefetch" href="'.$cdnOrigin.'">';
                             }
                             // Load asynchronously — FA icons are only rendered after JS boots the
                             // SPA, so there is no FOUC risk from deferring this stylesheet.
@@ -161,7 +161,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
                             // rendered by the SPA, so a browser with scripting off has no icon
                             // elements on the page for this stylesheet to style. The fallback
                             // only ever bought such a browser an extra request.
-                            $document->head[] = '<link rel="preload" href="'.e($cdnUrl).'" as="style" crossorigin="anonymous" onload="this.onload=null;this.rel=\'stylesheet\'"'.$rescue.'>';
+                            $document->head['fontawesome-cdn'] = '<link rel="preload" href="'.e($cdnUrl).'" as="style" crossorigin="anonymous" onload="this.onload=null;this.rel=\'stylesheet\'"'.$rescue.'>';
                         }
                     } elseif ($fontAwesome->useKit()) {
                         $kitUrl = $fontAwesome->kitUrl();
@@ -169,13 +169,13 @@ class FrontendServiceProvider extends AbstractServiceProvider
                             $kitParts = parse_url($kitUrl);
                             if (! empty($kitParts['host'])) {
                                 $kitOrigin = e($kitParts['scheme'].'://'.$kitParts['host']);
-                                $document->head[] = '<link rel="preconnect" href="'.$kitOrigin.'" crossorigin>';
-                                $document->head[] = '<link rel="dns-prefetch" href="'.$kitOrigin.'">';
+                                $document->head['fontawesome-kit-preconnect'] = '<link rel="preconnect" href="'.$kitOrigin.'" crossorigin>';
+                                $document->head['fontawesome-kit-dns-prefetch'] = '<link rel="dns-prefetch" href="'.$kitOrigin.'">';
                             }
                             // Defer Kit JS — it has no dependencies and nothing depends on it
                             // executing synchronously; defer keeps it out of the critical path
                             // while preserving execution order relative to other deferred scripts.
-                            $document->head[] = '<script src="'.e($kitUrl).'" crossorigin="anonymous" defer'.$rescue.'></script>';
+                            $document->head['fontawesome-kit'] = '<script src="'.e($kitUrl).'" crossorigin="anonymous" defer'.$rescue.'></script>';
                         }
                     }
 
@@ -195,7 +195,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
                     // is processed. It starts from the data-theme above, so a user's own scheme
                     // holds from the first paint rather than once the app has booted.
                     $forumColorScheme = $settings->get('color_scheme') ?? 'auto';
-                    $document->preHead[] = '<script>(function(){'
+                    $document->preHead['color-scheme'] = '<script>(function(){'
                         .file_get_contents(__DIR__.'/../../js/preboot/colorScheme.js')
                         .'applyColorScheme('.json_encode($forumColorScheme).')})()</script>';
 
