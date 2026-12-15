@@ -1,5 +1,6 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from 'flarum/forum/app';
+import Stream from 'flarum/common/utils/Stream';
 import flatten from 'flat';
 import { readFileSync } from 'fs';
 import jsYaml from 'js-yaml';
@@ -27,10 +28,12 @@ beforeAll(() => {
   app.translator.addTranslations(flatten(jsYaml.load(readFileSync(resolve(testDir, '../../../../../resources/locale/en.yml'), 'utf8'))) as any);
 });
 
-function fieldsForStatus(status: string, reason: string | null = null) {
-  const request = { id: () => '1', status: () => status, reason: () => reason };
+function fieldsForStatus(status: string, reason: string | null = null, processedAt: Date | null = null) {
+  const request = { id: () => '1', status: () => status, reason: () => reason, processedAt: () => processedAt };
   const modal = {
     user: { erasureRequest: () => request },
+    reason: Stream(''),
+    password: Stream(''),
     loading: false,
     oncancel: RequestErasureModal.prototype.oncancel,
   };
@@ -47,7 +50,7 @@ describe('RequestErasureModal', () => {
     }
   });
 
-  it('hides the cancel button while a request is processing or manual', () => {
+  it('hides the cancel button while a request is processing or an open manual request', () => {
     for (const status of ['processing', 'manual']) {
       const items = fieldsForStatus(status);
       expect(items.has('status')).toBe(true);
@@ -55,6 +58,18 @@ describe('RequestErasureModal', () => {
 
       const out = mq({ view: () => items.get('status') });
       expect(out.rootEl.textContent).toContain('Your account erasure request is currently being processed.');
+    }
+  });
+
+  it('shows the request form for cancelled, processed, and completed manual requests', () => {
+    for (const [status, processedAt] of [
+      ['cancelled', null],
+      ['processed', new Date()],
+      ['manual', new Date()],
+    ] as const) {
+      const items = fieldsForStatus(status, null, processedAt);
+      expect(items.has('status')).toBe(false);
+      expect(items.has('submit')).toBe(true);
     }
   });
 

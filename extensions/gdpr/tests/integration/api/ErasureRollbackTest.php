@@ -15,6 +15,7 @@ use Flarum\Gdpr\Console\ProcessEraseRequests;
 use Flarum\Gdpr\Data\Type;
 use Flarum\Gdpr\DataProcessor;
 use Flarum\Gdpr\Events\Erased;
+use Flarum\Gdpr\Events\Erasing;
 use Flarum\Gdpr\Extend\UserData;
 use Flarum\Gdpr\Jobs\ErasureJob;
 use Flarum\Gdpr\Models\ErasureRequest;
@@ -27,6 +28,7 @@ use Flarum\User\User;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Database\ConnectionInterface;
+use PDO;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\AbstractLogger;
@@ -579,6 +581,23 @@ class ErasureRollbackTest extends TestCase
         $container->instance(Mailer::class, $spyMailer);
         $container->instance('mailer', $spyMailer);
 
+        $records = [];
+        $logger = new class($records) extends AbstractLogger {
+            /** @var array<int, array{level: mixed, message: string}> */
+            public array $records;
+
+            public function __construct(array &$records)
+            {
+                $this->records = &$records;
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->records[] = ['level' => $level, 'message' => (string) $message];
+            }
+        };
+        $container->instance(LoggerInterface::class, $logger);
+
         $container->make('events')->listen(Erased::class, function () {
             throw new RuntimeException('Audit listener failed.');
         });
@@ -587,19 +606,147 @@ class ErasureRollbackTest extends TestCase
         $prop = new ReflectionProperty(ErasureJob::class, 'claimedBeforeDispatch');
         $prop->setValue($job, false);
 
-        try {
-            $container->call([$job, 'handle']);
-            $this->fail('Expected Erased listener exception to propagate.');
-        } catch (RuntimeException $e) {
-            $this->assertSame('Audit listener failed.', $e->getMessage());
-            $job->failed($e);
-        }
+        // Run through a serialized job copy as a real worker does.
+        $serialized = serialize($job);
+        $workerJob = unserialize($serialized);
+        $container->call([$workerJob, 'handle']);
 
         $this->assertSame(1, $sentCount, 'Confirmation email must still be sent when an Erased listener throws.');
+        $this->assertNotEmpty(array_filter(
+            $records,
+            fn (array $entry) => $entry['level'] === 'error' && str_contains($entry['message'], 'Audit listener failed.')
+        ));
+
+        // Even if failed() were invoked on a fresh unserialized copy after commit,
+        // the already-completed pre-upgrade erasure must not be reopened.
+        unserialize($serialized)->failed(new RuntimeException('Post-commit failure.'));
 
         $request = ErasureRequest::find(1);
         $this->assertEquals(ErasureRequest::STATUS_PROCESSED, $request->status, 'Committed pre-upgrade erasure must not be reopened when a post-commit listener fails.');
         $this->assertNotNull($request->processed_at);
+    }
+
+    #[Test]
+    public function erasure_deletion_preserves_concurrent_reply_committed_during_transaction()
+    {
+        SelectiveThrowingType::$failingUserIds = [];
+
+        $container = $this->app()->getContainer();
+        $db = $this->database();
+
+        if (! in_array($db->getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->markTestSkipped('Requires MySQL or MariaDB to test READ COMMITTED visibility across two connections.');
+        }
+
+        // Discard TestCase's outer transaction so ErasureJob runs at transaction
+        // level 0 and executes SET TRANSACTION ISOLATION LEVEL READ COMMITTED.
+        $db->rollBack();
+
+        $erasedUserId = null;
+        $replierUserId = null;
+        $discussionId = null;
+        $requestId = null;
+
+        try {
+            $now = Carbon::now();
+            $erasedUserId = $db->table('users')->insertGetId([
+                'username' => 'concurrent_erased',
+                'email' => 'concurrent_erased@machine.local',
+                'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim',
+                'is_email_confirmed' => 1,
+                'joined_at' => $now,
+            ]);
+            $replierUserId = $db->table('users')->insertGetId([
+                'username' => 'concurrent_replier',
+                'email' => 'concurrent_replier@machine.local',
+                'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim',
+                'is_email_confirmed' => 1,
+                'joined_at' => $now,
+            ]);
+
+            $discussionId = $db->table('discussions')->insertGetId([
+                'title' => 'Concurrent reply test discussion',
+                'slug' => 'concurrent-reply-test-discussion',
+                'created_at' => $now,
+                'user_id' => $erasedUserId,
+                'comment_count' => 1,
+                'participant_count' => 1,
+            ]);
+
+            $firstPostId = $db->table('posts')->insertGetId([
+                'discussion_id' => $discussionId,
+                'number' => 1,
+                'created_at' => $now,
+                'user_id' => $erasedUserId,
+                'type' => 'comment',
+                'content' => '<t><p>Original post by erased user</p></t>',
+            ]);
+            $db->table('discussions')->where('id', $discussionId)->update([
+                'first_post_id' => $firstPostId,
+                'last_post_id' => $firstPostId,
+                'last_posted_at' => $now,
+                'last_posted_user_id' => $erasedUserId,
+                'last_post_number' => 1,
+            ]);
+
+            $requestId = $db->table('gdpr_erasure')->insertGetId([
+                'user_id' => $erasedUserId,
+                'status' => ErasureRequest::STATUS_PROCESSING,
+                'created_at' => $now->copy()->subDays(2),
+                'user_confirmed_at' => $now->copy()->subDay(),
+                'processed_mode' => ErasureRequest::MODE_DELETION,
+                'processing_started_at' => $now,
+                'auto_attempts' => 0,
+                'requeue_attempts' => 0,
+            ]);
+
+            $config = $db->getConfig();
+            $dsn = sprintf(
+                'mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
+                $config['host'] ?? '127.0.0.1',
+                (int) ($config['port'] ?? 3306),
+                $config['database']
+            );
+            $secondPdo = new PDO($dsn, (string) ($config['username'] ?? ''), (string) ($config['password'] ?? ''), [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            ]);
+            $prefix = $db->getTablePrefix();
+            $replyPostId = null;
+
+            $container->make('events')->listen(Erasing::class, function () use ($secondPdo, $prefix, $discussionId, $replierUserId, $now, &$replyPostId) {
+                $stmt = $secondPdo->prepare(
+                    "INSERT INTO `{$prefix}posts` (discussion_id, number, created_at, user_id, type, content) VALUES (?, 2, ?, ?, 'comment', '<t><p>Concurrent reply</p></t>')"
+                );
+                $stmt->execute([$discussionId, $now->toDateTimeString(), $replierUserId]);
+                $replyPostId = (int) $secondPdo->lastInsertId();
+            });
+
+            $job = new ErasureJob(ErasureRequest::find($requestId));
+            $container->call([$job, 'handle']);
+
+            $this->assertNotNull($replyPostId);
+            $this->assertNull(User::find($erasedUserId));
+            $this->assertNotNull(Discussion::find($discussionId), 'Discussion with a concurrent reply committed during erasure must not be deleted.');
+            $this->assertNotNull(Post::find($replyPostId), 'Concurrent reply committed during erasure must survive.');
+        } finally {
+            if ($db->transactionLevel() > 0) {
+                $db->rollBack(0);
+            }
+            if ($discussionId !== null) {
+                $db->table('posts')->where('discussion_id', $discussionId)->delete();
+                $db->table('discussions')->where('id', $discussionId)->delete();
+            }
+            if ($requestId !== null) {
+                $db->table('gdpr_erasure')->where('id', $requestId)->delete();
+            }
+            if ($erasedUserId !== null) {
+                $db->table('users')->where('id', $erasedUserId)->delete();
+            }
+            if ($replierUserId !== null) {
+                $db->table('users')->where('id', $replierUserId)->delete();
+            }
+            $db->beginTransaction();
+        }
     }
 }
 

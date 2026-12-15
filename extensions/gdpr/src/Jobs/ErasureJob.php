@@ -24,9 +24,11 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Contracts\View\Factory as ViewFactory;
+use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Schema\Builder;
 use Illuminate\Mail\Message;
+use Illuminate\Queue\TimeoutExceededException;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
@@ -45,15 +47,22 @@ class ErasureJob extends GdprJob
      */
     private bool $claimedBeforeDispatch = false;
 
-    private bool $committed = false;
-
-    private ?int $outerTransactionLevel = null;
+    private ?string $dispatchedStatus = null;
+    private ?string $dispatchedMode = null;
+    private ?int $dispatchedProcessedBy = null;
+    private ?string $dispatchedProcessorComment = null;
+    private ?string $dispatchedCreatedAt = null;
 
     public function __construct(private ErasureRequest $erasureRequest)
     {
         parent::__construct();
 
         $this->claimedBeforeDispatch = true;
+        $this->dispatchedStatus = $erasureRequest->status;
+        $this->dispatchedMode = $erasureRequest->processed_mode;
+        $this->dispatchedProcessedBy = $erasureRequest->processed_by;
+        $this->dispatchedProcessorComment = $erasureRequest->processor_comment;
+        $this->dispatchedCreatedAt = $erasureRequest->created_at?->format('Y-m-d H:i:s');
     }
 
     public function handle(
@@ -75,9 +84,6 @@ class ErasureJob extends GdprJob
 
         $this->schema = $connection->getSchemaBuilder();
 
-        $this->committed = false;
-        $this->outerTransactionLevel = $connection->transactionLevel();
-
         $erased = false;
         $username = '';
         $email = '';
@@ -86,6 +92,17 @@ class ErasureJob extends GdprJob
         $user = null;
 
         try {
+            // On MySQL and MariaDB, REPEATABLE READ hides replies committed
+            // after the transaction starts and causes gap-lock contention and
+            // MariaDB 11.8 snapshot errors on unrelated notification writes.
+            // SET TRANSACTION applies only to the single transaction that follows.
+            if ($connection instanceof Connection
+                && $connection->transactionLevel() === 0
+                && in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)
+            ) {
+                $connection->unprepared('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            }
+
             $connection->transaction(function () use (
                 $processor,
                 $events,
@@ -112,47 +129,95 @@ class ErasureJob extends GdprJob
                     return;
                 }
 
-                // Pre-upgrade UserResourceDeleteEndpoint did not clear cancelled_at,
-                // so pre-upgrade jobs check only the status column.
-                $isCancelled = $this->claimedBeforeDispatch
-                    ? $request->isCancelled()
-                    : $request->status === ErasureRequest::STATUS_CANCELLED;
-
-                if ($isCancelled) {
+                if ($this->claimedBeforeDispatch && $request->processed_at !== null) {
                     $logger->warning(
-                        sprintf('Skipping erasure job for request #%d: request was cancelled.', $request->id),
+                        sprintf('Skipping erasure job for request #%d: request was already processed.', $request->id),
                         ['erasure_request_id' => $request->id, 'status' => $request->status]
                     );
 
                     return;
                 }
 
-                if ($this->claimedBeforeDispatch) {
-                    if ($request->processed_at !== null) {
-                        $logger->warning(
-                            sprintf('Skipping erasure job for request #%d: request was already processed.', $request->id),
-                            ['erasure_request_id' => $request->id, 'status' => $request->status]
-                        );
+                $isManualRetry = $this->claimedBeforeDispatch
+                    && $this->dispatchedStatus === ErasureRequest::STATUS_MANUAL
+                    && $this->dispatchedMode !== null;
 
-                        return;
-                    }
+                if ($isManualRetry) {
+                    $sameManualRow = $this->dispatchedCreatedAt !== null
+                        && $request->created_at?->format('Y-m-d H:i:s') === $this->dispatchedCreatedAt;
 
-                    if (! in_array($request->status, [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_MANUAL], true)) {
-                        $logger->warning(
-                            sprintf('Skipping erasure job for request #%d: request is not queued for processing (status: %s). Re-process the request instead of retrying the failed job.', $request->id, $request->status),
-                            ['erasure_request_id' => $request->id, 'status' => $request->status]
-                        );
+                    if ($request->status === ErasureRequest::STATUS_CANCELLED
+                        && $sameManualRow
+                        && $request->user_confirmed_at === null
+                        && $request->verification_token === null
+                    ) {
+                        // A failed manual admin deletion without a prior member request
+                        // is parked in STATUS_CANCELLED; reclaim it on explicit retry
+                        // when nothing newer has replaced it.
+                        $processedBy = $this->dispatchedProcessedBy;
+                        if ($processedBy !== null && ! User::query()->whereKey($processedBy)->exists()) {
+                            $processedBy = null;
+                        }
 
-                        return;
+                        $request->status = ErasureRequest::STATUS_MANUAL;
+                        $request->cancelled_at = null;
+                        $request->processed_mode = $this->dispatchedMode;
+                        $request->processed_by = $processedBy;
+                        $request->processor_comment = $this->dispatchedProcessorComment;
+                        $request->processing_started_at = Carbon::now();
+                        $request->requeue_attempts = 0;
+                        $request->save();
+                    } elseif ($request->status !== ErasureRequest::STATUS_MANUAL) {
+                        $targetUser = User::query()->find($request->user_id);
+                        if (! $targetUser || ($this->dispatchedMode === ErasureRequest::MODE_ANONYMIZATION && $targetUser->anonymized)) {
+                            $logger->warning(
+                                sprintf('Skipping retried manual erasure job for request #%d: user #%s is already erased.', $request->id, (string) $request->user_id),
+                                ['erasure_request_id' => $request->id, 'user_id' => $request->user_id]
+                            );
+
+                            return;
+                        }
+
+                        throw new RuntimeException(sprintf(
+                            'Cannot retry manual erasure request #%d: request state has changed to "%s".',
+                            $request->id,
+                            $request->status
+                        ));
                     }
                 } else {
-                    if (! in_array($request->status, [ErasureRequest::STATUS_PROCESSED, ErasureRequest::STATUS_MANUAL, ErasureRequest::STATUS_PROCESSING], true)) {
+                    // Pre-upgrade UserResourceDeleteEndpoint did not clear cancelled_at,
+                    // so pre-upgrade jobs check only the status column.
+                    $isCancelled = $this->claimedBeforeDispatch
+                        ? $request->isCancelled()
+                        : $request->status === ErasureRequest::STATUS_CANCELLED;
+
+                    if ($isCancelled) {
                         $logger->warning(
-                            sprintf('Skipping pre-upgrade erasure job for request #%d: unexpected status "%s".', $request->id, $request->status),
+                            sprintf('Skipping erasure job for request #%d: request was cancelled.', $request->id),
                             ['erasure_request_id' => $request->id, 'status' => $request->status]
                         );
 
                         return;
+                    }
+
+                    if ($this->claimedBeforeDispatch) {
+                        if (! in_array($request->status, [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_MANUAL], true)) {
+                            $logger->warning(
+                                sprintf('Skipping erasure job for request #%d: request is not queued for processing (status: %s). Re-process the request instead of retrying the failed job.', $request->id, $request->status),
+                                ['erasure_request_id' => $request->id, 'status' => $request->status]
+                            );
+
+                            return;
+                        }
+                    } else {
+                        if (! in_array($request->status, [ErasureRequest::STATUS_PROCESSED, ErasureRequest::STATUS_MANUAL, ErasureRequest::STATUS_PROCESSING], true)) {
+                            $logger->warning(
+                                sprintf('Skipping pre-upgrade erasure job for request #%d: unexpected status "%s".', $request->id, $request->status),
+                                ['erasure_request_id' => $request->id, 'status' => $request->status]
+                            );
+
+                            return;
+                        }
                     }
                 }
 
@@ -227,10 +292,9 @@ class ErasureJob extends GdprJob
             return;
         }
 
-        $this->committed = true;
-
         // Dispatch Erased before mail so audit listeners record the erasure even
-        // if mail fails, and still send the confirmation email if a listener throws.
+        // if mail fails. Log listener errors rather than rethrowing so the worker
+        // does not call failed() on a committed erasure and still sends mail.
         try {
             $events->dispatch(new Erased(
                 $username,
@@ -239,35 +303,37 @@ class ErasureJob extends GdprJob
                 $user,
                 $this->erasureRequest
             ));
-        } finally {
-            try {
-                if ($locale !== null) {
-                    $translator->setLocale($locale);
-                }
+        } catch (Throwable $e) {
+            $logger->error(
+                sprintf('Could not dispatch Erased event for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
+                ['exception' => $e, 'erasure_request_id' => $this->erasureRequest->id]
+            );
+        }
 
-                $this->sendUserConfirmation($mode, $username, $email, $mailer, $translator, $view);
-            } catch (Throwable $e) {
-                $logger->error(
-                    sprintf('Could not send erasure confirmation email for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
-                    ['exception' => $e, 'erasure_request_id' => $this->erasureRequest->id]
-                );
+        try {
+            if ($locale !== null) {
+                $translator->setLocale($locale);
             }
+
+            $this->sendUserConfirmation($mode, $username, $email, $mailer, $translator, $view);
+        } catch (Throwable $e) {
+            $logger->error(
+                sprintf('Could not send erasure confirmation email for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
+                ['exception' => $e, 'erasure_request_id' => $this->erasureRequest->id]
+            );
         }
     }
 
     public function failed(Throwable $e): void
     {
-        if ($this->committed) {
-            return;
-        }
-
-        // On a worker timeout Laravel invokes failed() while the job's transaction
-        // is still open; roll it back first so releasing the request is not rolled back.
-        if ($this->outerTransactionLevel !== null) {
+        // Laravel calls failed() on a freshly unserialized copy of the job.
+        // On a worker timeout the job's transaction is still open on the shared
+        // connection, so roll it back before releasing the request.
+        if ($e instanceof TimeoutExceededException) {
             $connection = $this->erasureRequest->getConnection();
 
-            while ($connection->transactionLevel() > $this->outerTransactionLevel) {
-                $connection->rollBack();
+            if ($connection->transactionLevel() > 0) {
+                $connection->rollBack(0);
             }
         }
 
@@ -276,11 +342,31 @@ class ErasureJob extends GdprJob
 
     private function releaseOnFailure(): void
     {
-        if ($this->committed || $this->erasureRequest->releaseProcessing()) {
+        if ($this->claimedBeforeDispatch
+            && $this->dispatchedStatus === ErasureRequest::STATUS_MANUAL
+            && $this->dispatchedCreatedAt !== null
+        ) {
+            $current = ErasureRequest::query()->find($this->erasureRequest->id);
+
+            if (! $current
+                || $current->status !== ErasureRequest::STATUS_MANUAL
+                || $current->processed_at !== null
+                || $current->created_at?->format('Y-m-d H:i:s') !== $this->dispatchedCreatedAt
+            ) {
+                return;
+            }
+        }
+
+        if ($this->erasureRequest->releaseProcessing()) {
             return;
         }
 
         if (! $this->claimedBeforeDispatch) {
+            $user = User::query()->find($this->erasureRequest->user_id);
+            if (! $user || $user->anonymized) {
+                return;
+            }
+
             $reset = ErasureRequest::query()
                 ->whereKey($this->erasureRequest->id)
                 ->where('status', ErasureRequest::STATUS_PROCESSED)
@@ -291,6 +377,7 @@ class ErasureJob extends GdprJob
                     'processed_mode' => null,
                     'processor_comment' => null,
                     'processing_started_at' => null,
+                    'requeue_attempts' => 0,
                 ]);
 
             if ($reset === 0) {
@@ -307,6 +394,7 @@ class ErasureJob extends GdprJob
                         $manual->processed_mode = null;
                         $manual->processor_comment = null;
                         $manual->processing_started_at = null;
+                        $manual->requeue_attempts = 0;
                         $manual->save();
                     } else {
                         $manual->status = ErasureRequest::STATUS_CANCELLED;
@@ -316,6 +404,7 @@ class ErasureJob extends GdprJob
                         $manual->processed_mode = null;
                         $manual->processor_comment = null;
                         $manual->processing_started_at = null;
+                        $manual->requeue_attempts = 0;
                         $manual->save();
                     }
                 }
@@ -341,6 +430,7 @@ class ErasureJob extends GdprJob
     {
         $request->processed_at = Carbon::now();
         $request->processing_started_at = null;
+        $request->requeue_attempts = 0;
         $request->previous_state = null;
 
         // Manual requests keep STATUS_MANUAL; requests processed through the

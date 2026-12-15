@@ -33,6 +33,7 @@ use Psr\Log\LoggerInterface;
  * @property Carbon|null $cancelled_at
  * @property string|null $confirmation_ip
  * @property int         $auto_attempts
+ * @property int         $requeue_attempts
  * @property Carbon|null $processing_started_at
  * @property array|null  $previous_state
  */
@@ -58,6 +59,7 @@ class ErasureRequest extends AbstractModel
         'processed_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'auto_attempts' => 'integer',
+        'requeue_attempts' => 'integer',
         'processing_started_at' => 'datetime',
         'previous_state' => 'array',
     ];
@@ -122,6 +124,7 @@ class ErasureRequest extends AbstractModel
                 'processed_mode' => null,
                 'processor_comment' => null,
                 'processing_started_at' => null,
+                'requeue_attempts' => 0,
             ]);
 
         if ($updated > 0) {
@@ -130,12 +133,14 @@ class ErasureRequest extends AbstractModel
             $this->processed_mode = null;
             $this->processor_comment = null;
             $this->processing_started_at = null;
+            $this->requeue_attempts = 0;
             $this->syncOriginalAttributes([
                 'status',
                 'processed_by',
                 'processed_mode',
                 'processor_comment',
                 'processing_started_at',
+                'requeue_attempts',
             ]);
 
             return true;
@@ -173,6 +178,7 @@ class ErasureRequest extends AbstractModel
                             'processed_mode' => null,
                             'processor_comment' => null,
                             'processing_started_at' => null,
+                            'requeue_attempts' => 0,
                         ]);
                         $this->refresh();
 
@@ -197,6 +203,7 @@ class ErasureRequest extends AbstractModel
                     'processed_mode' => $previous['processed_mode'] ?? null,
                     'auto_attempts' => (int) ($previous['auto_attempts'] ?? 0),
                     'processing_started_at' => null,
+                    'requeue_attempts' => 0,
                     'previous_state' => null,
                 ];
 
@@ -217,6 +224,7 @@ class ErasureRequest extends AbstractModel
                 'processed_mode' => null,
                 'processor_comment' => null,
                 'processing_started_at' => null,
+                'requeue_attempts' => 0,
                 'previous_state' => null,
             ]);
             $this->refresh();

@@ -43,9 +43,15 @@ export default class RequestErasureModal extends FormModal {
     const items = new ItemList<Mithril.Children>();
 
     const currRequest = this.user?.erasureRequest() as ErasureRequest | null;
+    const status = currRequest?.status();
+    const isOpenRequest =
+      currRequest &&
+      (status === 'awaiting_user_confirmation' ||
+        status === 'user_confirmed' ||
+        status === 'processing' ||
+        (status === 'manual' && !currRequest.processedAt()));
 
-    if (currRequest && currRequest.status() !== 'cancelled') {
-      const status = currRequest.status();
+    if (isOpenRequest) {
       const statusKey = status === 'manual' ? 'processing' : status;
 
       items.add(

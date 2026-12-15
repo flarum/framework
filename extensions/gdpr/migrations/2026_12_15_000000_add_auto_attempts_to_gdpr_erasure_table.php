@@ -18,6 +18,10 @@ return [
                 $table->unsignedInteger('auto_attempts')->default(0);
             }
 
+            if (! $schema->hasColumn('gdpr_erasure', 'requeue_attempts')) {
+                $table->unsignedInteger('requeue_attempts')->default(0);
+            }
+
             if (! $schema->hasColumn('gdpr_erasure', 'processing_started_at')) {
                 $table->dateTime('processing_started_at')->nullable();
             }
@@ -46,6 +50,10 @@ return [
 
             if ($schema->hasColumn('gdpr_erasure', 'processing_started_at')) {
                 $table->dropColumn('processing_started_at');
+            }
+
+            if ($schema->hasColumn('gdpr_erasure', 'requeue_attempts')) {
+                $table->dropColumn('requeue_attempts');
             }
 
             if ($schema->hasColumn('gdpr_erasure', 'auto_attempts')) {

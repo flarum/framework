@@ -265,6 +265,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
             'processed_mode' => $model->processed_mode,
             'processor_comment' => $model->processor_comment,
             'processing_started_at' => Carbon::now(),
+            'requeue_attempts' => 0,
         ]);
 
         $claimed = ErasureRequest::query()

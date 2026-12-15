@@ -22,6 +22,7 @@ use Flarum\Testing\integration\TestCase;
 use Flarum\User\Exception\PermissionDeniedException;
 use Flarum\User\User;
 use Illuminate\Contracts\Queue\Queue;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Queue\Worker;
 use Illuminate\Queue\WorkerOptions;
 use Mockery;
@@ -294,8 +295,9 @@ class QueuedErasureTest extends TestCase
         $this->assertNull($restored->processing_started_at);
         $this->assertNull($restored->previous_state);
 
-        // User 2 had no prior request; failed admin deletion deletes the temporary row
-        // so user 2 is not blocked from making their own request.
+        // User 2 had no prior request; failed admin deletion parks the row in
+        // STATUS_CANCELLED so queue retries unserialize cleanly without blocking
+        // user 2 from creating a new request.
         $response2 = $this->send(
             $this->request('DELETE', '/api/users/2', [
                 'authenticatedAs' => 1,
@@ -304,6 +306,10 @@ class QueuedErasureTest extends TestCase
         );
         $this->assertEquals(204, $response2->getStatusCode());
 
+        // Capture the serialized payload before running so we can simulate `queue:retry`.
+        $failedPayload = $this->database()->table('queue_jobs')->orderByDesc('id')->value('payload');
+        $this->assertNotNull($failedPayload);
+
         $this->runNextQueuedJob(maxTries: 1);
 
         $this->assertNotNull(User::find(2));
@@ -311,13 +317,7 @@ class QueuedErasureTest extends TestCase
         $this->assertNotNull($cancelledRow);
         $this->assertEquals(ErasureRequest::STATUS_CANCELLED, $cancelledRow->status);
 
-        // Retrying the failed job after failure must unserialize cleanly (no 404) and skip.
-        QueuedThrowingType::$shouldFail = false;
-        $container = $this->app()->getContainer();
-        $container->make(Queue::class)->push(new ErasureJob($cancelledRow));
-        $this->runNextQueuedJob();
-        $this->assertNotNull(User::find(2));
-
+        // User 2 can still create a new erasure request after the failed admin deletion.
         $createResponse = $this->send(
             $this->request('POST', '/api/user-erasure-requests', [
                 'authenticatedAs' => 2,
@@ -328,6 +328,57 @@ class QueuedErasureTest extends TestCase
             ])
         );
         $this->assertEquals(201, $createResponse->getStatusCode(), (string) $createResponse->getBody());
+
+        // Retrying the old failed manual job after the member created a new request
+        // must fail visibly rather than silently skipping or erasing the user.
+        QueuedThrowingType::$shouldFail = false;
+        $decoded = json_decode((string) $failedPayload, true);
+        $retriedJob = unserialize($decoded['data']['command']);
+        $container = $this->app()->getContainer();
+
+        try {
+            $container->call([$retriedJob, 'handle']);
+            $this->fail('Expected retrying a superseded manual erasure job to fail visibly.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('Cannot retry manual erasure request', $e->getMessage());
+        }
+
+        $this->assertNotNull(User::find(2));
+        $this->assertEquals(ErasureRequest::STATUS_AWAITING_USER_CONFIRMATION, ErasureRequest::query()->where('user_id', 2)->first()->status);
+    }
+
+    #[Test]
+    public function retrying_failed_manual_admin_deletion_reclaims_cancelled_row_when_unchanged()
+    {
+        QueuedThrowingType::$shouldFail = true;
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/users/2', [
+                'authenticatedAs' => 1,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+        $this->assertEquals(204, $response->getStatusCode());
+
+        $payload = $this->database()->table('queue_jobs')->orderByDesc('id')->value('payload');
+        $this->runNextQueuedJob(maxTries: 1);
+
+        $this->assertNotNull(User::find(2));
+        $row = ErasureRequest::query()->where('user_id', 2)->first();
+        $this->assertNotNull($row);
+        $this->assertEquals(ErasureRequest::STATUS_CANCELLED, $row->status);
+
+        // Simulate `queue:retry` unserializing the failed job after the transient error clears.
+        QueuedThrowingType::$shouldFail = false;
+        $decoded = json_decode((string) $payload, true);
+        $retriedJob = unserialize($decoded['data']['command']);
+        $this->app()->getContainer()->call([$retriedJob, 'handle']);
+
+        $this->assertNull(User::find(2), 'Retrying an unchanged failed manual deletion must complete the erasure.');
+        $done = $row->fresh();
+        $this->assertEquals(ErasureRequest::STATUS_MANUAL, $done->status);
+        $this->assertNotNull($done->processed_at);
+        $this->assertNull($done->cancelled_at);
     }
 
     #[Test]
@@ -396,6 +447,61 @@ class QueuedErasureTest extends TestCase
         $this->runNextQueuedJob();
         $this->assertNull(User::find(2));
         $this->assertNotNull($manual->fresh()->processed_at);
+    }
+
+    #[Test]
+    public function stale_requeues_are_capped_and_push_failure_preserves_original_state()
+    {
+        $app = $this->app();
+        $staleAt = Carbon::now()->subHours(ProcessEraseRequests::STALE_PROCESSING_HOURS + 1)->startOfSecond();
+
+        ErasureRequest::query()->whereKey(1)->update([
+            'status' => ErasureRequest::STATUS_PROCESSING,
+            'user_confirmed_at' => Carbon::now()->subDays(35),
+            'processed_by' => 3,
+            'processed_mode' => ErasureRequest::MODE_DELETION,
+            'processor_comment' => 'Moderator approved deletion',
+            'auto_attempts' => 0,
+            'requeue_attempts' => 0,
+            'processing_started_at' => $staleAt,
+        ]);
+
+        // If pushing the re-queued job fails, the request must stay intact (mode and
+        // processing_started_at preserved) so the next scheduled run retries it.
+        $failingQueue = Mockery::mock(Queue::class);
+        $failingQueue->shouldReceive('push')->once()->andThrow(new RuntimeException('Redis unavailable'));
+
+        $app->getContainer()->call([new ProcessEraseRequests(), 'handle'], ['queue' => $failingQueue]);
+
+        $preserved = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSING, $preserved->status);
+        $this->assertEquals(ErasureRequest::MODE_DELETION, $preserved->processed_mode);
+        $this->assertEquals(3, $preserved->processed_by);
+        $this->assertEquals(0, $preserved->requeue_attempts);
+        $this->assertTrue($staleAt->equalTo($preserved->processing_started_at));
+
+        // Re-queueing succeeds up to MAX_STALE_REQUEUES times, then releases the stuck
+        // request on the next stale check and marks auto_attempts exhausted so it stops looping.
+        for ($i = 1; $i <= ProcessEraseRequests::MAX_STALE_REQUEUES; $i++) {
+            ErasureRequest::query()->whereKey(1)->update(['processing_started_at' => $staleAt]);
+            $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
+
+            $row = ErasureRequest::find(1);
+            $this->assertEquals(ErasureRequest::STATUS_PROCESSING, $row->status);
+            $this->assertEquals($i, $row->requeue_attempts);
+            $this->assertEquals(0, $row->auto_attempts);
+        }
+
+        // Drain queued jobs without running them, then trigger one more stale check past the cap.
+        $this->database()->table('queue_jobs')->delete();
+        ErasureRequest::query()->whereKey(1)->update(['processing_started_at' => $staleAt]);
+        $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
+
+        $released = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $released->status);
+        $this->assertEquals(0, $released->requeue_attempts);
+        $this->assertGreaterThanOrEqual(ProcessEraseRequests::MAX_ATTEMPTS, $released->auto_attempts);
+        $this->assertSame(0, $this->database()->table('queue_jobs')->count());
     }
 
     #[Test]
@@ -484,33 +590,60 @@ class QueuedErasureTest extends TestCase
     }
 
     #[Test]
-    public function failed_rolls_back_open_transaction_before_releasing_request()
+    public function failed_on_unserialized_job_rolls_back_open_transaction_on_worker_timeout()
     {
         $this->app();
+        $db = $this->database();
 
-        ErasureRequest::query()->whereKey(1)->update([
-            'status' => ErasureRequest::STATUS_PROCESSING,
-            'processed_by' => 3,
-            'processed_mode' => ErasureRequest::MODE_DELETION,
-            'processing_started_at' => Carbon::now(),
-        ]);
+        // Discard TestCase's uncommitted setup rows so we can exercise rollBack(0)
+        // at transaction level 0 exactly as a real queue worker does.
+        $db->rollBack();
 
-        $request = ErasureRequest::find(1);
-        $db = $request->getConnection();
-        $outerLevel = $db->transactionLevel();
+        $tempUserId = null;
+        $tempRequestId = null;
 
-        $job = new ErasureJob($request);
-        $levelProp = new ReflectionProperty(ErasureJob::class, 'outerTransactionLevel');
-        $levelProp->setValue($job, $outerLevel);
+        try {
+            $tempUserId = $db->table('users')->insertGetId([
+                'username' => 'timeout_worker_user',
+                'email' => 'timeout_worker_user@machine.local',
+                'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim',
+                'is_email_confirmed' => 1,
+                'joined_at' => Carbon::now(),
+            ]);
 
-        // Simulate a worker timeout firing failed() while the job's transaction is still open.
-        $db->beginTransaction();
-        $this->assertSame($outerLevel + 1, $db->transactionLevel());
+            $tempRequestId = $db->table('gdpr_erasure')->insertGetId([
+                'user_id' => $tempUserId,
+                'status' => ErasureRequest::STATUS_PROCESSING,
+                'created_at' => Carbon::now()->subDays(2),
+                'user_confirmed_at' => Carbon::now()->subDay(),
+                'processed_mode' => ErasureRequest::MODE_DELETION,
+                'processing_started_at' => Carbon::now(),
+                'auto_attempts' => 0,
+                'requeue_attempts' => 0,
+            ]);
 
-        $job->failed(new RuntimeException('Worker timed out.'));
+            $unserialized = unserialize(serialize(new ErasureJob(ErasureRequest::find($tempRequestId))));
 
-        $this->assertSame($outerLevel, $db->transactionLevel());
-        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, ErasureRequest::find(1)->status);
+            // Simulate a worker timeout firing failed() while the job's transaction is open.
+            $db->beginTransaction();
+            $this->assertSame(1, $db->transactionLevel());
+
+            $unserialized->failed(new TimeoutExceededException('Worker timed out.'));
+
+            $this->assertSame(0, $db->transactionLevel());
+            $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, ErasureRequest::find($tempRequestId)->status);
+        } finally {
+            if ($db->transactionLevel() > 0) {
+                $db->rollBack(0);
+            }
+            if ($tempRequestId !== null) {
+                $db->table('gdpr_erasure')->where('id', $tempRequestId)->delete();
+            }
+            if ($tempUserId !== null) {
+                $db->table('users')->where('id', $tempUserId)->delete();
+            }
+            $db->beginTransaction();
+        }
     }
 
     #[Test]

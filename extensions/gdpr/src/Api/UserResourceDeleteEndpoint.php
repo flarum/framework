@@ -93,6 +93,7 @@ class UserResourceDeleteEndpoint
                     $request->cancelled_at = null;
                     $request->processor_comment = null;
                     $request->auto_attempts = 0;
+                    $request->requeue_attempts = 0;
                     $request->processing_started_at = $now;
                     $request->previous_state = $previousState;
                     $request->save();

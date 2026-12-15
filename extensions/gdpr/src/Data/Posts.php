@@ -65,21 +65,17 @@ class Posts extends Type
         // been deleted one at a time.
         $discussionIds = (clone $posts)->distinct()->pluck('discussion_id')->all();
 
-        $postIds = (clone $posts)->pluck('id')->all();
+        // Select matching IDs once with a subquery, then delete by primary key in
+        // chunks so the delete does not scan and gap-lock the whole notifications
+        // table for the duration of the erasure transaction.
+        $notificationIds = Notification::query()
+            ->whereSubjectModel(Post::class)
+            ->whereIn('subject_id', (clone $posts)->select('id'))
+            ->pluck('id')
+            ->all();
 
-        // Select matching IDs first so the delete locks only those rows rather
-        // than scanning and gap-locking the whole notifications table for the
-        // duration of the erasure transaction.
-        foreach (array_chunk($postIds, 500) as $postIdChunk) {
-            $notificationIds = Notification::query()
-                ->whereSubjectModel(Post::class)
-                ->whereIn('subject_id', $postIdChunk)
-                ->pluck('id')
-                ->all();
-
-            foreach (array_chunk($notificationIds, 500) as $notificationIdChunk) {
-                Notification::query()->whereIn('id', $notificationIdChunk)->delete();
-            }
+        foreach (array_chunk($notificationIds, 500) as $notificationIdChunk) {
+            Notification::query()->whereIn('id', $notificationIdChunk)->delete();
         }
 
         $posts->delete();
