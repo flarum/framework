@@ -18,6 +18,8 @@ use Flarum\Messages\DialogMessage\Event\Deleted;
 use Flarum\Messages\DialogMessage\Event\Hidden;
 use Flarum\Messages\DialogMessage\Event\Restored;
 use Flarum\Messages\DialogMessage\Event\Revised;
+use Flarum\Messages\DialogMessageFlag\Event\Created as FlagCreated;
+use Flarum\Messages\DialogMessageFlag\Event\Dismissed as FlagsDismissed;
 use Flarum\User\User;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -41,6 +43,8 @@ class AuditIntegration
         'dialog.member_removed',
         'dialog.group_added',
         'dialog.group_removed',
+        'dialog.message_flagged',
+        'dialog.message_flags_dismissed',
     ];
 
     public function __invoke(Container $container): void
@@ -54,6 +58,17 @@ class AuditIntegration
         $events->listen(Hidden::class, fn (Hidden $event) => $this->messageChanged('dialog.message_hidden', $event->message));
         $events->listen(Restored::class, fn (Restored $event) => $this->messageChanged('dialog.message_restored', $event->message));
         $events->listen(Deleted::class, fn (Deleted $event) => $this->messageChanged('dialog.message_deleted', $event->message, $event->dialogId));
+
+        $events->listen(FlagCreated::class, fn (FlagCreated $event) => AuditLogger::log('dialog.message_flagged', [
+            'dialog_id' => $event->dialogId,
+            'message_id' => $event->messageId,
+            'user_id' => $event->authorId,
+        ]));
+        $events->listen(FlagsDismissed::class, fn (FlagsDismissed $event) => AuditLogger::log('dialog.message_flags_dismissed', [
+            'dialog_id' => $event->dialogId,
+            'message_id' => $event->messageId,
+            'user_id' => $event->authorId,
+        ]));
 
         $events->listen(MembersAdded::class, fn (MembersAdded $event) => $this->membersChanged('added', $event->dialog, $event->userIds, $event->groupIds));
         $events->listen(MembersRemoved::class, fn (MembersRemoved $event) => $this->membersChanged('removed', $event->dialog, $event->userIds, $event->groupIds));

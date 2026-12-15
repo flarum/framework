@@ -90,10 +90,19 @@ class MessagingPermission
     /**
      * Whether the actor may take others out of a group, or bring back those who
      * left or were taken out: whoever started it, and those allowed to.
+     * Only the latter may take administrators out: see canRemoveAdministrators().
      * Membership is the caller's to check.
      */
     public static function canRemoveMembersFrom(User $actor, Dialog $dialog): bool
     {
         return $dialog->isGroup() && ($dialog->user_id === $actor->id || $actor->hasPermission(self::REMOVE_MEMBERS));
+    }
+
+    /**
+     * Starting the group isn't enough to take administrators out of it.
+     */
+    public static function canRemoveAdministrators(User $actor): bool
+    {
+        return $actor->hasPermission(self::REMOVE_MEMBERS);
     }
 }

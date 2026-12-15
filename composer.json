@@ -166,7 +166,7 @@
         "laminas/laminas-diactoros": "^3.0",
         "laminas/laminas-httphandlerrunner": "^2.6",
         "laminas/laminas-stratigility": "^4.4",
-        "laravel/ai": "~1.1.0",
+        "laravel/ai": "^1.6",
         "lcobucci/jwt": "^5.0",
         "league/flysystem": "^3.15",
         "league/flysystem-local": "^3.15",
@@ -202,7 +202,7 @@
         "symfony/uid": "^7.4 || ^8.0",
         "symfony/webhook": "^7.4",
         "symfony/yaml": "^7.4",
-        "wikimedia/less.php": "^5.3"
+        "wikimedia/less.php": "^5.4"
     },
     "require-dev": {
         "aws/aws-sdk-php": "^3.369.1",

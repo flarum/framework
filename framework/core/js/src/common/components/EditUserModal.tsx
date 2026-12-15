@@ -74,6 +74,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
           <label>{app.translator.trans('core.lib.edit_user.username_heading')}</label>
           <input
             className="FormControl"
+            name="username"
             placeholder={extractText(app.translator.trans('core.lib.edit_user.username_label'))}
             bidi={this.username}
             disabled={this.nonAdminEditingAdmin()}
@@ -89,6 +90,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
             <label>{app.translator.trans('core.lib.edit_user.email_heading')}</label>
             <input
               className="FormControl"
+              name="email"
               placeholder={extractText(app.translator.trans('core.lib.edit_user.email_label'))}
               bidi={this.email}
               disabled={this.nonAdminEditingAdmin()}

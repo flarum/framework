@@ -1,7 +1,7 @@
 import Modal, { type IInternalModalAttrs } from 'flarum/common/components/Modal';
 import type Dialog from '../../common/models/Dialog';
 import type User from 'flarum/common/models/User';
-import type Group from 'flarum/common/models/Group';
+import Group from 'flarum/common/models/Group';
 import ItemList from 'flarum/common/utils/ItemList';
 import Mithril from 'mithril';
 export interface IDetailsModalAttrs extends IInternalModalAttrs {
@@ -12,6 +12,7 @@ export default class DetailsModal<CustomAttrs extends IDetailsModalAttrs = IDeta
     className(): string;
     title(): string | any[];
     content(): JSX.Element;
+    canRemove(recipient: User): boolean;
     removeButton(name: string, users: User[], groups: Group[]): Mithril.Children;
     remove(name: string, users: User[], groups: Group[]): Promise<void>;
     infoItems(): ItemList<Mithril.Children>;

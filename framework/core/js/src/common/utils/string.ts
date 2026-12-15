@@ -214,7 +214,7 @@ export function camelCaseToSnakeCase(str: string): string {
 }
 
 /**
- * Generate a random string (a-z, 0-9) of a given length.
+ * Generate a random string (0-9, a-f) of a given length.
  *
  * Providing a length of less than 0 will result in an error.
  *
@@ -225,10 +225,16 @@ export function generateRandomString(length: number): string {
   if (length < 0) throw new Error('Cannot generate a random string with length less than 0.');
   if (length === 0) return '';
 
-  const arr = new Uint8Array(length / 2);
-  window.crypto.getRandomValues(arr);
+  const arr = new Uint8Array(Math.ceil(length / 2));
+  // 65,536 bytes is the Web Crypto getRandomValues() per-call quota.
+  const maxChunkBytes = 65536;
+  for (let offset = 0; offset < arr.length; offset += maxChunkBytes) {
+    window.crypto.getRandomValues(arr.subarray(offset, offset + maxChunkBytes));
+  }
 
   return Array.from(arr, (dec) => {
     return dec.toString(16).padStart(2, '0');
-  }).join('');
+  })
+    .join('')
+    .slice(0, length);
 }

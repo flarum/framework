@@ -118,21 +118,7 @@ class AccessTokenResource extends AbstractDatabaseResource
             Schema\Str::make('device')
                 ->ui(['column' => 70, 'label' => 'core.admin.access_tokens.columns.device'])
                 ->nullable()
-                ->get(function (#[\SensitiveParameter] AccessToken $token) {
-                    // Without one, Agent falls back to the current request's headers and
-                    // would describe the viewer's browser instead.
-                    if (! $token->last_user_agent) {
-                        return null;
-                    }
-
-                    $agent = new Agent();
-                    $agent->setUserAgent($token->last_user_agent);
-
-                    return $this->translator->trans('core.forum.security.browser_on_operating_system', [
-                        'browser' => $agent->browser(),
-                        'os' => $agent->platform(),
-                    ]);
-                }),
+                ->get(fn (#[\SensitiveParameter] AccessToken $token) => $this->describeDevice($token->last_user_agent)),
         ];
     }
 
@@ -150,6 +136,34 @@ class AccessTokenResource extends AbstractDatabaseResource
         $session = $context->request->getAttribute('session');
 
         return $session !== null && $token->token === $session->get('access_token');
+    }
+
+    protected function describeDevice(?string $userAgent): ?string
+    {
+        // Clients can send any bytes, and JSON can't encode invalid UTF-8.
+        $userAgent = trim(mb_scrub($userAgent ?? '', 'UTF-8'));
+
+        // Given an empty user agent, Agent falls back to the current request's, which is the viewer's.
+        if (! $userAgent) {
+            return null;
+        }
+
+        $agent = new Agent();
+        $agent->setUserAgent($userAgent);
+
+        $browser = $agent->browser();
+        $os = $agent->platform();
+
+        // Agent's catch-all for the "Mozilla/5.0" that bots and scripts send too.
+        if ($browser === 'Mozilla') {
+            $browser = false;
+        }
+
+        if ($browser && $os) {
+            return $this->translator->trans('core.forum.security.browser_on_operating_system', compact('browser', 'os'));
+        }
+
+        return $browser ?: $os ?: $userAgent;
     }
 
     public function created(object $model, \Tobyz\JsonApiServer\Context $context): ?object

@@ -159,25 +159,21 @@ export type IFormGroupAttrs = ComponentAttrs &
   };
 
 /**
- * Builds a field component based on the provided attributes.
- * Depending on the type of input, you can set the type to 'bool', 'select', or
- * any standard <input> type. Any values inside the 'extra' object will be added
- * to the component as an attribute.
- *
- * Alternatively, you can pass a callback that will be executed in ExtensionPage's
- * context to include custom JSX elements.
+ * Builds a field component based on the provided attributes, bound to the
+ * `stream` attribute. Depending on the type of input, you can set the type to
+ * 'bool', 'select', a type from `customFieldComponents()`, or any standard
+ * <input> type. Attributes FormGroup does not use itself are passed on to the field.
  *
  * @example
  *
- * <FormGroup key="acme.checkbox"
+ * <FormGroup stream={this.setting('acme.checkbox')}
  *            label={app.translator.trans('acme.admin.setting_label')}
  *            type="bool"
- *            help={app.translator.trans('acme.admin.setting_help')}
- *            className="Setting-item" />
+ *            help={app.translator.trans('acme.admin.setting_help')} />
  *
  * @example
  *
- * <FormGroup key="acme.select"
+ * <FormGroup stream={this.setting('acme.select')}
  *            label={app.translator.trans('acme.admin.setting_label')}
  *            type="select"
  *            options={{
@@ -300,14 +296,15 @@ export default class FormGroup<CustomAttrs extends IFormGroupAttrs = IFormGroupA
    * A list of extension-defined custom setting components to be available.
    *
    * The ItemList key represents the value for the `type` attribute.
-   * All attributes passed are provided as arguments to the function added to the ItemList.
+   * All attributes passed are provided as arguments to the function added to the ItemList,
+   * with the `stream` attribute also passed as `bidi`.
    *
    * ItemList priority has no effect here.
    *
    * @example
    * ```tsx
-   * extend(AdminPage.prototype, 'customFieldComponents', function (items) {
-   *   // You can access the AdminPage instance with `this` to access its `settings` property.
+   * extend(FormGroup.prototype, 'customFieldComponents', function (items) {
+   *   // `this` is the FormGroup.
    *
    *   // Prefixing the key with your extension ID is recommended to avoid collisions.
    *   items.add('my-ext.setting-component', (attrs) => {

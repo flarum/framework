@@ -30,8 +30,8 @@ class FulltextFilter extends AbstractFulltextFilter
         return $this->tags
             ->query()
             ->select('id')
-            ->where('name', 'like', "$searchValue%")
-            ->orWhere('slug', 'like', "$searchValue%");
+            ->whereLike('name', addcslashes($searchValue, '\\%_').'%')
+            ->orWhereLike('slug', addcslashes($searchValue, '\\%_').'%');
     }
 
     public function search(SearchState $state, string $value): void

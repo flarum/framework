@@ -59,6 +59,23 @@ class ClientMetadataTest extends TestCase
     }
 
     #[Test]
+    public function metadata_document_urls_must_not_contain_dot_segments(): void
+    {
+        $this->assertTrue(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/.well-known/client.json'));
+        $this->assertTrue(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/v1.2/client..json'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/../../../../users/1'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/oauth/./client.json'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/oauth/..'));
+        // What a browser resolves like "..": percent-encoded dots, "\" for "/", and dots around a tab or line break.
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/%2e%2E/users/1'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/.%2e/users/1'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/a\\..\\..\\users\\1'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl("https://app.example.com/.\t./users/1"));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl("https://app.example.com/.\n./users/1"));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/client .json'));
+    }
+
+    #[Test]
     public function at_most_ten_redirect_uris_of_2000_characters_are_accepted(): void
     {
         $this->assertCount(10, ClientMetadata::redirectUris(array_map(fn ($i) => "https://app.example.com/cb$i", range(1, 10))));

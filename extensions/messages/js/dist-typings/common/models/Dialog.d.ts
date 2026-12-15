@@ -49,6 +49,7 @@ export default class Dialog extends Model {
     recipient(): User | null | undefined;
     canAddMembers(): boolean | undefined;
     canRemoveMembers(): boolean | undefined;
+    canRemoveAdministrators(): boolean | undefined;
     /** Every member but the viewer, once the members are known. */
     recipients(): User[];
 }

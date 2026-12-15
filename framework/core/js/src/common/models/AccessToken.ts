@@ -24,7 +24,7 @@ export default class AccessToken extends Model {
     return Model.attribute<string>('lastIpAddress').call(this);
   }
   device() {
-    return Model.attribute<string>('device').call(this);
+    return Model.attribute<string | null>('device').call(this);
   }
   isCurrent() {
     return Model.attribute<boolean>('isCurrent').call(this);

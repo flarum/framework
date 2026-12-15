@@ -23,6 +23,7 @@ use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
 
@@ -144,6 +145,58 @@ class EagerLoadedRelationsAreScopedTest extends TestCase
             $body,
             'an eager-loaded relation was serialised without its resource scope'
         );
+    }
+
+    /**
+     * An endpoint's eager loads beneath a relationship also apply when the
+     * serializer loads a relationship of that name further down the includes.
+     */
+    #[Test]
+    #[DataProvider('eagerLoadMethods')]
+    public function a_relation_eager_loaded_beneath_a_nested_include_honours_its_resource_scope(bool $constrained)
+    {
+        $this->extend(
+            (new Extend\Model(Discussion::class))
+                ->belongsTo('linked', Discussion::class, 'last_post_number'),
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->fields(fn () => [ToOne::make('linked')->type('discussions')->includable()])
+                ->endpoint(Endpoint\Show::class, fn (Endpoint\Show $endpoint) => $constrained
+                    ? $endpoint->eagerLoadWhere('linked.firstPost', fn ($query) => $query->where('posts.id', '!=', 84))
+                    : $endpoint->eagerLoad(['linked.firstPost']))
+        );
+
+        $now = Carbon::now()->toDateTimeString();
+
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 81, 'title' => 'a', 'created_at' => $now, 'user_id' => 2, 'first_post_id' => 81, 'comment_count' => 1, 'last_post_number' => 82],
+                ['id' => 82, 'title' => 'b', 'created_at' => $now, 'user_id' => 2, 'first_post_id' => 82, 'comment_count' => 1, 'last_post_number' => 83],
+                ['id' => 83, 'title' => 'c', 'created_at' => $now, 'user_id' => 2, 'first_post_id' => 83, 'comment_count' => 1, 'last_post_number' => 84],
+                ['id' => 84, 'title' => 'd', 'created_at' => $now, 'user_id' => 2, 'first_post_id' => 84, 'comment_count' => 1],
+            ],
+            Post::class => [
+                ['id' => 81, 'number' => 1, 'discussion_id' => 81, 'created_at' => $now, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>a</p></t>'],
+                ['id' => 82, 'number' => 1, 'discussion_id' => 82, 'created_at' => $now, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>b</p></t>'],
+                ['id' => 83, 'number' => 1, 'discussion_id' => 83, 'created_at' => $now, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>EXCLUDED-BY-SCOPE</p></t>', 'hidden_at' => $now],
+                ['id' => 84, 'number' => 1, 'discussion_id' => 84, 'created_at' => $now, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>EXCLUDED-BY-CALLBACK</p></t>'],
+            ],
+            User::class => [$this->normalUser()],
+        ]);
+
+        $response = $this->send(
+            $this->request('GET', '/api/discussions/81')
+                ->withQueryParams(['include' => 'linked.linked.firstPost,linked.linked.linked.firstPost'])
+        );
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(200, $response->getStatusCode(), $body);
+        $this->assertStringNotContainsString('EXCLUDED-BY-SCOPE', $body);
+        $this->assertSame(! $constrained, str_contains($body, 'EXCLUDED-BY-CALLBACK'));
+    }
+
+    public static function eagerLoadMethods(): array
+    {
+        return ['eagerLoad' => [false], 'eagerLoadWhere' => [true]];
     }
 
     /**

@@ -16,10 +16,12 @@ use Flarum\Foundation\MaintenanceMode;
 use Flarum\Foundation\ValidationException;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\Event\LoginFailed;
 use Flarum\User\Exception\NotAuthenticatedException;
 use Flarum\User\Throttler\LoginThrottler;
 use Flarum\User\User;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
@@ -157,6 +159,8 @@ class LoginThrottleTest extends TestCase
     #[Test]
     public function requests_made_with_an_api_key_are_not_limited()
     {
+        $events = $this->recordLoginFailures();
+
         foreach (range(1, 8) as $attempt) {
             $response = $this->send(
                 $this->logInRequest('normal', 'incorrect')
@@ -167,6 +171,7 @@ class LoginThrottleTest extends TestCase
         }
 
         $this->assertEquals(200, $this->logIn('normal', 'too-obscure')->getStatusCode());
+        $this->assertCount(0, $events);
     }
 
     /**
@@ -186,9 +191,13 @@ class LoginThrottleTest extends TestCase
                 })
         );
 
+        $events = $this->recordLoginFailures();
+
         $this->failLogIns('normal', 5);
 
         $this->assertEquals(429, $this->logIn('normal', 'incorrect')->getStatusCode());
+        $this->assertCount(5, $events);
+        $this->assertEquals(2, $events[0]->user?->id);
     }
 
     /**
@@ -208,9 +217,65 @@ class LoginThrottleTest extends TestCase
                 })
         );
 
+        $events = $this->recordLoginFailures();
+
         foreach (range(1, 8) as $attempt) {
             $this->assertEquals(422, $this->logIn('normal', 'too-obscure')->getStatusCode(), "Attempt $attempt");
         }
+
+        $this->assertCount(0, $events);
+    }
+
+    #[Test]
+    public function a_failed_login_dispatches_an_event_with_the_matched_account()
+    {
+        $events = $this->recordLoginFailures();
+
+        $this->logIn('normal', 'incorrect', '192.0.2.7');
+        $this->logIn('nobody', 'incorrect');
+        $this->logIn('normal', 'too-obscure');
+
+        $this->assertCount(2, $events);
+        $this->assertEquals(2, $events[0]->user?->id);
+        $this->assertEquals('192.0.2.7', $events[0]->ipAddress);
+        $this->assertNull($events[1]->user);
+    }
+
+    #[Test]
+    public function a_failed_login_with_a_numeric_username_finds_the_account()
+    {
+        $events = $this->recordLoginFailures();
+
+        User::query()->whereKey(3)->update(['username' => '123']);
+
+        $this->send($this->requestWithJsonBody(
+            new ServerRequest(['REMOTE_ADDR' => '127.0.0.1'], [], '/api/token', 'POST'),
+            ['identification' => 123, 'password' => 'incorrect']
+        ));
+
+        $this->assertEquals(3, $events[0]->user?->id);
+    }
+
+    #[Test]
+    public function a_failed_login_from_the_login_form_dispatches_one_event()
+    {
+        $events = $this->recordLoginFailures();
+
+        $this->logIn('normal', 'incorrect', path: '/login');
+
+        $this->assertCount(1, $events);
+        $this->assertEquals(2, $events[0]->user?->id);
+    }
+
+    #[Test]
+    public function refused_logins_dispatch_no_event()
+    {
+        $this->failLogIns('normal', 5);
+
+        $events = $this->recordLoginFailures();
+
+        $this->assertEquals(429, $this->logIn('normal', 'incorrect')->getStatusCode());
+        $this->assertCount(0, $events);
     }
 
     /**
@@ -232,6 +297,20 @@ class LoginThrottleTest extends TestCase
         $page = $this->send($this->request('GET', '/maintenance/login', ['cookiesFrom' => $response]));
 
         $this->assertStringContainsString('Too many failed attempts', (string) $page->getBody());
+    }
+
+    /**
+     * @return \ArrayObject<int, LoginFailed>
+     */
+    protected function recordLoginFailures(): \ArrayObject
+    {
+        $events = new \ArrayObject();
+
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(LoginFailed::class, function (LoginFailed $event) use ($events) {
+            $events[] = $event;
+        });
+
+        return $events;
     }
 
     protected function failLogIns(string $identification, int $times, string $ip = '127.0.0.1'): void

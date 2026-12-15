@@ -156,6 +156,20 @@ class TerminateRevokedConnectionsTest extends TestCase
     }
 
     #[Test]
+    public function suspending_the_user_terminates_their_sockets_once_their_sessions_are_gone(): void
+    {
+        $this->extension('flarum-suspend');
+        $this->app();
+        $this->fakePusher();
+
+        $user = User::findOrFail(2);
+        $user->suspended_until = Carbon::now()->addDay();
+        $user->save();
+
+        $this->assertSame([['users', '2', 0]], $this->terminated);
+    }
+
+    #[Test]
     public function changing_the_password_terminates_the_users_sockets(): void
     {
         $this->app();

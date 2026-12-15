@@ -19,7 +19,10 @@ beforeAll(() => {
 });
 
 beforeEach(() => app.modal.close());
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 const alice = () => app.store.getById<User>('users', '2')!;
 const bob = () => app.store.getById<User>('users', '3')!;
@@ -37,6 +40,12 @@ async function open(attrs: Partial<IUserSelectionModalAttrs>) {
   manager.redraw();
 
   return manager;
+}
+
+async function search(manager: ReturnType<typeof mq>, query: string) {
+  manager.setValue('.UserSelectionModal-form-input input', query);
+  await jest.advanceTimersByTimeAsync(500);
+  manager.redraw();
 }
 
 describe('UserSelectionModal', () => {
@@ -95,5 +104,121 @@ describe('UserSelectionModal', () => {
     const manager = await open({ selected: [bob()], unavailable: (user: User) => (user === bob() ? 'Not available' : null) });
 
     expect(manager).toHaveElement('.UserSelectionModal-form-submit button[disabled]');
+  });
+
+  it.each(['constructor', '__proto__'])('searches for %s like any other name', async (query) => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    await search(manager, query);
+
+    expect(app.store.find).toHaveBeenLastCalledWith('users', { filter: { q: query } });
+    expect(manager).toHaveElement('.UserSearchResult[data-id="2"]');
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+  });
+
+  it('keeps a slow response under the query it was made for', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    let respondToAl!: (users: User[]) => void;
+    jest
+      .spyOn(app.store, 'find')
+      .mockImplementation(((type: string, params: { filter: { q: string } }) =>
+        params.filter.q === 'al' ? new Promise((resolve) => (respondToAl = resolve)) : Promise.resolve([bob()])) as never);
+
+    await search(manager, 'al');
+    await search(manager, 'bob');
+
+    respondToAl([alice()]);
+    await jest.advanceTimersByTimeAsync(500);
+    manager.redraw();
+
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+    expect(manager).not.toHaveElement('.UserSearchResult[data-id="2"]');
+
+    const searches = (app.store.find as jest.Mock).mock.calls.length;
+    await search(manager, 'al');
+
+    expect(manager).toHaveElement('.UserSearchResult[data-id="2"]');
+    expect(manager).not.toHaveElement('.UserSearchResult[data-id="3"]');
+    expect(app.store.find).toHaveBeenCalledTimes(searches);
+  });
+
+  it('still searches for what was typed before an earlier response arrived', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    let respondToAl!: (users: User[]) => void;
+    jest
+      .spyOn(app.store, 'find')
+      .mockImplementation(((type: string, params: { filter: { q: string } }) =>
+        params.filter.q === 'al' ? new Promise((resolve) => (respondToAl = resolve)) : Promise.resolve([bob()])) as never);
+
+    await search(manager, 'al');
+    manager.setValue('.UserSelectionModal-form-input input', 'bob');
+    respondToAl([alice()]);
+    await jest.advanceTimersByTimeAsync(500);
+    manager.redraw();
+
+    expect(app.store.find).toHaveBeenLastCalledWith('users', { filter: { q: 'bob' } });
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+    expect(manager).not.toHaveElement('.UserSearchResult[data-id="2"]');
+  });
+
+  it('searches for names with characters that are special in regular expressions', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    await search(manager, 'c++');
+
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+  });
+
+  it('keeps showing that it is searching until the latest search is done', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    const respond: Record<string, (users: User[]) => void> = {};
+    jest
+      .spyOn(app.store, 'find')
+      .mockImplementation(
+        ((type: string, params: { filter: { q: string } }) => new Promise((resolve) => (respond[params.filter.q] = resolve))) as never
+      );
+
+    await search(manager, 'al');
+    manager.setValue('.UserSelectionModal-form-input input', 'bob');
+    respond.al([alice()]);
+    await jest.advanceTimersByTimeAsync(0);
+    manager.redraw();
+    expect(manager).toHaveElement('.Modal-footer .LoadingIndicator');
+
+    await jest.advanceTimersByTimeAsync(500);
+    manager.redraw();
+    expect(manager).toHaveElement('.Modal-footer .LoadingIndicator');
+
+    // Results that are already there don't wait for the search under way.
+    manager.setValue('.UserSelectionModal-form-input input', 'al');
+    expect(manager).toHaveElement('.UserSearchResult[data-id="2"]');
+    expect(manager).not.toHaveElement('.Modal-footer .LoadingIndicator');
+
+    manager.setValue('.UserSelectionModal-form-input input', 'bob');
+    respond.bob([bob()]);
+    await jest.advanceTimersByTimeAsync(0);
+    manager.redraw();
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+    expect(manager).not.toHaveElement('.Modal-footer .LoadingIndicator');
+  });
+
+  it('stops showing that it is searching when the search fails', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+    // Settles without results. A real rejection would fail the test: the modal
+    // leaves it uncaught, as the request has already shown the error.
+    jest.spyOn(app.store, 'find').mockImplementation((() => ({ then: () => Promise.resolve() })) as never);
+
+    await search(manager, 'al');
+
+    expect(manager).not.toHaveElement('.Modal-footer');
   });
 });

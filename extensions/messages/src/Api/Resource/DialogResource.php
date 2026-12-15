@@ -170,6 +170,9 @@ class DialogResource extends Resource\AbstractDatabaseResource
             Schema\Boolean::make('canRemoveMembers')
                 ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
                 ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canRemoveMembersFrom($context->getActor(), $dialog)),
+            Schema\Boolean::make('canRemoveAdministrators')
+                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self && MessagingPermission::canRemoveMembersFrom($context->getActor(), $dialog))
+                ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canRemoveAdministrators($context->getActor())),
             Schema\Str::make('type')
                 ->description('The dialog type. direct is a conversation between members.')
                 ->minLength(3)
