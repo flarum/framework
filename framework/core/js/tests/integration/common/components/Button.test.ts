@@ -92,3 +92,32 @@ describe('Button forwards noStyleOverride to its icon', () => {
     expect(button.rootEl.querySelector('.Button-icon')?.className).toContain('fa-regular');
   });
 });
+
+describe('Button accessibility warning', () => {
+  const forumResource = () => app.data.resources.find((resource) => resource.type === 'forums')!;
+  let warn: jest.SpiedFunction<typeof console.warn>;
+
+  beforeAll(() => app.boot());
+
+  beforeEach(() => {
+    forumResource().attributes!.debug = true;
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+    delete forumResource().attributes!.debug;
+  });
+
+  it('warns about an icon-only button without an accessible name', () => {
+    mq(Button, { icon: 'fas fa-check' });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts a name given by aria-labelledby', () => {
+    mq(Button, { icon: 'fas fa-check', 'aria-labelledby': 'some-heading' });
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
