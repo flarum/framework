@@ -37,15 +37,15 @@ class ErasureRequest extends AbstractModel
 {
     use ScopeVisibilityTrait;
 
-    const STATUS_AWAITING_USER_CONFIRMATION = 'awaiting_user_confirmation';
-    const STATUS_USER_CONFIRMED = 'user_confirmed';
-    const STATUS_PROCESSING = 'processing';
-    const STATUS_CANCELLED = 'cancelled';
-    const STATUS_PROCESSED = 'processed';
-    const STATUS_MANUAL = 'manual';
+    public const STATUS_AWAITING_USER_CONFIRMATION = 'awaiting_user_confirmation';
+    public const STATUS_USER_CONFIRMED = 'user_confirmed';
+    public const STATUS_PROCESSING = 'processing';
+    public const STATUS_CANCELLED = 'cancelled';
+    public const STATUS_PROCESSED = 'processed';
+    public const STATUS_MANUAL = 'manual';
 
-    const MODE_ANONYMIZATION = 'anonymization';
-    const MODE_DELETION = 'deletion';
+    public const MODE_ANONYMIZATION = 'anonymization';
+    public const MODE_DELETION = 'deletion';
 
     protected $table = 'gdpr_erasure';
 

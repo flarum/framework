@@ -20,6 +20,7 @@ use Flarum\User\User;
 use Illuminate\Queue\Worker;
 use Illuminate\Queue\WorkerOptions;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 
 /**
@@ -67,7 +68,7 @@ class QueuedErasureTest extends TestCase
         $worker->runNextJob('flarum', 'default', new WorkerOptions(sleep: 0, maxTries: $maxTries));
     }
 
-    private function approveRequest(string $mode = ErasureRequest::MODE_DELETION): \Psr\Http\Message\ResponseInterface
+    private function approveRequest(string $mode = ErasureRequest::MODE_DELETION): ResponseInterface
     {
         return $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/1', [

@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Laminas\Diactoros\Response\EmptyResponse;
+use Throwable;
 use Tobyz\JsonApiServer\Context as OriginalContext;
 
 /**
@@ -211,7 +212,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
     {
         try {
             $this->queue->push(new ErasureJob($model));
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $model->releaseProcessing();
 
             throw $e;

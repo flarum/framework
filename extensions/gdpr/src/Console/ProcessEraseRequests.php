@@ -20,8 +20,8 @@ use Throwable;
 
 class ProcessEraseRequests extends Command
 {
-    const days = 30;
-    const MAX_ATTEMPTS = 3;
+    public const days = 30;
+    public const MAX_ATTEMPTS = 3;
     protected $signature = 'gdpr:process-erase-requests';
     protected $description = 'Process open erase requests with community default erase mode.';
 

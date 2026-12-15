@@ -25,6 +25,7 @@ use Flarum\User\User;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 
@@ -86,7 +87,7 @@ class ErasureRollbackTest extends TestCase
         parent::tearDown();
     }
 
-    protected function process(int $id = 1, string $mode = ErasureRequest::MODE_DELETION): \Psr\Http\Message\ResponseInterface
+    protected function process(int $id = 1, string $mode = ErasureRequest::MODE_DELETION): ResponseInterface
     {
         return $this->send(
             $this->request('PATCH', "/api/user-erasure-requests/$id", [
