@@ -280,6 +280,18 @@ class PageRangeTest extends TestCase
     }
 
     #[Test]
+    public function a_link_to_a_post_before_any_the_actor_can_see_shows_the_first_page()
+    {
+        $this->database()->table('posts')->whereBetween('id', [1, 5])->update(['hidden_at' => '2020-01-02 00:00:00', 'hidden_user_id' => 1]);
+
+        $response = $this->get('/d/1/3');
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $this->links($response)['canonical']);
+        $this->assertEquals(range(6, 20), $this->listedPosts($response));
+    }
+
+    #[Test]
     public function pages_count_only_the_posts_the_actor_can_see()
     {
         $this->database()->table('posts')->whereBetween('id', [15, 20])->update(['hidden_at' => '2020-01-02 00:00:00', 'hidden_user_id' => 1]);
