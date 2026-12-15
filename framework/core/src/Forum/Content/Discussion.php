@@ -82,7 +82,8 @@ class Discussion
             throw new RouteNotFoundException();
         }
 
-        // Posts deleted since the post's position was looked up can leave its page past the end.
+        // The listing can count fewer posts than the position lookup did (posts deleted in between,
+        // an extension narrowing the posts endpoint); the post's page then lies past the end.
         if ($page > $lastPage) {
             $page = $lastPage;
             $params['page']['offset'] = ($page - 1) * 20;
