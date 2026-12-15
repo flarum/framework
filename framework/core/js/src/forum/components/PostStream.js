@@ -652,10 +652,10 @@ export default class PostStream extends Component {
     this.stream.forceUpdateScrubber = true;
 
     return Promise.all([$container.promise(), this.stream.loadPromise]).then(() => {
-      // The reader left the discussion while the jump was under way.
-      if (!this.element.isConnected) return;
-
       m.redraw.sync();
+
+      // The stream was removed while the jump was under way.
+      if (!this.element.isConnected) return;
 
       // Rendering post contents will probably throw off our position.
       // To counter this, we'll scroll either:

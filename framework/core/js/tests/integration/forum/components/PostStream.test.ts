@@ -546,6 +546,7 @@ describe('PostStream jump position', () => {
   let nextId = 3000;
   let container: HTMLElement;
   let onPositionChange: jest.Mock;
+  let shown: boolean;
 
   function seed(postCount: number, loaded: number) {
     const base = nextId;
@@ -586,7 +587,8 @@ describe('PostStream jump position', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     onPositionChange = jest.fn();
-    m.mount(container, { view: () => (vnode = m(PostStream, { discussion, stream, onPositionChange })) });
+    shown = true;
+    m.mount(container, { view: () => shown && (vnode = m(PostStream, { discussion, stream, onPositionChange })) });
 
     const instance = vnode.state;
     instance.getMarginTop = () => 0;
@@ -692,6 +694,20 @@ describe('PostStream jump position', () => {
     stream.targetPost = { number: 20 };
     const jump = instance.scrollToNumber(20, false);
     m.mount(container, null);
+    await jump;
+    window.dispatchEvent(new Event('wheel'));
+
+    expect(emitted()).toEqual([]);
+  });
+
+  it('names no position when the jump redraws the stream away', async () => {
+    const { discussion, stream } = seed(60, 20);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    stream.targetPost = { number: 20 };
+    const jump = instance.scrollToNumber(20, false);
+    shown = false;
     await jump;
     window.dispatchEvent(new Event('wheel'));
 
