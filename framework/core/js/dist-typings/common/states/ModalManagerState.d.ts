@@ -58,6 +58,8 @@ export default class ModalManagerState {
      * If a value for `stackModal` is not provided, opening a new modal will close
      * any others currently being shown for backwards compatibility.
      *
+     * Rejects if the modal can't be loaded or opened; the error is logged either way, so a caller that doesn't wait needs no `.catch`.
+     *
      * @example <caption>Show a modal</caption>
      * app.modal.show(MyCoolModal, { attr: 'value' });
      *
@@ -69,6 +71,10 @@ export default class ModalManagerState {
      * app.modal.show(MyCoolStackedModal, { attr: 'value' }, true);
      */
     show(componentClass: UnsafeModalClass | AsyncModalClass, attrs?: Record<string, unknown>, stackModal?: boolean): Promise<void>;
+    /**
+     * @internal
+     */
+    protected showModal(componentClass: UnsafeModalClass | AsyncModalClass, attrs: Record<string, unknown>, stackModal: boolean): Promise<void>;
     /**
      * Closes the topmost currently open dialog, if one is open.
      */
