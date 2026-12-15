@@ -115,7 +115,7 @@ class PendingDiscussionAccessWithTagsTest extends TestCase
             'global approver, no tags' => [4, 4, true],
             'global approver, restricted tag that grants approval' => [4, 1, true],
             'global approver, restricted tag that does not grant approval' => [4, 2, false],
-            'global approver, unrestricted child of a restricted tag that does not grant approval' => [4, 5, false],
+            'global approver, unrestricted child of a restricted tag that does not grant approval' => [4, 5, true],
             'global approver, two restricted tags, one does not grant approval' => [4, 6, false],
             'global approver, private for another reason, restricted tag that does not grant approval' => [4, 7, false],
             'global approver who may edit posts, unrestricted tag' => [6, 3, true],

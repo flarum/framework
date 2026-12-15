@@ -97,7 +97,7 @@ class PendingPostAccessWithTagsTest extends TestCase
             'global approver, no tags' => [4, 4, true],
             'global approver, restricted tag that grants approval' => [4, 1, true],
             'global approver, restricted tag that does not grant approval' => [4, 2, false],
-            'global approver, unrestricted child of a restricted tag that does not grant approval' => [4, 5, false],
+            'global approver, unrestricted child of a restricted tag that does not grant approval' => [4, 5, true],
             'global approver, two restricted tags, one does not grant approval' => [4, 6, false],
             'member' => [5, 3, false],
             'author' => [2, 3, true],

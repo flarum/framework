@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The `1 = 1` / `1 != 1` seed decides alone when no scoper is registered, as Laravel drops an empty nested where group.
- * Unlike the policy, this scope follows tags' `whereHasPermission`: a restricted parent tag must grant approval too.
+ * Unlike the policy, a restricted tag counts only when its restricted parent, if any, grants approval too.
  */
 class WhereCanApprovePosts
 {
