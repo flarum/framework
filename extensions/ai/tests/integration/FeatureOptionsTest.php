@@ -130,6 +130,7 @@ class FeatureOptionsTest extends TestCase
         $ai = $this->app()->getContainer()->make(Ai::class);
         Http::fake(['*.test/*' => Http::response(
             "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"model\":\"claude-test\",\"usage\":{\"input_tokens\":12,\"output_tokens\":0}}}\n\n"
+            ."event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":5}}\n\n"
             ."event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
         )]);
 
