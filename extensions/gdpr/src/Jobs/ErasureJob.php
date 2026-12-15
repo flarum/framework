@@ -26,6 +26,7 @@ use Illuminate\Contracts\View\Factory as ViewFactory;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Schema\Builder;
 use Illuminate\Mail\Message;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 class ErasureJob extends GdprJob
@@ -52,6 +53,10 @@ class ErasureJob extends GdprJob
         UrlGenerator $url,
         ViewFactory $view,
     ): void {
+        if (! $this->erasureRequest->isProcessing()) {
+            return;
+        }
+
         $this->translator = $translator;
         $this->filesystemFactory = $filesystemFactory;
         $this->settings = $settings;
@@ -104,6 +109,44 @@ class ErasureJob extends GdprJob
             $user,
             $this->erasureRequest
         ));
+
+        // A count from an earlier attempt no longer applies, and the same row
+        // is reused when the user asks again.
+        if ($this->erasureRequest->failure_count) {
+            $this->erasureRequest->failure_count = 0;
+            $this->erasureRequest->save();
+        }
+    }
+
+    public function failed(?\Throwable $exception = null): void
+    {
+        $request = $this->erasureRequest->fresh();
+
+        if (! $request?->isProcessing()) {
+            return;
+        }
+
+        $user = User::query()->find($request->user_id);
+
+        // A failure sending the completion email must not reopen a completed erasure.
+        if (! $user || ($request->processed_mode === ErasureRequest::MODE_ANONYMIZATION && $user->anonymized)) {
+            return;
+        }
+
+        $request->status = $request->status !== ErasureRequest::STATUS_MANUAL && $request->user_confirmed_at
+            ? ErasureRequest::STATUS_USER_CONFIRMED
+            : ErasureRequest::STATUS_MANUAL;
+        $request->processed_at = null;
+        $request->failure_count++;
+        $request->save();
+
+        resolve(LoggerInterface::class)->error(sprintf(
+            'Erasure request %d for user %d failed (attempt %d). %s',
+            $request->id,
+            $request->user_id,
+            $request->failure_count,
+            $request->isConfirmed() ? 'The scheduler will retry it.' : 'A manual retry is required.'
+        ), ['exception' => $exception]);
     }
 
     private function deletion(User $user, DataProcessor $processor): void

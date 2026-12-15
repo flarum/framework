@@ -15,6 +15,7 @@ use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Queue\Queue;
+use Throwable;
 
 class ProcessEraseRequests extends Command
 {
@@ -25,18 +26,26 @@ class ProcessEraseRequests extends Command
     public function handle(Queue $queue, SettingsRepositoryInterface $settings): void
     {
         ErasureRequest::query()
-            ->whereNotNull('user_confirmed_at')
+            ->where('status', ErasureRequest::STATUS_USER_CONFIRMED)
             ->whereNull('processed_at')
             ->where('user_confirmed_at', '<=', Carbon::now()->subDays(static::days))
             ->whereNull('cancelled_at')
-            ->each(function (ErasureRequest $request) use ($queue, $settings) {
+            ->eachById(function (ErasureRequest $request) use ($queue, $settings) {
                 $request->status = ErasureRequest::STATUS_PROCESSED;
                 $request->processed_at = Carbon::now();
                 $request->processed_mode = $request->processed_mode ?? $settings->get('flarum-gdpr.default-erasure');
                 $request->processor_comment = 'Automatically processed after '.static::days.' days through scheduled task.';
                 $request->save();
 
-                $queue->push(new ErasureJob($request));
+                $job = new ErasureJob($request);
+
+                try {
+                    $queue->push($job);
+                } catch (Throwable $e) {
+                    // A rejected push never reaches a worker. On the sync queue
+                    // failed() checks whether the request was already reopened.
+                    $job->failed($e);
+                }
             });
     }
 }
