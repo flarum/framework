@@ -595,7 +595,7 @@ describe('PostStream jump position', () => {
   }
 
   // Stacks the rendered items, postHeight apart, and clamps scrolling to the
-  // end of the page as a browser does.
+  // end of the page as a browser does. Items no longer in the page measure 0.
   function layOut() {
     const items = () => Array.from(container.querySelectorAll('.PostStream-item'));
     const pageHeight = () => items().length * postHeight;
@@ -604,7 +604,9 @@ describe('PostStream jump position', () => {
     jest.spyOn($.fn, 'offset').mockImplementation(function (this: JQuery) {
       return { top: Math.max(0, items().indexOf(this[0] as Element)) * postHeight, left: 0 };
     } as any);
-    jest.spyOn($.fn, 'outerHeight').mockReturnValue(postHeight as any);
+    jest.spyOn($.fn, 'outerHeight').mockImplementation(function (this: JQuery) {
+      return items().includes(this[0] as Element) ? postHeight : 0;
+    } as any);
     jest.spyOn($.fn, 'height').mockImplementation(function (this: JQuery) {
       if (this[0] === (window as any)) return viewport;
 
@@ -665,6 +667,20 @@ describe('PostStream jump position', () => {
     window.dispatchEvent(new Event('wheel'));
 
     expect(emitted().pop()).toBe(6);
+  });
+
+  it('names no position once the stream is removed during a jump', async () => {
+    const { discussion, stream } = seed(60, 20);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    stream.targetPost = { number: 20 };
+    const jump = instance.scrollToNumber(20, false);
+    m.mount(container, null);
+    await jump;
+    window.dispatchEvent(new Event('wheel'));
+
+    expect(emitted()).toEqual([]);
   });
 });
 
