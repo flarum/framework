@@ -9,6 +9,8 @@
 
 namespace Flarum\Gdpr\tests\integration\api;
 
+use Carbon\Carbon;
+use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
@@ -128,5 +130,48 @@ class ForumAttributesTest extends TestCase
 
         $this->assertTrue($json['data']['attributes']['canProcessErasureRequests']);
         $this->assertArrayHasKey('erasureRequestCount', $json['data']['attributes']);
+    }
+
+    #[Test]
+    public function actor_erasure_request_is_included_in_forum_payload()
+    {
+        $this->prepareDatabase([
+            ErasureRequest::class => [
+                [
+                    'id' => 1,
+                    'user_id' => 2,
+                    'status' => ErasureRequest::STATUS_PROCESSING,
+                    'reason' => 'No longer using this forum.',
+                    'created_at' => Carbon::now()->subDays(2),
+                    'user_confirmed_at' => Carbon::now()->subDay(),
+                    'processing_started_at' => Carbon::now(),
+                ],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('GET', '/api', ['authenticatedAs' => 2])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $json = json_decode($response->getBody()->getContents(), true);
+        $included = $json['included'] ?? [];
+
+        $actor = null;
+        $erasure = null;
+        foreach ($included as $item) {
+            if (($item['type'] ?? null) === 'users' && ($item['id'] ?? null) === '2') {
+                $actor = $item;
+            }
+            if (($item['type'] ?? null) === 'user-erasure-requests' && ($item['id'] ?? null) === '1') {
+                $erasure = $item;
+            }
+        }
+
+        $this->assertNotNull($actor);
+        $this->assertEquals('1', $actor['relationships']['erasureRequest']['data']['id'] ?? null);
+        $this->assertNotNull($erasure);
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSING, $erasure['attributes']['status'] ?? null);
     }
 }

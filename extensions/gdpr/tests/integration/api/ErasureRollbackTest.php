@@ -16,7 +16,9 @@ use Flarum\Gdpr\Data\Type;
 use Flarum\Gdpr\DataProcessor;
 use Flarum\Gdpr\Events\Erased;
 use Flarum\Gdpr\Extend\UserData;
+use Flarum\Gdpr\Jobs\ErasureJob;
 use Flarum\Gdpr\Models\ErasureRequest;
+use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
@@ -29,6 +31,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
+use ReflectionProperty;
 use RuntimeException;
 
 /**
@@ -136,8 +139,15 @@ class ErasureRollbackTest extends TestCase
         $disk = $this->app()->getContainer()->make(Factory::class)->disk('flarum-avatars');
         $disk->put('rollback-avatar.png', 'avatar-bytes');
 
+        Notification::setSubjectModel('postLiked', Post::class);
+        $this->database()->table('notifications')->insert([
+            ['id' => 101, 'user_id' => 3, 'from_user_id' => 5, 'type' => 'postLiked', 'subject_id' => 1, 'created_at' => Carbon::now(), 'is_deleted' => 0],
+            ['id' => 102, 'user_id' => 3, 'from_user_id' => 2, 'type' => 'postLiked', 'subject_id' => 999, 'created_at' => Carbon::now(), 'is_deleted' => 0],
+        ]);
+
         $this->assertEquals(500, $this->process()->getStatusCode());
         $this->assertTrue($disk->exists('rollback-avatar.png'));
+        $this->assertNotNull(Notification::find(101), 'Post notification must survive a rolled-back deletion.');
 
         DataProcessor::removeType(SelectiveThrowingType::class);
 
@@ -147,6 +157,8 @@ class ErasureRollbackTest extends TestCase
 
         $this->assertNull(User::find(5));
         $this->assertFalse($disk->exists('rollback-avatar.png'), 'Avatar file must be deleted once erasure commits.');
+        $this->assertNull(Notification::find(101), 'Post notification must be deleted when erasure commits.');
+        $this->assertNotNull(Notification::find(102), 'Unrelated notifications must remain untouched.');
 
         $request = ErasureRequest::find(1);
         $this->assertEquals(ErasureRequest::STATUS_PROCESSED, $request->status);
@@ -252,7 +264,7 @@ class ErasureRollbackTest extends TestCase
     }
 
     #[Test]
-    public function failed_manual_erasure_without_prior_request_deletes_temporary_row_so_member_can_request()
+    public function failed_manual_erasure_without_prior_request_cancels_row_so_member_can_request()
     {
         SelectiveThrowingType::$failingUserIds = [2];
 
@@ -265,7 +277,13 @@ class ErasureRollbackTest extends TestCase
 
         $this->assertEquals(500, $failedResponse->getStatusCode());
         $this->assertNotNull(User::find(2));
-        $this->assertNull(ErasureRequest::query()->where('user_id', 2)->first());
+
+        $row = ErasureRequest::query()->where('user_id', 2)->first();
+        $this->assertNotNull($row, 'Row must be retained in cancelled state so failed jobs can still be retried without 404.');
+        $this->assertEquals(ErasureRequest::STATUS_CANCELLED, $row->status);
+        $this->assertNotNull($row->cancelled_at);
+        $this->assertNull($row->processed_at);
+        $this->assertNull($row->processing_started_at);
 
         // Member is not blocked from creating their own erasure request after a failed admin deletion.
         $createResponse = $this->send(
@@ -279,6 +297,65 @@ class ErasureRollbackTest extends TestCase
         );
 
         $this->assertEquals(201, $createResponse->getStatusCode(), (string) $createResponse->getBody());
+    }
+
+    #[Test]
+    public function failed_manual_erasure_preserves_long_multibyte_reason_and_unreadable_snapshot()
+    {
+        $this->app();
+
+        $longReason = str_repeat('а', 12000);
+        ErasureRequest::query()->whereKey(1)->update([
+            'reason' => $longReason,
+        ]);
+
+        $failedResponse = $this->send(
+            $this->request('DELETE', '/api/users/5', [
+                'authenticatedAs' => 1,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+
+        $this->assertEquals(500, $failedResponse->getStatusCode());
+
+        $restored = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $restored->status);
+        $this->assertSame($longReason, $restored->reason);
+
+        // An unreadable raw snapshot must never be treated as "no earlier request".
+        ErasureRequest::query()->whereKey(1)->update([
+            'status' => ErasureRequest::STATUS_MANUAL,
+            'processed_at' => null,
+            'processing_started_at' => Carbon::now(),
+            'previous_state' => '{"status":"user_confirmed","truncated',
+        ]);
+
+        $corrupted = ErasureRequest::find(1);
+        $this->assertTrue($corrupted->releaseProcessing());
+        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, ErasureRequest::find(1)->status);
+        $this->assertSame($longReason, ErasureRequest::find(1)->reason);
+    }
+
+    #[Test]
+    public function migration_clears_stale_processed_at_on_open_requests()
+    {
+        $this->app();
+
+        $staleProcessedAt = Carbon::now()->subDay()->startOfSecond();
+        ErasureRequest::query()->whereKey(1)->update([
+            'status' => ErasureRequest::STATUS_USER_CONFIRMED,
+            'processed_at' => $staleProcessedAt,
+        ]);
+        ErasureRequest::query()->whereKey(2)->update([
+            'status' => ErasureRequest::STATUS_PROCESSED,
+            'processed_at' => $staleProcessedAt,
+        ]);
+
+        $migration = require __DIR__.'/../../../migrations/2026_12_15_000000_add_auto_attempts_to_gdpr_erasure_table.php';
+        $migration['up']($this->database()->getSchemaBuilder());
+
+        $this->assertNull(ErasureRequest::find(1)->processed_at);
+        $this->assertTrue($staleProcessedAt->equalTo(ErasureRequest::find(2)->processed_at));
     }
 
     #[Test]
@@ -439,6 +516,90 @@ class ErasureRollbackTest extends TestCase
             $records,
             fn (array $entry) => $entry['level'] === 'error' && str_contains($entry['message'], 'SMTP connection refused.')
         ));
+    }
+
+    #[Test]
+    public function erased_listener_failure_still_sends_confirmation_email_and_does_not_reopen_pre_upgrade_erasure()
+    {
+        SelectiveThrowingType::$failingUserIds = [];
+
+        $container = $this->app()->getContainer();
+
+        ErasureRequest::query()->whereKey(1)->update([
+            'status' => ErasureRequest::STATUS_PROCESSED,
+            'processed_at' => Carbon::now()->subMinute(),
+            'processed_by' => 3,
+            'processed_mode' => ErasureRequest::MODE_ANONYMIZATION,
+        ]);
+
+        $sentCount = 0;
+        $spyMailer = new class($sentCount) implements Mailer {
+            public int $sentCount;
+
+            public function __construct(int &$sentCount)
+            {
+                $this->sentCount = &$sentCount;
+            }
+
+            public function to($users)
+            {
+                return null;
+            }
+
+            public function cc($users)
+            {
+                return null;
+            }
+
+            public function bcc($users)
+            {
+                return null;
+            }
+
+            public function raw($text, $callback)
+            {
+                $this->sentCount++;
+            }
+
+            public function send($view, array $data = [], $callback = null)
+            {
+                $this->sentCount++;
+            }
+
+            public function sendNow($mailable, array $data = [], $callback = null)
+            {
+                $this->sentCount++;
+            }
+
+            public function failures()
+            {
+                return [];
+            }
+        };
+        $container->instance(Mailer::class, $spyMailer);
+        $container->instance('mailer', $spyMailer);
+
+        $container->make('events')->listen(Erased::class, function () {
+            throw new RuntimeException('Audit listener failed.');
+        });
+
+        $job = new ErasureJob(ErasureRequest::find(1));
+        $prop = new ReflectionProperty(ErasureJob::class, 'claimedBeforeDispatch');
+        $prop->setValue($job, false);
+
+        try {
+            $container->call([$job, 'handle']);
+            $this->fail('Expected Erased listener exception to propagate.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Audit listener failed.', $e->getMessage());
+            $job->failed($e);
+        }
+
+        $this->assertSame(1, $sentCount, 'Confirmation email must still be sent when an Erased listener throws.');
+
+        $request = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSED, $request->status, 'Committed pre-upgrade erasure must not be reopened when a post-commit listener fails.');
+        $this->assertNotNull($request->processed_at);
     }
 }
 

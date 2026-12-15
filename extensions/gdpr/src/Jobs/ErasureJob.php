@@ -40,12 +40,14 @@ class ErasureJob extends GdprJob
     protected UrlGenerator $url;
 
     /**
-     * Jobs constructed after the transactional erasure change set this to true.
-     * Jobs serialized before the upgrade omit this property, so unserialize()
-     * leaves it false and handle() can recognise pre-upgrade rows whose
-     * processed_at timestamp was written before queueing.
+     * False when unserializing jobs queued before the transactional change,
+     * which wrote processed_at before dispatch.
      */
     private bool $claimedBeforeDispatch = false;
+
+    private bool $committed = false;
+
+    private ?int $outerTransactionLevel = null;
 
     public function __construct(private ErasureRequest $erasureRequest)
     {
@@ -73,6 +75,9 @@ class ErasureJob extends GdprJob
 
         $this->schema = $connection->getSchemaBuilder();
 
+        $this->committed = false;
+        $this->outerTransactionLevel = $connection->transactionLevel();
+
         $erased = false;
         $username = '';
         $email = '';
@@ -81,9 +86,6 @@ class ErasureJob extends GdprJob
         $user = null;
 
         try {
-            // Lock and re-read the request inside the transaction so a
-            // concurrent cancellation or duplicate job cannot erase the user,
-            // and any failing data type rolls back all database changes cleanly.
             $connection->transaction(function () use (
                 $processor,
                 $events,
@@ -110,7 +112,13 @@ class ErasureJob extends GdprJob
                     return;
                 }
 
-                if ($request->isCancelled()) {
+                // Pre-upgrade UserResourceDeleteEndpoint did not clear cancelled_at,
+                // so pre-upgrade jobs check only the status column.
+                $isCancelled = $this->claimedBeforeDispatch
+                    ? $request->isCancelled()
+                    : $request->status === ErasureRequest::STATUS_CANCELLED;
+
+                if ($isCancelled) {
                     $logger->warning(
                         sprintf('Skipping erasure job for request #%d: request was cancelled.', $request->id),
                         ['erasure_request_id' => $request->id, 'status' => $request->status]
@@ -198,8 +206,7 @@ class ErasureJob extends GdprJob
 
                 $events->dispatch(new Erasing($request));
 
-                // Capture the user's locale on the shared translator before
-                // anonymization wipes their preferences.
+                // Capture the user's locale before anonymization wipes their preferences.
                 $locale = $user->getPreference('locale') ?? $this->settings->get('default_locale');
                 $translator->setLocale($locale);
 
@@ -220,45 +227,60 @@ class ErasureJob extends GdprJob
             return;
         }
 
-        // Dispatch Erased before sending mail so audit listeners always record
-        // the committed erasure even if mail delivery fails.
-        $events->dispatch(new Erased(
-            $username,
-            $email,
-            $mode,
-            $user,
-            $this->erasureRequest
-        ));
+        $this->committed = true;
 
+        // Dispatch Erased before mail so audit listeners record the erasure even
+        // if mail fails, and still send the confirmation email if a listener throws.
         try {
-            if ($locale !== null) {
-                $translator->setLocale($locale);
-            }
+            $events->dispatch(new Erased(
+                $username,
+                $email,
+                $mode,
+                $user,
+                $this->erasureRequest
+            ));
+        } finally {
+            try {
+                if ($locale !== null) {
+                    $translator->setLocale($locale);
+                }
 
-            $this->sendUserConfirmation($mode, $username, $email, $mailer, $translator, $view);
-        } catch (Throwable $e) {
-            $logger->error(
-                sprintf('Could not send erasure confirmation email for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
-                ['exception' => $e, 'erasure_request_id' => $this->erasureRequest->id]
-            );
+                $this->sendUserConfirmation($mode, $username, $email, $mailer, $translator, $view);
+            } catch (Throwable $e) {
+                $logger->error(
+                    sprintf('Could not send erasure confirmation email for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
+                    ['exception' => $e, 'erasure_request_id' => $this->erasureRequest->id]
+                );
+            }
         }
     }
 
     public function failed(Throwable $e): void
     {
+        if ($this->committed) {
+            return;
+        }
+
+        // On a worker timeout Laravel invokes failed() while the job's transaction
+        // is still open; roll it back first so releasing the request is not rolled back.
+        if ($this->outerTransactionLevel !== null) {
+            $connection = $this->erasureRequest->getConnection();
+
+            while ($connection->transactionLevel() > $this->outerTransactionLevel) {
+                $connection->rollBack();
+            }
+        }
+
         $this->releaseOnFailure();
     }
 
     private function releaseOnFailure(): void
     {
-        if ($this->erasureRequest->releaseProcessing()) {
+        if ($this->committed || $this->erasureRequest->releaseProcessing()) {
             return;
         }
 
         if (! $this->claimedBeforeDispatch) {
-            // A pre-upgrade job whose row already had processed_at set failed
-            // before committing; clear processed_at so it does not falsely read
-            // as completed.
             $reset = ErasureRequest::query()
                 ->whereKey($this->erasureRequest->id)
                 ->where('status', ErasureRequest::STATUS_PROCESSED)
@@ -287,7 +309,14 @@ class ErasureJob extends GdprJob
                         $manual->processing_started_at = null;
                         $manual->save();
                     } else {
-                        $manual->delete();
+                        $manual->status = ErasureRequest::STATUS_CANCELLED;
+                        $manual->cancelled_at = Carbon::now();
+                        $manual->processed_at = null;
+                        $manual->processed_by = null;
+                        $manual->processed_mode = null;
+                        $manual->processor_comment = null;
+                        $manual->processing_started_at = null;
+                        $manual->save();
                     }
                 }
             }

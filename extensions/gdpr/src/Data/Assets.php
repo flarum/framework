@@ -53,12 +53,7 @@ class Assets extends Type
     public function delete(): void
     {
         if ($this->user->avatar_url) {
-            $fileName = $this->getAvatarFileName();
-
-            // Delegate to AvatarUploader so all HiDPI variants (@2x, @3x) are
-            // removed after the erasure transaction commits and post-commit
-            // disk errors are logged instead of aborting the job.
-            resolve(AvatarUploader::class)->deleteAllVariants($fileName);
+            resolve(AvatarUploader::class)->deleteAllVariants($this->getAvatarFileName());
         }
     }
 

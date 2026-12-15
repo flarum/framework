@@ -138,10 +138,8 @@ class AvatarUploader
 
     /**
      * Delete the base file and all HiDPI variants (@2x, @3x) for a given base path.
-     * When a database connection is available, defers filesystem removal until the
-     * current transaction commits (executing immediately outside a transaction) and
-     * logs post-commit disk errors rather than aborting committed work.
-     * Safe to call with external URLs — the filesystem exists() check guards against it.
+     * Defers removal until after the current database transaction commits when a
+     * connection is available. Safe to call with external URLs.
      */
     public function deleteAllVariants(string $basePath): void
     {

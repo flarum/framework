@@ -307,7 +307,16 @@ class QueuedErasureTest extends TestCase
         $this->runNextQueuedJob(maxTries: 1);
 
         $this->assertNotNull(User::find(2));
-        $this->assertNull(ErasureRequest::query()->where('user_id', 2)->first());
+        $cancelledRow = ErasureRequest::query()->where('user_id', 2)->first();
+        $this->assertNotNull($cancelledRow);
+        $this->assertEquals(ErasureRequest::STATUS_CANCELLED, $cancelledRow->status);
+
+        // Retrying the failed job after failure must unserialize cleanly (no 404) and skip.
+        QueuedThrowingType::$shouldFail = false;
+        $container = $this->app()->getContainer();
+        $container->make(Queue::class)->push(new ErasureJob($cancelledRow));
+        $this->runNextQueuedJob();
+        $this->assertNotNull(User::find(2));
 
         $createResponse = $this->send(
             $this->request('POST', '/api/user-erasure-requests', [
@@ -322,54 +331,71 @@ class QueuedErasureTest extends TestCase
     }
 
     #[Test]
-    public function stale_processing_and_manual_requests_are_released_by_scheduled_command()
+    public function stale_processing_and_manual_requests_are_requeued_preserving_mode_and_attempts()
     {
         $app = $this->app();
 
-        // Keep user_confirmed_at recent so releasing does not immediately re-queue via the 30-day rule.
-        $recentConfirm = Carbon::now()->subDay()->startOfSecond();
+        // Older than 30 days so a naive reset-and-reclaim would overwrite deletion with default anonymization.
         ErasureRequest::query()->whereKey(1)->update([
             'status' => ErasureRequest::STATUS_PROCESSING,
-            'user_confirmed_at' => $recentConfirm,
+            'user_confirmed_at' => Carbon::now()->subDays(35),
             'processed_by' => 3,
             'processed_mode' => ErasureRequest::MODE_DELETION,
+            'processor_comment' => 'Moderator approved deletion',
+            'auto_attempts' => 0,
             'processing_started_at' => Carbon::now()->subHour(),
         ]);
 
-        // Fresh processing request must NOT be released yet.
+        // Fresh processing request must not be re-queued yet.
         $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
-        $this->assertEquals(ErasureRequest::STATUS_PROCESSING, ErasureRequest::find(1)->status);
+        $this->assertSame(0, $this->database()->table('queue_jobs')->count());
 
-        // Once older than STALE_PROCESSING_HOURS, the command releases it back to user_confirmed.
+        // Once older than STALE_PROCESSING_HOURS, the command re-queues the same
+        // request keeping its moderator mode and without burning an auto_attempt.
         ErasureRequest::query()->whereKey(1)->update([
             'processing_started_at' => Carbon::now()->subHours(ProcessEraseRequests::STALE_PROCESSING_HOURS + 1),
         ]);
 
         $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
 
-        $released = ErasureRequest::find(1);
-        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $released->status);
-        $this->assertNull($released->processed_by);
-        $this->assertNull($released->processed_mode);
-        $this->assertNull($released->processing_started_at);
+        $requeued = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSING, $requeued->status);
+        $this->assertEquals(3, $requeued->processed_by);
+        $this->assertEquals(ErasureRequest::MODE_DELETION, $requeued->processed_mode);
+        $this->assertEquals('Moderator approved deletion', $requeued->processor_comment);
+        $this->assertEquals(0, $requeued->auto_attempts);
+        $this->assertSame(1, $this->database()->table('queue_jobs')->count());
 
-        // A stale queued manual deletion with a prior user_confirmed snapshot is also restored.
-        $snapshot = $released->snapshotForRestore();
-        ErasureRequest::query()->whereKey(1)->update([
-            'status' => ErasureRequest::STATUS_MANUAL,
-            'processed_by' => 1,
-            'processed_mode' => ErasureRequest::MODE_DELETION,
-            'processed_at' => null,
-            'processing_started_at' => Carbon::now()->subHours(ProcessEraseRequests::STALE_PROCESSING_HOURS + 1),
-            'previous_state' => json_encode($snapshot),
-        ]);
+        // Simulate a duplicate job already waiting on a backlogged queue: running
+        // both completes the deletion once and safely skips the second.
+        $this->app()->getContainer()->make(Queue::class)->push(new ErasureJob($requeued));
+        $this->runNextQueuedJob();
+        $this->runNextQueuedJob();
+
+        $this->assertNull(User::find(5));
+        $done = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSED, $done->status);
+        $this->assertEquals(ErasureRequest::MODE_DELETION, $done->processed_mode);
+        $this->assertNotNull($done->processed_at);
+
+        // Stale queued manual deletion for user 2 is also re-queued intact.
+        $manual = new ErasureRequest();
+        $manual->user_id = 2;
+        $manual->status = ErasureRequest::STATUS_MANUAL;
+        $manual->created_at = Carbon::now()->subHours(ProcessEraseRequests::STALE_PROCESSING_HOURS + 1);
+        $manual->processed_by = 1;
+        $manual->processed_mode = ErasureRequest::MODE_DELETION;
+        $manual->processing_started_at = Carbon::now()->subHours(ProcessEraseRequests::STALE_PROCESSING_HOURS + 1);
+        $manual->save();
 
         $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
 
-        $restored = ErasureRequest::find(1);
-        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $restored->status);
-        $this->assertNull($restored->processing_started_at);
-        $this->assertNull($restored->previous_state);
+        $this->assertSame(1, $this->database()->table('queue_jobs')->count());
+        $this->assertEquals(ErasureRequest::STATUS_MANUAL, $manual->fresh()->status);
+
+        $this->runNextQueuedJob();
+        $this->assertNull(User::find(2));
+        $this->assertNotNull($manual->fresh()->processed_at);
     }
 
     #[Test]
@@ -430,6 +456,61 @@ class QueuedErasureTest extends TestCase
         $request = ErasureRequest::find(1);
         $this->assertEquals(ErasureRequest::STATUS_PROCESSED, $request->status);
         $this->assertNotNull($request->processed_at);
+    }
+
+    #[Test]
+    public function pre_upgrade_queued_manual_job_with_stale_cancelled_at_still_erases_user()
+    {
+        $container = $this->app()->getContainer();
+
+        // Pre-upgrade UserResourceDeleteEndpoint left cancelled_at set when overwriting a cancelled row.
+        ErasureRequest::query()->whereKey(1)->update([
+            'status' => ErasureRequest::STATUS_MANUAL,
+            'cancelled_at' => Carbon::now()->subDays(2),
+            'processed_at' => Carbon::now()->subMinute(),
+            'processed_by' => 1,
+            'processed_mode' => ErasureRequest::MODE_DELETION,
+            'processing_started_at' => null,
+        ]);
+
+        $job = new ErasureJob(ErasureRequest::find(1));
+        $prop = new ReflectionProperty(ErasureJob::class, 'claimedBeforeDispatch');
+        $prop->setValue($job, false);
+
+        $container->make(Queue::class)->push($job);
+        $this->runNextQueuedJob();
+
+        $this->assertNull(User::find(5), 'Pre-upgrade manual job with stale cancelled_at must still erase the user.');
+    }
+
+    #[Test]
+    public function failed_rolls_back_open_transaction_before_releasing_request()
+    {
+        $this->app();
+
+        ErasureRequest::query()->whereKey(1)->update([
+            'status' => ErasureRequest::STATUS_PROCESSING,
+            'processed_by' => 3,
+            'processed_mode' => ErasureRequest::MODE_DELETION,
+            'processing_started_at' => Carbon::now(),
+        ]);
+
+        $request = ErasureRequest::find(1);
+        $db = $request->getConnection();
+        $outerLevel = $db->transactionLevel();
+
+        $job = new ErasureJob($request);
+        $levelProp = new ReflectionProperty(ErasureJob::class, 'outerTransactionLevel');
+        $levelProp->setValue($job, $outerLevel);
+
+        // Simulate a worker timeout firing failed() while the job's transaction is still open.
+        $db->beginTransaction();
+        $this->assertSame($outerLevel + 1, $db->transactionLevel());
+
+        $job->failed(new RuntimeException('Worker timed out.'));
+
+        $this->assertSame($outerLevel, $db->transactionLevel());
+        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, ErasureRequest::find(1)->status);
     }
 
     #[Test]

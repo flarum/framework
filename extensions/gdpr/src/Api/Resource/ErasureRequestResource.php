@@ -258,20 +258,22 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
     public function update(object $model, OriginalContext $context): object
     {
+        $attributes = array_merge($model->getDirty(), [
+            'status' => ErasureRequest::STATUS_PROCESSING,
+            'processed_by' => $context->getActor()->id,
+            'processed_at' => null,
+            'processed_mode' => $model->processed_mode,
+            'processor_comment' => $model->processor_comment,
+            'processing_started_at' => Carbon::now(),
+        ]);
+
         $claimed = ErasureRequest::query()
             ->whereKey($model->id)
             ->where('status', ErasureRequest::STATUS_USER_CONFIRMED)
             ->whereNotNull('user_confirmed_at')
             ->whereNull('processed_at')
             ->whereNull('cancelled_at')
-            ->update([
-                'status' => ErasureRequest::STATUS_PROCESSING,
-                'processed_by' => $context->getActor()->id,
-                'processed_at' => null,
-                'processed_mode' => $model->processed_mode,
-                'processor_comment' => $model->processor_comment,
-                'processing_started_at' => Carbon::now(),
-            ]);
+            ->update($attributes);
 
         if ($claimed === 0) {
             throw new PermissionDeniedException();
@@ -292,8 +294,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
             throw $e;
         }
 
-        // With a synchronous queue the job has already run and updated the
-        // request, so show its outcome instead of the pre-job state.
+        // Refresh so synchronous queues return the completed request state.
         $model->refresh();
 
         return $model;

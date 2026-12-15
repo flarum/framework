@@ -28,7 +28,7 @@ class ProcessEraseRequests extends Command
 
     public function handle(Queue $queue, SettingsRepositoryInterface $settings, LoggerInterface $logger): void
     {
-        $this->releaseStaleRequests($logger);
+        $this->requeueStaleRequests($queue, $logger);
 
         $defaultMode = $settings->get('flarum-gdpr.default-erasure');
         $comment = 'Automatically processed after '.static::days.' days through scheduled task.';
@@ -40,7 +40,7 @@ class ProcessEraseRequests extends Command
             ->where('user_confirmed_at', '<=', Carbon::now()->subDays(static::days))
             ->whereNull('cancelled_at')
             ->where('auto_attempts', '<', static::MAX_ATTEMPTS)
-            ->each(function (ErasureRequest $request) use ($queue, $logger, $defaultMode, $comment) {
+            ->eachById(function (ErasureRequest $request) use ($queue, $logger, $defaultMode, $comment) {
                 $claimed = ErasureRequest::query()
                     ->whereKey($request->id)
                     ->where('status', ErasureRequest::STATUS_USER_CONFIRMED)
@@ -77,23 +77,51 @@ class ProcessEraseRequests extends Command
             });
     }
 
-    protected function releaseStaleRequests(LoggerInterface $logger): void
+    protected function requeueStaleRequests(Queue $queue, LoggerInterface $logger): void
     {
         $cutoff = Carbon::now()->subHours(static::STALE_PROCESSING_HOURS);
 
+        // Re-queue rather than resetting to user_confirmed so a backlogged worker
+        // does not lose a moderator's chosen mode, an admin deletion, or consume
+        // automatic retry attempts; ErasureJob's row lock makes duplicates safe.
         ErasureRequest::query()
             ->whereIn('status', [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_MANUAL])
             ->whereNull('processed_at')
             ->whereNotNull('processing_started_at')
             ->where('processing_started_at', '<=', $cutoff)
-            ->each(function (ErasureRequest $request) use ($logger) {
-                $previousStatus = $request->status;
+            ->eachById(function (ErasureRequest $request) use ($queue, $logger, $cutoff) {
+                $reclaimed = ErasureRequest::query()
+                    ->whereKey($request->id)
+                    ->whereIn('status', [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_MANUAL])
+                    ->whereNull('processed_at')
+                    ->whereNotNull('processing_started_at')
+                    ->where('processing_started_at', '<=', $cutoff)
+                    ->update([
+                        'processing_started_at' => Carbon::now(),
+                    ]);
 
-                if ($request->releaseProcessing()) {
+                if ($reclaimed === 0) {
+                    return;
+                }
+
+                $request->refresh();
+
+                try {
+                    $queue->push(new ErasureJob($request));
+
                     $logger->warning(
-                        sprintf('Released stale %s erasure request #%d after %d hours without completion.', $previousStatus, $request->id, static::STALE_PROCESSING_HOURS),
-                        ['erasure_request_id' => $request->id, 'previous_status' => $previousStatus]
+                        sprintf('Re-queued stale %s erasure request #%d after %d hours without completion.', $request->status, $request->id, static::STALE_PROCESSING_HOURS),
+                        ['erasure_request_id' => $request->id, 'status' => $request->status]
                     );
+                } catch (Throwable $e) {
+                    $request->releaseProcessing();
+
+                    $message = sprintf('Failed to re-queue stale erasure request #%d: %s', $request->id, $e->getMessage());
+                    $logger->error($message, ['exception' => $e, 'erasure_request_id' => $request->id]);
+
+                    if ($this->output !== null) {
+                        $this->error($message);
+                    }
                 }
             });
     }

@@ -14,6 +14,7 @@ use Flarum\Database\AbstractModel;
 use Flarum\Database\ScopeVisibilityTrait;
 use Flarum\User\User;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Psr\Log\LoggerInterface;
 
 /**
  * @property int         $id
@@ -90,8 +91,8 @@ class ErasureRequest extends AbstractModel
     }
 
     /**
-     * Capture the current persisted state so a failed manual admin deletion
-     * can restore any pre-existing member or processed request intact.
+     * Snapshot only the columns overwritten by an admin deletion; member fields
+     * such as reason and user_confirmed_at stay untouched on the row.
      *
      * @return array<string, mixed>
      */
@@ -100,11 +101,7 @@ class ErasureRequest extends AbstractModel
         return [
             'status' => $this->getRawOriginal('status'),
             'created_at' => $this->getRawOriginal('created_at'),
-            'user_confirmed_at' => $this->getRawOriginal('user_confirmed_at'),
             'cancelled_at' => $this->getRawOriginal('cancelled_at'),
-            'verification_token' => $this->getRawOriginal('verification_token'),
-            'reason' => $this->getRawOriginal('reason'),
-            'confirmation_ip' => $this->getRawOriginal('confirmation_ip'),
             'processed_by' => $this->getRawOriginal('processed_by'),
             'processor_comment' => $this->getRawOriginal('processor_comment'),
             'processed_at' => $this->getRawOriginal('processed_at'),
@@ -113,11 +110,6 @@ class ErasureRequest extends AbstractModel
         ];
     }
 
-    /**
-     * Release a request stuck in STATUS_PROCESSING back to STATUS_USER_CONFIRMED,
-     * or roll back an uncompleted STATUS_MANUAL request to its prior state (or
-     * delete the row when no member request existed beforehand).
-     */
     public function releaseProcessing(): bool
     {
         $updated = static::query()
@@ -162,9 +154,34 @@ class ErasureRequest extends AbstractModel
                 return false;
             }
 
-            $previous = $current->previous_state;
+            $rawPrevious = $current->getRawOriginal('previous_state');
 
-            if (is_array($previous) && isset($previous['status'])) {
+            if ($rawPrevious !== null && $rawPrevious !== '') {
+                $previous = json_decode((string) $rawPrevious, true);
+
+                if (! is_array($previous) || ! isset($previous['status'])) {
+                    // Never treat an unreadable snapshot as "no earlier request".
+                    resolve(LoggerInterface::class)->error(
+                        sprintf('Could not decode previous_state for manual erasure request #%d.', $current->id),
+                        ['erasure_request_id' => $current->id]
+                    );
+
+                    if ($current->user_confirmed_at !== null) {
+                        static::query()->whereKey($current->id)->update([
+                            'status' => self::STATUS_USER_CONFIRMED,
+                            'processed_by' => null,
+                            'processed_mode' => null,
+                            'processor_comment' => null,
+                            'processing_started_at' => null,
+                        ]);
+                        $this->refresh();
+
+                        return true;
+                    }
+
+                    return false;
+                }
+
                 $processedBy = $previous['processed_by'] ?? null;
                 if ($processedBy !== null && ! User::query()->whereKey($processedBy)->exists()) {
                     $processedBy = null;
@@ -173,11 +190,7 @@ class ErasureRequest extends AbstractModel
                 $restore = [
                     'status' => $previous['status'],
                     'created_at' => $previous['created_at'] ?? $current->getRawOriginal('created_at'),
-                    'user_confirmed_at' => $previous['user_confirmed_at'] ?? null,
                     'cancelled_at' => $previous['cancelled_at'] ?? null,
-                    'verification_token' => $previous['verification_token'] ?? null,
-                    'reason' => $previous['reason'] ?? null,
-                    'confirmation_ip' => $previous['confirmation_ip'] ?? null,
                     'processed_by' => $processedBy,
                     'processor_comment' => $previous['processor_comment'] ?? null,
                     'processed_at' => $previous['processed_at'] ?? null,
@@ -193,8 +206,20 @@ class ErasureRequest extends AbstractModel
                 return true;
             }
 
-            $current->delete();
-            $this->exists = false;
+            // Keep the row in STATUS_CANCELLED rather than deleting it so any
+            // failed queue job referencing this model still unserializes cleanly
+            // on retry without blocking the member from creating a new request.
+            static::query()->whereKey($current->id)->update([
+                'status' => self::STATUS_CANCELLED,
+                'cancelled_at' => Carbon::now(),
+                'processed_at' => null,
+                'processed_by' => null,
+                'processed_mode' => null,
+                'processor_comment' => null,
+                'processing_started_at' => null,
+                'previous_state' => null,
+            ]);
+            $this->refresh();
 
             return true;
         });
