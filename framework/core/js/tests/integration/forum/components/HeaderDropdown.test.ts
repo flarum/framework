@@ -27,12 +27,7 @@ class TestHeaderDropdown extends HeaderDropdown {
 
 const goToRoute = jest.fn();
 
-beforeAll(async () => {
-  await useRealBootstrapTooltips();
-  // The forum loads Bootstrap's dropdown plugin, whose document-level click
-  // handler opens any dropdown whose toggle is clicked.
-  await import('bootstrap/js/dropdown');
-});
+beforeAll(useRealBootstrapTooltips);
 
 let root: HTMLElement | undefined;
 let drawer: HTMLElement | undefined;
@@ -125,9 +120,9 @@ test('opens its page from the phone drawer without leaving the dropdown open', (
   expect(goToRoute).toHaveBeenCalledTimes(1);
   expect(load).not.toHaveBeenCalled();
 
-  // The drawer closes on the route change, but a dropdown left open would be
-  // the first thing shown when it opens again: on phones an open dropdown is
-  // a sheet over everything, drawer included.
+  // A dropdown left open would be the first thing shown when the drawer opens
+  // again: on phones an open dropdown is a sheet over everything, drawer
+  // included.
   expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(false);
 });
 
