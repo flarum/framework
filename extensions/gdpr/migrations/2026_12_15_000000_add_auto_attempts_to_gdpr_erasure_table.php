@@ -16,10 +16,26 @@ return [
             if (! $schema->hasColumn('gdpr_erasure', 'auto_attempts')) {
                 $table->unsignedInteger('auto_attempts')->default(0);
             }
+
+            if (! $schema->hasColumn('gdpr_erasure', 'processing_started_at')) {
+                $table->dateTime('processing_started_at')->nullable();
+            }
+
+            if (! $schema->hasColumn('gdpr_erasure', 'previous_state')) {
+                $table->text('previous_state')->nullable();
+            }
         });
     },
     'down' => function (Builder $schema) {
         $schema->table('gdpr_erasure', function (Blueprint $table) use ($schema) {
+            if ($schema->hasColumn('gdpr_erasure', 'previous_state')) {
+                $table->dropColumn('previous_state');
+            }
+
+            if ($schema->hasColumn('gdpr_erasure', 'processing_started_at')) {
+                $table->dropColumn('processing_started_at');
+            }
+
             if ($schema->hasColumn('gdpr_erasure', 'auto_attempts')) {
                 $table->dropColumn('auto_attempts');
             }

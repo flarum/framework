@@ -154,27 +154,39 @@ class AvatarUploader
         $this->deleteAllVariantsNow($basePath);
     }
 
-    protected function deleteAllVariantsNow(string $basePath): void
+    protected function deleteAllVariantsNow(string $basePath): bool
     {
         // Derive all variant paths from the base path (e.g. "abc.webp" → "abc@2x.webp")
         $paths = $this->variantPaths($basePath);
+        $deleted = true;
 
         foreach ($paths as $path) {
-            if ($this->uploadDir->exists($path)) {
-                $this->uploadDir->delete($path);
+            if ($this->uploadDir->exists($path) && ! $this->uploadDir->delete($path)) {
+                $deleted = false;
             }
         }
+
+        return $deleted;
     }
 
     protected function deleteAllVariantsOrLog(string $basePath): void
     {
+        $context = [];
+
         try {
-            $this->deleteAllVariantsNow($basePath);
+            $deleted = $this->deleteAllVariantsNow($basePath);
+            $reason = 'the disk refused';
         } catch (Throwable $e) {
+            $deleted = false;
+            $reason = $e->getMessage();
+            $context = ['exception' => $e];
+        }
+
+        if (! $deleted) {
             $logger = $this->logger ?? resolve(LoggerInterface::class);
             $logger->error(
-                sprintf('Could not delete the avatar [%s]: %s', $basePath, $e->getMessage()),
-                ['exception' => $e]
+                sprintf('Could not delete the avatar [%s]: %s', $basePath, $reason),
+                $context
             );
         }
     }

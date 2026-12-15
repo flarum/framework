@@ -178,6 +178,7 @@ flarum-gdpr:
             requested_at: "Requested: {date}"
             confirmed_at: "Confirmed: {date}"
             eligible_at: "Eligible for auto-processing: {date}"
+            auto_processing_failed: "Automatic processing failed after repeated attempts and requires manual action."
 
         request_erasure:
             title: Request account erasure

@@ -22,11 +22,14 @@ class ProcessEraseRequests extends Command
 {
     public const days = 30;
     public const MAX_ATTEMPTS = 3;
+    public const STALE_PROCESSING_HOURS = 6;
     protected $signature = 'gdpr:process-erase-requests';
     protected $description = 'Process open erase requests with community default erase mode.';
 
     public function handle(Queue $queue, SettingsRepositoryInterface $settings, LoggerInterface $logger): void
     {
+        $this->releaseStaleRequests($logger);
+
         $defaultMode = $settings->get('flarum-gdpr.default-erasure');
         $comment = 'Automatically processed after '.static::days.' days through scheduled task.';
 
@@ -49,6 +52,7 @@ class ProcessEraseRequests extends Command
                         'processed_by' => null,
                         'processed_mode' => $defaultMode,
                         'processor_comment' => $comment,
+                        'processing_started_at' => Carbon::now(),
                         'auto_attempts' => $request->auto_attempts + 1,
                     ]);
 
@@ -69,6 +73,27 @@ class ProcessEraseRequests extends Command
                     if ($this->output !== null) {
                         $this->error($message);
                     }
+                }
+            });
+    }
+
+    protected function releaseStaleRequests(LoggerInterface $logger): void
+    {
+        $cutoff = Carbon::now()->subHours(static::STALE_PROCESSING_HOURS);
+
+        ErasureRequest::query()
+            ->whereIn('status', [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_MANUAL])
+            ->whereNull('processed_at')
+            ->whereNotNull('processing_started_at')
+            ->where('processing_started_at', '<=', $cutoff)
+            ->each(function (ErasureRequest $request) use ($logger) {
+                $previousStatus = $request->status;
+
+                if ($request->releaseProcessing()) {
+                    $logger->warning(
+                        sprintf('Released stale %s erasure request #%d after %d hours without completion.', $previousStatus, $request->id, static::STALE_PROCESSING_HOURS),
+                        ['erasure_request_id' => $request->id, 'previous_status' => $previousStatus]
+                    );
                 }
             });
     }

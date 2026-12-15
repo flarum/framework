@@ -23,9 +23,11 @@ use Flarum\Testing\integration\TestCase;
 use Flarum\User\AvatarUploader;
 use Flarum\User\User;
 use Illuminate\Contracts\Filesystem\Factory;
+use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 
@@ -152,15 +154,19 @@ class ErasureRollbackTest extends TestCase
     }
 
     #[Test]
-    public function manual_erasure_leaves_processed_at_null_on_failure_and_sets_it_on_success()
+    public function failed_manual_erasure_restores_prior_request_and_succeeds_on_retry()
     {
         $this->app();
 
-        // First, pre-populate an old processed_at on user 5's request to verify reuse clears it.
+        $oldProcessedAt = Carbon::now()->subDay()->startOfSecond();
+        $oldCancelledAt = Carbon::now()->subDays(2)->startOfSecond();
+
+        // First, pre-populate an old processed row on user 5's request to verify
+        // a failed admin deletion restores it and a later retry clears and succeeds.
         ErasureRequest::query()->whereKey(1)->update([
             'status' => ErasureRequest::STATUS_PROCESSED,
-            'processed_at' => Carbon::now()->subDay(),
-            'cancelled_at' => Carbon::now()->subDays(2),
+            'processed_at' => $oldProcessedAt,
+            'cancelled_at' => $oldCancelledAt,
             'processor_comment' => 'Old comment',
         ]);
 
@@ -175,10 +181,12 @@ class ErasureRollbackTest extends TestCase
         $this->assertNotNull(User::find(5));
 
         $request = ErasureRequest::find(1);
-        $this->assertEquals(ErasureRequest::STATUS_MANUAL, $request->status);
-        $this->assertNull($request->processed_at);
-        $this->assertNull($request->cancelled_at);
-        $this->assertNull($request->processor_comment);
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSED, $request->status);
+        $this->assertTrue($oldProcessedAt->equalTo($request->processed_at));
+        $this->assertTrue($oldCancelledAt->equalTo($request->cancelled_at));
+        $this->assertEquals('Old comment', $request->processor_comment);
+        $this->assertNull($request->processing_started_at);
+        $this->assertNull($request->previous_state);
 
         DataProcessor::removeType(SelectiveThrowingType::class);
 
@@ -195,6 +203,82 @@ class ErasureRollbackTest extends TestCase
         $request = ErasureRequest::find(1);
         $this->assertEquals(ErasureRequest::STATUS_MANUAL, $request->status);
         $this->assertNotNull($request->processed_at);
+        $this->assertNull($request->cancelled_at);
+        $this->assertNull($request->processor_comment);
+        $this->assertNull($request->processing_started_at);
+        $this->assertNull($request->previous_state);
+    }
+
+    #[Test]
+    public function failed_manual_erasure_restores_members_confirmed_request_and_keeps_it_visible()
+    {
+        $this->app();
+
+        $confirmedAt = Carbon::now()->subDays(5)->startOfSecond();
+        ErasureRequest::query()->whereKey(1)->update([
+            'reason' => 'Please erase my data',
+            'user_confirmed_at' => $confirmedAt,
+            'auto_attempts' => 1,
+        ]);
+
+        $failedResponse = $this->send(
+            $this->request('DELETE', '/api/users/5', [
+                'authenticatedAs' => 1,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+
+        $this->assertEquals(500, $failedResponse->getStatusCode());
+        $this->assertNotNull(User::find(5));
+
+        $request = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $request->status);
+        $this->assertEquals('Please erase my data', $request->reason);
+        $this->assertTrue($confirmedAt->equalTo($request->user_confirmed_at));
+        $this->assertEquals(1, $request->auto_attempts);
+        $this->assertNull($request->processed_at);
+        $this->assertNull($request->processed_by);
+        $this->assertNull($request->processed_mode);
+        $this->assertNull($request->processing_started_at);
+        $this->assertNull($request->previous_state);
+
+        // Moderators can still see the member's confirmed request in the queue.
+        $listResponse = $this->send(
+            $this->request('GET', '/api/user-erasure-requests', ['authenticatedAs' => 3])
+        );
+        $this->assertEquals(200, $listResponse->getStatusCode());
+        $ids = array_column(json_decode((string) $listResponse->getBody(), true)['data'], 'id');
+        $this->assertContains('1', $ids);
+    }
+
+    #[Test]
+    public function failed_manual_erasure_without_prior_request_deletes_temporary_row_so_member_can_request()
+    {
+        SelectiveThrowingType::$failingUserIds = [2];
+
+        $failedResponse = $this->send(
+            $this->request('DELETE', '/api/users/2', [
+                'authenticatedAs' => 1,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+
+        $this->assertEquals(500, $failedResponse->getStatusCode());
+        $this->assertNotNull(User::find(2));
+        $this->assertNull(ErasureRequest::query()->where('user_id', 2)->first());
+
+        // Member is not blocked from creating their own erasure request after a failed admin deletion.
+        $createResponse = $this->send(
+            $this->request('POST', '/api/user-erasure-requests', [
+                'authenticatedAs' => 2,
+                'json' => [
+                    'data' => ['attributes' => ['reason' => 'My own request']],
+                    'meta' => ['password' => 'too-obscure'],
+                ],
+            ])
+        );
+
+        $this->assertEquals(201, $createResponse->getStatusCode(), (string) $createResponse->getBody());
     }
 
     #[Test]
@@ -240,6 +324,15 @@ class ErasureRollbackTest extends TestCase
         $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
         $this->assertEquals(ProcessEraseRequests::MAX_ATTEMPTS, ErasureRequest::find(1)->auto_attempts);
         $this->assertEquals(ProcessEraseRequests::MAX_ATTEMPTS, SelectiveThrowingType::$calls);
+
+        // The API exposes autoAttempts so the moderator modal knows auto-processing stopped.
+        $listResponse = $this->send(
+            $this->request('GET', '/api/user-erasure-requests', ['authenticatedAs' => 3])
+        );
+        $this->assertEquals(200, $listResponse->getStatusCode());
+        $data = json_decode((string) $listResponse->getBody(), true)['data'];
+        $this->assertCount(1, $data);
+        $this->assertSame(ProcessEraseRequests::MAX_ATTEMPTS, $data[0]['attributes']['autoAttempts']);
     }
 
     #[Test]
@@ -249,19 +342,13 @@ class ErasureRollbackTest extends TestCase
 
         $container = $this->app()->getContainer();
 
-        $container->instance(
-            AvatarUploader::class,
-            new class(
-                $container->make(Factory::class),
-                $container->make(ConnectionInterface::class),
-                $container->make(LoggerInterface::class),
-            ) extends AvatarUploader {
-                protected function deleteAllVariantsNow(string $basePath): void
-                {
-                    throw new RuntimeException('Avatar disk unavailable.');
-                }
+        $uploader = new class($container->make(Factory::class), $container->make(ConnectionInterface::class), $container->make(LoggerInterface::class)) extends AvatarUploader {
+            protected function deleteAllVariantsNow(string $basePath): bool
+            {
+                throw new RuntimeException('Avatar disk unavailable.');
             }
-        );
+        };
+        $container->instance(AvatarUploader::class, $uploader);
 
         $erasedDispatched = false;
         $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched) {
@@ -273,6 +360,85 @@ class ErasureRollbackTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
         $this->assertTrue($erasedDispatched, 'Erased event must still fire when post-commit avatar cleanup throws.');
         $this->assertEquals(ErasureRequest::STATUS_PROCESSED, ErasureRequest::find(1)->status);
+    }
+
+    #[Test]
+    public function completion_email_failure_still_dispatches_erased_logs_error_and_returns_success()
+    {
+        SelectiveThrowingType::$failingUserIds = [];
+
+        $container = $this->app()->getContainer();
+        $records = [];
+
+        $logger = new class($records) extends AbstractLogger {
+            /** @var array<int, array{level: mixed, message: string}> */
+            public array $records;
+
+            public function __construct(array &$records)
+            {
+                $this->records = &$records;
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->records[] = ['level' => $level, 'message' => (string) $message];
+            }
+        };
+        $container->instance(LoggerInterface::class, $logger);
+
+        $failingMailer = new class implements Mailer {
+            public function to($users)
+            {
+                return null;
+            }
+
+            public function cc($users)
+            {
+                return null;
+            }
+
+            public function bcc($users)
+            {
+                return null;
+            }
+
+            public function raw($text, $callback)
+            {
+                throw new RuntimeException('SMTP connection refused.');
+            }
+
+            public function send($view, array $data = [], $callback = null)
+            {
+                throw new RuntimeException('SMTP connection refused.');
+            }
+
+            public function sendNow($mailable, array $data = [], $callback = null)
+            {
+                throw new RuntimeException('SMTP connection refused.');
+            }
+
+            public function failures()
+            {
+                return [];
+            }
+        };
+        $container->instance(Mailer::class, $failingMailer);
+        $container->instance('mailer', $failingMailer);
+
+        $erasedDispatched = false;
+        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched) {
+            $erasedDispatched = true;
+        });
+
+        $response = $this->process(1, ErasureRequest::MODE_ANONYMIZATION);
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertTrue($erasedDispatched, 'Erased event must still fire when sending the confirmation email fails.');
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSED, ErasureRequest::find(1)->status);
+        $this->assertNotEmpty(array_filter(
+            $records,
+            fn (array $entry) => $entry['level'] === 'error' && str_contains($entry['message'], 'SMTP connection refused.')
+        ));
     }
 }
 
