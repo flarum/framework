@@ -98,6 +98,10 @@ class Document implements Renderable
      * An array of strings to append to the page's <head>, rendered *after*
      * the forum/admin stylesheet so that user-supplied <style>/<link> blocks
      * correctly override core CSS.
+     *
+     * Core's entries here and in $preHead are string-keyed and written by core
+     * content callbacks at priorities 160–170, so a callback at a lower priority
+     * (the default 0 is) can replace or unset one by key.
      */
     public array $head = [];
 
@@ -109,6 +113,8 @@ class Document implements Renderable
      *
      * Anything that depends on CSS variables, computed styles, or that
      * should be able to override the forum stylesheet belongs in $head.
+     *
+     * Core's pre-paint script is keyed `color-scheme`.
      */
     public array $preHead = [];
 
@@ -352,7 +358,7 @@ class Document implements Renderable
         // polyfills — comes after so it doesn't delay paint and so user
         // overrides like custom <style> blocks correctly win the cascade.
         $head = $this->makePreconnects();
-        $head = array_merge($head, $this->preHead);
+        $head = array_merge($head, array_values($this->preHead));
 
         foreach ($this->css as $url) {
             $head[] = '<link rel="stylesheet" href="'.e($url).'" fetchpriority="high">';
@@ -381,12 +387,12 @@ class Document implements Renderable
             $head[] = $polyfill;
         }
 
-        return implode("\n", array_merge($head, $this->head));
+        return implode("\n", array_merge($head, array_values($this->head)));
     }
 
     /**
      * Emit a tiny inline detector that synchronously document.write()s a
-     * <script src="…xslt-polyfill.min.js"> tag if the browser has no
+     * <script> tag for the polyfill (see XsltPolyfill::url()) if the browser has no
      * working XSLTProcessor. Because document.write of a script tag during
      * HTML parsing inserts it inline, the parser blocks until the polyfill
      * loads and executes — this guarantees window.XSLTProcessor is in
@@ -398,13 +404,13 @@ class Document implements Renderable
      */
     private function makeXsltPolyfillLoader(): ?string
     {
-        $url = XsltPolyfill::publicUrl($this->filesystem);
+        $url = XsltPolyfill::url($this->config);
         if ($url === null) {
             return null;
         }
 
         // JSON-encode the URL with HTML-safe flags so it can't break out of
-        // the JS string context, even if a hostile asset URL contained
+        // the JS string context, even if the forum URL contained
         // quotes / angle brackets / ampersands. The JSON-encoded value is
         // already a JS string literal (with surrounding quotes), so it can
         // be concatenated into the document.write() argument directly.
