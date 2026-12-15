@@ -34,14 +34,16 @@ class Discussion
         $queryParams = $request->getQueryParams();
         $id = Arr::get($queryParams, 'id');
         $near = intval(Arr::get($queryParams, 'near'));
-        $page = max(1, intval(Arr::get($queryParams, 'page')));
+        $requestedPage = max(1, intval(Arr::get($queryParams, 'page')));
 
         $apiDocument = $this->getApiDocument($request, $id);
 
-        if ($near > 1) {
-            $index = $this->posts->getIndexForNumber(intval($id), $near, RequestUtil::getActor($request));
-            $page = max($page, (int) ceil($index / 20));
-        }
+        // A post link shows the page its post is on; an explicit page only has to exist.
+        $page = match (true) {
+            $near > 1 => max(1, (int) ceil($this->posts->getIndexForNumber(intval($id), $near, RequestUtil::getActor($request)) / 20)),
+            $near === 1 => 1,
+            default => $requestedPage,
+        };
 
         $getResource = function ($link) use ($apiDocument) {
             return Arr::first($apiDocument->included, function ($value) use ($link) {
@@ -76,7 +78,7 @@ class Discussion
         $postsApiDocument = $this->getPostsApiDocument($request, $params);
         $lastPage = max(1, (int) ceil($postsApiDocument->meta->page->total / 20));
 
-        if ($page > $lastPage) {
+        if ($page > $lastPage || $requestedPage > $lastPage) {
             throw new RouteNotFoundException();
         }
 

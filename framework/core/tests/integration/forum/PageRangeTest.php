@@ -210,6 +210,27 @@ class PageRangeTest extends TestCase
         $this->assertEquals(range(21, 30), $this->listedPosts($response));
     }
 
+    public static function postLinksWithAnotherPage(): array
+    {
+        return [
+            'the first post' => ['/d/1/1'],
+            'the last post of the page' => ['/d/1/20'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('postLinksWithAnotherPage')]
+    public function a_post_link_shows_the_page_of_its_post_over_another_page_in_the_query(string $path)
+    {
+        $this->addPosts(21, 30);
+
+        $response = $this->get($path, 2);
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $this->links($response)['canonical']);
+        $this->assertEquals(range(1, 20), $this->listedPosts($response));
+    }
+
     #[Test]
     public function a_post_link_finds_the_page_among_the_posts_the_actor_can_see()
     {
