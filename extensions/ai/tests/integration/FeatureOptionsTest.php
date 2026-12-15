@@ -47,7 +47,9 @@ class FeatureOptionsTest extends TestCase
 
         $this->prepareDatabase(['users' => [$this->normalUser()]]);
 
-        $this->aiConnection('claude', ['driver' => 'anthropic', 'url' => 'https://api.anthropic.test/v1']);
+        // laravel/ai sends a temperature only to the Claude ids that its
+        // BuildsTextRequests::supportsSamplingParameters() matches.
+        $this->aiConnection('claude', ['driver' => 'anthropic', 'url' => 'https://api.anthropic.test/v1', 'model' => 'claude-sonnet-4-5']);
         $this->grantAiFeature(self::FEATURE, Group::MEMBER_ID);
     }
 
@@ -128,6 +130,7 @@ class FeatureOptionsTest extends TestCase
         $ai = $this->app()->getContainer()->make(Ai::class);
         Http::fake(['*.test/*' => Http::response(
             "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"model\":\"claude-test\",\"usage\":{\"input_tokens\":12,\"output_tokens\":0}}}\n\n"
+            ."event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":5}}\n\n"
             ."event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
         )]);
 
@@ -171,8 +174,7 @@ class FeatureOptionsTest extends TestCase
     }
 
     /**
-     * A provider whose model takes no temperature, as current Claude models
-     * don't: Anthropic documents a 400, though not its exact wording.
+     * A model that answers the temperature laravel/ai sends with a 400.
      */
     protected function fakeModelWithoutTemperature(): void
     {
@@ -188,7 +190,7 @@ class FeatureOptionsTest extends TestCase
     #[Test]
     public function a_model_that_takes_no_temperature_is_called_without_one_from_then_on(): void
     {
-        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-new', 'temperature' => 0.3]);
+        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-sonnet-4-6', 'temperature' => 0.3]);
         $ai = $this->app()->getContainer()->make(Ai::class);
         $this->fakeModelWithoutTemperature();
 
@@ -199,7 +201,7 @@ class FeatureOptionsTest extends TestCase
         $this->assertSame([true, false, false], Http::recorded()->map(fn ($pair) => array_key_exists('temperature', $pair[0]->data()))->all());
 
         $page = (string) $this->send($this->request('GET', '/admin', ['authenticatedAs' => 1]))->getBody();
-        $this->assertStringContainsString('"temperatureIgnored":[{"feature":"test-ext.writer","connection":"claude","model":"claude-new"}]', $page);
+        $this->assertStringContainsString('"temperatureIgnored":[{"feature":"test-ext.writer","connection":"claude","model":"claude-sonnet-4-6"}]', $page);
     }
 
     #[Test]
@@ -208,8 +210,8 @@ class FeatureOptionsTest extends TestCase
         // A model can refuse a temperature only for some calls, such as ones
         // that think first, so another feature's calls still send theirs.
         $this->extend((new AiExtender())->feature('test-ext.other', 'test-ext.other_label'));
-        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-new', 'temperature' => 0.3]);
-        $this->enableAiFeature('test-ext.other', ['model' => 'claude-new', 'temperature' => 0.5]);
+        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-sonnet-4-6', 'temperature' => 0.3]);
+        $this->enableAiFeature('test-ext.other', ['model' => 'claude-sonnet-4-6', 'temperature' => 0.5]);
         $ai = $this->app()->getContainer()->make(Ai::class);
         $this->fakeModelWithoutTemperature();
 
@@ -223,7 +225,7 @@ class FeatureOptionsTest extends TestCase
     #[Test]
     public function a_temperature_out_of_the_models_range_is_not_taken_for_one_it_refuses(): void
     {
-        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-new', 'temperature' => 1.5]);
+        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-sonnet-4-6', 'temperature' => 1.5]);
         $ai = $this->app()->getContainer()->make(Ai::class);
         $this->fakeModelWithoutTemperature();
 
@@ -243,7 +245,7 @@ class FeatureOptionsTest extends TestCase
     #[Test]
     public function an_agents_own_temperature_is_left_out_for_a_model_that_refuses_one(): void
     {
-        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-new']);
+        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-sonnet-4-6']);
         $ai = $this->app()->getContainer()->make(Ai::class);
         $this->fakeModelWithoutTemperature();
 
