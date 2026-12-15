@@ -2,6 +2,7 @@ import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import Extend from '../../../../src/common/extenders';
 import NotificationType from '../../../../src/forum/components/NotificationType';
 import NotificationComponent from '../../../../src/forum/components/Notification';
+import NotificationList from '../../../../src/forum/components/NotificationList';
 import Notification from '../../../../src/common/models/Notification';
 import mq from 'mithril-query';
 import app from '@flarum/core/src/forum/app';
@@ -78,6 +79,19 @@ describe('Notification extender', () => {
     });
 
     expect(notificationComponent).toContainRaw('Keanu Reeves is awesome');
+  });
+
+  it('lists a notification type in the group registered for it', () => {
+    app.bootExtensions({
+      test: {
+        extend: [new Extend.Notification().add('keanu', KeanuNotification).group('keanu', () => ({ key: 'keanu', label: 'Keanu' }))],
+      },
+    });
+
+    app.boot();
+
+    expect(NotificationList.prototype.groupFor(keanuNotification)).toMatchObject({ label: 'Keanu' });
+    expect(NotificationList.prototype.groupFor(normalNotification)).toMatchObject({ key: 'discussion:1' });
   });
 });
 

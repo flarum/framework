@@ -88,7 +88,7 @@ export default class Drawer {
      */
 
     this.focusTrap.deactivate();
-    this.drawerAvailableMediaQuery.removeListener(this.resizeHandler);
+    this.drawerAvailableMediaQuery.removeEventListener('change', this.resizeHandler);
     this.closeWatcher?.destroy();
 
     if (!this.isOpen()) return;
@@ -109,7 +109,7 @@ export default class Drawer {
   show() {
     this.appElement.classList.add('drawerOpen');
 
-    this.drawerAvailableMediaQuery.addListener(this.resizeHandler);
+    this.drawerAvailableMediaQuery.addEventListener('change', this.resizeHandler);
 
     this.$backdrop = $('<div/>').addClass('drawer-backdrop fade').appendTo('body').on('click', this.hide.bind(this));
 
