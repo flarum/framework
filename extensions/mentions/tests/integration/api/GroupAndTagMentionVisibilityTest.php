@@ -181,7 +181,7 @@ class GroupAndTagMentionVisibilityTest extends TestCase
         $queries = array_column($this->database()->getQueryLog(), 'query');
 
         foreach (['groups', 'tags'] as $table) {
-$lookups = preg_grep('/^select id from \w*'.$table.' where .*id not in/', str_replace(['"', '`'], '', $queries));
+            $lookups = preg_grep('/^select id from \w*'.$table.' where .*id not in/', str_replace(['"', '`'], '', $queries));
 
             $this->assertCount(1, $lookups, implode("\n", $queries));
         }
