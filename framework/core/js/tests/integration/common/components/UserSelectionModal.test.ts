@@ -165,4 +165,60 @@ describe('UserSelectionModal', () => {
     expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
     expect(manager).not.toHaveElement('.UserSearchResult[data-id="2"]');
   });
+
+  it('searches for names with characters that are special in regular expressions', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    await search(manager, 'c++');
+
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+  });
+
+  it('keeps showing that it is searching until the latest search is done', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+
+    const respond: Record<string, (users: User[]) => void> = {};
+    jest
+      .spyOn(app.store, 'find')
+      .mockImplementation(
+        ((type: string, params: { filter: { q: string } }) => new Promise((resolve) => (respond[params.filter.q] = resolve))) as never
+      );
+
+    await search(manager, 'al');
+    manager.setValue('.UserSelectionModal-form-input input', 'bob');
+    respond.al([alice()]);
+    await jest.advanceTimersByTimeAsync(0);
+    manager.redraw();
+    expect(manager).toHaveElement('.Modal-footer .LoadingIndicator');
+
+    await jest.advanceTimersByTimeAsync(500);
+    manager.redraw();
+    expect(manager).toHaveElement('.Modal-footer .LoadingIndicator');
+
+    // Results that are already there don't wait for the search under way.
+    manager.setValue('.UserSelectionModal-form-input input', 'al');
+    expect(manager).toHaveElement('.UserSearchResult[data-id="2"]');
+    expect(manager).not.toHaveElement('.Modal-footer .LoadingIndicator');
+
+    manager.setValue('.UserSelectionModal-form-input input', 'bob');
+    respond.bob([bob()]);
+    await jest.advanceTimersByTimeAsync(0);
+    manager.redraw();
+    expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
+    expect(manager).not.toHaveElement('.Modal-footer .LoadingIndicator');
+  });
+
+  it('stops showing that it is searching when the search fails', async () => {
+    const manager = await open({});
+    jest.useFakeTimers();
+    // Settles without results. A real rejection would fail the test: the modal
+    // leaves it uncaught, as the request has already shown the error.
+    jest.spyOn(app.store, 'find').mockImplementation((() => ({ then: () => Promise.resolve() })) as never);
+
+    await search(manager, 'al');
+
+    expect(manager).not.toHaveElement('.Modal-footer');
+  });
 });

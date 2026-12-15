@@ -59,7 +59,8 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
   }
 
   content(): Mithril.Children {
-    let list = this.attrs.maxItems && this.selected().length === this.attrs.maxItems ? this.selected() : this.results()[this.search()] || [];
+    const results = this.results()[this.search()];
+    let list = this.attrs.maxItems && this.selected().length === this.attrs.maxItems ? this.selected() : results || [];
 
     const excluded = this.attrs.excluded;
 
@@ -84,6 +85,8 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
               value={this.search()}
               oninput={(e: Event) => {
                 this.search((e.target as HTMLInputElement).value);
+                // The search may only be sent after the throttle's delay.
+                this.loading = !this.results()[this.search()];
                 this.load();
               }}
               onfocus={() => (this.focused = true)}
@@ -118,11 +121,11 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
         </div>
       </div>,
 
-      this.loading || this.results()[this.search()] ? (
+      this.loading || results ? (
         <div className="Modal-footer">
-          {this.loading ? (
+          {!results ? (
             <LoadingIndicator />
-          ) : !this.results()[this.search()]?.length ? (
+          ) : !results.length ? (
             <InfoTile icon="fas fa-search">{app.translator.trans('core.lib.user_selection_modal.empty_results')}</InfoTile>
           ) : (
             <ul className="UserSelectionModal-list Dropdown-menu">{list.map((user) => this.userListItem(user))}</ul>
@@ -194,7 +197,9 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
         this.results(Object.assign(Object.create(null), this.results(), { [query]: results }));
       })
       .finally(() => {
-        this.loading = false;
+        // A response to an earlier query says nothing about the current one.
+        if (query === this.search()) this.loading = false;
+
         m.redraw();
       });
   });
