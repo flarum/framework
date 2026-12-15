@@ -155,11 +155,9 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
     // The composer docked under the page takes its height off the page's, and
     // can be resized without a redraw.
-    if (typeof ResizeObserver !== 'undefined') {
-      this.sizeObserver = new ResizeObserver(this.onResize);
-      const composer = document.getElementById('composer');
-      if (composer) this.sizeObserver.observe(composer);
-    }
+    this.sizeObserver = new ResizeObserver(this.onResize);
+    const composer = document.getElementById('composer');
+    if (composer) this.sizeObserver.observe(composer);
 
     this.fitToViewport();
   }

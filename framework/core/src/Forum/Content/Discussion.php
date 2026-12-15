@@ -12,7 +12,9 @@ namespace Flarum\Forum\Content;
 use Flarum\Api\Client;
 use Flarum\Frontend\Document;
 use Flarum\Http\Exception\RouteNotFoundException;
+use Flarum\Http\RequestUtil;
 use Flarum\Http\UrlGenerator;
+use Flarum\Post\PostRepository;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -22,7 +24,8 @@ class Discussion
     public function __construct(
         protected Client $api,
         protected UrlGenerator $url,
-        protected Factory $view
+        protected Factory $view,
+        protected PostRepository $posts
     ) {
     }
 
@@ -32,9 +35,15 @@ class Discussion
         $id = Arr::get($queryParams, 'id');
         $near = intval(Arr::get($queryParams, 'near'));
         $requestedPage = max(1, intval(Arr::get($queryParams, 'page')));
-        $page = max($requestedPage, 1 + intdiv($near, 20));
 
         $apiDocument = $this->getApiDocument($request, $id);
+
+        // A post link shows the page its post is on; an explicit page only has to exist.
+        $page = match (true) {
+            $near > 1 => max(1, (int) ceil($this->posts->getIndexForNumber(intval($id), $near, RequestUtil::getActor($request)) / 20)),
+            $near === 1 => 1,
+            default => $requestedPage,
+        };
 
         $getResource = function ($link) use ($apiDocument) {
             return Arr::first($apiDocument->included, function ($value) use ($link) {
@@ -61,7 +70,6 @@ class Discussion
                 'discussion' => intval($id),
             ],
             'page' => [
-                'near' => $near,
                 'offset' => ($page - 1) * 20,
                 'limit' => 20,
             ],
@@ -70,14 +78,16 @@ class Discussion
         $postsApiDocument = $this->getPostsApiDocument($request, $params);
         $lastPage = max(1, (int) ceil($postsApiDocument->meta->page->total / 20));
 
+        if ($requestedPage > $lastPage) {
+            throw new RouteNotFoundException();
+        }
+
+        // The listing can count fewer posts than the position lookup did (posts deleted in between,
+        // an extension narrowing the posts endpoint); the post's page then lies past the end.
         if ($page > $lastPage) {
-            if ($requestedPage > $lastPage) {
-                throw new RouteNotFoundException();
-            }
-
-            // A post number can map past the actor's last page (gaps, hidden posts); keep the post's link working.
-
             $page = $lastPage;
+            $params['page']['offset'] = ($page - 1) * 20;
+            $postsApiDocument = $this->getPostsApiDocument($request, $params);
         }
 
         $posts = [];

@@ -9,11 +9,11 @@
 
 namespace Flarum\Likes\Query;
 
+use Flarum\Post\Post;
 use Flarum\Search\Database\DatabaseSearchState;
 use Flarum\Search\Filter\FilterInterface;
 use Flarum\Search\SearchState;
 use Flarum\Search\ValidateFilterTrait;
-use Flarum\User\UserRepository;
 
 /**
  * @implements FilterInterface<DatabaseSearchState>
@@ -22,11 +22,6 @@ class LikedFilter implements FilterInterface
 {
     use ValidateFilterTrait;
 
-    public function __construct(
-        protected UserRepository $users
-    ) {
-    }
-
     public function getFilterKey(): string
     {
         return 'liked';
@@ -34,14 +29,15 @@ class LikedFilter implements FilterInterface
 
     public function filter(SearchState $state, string|array $value, bool $negate): void
     {
-        $likedId = $this->asString($value);
+        $ids = $this->asKey($value, new Post);
+        $actor = $state->getActor();
 
         $state
             ->getQuery()
-            ->whereIn('id', function ($query) use ($likedId) {
+            ->whereIn('id', function ($query) use ($ids, $actor) {
                 $query->select('user_id')
                     ->from('post_likes')
-                    ->where('post_id', $likedId);
+                    ->whereIn('post_id', Post::whereVisibleTo($actor)->whereIn('posts.id', $ids)->select('posts.id'));
             }, 'and', $negate);
     }
 }
