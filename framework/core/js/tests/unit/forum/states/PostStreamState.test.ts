@@ -274,4 +274,28 @@ describe('PostStreamState page unloading', () => {
     if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor);
     item.remove();
   });
+
+  // During momentum scrolling iOS Safari drops a scroll write made from a network callback, and the page jumps.
+  it('draws the posts that arrive in an animation frame', async () => {
+    const stream = streamOver(0, 40);
+    delete (stream as any).loadPage;
+    jest.spyOn(stream, 'loadRange').mockResolvedValue([]);
+    const frames: FrameRequestCallback[] = [];
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+    const sync = jest.spyOn(m.redraw, 'sync').mockImplementation(() => {});
+
+    stream.loadPage(20, 40);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(stream.pagesLoading).toBe(1);
+
+    frames.forEach((callback) => callback(0));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(sync).toHaveBeenCalledTimes(2);
+    expect(stream.pagesLoading).toBe(0);
+
+    jest.restoreAllMocks();
+  });
 });

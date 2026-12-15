@@ -302,7 +302,9 @@ export default class PostStreamState {
     this.loadPageTimeouts[start] = setTimeout(
       () => {
         this.loadRange(start, end)
-          .then(() => redraw())
+          // In a frame: during momentum scrolling iOS drops scroll writes made from other tasks.
+          .then(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+          .then(redraw)
           // The request has shown its own error. Scroll loading waits while a
           // page is loading, so the count must come down either way.
           .catch(() => {})
