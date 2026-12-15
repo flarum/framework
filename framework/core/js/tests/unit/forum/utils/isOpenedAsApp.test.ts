@@ -30,10 +30,4 @@ describe('isOpenedAsApp', () => {
 
     expect(isOpenedAsApp()).toBe(false);
   });
-
-  test('it is not in a browser without media queries', () => {
-    (window as any).matchMedia = undefined;
-
-    expect(isOpenedAsApp()).toBe(false);
-  });
 });

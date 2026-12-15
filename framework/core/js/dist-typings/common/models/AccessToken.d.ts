@@ -7,7 +7,7 @@ export default class AccessToken extends Model {
     createdAt(): Date;
     lastActivityAt(): Date;
     lastIpAddress(): string;
-    device(): string;
+    device(): string | null;
     isCurrent(): boolean;
     isSessionToken(): boolean;
 }
