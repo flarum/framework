@@ -239,6 +239,48 @@ describe('DiscussionPage', () => {
     expect(findsFor('posts')).toHaveLength(0);
   });
 
+  describe('when the posts near the target arrive after the discussion', () => {
+    const ids = Array.from({ length: 30 }, (_, i) => 801 + i);
+    const postsData = (from: number, to: number) => ids.slice(from, to).map((id, i) => makePostData(id, from + i + 1));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+    const originalRequestAnimationFrame = window.requestAnimationFrame;
+    let root: HTMLElement;
+
+    beforeEach(() => {
+      // The test setup's requestAnimationFrame runs its callback at once, which sends jQuery's animation loop into endless recursion.
+      window.requestAnimationFrame = (callback) => window.setTimeout(callback, 0);
+      $.fx.off = true;
+      root = document.body.appendChild(document.createElement('div'));
+    });
+
+    afterEach(() => {
+      m.mount(root, null);
+      root.remove();
+      $.fx.off = false;
+      window.requestAnimationFrame = originalRequestAnimationFrame;
+    });
+
+    test('shows the stream at the reply placeholder without waiting for another redraw', async () => {
+      routeParams = { id: '476-test-discussion', near: 'reply' };
+      // m.mount() rather than mithril-query, whose output ignores m.redraw().
+      m.mount(root, { view: () => m(DiscussionPage as any, { id: '476-test-discussion' }) });
+
+      const document = { data: discussionData(ids), included: postsData(0, 20), meta: { pagePostIds: ids.slice(0, 20).map(String) } };
+      pendingFinds.find((p) => p.args[0] === 'discussions')!.resolve(app.store.pushPayload<Discussion>(document as any));
+      await settle();
+
+      expect(root.querySelector('#page-main .LoadingIndicator')).not.toBeNull();
+
+      const postsFinds = pendingFinds.filter((p) => p.args[0] === 'posts');
+      postsFinds[postsFinds.length - 1].resolve(app.store.pushPayload<Post[]>({ data: postsData(19, 30) } as any));
+      await settle();
+
+      expect(root.querySelector('#page-main .LoadingIndicator')).toBeNull();
+      expect(root.querySelector('.PostStream-item[data-number="30"]')).not.toBeNull();
+    });
+  });
+
   describe('posts the discussion includes from outside the page', () => {
     const ids = [501, 502, 503, 504, 505];
 
