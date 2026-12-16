@@ -114,4 +114,21 @@ describe('UserSecurityPage', () => {
       expect(render(page)).toHaveElement('.UserSecurityPage-sessions .Placeholder');
     });
   });
+
+  // Jest fails the test if the rejection goes unhandled.
+  test('does not ask for tokens when the profile fails to load', async () => {
+    app.forum.pushAttributes({ canModerateAccessTokens: true });
+    jest.spyOn(m.route, 'param').mockReturnValue('nobody' as any);
+    const find = jest.spyOn(app.store, 'find').mockImplementation((() => Promise.reject(new Error('not found'))) as any);
+
+    const page = mq(UserSecurityPage as any, {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    page.redraw();
+
+    expect(find.mock.calls.map(([type]) => type)).toEqual(['users']);
+    expect(page).not.toHaveElement('#page-main .LoadingIndicator');
+    expect(page).toHaveElement('.UserPage .Placeholder');
+
+    jest.restoreAllMocks();
+  });
 });

@@ -34,10 +34,13 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
 
     const page = app.current;
 
-    this.loadUser(routeUsername).then(() => {
-      // A failure would show its alert on the page the visitor went to.
-      if (app.current === page) this.loadTokens();
-    });
+    this.loadUser(routeUsername).then(
+      () => {
+        // A failure would show its alert on the page the visitor went to.
+        if (app.current === page) this.loadTokens();
+      },
+      () => {} // `loadUser` has the page show the error.
+    );
   }
 
   content() {

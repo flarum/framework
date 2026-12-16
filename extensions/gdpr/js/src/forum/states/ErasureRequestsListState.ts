@@ -12,11 +12,11 @@ export default class ErasureRequestsListState extends PaginatedListState<Erasure
   }
 
   /**
-   * Load flags into the application's cache if they haven't already
-   * been loaded.
+   * Load the requests, again if any are waiting: another moderator may have
+   * handled one since.
    */
   load(): Promise<void> {
-    if (app.session.user?.attribute<number>('erasureRequestCount')) {
+    if (app.forum.attribute<number>('erasureRequestCount')) {
       this.pages = [];
       this.location = { page: 1 };
     }

@@ -4,8 +4,8 @@ export default class ErasureRequestsListState extends PaginatedListState<Erasure
     constructor();
     get type(): string;
     /**
-     * Load flags into the application's cache if they haven't already
-     * been loaded.
+     * Load the requests, again if any are waiting: another moderator may have
+     * handled one since.
      */
     load(): Promise<void>;
 }

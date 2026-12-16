@@ -34,6 +34,11 @@ export default class ErasureRequest extends Model {
     return Model.attribute<string>('processedMode').call(this);
   }
 
+  /** Whether a moderator chose `processedMode`. */
+  modeChosen() {
+    return Model.attribute<boolean>('modeChosen').call(this);
+  }
+
   user() {
     return Model.hasOne<User>('user').call(this);
   }

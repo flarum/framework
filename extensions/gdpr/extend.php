@@ -64,7 +64,8 @@ return [
         ->default('flarum-gdpr.default-anonymous-username', 'Anonymous')
         ->default('flarum-gdpr.default-erasure', ErasureRequest::MODE_ANONYMIZATION)
         ->serializeToForum('erasureAnonymizationAllowed', 'flarum-gdpr.allow-anonymization', 'boolVal')
-        ->serializeToForum('erasureDeletionAllowed', 'flarum-gdpr.allow-deletion', 'boolVal'),
+        ->serializeToForum('erasureDeletionAllowed', 'flarum-gdpr.allow-deletion', 'boolVal')
+        ->serializeToForum('erasureDefaultMode', 'flarum-gdpr.default-erasure'),
 
     (new Extend\View())
         ->namespace('flarum-gdpr', __DIR__.'/resources/views'),

@@ -32,6 +32,14 @@ export default class DeleteUserModal extends Modal<DeleteUserModalAttrs> {
   }
 
   content() {
+    const anonymizationAllowed = app.forum.attribute<boolean>('erasureAnonymizationAllowed');
+    const deletionAllowed = app.forum.attribute<boolean>('erasureDeletionAllowed');
+    const defaultMode = app.forum.attribute<string>('erasureDefaultMode');
+    const defaultAllowed = (defaultMode === 'anonymization' && anonymizationAllowed) || (defaultMode === 'deletion' && deletionAllowed);
+    // If the default is the only method enabled, its own button would do the same.
+    const offerMethods = !defaultAllowed || (anonymizationAllowed && deletionAllowed);
+    const busy = this.loading || this.loadingAnonymization || this.loadingDeletion;
+
     return (
       <div className="Modal-body">
         <Form className="Form--centered">
@@ -40,56 +48,55 @@ export default class DeleteUserModal extends Modal<DeleteUserModalAttrs> {
               username: username(this.user),
             })}
           </p>
-          <div className="Form-group">
-            <Button
-              className="Button Button--primary Button--block"
-              onclick={() => this.defaultErasure()}
-              loading={this.loading}
-              disabled={this.loading}
-            >
-              {app.translator.trans('flarum-gdpr.forum.delete_user.modal_delete_button')}
-            </Button>
-          </div>
-          {app.forum.attribute('erasureAnonymizationAllowed') && app.forum.attribute('erasureDeletionAllowed') && (
-            <div>
-              <div className="Form-group">
-                <Button
-                  className="Button Button--block"
-                  onclick={() => this.specificErasure('anonymization')}
-                  loading={this.loadingAnonymization}
-                  disabled={this.loadingAnonymization}
-                >
-                  {app.translator.trans('flarum-gdpr.forum.process_erasure.anonymization_button')}
-                </Button>
-              </div>
-              <div className="Form-group">
-                <Button
-                  className="Button Button--danger Button--block"
-                  onclick={() => this.specificErasure('deletion')}
-                  loading={this.loadingDeletion}
-                  disabled={this.loadingDeletion}
-                >
-                  {app.translator.trans('flarum-gdpr.forum.process_erasure.deletion_button')}
-                </Button>
-              </div>
+          {defaultAllowed && (
+            <div className="Form-group">
+              <Button className="Button Button--primary Button--block" onclick={() => this.defaultErasure()} loading={this.loading} disabled={busy}>
+                {app.translator.trans('flarum-gdpr.forum.delete_user.modal_delete_button')}
+              </Button>
             </div>
+          )}
+          {offerMethods && anonymizationAllowed && (
+            <div className="Form-group">
+              <Button
+                className="Button Button--block"
+                onclick={() => this.specificErasure('anonymization')}
+                loading={this.loadingAnonymization}
+                disabled={busy}
+              >
+                {app.translator.trans('flarum-gdpr.forum.process_erasure.anonymization_button')}
+              </Button>
+            </div>
+          )}
+          {offerMethods && deletionAllowed && (
+            <div className="Form-group">
+              <Button
+                className="Button Button--danger Button--block"
+                onclick={() => this.specificErasure('deletion')}
+                loading={this.loadingDeletion}
+                disabled={busy}
+              >
+                {app.translator.trans('flarum-gdpr.forum.process_erasure.deletion_button')}
+              </Button>
+            </div>
+          )}
+          {!anonymizationAllowed && !deletionAllowed && (
+            <p className="helpText">{app.translator.trans('flarum-gdpr.forum.delete_user.no_method_enabled')}</p>
           )}
         </Form>
       </div>
     );
   }
 
+  loaded() {
+    this.loadingAnonymization = false;
+    this.loadingDeletion = false;
+    super.loaded();
+  }
+
   defaultErasure() {
     this.loading = true;
 
-    this.user.delete().then(
-      () => {
-        this.hide();
-        this.loading = false;
-        m.redraw();
-      },
-      () => {}
-    );
+    this.erase();
   }
 
   specificErasure(mode: string) {
@@ -99,14 +106,13 @@ export default class DeleteUserModal extends Modal<DeleteUserModalAttrs> {
       this.loadingDeletion = true;
     }
 
-    this.user.delete({ gdprMode: mode }).then(
-      () => {
-        this.hide();
-        this.loadingAnonymization = false;
-        this.loadingDeletion = false;
-        m.redraw();
-      },
-      () => []
-    );
+    this.erase({ gdprMode: mode });
+  }
+
+  protected erase(body?: { gdprMode: string }) {
+    this.user.delete(body).then(() => {
+      this.hide();
+      this.loaded();
+    }, this.loaded.bind(this));
   }
 }

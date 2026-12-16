@@ -151,6 +151,7 @@ flarum-gdpr:
 
                 This action is irreversible.
             modal_delete_button: Erase using default action
+            no_method_enabled: No erasure method is enabled.
             delete_button: Erase
         erasure_requests:
             empty_text: No pending account erasure requests
@@ -178,6 +179,8 @@ flarum-gdpr:
             requested_at: "Requested: {date}"
             confirmed_at: "Confirmed: {date}"
             eligible_at: "Eligible for auto-processing: {date}"
+            kept_anonymization: "{username} chose to anonymize the user, but it failed. Auto-processing will use that method again."
+            kept_deletion: "{username} chose to delete the user, but it failed. Auto-processing will use that method again."
             auto_processing_failed: "Automatic processing failed after repeated attempts and requires manual action."
 
         request_erasure:
