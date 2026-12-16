@@ -126,6 +126,40 @@ describe('SearchModal.selectResult', () => {
   });
 });
 
+describe('SearchModal.setIndex', () => {
+  function makeModal(items: string) {
+    const modal = new SearchModal();
+    modal.element = document.createElement('div');
+    modal.element.innerHTML = `<ul class="Dropdown-menu">${items}</ul>`;
+
+    return modal;
+  }
+
+  it.each([-1, 1])('does not throw when moving to %d without any results', (index) => {
+    const modal = makeModal('<li class="Dropdown-message">No results</li>');
+
+    expect(() => modal.setIndex(index, true)).not.toThrow();
+  });
+
+  it.each([-1, 1])('still starts at the first result after moving to %d without any', (index) => {
+    const modal = makeModal('');
+
+    modal.setIndex(index, true);
+    modal.element.querySelector('ul')!.innerHTML = '<li>One</li><li>Two</li>';
+    modal.setIndex(modal.getCurrentNumericIndex());
+
+    expect(modal.element.querySelector('.active')!.textContent).toBe('One');
+  });
+
+  it('highlights the result it moves to', () => {
+    const modal = makeModal('<li>One</li><li>Two</li>');
+
+    modal.setIndex(1, true);
+
+    expect(modal.element.querySelector('.active')!.textContent).toBe('Two');
+  });
+});
+
 describe('SearchModal result links', () => {
   beforeAll(() => app.boot());
   afterEach(() => jest.restoreAllMocks());
