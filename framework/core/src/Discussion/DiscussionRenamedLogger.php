@@ -33,7 +33,7 @@ class DiscussionRenamedLogger
         /** @var DiscussionRenamedPost $post */
         $post = $event->discussion->mergePost($post);
 
-        if ($event->discussion->user_id !== $event->actor->id) {
+        if ($event->discussion->user && $event->discussion->user_id !== $event->actor->id) {
             $blueprint = new DiscussionRenamedBlueprint($post);
 
             if ($post->exists) {

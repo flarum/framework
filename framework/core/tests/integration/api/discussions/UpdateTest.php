@@ -31,9 +31,11 @@ class UpdateTest extends TestCase
             ],
             Discussion::class => [
                 ['id' => 1, 'title' => 'Original title', 'created_at' => Carbon::now()->toDateTimeString(), 'user_id' => 2, 'first_post_id' => 1, 'comment_count' => 1, 'last_post_number' => 1],
+                ['id' => 2, 'title' => 'Original title', 'created_at' => Carbon::now()->toDateTimeString(), 'user_id' => null, 'first_post_id' => 2, 'comment_count' => 1, 'last_post_number' => 1],
             ],
             Post::class => [
                 ['id' => 1, 'discussion_id' => 1, 'created_at' => Carbon::now()->toDateTimeString(), 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>first post</p></t>', 'number' => 1],
+                ['id' => 2, 'discussion_id' => 2, 'created_at' => Carbon::now()->toDateTimeString(), 'user_id' => null, 'type' => 'comment', 'content' => '<t><p>first post</p></t>', 'number' => 1],
             ],
         ]);
     }
@@ -77,6 +79,30 @@ class UpdateTest extends TestCase
 
         $this->assertContains('1', $linkageIds, 'Linkage should still contain the original comment post id');
         $this->assertContains((string) $renamedPost->id, $linkageIds, 'Linkage should contain the new event post id');
+    }
+
+    #[Test]
+    public function renaming_discussion_without_author_creates_event_post(): void
+    {
+        $response = $this->send(
+            $this->request('PATCH', '/api/discussions/2', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'data' => [
+                        'attributes' => [
+                            'title' => 'Renamed title',
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), $response->getBody()->getContents());
+
+        $this->assertNotNull(
+            Post::query()->where('discussion_id', 2)->where('type', 'discussionRenamed')->first(),
+            'A discussionRenamed event post should be created when the discussion has no author'
+        );
     }
 
     #[Test]
