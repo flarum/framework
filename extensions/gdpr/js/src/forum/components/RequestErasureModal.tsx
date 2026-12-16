@@ -157,6 +157,8 @@ export default class RequestErasureModal extends FormModal {
         url: app.forum.attribute('apiUrl') + '/user-erasure-requests/' + request.id() + '/cancel',
       })
       .then(() => {
+        // The response is empty, so the store still has the request as open.
+        request.pushData({ attributes: { status: 'cancelled' } });
         this.loading = false;
         app.modal.close();
       })
