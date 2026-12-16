@@ -146,7 +146,7 @@ export default class PostStreamState {
     if (number === 'reply') {
       const resultPromise = this.goToLast();
       this.targetPost = { ...(this.targetPost as { index: number }), reply: true };
-      return resultPromise;
+      return resultPromise.then(() => m.redraw());
     }
 
     this.paused = true;

@@ -285,6 +285,26 @@ describe('PostStreamState', () => {
       expect(state.posts().every((p) => p !== null)).toBe(true);
     });
   });
+
+  describe('goToNumber()', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    test("'reply' redraws once the last posts have loaded", async () => {
+      const { discussion, postIds } = seedStore(40, [...Array(20).keys()]);
+      const state = new PostStreamState(discussion, postsFor(postIds.slice(0, 20)));
+
+      let respond!: () => void;
+      jest.spyOn(app.store, 'find').mockImplementation((() => new Promise((resolve) => (respond = () => resolve([])))) as any);
+      const redraw = jest.spyOn(m, 'redraw').mockImplementation(() => {});
+
+      const jump = state.goToNumber('reply', true);
+      redraw.mockClear();
+      respond();
+      await jump;
+
+      expect(redraw).toHaveBeenCalled();
+    });
+  });
 });
 
 describe('PostStreamState page unloading', () => {
