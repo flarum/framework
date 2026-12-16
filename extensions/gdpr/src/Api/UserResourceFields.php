@@ -10,6 +10,7 @@
 namespace Flarum\Gdpr\Api;
 
 use Flarum\Api\Context;
+use Flarum\Api\Resource\ForumResource;
 use Flarum\Api\Resource\UserResource;
 use Flarum\Api\Schema;
 use Flarum\User\User;
@@ -28,7 +29,7 @@ class UserResourceFields
                 ->includable()
                 ->type('user-erasure-requests')
                 ->visible(
-                    fn (User $user, Context $context) => $context->collection instanceof UserResource
+                    fn (User $user, Context $context) => ($context->collection instanceof UserResource || $context->collection instanceof ForumResource)
                     && ($context->getActor()->id === $user->id || $context->getActor()->hasPermission('processErasure'))
                 ),
         ];

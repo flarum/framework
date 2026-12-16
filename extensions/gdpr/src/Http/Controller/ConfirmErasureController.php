@@ -47,18 +47,31 @@ class ConfirmErasureController implements RequestHandlerInterface
             throw new ValidationException(['user' => 'Erase requests cannot be confirmed by different users.']);
         }
 
-        if (in_array($erasureRequest->status, [ErasureRequest::STATUS_PROCESSED, ErasureRequest::STATUS_MANUAL])) {
+        if (in_array($erasureRequest->status, [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_PROCESSED, ErasureRequest::STATUS_MANUAL])) {
             throw new ValidationException(['request' => 'This erasure request has already been processed.']);
         }
 
         $ip = $request->getAttribute('ipAddress');
 
-        $erasureRequest->user_confirmed_at = Carbon::now();
-        $erasureRequest->status = ErasureRequest::STATUS_USER_CONFIRMED;
-        $erasureRequest->cancelled_at = null;
-        $erasureRequest->verification_token = null;
-        $erasureRequest->confirmation_ip = $ip;
-        $erasureRequest->save();
+        $updated = ErasureRequest::query()
+            ->whereKey($erasureRequest->id)
+            ->where('status', ErasureRequest::STATUS_AWAITING_USER_CONFIRMATION)
+            ->update([
+                'user_confirmed_at' => Carbon::now(),
+                'status' => ErasureRequest::STATUS_USER_CONFIRMED,
+                'cancelled_at' => null,
+                'verification_token' => null,
+                'confirmation_ip' => $ip,
+                'auto_attempts' => 0,
+                'processing_started_at' => null,
+                'previous_state' => null,
+            ]);
+
+        if ($updated === 0) {
+            throw new ValidationException(['request' => 'This erasure request has already been processed.']);
+        }
+
+        $erasureRequest->refresh();
 
         // Attribute to the request's owner: confirmation may arrive via the
         // emailed token while logged out, so $actor can be a guest.
