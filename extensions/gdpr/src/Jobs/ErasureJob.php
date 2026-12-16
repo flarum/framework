@@ -12,6 +12,7 @@ namespace Flarum\Gdpr\Jobs;
 use Carbon\Carbon;
 use Flarum\Foundation\ValidationException;
 use Flarum\Gdpr\DataProcessor;
+use Flarum\Gdpr\ErasureModes;
 use Flarum\Gdpr\Events\Erased;
 use Flarum\Gdpr\Events\Erasing;
 use Flarum\Gdpr\Models\ErasureRequest;
@@ -265,11 +266,8 @@ class ErasureJob extends GdprJob
                     throw new RuntimeException('Erasure request has no mode set.');
                 }
 
-                if ($this->settings->get('flarum-gdpr.allow-anonymization') === false && $mode === ErasureRequest::MODE_ANONYMIZATION) {
-                    throw new ValidationException(['mode' => 'Anonymization is not enabled.']);
-                }
-                if ($this->settings->get('flarum-gdpr.allow-deletion') === false && $mode === ErasureRequest::MODE_DELETION) {
-                    throw new ValidationException(['mode' => 'Deletion is not enabled.']);
+                if (! in_array($mode, (new ErasureModes($this->settings))->enabled(), true)) {
+                    throw new ValidationException(['mode' => "The erasure mode \"$mode\" is not enabled."]);
                 }
 
                 $events->dispatch(new Erasing($request));
