@@ -146,4 +146,14 @@ describe('AuditItem', () => {
       expect(text('user.login_failed', { matched: false })).toContain('Failed to log in with an unknown username or email');
     });
   });
+
+  it("does not say the author was deleted when the entry's post isn't available", () => {
+    // E.g. a post the reader may not see.
+    const details = rows(render('1', 'post.revised', { post_id: 6, discussion_id: 5 }))[1];
+
+    expect(details).toContain('Post #6');
+    expect(details).toContain('Discussion #5');
+    expect(details).toContain('an unknown user');
+    expect(details).not.toContain('[deleted]');
+  });
 });

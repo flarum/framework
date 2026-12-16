@@ -14,7 +14,6 @@ use Flarum\Database\AbstractModel;
 use Flarum\Database\ScopeVisibilityTrait;
 use Flarum\Discussion\Discussion;
 use Flarum\Post\Post;
-use Flarum\Tags\Tag;
 use Flarum\User\User;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +28,16 @@ use Illuminate\Support\Arr;
  * @property string $action
  * @property array|null $payload
  * @property Carbon $created_at
+ * @property-read int|null $discussion_id
+ * @property-read int|null $new_discussion_id
+ * @property-read int|null $post_id
+ * @property-read int|null $tag_id
+ * @property-read int|null $user_id
+ * @property-read User|null $actor
+ * @property-read Discussion|null $discussion
+ * @property-read Discussion|null $newDiscussion
+ * @property-read Post|null $post
+ * @property-read User|null $user
  */
 class AuditLog extends AbstractModel
 {
@@ -60,43 +69,59 @@ class AuditLog extends AbstractModel
         return $this->belongsTo(User::class);
     }
 
-    public function getDiscussionAttribute(): ?Discussion
-    {
-        $discussionId = Arr::get($this->payload, 'discussion_id');
+    // The relations below are keyed by the IDs in the payload. They aren't limited
+    // to what anyone may see: the API resource applies that when it loads them.
 
-        return $discussionId ? Discussion::query()->find($discussionId) : null;
+    public function discussion(): BelongsTo
+    {
+        return $this->belongsTo(Discussion::class, 'discussion_id');
     }
 
-    public function getNewDiscussionAttribute(): ?Discussion
+    public function newDiscussion(): BelongsTo
     {
-        $discussionId = Arr::get($this->payload, 'new_discussion_id');
-
-        return $discussionId ? Discussion::query()->find($discussionId) : null;
+        return $this->belongsTo(Discussion::class, 'new_discussion_id');
     }
 
-    public function getPostAttribute(): ?Post
+    public function post(): BelongsTo
     {
-        $postId = Arr::get($this->payload, 'post_id');
-
-        return $postId ? Post::query()->find($postId) : null;
+        return $this->belongsTo(Post::class, 'post_id');
     }
 
-    public function getTagAttribute(): ?Tag
+    public function user(): BelongsTo
     {
-        // The tags extension is an optional dependency.
-        if (! class_exists(Tag::class)) {
-            return null;
-        }
-
-        $tagId = Arr::get($this->payload, 'tag_id');
-
-        return $tagId ? Tag::query()->find($tagId) : null;
+        return $this->belongsTo(User::class, 'user_id');
     }
 
-    public function getUserAttribute(): ?User
+    protected function discussionId(): Attribute
     {
-        $userId = Arr::get($this->payload, 'user_id');
+        return Attribute::get(fn () => $this->fromPayload('discussion_id'));
+    }
 
-        return $userId ? User::query()->find($userId) : null;
+    protected function newDiscussionId(): Attribute
+    {
+        return Attribute::get(fn () => $this->fromPayload('new_discussion_id'));
+    }
+
+    protected function postId(): Attribute
+    {
+        return Attribute::get(fn () => $this->fromPayload('post_id'));
+    }
+
+    /**
+     * The key of the `tag` relation, which flarum/tags adds.
+     */
+    protected function tagId(): Attribute
+    {
+        return Attribute::get(fn () => $this->fromPayload('tag_id'));
+    }
+
+    protected function userId(): Attribute
+    {
+        return Attribute::get(fn () => $this->fromPayload('user_id'));
+    }
+
+    private function fromPayload(string $key): mixed
+    {
+        return Arr::get($this->payload, $key);
     }
 }
