@@ -432,7 +432,7 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
 
     let fixedIndex = index;
     if (index < 0) {
-      fixedIndex = $items.length - 1;
+      fixedIndex = Math.max(0, $items.length - 1);
     } else if (index >= $items.length) {
       fixedIndex = 0;
     }
@@ -441,7 +441,7 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
 
     this.index = parseInt($item.attr('data-index') as string) || fixedIndex;
 
-    if (scrollToItem && $dropdown) {
+    if (scrollToItem && $item.length) {
       const dropdownScroll = $dropdown.scrollTop()!;
       const dropdownTop = $dropdown.offset()!.top;
       const dropdownBottom = dropdownTop + $dropdown.outerHeight()!;
