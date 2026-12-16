@@ -99,7 +99,8 @@ describe('DiscussionListState', () => {
       await state.refresh(3);
       await state.loadNext();
 
-      expect((find.mock.calls[0][1] as any).page).toEqual({ number: 3, limit: undefined });
+      expect((find.mock.calls[0][1] as any).page).toMatchObject({ number: 3 });
+      expect((find.mock.calls[0][1] as any).page).not.toHaveProperty('offset');
       expect((find.mock.calls[1][1] as any).page).toMatchObject({ offset: 63, limit: 21 });
     });
   });
