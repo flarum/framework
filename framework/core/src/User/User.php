@@ -246,12 +246,13 @@ class User extends AbstractModel
     public function changeEmail(string $email): static
     {
         if ($email !== $this->email) {
+            $oldEmail = $this->email;
             $this->email = $email;
 
             // A new address supersedes any bounce recorded against the old one.
             $this->clearEmailBounce();
 
-            $this->raise(new EmailChanged($this));
+            $this->raise(new EmailChanged($this, oldEmail: $oldEmail));
         }
 
         return $this;
