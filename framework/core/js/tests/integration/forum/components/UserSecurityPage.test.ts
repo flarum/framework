@@ -1,4 +1,6 @@
+import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import mq from 'mithril-query';
 import app from '../../../../src/forum/app';
 import UserSecurityPage from '../../../../src/forum/components/UserSecurityPage';
 import type User from '../../../../src/common/models/User';
@@ -35,5 +37,22 @@ describe('UserSecurityPage', () => {
     items.add('extensionSection', 'Between', 15);
 
     expect(items.toArray().map((item: any) => item.itemName)).toEqual(['developerTokens', 'sessions', 'extensionSection', 'globalLogout']);
+  });
+
+  // Jest fails the test if the rejection goes unhandled.
+  test('does not ask for tokens when the profile fails to load', async () => {
+    app.forum.pushAttributes({ canModerateAccessTokens: true });
+    jest.spyOn(m.route, 'param').mockReturnValue('nobody' as any);
+    const find = jest.spyOn(app.store, 'find').mockImplementation((() => Promise.reject(new Error('not found'))) as any);
+
+    const page = mq(UserSecurityPage as any, {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    page.redraw();
+
+    expect(find.mock.calls.map(([type]) => type)).toEqual(['users']);
+    expect(page).not.toHaveElement('#page-main .LoadingIndicator');
+    expect(page).toHaveElement('.UserPage .Placeholder');
+
+    jest.restoreAllMocks();
   });
 });

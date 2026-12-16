@@ -31,7 +31,10 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
 
     app.setTitle(extractText(app.translator.trans('core.forum.security.title')));
 
-    this.loadUser(routeUsername).then(() => this.loadTokens());
+    this.loadUser(routeUsername).then(
+      () => this.loadTokens(),
+      () => {} // `loadUser` has the page show the error.
+    );
   }
 
   content() {
