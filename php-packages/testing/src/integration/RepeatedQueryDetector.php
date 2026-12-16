@@ -23,9 +23,7 @@ namespace Flarum\Testing\integration;
  * done, but they don't grow with the data; a shape repeated with *different*
  * bindings is the real N+1 signal. Reporting them separately is what stops
  * "the same SQL text appeared 4 times" from being mistaken for an N+1 when the
- * queries were for four different users. Integer keys inlined into a query on
- * a reserved table alias (`flarum_reserved_N`, `laravel_reserved_N`) count as
- * bindings too.
+ * queries were for four different users.
  */
 class RepeatedQueryDetector
 {
@@ -71,7 +69,8 @@ class RepeatedQueryDetector
 
             $inlined = [];
 
-            // Eloquent inlines integer keys (whereIntegerInRaw), so a per-record loadCount()/loadExists() differs only there.
+            // Eloquent inlines integer keys (whereIntegerInRaw), so a per-record
+            // loadCount()/loadExists() differs only there.
             if (preg_match('/(flarum|laravel)_reserved_\d/', $sql)) {
                 preg_match_all('/\bin\s*\((\s*\d+\s*(?:,\s*\d+\s*)*)\)/i', $sql, $matches);
                 $inlined = $matches[1];
