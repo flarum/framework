@@ -14,9 +14,9 @@ use Flarum\Api\Context;
 use Flarum\Api\Endpoint;
 use Flarum\Api\Resource\AbstractResource;
 use Flarum\Foundation\ValidationException;
+use Flarum\Gdpr\ErasureModes;
 use Flarum\Gdpr\Jobs\ErasureJob;
 use Flarum\Gdpr\Models\ErasureRequest;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Database\ConnectionInterface;
@@ -27,7 +27,7 @@ use Throwable;
 class UserResourceDeleteEndpoint
 {
     public function __construct(
-        protected SettingsRepositoryInterface $settings,
+        protected ErasureModes $modes,
         protected Queue $queue,
         protected ConnectionInterface $db,
     ) {
@@ -59,10 +59,14 @@ class UserResourceDeleteEndpoint
     protected function deleteAction(User $user, Context $context): void
     {
         $actor = $context->getActor();
-        $mode = Arr::get($context->body(), 'gdprMode', $this->settings->get('flarum-gdpr.default-erasure'));
+        $mode = Arr::get($context->body(), 'gdprMode', $this->modes->default());
 
-        if (! in_array($mode, [ErasureRequest::MODE_ANONYMIZATION, ErasureRequest::MODE_DELETION])) {
-            throw new ValidationException(['mode' => "Invalid erasure mode: $mode"]);
+        if ($mode === null) {
+            throw new ValidationException(['mode' => 'The default erasure mode is not enabled.']);
+        }
+
+        if (! in_array($mode, $this->modes->enabled(), true)) {
+            throw new ValidationException(['mode' => "Invalid or disabled erasure mode: $mode"]);
         }
 
         try {
