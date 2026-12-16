@@ -92,6 +92,8 @@ class ErasureJob extends GdprJob
 
         $this->schema = $connection->getSchemaBuilder();
 
+        $previousLocale = $translator->getLocale();
+
         try {
             $this->logOutBeforeAnonymizing();
 
@@ -300,6 +302,8 @@ class ErasureJob extends GdprJob
             }
 
             throw $e;
+        } finally {
+            $translator->setLocale($previousLocale);
         }
     }
 
@@ -324,6 +328,8 @@ class ErasureJob extends GdprJob
             );
         }
 
+        $previousLocale = $translator->getLocale();
+
         try {
             if ($locale !== null) {
                 $translator->setLocale($locale);
@@ -335,6 +341,8 @@ class ErasureJob extends GdprJob
                 sprintf('Could not send erasure confirmation email for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
                 ['exception' => $e, 'erasure_request_id' => $this->erasureRequest->id]
             );
+        } finally {
+            $translator->setLocale($previousLocale);
         }
     }
 

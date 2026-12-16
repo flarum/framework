@@ -16,6 +16,9 @@ use Flarum\Locale\LocaleManager;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Collection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
@@ -83,11 +86,68 @@ class ErasureFallbacksTest extends TestCase
     {
         $this->prepareUsers(['preferences' => json_encode(['locale' => $locale])]);
 
+        $mailLocales = $this->captureMailLocales();
         $response = $this->adminDelete(ErasureRequest::MODE_DELETION);
 
         $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
         $this->assertNull(User::find(5));
-        $this->assertEquals('en', $this->app()->getContainer()->make(LocaleManager::class)->getLocale());
+        $this->assertEquals(['en'], $mailLocales->all());
+    }
+
+    #[Test]
+    public function the_locale_is_restored_after_confirming_in_the_members_locale(): void
+    {
+        $this->prepareUsers(['preferences' => json_encode(['locale' => 'de'])]);
+
+        $locales = $this->app()->getContainer()->make(LocaleManager::class);
+        $locales->addLocale('de', 'Deutsch');
+        $locales->setLocale('fr');
+
+        $mailLocales = $this->captureMailLocales();
+        $response = $this->adminDelete(ErasureRequest::MODE_DELETION);
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(['de'], $mailLocales->all());
+        $this->assertEquals('fr', $locales->getLocale());
+    }
+
+    #[Test]
+    public function the_locale_is_restored_after_a_confirmation_that_waits_for_an_outer_transaction(): void
+    {
+        $this->prepareUsers(['preferences' => json_encode(['locale' => 'de'])]);
+
+        $locales = $this->app()->getContainer()->make(LocaleManager::class);
+        $locales->addLocale('de', 'Deutsch');
+        $locales->setLocale('fr');
+
+        $mailLocales = $this->captureMailLocales();
+
+        $this->database()->transaction(function () use ($locales, $mailLocales) {
+            $this->assertEquals(204, $this->adminDelete(ErasureRequest::MODE_DELETION)->getStatusCode());
+            $this->assertEquals([], $mailLocales->all());
+            $this->assertEquals('fr', $locales->getLocale());
+        });
+
+        $this->assertEquals(['de'], $mailLocales->all());
+        $this->assertEquals('fr', $locales->getLocale());
+    }
+
+    /**
+     * @return Collection<int, string> the locale each mail is sent in, filled as they are
+     */
+    private function captureMailLocales(): Collection
+    {
+        $container = $this->app()->getContainer();
+        $mailLocales = new Collection();
+
+        $container->make(Dispatcher::class)->listen(
+            MessageSending::class,
+            function () use ($container, $mailLocales) {
+                $mailLocales->push($container->make(LocaleManager::class)->getLocale());
+            }
+        );
+
+        return $mailLocales;
     }
 
     #[Test]
