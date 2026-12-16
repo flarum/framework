@@ -10,11 +10,18 @@
 namespace Flarum\Gdpr\Data;
 
 use Flarum\Discussion\Discussion;
-use Flarum\Discussion\Event\Deleting;
+use Flarum\Gdpr\Jobs\DeleteEmptyDiscussionsJob;
 use Flarum\Notification\Notification;
 use Flarum\Post\Post;
-use Illuminate\Contracts\Events\Dispatcher;
+use Flarum\Queue\AbstractJob;
+use Flarum\Search\Job\IndexJob;
+use Flarum\Search\SearchManager;
+use Illuminate\Contracts\Queue\Queue;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 class Posts extends Type
 {
@@ -59,71 +66,117 @@ class Posts extends Type
     {
         $posts = Post::query()->where('user_id', $this->user->id);
 
-        // The posts are deleted in one query, which skips everything that
-        // normally happens when a post is deleted. So note which discussions
-        // they were in, and afterwards leave each one as if its posts had
-        // been deleted one at a time.
+        // Deleting the posts in one query skips everything that normally happens
+        // when a post is deleted, so note which discussions to update.
         $discussionIds = (clone $posts)->distinct()->pluck('discussion_id')->all();
 
-        // Select matching IDs once with a subquery, then delete by primary key in
-        // chunks so the delete does not scan and gap-lock the whole notifications
-        // table for the duration of the erasure transaction.
-        $notificationIds = Notification::query()
+        // Deleting by primary key keeps the delete from locking the rest of the
+        // notifications table, which has no index on its subject.
+        Notification::query()
             ->whereSubjectModel(Post::class)
             ->whereIn('subject_id', (clone $posts)->select('id'))
-            ->pluck('id')
-            ->all();
-
-        foreach (array_chunk($notificationIds, 500) as $notificationIdChunk) {
-            Notification::query()->whereIn('id', $notificationIdChunk)->delete();
-        }
+            ->select('id')
+            ->chunkById(1000, function (Collection $notifications) {
+                Notification::query()->whereKey($notifications->modelKeys())->delete();
+            });
 
         $posts->delete();
 
-        foreach (array_chunk($discussionIds, 100) as $ids) {
-            Discussion::query()->whereIn('id', $ids)->get()->each($this->refreshDiscussion(...));
+        foreach (array_chunk($discussionIds, 1000) as $ids) {
+            $this->updateDiscussions($ids);
         }
+
+        $this->user->getConnection()->afterCommit(fn () => $this->afterCommit($discussionIds));
     }
 
-    protected function refreshDiscussion(Discussion $discussion): void
+    /**
+     * In bulk, because replies to these discussions wait for the erasure's
+     * transaction to end.
+     *
+     * @param int[] $ids
+     */
+    protected function updateDiscussions(array $ids): void
     {
-        // As when the last post of a discussion is deleted.
-        if (! $discussion->posts()->exists()) {
-            $this->deleteDiscussion($discussion);
+        $discussions = fn () => Discussion::query()->whereKey($ids)->toBase();
+        $posts = fn () => Post::query()->whereColumn('posts.discussion_id', 'discussions.id')->where('type', 'comment');
+        $comments = fn () => $posts()->where('is_private', false)->whereNull('hidden_at');
+        $lastComment = fn (string $column) => $comments()->latest()->latest('id')->limit(1)->select($column)->toBase();
+        $post = fn (string $column) => fn (Builder $query) => $query->select('id')->from('posts')->whereColumn('posts.id', "discussions.$column");
 
-            return;
-        }
+        $discussions()->update([
+            'comment_count' => $comments()->selectRaw('count(*)')->toBase(),
+            'participant_count' => $posts()->where('is_private', false)->selectRaw('count(distinct user_id)')->toBase(),
+        ]);
 
         // Their opening post is gone, so start at the first post that is
         // left. Only the post: the discussion is still the one they started.
-        if (! $discussion->first_post_id || ! $discussion->firstPost()->exists()) {
-            $discussion->first_post_id = $discussion->posts()->where('type', 'comment')->oldest('number')->value('id');
-        }
+        $discussions()->whereNotExists($post('first_post_id'))->update([
+            'first_post_id' => $posts()->oldest('number')->limit(1)->select('id')->toBase(),
+        ]);
 
-        if (! $discussion->last_post_id || ! $discussion->lastPost()->exists()) {
-            $discussion->refreshLastPost();
-        }
-
-        $discussion->refreshCommentCount();
-        $discussion->refreshParticipantCount();
-        $discussion->save();
+        $discussions()->whereNotExists($post('last_post_id'))->whereExists($comments()->toBase())->update([
+            'last_post_id' => $lastComment('id'),
+            'last_post_number' => $lastComment('number'),
+            'last_posted_at' => $lastComment('created_at'),
+            'last_posted_user_id' => $lastComment('user_id'),
+        ]);
     }
 
-    protected function deleteDiscussion(Discussion $discussion): void
+    /**
+     * Deleting a discussion takes a few milliseconds and locks its tags, so it
+     * can't be part of the erasure.
+     *
+     * @param int[] $discussionIds
+     */
+    protected function afterCommit(array $discussionIds): void
     {
-        $events = resolve(Dispatcher::class);
-        $actor = $this->erasureRequest->processedBy ?? $this->user;
+        try {
+            $emptyIds = [];
 
-        $events->dispatch(new Deleting($discussion, $actor, []));
-
-        $discussion->delete();
-
-        foreach ($discussion->releaseEvents() as $event) {
-            if (property_exists($event, 'actor') && ! $event->actor) {
-                $event->actor = $actor;
+            foreach (array_chunk($discussionIds, 1000) as $ids) {
+                array_push($emptyIds, ...Discussion::query()->whereKey($ids)->whereDoesntHave('posts')->pluck('id')->all());
             }
 
-            $events->dispatch($event);
+            $this->updateSearchIndex(array_diff($discussionIds, $emptyIds));
+
+            if ($emptyIds) {
+                $this->push(resolve(Queue::class), new DeleteEmptyDiscussionsJob($emptyIds, $this->erasureRequest?->processed_by));
+            }
+        } catch (Throwable $e) {
+            // The erasure is already committed, so it must not be reported as failed.
+            resolve(LoggerInterface::class)->error(
+                sprintf('Could not update all discussions after erasing user #%d: %s', $this->user->id, $e->getMessage()),
+                ['exception' => $e, 'discussion_ids' => $discussionIds]
+            );
+        }
+    }
+
+    protected function push(Queue $queue, AbstractJob $job, ?string $on = null): void
+    {
+        $queue->pushOn($on, $job);
+    }
+
+    /**
+     * @param int[] $discussionIds
+     */
+    protected function updateSearchIndex(array $discussionIds): void
+    {
+        $indexers = resolve(SearchManager::class)->indexers(Discussion::class);
+
+        if (! $indexers) {
+            return;
+        }
+
+        foreach (array_chunk($discussionIds, 100) as $ids) {
+            $discussions = Discussion::query()->whereKey($ids)->get()->all();
+
+            foreach ($indexers as $indexer) {
+                $this->push(
+                    resolve(Queue::class),
+                    new IndexJob($indexer, $discussions, IndexJob::SAVE),
+                    property_exists($indexer, 'queue') ? $indexer::$queue : null
+                );
+            }
         }
     }
 }

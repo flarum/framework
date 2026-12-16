@@ -16,6 +16,9 @@ use Flarum\Gdpr\Events\Erased;
 use Flarum\Gdpr\Events\Erasing;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Gdpr\Notifications\ErasureCompletedBlueprint;
+use Flarum\Http\AccessToken;
+use Flarum\Http\RememberAccessToken;
+use Flarum\Http\SessionAccessToken;
 use Flarum\Http\UrlGenerator;
 use Flarum\Locale\LocaleManager;
 use Flarum\Locale\TranslatorInterface;
@@ -25,7 +28,6 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Contracts\View\Factory as ViewFactory;
-use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Schema\Builder;
 use Illuminate\Mail\Message;
@@ -86,24 +88,13 @@ class ErasureJob extends GdprJob
 
         $this->schema = $connection->getSchemaBuilder();
 
-        $erased = false;
-        $username = '';
-        $email = '';
-        $mode = '';
-        $locale = null;
-        $user = null;
-
         try {
-            // On MySQL and MariaDB, REPEATABLE READ hides replies committed
-            // after the transaction starts and causes gap-lock contention and
-            // MariaDB 11.8 snapshot errors on unrelated notification writes.
-            // SET TRANSACTION applies only to the single transaction that follows.
-            if ($connection instanceof Connection
-                && $connection->transactionLevel() === 0
-                && in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)
-            ) {
-                $connection->unprepared('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-            }
+            $this->logOutBeforeAnonymizing();
+
+            // REPEATABLE READ causes gap-lock contention on unrelated notification
+            // writes, and MariaDB 11.8 snapshot errors when a reply is committed
+            // after the transaction starts.
+            $this->useReadCommitted($connection);
 
             $connection->transaction(function () use (
                 $processor,
@@ -111,12 +102,8 @@ class ErasureJob extends GdprJob
                 $translator,
                 $logger,
                 $locales,
-                &$erased,
-                &$username,
-                &$email,
-                &$mode,
-                &$locale,
-                &$user
+                $mailer,
+                $view
             ) {
                 /** @var ErasureRequest|null $request */
                 $request = ErasureRequest::query()
@@ -291,10 +278,20 @@ class ErasureJob extends GdprJob
                 }
                 $translator->setLocale($locale);
 
+                // Registered before the data types' own callbacks, so that a slow or failing
+                // one can't prevent the audit entry or the confirmation.
+                $request->getConnection()->afterCommit(fn () => $this->announce(
+                    new Erased($username, $email, $mode, $user, $request),
+                    $locale,
+                    $events,
+                    $mailer,
+                    $translator,
+                    $view,
+                    $logger
+                ));
+
                 $this->{$mode}($user, $processor);
                 $this->markProcessed($request);
-
-                $erased = true;
             });
         } catch (Throwable $e) {
             if ($this->job === null) {
@@ -303,22 +300,22 @@ class ErasureJob extends GdprJob
 
             throw $e;
         }
+    }
 
-        if (! $erased) {
-            return;
-        }
-
+    private function announce(
+        Erased $erased,
+        ?string $locale,
+        Dispatcher $events,
+        Mailer $mailer,
+        TranslatorInterface $translator,
+        ViewFactory $view,
+        LoggerInterface $logger
+    ): void {
         // Dispatch Erased before mail so audit listeners record the erasure even
         // if mail fails. Log listener errors rather than rethrowing so the worker
         // does not call failed() on a committed erasure and still sends mail.
         try {
-            $events->dispatch(new Erased(
-                $username,
-                $email,
-                $mode,
-                $user,
-                $this->erasureRequest
-            ));
+            $events->dispatch($erased);
         } catch (Throwable $e) {
             $logger->error(
                 sprintf('Could not dispatch Erased event for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
@@ -331,12 +328,34 @@ class ErasureJob extends GdprJob
                 $translator->setLocale($locale);
             }
 
-            $this->sendUserConfirmation($mode, $username, $email, $mailer, $translator, $view);
+            $this->sendUserConfirmation($erased->mode, $erased->username, $erased->email, $mailer, $translator, $view);
         } catch (Throwable $e) {
             $logger->error(
                 sprintf('Could not send erasure confirmation email for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
                 ['exception' => $e, 'erasure_request_id' => $this->erasureRequest->id]
             );
+        }
+    }
+
+    /**
+     * The member's own requests would otherwise wait for the erasure, then write
+     * their IP address or name to the anonymous account. Not rolled back if the
+     * erasure fails, so only sessions, which they can renew by logging in.
+     */
+    private function logOutBeforeAnonymizing(): void
+    {
+        $userId = ErasureRequest::query()
+            ->whereKey($this->erasureRequest->id)
+            ->whereIn('status', [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_MANUAL])
+            ->whereNull('processed_at')
+            ->where('processed_mode', ErasureRequest::MODE_ANONYMIZATION)
+            ->value('user_id');
+
+        if ($userId !== null) {
+            AccessToken::query()
+                ->where('user_id', $userId)
+                ->whereIn('type', [SessionAccessToken::$type, RememberAccessToken::$type])
+                ->delete();
         }
     }
 

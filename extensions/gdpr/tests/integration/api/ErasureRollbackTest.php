@@ -19,6 +19,9 @@ use Flarum\Gdpr\Events\Erasing;
 use Flarum\Gdpr\Extend\UserData;
 use Flarum\Gdpr\Jobs\ErasureJob;
 use Flarum\Gdpr\Models\ErasureRequest;
+use Flarum\Http\AccessToken;
+use Flarum\Http\DeveloperAccessToken;
+use Flarum\Http\SessionAccessToken;
 use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -29,6 +32,7 @@ use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Database\ConnectionInterface;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\AbstractLogger;
@@ -627,6 +631,51 @@ class ErasureRollbackTest extends TestCase
     }
 
     #[Test]
+    public function the_member_is_logged_out_before_they_are_anonymized()
+    {
+        SelectiveThrowingType::$failingUserIds = [];
+
+        $this->assertSame(0, $this->tokensLeftWhenErasing(ErasureRequest::STATUS_PROCESSING));
+    }
+
+    #[Test]
+    public function a_skipped_anonymization_does_not_log_the_member_out()
+    {
+        $this->assertNull($this->tokensLeftWhenErasing(ErasureRequest::STATUS_CANCELLED));
+        $this->assertSame(1, AccessToken::query()->where('user_id', 5)->count());
+    }
+
+    #[Test]
+    public function a_failed_anonymization_keeps_the_members_developer_tokens()
+    {
+        $this->app();
+        DeveloperAccessToken::generate(5);
+
+        $this->assertEquals(500, $this->process(mode: ErasureRequest::MODE_ANONYMIZATION)->getStatusCode());
+
+        $this->assertEquals([DeveloperAccessToken::$type], AccessToken::query()->where('user_id', 5)->pluck('type')->all());
+    }
+
+    private function tokensLeftWhenErasing(string $status): ?int
+    {
+        $container = $this->app()->getContainer();
+
+        AccessToken::query()->where('user_id', 5)->delete();
+        SessionAccessToken::generate(5);
+        $request = ErasureRequest::findOrFail(1);
+        $request->forceFill(['status' => $status, 'processed_mode' => ErasureRequest::MODE_ANONYMIZATION])->save();
+
+        $tokens = null;
+        $container->make('events')->listen(Erasing::class, function () use (&$tokens) {
+            $tokens = AccessToken::query()->where('user_id', 5)->count();
+        });
+
+        $container->call([new ErasureJob($request), 'handle']);
+
+        return $tokens;
+    }
+
+    #[Test]
     public function erasure_deletion_preserves_concurrent_reply_committed_during_transaction()
     {
         SelectiveThrowingType::$failingUserIds = [];
@@ -712,19 +761,37 @@ class ErasureRollbackTest extends TestCase
             ]);
             $prefix = $db->getTablePrefix();
             $replyPostId = null;
+            $memberWriteError = null;
+            $replyVisible = null;
 
-            $container->make('events')->listen(Erasing::class, function () use ($secondPdo, $prefix, $discussionId, $replierUserId, $now, &$replyPostId) {
+            $container->make('events')->listen(Erasing::class, function () use ($db, $secondPdo, $prefix, $discussionId, $erasedUserId, $replierUserId, $now, &$replyPostId, &$memberWriteError, &$replyVisible) {
+                // Under REPEATABLE READ this fixes the snapshot, which then hides the reply below.
+                $db->table('posts')->count();
+
+                $secondPdo->exec('SET SESSION innodb_lock_wait_timeout = 1');
+
+                try {
+                    $secondPdo->prepare(
+                        "INSERT INTO `{$prefix}posts` (discussion_id, number, created_at, user_id, type, content) VALUES (?, 3, ?, ?, 'comment', '<t><p>By the erased user</p></t>')"
+                    )->execute([$discussionId, $now->toDateTimeString(), $erasedUserId]);
+                } catch (PDOException $e) {
+                    $memberWriteError = $e->errorInfo[1] ?? null;
+                }
+
                 $stmt = $secondPdo->prepare(
                     "INSERT INTO `{$prefix}posts` (discussion_id, number, created_at, user_id, type, content) VALUES (?, 2, ?, ?, 'comment', '<t><p>Concurrent reply</p></t>')"
                 );
                 $stmt->execute([$discussionId, $now->toDateTimeString(), $replierUserId]);
                 $replyPostId = (int) $secondPdo->lastInsertId();
+                $replyVisible = $db->table('posts')->where('id', $replyPostId)->exists();
             });
 
             $job = new ErasureJob(ErasureRequest::find($requestId));
             $container->call([$job, 'handle']);
 
             $this->assertNotNull($replyPostId);
+            $this->assertTrue($replyVisible, 'The erasure must run under READ COMMITTED.');
+            $this->assertSame(1205, $memberWriteError, 'The erased user must not be able to write until the erasure is committed.');
             $this->assertNull(User::find($erasedUserId));
             $this->assertNotNull(Discussion::find($discussionId), 'Discussion with a concurrent reply committed during erasure must not be deleted.');
             $this->assertNotNull(Post::find($replyPostId), 'Concurrent reply committed during erasure must survive.');
