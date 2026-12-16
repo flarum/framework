@@ -5,6 +5,7 @@ import FieldSet from '../../common/components/FieldSet';
 import listItems from '../../common/helpers/listItems';
 import extractText from '../../common/utils/extractText';
 import AccessTokensList from './AccessTokensList';
+import Placeholder from '../../common/components/Placeholder';
 import LoadingIndicator from '../../common/components/LoadingIndicator';
 import Button from '../../common/components/Button';
 import NewAccessTokenModal from './NewAccessTokenModal';
@@ -31,8 +32,13 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
 
     app.setTitle(extractText(app.translator.trans('core.forum.security.title')));
 
+    const page = app.current;
+
     this.loadUser(routeUsername).then(
-      () => this.loadTokens(),
+      () => {
+        // A failure would show its alert on the page the visitor went to.
+        if (app.current === page) this.loadTokens();
+      },
       () => {} // `loadUser` has the page show the error.
     );
   }
@@ -65,7 +71,7 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
         </FieldSet>,
         30
       );
-    } else if (!this.state.hasLoadedTokens()) {
+    } else if (!this.state.hasLoadedTokens() && !this.state.failedToLoadTokens) {
       items.add('developerTokens', <LoadingIndicator />, 30);
     }
 
@@ -110,7 +116,9 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
 
     items.add(
       'accessTokenList',
-      !this.state.hasLoadedTokens() ? (
+      this.state.failedToLoadTokens ? (
+        <Placeholder text={app.translator.trans('core.lib.error.generic_message')} />
+      ) : !this.state.hasLoadedTokens() ? (
         <LoadingIndicator />
       ) : (
         <AccessTokensList
@@ -132,7 +140,7 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
         <div className="UserSecurityPage-controls">
           <Button
             className="Button"
-            disabled={!app.forum.attribute<boolean>('canCreateAccessToken')}
+            disabled={!app.forum.attribute<boolean>('canCreateAccessToken') || this.state.failedToLoadTokens}
             onclick={() =>
               app.modal.show(NewAccessTokenModal, {
                 onsuccess: (token: AccessToken) => {
@@ -159,7 +167,9 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
 
     items.add(
       'sessionsList',
-      !this.state.hasLoadedTokens() ? (
+      this.state.failedToLoadTokens ? (
+        <Placeholder text={app.translator.trans('core.lib.error.generic_message')} />
+      ) : !this.state.hasLoadedTokens() ? (
         <LoadingIndicator />
       ) : (
         <AccessTokensList
@@ -189,7 +199,7 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
         </Button>
       );
 
-      if (isDisabled) {
+      if (isDisabled && !this.state.failedToLoadTokens) {
         terminateAllOthersButton = (
           <Tooltip text={app.translator.trans('core.forum.security.cannot_terminate_current_session')}>
             <span tabindex="0">{terminateAllOthersButton}</span>
@@ -230,12 +240,17 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
         return tokens;
       });
 
-    return Promise.all([sessionsPromise, developerPromise]).then(([sessions, developerTokens]) => {
-      // Combine both arrays
-      const allTokens = [...sessions, ...developerTokens];
-      this.state.setTokens(allTokens);
-      m.redraw();
-    });
+    return Promise.all([sessionsPromise, developerPromise]).then(
+      ([sessions, developerTokens]) => {
+        const allTokens = [...sessions, ...developerTokens];
+        this.state.setTokens(allTokens);
+        m.redraw();
+      },
+      () => {
+        this.state.failedToLoadTokens = true;
+        m.redraw();
+      }
+    );
   }
 
   async terminateAllOtherSessions() {

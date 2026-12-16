@@ -3,6 +3,8 @@ import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import mq from 'mithril-query';
 import app from '../../../../src/forum/app';
 import UserSecurityPage from '../../../../src/forum/components/UserSecurityPage';
+import PageState from '../../../../src/common/states/PageState';
+import UserSecurityPageState from '../../../../src/forum/states/UserSecurityPageState';
 import type User from '../../../../src/common/models/User';
 
 beforeAll(() => {
@@ -37,6 +39,80 @@ describe('UserSecurityPage', () => {
     items.add('extensionSection', 'Between', 15);
 
     expect(items.toArray().map((item: any) => item.itemName)).toEqual(['developerTokens', 'sessions', 'extensionSection', 'globalLogout']);
+  });
+
+  test('asks for no tokens once the visitor has gone to another page', async () => {
+    app.forum.pushAttributes({ canModerateAccessTokens: true });
+    let respond!: (user: unknown) => void;
+    const find = jest.spyOn(app.store, 'find').mockReturnValueOnce(new Promise((resolve) => (respond = resolve)) as any);
+    jest.spyOn(m.route, 'param').mockReturnValue('someone' as any);
+
+    mq(UserSecurityPage as any, {});
+    app.current = new PageState(null);
+    respond(app.store.pushPayload({ data: { type: 'users', id: '3', attributes: { username: 'someone', slug: 'someone' } } } as any));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(find.mock.calls.map(([type]) => type)).toEqual(['users']);
+    app.forum.pushAttributes({ canModerateAccessTokens: false });
+    jest.restoreAllMocks();
+  });
+
+  describe('when the access tokens fail to load', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    /** Jest fails the test if the rejection goes unhandled. */
+    async function failedPage(failing: (filter: any) => boolean) {
+      const page = ownPage();
+      page.state = new UserSecurityPageState();
+      jest
+        .spyOn(app.store, 'find')
+        .mockImplementation((async (_type: string, { filter }: any) => (failing(filter) ? Promise.reject(new Error('unavailable')) : [])) as any);
+
+      await page.loadTokens();
+
+      return page;
+    }
+
+    const render = (page: UserSecurityPage) => mq({ view: () => m('ul', page.settingsItems().toArray()) });
+
+    test.each([
+      ['both requests', () => true],
+      ['only the sessions', (filter: any) => '-type' in filter],
+      ['only the developer tokens', (filter: any) => 'type' in filter],
+    ])('%s: both lists say so instead of loading forever or looking empty', async (_name, failing) => {
+      const out = render(await failedPage(failing));
+
+      expect(out).not.toHaveElement('.LoadingIndicator');
+      expect(out).not.toHaveElement('.AccessTokensList');
+      expect(out).toHaveElement('.UserSecurityPage-developerTokens .Placeholder');
+      expect(out).toHaveElement('.UserSecurityPage-sessions .Placeholder');
+    });
+
+    test('the actions that need the list are off, without claiming there is only this session', async () => {
+      const out = render(await failedPage(() => true));
+
+      expect(out).toHaveElement('.UserSecurityPage-developerTokens button[disabled]');
+      expect(out).toHaveElement('.UserSecurityPage-sessions button[disabled]');
+      expect(out).not.toHaveElement('.UserSecurityPage-sessions span[tabindex]');
+    });
+
+    test('the lists show once a later load succeeds', async () => {
+      const page = await failedPage(() => true);
+      jest.spyOn(app.store, 'find').mockResolvedValue([] as any);
+
+      await page.loadTokens();
+
+      expect(render(page)).not.toHaveElement('.Placeholder');
+      expect(render(page)).toHaveElement('.AccessTokensList');
+    });
+
+    test('a member who cannot create tokens sees it for their sessions only', async () => {
+      const page = await failedPage(() => true);
+      app.forum.pushAttributes({ canCreateAccessToken: false });
+
+      expect(page.settingsItems().has('developerTokens')).toBe(false);
+      expect(render(page)).toHaveElement('.UserSecurityPage-sessions .Placeholder');
+    });
   });
 
   // Jest fails the test if the rejection goes unhandled.

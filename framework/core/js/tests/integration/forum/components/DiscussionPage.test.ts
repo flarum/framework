@@ -4,6 +4,7 @@ import DiscussionPage from '../../../../src/forum/components/DiscussionPage';
 import Discussion from '../../../../src/common/models/Discussion';
 import DiscussionListState from '../../../../src/forum/states/DiscussionListState';
 import Post from '../../../../src/common/models/Post';
+import PageState from '../../../../src/common/states/PageState';
 import RequestError from '../../../../src/common/utils/RequestError';
 import mq from 'mithril-query';
 import { jest } from '@jest/globals';
@@ -237,6 +238,70 @@ describe('DiscussionPage', () => {
 
     expect(findsFor('discussions')).toHaveLength(1);
     expect(findsFor('posts')).toHaveLength(0);
+  });
+
+  describe('when the visitor leaves before the discussion is ready', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+    const leave = () => {
+      app.current = new PageState(null);
+
+      return {
+        page: app.current,
+        show: jest.spyOn(DiscussionPage.prototype, 'show'),
+        setTitle: jest.spyOn(app, 'setTitle'),
+        push: jest.spyOn(app.history, 'push'),
+      };
+    };
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test('a discussion that loads afterwards is not shown', async () => {
+      seedDiscussionFromList();
+      routeParams = { id: '476-test-discussion' };
+      mountPage();
+      const { page, show, setTitle, push } = leave();
+
+      resolvePosts([101, 102, 103]);
+      resolveDiscussion([101, 102, 103]);
+      await settle();
+
+      expect(show).not.toHaveBeenCalled();
+      expect(setTitle).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+      expect(page.get('discussion')).toBeUndefined();
+    });
+
+    test('a preloaded discussion is not shown', async () => {
+      app.data.apiDocument = { data: discussionData([101]), included: [makePostData(101, 1)] } as any;
+      // @ts-ignore
+      app.initialRoute = window.location.href;
+      routeParams = { id: '476-test-discussion' };
+      mountPage();
+      const { show } = leave();
+
+      await settle();
+
+      expect(show).not.toHaveBeenCalled();
+    });
+
+    test('posts that load afterwards leave the next page its own discussion and stream', async () => {
+      routeParams = { id: '998-unknown-discussion' };
+      mq(DiscussionPage as any, { id: '998-unknown-discussion' });
+      const own = app.current;
+      const pending = pendingFinds.find((p) => p.args[0] === 'discussions')!;
+      pending.resolve(app.store.pushPayload<Discussion>({ data: discussionData([801, 802]) } as any));
+      await settle();
+      expect(findsFor('posts')).toHaveLength(1);
+
+      const { page } = leave();
+      resolvePosts([801, 802]);
+      await settle();
+
+      expect(page.get('discussion')).toBeUndefined();
+      expect(page.get('stream')).toBeUndefined();
+      expect(own.get('discussion').id()).toBe('476');
+    });
   });
 
   describe('when the posts near the target arrive after the discussion', () => {
