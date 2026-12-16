@@ -17,6 +17,7 @@ use Flarum\Gdpr\Events\Erasing;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Gdpr\Notifications\ErasureCompletedBlueprint;
 use Flarum\Http\UrlGenerator;
+use Flarum\Locale\LocaleManager;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
@@ -76,6 +77,7 @@ class ErasureJob extends GdprJob
         UrlGenerator $url,
         ViewFactory $view,
         LoggerInterface $logger,
+        LocaleManager $locales,
     ): void {
         $this->translator = $translator;
         $this->filesystemFactory = $filesystemFactory;
@@ -108,6 +110,7 @@ class ErasureJob extends GdprJob
                 $events,
                 $translator,
                 $logger,
+                $locales,
                 &$erased,
                 &$username,
                 &$email,
@@ -282,7 +285,10 @@ class ErasureJob extends GdprJob
                 $events->dispatch(new Erasing($request));
 
                 // Capture the user's locale before anonymization wipes their preferences.
-                $locale = $user->getPreference('locale') ?? $this->settings->get('default_locale');
+                $locale = $user->getPreference('locale');
+                if (! is_string($locale) || ! $locales->hasLocale($locale)) {
+                    $locale = $this->settings->get('default_locale');
+                }
                 $translator->setLocale($locale);
 
                 $this->{$mode}($user, $processor);
