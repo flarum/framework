@@ -337,6 +337,8 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
 
       page.set('discussion', discussion);
       page.set('stream', this.stream);
+
+      m.redraw();
     });
   }
 
