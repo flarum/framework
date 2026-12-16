@@ -9,6 +9,7 @@
 
 namespace Flarum\Tests\integration\database;
 
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Flarum\Discussion\Discussion;
 use Flarum\Http\AccessToken;
@@ -57,4 +58,39 @@ class QueryTimeCastsTest extends TestCase
         $this->assertInstanceOf(CarbonInterface::class, $result->query_time);
         $this->assertSame('2026-01-01 00:00:00', $query()->firstOrFail()->query_time);
     }
+
+    public static function customTypes(): array
+    {
+        return [
+            [Post::class, ImmutablePost::class],
+            [AccessToken::class, ImmutableAccessToken::class],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('customTypes')]
+    public function query_casts_preserve_casts_declared_by_the_type(string $model, string $type): void
+    {
+        $this->app();
+        $model::setModel('immutable', $type);
+
+        $result = (new $model)->mergeCasts(['query_time' => 'datetime'])->newFromBuilder([
+            'type' => 'immutable',
+            'created_at' => '2026-01-01 00:00:00',
+            'query_time' => '2026-01-02 00:00:00',
+        ]);
+
+        $this->assertInstanceOf(CarbonImmutable::class, $result->created_at);
+        $this->assertInstanceOf(CarbonInterface::class, $result->query_time);
+    }
+}
+
+class ImmutablePost extends Post
+{
+    protected $casts = ['created_at' => 'immutable_datetime'];
+}
+
+class ImmutableAccessToken extends AccessToken
+{
+    protected $casts = ['created_at' => 'immutable_datetime'];
 }

@@ -128,6 +128,9 @@ abstract class AbstractModel extends Eloquent
             && $cached['keyName'] === $keyName
             && $cached['keyType'] === $keyType
         ) {
+            // Share the array so subsequent cache hits can skip comparing each cast.
+            $this->casts = $cached['instance'];
+
             return $cached['resolved'];
         }
 
@@ -146,6 +149,19 @@ abstract class AbstractModel extends Eloquent
         ];
 
         return $casts;
+    }
+
+    /**
+     * Only carry query overrides to a subtype, which may declare its own casts.
+     *
+     * @return array<string, string>
+     */
+    protected function getQueryCasts(): array
+    {
+        static $declared = [];
+        $declared[static::class] ??= (new static)->casts;
+
+        return array_diff_assoc($this->casts, $declared[static::class]);
     }
 
     /**
