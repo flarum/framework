@@ -2,6 +2,7 @@ export default class TagsPage extends ExtensionPage<import("flarum/admin/compone
     constructor();
     oninit(vnode: any): void;
     forcedRefreshKey: number | undefined;
+    loadFailed: boolean | undefined;
     sortable: typeof import("sortablejs") | undefined;
     pageTabContent(tab: any, vnode: any): import("mithril").Children | JSX.Element;
     /**

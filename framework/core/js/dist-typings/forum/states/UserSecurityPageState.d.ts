@@ -1,6 +1,7 @@
 import AccessToken from '../../common/models/AccessToken';
 export default class UserSecurityPageState {
     protected tokens: AccessToken[] | null;
+    failedToLoadTokens: boolean;
     loadingTerminateSessions: boolean;
     loadingGlobalLogout: boolean;
     hasLoadedTokens(): boolean;
