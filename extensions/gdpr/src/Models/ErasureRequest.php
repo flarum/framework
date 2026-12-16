@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Flarum\Database\AbstractModel;
 use Flarum\Database\ScopeVisibilityTrait;
 use Flarum\User\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Psr\Log\LoggerInterface;
 
@@ -30,6 +31,7 @@ use Psr\Log\LoggerInterface;
  * @property string|null $processor_comment
  * @property Carbon|null $processed_at
  * @property string|null $processed_mode
+ * @property bool        $mode_chosen Whether a moderator chose processed_mode.
  * @property Carbon|null $cancelled_at
  * @property string|null $confirmation_ip
  * @property int         $auto_attempts
@@ -48,6 +50,8 @@ class ErasureRequest extends AbstractModel
     public const STATUS_PROCESSED = 'processed';
     public const STATUS_MANUAL = 'manual';
 
+    public const STALE_PROCESSING_HOURS = 6;
+
     public const MODE_ANONYMIZATION = 'anonymization';
     public const MODE_DELETION = 'deletion';
 
@@ -58,6 +62,7 @@ class ErasureRequest extends AbstractModel
         'user_confirmed_at' => 'datetime',
         'processed_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'mode_chosen' => 'boolean',
         'auto_attempts' => 'integer',
         'requeue_attempts' => 'integer',
         'processing_started_at' => 'datetime',
@@ -108,60 +113,66 @@ class ErasureRequest extends AbstractModel
             'processor_comment' => $this->getRawOriginal('processor_comment'),
             'processed_at' => $this->getRawOriginal('processed_at'),
             'processed_mode' => $this->getRawOriginal('processed_mode'),
+            'mode_chosen' => (bool) $this->getRawOriginal('mode_chosen'),
             'auto_attempts' => (int) ($this->getRawOriginal('auto_attempts') ?? 0),
         ];
     }
 
-    public function releaseProcessing(int $minAutoAttempts = 0): bool
+    /**
+     * Whether it has been in progress for so long that its job was probably lost,
+     * for example because PHP was killed while running it.
+     */
+    public function isStale(): bool
     {
-        $processingUpdate = [
-            'status' => self::STATUS_USER_CONFIRMED,
-            'processed_by' => null,
-            'processed_mode' => null,
-            'processor_comment' => null,
-            'processing_started_at' => null,
-            'requeue_attempts' => 0,
-        ];
-        $synced = [
-            'status',
-            'processed_by',
-            'processed_mode',
-            'processor_comment',
-            'processing_started_at',
-            'requeue_attempts',
-        ];
-        if ($minAutoAttempts > 0) {
-            $processingUpdate['auto_attempts'] = max((int) $this->auto_attempts, $minAutoAttempts);
-            $synced[] = 'auto_attempts';
-        }
+        return $this->isInProgress()
+            && $this->processing_started_at !== null
+            && $this->processing_started_at->lte(Carbon::now()->subHours(self::STALE_PROCESSING_HOURS));
+    }
 
-        $updated = static::query()
+    /**
+     * A moderator's decision is kept, so that the scheduled task doesn't apply the
+     * default action instead.
+     *
+     * @param Carbon|null $startedBefore Processing that started later isn't released, as
+     *                                   it belongs to another job. By default, when this
+     *                                   copy of the request says it started.
+     */
+    public function releaseProcessing(int $minAutoAttempts = 0, ?Carbon $startedBefore = null): bool
+    {
+        $startedBefore ??= $this->processing_started_at;
+
+        $processing = static::query()
             ->whereKey($this->id)
             ->where('status', self::STATUS_PROCESSING)
             ->whereNull('processed_at')
-            ->update($processingUpdate);
+            ->when($startedBefore, fn (Builder $query) => $query->where('processing_started_at', '<=', $startedBefore));
+
+        $released = [
+            'status' => self::STATUS_USER_CONFIRMED,
+            'processing_started_at' => null,
+            'requeue_attempts' => 0,
+        ];
+
+        if ($minAutoAttempts > 0) {
+            $released['auto_attempts'] = max((int) $this->auto_attempts, $minAutoAttempts);
+        }
+
+        $updated = (clone $processing)->where('mode_chosen', true)->update($released)
+            ?: $processing->where('mode_chosen', false)->update($released + ['processed_mode' => null, 'processor_comment' => null]);
 
         if ($updated > 0) {
-            $this->status = self::STATUS_USER_CONFIRMED;
-            $this->processed_by = null;
-            $this->processed_mode = null;
-            $this->processor_comment = null;
-            $this->processing_started_at = null;
-            $this->requeue_attempts = 0;
-            if ($minAutoAttempts > 0) {
-                $this->auto_attempts = $processingUpdate['auto_attempts'];
-            }
-            $this->syncOriginalAttributes($synced);
+            $this->refresh();
 
             return true;
         }
 
-        return $this->getConnection()->transaction(function () use ($minAutoAttempts): bool {
+        return $this->getConnection()->transaction(function () use ($minAutoAttempts, $startedBefore): bool {
             /** @var self|null $current */
             $current = static::query()
                 ->whereKey($this->id)
                 ->where('status', self::STATUS_MANUAL)
                 ->whereNull('processed_at')
+                ->when($startedBefore, fn (Builder $query) => $query->where('processing_started_at', '<=', $startedBefore))
                 ->lockForUpdate()
                 ->first();
 
@@ -212,6 +223,7 @@ class ErasureRequest extends AbstractModel
                     'processor_comment' => $previous['processor_comment'] ?? null,
                     'processed_at' => $previous['processed_at'] ?? null,
                     'processed_mode' => $previous['processed_mode'] ?? null,
+                    'mode_chosen' => (bool) ($previous['mode_chosen'] ?? false),
                     'auto_attempts' => $previous['status'] === self::STATUS_USER_CONFIRMED
                         ? max((int) ($previous['auto_attempts'] ?? 0), $minAutoAttempts)
                         : (int) ($previous['auto_attempts'] ?? 0),

@@ -73,6 +73,10 @@ class UserResourceDeleteEndpoint
                     ->lockForUpdate()
                     ->first();
 
+                if ($existing?->isStale()) {
+                    $existing->releaseProcessing();
+                }
+
                 if ($existing && $existing->isInProgress()) {
                     throw new ValidationException(['request' => 'An erasure request for this user is already being processed.']);
                 }
@@ -95,6 +99,7 @@ class UserResourceDeleteEndpoint
                     $request->status = ErasureRequest::STATUS_MANUAL;
                     $request->created_at = $now;
                     $request->processed_mode = $mode;
+                    $request->mode_chosen = false;
                     $request->processed_at = null;
                     $request->processed_by = $actor->id;
                     $request->cancelled_at = null;
