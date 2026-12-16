@@ -18,13 +18,9 @@ class ScopePrivatePostVisibility
 {
     public function __invoke(User $actor, Builder $query): void
     {
-        // All statements need to be wrapped in an orWhere, since we're adding a
-        // subset of private posts that should be visible, not restricting the visible
-        // set.
+        // Wrapped in an orWhere: this adds a subset of private posts that become
+        // visible, it does not restrict the visible set.
         $query->orWhere(function ($query) use ($actor) {
-            // Show private posts if they require approval and they are
-            // authored by the current user, or the current user may approve posts
-            // in their discussion.
             $query->where('posts.is_approved', 0)
                 ->where(function (Builder $query) use ($actor) {
                     $query->where('posts.user_id', $actor->id)
@@ -33,13 +29,6 @@ class ScopePrivatePostVisibility
         });
     }
 
-    /**
-     * Looks if the actor has permission to approve posts,
-     * within the discussion which the post is a part of.
-     *
-     * For example, the tags extension,
-     * turns the `approvePosts` ability into per tag basis.
-     */
     private function discussionWhereCanApprovePosts(User $actor): Closure
     {
         return function ($query) use ($actor) {
