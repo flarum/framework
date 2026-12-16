@@ -323,7 +323,87 @@ class ErasureRecoveryTest extends TestCase
         $this->assertNotNull($request);
         $this->assertSame($visible, isset($request['attributes']['processorComment']));
         $this->assertSame($visible, isset($request['attributes']['processedMode']));
+        $this->assertSame($visible, isset($request['attributes']['modeChosen']));
         $this->assertSame($visible, isset($request['relationships']['processedBy']));
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function the_list_says_whether_and_by_whom_the_mode_was_chosen(bool $chosen)
+    {
+        $this->moderatorChoseAnonymization(['status' => ErasureRequest::STATUS_USER_CONFIRMED, 'mode_chosen' => $chosen]);
+
+        $response = $this->send(
+            $this->request('GET', '/api/user-erasure-requests', ['authenticatedAs' => 1])
+        );
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $json = json_decode($response->getBody()->getContents(), true);
+        $request = Arr::first($json['data'], fn (array $resource) => $resource['id'] === '1');
+
+        $this->assertSame($chosen, $request['attributes']['modeChosen']);
+        $this->assertSame('3', $request['relationships']['processedBy']['data']['id']);
+        $this->assertNotNull(Arr::first(
+            $json['included'],
+            fn (array $resource) => $resource['type'] === 'users' && $resource['id'] === '3'
+        ));
+    }
+
+    #[Test]
+    public function the_request_is_not_taken_for_the_moderators_own()
+    {
+        $this->moderatorChoseAnonymization(['status' => ErasureRequest::STATUS_USER_CONFIRMED]);
+
+        $response = $this->send(
+            $this->request('GET', '/api/users/5', ['authenticatedAs' => 1])
+                ->withQueryParams(['include' => 'erasureRequest.processedBy'])
+        );
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $moderator = Arr::first(
+            json_decode($response->getBody()->getContents(), true)['included'],
+            fn (array $resource) => $resource['type'] === 'users' && $resource['id'] === '3'
+        );
+
+        $this->assertNotNull($moderator);
+        $this->assertNull($moderator['relationships']['erasureRequest']['data'] ?? null);
+    }
+
+    #[Test]
+    public function the_list_loads_the_groups_of_members_and_moderators_at_once()
+    {
+        $this->app();
+        ErasureRequest::query()->delete();
+
+        foreach (range(20, 31) as $id) {
+            User::factory()->create(['id' => $id, 'username' => "user$id", 'email' => "user$id@machine.local"]);
+        }
+        foreach (range(20, 25) as $id) {
+            ErasureRequest::query()->forceCreate([
+                'user_id' => $id,
+                'status' => ErasureRequest::STATUS_USER_CONFIRMED,
+                'created_at' => Carbon::now(),
+                'user_confirmed_at' => Carbon::now(),
+                'processed_by' => $id + 6,
+                'processed_mode' => ErasureRequest::MODE_ANONYMIZATION,
+                'mode_chosen' => true,
+            ]);
+        }
+
+        $groupQueries = 0;
+        $this->database()->beforeExecuting(function (string $query) use (&$groupQueries) {
+            $groupQueries += str_contains($query, 'group_user') ? 1 : 0;
+        });
+
+        $response = $this->send(
+            $this->request('GET', '/api/user-erasure-requests', ['authenticatedAs' => 1])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertCount(6, json_decode($response->getBody()->getContents(), true)['data']);
+        // The actor's, the members' and the moderators'.
+        $this->assertLessThanOrEqual(3, $groupQueries);
     }
 
     #[Test]
