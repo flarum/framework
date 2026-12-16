@@ -46,7 +46,9 @@ class NotificationMailerTest extends TestCase
 
         // Common stub setup
         $this->settings->shouldReceive('get')->with('mail_suppress_bounced')->andReturn(false);
-        $this->translator->shouldReceive('setLocale')->once();
+        $this->translator->shouldReceive('getLocale')->once()->andReturn('fr');
+        $this->translator->shouldReceive('setLocale')->once()->with('en')->ordered();
+        $this->translator->shouldReceive('setLocale')->once()->with('fr')->ordered();
         $this->translator->shouldReceive('trans')->with('core.email.notification.default_title')->andReturn('Notification')->byDefault();
         $this->translator->shouldReceive('trans')->with('core.email.notification.types.testNotification')->andReturn('Test notifications')->byDefault();
         $this->settings->shouldReceive('get')->with('default_locale')->andReturn('en');
