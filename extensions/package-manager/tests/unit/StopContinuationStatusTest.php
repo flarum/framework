@@ -124,10 +124,36 @@ class StopContinuationStatusTest extends TestCase
         @mkdir($this->runs().'/r1');
         file_put_contents($this->runs().'/r1/plan.json', json_encode(['changes' => [['op' => 'replace', 'package' => 'flarum/extension-manager', 'from' => '1', 'to' => '2']]]));
 
-        (new Continuation($runner, new NullLogger()))->drive('r1', time() + 20, $this->runs());
+        $this->continuation($runner, composerLoaded: false)->drive('r1', time() + 20, $this->runs());
 
         $this->assertContains('apply:swap', $steps->done);
         $this->assertNotContains('finalise:register', $steps->done);
+    }
+
+    /** Where Composer runs in-process, the plan has loaded it from files the swap may replace. */
+    public function test_continuation_leaves_the_swap_to_a_process_without_composer_loaded(): void
+    {
+        [$runner, $steps] = $this->runner(['plan' => ['resolve'], 'fetch' => ['a'], 'apply' => ['swap']]);
+        $runner->begin('r1');
+        $this->continuation($runner, composerLoaded: true)->drive('r1', time() + 20, $this->runs());
+
+        $this->assertContains('fetch:a', $steps->done);
+        $this->assertNotContains('apply:swap', $steps->done);
+    }
+
+    private function continuation(StepRunner $runner, bool $composerLoaded): Continuation
+    {
+        return new class($runner, $composerLoaded) extends Continuation {
+            public function __construct(StepRunner $runner, private bool $composerLoaded)
+            {
+                parent::__construct($runner, new NullLogger());
+            }
+
+            protected function composerIsLoaded(): bool
+            {
+                return $this->composerLoaded;
+            }
+        };
     }
 
     public function test_status_gives_the_recovery_procedure_when_settling_failed(): void

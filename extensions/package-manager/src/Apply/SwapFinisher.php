@@ -13,6 +13,7 @@ use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Run\Reverted;
 use Flarum\ExtensionManager\Run\SwapRecord;
+use Flarum\ExtensionManager\Run\Unfinished;
 use Flarum\ExtensionManager\Work\AutoloadFiles;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\Registrar;
@@ -31,12 +32,13 @@ use Throwable;
  *     them. Its direction says which way they may be carried on.
  *  2. The marker comes down only over a whole set of packages, with Composer's
  *     record and autoloader and composer.lock describing that set.
- *  3. How it ended is on disk (REGISTERED, PUT_BACK) and in the run's record
- *     before the marker comes down.
+ *  3. How it ended is on disk (REGISTERED, PUT_BACK) before the marker comes
+ *     down. The run's record says so too, unless it could not be saved.
  *  4. Once core's database update has started, only Restore, which reverses the
  *     database too, puts the files back.
  *
- * tests/fixtures/kill-everywhere.php checks these at every file operation.
+ * tests/fixtures/kill-everywhere.php kills the process around each file operation
+ * and checks these.
  */
 class SwapFinisher
 {
@@ -177,7 +179,14 @@ class SwapFinisher
                 throw $e;
             }
 
-            throw new Reverted($e->getMessage(), $this->putBack($e->getMessage())['undone']);
+            try {
+                $undone = $this->putBack($e->getMessage())['undone'];
+            } catch (Throwable $second) {
+                // The first one is why; the next request puts everything back.
+                throw new \RuntimeException($e->getMessage().' '.$second->getMessage(), 0, $e);
+            }
+
+            throw new Reverted($e->getMessage(), $undone);
         }
     }
 
@@ -198,6 +207,9 @@ class SwapFinisher
         if (! $registered) {
             $this->withdraw($plan);
             $result = $this->swapper->swapAll($plan);
+            $here = $this->registrar->inProcess();
+            $here && $this->storagePath !== '' && Unfinished::reachMoved($this->vendorDir, (array) Swapping::read($this->vendorDir));
+            $this->swapper->admit($plan, $here);
             $this->registrar->register();
         }
 
@@ -214,17 +226,22 @@ class SwapFinisher
      *
      * @param ?string $why what went wrong; null when an admin asked for it
      * @param bool $compose false when Composer keeps being killed here: the copy from before the swap is used instead
+     * @param (\Closure():void)|null $database run once the forum is closed, before anything
+     *        moves: the version Flarum records must go back with its files, or every page asks for an update
      * @return array{undone: list<string>, rebuildError: ?string} rebuildError when Composer
      *         could not rebuild the autoloader and the copy stands in for it
      */
-    public function putBack(?string $why, bool $compose = true): array
+    public function putBack(?string $why, bool $compose = true, ?\Closure $database = null): array
     {
+        self::preload();
         $this->guard(Swapping::BACK);
+        $database === null ?: $database();
         // Left by an earlier undo of this run: from here it would say this one is complete.
         @unlink($this->workDir.'/'.self::PUT_BACK);
         $this->withdraw($this->rollback->changes());
         $undone = $this->rollback->run();
         $error = null;
+        $this->swapper->admit($this->rollback->changes());
 
         try {
             if (! $compose && AutoloaderCopy::fromBeforeTheSwap($this->workDir)) {
@@ -248,17 +265,23 @@ class SwapFinisher
         return ['undone' => $undone, 'rebuildError' => $error];
     }
 
-    /** A put-back that was cut off: carried on, or only reopened when the files were all back. */
-    public function resumePutBack(string $why, bool $compose = true): void
+    /**
+     * A put-back that was cut off: carried on, or only reopened when the files were all back.
+     *
+     * @param (\Closure():void)|null $database see putBack()
+     * @return list<string> what is undone
+     */
+    public function resumePutBack(string $why, bool $compose = true, ?\Closure $database = null): array
     {
         if (! $this->putBackDone()) {
-            $this->putBack($why, $compose);
-
-            return;
+            return $this->putBack($why, $compose, $database)['undone'];
         }
 
-        $this->record->putBack($why, []);
+        $undone = $this->rollback->describe();
+        $this->record->putBack($why, $undone);
         $this->reopen();
+
+        return $undone;
     }
 
     /**

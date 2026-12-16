@@ -71,6 +71,37 @@ class Swapper
     }
 
     /**
+     * After the last of them has moved, and before Composer rebuilds the map.
+     * See AutoloadFiles::admit().
+     *
+     * @param list<Change> $plan
+     * @param bool $here Composer will run in this process, which knows nothing of a package just added
+     */
+    public function admit(array $plan, bool $here = false): void
+    {
+        $packages = fn (array $changes): array => array_column(array_map(fn (Change $c) => [$c->package, $c->relativePath()], array_filter($changes, fn (Change $c) => $c->package !== self::OWN_PACKAGE)), 1, 0);
+
+        try {
+            $files = AutoloadFiles::admit($this->vendorDir, $packages($plan));
+        } catch (\RuntimeException $e) {
+            throw new \RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $e->getMessage()]), 0, $e);
+        }
+
+        if (! $here) {
+            return;
+        }
+
+        $added = AutoloadFiles::admit($this->vendorDir, $packages(array_filter($plan, fn (Change $c) => $c->op === Change::ADD)));
+
+        foreach (array_intersect_key($files, $added) as $id => $file) {
+            if (empty($GLOBALS['__composer_autoload_files'][$id])) {
+                $GLOBALS['__composer_autoload_files'][$id] = true;
+                require $file;
+            }
+        }
+    }
+
+    /**
      * Before the plan's packages move, either way: a request between two moves
      * must not require an `autoload.files` entry inside a package that is away.
      * Composer requires them before the early bootstrap runs, so they are
@@ -115,6 +146,13 @@ class Swapper
         $copy = rtrim($this->vendorDir, '/').'/'.self::EARLY_COPY;
         $template = (string) @file_get_contents(dirname(__DIR__, 2).'/bootstrap/early.php');
         $source = str_replace('$trashName = null;', '$trashName = '.var_export($own[0]->trashName(), true).';', $template);
+
+        // This package is away: the swap that moved it has left its copy here.
+        if ($template === '' && is_file($copy)) {
+            AutoloadFiles::redirect($this->vendorDir, self::OWN_BOOTSTRAP, self::EARLY_COPY);
+
+            return true;
+        }
 
         if (! str_contains($source, '$trashName = \'') || @file_put_contents($copy.'.tmp', $source) !== strlen($source) || ! @rename($copy.'.tmp', $copy)) {
             @unlink($copy.'.tmp');

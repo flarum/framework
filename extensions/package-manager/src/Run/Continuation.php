@@ -10,6 +10,8 @@
 namespace Flarum\ExtensionManager\Run;
 
 use Flarum\ExtensionManager\Work\InProcess;
+use Flarum\Locale\LocaleManager;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -103,6 +105,8 @@ class Continuation
             InProcess::raiseLimits();
 
             try {
+                // The log is the admin's: not in the language of whoever came by.
+                resolve(LocaleManager::class)->setLocale(resolve(SettingsRepositoryInterface::class)->get('default_locale', 'en'));
                 $this->drive($id, time() + self::BUDGET_SECONDS, $runsDir);
             } catch (\Throwable $e) {
                 // The response is already gone; the run's own record holds any step's failure.
@@ -121,12 +125,22 @@ class Continuation
                 return;
             }
 
+            // The swap may run Composer in-process, which must not have been loaded from the old files.
+            if ($run->phase === 'apply' && $this->composerIsLoaded()) {
+                return;
+            }
+
             // After the Extension Manager replaced itself this process holds the old
             // classes: Finishing up goes to the next request, as the update command hands off.
             if ($run->phase === 'finalise' && $runsDir !== null && self::replacesItself("$runsDir/$id/plan.json")) {
                 return;
             }
         } while (time() < $until);
+    }
+
+    protected function composerIsLoaded(): bool
+    {
+        return class_exists(\Composer\Composer::class, false);
     }
 
     protected static function replacesItself(string $planFile): bool

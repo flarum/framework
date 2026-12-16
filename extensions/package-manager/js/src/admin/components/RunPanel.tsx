@@ -2,7 +2,7 @@ import app from 'flarum/admin/app';
 import apiUrl from '../apiUrl';
 import { alertOnce, errorPayload } from '../errors';
 import { confirmRollback, requestRollback } from '../rollback';
-import { canStop, isSwappingAnswer, pollOutcome, runIsOver, shouldPoll, stillStopping } from '../runState';
+import { canStop, isSwappingAnswer, PAUSE_AFTER, pollOutcome, runIsOver, shouldPoll, stillStopping } from '../runState';
 import { confirmStop, requestStop } from '../stopRun';
 import type { RollbackPayload, Run, StatePayload, StepPayload } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
@@ -102,8 +102,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
   protected stopping = false;
   /** The run Stop was pressed on: a pending "Stopping…" never carries over to another. */
   protected stoppedRun: string | null = null;
-  /** Whether reading progress (GET /state) is failing too. */
-  protected readsFailing = false;
+  /** Consecutive failures to read progress (GET /state) too. */
+  protected failedReads = 0;
 
   /** The run the loop is following, so a new one starts with a clean slate. */
   protected following: string | null = null;
@@ -134,6 +134,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
       // A different run: the last one's failures say nothing about this one.
       this.following = run.id;
       this.misses = 0;
+      this.failedReads = 0;
       this.watching = false;
       this.lastStatus = null;
       this.outcome = pollOutcome(null, 0);
@@ -579,7 +580,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
         this.swapping = false;
         this.misses++;
         this.lastStatus = e?.status ?? null;
-        this.outcome = pollOutcome(this.lastStatus, this.misses, this.readsFailing);
+        this.outcome = pollOutcome(this.lastStatus, this.misses, this.failedReads >= PAUSE_AFTER - 1);
 
         if (this.outcome.action === 'pause') {
           // Said on screen, with Keep trying: never "continuing" silently.
@@ -589,21 +590,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
           return;
         }
 
-        /*
-         * Driving the run and WATCHING it are two different jobs, and only
-         * one of them is this panel's reason to exist.
-         *
-         * /extension-manager/step is a POST that does an item. When
-         * it fails — an expired session, a proxy that strips the write, a host
-         * that 502s under a Composer install — the panel used to show nothing
-         * at all, frozen on whatever it had when it mounted, while the queue
-         * worker carried the update to completion behind it. Ernest watched
-         * exactly that happen twice: "it stayed on the first step the whole
-         * time", on a run that had in fact finished.
-         *
-         * /extension-manager/state is a GET that does no item of the run. So when we
-         * cannot drive, we watch. The run still moves, and the screen says so.
-         */
+        // /state can usually still be read when the POST fails, and the run may be moving.
         this.watch();
       });
   }
@@ -619,7 +606,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
       .request<StatePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/state', errorHandler: (e: RequestError) => this.pollFailed(e) })
       .then((data) => {
         this.watching = true;
-        this.readsFailing = false;
+        this.failedReads = 0;
 
         if (data.run) {
           this.attrs.onprogress({ run: data.run, busy: true, stale: data.runIsStale });
@@ -638,9 +625,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
         m.redraw();
         setTimeout(() => this.tick(), this.outcome.delayMs);
       })
-      .catch(() => {
-        // Both endpoints unreachable. Now it really is a connectivity problem.
-        this.readsFailing = true;
+      .catch((e: RequestError) => {
+        if (!this.filesGoingIn(e)) this.failedReads++;
         m.redraw();
         setTimeout(() => this.tick(), this.outcome.delayMs);
       });
@@ -649,6 +635,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
   keepTrying() {
     this.paused = false;
     this.misses = 0;
+    this.failedReads = 0;
     this.outcome = pollOutcome(null, 0);
     this.poll();
   }

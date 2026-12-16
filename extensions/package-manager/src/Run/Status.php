@@ -42,7 +42,10 @@ class Status
         $runs = StorageDir::of($storage).'/runs';
         $marker = Swapping::read($vendorDir);
 
-        if (($marker === null && Swapping::present($vendorDir)) || ($marker !== null && Swapping::failedRecently($vendorDir, $marker['storage']))) {
+        // The failure is noted before a risky attempt too: one may be under way.
+        $settling = $marker !== null && self::stepRunning(StorageDir::of($storage).'/locks/'.$marker['run'].'.lock');
+
+        if (($marker === null && Swapping::present($vendorDir)) || ($marker !== null && ! $settling && Swapping::failedRecently($vendorDir, $marker['storage']))) {
             return ['code' => self::STUCK, 'lines' => ['An update stopped halfway and could not be finished or undone automatically.', self::PROCEDURE]];
         }
 

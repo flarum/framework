@@ -115,8 +115,8 @@ class StepJob extends AbstractJob
     }
 
     /**
-     * A failed job must not leave the run looking alive: every later update
-     * would be refused because something looks busy.
+     * A run left looking alive refuses every later update, but one whose files
+     * have moved must be carried on: StepRunner decides which this is.
      */
     public function failed(\Throwable $e): void
     {

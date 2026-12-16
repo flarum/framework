@@ -56,15 +56,13 @@ class Restore
 
         /*
          * The database is checked next, refusing and changing nothing (the
-         * guard included) when any migration cannot be reversed, and the
-         * version Flarum records goes back. The reversal itself waits for the
-         * next request, booted from the restored code. See MigrationLedger.
+         * guard included) when any migration cannot be reversed. The reversal
+         * itself waits for the next request, booted from the restored code.
+         * See MigrationLedger.
          */
         $ledger = new MigrationLedger($this->translator, $this->workDirRoot);
         $settings = resolve(SettingsRepositoryInterface::class);
-        $version = $settings->get('version');
         $pending = $ledger->prepare(
-            $settings,
             resolve(Migrator::class),
             resolve(ExtensionManager::class),
             $this->vendorPath,
@@ -78,11 +76,9 @@ class Restore
         $this->refresh->due($this->workDirRoot);
 
         try {
-            ['undone' => $undone, 'rebuildError' => $error] = $this->finisher->putBack($why);
+            ['undone' => $undone, 'rebuildError' => $error] = $this->finisher->putBack($why, true, fn () => $ledger->restoreVersion($settings));
         } catch (Throwable $e) {
-            // Nothing has moved: the new files keep the version that goes with them.
             if (! $this->finisher->goingBack()) {
-                $settings->set('version', $version);
                 $ledger->withdraw();
             }
 

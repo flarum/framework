@@ -11,7 +11,9 @@ namespace Flarum\ExtensionManager\Work;
 
 use Flarum\Database\Migrator;
 use Flarum\Extension\ExtensionManager;
+use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Refresh;
+use Flarum\ExtensionManager\Apply\Rollback;
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Run;
@@ -31,6 +33,23 @@ use Throwable;
  */
 class PendingUndo
 {
+    /**
+     * For a new run: finish() leaves an undo that another request is finishing alone,
+     * and only the latest run's is ever looked at again.
+     *
+     * @return string|null why a new run must wait
+     */
+    public static function refusal(TranslatorInterface $translator, ?Run $run, Paths $paths): ?string
+    {
+        if (($error = self::finish($translator, $run, $paths)) !== null || $run === null) {
+            return $error;
+        }
+
+        return (new MigrationLedger($translator, (new WorkDir($translator, $paths->storage, $run->id))->root()))->pending()
+            ? $translator->trans('flarum-extension-manager.api.start.undo_unfinished')
+            : null;
+    }
+
     /** @return string|null why it could not finish, or null when there was nothing to do or it is done */
     public static function finish(TranslatorInterface $translator, ?Run $run, Paths $paths): ?string
     {
@@ -71,7 +90,7 @@ class PendingUndo
 
             try {
                 if ($putBack) {
-                    SwapRecord::for($translator, $paths->storage, $paths->vendor, $run->id)->putBack(null, []);
+                    SwapRecord::for($translator, $paths->storage, $paths->vendor, $run->id)->putBack(null, (new Rollback($translator, $paths->vendor, '', new Journal($translator, $work.'/journal.jsonl')))->describe());
                 }
 
                 $ledger->finish(

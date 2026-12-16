@@ -282,7 +282,7 @@ class UpdateCommand extends AbstractCommand
 
         try {
             // As StartController: only the latest run's undo is ever finished.
-            if (($unfinished = PendingUndo::finish($this->translator, $this->runs->latest(), $this->paths)) !== null) {
+            if (($unfinished = PendingUndo::refusal($this->translator, $this->runs->latest(), $this->paths)) !== null) {
                 $this->error($unfinished);
 
                 return null;

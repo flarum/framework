@@ -68,11 +68,10 @@ class Stopping
     public static function close(string $runsDir, string $id): ?array
     {
         return self::gated("$runsDir/$id", function (string $dir) use ($runsDir, $id): ?array {
-            $stop = is_file($dir.'/'.self::CLOSED) ? null : self::pending($runsDir, $id);
-            @unlink($dir.'/'.self::FILE);
             @touch($dir.'/'.self::CLOSED);
 
-            return $stop;
+            // Left until stop() has recorded it: killed in between, the next step finds it again.
+            return self::pending($runsDir, $id);
         });
     }
 
@@ -120,10 +119,9 @@ class Stopping
         $failed = $run->failed($stopped, $where, time(), $note, $run->phase, $item);
         $store->save($failed);
 
-        // Written beside and renamed into place, keeping the file mode, as a failing run's put-back is.
         SavedManifests::restore($work, $base);
 
-        // Said, not swallowed: a lock left describing the stopped update makes the next one plan nothing.
+        // A lock left describing the stopped update makes the next one plan nothing.
         if (($left = SavedManifests::differing($work, $base)) !== []) {
             $note .= ' '.$translator->trans('flarum-extension-manager.api.run.stop_manifests_left', ['files' => implode(', ', $left), 'dir' => $work]);
             $failed = $run->failed($stopped, $where, time(), $note, $run->phase, $item);

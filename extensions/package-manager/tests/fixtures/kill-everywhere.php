@@ -125,6 +125,13 @@ class FakeComposer extends ComposerRunner
             return ['code' => 1, 'output' => 'composer failed'];
         }
 
+        // Composer runs from this vendor/ and calls functions its packages define.
+        foreach (glob(Kill::$site.'/vendor/acme/*') ?: [] as $dir) {
+            if (! in_array("$dir/src/helpers.php", (array) (include Kill::$site.'/vendor/composer/autoload_files.php'), true)) {
+                return ['code' => 1, 'output' => "Call to undefined function in $dir"];
+            }
+        }
+
         if (! in_array('--dry-run', $args, true)) {
             autoloader(json_decode((string) file_get_contents(Kill::$site.'/composer.lock'), true)['packages']);
         }
@@ -200,10 +207,12 @@ function write(string $path, string $content): void
 
 function package(string $dir, string $name, string $version): void
 {
+    $file = $name === 'flarum/extension-manager' ? 'bootstrap/web-reset.php' : 'src/helpers.php';
     write("$dir/version", $version);
+    write("$dir/composer.json", (string) json_encode(['name' => $name, 'autoload' => ['files' => [$file]]]));
     write("$dir/src/a.php", "<?php // $name $version");
     write("$dir/src/b.php", "<?php // $name $version");
-    write($dir.($name === 'flarum/extension-manager' ? '/bootstrap/web-reset.php' : '/src/helpers.php'), '<?php');
+    write("$dir/$file", '<?php');
 
     if ($name === 'flarum/core') {
         write("$dir/src/Foundation/Application.php", "<?php\nclass Application\n{\n    public const VERSION = '$version';\n}\n");
@@ -222,7 +231,7 @@ function autoloader(array $packages): void
 
     foreach ($packages as ['name' => $name, 'version' => $version]) {
         $file = $name === 'flarum/extension-manager' ? 'bootstrap/web-reset.php' : 'src/helpers.php';
-        $entries .= "    '".md5($name)."' => \$vendorDir . '/$name/$file',\n";
+        $entries .= "    '".md5("$name:$file")."' => \$vendorDir . '/$name/$file',\n";
         $versions[$name] = ['pretty_version' => $version];
     }
 
@@ -390,6 +399,13 @@ function visit(): string
         protected function composer(string $base): ComposerRunner
         {
             return new FakeComposer($this->translator, $base);
+        }
+
+        protected function database(): ConnectionInterface
+        {
+            Kill::tick();
+
+            return db();
         }
 
         protected function migrate(string $base): void
@@ -612,7 +628,7 @@ function aftermath(string $queue, bool $updaterExpected): array
     $updated = process(function () {
         container();
 
-        if (version_compare((string) coreOnDisk(), (string) resolve(SettingsRepositoryInterface::class)->get('version'), '>')) {
+        if (coreOnDisk() !== resolve(SettingsRepositoryInterface::class)->get('version')) {
             migrate(false);
 
             return 'updated';
@@ -682,6 +698,9 @@ for ($n = 1; ; $n++) {
                 // Past the last operation: what it left uninterrupted has to hold too.
                 $finished = true;
                 isset($killed[0]['threw']) && $broken[] = 'not killed: '.$killed[0]['threw'];
+                $ended = json_decode((string) file_get_contents(site('storage/extension-manager/runs/'.RUN.'.json')), true);
+                $want = $undo || $failing ? Run::ROLLBACK : Run::DONE;
+                $ended['state'] === $want || $broken[] = "not killed: the run ended {$ended['state']}, not $want: {$ended['error']}";
             }
 
             $now = brokenNow($core);
@@ -700,7 +719,7 @@ for ($n = 1; ; $n++) {
                 $now = array_merge($now, brokenNow($core));
             }
 
-            foreach (array_merge($now, aftermath($queue, $failing || $undo), brokenAfter($core)) as $problem) {
+            foreach (array_merge($now, aftermath($queue, $failing), brokenAfter($core)) as $problem) {
                 $broken[] = "killed before operation $n".($m > 0 ? ", the next visit before its operation $m" : '').", $queue: $problem";
             }
 

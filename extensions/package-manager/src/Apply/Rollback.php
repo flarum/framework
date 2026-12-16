@@ -58,6 +58,12 @@ class Rollback
         ));
     }
 
+    /** @return list<string> those packages for the run's record, newest first */
+    public function describe(): array
+    {
+        return array_map(fn (Change $change) => $change->describe($this->translator), array_reverse($this->changes()));
+    }
+
     /**
      * Refuses, with nothing changed, when an old copy is gone or a folder cannot be moved.
      *

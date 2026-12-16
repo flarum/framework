@@ -215,7 +215,7 @@ class StartController implements RequestHandlerInterface
 
         try {
             // An undo that was cut off may still have the database to take back, which only the latest run is asked for.
-            if (($unfinished = PendingUndo::finish($this->translator, $this->runs->latest(), $this->paths)) !== null) {
+            if (($unfinished = PendingUndo::refusal($this->translator, $this->runs->latest(), $this->paths)) !== null) {
                 throw new RefusedException($unfinished, 'undo_unfinished', 409);
             }
 

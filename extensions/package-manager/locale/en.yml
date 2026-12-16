@@ -864,6 +864,7 @@ flarum-extension-manager:
       abandoned_no_usable: "{name} is abandoned and no longer maintained, and none of the packages suggested in its place can be installed either, so it was not installed."
       in_progress: "An update is already in progress."
       in_progress_stale: "An update is already in progress, though nothing has moved for {minutes} minutes."
+      undo_unfinished: "An undo is still taking its database changes back. Wait a moment, then try again. Nothing was started."
       swap_unfinished: "An earlier update stopped while it was moving files, and has not been finished or put back yet. Open the forum once so it can settle it, then try again. Nothing was started."
       lock_unwritable: "Could not create the update lock in {path}. Make sure the web server can write to that folder, then try again. Nothing was started."
       no_nightly: "There is no nightly build to move to: Packagist has no development branch for this Flarum, or could not be reached. Nothing was started."

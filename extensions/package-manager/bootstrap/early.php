@@ -13,9 +13,8 @@
  * Copied to vendor/.extension-manager-early.php, and Composer's files entry
  * pointed at the copy, for the length of such a swap: between its two renames
  * the package is absent, and an entry inside it would fail every request before
- * recovery could run. Loads the package where it is, else a whole copy of it
- * from the run (the staged new version, or the old one in the trash), else
- * answers "being updated". The rebuild after the swap points the entry back.
+ * recovery could run. Loads a whole copy of the package, from the run or from
+ * vendor/, else answers "being updated". The rebuild points the entry back.
  * Only this run's copies count: the staged one, the exact trash name of the
  * version it replaces and, going back, the new version moved aside under that
  * name. And only a version that knows the marker: an older one would boot Flarum.

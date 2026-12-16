@@ -16,8 +16,8 @@ namespace Flarum\ExtensionManager\Work;
  * Extension Manager's early bootstrap, with no check that the file exists. A
  * swap therefore withdraws its packages' entries before anything moves, keeps
  * the bootstrap's own entry (pointed at a copy outside the package when the
- * Extension Manager itself is being replaced), and the rebuild at the end of
- * the swap writes the entries back for whatever is then installed.
+ * Extension Manager itself is being replaced), and puts them back once every
+ * package is in place, for the rebuild that then writes the whole map.
  */
 class AutoloadFiles
 {
@@ -29,10 +29,7 @@ class AutoloadFiles
 
     /**
      * Before the first package of a swap moves: drop the `autoload.files` entries
-     * of every package in the plan, except the early bootstrap's own. Composer
-     * requires those files before the early bootstrap runs, so a swap cut off
-     * after one of them moved would fail every request before recovery could
-     * start. The rebuild at the end of the swap writes back what is installed.
+     * of every package in the plan, except the early bootstrap's own.
      *
      * @param list<string> $packageDirs vendor-relative directories, e.g. "acme/widget"
      * @return list<string> the files whose entries were dropped
@@ -55,6 +52,55 @@ class AutoloadFiles
 
             return false;
         });
+    }
+
+    /**
+     * The entries of packages that are in place again, from their own composer.json.
+     * The rebuild needs them: Composer itself calls functions such as
+     * React\Promise\all(), and runs from this vendor/. Last in the list, so the
+     * early bootstrap has answered a visitor before any of them is required.
+     *
+     * @param array<string, string> $packages vendor-relative directory by package name
+     * @return array<string, string> the files, by Composer's identifier
+     */
+    public static function admit(string $vendorDir, array $packages): array
+    {
+        $vendorDir = rtrim($vendorDir, '/');
+        $files = [];
+
+        foreach ($packages as $name => $dir) {
+            $manifest = json_decode((string) @file_get_contents("$vendorDir/$dir/composer.json"), true);
+
+            foreach ((array) (is_array($manifest) ? ($manifest['autoload']['files'] ?? []) : []) as $path) {
+                // As Composer spells it, and nothing that would need escaping in PHP.
+                if (is_string($path) && preg_match('#^[\w./@+-]+$#D', $path) && is_file("$vendorDir/$dir/$path")) {
+                    $files[md5("$name:$path")] = "/$dir/$path";
+                }
+            }
+        }
+
+        foreach (['autoload_static.php' => ["__DIR__ . '/..' . ", '/(public static \$files = array \(\n)(.*?)(^[ \t]*\);)/ms'], 'autoload_files.php' => ['$vendorDir . ', '/(return array\(\n)(.*?)(^\);)/ms']] as $map => [$base, $pattern]) {
+            $file = $vendorDir.'/composer/'.$map;
+            $php = @file_get_contents($file);
+
+            if (! is_string($php) || $files === []) {
+                continue;
+            }
+
+            $new = preg_replace_callback($pattern, function (array $m) use ($files, $base): string {
+                foreach ($files as $id => $path) {
+                    str_contains($m[2], "'$id'") || $m[2] .= "        '$id' => $base'$path',\n";
+                }
+
+                return $m[1].$m[2].$m[3];
+            }, $php, 1);
+
+            if (is_string($new) && $new !== $php) {
+                self::write($file, $new, true);
+            }
+        }
+
+        return array_map(fn (string $path) => $vendorDir.$path, $files);
     }
 
     /**

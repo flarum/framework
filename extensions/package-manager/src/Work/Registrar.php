@@ -36,6 +36,11 @@ class Registrar
     ) {
     }
 
+    public function inProcess(): bool
+    {
+        return $this->composer->inProcess();
+    }
+
     public function isRegistered(): bool
     {
         return is_file($this->workDir.'/'.self::REGISTERED);
@@ -128,7 +133,6 @@ class Registrar
         }
     }
 
-    /** Copy Composer's record and autoloader aside before an in-process install. */
     protected function snapshotAutoloader(): string
     {
         $dir = $this->workDir.'/register.before';

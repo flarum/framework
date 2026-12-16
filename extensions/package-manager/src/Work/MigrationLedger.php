@@ -103,14 +103,12 @@ class MigrationLedger
 
     /**
      * First request: refuse, changing nothing, unless every migration this
-     * update ran can be reversed. Then put back the version Flarum records —
-     * without it the restored code finds a database claiming to be newer and
-     * shows "Update Flarum" (503) on every page — and leave the reversal
+     * update ran can be reversed. Then leave the reversal
      * itself for the next request.
      *
      * @return bool whether a reversal is now pending
      */
-    public function prepare(SettingsRepositoryInterface $settings, Migrator $migrator, ExtensionManager $extensions, string $vendorPath, ?ConnectionInterface $db = null): bool
+    public function prepare(Migrator $migrator, ExtensionManager $extensions, string $vendorPath, ?ConnectionInterface $db = null): bool
     {
         /*
          * migrations.json is written only once a migrate succeeds. A migrate
@@ -131,13 +129,10 @@ class MigrationLedger
         }
 
         if ($this->ran() === []) {
-            $this->restoreVersion($settings);
-
             return false;
         }
 
         $this->downs($migrator, $extensions, $vendorPath);   // throws if any cannot be reversed
-        $this->restoreVersion($settings);
         touch($this->workDir.'/migrations.pending');
 
         return true;
@@ -240,14 +235,23 @@ class MigrationLedger
      * table (Flarum's own for the request, or one such as fof/redis that
      * outlives it) learns the version too, and the restored code is not
      * told the database is newer than it is.
+     *
+     * Only with the forum closed (SwapFinisher::putBack()): on either side of the
+     * move, files and version disagree and every page is "Update Flarum".
      */
-    protected function restoreVersion(SettingsRepositoryInterface $settings): void
+    public function restoreVersion(SettingsRepositoryInterface $settings): void
+    {
+        if (($version = $this->versionBefore()) !== null) {
+            $settings->set('version', $version);
+        }
+    }
+
+    /** What Flarum recorded before the update, when the update has got that far. */
+    public function versionBefore(): ?string
     {
         $version = $this->beforeState()['version'];
 
-        if (is_string($version) && $version !== '') {
-            $settings->set('version', $version);
-        }
+        return is_string($version) && $version !== '' ? $version : null;
     }
 
     /** Whole or not at all: a full disk must not leave half a list to undo from. */

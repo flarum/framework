@@ -28,10 +28,9 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * Everything the admin screen draws, in one read.
  *
- * Polled while a run is going, so it stays a read — it never advances
- * anything, never repairs anything, and never has a side effect. Mixing "tell me
- * the state" with "make something happen" is how a page refresh ends up
- * starting a second update.
+ * Polled while a run is going, so it never starts or advances one. It does
+ * finish an undo that still has its database changes to take back, which needs a
+ * request booted from the restored code (see PendingUndo).
  */
 class StateController implements RequestHandlerInterface
 {

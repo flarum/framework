@@ -348,6 +348,7 @@ class CoreBridgeTest extends TestCase
         $journal->complete($journal->begin(['change' => ['op' => 'replace', 'package' => 'acme/widget', 'from' => '1.0.0', 'to' => '2.0.0'], 'trash' => 'acme+widget@1.0.0']));
         \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/storage', 'work', \Flarum\ExtensionManager\Apply\Swapping::BACK);
         $run = Run::fromArray(['id' => 'work', 'state' => 'running', 'phase' => 'finalise', 'items' => ['migrations'], 'index' => 0]);
+        $this->forum(recorded: '2.0.0', onDisk: '2.0.0');
 
         try {
             $this->steps($this->dir.'/storage', RebuildSucceeds::class)->doItem('finalise', 'migrations', $run);

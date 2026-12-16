@@ -15,7 +15,6 @@ use Flarum\Extension\ExtensionManager;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\MigrationLedger;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Filesystem\Filesystem;
@@ -88,7 +87,7 @@ class MigrationLedgerUndoTest extends TestCase
         $this->assertSame([], $this->migrator->getRepository()->getRan());
     }
 
-    /** A list a full disk cut short used to read as "nothing had run before", and everything core ever ran was queued to be reversed. */
+    /** Read as "nothing had run before", it would have everything core ever ran reversed. */
     public function test_an_unreadable_list_of_earlier_migrations_stops_the_undo(): void
     {
         $this->plan('flarum/core');
@@ -268,7 +267,6 @@ PHP);
     private function prepare(MigrationLedger $ledger): bool
     {
         return $ledger->prepare(
-            $this->createStub(SettingsRepositoryInterface::class),
             $this->migrator,
             $this->createStub(ExtensionManager::class),
             $this->dir.'/vendor',

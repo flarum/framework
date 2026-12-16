@@ -166,4 +166,27 @@ PHP);
         clearstatcache();
         $this->assertSame(1000, filemtime($static));
     }
+
+    /** What Composer itself calls while it rebuilds: the entry goes back, after the early bootstrap's, in both maps. */
+    public function test_the_entries_of_packages_in_place_again_go_back_last(): void
+    {
+        $vendor = sys_get_temp_dir().'/mw-admit-'.bin2hex(random_bytes(4));
+        mkdir($vendor.'/composer', 0775, true);
+        mkdir($vendor.'/react/promise/src', 0775, true);
+        touch($vendor.'/react/promise/src/functions.php');
+        touch($vendor.'/own.php');
+        file_put_contents($vendor.'/react/promise/composer.json', json_encode(['autoload' => ['files' => ['src/functions.php', 'src/missing.php', "src/it's.php"]]]));
+        file_put_contents($vendor.'/composer/autoload_files.php', "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    '00000000000000000000000000000000' => \$vendorDir . '/own.php',\n);\n");
+        file_put_contents($vendor.'/composer/autoload_static.php', "<?php\n\nclass AdmitStaticProbe\n{\n    public static \$files = array (\n        '00000000000000000000000000000000' => __DIR__ . '/..' . '/own.php',\n    );\n\n    public static \$other = array (\n    );\n}\n");
+
+        AutoloadFiles::admit($vendor, ['react/promise' => 'react/promise']);
+        AutoloadFiles::admit($vendor, ['react/promise' => 'react/promise']);   // twice is once
+
+        $want = [str_repeat('0', 32) => '/own.php', md5('react/promise:src/functions.php') => '/react/promise/src/functions.php'];
+        $this->assertSame(array_map(fn (string $path) => $vendor.$path, $want), require $vendor.'/composer/autoload_files.php');
+        require $vendor.'/composer/autoload_static.php';
+        $this->assertSame(array_map(fn (string $path) => $vendor.'/composer/..'.$path, $want), \AdmitStaticProbe::$files);
+        $this->assertSame([], \AdmitStaticProbe::$other);
+        exec('rm -rf '.escapeshellarg($vendor));
+    }
 }

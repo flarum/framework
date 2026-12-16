@@ -61,6 +61,9 @@ use RuntimeException;
  */
 class ComposerSteps implements Steps
 {
+    /** A cache reset asked of the web server went unanswered: see clearWebCache(). */
+    protected bool $webDoesNotAnswer = false;
+
     public const SWAP = 'put the new files in place';
 
     public const BRIDGE_STARTED = SwapFinisher::BRIDGE_STARTED;
@@ -136,9 +139,8 @@ class ComposerSteps implements Steps
         // Whoever drives this run, the command line included, which no guard stops.
         if ($finisher->goingBack()) {
             $why = $this->translator->trans('flarum-extension-manager.api.run.put_back_resumed');
-            $finisher->resumePutBack($why);
 
-            throw new Reverted($why, []);
+            throw new Reverted($why, $finisher->resumePutBack($why, true, fn () => (new MigrationLedger($this->translator, $this->workDir))->restoreVersion(resolve(SettingsRepositoryInterface::class))));
         }
 
         if (! in_array($phase, SavedManifests::BEFORE_LOCK_STAYS, true)) {
@@ -773,6 +775,12 @@ class ComposerSteps implements Steps
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.repaired_by_hand'));
         }
 
+        // Composer would run in here after the swap, on whatever this process loaded
+        // before it. A request of the admin page has loaded none of it.
+        if (PHP_SAPI === 'cli' && $this->composer->inProcess() && ! $this->registrar()->isRegistered()) {
+            $this->needsFreshCode();
+        }
+
         $this->raisePins();
 
         // Registration runs in this process after the swap: load our own classes
@@ -1187,6 +1195,13 @@ class ComposerSteps implements Steps
      */
     protected function clearWebCache(): bool
     {
+        // Asked again, but not waited for again: the forum is closed, and nothing here changes the answer.
+        if ($this->webDoesNotAnswer) {
+            Opcache::requestWebReset($this->storagePath);
+
+            return false;
+        }
+
         if (PHP_SAPI !== 'cli' || $this->storagePath === '' || ($health = $this->health()) === null) {
             return false;
         }
@@ -1205,11 +1220,13 @@ class ComposerSteps implements Steps
 
             // Not reachable from here: the next visitor's request takes it.
             if ($answer['status'] === null) {
-                return false;
+                break;
             }
 
             usleep(500_000);
         } while (microtime(true) < $until);
+
+        $this->webDoesNotAnswer = true;
 
         return false;
     }

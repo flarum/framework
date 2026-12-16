@@ -22,9 +22,12 @@ use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\FlarumCommand;
 use Flarum\ExtensionManager\Work\InProcess;
+use Flarum\ExtensionManager\Work\MigrationLedger;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\Client;
+use Illuminate\Database\Capsule\Manager;
+use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
 use Throwable;
 
@@ -83,6 +86,11 @@ class Unfinished
         $token = $server[UpdaterToken::SERVER_KEY] ?? null;
         if (($server['REQUEST_METHOD'] ?? '') === 'POST' && is_string($token) && $token !== '' && UpdaterToken::matches($marker['storage'], $token)) {
             return self::PASS;
+        }
+
+        // bootstrap/web-reset.php only looks in the default storage folder.
+        if (PHP_SAPI !== 'cli' && Opcache::webResetPending($marker['storage'])) {
+            Opcache::honourWebReset($marker['storage']);
         }
 
         $lock = self::lock(StorageDir::of($marker['storage']).'/locks/'.$marker['run'].'.lock');
@@ -148,9 +156,12 @@ class Unfinished
      * stubs of symfony's polyfills. This package's own classes are excluded:
      * the early bootstrap has found a whole copy of them.
      *
+     * Also for Composer run in the process that swapped: a package just added is in
+     * no map that process has.
+     *
      * @param array{run:string, storage:string, direction:string} $marker
      */
-    protected static function reachMoved(string $vendorDir, array $marker): void
+    public static function reachMoved(string $vendorDir, array $marker): void
     {
         $storage = StorageDir::of($marker['storage']);
         $root = $storage.'/runs/'.$marker['run'];
@@ -315,7 +326,7 @@ class Unfinished
         $movesCore = (bool) array_filter((array) $plan, fn (Change $c) => $c->package === 'flarum/core' && $c->op === Change::REPLACE);
 
         if ($finisher->putBackDone() || $direction === Swapping::BACK) {
-            $finisher->resumePutBack($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $compose);
+            $finisher->resumePutBack($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $compose, fn () => $this->restoreVersion($work->root(), $compose));
 
             return 'put back';
         }
@@ -333,12 +344,54 @@ class Unfinished
         }
 
         try {
+            // Its migrations are still to run, and the command line that drove it is gone.
+            @unlink($work->root().'/'.Continuation::CLI_DRIVEN);
             $finisher->finishOrPutBack((array) $plan, $movesCore && $compose ? fn () => $this->bridge() : null);
         } catch (Reverted) {
             return 'put back';
         }
 
         return 'finished';
+    }
+
+    /**
+     * The put-back may have been cut off before it took the recorded version back.
+     *
+     * @param bool $must false once it has failed twice: "Update Flarum" is better than a closed forum
+     */
+    protected function restoreVersion(string $workDir, bool $must): void
+    {
+        $version = (new MigrationLedger($this->translator, $workDir))->versionBefore();
+
+        if ($version === null) {
+            return;
+        }
+
+        try {
+            $this->database()->table('settings')->where('key', 'version')->update(['value' => $version]);
+        } catch (Throwable $e) {
+            if ($must) {
+                throw $e;
+            }
+
+            error_log('[extension-manager] could not record Flarum '.$version.' again: '.$e->getMessage());
+        }
+    }
+
+    /** Flarum has not booted: the connection its config.php describes, as DatabaseServiceProvider makes it. */
+    protected function database(): ConnectionInterface
+    {
+        $base = dirname($this->vendorDir);
+        $config = (array) (((array) (include $base.'/config.php'))['database'] ?? []);
+
+        if (($config['driver'] ?? null) === 'sqlite' && ! file_exists((string) $config['database'])) {
+            $config['database'] = $base.'/'.$config['database'];
+        }
+
+        $manager = new Manager();
+        $manager->addConnection($config);
+
+        return $manager->getConnection();
     }
 
     /**

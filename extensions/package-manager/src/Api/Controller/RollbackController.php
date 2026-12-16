@@ -37,8 +37,8 @@ use Psr\Http\Server\RequestHandlerInterface;
  *
  * Works on a finished run AND on one that died halfway. That is the whole
  * claim: the journal records what was about to happen before it happened, so an
- * interrupted update is as recoverable as a completed one. There is no state
- * this refuses to unwind.
+ * interrupted update is as recoverable as a completed one. What it refuses, it
+ * refuses before anything has changed.
  */
 class RollbackController implements RequestHandlerInterface
 {
@@ -98,6 +98,16 @@ class RollbackController implements RequestHandlerInterface
 
         // Never across a core version change: see RunStore::undoable().
         if (in_array($run->state, [Run::DONE, Run::FAILED], true) && ! $this->runs->undoable($run)) {
+            $work = (new WorkDir($this->translator, $this->paths->storage, $run->id))->root();
+
+            if (is_file($work.'/'.SwapFinisher::ABANDONED)) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.repaired_by_hand'), 'repaired_by_hand');
+            }
+
+            if (! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl')) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.nothing_changed'), 'nothing_to_roll_back');
+            }
+
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.core_changed'), 'core_changed');
         }
 
