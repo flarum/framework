@@ -167,6 +167,19 @@ describe("a tag's default sort", () => {
     expect(params().sort).toBe('az');
   });
 
+  it('is used when the sort in the address is empty', () => {
+    routeParams = { tags: 'sorted', sort: '' };
+
+    expect(params().sort).toBe('az');
+  });
+
+  it('leaves a sort of "true" in the address alone', () => {
+    // Mithril reads `?sort=true` as a boolean.
+    routeParams = { tags: 'sorted', sort: true };
+
+    expect(params().sort).toBe('true');
+  });
+
   it('is absent for a tag that has not set one', () => {
     routeParams = { tags: 'general' };
 
