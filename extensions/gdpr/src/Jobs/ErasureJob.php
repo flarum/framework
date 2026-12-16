@@ -29,6 +29,7 @@ use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Contracts\View\Factory as ViewFactory;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Database\Schema\Builder;
 use Illuminate\Mail\Message;
 use Illuminate\Queue\TimeoutExceededException;
@@ -55,6 +56,7 @@ class ErasureJob extends GdprJob
     private ?int $dispatchedProcessedBy = null;
     private ?string $dispatchedProcessorComment = null;
     private ?string $dispatchedCreatedAt = null;
+    private ?string $dispatchedStartedAt = null;
 
     public function __construct(private ErasureRequest $erasureRequest)
     {
@@ -66,6 +68,7 @@ class ErasureJob extends GdprJob
         $this->dispatchedProcessedBy = $erasureRequest->processed_by;
         $this->dispatchedProcessorComment = $erasureRequest->processor_comment;
         $this->dispatchedCreatedAt = $erasureRequest->created_at?->format('Y-m-d H:i:s');
+        $this->dispatchedStartedAt = $erasureRequest->processing_started_at?->format('Y-m-d H:i:s');
     }
 
     public function handle(
@@ -377,22 +380,9 @@ class ErasureJob extends GdprJob
 
     private function releaseOnFailure(): void
     {
-        if ($this->claimedBeforeDispatch
-            && $this->dispatchedStatus === ErasureRequest::STATUS_MANUAL
-            && $this->dispatchedCreatedAt !== null
-        ) {
-            $current = ErasureRequest::query()->find($this->erasureRequest->id);
+        $startedBefore = $this->dispatchedStartedAt !== null ? Carbon::parse($this->dispatchedStartedAt) : null;
 
-            if (! $current
-                || $current->status !== ErasureRequest::STATUS_MANUAL
-                || $current->processed_at !== null
-                || $current->created_at?->format('Y-m-d H:i:s') !== $this->dispatchedCreatedAt
-            ) {
-                return;
-            }
-        }
-
-        if ($this->erasureRequest->releaseProcessing()) {
+        if ($this->erasureRequest->releaseProcessing(startedBefore: $startedBefore)) {
             return;
         }
 
@@ -408,9 +398,7 @@ class ErasureJob extends GdprJob
                 ->update([
                     'status' => ErasureRequest::STATUS_USER_CONFIRMED,
                     'processed_at' => null,
-                    'processed_by' => null,
-                    'processed_mode' => null,
-                    'processor_comment' => null,
+                    'mode_chosen' => new Expression('processed_by is not null'),
                     'processing_started_at' => null,
                     'requeue_attempts' => 0,
                 ]);

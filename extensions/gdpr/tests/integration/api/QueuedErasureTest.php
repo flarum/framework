@@ -186,8 +186,8 @@ class QueuedErasureTest extends TestCase
         $request = ErasureRequest::find(1);
         $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $request->status);
         $this->assertNull($request->processed_at);
-        $this->assertNull($request->processed_by);
-        $this->assertNull($request->processed_mode);
+        $this->assertEquals(3, $request->processed_by);
+        $this->assertEquals(ErasureRequest::MODE_DELETION, $request->processed_mode);
 
         // Once the failing type stops throwing, a moderator can approve and the worker completes it.
         QueuedThrowingType::$shouldFail = false;
@@ -525,6 +525,7 @@ class QueuedErasureTest extends TestCase
         /** @var Context $context */
         $context = Mockery::mock(Context::class);
         $context->shouldReceive('getActor')->andReturn(User::find(3));
+        $context->shouldReceive('body')->andReturn([]);
 
         $this->expectException(PermissionDeniedException::class);
 

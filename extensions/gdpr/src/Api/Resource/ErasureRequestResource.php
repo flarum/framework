@@ -163,6 +163,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
             Schema\DateTime::make('processedAt'),
             Schema\Integer::make('autoAttempts'),
             Schema\Str::make('processedMode')
+                ->visible($this->canProcess(...))
                 ->writableOnUpdate()
                 ->requiredOnUpdate()
                 ->in(array_keys(array_filter([
@@ -170,6 +171,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                     ErasureRequest::MODE_DELETION => $this->settings->get('flarum-gdpr.allow-deletion'),
                 ]))),
             Schema\Str::make('processorComment')
+                ->visible($this->canProcess(...))
                 ->writableOnUpdate()
                 ->maxLength(65535)
                 ->nullable(),
@@ -179,9 +181,15 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                 ->inverse('erasureRequest')
                 ->type('users'),
             Schema\Relationship\ToOne::make('processedBy')
+                ->visible($this->canProcess(...))
                 ->includable()
                 ->type('users'),
         ];
+    }
+
+    protected function canProcess(ErasureRequest $request, Context $context): bool
+    {
+        return $context->getActor()->hasPermission('processErasure');
     }
 
     public function sorts(): array
@@ -203,6 +211,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
         $model->processed_at = null;
         $model->processed_by = null;
         $model->processed_mode = null;
+        $model->mode_chosen = false;
         $model->processor_comment = null;
         $model->processing_started_at = null;
         $model->previous_state = null;
@@ -262,8 +271,10 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
             'status' => ErasureRequest::STATUS_PROCESSING,
             'processed_by' => $context->getActor()->id,
             'processed_at' => null,
-            'processed_mode' => $model->processed_mode,
-            'processor_comment' => $model->processor_comment,
+            // From the request only: the model may still have a previous moderator's.
+            'processed_mode' => Arr::get($context->body(), 'data.attributes.processedMode'),
+            'processor_comment' => Arr::get($context->body(), 'data.attributes.processorComment'),
+            'mode_chosen' => true,
             'processing_started_at' => Carbon::now(),
             'requeue_attempts' => 0,
         ]);

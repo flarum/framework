@@ -134,9 +134,9 @@ class ErasureRollbackTest extends TestCase
         $request = ErasureRequest::find(1);
         $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $request->status);
         $this->assertNull($request->processed_at);
-        $this->assertNull($request->processed_by);
-        $this->assertNull($request->processed_mode);
-        $this->assertNull($request->processor_comment);
+        $this->assertEquals(3, $request->processed_by);
+        $this->assertEquals(ErasureRequest::MODE_DELETION, $request->processed_mode);
+        $this->assertEquals('Processed', $request->processor_comment);
     }
 
     #[Test]
@@ -365,14 +365,14 @@ class ErasureRollbackTest extends TestCase
     }
 
     #[Test]
-    public function scheduled_command_continues_past_a_failing_request_resets_mode_and_caps_retries()
+    public function scheduled_command_continues_past_a_failing_request_and_caps_retries()
     {
         $app = $this->app();
 
         $oldDate = Carbon::now()->subDays(31);
         ErasureRequest::query()->whereKey(1)->update([
             'user_confirmed_at' => $oldDate,
-            // Stale fields from a hypothetical earlier admin deletion attempt.
+            // Left over from an earlier version.
             'processed_by' => 3,
             'processed_mode' => ErasureRequest::MODE_DELETION,
         ]);
