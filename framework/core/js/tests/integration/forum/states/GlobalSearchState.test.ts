@@ -73,6 +73,12 @@ describe('GlobalSearchState keeps only a well-formed sort and filter from the ad
     expect(new GlobalSearchState().stickyParams()).toHaveProperty('sort', undefined);
   });
 
+  test.each(['true', 'false'])('a sort of "%s" is text', (word) => {
+    visit(`?sort=${word}`);
+
+    expect(new GlobalSearchState().stickyParams().sort).toBe(word);
+  });
+
   test('a filter that is not a map is no filter', () => {
     visit('?filter=x');
 

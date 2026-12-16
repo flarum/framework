@@ -88,8 +88,11 @@ export default class GlobalSearchState extends SearchState {
    */
   stickyParams(): SearchParams {
     // The server ignores a sort that is not a string. It passes a filter's list entries on, and they match no filter.
-    const sort: unknown = m.route.param('sort');
+    let sort: unknown = m.route.param('sort');
     const filter = m.route.param('filter');
+
+    // Mithril turns a sort of "true" or "false" into a boolean; the server reads the text.
+    if (typeof sort === 'boolean') sort = String(sort);
 
     return {
       // Kept without a value: a list compares only the keys it is given, so a dropped key would keep the old sort.
