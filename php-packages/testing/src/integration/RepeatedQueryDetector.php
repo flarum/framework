@@ -23,10 +23,13 @@ namespace Flarum\Testing\integration;
  * done, but they don't grow with the data; a shape repeated with *different*
  * bindings is the real N+1 signal. Reporting them separately is what stops
  * "the same SQL text appeared 4 times" from being mistaken for an N+1 when the
- * queries were for four different users.
+ * queries were for four different users. A query's values are its bindings
+ * plus, for reserved-alias aggregate queries, its inlined integer keys.
  */
 class RepeatedQueryDetector
 {
+    private const RESERVED_ALIAS = '(flarum|laravel)_reserved_\d+';
+
     /**
      * Does this repeated shape represent work that grows with the data?
      *
@@ -71,7 +74,8 @@ class RepeatedQueryDetector
 
             // Eloquent inlines integer keys (whereIntegerInRaw), so a per-record
             // loadCount()/loadExists() differs only there.
-            if (preg_match('/(flarum|laravel)_reserved_\d/', $sql)) {
+            // Reserved-alias (loadAggregate) queries only: a per-record load() stays out of scope.
+            if (preg_match('/'.self::RESERVED_ALIAS.'/', $sql)) {
                 preg_match_all('/\bin\s*\((\s*\d+\s*(?:,\s*\d+\s*)*)\)/i', $sql, $matches);
                 $inlined = $matches[1];
             }
@@ -111,7 +115,7 @@ class RepeatedQueryDetector
         $sql = preg_replace('/\bin\s*\([^()]*\)/i', 'in (?)', $sql);
 
         // No leading \b: the table prefix is prepended to the alias too.
-        $sql = preg_replace('/(flarum|laravel)_reserved_\d+\b/', '$1_reserved_?', $sql);
+        $sql = preg_replace('/'.self::RESERVED_ALIAS.'\b/', '$1_reserved_?', $sql);
 
         // Inlined numbers and quoted strings.
         $sql = preg_replace('/\b\d+\b/', '?', $sql);
