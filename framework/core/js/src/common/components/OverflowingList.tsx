@@ -39,28 +39,6 @@ export default class OverflowingList extends Component<IOverflowingListAttrs> {
    */
   protected itemWidths: number[] = [];
 
-  /**
-   * Whether each item took part in the row's layout when `itemWidths` was
-   * captured, by index. A theme can hide a header item with `display: none`;
-   * such an item generates no box and sits between no gaps, even though it is
-   * still in the list being laid out.
-   */
-  protected itemParticipatesInLayout: boolean[] = [];
-
-  /**
-   * The list's own `column-gap`, resolved to its used pixel value while every
-   * item was on the row — the same moment `itemWidths` comes from.
-   *
-   * Resolving it then, rather than parsing the computed style on each pass,
-   * is what makes a percentage or `calc()` gap work at all: a computed
-   * `column-gap: 5%` is still a percentage, so `parseFloat` reads it as 5px
-   * however wide the row is, and `calc(24px + 1%)` parses to nothing at all.
-   * It also keeps the value the decision is made with from depending on how
-   * wide the row happens to be *after* the last collapse, which a percentage
-   * gap would otherwise feed straight back into the next one.
-   */
-  protected gapWidth = 0;
-
   protected toggleWidth = 0;
 
   protected observer?: ResizeObserver;
@@ -190,13 +168,8 @@ export default class OverflowingList extends Component<IOverflowingListAttrs> {
     // this: a label hidden at a breakpoint, a font that finishes loading, a
     // count appearing on a badge.
     if (this.visibleCount === null || this.visibleCount === itemCount) {
-      const measuredChildren = children.slice(0, itemCount);
-      const measured = measuredChildren.map((child) => this.outerWidth(child));
-      if (measured.length === itemCount) {
-        this.itemWidths = measured;
-        this.itemParticipatesInLayout = measuredChildren.map((child) => this.participatesInLayout(child));
-        this.gapWidth = this.resolveColumnGap(list, style);
-      }
+      const measured = children.slice(0, itemCount).map((child) => this.outerWidth(child));
+      if (measured.length === itemCount) this.itemWidths = measured;
       // Nothing has overflowed, so the toggle is not in the DOM to measure.
       // Reserve a conservative width for it; it is replaced with the real
       // figure as soon as the toggle renders.
@@ -212,7 +185,15 @@ export default class OverflowingList extends Component<IOverflowingListAttrs> {
     // Decided from the measured widths and the container's width — never from
     // the row's current width, which is a consequence of the last decision and
     // would turn this into a feedback loop.
-    const fits = countItemsThatFit(this.itemWidths, available, this.toggleWidth, this.gapWidth, this.itemParticipatesInLayout);
+    //
+    // Every item and the toggle carry one gap, so the row gets one extra to
+    // offset the gap that isn't there after the last of them.
+    const gap = parseFloat(style.columnGap) || 0;
+    const fits = countItemsThatFit(
+      this.itemWidths.map((width) => width + gap),
+      available + gap,
+      this.toggleWidth + gap
+    );
 
     if (fits !== this.visibleCount) {
       this.visibleCount = fits;
@@ -244,16 +225,11 @@ export default class OverflowingList extends Component<IOverflowingListAttrs> {
     // out whatever they occupy along with the gaps between them.
     let free = containerBox.width - parseFloat(containerStyle.paddingLeft || '0') - parseFloat(containerStyle.paddingRight || '0');
 
-    // The container's gap gets the same used-value treatment as the list's
-    // own, for the same reason: a percentage or `calc()` gap does not parse
-    // to pixels. A sibling hidden with `display: none` generates no box, so
-    // it takes no width and — the part that matters here — no gap either.
-    const gap = this.resolveColumnGap(container, containerStyle);
+    const gap = parseFloat(containerStyle.columnGap || containerStyle.gap || '0') || 0;
     let siblings = 0;
 
     Array.from(container.children).forEach((child) => {
       if (child === parent) return;
-      if (!this.participatesInLayout(child as HTMLElement)) return;
       siblings++;
       free -= (child as HTMLElement).getBoundingClientRect().width;
     });
@@ -265,86 +241,6 @@ export default class OverflowingList extends Component<IOverflowingListAttrs> {
     free -= parentBox.width - parent.clientWidth;
 
     return Math.max(0, Math.floor(free));
-  }
-
-  /**
-   * Whether an element generates a box in its parent's layout. `display:
-   * none` is the case that matters: the element is still in the DOM and still
-   * carries whatever margins its styles gave it, but it occupies no space and
-   * no gap is laid out around it.
-   */
-  protected participatesInLayout(el: HTMLElement): boolean {
-    return getComputedStyle(el).display !== 'none';
-  }
-
-  /**
-   * A `column-gap` resolved to the pixels the browser actually lays out,
-   * rather than to whatever `parseFloat` makes of the computed value.
-   *
-   * The computed value is not a length once the gap involves a percentage:
-   * `column-gap: 5%` computes to `5%` (which parses as 5px, on a row hundreds
-   * of pixels wide), and `calc(24px + 1%)` computes to a `calc()` that parses
-   * to nothing. Either way the row is compared against too little gap, stays
-   * on one line, and overlaps whatever sits beside it.
-   *
-   * A plain pixel (or unitless zero) gap needs no help. Anything else is
-   * resolved the way the browser resolves it: by laying two probe items out
-   * in a flex container with the same computed gap and the same content-box
-   * width as the element in question — the size a percentage gap is a
-   * percentage *of* — and measuring the space between them. That handles
-   * percentages, `calc()` and anything else the computed value can contain,
-   * without having to parse any of it. The probe is removed before returning,
-   * so it never paints.
-   */
-  protected resolveColumnGap(el: HTMLElement, style: CSSStyleDeclaration): number {
-    const computed = (style.columnGap || '').trim();
-
-    if (!computed || computed === 'normal') return 0;
-
-    // Already a length: `24px` from most browsers, `0` from some.
-    if (/^-?\d+(?:\.\d+)?(?:px)?$/.test(computed)) {
-      return Math.max(0, parseFloat(computed) || 0);
-    }
-
-    const doc = el.ownerDocument;
-    const body = doc?.body;
-    if (!body) return 0;
-
-    const contentWidth = Math.max(0, el.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0));
-
-    const probe = doc.createElement('div');
-    probe.setAttribute('aria-hidden', 'true');
-    probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;display:flex;margin:0;padding:0;border:0;';
-    // `content-box` is the default, but a theme's `* { box-sizing: border-box }`
-    // must not shrink the width the percentage is resolved against.
-    probe.style.boxSizing = 'content-box';
-    probe.style.width = `${contentWidth}px`;
-    probe.style.columnGap = computed;
-    if (style.direction) probe.style.direction = style.direction;
-    // A gap written in `em`s resolves against this element's font size, not
-    // the body's, so the probe has to carry the same one.
-    if (style.font) probe.style.font = style.font;
-    else if (style.fontSize) probe.style.fontSize = style.fontSize;
-
-    for (let i = 0; i < 2; i++) {
-      const item = doc.createElement('div');
-      item.style.cssText = 'width:1px;height:1px;flex:0 0 1px;margin:0;padding:0;border:0;';
-      probe.appendChild(item);
-    }
-
-    body.appendChild(probe);
-
-    try {
-      const first = probe.children[0].getBoundingClientRect();
-      const second = probe.children[1].getBoundingClientRect();
-      // Whichever order the row lays them out in (row, row-reverse, RTL), the
-      // gap is the space between the two boxes.
-      const gap = second.left + second.width / 2 >= first.left + first.width / 2 ? second.left - first.right : first.left - second.right;
-
-      return Number.isFinite(gap) ? Math.max(0, gap) : 0;
-    } finally {
-      probe.remove();
-    }
   }
 
   protected outerWidth(el: HTMLElement): number {
