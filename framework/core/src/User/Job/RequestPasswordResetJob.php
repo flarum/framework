@@ -46,17 +46,17 @@ class RequestPasswordResetJob extends AbstractJob
         $token = PasswordToken::generate($user->id);
         $token->save();
 
-        $data = [
-            'username' => $user->display_name,
-            'url' => $url->to('forum')->route('resetPassword', ['token' => $token->token]),
-            'forum' => $settings->get('forum_title'),
-        ];
-
         $locale = $user->getPreference('locale') ?? $settings->get('default_locale');
         $previousLocale = $translator->getLocale();
         $translator->setLocale($locale);
 
         try {
+            $data = [
+                'username' => $user->display_name,
+                'url' => $url->to('forum')->route('resetPassword', ['token' => $token->token]),
+                'forum' => $settings->get('forum_title'),
+            ];
+
             $body = $translator->trans('core.email.reset_password.body', $data);
             $subject = $translator->trans('core.email.reset_password.subject');
         } finally {

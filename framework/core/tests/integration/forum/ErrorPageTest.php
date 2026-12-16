@@ -10,11 +10,14 @@
 namespace Flarum\Tests\integration\forum;
 
 use Flarum\Extend;
+use Flarum\Extend\ExtenderInterface;
+use Flarum\Extension\Extension;
 use Flarum\Forum\OpenSearch\OpenSearchDescription;
 use Flarum\Foundation\ErrorHandling\HandledError;
 use Flarum\Foundation\ErrorHandling\ViewFormatter;
 use Flarum\Http\Middleware\AuthenticateWithSession;
 use Flarum\Http\RequestUtil;
+use Flarum\Locale\LocaleManager;
 use Flarum\Notification\UnsubscribeToken;
 use Flarum\Testing\CompiledColors;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -23,6 +26,7 @@ use Flarum\User\EmailToken;
 use Flarum\User\Guest;
 use Flarum\User\PasswordToken;
 use Flarum\User\User;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -416,7 +420,7 @@ class ErrorPageTest extends TestCase
     {
         $request = RequestUtil::withActor(new ServerRequest(), new Guest());
 
-        $this->assertStringContainsString('<html class="guest-user">', $this->render($request));
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', $this->render($request));
     }
 
     #[Test]
@@ -430,13 +434,13 @@ class ErrorPageTest extends TestCase
 
         $request = RequestUtil::withActor(new ServerRequest(), User::findOrFail(2));
 
-        $this->assertStringContainsString('<html class="logged-in">', $this->render($request));
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', $this->render($request));
     }
 
     #[Test]
     public function error_page_has_no_actor_class_without_an_actor(): void
     {
-        $this->assertStringContainsString('<html>', $this->render());
+        $this->assertStringContainsString('<html lang="en" dir="ltr">', $this->render());
     }
 
     #[Test]
@@ -460,7 +464,7 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/does-not-exist', ['authenticatedAs' => 2]));
 
         $this->assertEquals(404, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="logged-in">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', (string) $response->getBody());
         $this->assertEquals('private, no-cache', $response->getHeaderLine('Cache-Control'));
     }
 
@@ -470,7 +474,7 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/does-not-exist'));
 
         $this->assertEquals(404, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="guest-user">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', (string) $response->getBody());
     }
 
     #[Test]
@@ -488,12 +492,12 @@ class ErrorPageTest extends TestCase
 
         $this->assertEquals(400, $response->getStatusCode());
         $this->assertEquals('private, no-cache', $response->getHeaderLine('Cache-Control'));
-        $this->assertStringContainsString('<html class="logged-in">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', (string) $response->getBody());
 
         $response = $this->send($this->htmlRequest('POST', '/logout'));
 
         $this->assertEquals(400, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="guest-user">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', (string) $response->getBody());
     }
 
     #[Test]
@@ -506,12 +510,12 @@ class ErrorPageTest extends TestCase
 
         $this->assertEquals(503, $response->getStatusCode());
         $this->assertEquals('private, no-cache', $response->getHeaderLine('Cache-Control'));
-        $this->assertStringContainsString('<html class="logged-in">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', (string) $response->getBody());
 
         $response = $this->send($this->htmlRequest('GET', '/'));
 
         $this->assertEquals(503, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="guest-user">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', (string) $response->getBody());
     }
 
     #[Test]
@@ -522,7 +526,7 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/logout', ['authenticatedAs' => 2]));
 
         $this->assertEquals(200, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="logged-in">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', (string) $response->getBody());
     }
 
     #[Test]
@@ -533,13 +537,13 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/maintenance/login'));
 
         $this->assertEquals(200, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="guest-user">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', (string) $response->getBody());
     }
 
     private function assertPageClass(string $class, ResponseInterface $response, int $status = 200): void
     {
         $this->assertEquals($status, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="'.$class.'">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="'.$class.'">', (string) $response->getBody());
     }
 
     /**
@@ -622,7 +626,7 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/admin/does-not-exist', $options));
 
         $this->assertEquals(404, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="'.$class.'">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="'.$class.'">', (string) $response->getBody());
         $this->assertEquals('max-age=0, no-store', $response->getHeaderLine('Cache-Control'));
     }
 
@@ -642,6 +646,59 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/early-error', ['cookiesFrom' => $login]));
 
         $this->assertPageClass('guest-user', $response, 404);
+    }
+
+    private function rightToLeftLanguagePack(): void
+    {
+        $this->extend(new class implements ExtenderInterface {
+            public function extend(Container $container, ?Extension $extension = null): void
+            {
+                (new Extend\LanguagePack())->code('ar')->title('العربية')->direction('rtl')->extend(
+                    $container,
+                    new Extension(dirname(__DIR__, 2).'/fixtures/language-pack', ['name' => 'acme/lang-arabic'])
+                );
+            }
+        });
+    }
+
+    #[Test]
+    public function error_page_has_the_language_and_direction_the_visitor_chose(): void
+    {
+        $this->rightToLeftLanguagePack();
+
+        $response = $this->send($this->htmlRequest('GET', '/does-not-exist')->withCookieParams(['locale' => 'ar']));
+
+        $this->assertEquals(404, $response->getStatusCode());
+        $this->assertStringContainsString('<html lang="ar" dir="rtl" class="guest-user">', (string) $response->getBody());
+    }
+
+    #[Test]
+    public function maintenance_page_has_the_language_and_direction_the_visitor_chose(): void
+    {
+        $this->rightToLeftLanguagePack();
+        $this->setting('maintenance_mode', 'low');
+
+        $response = $this->send($this->htmlRequest('GET', '/')->withCookieParams(['locale' => 'ar']));
+
+        $this->assertEquals(503, $response->getStatusCode());
+        $this->assertStringContainsString('<html lang="ar" dir="rtl" class="guest-user">', (string) $response->getBody());
+    }
+
+    #[Test]
+    public function error_before_the_locale_is_set_has_the_default_language_and_direction(): void
+    {
+        $this->rightToLeftLanguagePack();
+        $this->setting('default_locale', 'ar');
+        $this->extend(
+            (new Extend\Middleware('forum'))->insertBefore(AuthenticateWithSession::class, FailsBeforeAuthentication::class)
+        );
+        // Selectable, so SetLocale would switch to it if it ran.
+        $this->app()->getContainer()->make(LocaleManager::class)->addLocale('en', 'English');
+
+        $response = $this->send($this->htmlRequest('GET', '/early-error')->withCookieParams(['locale' => 'en']));
+
+        $this->assertEquals(404, $response->getStatusCode());
+        $this->assertStringContainsString('<html lang="ar" dir="rtl" class="guest-user">', (string) $response->getBody());
     }
 }
 

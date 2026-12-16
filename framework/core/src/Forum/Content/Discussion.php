@@ -12,7 +12,9 @@ namespace Flarum\Forum\Content;
 use Flarum\Api\Client;
 use Flarum\Frontend\Document;
 use Flarum\Http\Exception\RouteNotFoundException;
+use Flarum\Http\RequestUtil;
 use Flarum\Http\UrlGenerator;
+use Flarum\Post\PostRepository;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -22,7 +24,8 @@ class Discussion
     public function __construct(
         protected Client $api,
         protected UrlGenerator $url,
-        protected Factory $view
+        protected Factory $view,
+        protected PostRepository $posts
     ) {
     }
 
@@ -32,9 +35,15 @@ class Discussion
         $id = Arr::get($queryParams, 'id');
         $near = intval(Arr::get($queryParams, 'near'));
         $requestedPage = max(1, intval(Arr::get($queryParams, 'page')));
-        $page = max($requestedPage, 1 + intdiv($near, 20));
 
         $apiDocument = $this->getApiDocument($request, $id);
+
+        // A post link shows the page its post is on; an explicit page only has to exist.
+        $page = match (true) {
+            $near > 1 => max(1, (int) ceil($this->posts->getIndexForNumber(intval($id), $near, RequestUtil::getActor($request)) / 20)),
+            $near === 1 => 1,
+            default => $requestedPage,
+        };
 
         $getResource = function ($link) use ($apiDocument) {
             return Arr::first($apiDocument->included, function ($value) use ($link) {
@@ -61,7 +70,6 @@ class Discussion
                 'discussion' => intval($id),
             ],
             'page' => [
-                'near' => $near,
                 'offset' => ($page - 1) * 20,
                 'limit' => 20,
             ],
@@ -70,14 +78,16 @@ class Discussion
         $postsApiDocument = $this->getPostsApiDocument($request, $params);
         $lastPage = max(1, (int) ceil($postsApiDocument->meta->page->total / 20));
 
+        if ($requestedPage > $lastPage) {
+            throw new RouteNotFoundException();
+        }
+
+        // The listing can count fewer posts than the position lookup did (posts deleted in between,
+        // an extension narrowing the posts endpoint); the post's page then lies past the end.
         if ($page > $lastPage) {
-            if ($requestedPage > $lastPage) {
-                throw new RouteNotFoundException();
-            }
-
-            // A post number can map past the actor's last page (gaps, hidden posts); keep the post's link working.
-
             $page = $lastPage;
+            $params['page']['offset'] = ($page - 1) * 20;
+            $postsApiDocument = $this->getPostsApiDocument($request, $params);
         }
 
         $posts = [];
@@ -94,13 +104,15 @@ class Discussion
         $document->title = $apiDocument->data->attributes->title;
         $document->content = $this->view->make('flarum.forum::frontend.content.discussion', compact('apiDocument', 'page', 'hasPrevPage', 'hasNextPage', 'getResource', 'posts', 'url'));
 
-        $apiDocument->included = array_values(array_filter($apiDocument->included, function ($value) {
-            return $value->type !== 'posts';
-        }));
-        $apiDocument->included = array_merge($apiDocument->included, $postsApiDocument->data, $postsApiDocument->included);
+        $apiDocument->included = $this->mergePosts($apiDocument->included, $postsApiDocument);
         $apiDocument->included = array_values(array_filter($apiDocument->included, function ($value) use ($apiDocument) {
             return $value->type !== 'discussions' || $value->id !== $apiDocument->data->id;
         }));
+
+        // The document can hold posts from elsewhere in the discussion too, so the frontend
+        // can't tell from what is included which posts to open the stream with.
+        $apiDocument->meta = (object) ($apiDocument->meta ?? []);
+        $apiDocument->meta->pagePostIds = array_column($postsApiDocument->data, 'id');
 
         $document->payload['apiDocument'] = $apiDocument;
 
@@ -113,6 +125,42 @@ class Discussion
         $document->hasNextPage = $hasNextPage;
 
         return $document;
+    }
+
+    /**
+     * Add a page of posts to the resources included with the discussion. A post that is in both
+     * is kept once, as listed, with any relationships only the discussion's includes gave it.
+     *
+     * @param object[] $included
+     * @return object[]
+     */
+    protected function mergePosts(array $included, object $postsApiDocument): array
+    {
+        $listed = [...$postsApiDocument->data, ...$postsApiDocument->included];
+        $listedPosts = [];
+
+        foreach ($listed as $resource) {
+            if ($resource->type === 'posts') {
+                $listedPosts[$resource->id] = $resource;
+            }
+        }
+
+        $included = array_filter($included, function (object $resource) use ($listedPosts) {
+            if ($resource->type !== 'posts' || ! isset($listedPosts[$resource->id])) {
+                return true;
+            }
+
+            $post = $listedPosts[$resource->id];
+            $post->relationships ??= new \stdClass();
+
+            foreach ((array) ($resource->relationships ?? []) as $name => $relationship) {
+                $post->relationships->$name = (object) ((array) ($post->relationships->$name ?? []) + (array) $relationship);
+            }
+
+            return false;
+        });
+
+        return [...array_values($included), ...$listed];
     }
 
     /**

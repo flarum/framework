@@ -20,8 +20,12 @@ class TestHeaderDropdown extends HeaderDropdown {
     return null;
   }
 
-  goToRoute() {}
+  goToRoute() {
+    goToRoute();
+  }
 }
+
+const goToRoute = jest.fn();
 
 beforeAll(useRealBootstrapTooltips);
 
@@ -96,4 +100,68 @@ test('does not show a tooltip while the phone drawer is open', () => {
   $(button).trigger('mouseleave');
   $(button).trigger('mouseenter');
   expect($('.tooltip.in .tooltip-inner').text()).toBe('Notifications');
+});
+
+test('opens its page from the phone drawer without leaving the dropdown open', () => {
+  drawer = document.createElement('div');
+  drawer.id = 'drawer';
+  document.body.appendChild(drawer);
+
+  root = document.createElement('div');
+  drawer.appendChild(root);
+  const load = jest.fn();
+  m.mount(root, { view: () => m(TestHeaderDropdown, { label: 'Notifications', state: { load } }) });
+
+  app.drawer.show();
+
+  goToRoute.mockClear();
+  root.querySelector<HTMLElement>('button.Dropdown-toggle')!.click();
+
+  expect(goToRoute).toHaveBeenCalledTimes(1);
+  expect(load).not.toHaveBeenCalled();
+
+  // A dropdown left open would be the first thing shown when the drawer opens
+  // again: on phones an open dropdown is a sheet over everything, drawer
+  // included.
+  expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(false);
+});
+
+test('stays closed from the phone drawer when Bootstrap is bound to the toggle itself', () => {
+  drawer = document.createElement('div');
+  drawer.id = 'drawer';
+  document.body.appendChild(drawer);
+
+  root = document.createElement('div');
+  drawer.appendChild(root);
+  m.mount(root, { view: () => m(TestHeaderDropdown, { label: 'Notifications', state: { load: () => {} } }) });
+
+  // Closing the dropdown through CloseWatcher calls `.dropdown('toggle')`,
+  // which leaves a click handler bound to the button itself rather than to
+  // the document, where stopping the click from bubbling can't reach it.
+  const button = root.querySelector<HTMLElement>('button.Dropdown-toggle')!;
+  ($(button) as any).dropdown();
+
+  app.drawer.show();
+  button.click();
+
+  expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(false);
+  expect(document.querySelector('.dropdown-backdrop')).toBeNull();
+});
+
+test('closes the phone drawer even when its page is already open', () => {
+  drawer = document.createElement('div');
+  drawer.id = 'drawer';
+  document.body.appendChild(drawer);
+
+  root = document.createElement('div');
+  drawer.appendChild(root);
+  m.mount(root, { view: () => m(TestHeaderDropdown, { label: 'Notifications', state: { load: () => {} } }) });
+
+  app.drawer.show();
+
+  // goToRoute is a stub here, as the route would be on its own page: nothing
+  // changes route, so nothing else would close the drawer.
+  root.querySelector<HTMLElement>('button.Dropdown-toggle')!.click();
+
+  expect(app.drawer.isOpen()).toBe(false);
 });

@@ -203,6 +203,7 @@ class Post extends AbstractModel
             /** @var Post $instance */
             $instance = new $class;
             $instance->exists = true;
+            $instance->mergeCasts($this->getQueryCasts());
             $instance->setRawAttributes($attributes, true);
             $instance->setConnection($connection ?: $this->connection);
 

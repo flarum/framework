@@ -19,6 +19,7 @@ use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\Fetcher;
@@ -128,7 +129,8 @@ class FailedRunManifestsTest extends TestCase
 
         try {
             $steps->doItem('plan', 'work out what changes', Run::start('r1', time()));
-            $this->fail('A plan that could not be saved was reported as planned.');
+
+            throw new Unreached('A plan that could not be saved was reported as planned.');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('Could not save the plan', $e->getMessage());
         }
@@ -350,7 +352,8 @@ class FailedRunManifestsTest extends TestCase
     {
         try {
             $step();
-            $this->fail('The step was expected to fail.');
+
+            throw new Unreached('The step was expected to fail.');
         } catch (RuntimeException|\Error $e) {
             $this->assertNotSame('The step was expected to fail.', $e->getMessage());
         }

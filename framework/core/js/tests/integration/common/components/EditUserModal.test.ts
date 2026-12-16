@@ -64,6 +64,13 @@ describe('EditUserModal', () => {
     member().pushAttributes({ emailBouncedAt: null });
   });
 
+  it('names its fields after their API attributes, so an error can focus them', () => {
+    const { manager } = open();
+
+    manager.should.have(1, 'input[name=username]');
+    manager.should.have(1, 'input[name=email]');
+  });
+
   it('does not send the username when it was not changed', () => {
     const { manager, save } = open();
 

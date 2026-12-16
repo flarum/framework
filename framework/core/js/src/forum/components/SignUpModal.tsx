@@ -164,9 +164,9 @@ export default class SignUpModal<CustomAttrs extends ISignupModalAttrs = ISignup
 
   onready() {
     if (this.attrs.username && !this.attrs.email) {
-      this.$('[name=email]').select();
+      this.$('[name=email]').trigger('focus').trigger('select');
     } else {
-      this.$('[name=username]').select();
+      this.$('[name=username]').trigger('focus').trigger('select');
     }
   }
 

@@ -201,7 +201,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
   }
 
   onready() {
-    this.$('[name=username]').trigger('select');
+    this.$('[name=username]').trigger('focus').trigger('select');
   }
 
   onsubmit(e: SubmitEvent | null = null) {

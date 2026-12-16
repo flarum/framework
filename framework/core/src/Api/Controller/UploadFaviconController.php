@@ -11,8 +11,9 @@ namespace Flarum\Api\Controller;
 
 use Flarum\Admin\FaviconValidator;
 use Flarum\Forum\Branding\IconSet;
-use Flarum\Forum\Branding\StoredFiles;
-use Psr\Http\Message\ServerRequestInterface;
+use Flarum\Forum\Branding\ImageUpload;
+use Intervention\Image\Interfaces\EncodedImageInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
 
 class UploadFaviconController extends UploadImageController
@@ -41,8 +42,8 @@ class UploadFaviconController extends UploadImageController
         return $favicon['png'];
     }
 
-    protected function afterStore(ServerRequestInterface $request, UploadedFileInterface $file): void
+    protected function prepareUpload(ImageUpload $upload, UploadedFileInterface $file, EncodedImageInterface|StreamInterface|string $image): void
     {
-        $this->container->make(StoredFiles::class)->replace('favicon_ico_path', $this->ico, 'favicon', 'ico');
+        $upload->file('favicon_ico_path', $this->ico, 'favicon', 'ico');
     }
 }

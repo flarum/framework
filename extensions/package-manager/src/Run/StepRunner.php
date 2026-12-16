@@ -153,15 +153,71 @@ class StepRunner
         try {
             return $this->work($run);
         } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+            $this->lock()->release($lock);
+        }
+    }
+
+    /**
+     * Run some work under the run's lock, or refuse while a step holds it: what
+     * Stop uses so it never lands in the middle of a step.
+     */
+    public function whileHolding(string $id, string $busy, \Closure $work): mixed
+    {
+        $lock = $this->acquire($id);
+
+        if ($lock === null) {
+            throw new \Flarum\ExtensionManager\Exception\RefusedException($busy, 'run_in_progress', 409);
+        }
+
+        try {
+            return $work();
+        } finally {
+            $this->lock()->release($lock);
         }
     }
 
     /** @return resource|null */
     protected function acquire(string $id)
     {
-        return (new RunLock($this->translator, $this->lockDir))->acquire($id);
+        return $this->lock()->acquire($id);
+    }
+
+    protected function lock(): RunLock
+    {
+        return new RunLock($this->translator, $this->lockDir);
+    }
+
+    /**
+     * The queue gave up on the job driving this run. That fails the run only
+     * when nothing else has it in hand: not while another driver holds its lock
+     * (the queue hands a job out again while its first worker is still on a long
+     * step), nor once its files have moved. A swap cut off is settled by the
+     * next web request, and after it only repeatable steps are left, which the
+     * admin page or the next visit carries on.
+     */
+    public function workerStopped(string $id, Throwable $e): void
+    {
+        $lock = $this->acquire($id);
+
+        if ($lock === null && ! RunLock::heldHere($id)) {
+            return;
+        }
+
+        try {
+            $run = $this->store->load($id);
+
+            if ($run === null || $run->isFinished() || $this->store->filesMoved($id)) {
+                return;
+            }
+
+            $error = $this->translator->trans('flarum-extension-manager.api.run.worker_stopped', ['error' => $e->getMessage()]);
+            $step = $this->translator->trans('flarum-extension-manager.api.run.queue_worker');
+            $this->store->save($run->failed($error, $step, $this->now(), $this->failedNote($step, $error)));
+        } finally {
+            if ($lock !== null) {
+                $this->lock()->release($lock);
+            }
+        }
     }
 
     protected function work(Run $run): Run
@@ -177,6 +233,18 @@ class StepRunner
 
         if ($run->isFinished()) {
             return $run;
+        }
+
+        /*
+         * Stop pressed while a step held the lock: honoured here, between items.
+         * Past the phases a stop can end, no new Stop is accepted; one accepted
+         * just before is still honoured on the apply phase's first step, which
+         * plans the swap and moves nothing.
+         */
+        $stop = Stopping::allowed($run) ? Stopping::pending($this->store->dir(), $id) : Stopping::close($this->store->dir(), $id);
+
+        if ($stop !== null && (Stopping::allowed($run) || ($run->phase === 'apply' && $run->total() === 0))) {
+            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
         }
 
         $phase = $run->phase;
@@ -278,6 +346,12 @@ class StepRunner
     /** Move to the next phase, or finish if that was the last one. */
     protected function leavePhase(Run $run): Run
     {
+        // A Stop accepted during this phase's last item is honoured before the
+        // next phase can begin (after fetch, that is the swap).
+        if (Stopping::allowed($run) && ($stop = Stopping::pending($this->store->dir(), $run->id)) !== null) {
+            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
+        }
+
         $order = Run::PHASES;
         $at = array_search($run->phase, $order, true);
         $next = $at === false ? null : ($order[$at + 1] ?? null);

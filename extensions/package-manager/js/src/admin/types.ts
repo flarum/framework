@@ -26,6 +26,8 @@ export interface Run extends RunLike {
   /** The database changes undoing this run would reverse. */
   migrations: string[];
   abandoned?: AbandonedPackage[];
+  /** False once Flarum itself has changed since the run: Undo is not offered. */
+  undoable?: boolean;
 }
 
 export interface AbandonedPackage {
@@ -214,6 +216,8 @@ export interface DiscoverPayload {
   results: Found[];
   installedNames?: string[];
   more?: boolean;
+  /** The page the results are from, which can be later than the one asked for. */
+  page?: number;
   error?: string | null;
 }
 

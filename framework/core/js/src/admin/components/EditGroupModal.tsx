@@ -81,8 +81,18 @@ export default class EditGroupModal<CustomAttrs extends IEditGroupModalAttrs = I
       <div className="Form-group">
         <label>{app.translator.trans('core.admin.edit_group.name_label')}</label>
         <div className="StackedFormControl EditGroupModal-name-input">
-          <input className="FormControl" placeholder={app.translator.trans('core.admin.edit_group.singular_placeholder')} bidi={this.nameSingular} />
-          <input className="FormControl" placeholder={app.translator.trans('core.admin.edit_group.plural_placeholder')} bidi={this.namePlural} />
+          <input
+            className="FormControl"
+            name="nameSingular"
+            placeholder={app.translator.trans('core.admin.edit_group.singular_placeholder')}
+            bidi={this.nameSingular}
+          />
+          <input
+            className="FormControl"
+            name="namePlural"
+            placeholder={app.translator.trans('core.admin.edit_group.plural_placeholder')}
+            bidi={this.namePlural}
+          />
         </div>
       </div>,
       30
@@ -92,7 +102,7 @@ export default class EditGroupModal<CustomAttrs extends IEditGroupModalAttrs = I
       'color',
       <div className="Form-group">
         <label>{app.translator.trans('core.admin.edit_group.color_label')}</label>
-        <ColorPreviewInput placeholder="#aaaaaa" bidi={this.color} />
+        <ColorPreviewInput name="color" placeholder="#aaaaaa" bidi={this.color} />
       </div>,
       20
     );
@@ -104,7 +114,7 @@ export default class EditGroupModal<CustomAttrs extends IEditGroupModalAttrs = I
         <div className="helpText">
           {app.translator.trans('core.admin.edit_group.icon_text', { a: <a href={app.refs.fontawesome} tabindex="-1" /> })}
         </div>
-        <IconInput placeholder="fas fa-bolt" bidi={this.icon} />
+        <IconInput name="icon" placeholder="fas fa-bolt" bidi={this.icon} />
       </div>,
       10
     );

@@ -1,5 +1,6 @@
 import type Mithril from 'mithril';
 import { truncate } from '../utils/string';
+import escapeRegExp from '../utils/escapeRegExp';
 import highlightHtml, { matchRanges } from '../utils/highlightHtml';
 
 /**
@@ -7,7 +8,8 @@ import highlightHtml, { matchRanges } from '../utils/highlightHtml';
  * matches with the <mark> tag.
  *
  * @param string The string to highlight.
- * @param phrase The word or words to highlight.
+ * @param phrase The word or words to highlight, taken literally, or a regular
+ *     expression.
  * @param [length] The number of characters to truncate the string to.
  *     The string will be truncated surrounding the first match.
  * @param safe Whether the string is HTML to be rendered as-is, or plain text
@@ -19,7 +21,7 @@ export default function highlight(string: string, phrase?: string | RegExp, leng
 
   // Convert the word phrase into a global regular expression (if it isn't
   // already) so we can search the string for matched.
-  const regexp = phrase instanceof RegExp ? phrase : new RegExp(phrase ?? '', 'gi');
+  const regexp = phrase instanceof RegExp ? phrase : new RegExp(escapeRegExp(phrase ?? ''), 'gi');
 
   let highlighted = string;
   let start = 0;

@@ -11,6 +11,7 @@ namespace Flarum\Tests\integration\api\discussions;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
@@ -77,6 +78,47 @@ class UpdateTest extends TestCase
 
         $this->assertContains('1', $linkageIds, 'Linkage should still contain the original comment post id');
         $this->assertContains((string) $renamedPost->id, $linkageIds, 'Linkage should contain the new event post id');
+    }
+
+    #[Test]
+    public function a_discussion_whose_author_was_deleted_can_be_renamed(): void
+    {
+        $this->app();
+
+        Discussion::query()->whereKey(1)->update(['user_id' => null]);
+        // Event posts merge into the latest post, which a tie on created_at would make ambiguous.
+        Post::query()->whereKey(1)->update(['created_at' => Carbon::now()->subMinute()]);
+
+        foreach (['Renamed title', 'Renamed again'] as $title) {
+            $response = $this->send(
+                $this->request('PATCH', '/api/discussions/1', [
+                    'authenticatedAs' => 1,
+                    'json' => ['data' => ['attributes' => ['title' => $title]]],
+                ])
+            );
+
+            $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        }
+
+        $renamedPosts = Post::query()->where('discussion_id', 1)->where('type', 'discussionRenamed')->get();
+
+        $this->assertCount(1, $renamedPosts);
+        $this->assertEquals(['Original title', 'Renamed again'], $renamedPosts->first()->content);
+        $this->assertEquals(0, Notification::query()->where('type', 'discussionRenamed')->count());
+    }
+
+    #[Test]
+    public function renaming_notifies_the_author(): void
+    {
+        $response = $this->send(
+            $this->request('PATCH', '/api/discussions/1', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['attributes' => ['title' => 'Renamed title']]],
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals([2], Notification::query()->where('type', 'discussionRenamed')->pluck('user_id')->all());
     }
 
     #[Test]

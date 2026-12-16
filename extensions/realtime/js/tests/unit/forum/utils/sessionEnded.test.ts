@@ -61,6 +61,16 @@ describe('logging in again', () => {
     expect((app.request as any).mock.calls[0][0]).toMatchObject({ method: 'GET', url: app.forum.attribute('apiUrl') });
   });
 
+  test('leaves a login form that fails to load to the modal manager, which reports it', async () => {
+    const error = new Error('ChunkLoadError');
+    jest.spyOn(app, 'request').mockImplementation((() => Promise.resolve({})) as any);
+    const show = jest.spyOn(app.modal, 'show').mockImplementation(() => Promise.reject(error));
+
+    await expect(logInAgain()).resolves.toBeUndefined();
+
+    await expect(show.mock.results[0].value).rejects.toBe(error);
+  });
+
   test('reloads the page when the token cannot be fetched, rather than open a form that would fail', async () => {
     jest.spyOn(app, 'request').mockImplementation((() => Promise.reject(new Error('offline'))) as any);
     const show = jest.spyOn(app.modal, 'show').mockImplementation((() => {}) as any);

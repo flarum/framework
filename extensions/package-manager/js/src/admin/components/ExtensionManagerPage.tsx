@@ -464,7 +464,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   undoableFromHistory(): string | null {
     const run = this.run;
 
-    return run && !this.showingRun() && (run.state === 'failed' || run.state === 'done') ? run.id : null;
+    return run && !this.showingRun() && (run.state === 'failed' || run.state === 'done') && run.undoable !== false ? run.id : null;
   }
 
   rollBackFromHistory() {
@@ -475,7 +475,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       this.rollingBack = true;
       m.redraw();
 
-      requestRollback()
+      requestRollback(run.id)
         .then((data) => {
           this.rollingBack = false;
           /*

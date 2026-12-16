@@ -9,11 +9,11 @@
 
 namespace Flarum\Mail;
 
+use Flarum\Forum\Branding\ImageUpload;
 use Flarum\Forum\Branding\ThemeImages;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\Filesystem\Cloud;
 use Illuminate\Contracts\Filesystem\Factory;
-use Illuminate\Support\Str;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\EncodedImageInterface;
 use Intervention\Image\Interfaces\ImageInterface;
@@ -86,16 +86,17 @@ class EmailLogo
      */
     public function storeCopy(string $sourcePath): void
     {
+        $upload = new ImageUpload($this->assetsDir, $this->settings);
+        $this->prepareCopy($upload, $sourcePath);
+        $upload->save();
+    }
+
+    public function prepareCopy(ImageUpload $upload, string $sourcePath): void
+    {
         [$encoded, $extension, $size] = $this->encode($this->imageManager->read($sourcePath));
 
-        $this->deleteCopyFile();
-
-        $path = 'logo-email-'.Str::lower(Str::random(8)).'.'.$extension;
-
-        $this->assetsDir->put($path, $encoded);
-
-        $this->settings->set(self::COPY_PATH_KEY, $path);
-        $this->settings->set(self::COPY_SIZE_KEY, $size);
+        $upload->file(self::COPY_PATH_KEY, $encoded, 'logo-email', $extension);
+        $upload->setting(self::COPY_SIZE_KEY, $size);
     }
 
     public function deleteCopy(): void

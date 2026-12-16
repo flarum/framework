@@ -30,27 +30,33 @@ class SendAbandonedExtensionsEmailJob extends AbstractJob
 
     public function handle(Mailer $mailer, Factory $view, TranslatorInterface $translator): void
     {
+        $previousLocale = $translator->getLocale();
+
         if ($this->locale !== null) {
             $translator->setLocale($this->locale);
         }
 
-        $username = $this->username;
-        $forumTitle = $this->forumTitle;
-        $userEmail = $this->email;
-        $extensionLines = $this->extensionLines;
+        try {
+            $username = $this->username;
+            $forumTitle = $this->forumTitle;
+            $userEmail = $this->email;
+            $extensionLines = $this->extensionLines;
 
-        $view->share(compact('forumTitle', 'userEmail', 'username'));
+            $view->share(compact('forumTitle', 'userEmail', 'username'));
 
-        $mailer->send(
-            [
-                'html' => 'mail::html.abandoned_extensions.notify',
-                'text' => 'mail::plain.abandoned_extensions.notify',
-            ],
-            compact('extensionLines'),
-            function (Message $message) {
-                $message->to($this->email);
-                $message->subject($this->subject);
-            }
-        );
+            $mailer->send(
+                [
+                    'html' => 'mail::html.abandoned_extensions.notify',
+                    'text' => 'mail::plain.abandoned_extensions.notify',
+                ],
+                compact('extensionLines'),
+                function (Message $message) {
+                    $message->to($this->email);
+                    $message->subject($this->subject);
+                }
+            );
+        } finally {
+            $translator->setLocale($previousLocale);
+        }
     }
 }

@@ -115,17 +115,37 @@ Testing over SSH does not settle any of this. The PHP you run over SSH is config
 
 ## How it works
 
-### Applying a change is two renames, never a delete
+### Every package is swapped together, with the forum closed for a few seconds
+
+Everything is downloaded and checked first, beside the forum. Then all of the
+update's packages go in at once:
 
 ```
 vendor/<pkg>   →  trash/<pkg>@<version>     the old one is kept
 staging/<pkg>  →  vendor/<pkg>              the new one arrives
 ```
 
-Both are `rename()`, so each is atomic. The package is absent between them and
-only between them — microseconds, for one package. Nothing is deleted during an
-apply at all: the old version waits in the trash, which is what makes rollback
-possible long after the fact.
+Each move is a `rename()` where the folders share a filesystem, and a checked
+copy where they do not. Until every package and Composer's own records agree,
+visitors get a "back in a few seconds" page (a 503) instead of a forum that is
+half one version and half the other.
+
+**If the host stops PHP in the middle**, the next request finishes the swap, or
+puts everything back when it cannot be finished. Nobody has to do anything.
+
+**If neither works**, because a folder is not writable or the disk is full, the
+forum stays closed and the page says what to do. Put the cause right and load
+any page: it is tried again a minute after the last attempt. As a last resort,
+delete `vendor/`, then run `composer install` and `php flarum migrate`.
+
+```bash
+php flarum extension-manager:status   # is an update running? 0 no, 1 yes, 2 stopped mid-swap, 3 stuck
+```
+
+Run that before touching `vendor/` by hand or from a deploy script.
+
+**Stop** is offered until the files start to go in. It puts `composer.json` and
+`composer.lock` back as they were.
 
 ### The journal is written before the act, and flushed to disk
 

@@ -34,18 +34,13 @@ class ScopeEmptyDiscussionVisibility
             };
 
             $query->where('discussions.is_private', true)
-                ->whereExists($pendingComment);
-
-            if (! $actor->hasPermission('discussion.approvePosts')) {
-                $query->where(function ($query) use ($actor, $pendingComment) {
+                ->whereExists($pendingComment)
+                ->where(function ($query) use ($actor, $pendingComment) {
                     $query->whereExists(function ($query) use ($actor, $pendingComment) {
                         $pendingComment($query);
                         $query->where('posts.user_id', $actor->id);
-                    })->orWhere(function ($query) use ($actor) {
-                        $query->whereVisibleTo($actor, 'approvePosts');
-                    });
+                    })->orWhere(fn (Builder $query) => WhereCanApprovePosts::apply($actor, $query));
                 });
-            }
         });
     }
 }

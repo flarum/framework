@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Attributes\MaxTokens;
 use Laravel\Ai\Attributes\Temperature;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\HasProviderOptions;
+use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Promptable;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -47,7 +49,9 @@ class FeatureOptionsTest extends TestCase
 
         $this->prepareDatabase(['users' => [$this->normalUser()]]);
 
-        $this->aiConnection('claude', ['driver' => 'anthropic', 'url' => 'https://api.anthropic.test/v1']);
+        // For calls outside a feature, laravel/ai itself sends a temperature
+        // only to the Claude models it knows take one, such as this.
+        $this->aiConnection('claude', ['driver' => 'anthropic', 'url' => 'https://api.anthropic.test/v1', 'model' => 'claude-sonnet-4-5']);
         $this->grantAiFeature(self::FEATURE, Group::MEMBER_ID);
     }
 
@@ -128,6 +132,7 @@ class FeatureOptionsTest extends TestCase
         $ai = $this->app()->getContainer()->make(Ai::class);
         Http::fake(['*.test/*' => Http::response(
             "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"model\":\"claude-test\",\"usage\":{\"input_tokens\":12,\"output_tokens\":0}}}\n\n"
+            ."event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":5}}\n\n"
             ."event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
         )]);
 
@@ -136,6 +141,28 @@ class FeatureOptionsTest extends TestCase
         }
 
         $this->assertSame(['temperature' => 0.3, 'max_tokens' => 256], $this->sentOptions());
+    }
+
+    #[Test]
+    public function an_agents_own_anthropic_temperature_is_used_without_one_from_the_admin(): void
+    {
+        $this->enableAiFeature(self::FEATURE, ['model' => 'house-model']);
+
+        $this->ai()->feature(self::FEATURE)->asSystem()->prompt(new AgentWithProviderOptions(), 'Hello');
+
+        $this->assertSame(0.2, $this->sentOptions()['temperature']);
+    }
+
+    #[Test]
+    public function a_model_laravel_ai_does_not_know_is_sent_the_temperature_too(): void
+    {
+        // A name an Anthropic-compatible server gives a model of its own.
+        $this->enableAiFeature(self::FEATURE, ['model' => 'house-model', 'temperature' => 0.3]);
+
+        $this->ai()->feature(self::FEATURE)->asSystem()->prompt(new AgentWithProviderOptions(), 'Hello');
+
+        $this->assertSame(0.3, $this->sentOptions()['temperature']);
+        $this->assertSame(['user_id' => 'abc'], Http::recorded()->last()[0]->data()['metadata']);
     }
 
     #[Test]
@@ -171,8 +198,7 @@ class FeatureOptionsTest extends TestCase
     }
 
     /**
-     * A provider whose model takes no temperature, as current Claude models
-     * don't: Anthropic documents a 400, though not its exact wording.
+     * A model that refuses a temperature, as current Claude models do.
      */
     protected function fakeModelWithoutTemperature(): void
     {
@@ -188,7 +214,7 @@ class FeatureOptionsTest extends TestCase
     #[Test]
     public function a_model_that_takes_no_temperature_is_called_without_one_from_then_on(): void
     {
-        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-new', 'temperature' => 0.3]);
+        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-sonnet-5-5', 'temperature' => 0.3]);
         $ai = $this->app()->getContainer()->make(Ai::class);
         $this->fakeModelWithoutTemperature();
 
@@ -199,7 +225,7 @@ class FeatureOptionsTest extends TestCase
         $this->assertSame([true, false, false], Http::recorded()->map(fn ($pair) => array_key_exists('temperature', $pair[0]->data()))->all());
 
         $page = (string) $this->send($this->request('GET', '/admin', ['authenticatedAs' => 1]))->getBody();
-        $this->assertStringContainsString('"temperatureIgnored":[{"feature":"test-ext.writer","connection":"claude","model":"claude-new"}]', $page);
+        $this->assertStringContainsString('"temperatureIgnored":[{"feature":"test-ext.writer","connection":"claude","model":"claude-sonnet-5-5"}]', $page);
     }
 
     #[Test]
@@ -208,8 +234,8 @@ class FeatureOptionsTest extends TestCase
         // A model can refuse a temperature only for some calls, such as ones
         // that think first, so another feature's calls still send theirs.
         $this->extend((new AiExtender())->feature('test-ext.other', 'test-ext.other_label'));
-        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-new', 'temperature' => 0.3]);
-        $this->enableAiFeature('test-ext.other', ['model' => 'claude-new', 'temperature' => 0.5]);
+        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-sonnet-5-5', 'temperature' => 0.3]);
+        $this->enableAiFeature('test-ext.other', ['model' => 'claude-sonnet-5-5', 'temperature' => 0.5]);
         $ai = $this->app()->getContainer()->make(Ai::class);
         $this->fakeModelWithoutTemperature();
 
@@ -223,7 +249,7 @@ class FeatureOptionsTest extends TestCase
     #[Test]
     public function a_temperature_out_of_the_models_range_is_not_taken_for_one_it_refuses(): void
     {
-        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-new', 'temperature' => 1.5]);
+        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-sonnet-5-5', 'temperature' => 1.5]);
         $ai = $this->app()->getContainer()->make(Ai::class);
         $this->fakeModelWithoutTemperature();
 
@@ -243,7 +269,7 @@ class FeatureOptionsTest extends TestCase
     #[Test]
     public function an_agents_own_temperature_is_left_out_for_a_model_that_refuses_one(): void
     {
-        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-new']);
+        $this->enableAiFeature(self::FEATURE, ['model' => 'claude-sonnet-4-6']);
         $ai = $this->app()->getContainer()->make(Ai::class);
         $this->fakeModelWithoutTemperature();
 
@@ -278,5 +304,21 @@ class TunedAgent implements Agent
     public function instructions(): string
     {
         return 'Be brief';
+    }
+}
+
+#[Temperature(0.9)]
+class AgentWithProviderOptions implements Agent, HasProviderOptions
+{
+    use Promptable;
+
+    public function instructions(): string
+    {
+        return 'Be brief';
+    }
+
+    public function providerOptions(Lab|string $provider): array
+    {
+        return ['metadata' => ['user_id' => 'abc'], 'temperature' => 0.2];
     }
 }

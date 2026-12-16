@@ -7,6 +7,7 @@ import tagsLabel from '../../common/helpers/tagsLabel';
 import type { CommonFieldOptions } from 'flarum/common/components/FormGroup';
 import type Stream from 'flarum/common/utils/Stream';
 import type { ITagSelectionModalAttrs } from '../../common/components/TagSelectionModal';
+import type Mithril from 'mithril';
 import type Tag from '../../common/models/Tag';
 
 export interface SelectTagsSettingComponentOptions extends CommonFieldOptions {
@@ -23,23 +24,34 @@ export default class SelectTagsSettingComponent<
 > extends Component<CustomAttrs> {
   protected tags: Tag[] = [];
   protected loaded = false;
+  protected loadFailed = false;
 
-  view() {
-    const value = JSON.parse(this.attrs.settingValue() || '[]');
+  oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
+    super.oninit(vnode);
 
-    if (!this.loaded) {
-      app.tagList.load(['parent']).then((tags) => {
+    app.tagList.load(['parent']).then(
+      (tags) => {
+        const value = JSON.parse(this.attrs.settingValue() || '[]');
+
         this.tags = tags.filter((tag) => value.includes(tag.id()));
         this.loaded = true;
         m.redraw();
-      });
-    }
+      },
+      () => {
+        this.loadFailed = true;
+        m.redraw();
+      }
+    );
+  }
 
+  view() {
     return (
       <div className="Form-group SelectTagsSettingComponent">
         <label>{this.attrs.label}</label>
         {this.attrs.help && <p className="helpText">{this.attrs.help}</p>}
-        {!this.loaded ? (
+        {this.loadFailed ? (
+          <p className="helpText SelectTagsSettingComponent-error">{app.translator.trans('core.lib.error.generic_message')}</p>
+        ) : !this.loaded ? (
           <LoadingIndicator size="small" display="inline" />
         ) : (
           <Button

@@ -38,7 +38,8 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
   protected search: Stream<string> = Stream('');
   protected selected!: Stream<User[]>;
   protected focused = false;
-  protected results = Stream<Record<string, User[] | null>>({});
+  // No prototype, so that searching for e.g. "constructor" doesn't find an inherited member.
+  protected results = Stream<Record<string, User[] | null>>(Object.create(null));
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -58,7 +59,8 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
   }
 
   content(): Mithril.Children {
-    let list = this.attrs.maxItems && this.selected().length === this.attrs.maxItems ? this.selected() : this.results()[this.search()] || [];
+    const results = this.results()[this.search()];
+    let list = this.attrs.maxItems && this.selected().length === this.attrs.maxItems ? this.selected() : results || [];
 
     const excluded = this.attrs.excluded;
 
@@ -83,6 +85,8 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
               value={this.search()}
               oninput={(e: Event) => {
                 this.search((e.target as HTMLInputElement).value);
+                // The search may only be sent after the throttle's delay.
+                this.loading = !this.results()[this.search()];
                 this.load();
               }}
               onfocus={() => (this.focused = true)}
@@ -117,11 +121,11 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
         </div>
       </div>,
 
-      this.loading || this.results()[this.search()] ? (
+      this.loading || results ? (
         <div className="Modal-footer">
-          {this.loading ? (
+          {!results ? (
             <LoadingIndicator />
-          ) : this.results() && !this.results()[this.search()]?.length ? (
+          ) : !results.length ? (
             <InfoTile icon="fas fa-search">{app.translator.trans('core.lib.user_selection_modal.empty_results')}</InfoTile>
           ) : (
             <ul className="UserSelectionModal-list Dropdown-menu">{list.map((user) => this.userListItem(user))}</ul>
@@ -179,19 +183,23 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
   }
 
   protected load = throttle(500, () => {
-    if (this.results()[this.search()]) return;
+    const query = this.search();
+
+    if (this.results()[query]) return;
 
     if (this.attrs.maxItems && this.selected().length === this.attrs.maxItems) return;
 
     this.loading = true;
 
     return app.store
-      .find<User[]>('users', { filter: { q: this.search() } })
+      .find<User[]>('users', { filter: { q: query } })
       .then((results) => {
-        this.results({ ...this.results(), [this.search()]: results });
+        this.results(Object.assign(Object.create(null), this.results(), { [query]: results }));
       })
       .finally(() => {
-        this.loading = false;
+        // A response to an earlier query says nothing about the current one.
+        if (query === this.search()) this.loading = false;
+
         m.redraw();
       });
   });

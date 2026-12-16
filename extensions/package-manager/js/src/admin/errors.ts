@@ -56,6 +56,13 @@ export function alertOnce() {
     handler: (e: RequestError): void => {
       if (key !== null) return;
 
+      // Nothing the page does helps here: only the server's own words say what to do.
+      if (errorPayload(e).errors?.some((error) => error.code === 'extension_manager_stuck')) {
+        key = app.alerts.show({ type: 'error' }, serverMessage(e) || '');
+
+        return;
+      }
+
       key = e.alert
         ? app.alerts.show(e.alert, e.alert.content)
         : app.alerts.show({ type: 'error' }, app.translator.trans('flarum-extension-manager.admin.run.cannot_reach_short', {}, true));

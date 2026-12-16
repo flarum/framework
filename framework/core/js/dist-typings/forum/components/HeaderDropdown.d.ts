@@ -12,7 +12,7 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
     getButtonContent(): Mithril.ChildArray;
     getMenu(): JSX.Element;
     menuClick(e: MouseEvent): void;
-    onclick(): void;
+    onclick(e?: MouseEvent): void;
     abstract getNewCount(): number;
     abstract getUnreadCount(): number;
     abstract getContent(): Mithril.Children;

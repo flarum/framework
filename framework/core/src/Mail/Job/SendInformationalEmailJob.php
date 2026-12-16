@@ -35,25 +35,31 @@ class SendInformationalEmailJob extends AbstractJob
 
     public function handle(Mailer $mailer, Factory $view, TranslatorInterface $translator): void
     {
+        $previousLocale = $translator->getLocale();
+
         if ($this->locale !== null) {
             $translator->setLocale($this->locale);
         }
 
-        $forumTitle = $this->forumTitle;
-        $infoContent = $this->body;
-        $userEmail = $this->email;
-        $title = $this->bodyTitle;
-        $username = $this->displayName;
+        try {
+            $forumTitle = $this->forumTitle;
+            $infoContent = $this->body;
+            $userEmail = $this->email;
+            $title = $this->bodyTitle;
+            $username = $this->displayName;
 
-        $view->share(compact('forumTitle', 'userEmail', 'title', 'username'));
+            $view->share(compact('forumTitle', 'userEmail', 'title', 'username'));
 
-        $mailer->send(
-            $this->views,
-            compact('infoContent'),
-            function (Message $message) {
-                $message->to($this->email);
-                $message->subject($this->subject);
-            }
-        );
+            $mailer->send(
+                $this->views,
+                compact('infoContent'),
+                function (Message $message) {
+                    $message->to($this->email);
+                    $message->subject($this->subject);
+                }
+            );
+        } finally {
+            $translator->setLocale($previousLocale);
+        }
     }
 }

@@ -89,9 +89,7 @@ abstract class EloquentBuffer
                             /** @var Endpoint $endpoint */
                             $endpoint = $context->endpoint;
 
-                            $query
-                                ->with($endpoint->getEagerLoadsFor($relationship->name, $context))
-                                ->with($endpoint->getWhereEagerLoadsFor($relationship->name, $context));
+                            $query->with($endpoint->getScopedEagerLoadsFor($relationship->name, $context, $resource));
 
                             $resource->scope($query, $context);
 

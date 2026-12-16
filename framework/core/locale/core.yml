@@ -942,6 +942,7 @@ core:
       token_revoked: Token revoked.
       token_item_title: "{title} - {token}"
       token_title_placeholder: "/"
+      unknown_device: Unknown device
 
     # These translations are used in the Settings page.
     settings:
@@ -1368,6 +1369,10 @@ core:
       confirm_message: "You have requested to unsubscribe from \"{type}\" email notifications from {forumTitle}."
       success_message: "You have successfully unsubscribed from \"{type}\" notification from {forumTitle}. If you wish to receive them again, please [update your settings]({settingsLink})."
       invalid_message: "This unsubscribe link is invalid or has already been used. For any changes in your email notifications from {forumTitle}, please [check your settings]({settingsLink})."
+
+    # Translations in this namespace are displayed when an email unsubscribe link is invalid or already used.
+    unsubscribe_email_error:
+      title: Invalid Unsubscribe Link
 
   # Translations in this namespace are used in messages output by the API.
   api:

@@ -15,6 +15,7 @@ use Flarum\Api\Endpoint;
 use Flarum\Api\Resource;
 use Flarum\Api\Schema;
 use Flarum\Foundation\ValidationException;
+use Flarum\Gdpr\ErasureModes;
 use Flarum\Gdpr\Events\ErasureCancelled;
 use Flarum\Gdpr\Events\ErasureRequested;
 use Flarum\Gdpr\Jobs\ErasureJob;
@@ -23,12 +24,16 @@ use Flarum\Gdpr\Notifications\ConfirmErasureBlueprint;
 use Flarum\Gdpr\Notifications\ErasureRequestCancelledBlueprint;
 use Flarum\Notification\NotificationSyncer;
 use Flarum\Settings\SettingsRepositoryInterface;
+use Flarum\User\Exception\PermissionDeniedException;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Queue\Queue;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Laminas\Diactoros\Response\EmptyResponse;
+use Throwable;
 use Tobyz\JsonApiServer\Context as OriginalContext;
 
 /**
@@ -41,6 +46,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
         protected SettingsRepositoryInterface $settings,
         protected Queue $queue,
         protected Dispatcher $events,
+        protected ConnectionInterface $db,
     ) {
     }
 
@@ -79,9 +85,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
     public function newModel(OriginalContext $context): object
     {
         if ($context->creating(self::class)) {
-            return ErasureRequest::query()->firstOrNew([
-                'user_id' => $context->getActor()->id,
-            ]);
+            return new ErasureRequest();
         }
 
         return parent::newModel($context);
@@ -100,6 +104,11 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                     if ($actor->loginProviders()->count() === 0 && ! $actor->checkPassword(Arr::get($context->body(), 'meta.password', ''))) {
                         throw new ValidationException(['password' => 'Incorrect password']);
                     }
+
+                    $existing = ErasureRequest::query()->where('user_id', $actor->id)->first();
+                    if ($existing && $existing->isInProgress()) {
+                        throw new ValidationException(['request' => 'This erasure request is already being processed.']);
+                    }
                 }),
             Endpoint\Update::make()
                 ->can('process'),
@@ -111,20 +120,37 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                     /** @var ErasureRequest $request */
                     $request = $context->model;
 
-                    $request->cancelled_at = Carbon::now();
-                    $request->status = ErasureRequest::STATUS_CANCELLED;
-                    $request->user_confirmed_at = null;
-                    $request->verification_token = null;
-                    $request->save();
+                    $cancelled = ErasureRequest::query()
+                        ->whereKey($request->id)
+                        ->whereIn('status', [
+                            ErasureRequest::STATUS_AWAITING_USER_CONFIRMATION,
+                            ErasureRequest::STATUS_USER_CONFIRMED,
+                        ])
+                        ->whereNull('processed_at')
+                        ->update([
+                            'cancelled_at' => Carbon::now(),
+                            'status' => ErasureRequest::STATUS_CANCELLED,
+                            'user_confirmed_at' => null,
+                            'verification_token' => null,
+                        ]);
 
-                    $this->notifications->sync(new ErasureRequestCancelledBlueprint($request), [$request->user]);
+                    if ($cancelled === 0) {
+                        throw new PermissionDeniedException();
+                    }
+
+                    $request->refresh();
+
+                    if ($request->user) {
+                        $this->notifications->sync(new ErasureRequestCancelledBlueprint($request), [$request->user]);
+                    }
 
                     $this->events->dispatch(new ErasureCancelled($context->getActor(), $request));
                 })
                 ->response(fn () => new EmptyResponse(204)),
             Endpoint\Index::make()
                 ->can('processErasure')
-                ->defaultInclude(['user'])
+                ->defaultInclude(['user', 'processedBy'])
+                ->eagerLoad(['user.groups', 'processedBy.groups'])
                 ->paginate(),
         ];
     }
@@ -139,14 +165,16 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
             Schema\DateTime::make('createdAt'),
             Schema\DateTime::make('userConfirmedAt'),
             Schema\DateTime::make('processedAt'),
+            Schema\Integer::make('autoAttempts'),
             Schema\Str::make('processedMode')
+                ->visible($this->canProcess(...))
                 ->writableOnUpdate()
                 ->requiredOnUpdate()
-                ->in(array_keys(array_filter([
-                    ErasureRequest::MODE_ANONYMIZATION => $this->settings->get('flarum-gdpr.allow-anonymization'),
-                    ErasureRequest::MODE_DELETION => $this->settings->get('flarum-gdpr.allow-deletion'),
-                ]))),
+                ->in((new ErasureModes($this->settings))->enabled()),
+            Schema\Boolean::make('modeChosen')
+                ->visible($this->canProcess(...)),
             Schema\Str::make('processorComment')
+                ->visible($this->canProcess(...))
                 ->writableOnUpdate()
                 ->maxLength(65535)
                 ->nullable(),
@@ -156,9 +184,18 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                 ->inverse('erasureRequest')
                 ->type('users'),
             Schema\Relationship\ToOne::make('processedBy')
+                ->visible($this->canProcess(...))
                 ->includable()
+                // Not a relation of User: the inverse guessed by default is, and
+                // makes this request the moderator's own.
+                ->inverse('processedErasureRequests')
                 ->type('users'),
         ];
+    }
+
+    protected function canProcess(ErasureRequest $request, Context $context): bool
+    {
+        return $context->getActor()->hasPermission('processErasure');
     }
 
     public function sorts(): array
@@ -174,9 +211,55 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
         $model->status = ErasureRequest::STATUS_AWAITING_USER_CONFIRMATION;
         $model->verification_token = Str::random(40);
         $model->created_at = Carbon::now();
+        $model->user_confirmed_at = null;
+        $model->confirmation_ip = null;
         $model->cancelled_at = null;
+        $model->processed_at = null;
+        $model->processed_by = null;
+        $model->processed_mode = null;
+        $model->mode_chosen = false;
+        $model->processor_comment = null;
+        $model->processing_started_at = null;
+        $model->previous_state = null;
+        $model->auto_attempts = 0;
 
         return $model;
+    }
+
+    public function create(object $model, OriginalContext $context): object
+    {
+        try {
+            return $this->db->transaction(function () use ($model) {
+                /** @var ErasureRequest|null $existing */
+                $existing = ErasureRequest::query()
+                    ->where('user_id', $model->user_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing && $existing->isInProgress()) {
+                    throw new ValidationException(['request' => 'This erasure request is already being processed.']);
+                }
+
+                if ($existing) {
+                    $existing->forceFill($model->getAttributes());
+                    $existing->save();
+
+                    return $existing;
+                }
+
+                $model->save();
+
+                return $model;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            /** @var ErasureRequest|null $existing */
+            $existing = ErasureRequest::query()->where('user_id', $model->user_id)->first();
+            if ($existing && $existing->isInProgress()) {
+                throw new ValidationException(['request' => 'This erasure request is already being processed.']);
+            }
+
+            throw $e;
+        }
     }
 
     public function created(object $model, OriginalContext $context): ?object
@@ -188,18 +271,49 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
         return $model;
     }
 
-    public function updating(object $model, OriginalContext $context): ?object
+    public function update(object $model, OriginalContext $context): object
     {
-        $model->status = ErasureRequest::STATUS_PROCESSED;
-        $model->processed_at = Carbon::now();
-        $model->processed_by = $context->getActor()->id;
+        $attributes = array_merge($model->getDirty(), [
+            'status' => ErasureRequest::STATUS_PROCESSING,
+            'processed_by' => $context->getActor()->id,
+            'processed_at' => null,
+            // From the request only: the model may still have a previous moderator's.
+            'processed_mode' => Arr::get($context->body(), 'data.attributes.processedMode'),
+            'processor_comment' => Arr::get($context->body(), 'data.attributes.processorComment'),
+            'mode_chosen' => true,
+            'processing_started_at' => Carbon::now(),
+            'requeue_attempts' => 0,
+        ]);
+
+        $claimed = ErasureRequest::query()
+            ->whereKey($model->id)
+            ->where('status', ErasureRequest::STATUS_USER_CONFIRMED)
+            ->whereNotNull('user_confirmed_at')
+            ->whereNull('processed_at')
+            ->whereNull('cancelled_at')
+            ->update($attributes);
+
+        if ($claimed === 0) {
+            throw new PermissionDeniedException();
+        }
+
+        $model->refresh();
 
         return $model;
     }
 
     public function updated(object $model, OriginalContext $context): ?object
     {
-        $this->queue->push(new ErasureJob($model));
+        try {
+            $this->queue->push(new ErasureJob($model));
+        } catch (Throwable $e) {
+            $model->releaseProcessing();
+
+            throw $e;
+        }
+
+        // Refresh so synchronous queues return the completed request state.
+        $model->refresh();
 
         return $model;
     }

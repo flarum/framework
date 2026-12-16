@@ -233,3 +233,59 @@ describe('Dropdown viewport alignment', () => {
     }
   });
 });
+
+describe('Dropdown opening and closing', () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement('div');
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    m.mount(root, null);
+    root.remove();
+  });
+
+  const isOpen = () => root.firstElementChild!.classList.contains('open');
+
+  function mountOpen(onhide: () => void): Element {
+    m.mount(root, { view: () => m(Dropdown, { label: 'Sorting', onhide }, [m(Button, 'Latest')]) });
+    const toggle = root.querySelector('.Dropdown-toggle')!;
+
+    ($(toggle) as any).dropdown('toggle');
+    expect(isOpen()).toBe(true);
+
+    return toggle;
+  }
+
+  it('opens when its toggle is clicked', () => {
+    const onshow = jest.fn();
+    m.mount(root, { view: () => m(Dropdown, { label: 'Sorting', onshow }, [m(Button, 'Latest')]) });
+
+    root.querySelector<HTMLButtonElement>('.Dropdown-toggle')!.click();
+
+    expect(isOpen()).toBe(true);
+    expect(onshow).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when toggled again', () => {
+    const onhide = jest.fn();
+    const toggle = mountOpen(onhide);
+
+    ($(toggle) as any).dropdown('toggle');
+
+    expect(isOpen()).toBe(false);
+    expect(onhide).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when the page is clicked', () => {
+    const onhide = jest.fn();
+    mountOpen(onhide);
+
+    document.body.click();
+
+    expect(isOpen()).toBe(false);
+    expect(onhide).toHaveBeenCalledTimes(1);
+  });
+});

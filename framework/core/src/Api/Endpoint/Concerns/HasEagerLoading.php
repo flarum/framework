@@ -28,7 +28,7 @@ use Tobyz\JsonApiServer\Context;
 trait HasEagerLoading
 {
     /**
-     * @var array<string|callable>
+     * @var array<string|Closure>
      */
     protected array $loadRelations = [];
 
@@ -40,11 +40,11 @@ trait HasEagerLoading
     /**
      * Eager loads relationships needed for serializer logic.
      *
-     * @param string|string[] $relations
+     * @param string|string[]|Closure(string[] $included, Context $context): (string|string[]) $relations
      */
     public function eagerLoad(array|string|Closure $relations): static
     {
-        if (! is_callable($relations)) {
+        if (! $relations instanceof Closure) {
             $this->loadRelations = array_merge($this->loadRelations, array_map('strval', (array) $relations));
         } else {
             $this->loadRelations[] = $relations;
@@ -148,19 +148,13 @@ trait HasEagerLoading
     }
 
     /**
-     * Apply each related resource's scope() to the relations pre-loaded here.
+     * Apply each related resource's scope() to eager-loaded relations.
      *
-     * Relations loaded lazily at serialisation time are scoped by
-     * EloquentBuffer::load(), which is the only place a related resource's
-     * scope() (i.e. whereVisibleTo) is applied to a relationship query. A
-     * relation pre-loaded here never reaches that code — the serialiser skips
-     * the buffer for anything already loaded — so without scoping it here, a
-     * relation named in an endpoint's eagerLoad() list is serialised with no
-     * visibility check: the discussion Show endpoint's `firstPost.user.groups`
-     * handed a moderator-hidden opening post to anyone who could see the
-     * discussion.
+     * The serialiser uses a relation that is already loaded as it is, so one
+     * that is eager loaded without its resource's scope() (i.e. whereVisibleTo)
+     * is serialised with no visibility check.
      *
-     * Note that loadMissing() binds a path's callback to its LAST segment only,
+     * Note that Eloquent binds a path's callback to its LAST segment only,
      * so 'firstPost.user.groups' => $scope would scope `groups` and leave
      * `firstPost` unscoped. Each path is expanded into its prefixes, each
      * scoped by the resource that owns it.
@@ -194,7 +188,7 @@ trait HasEagerLoading
                 // no scope to apply. Keep loading it — dropping the path would
                 // reintroduce the N+1 this eager load exists to prevent — and
                 // leave it to the serialiser, which still authorises each field.
-                // loadMissing() hands the callback the Relation, while scope()
+                // Eloquent hands the callback the Relation, while scope()
                 // takes the Eloquent builder underneath it.
                 // A relation registered through eagerLoadWhere() carries its own
                 // query modification; it is applied alongside the scope, not
@@ -358,7 +352,7 @@ trait HasEagerLoading
         $relations = [];
 
         foreach ($this->loadRelations as $relation) {
-            if (is_callable($relation)) {
+            if ($relation instanceof Closure) {
                 $returnedRelations = $relation($included, $context);
                 $relations = array_merge($relations, array_map('strval', (array) $returnedRelations));
             } else {
@@ -379,6 +373,9 @@ trait HasEagerLoading
         return $relations;
     }
 
+    /**
+     * Not scoped to the actor: load them through getScopedEagerLoadsFor().
+     */
     public function getEagerLoadsFor(string $included, Context $context): array
     {
         $subRelations = [];
@@ -386,13 +383,8 @@ trait HasEagerLoading
         $includes = $this->stringInclude($this->getInclude($context));
 
         foreach ($this->compileSimpleEagerLoads($context, $includes) as $relation) {
-            if (! is_callable($relation)) {
-                if (Str::startsWith($relation, "$included.")) {
-                    $subRelations[] = Str::after($relation, "$included.");
-                }
-            } else {
-                $returnedRelations = $relation($includes, $context);
-                $subRelations = array_merge($subRelations, array_map('strval', (array) $returnedRelations));
+            if (Str::startsWith($relation, "$included.")) {
+                $subRelations[] = Str::after($relation, "$included.");
             }
         }
 
@@ -401,8 +393,10 @@ trait HasEagerLoading
 
     /**
      * The constrained eager loads beneath a relationship the serializer is
-     * loading, for `with()` on its query: keyed by the path below it, with
-     * their constraints, as compileWhereEagerLoads() gives the top level.
+     * loading: keyed by the path below it, with their constraints, as
+     * compileWhereEagerLoads() gives the top level.
+     *
+     * Not scoped to the actor: load them through getScopedEagerLoadsFor().
      */
     public function getWhereEagerLoadsFor(string $included, Context $context): array
     {
@@ -415,6 +409,25 @@ trait HasEagerLoading
         }
 
         return $subRelations;
+    }
+
+    /**
+     * All the eager loads beneath a relationship the serializer is loading,
+     * each scoped by the resource it belongs to.
+     *
+     * @param AbstractDatabaseResource $resource the resource of the relationship's models
+     * @return array<string, callable>
+     */
+    public function getScopedEagerLoadsFor(string $included, FlarumContext $context, AbstractDatabaseResource $resource): array
+    {
+        $constrained = $this->getWhereEagerLoadsFor($included, $context);
+
+        return $this->scopeEagerLoads(
+            array_unique(array_merge($this->getEagerLoadsFor($included, $context), array_keys($constrained))),
+            $context,
+            $resource,
+            $constrained
+        );
     }
 
     /**

@@ -15,6 +15,7 @@ use Flarum\Tags\Testing\RetrievesRepresentativeTags;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class CreateTest extends TestCase
@@ -339,5 +340,43 @@ class CreateTest extends TestCase
         );
 
         $this->assertEquals(422, $response->getStatusCode());
+    }
+
+    #[Test]
+    #[DataProvider('malformedTags')]
+    public function malformed_tags_are_rejected(mixed $data, string $pointer): void
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/discussions', [
+                'authenticatedAs' => 2,
+                'json' => [
+                    'data' => [
+                        'type' => 'discussions',
+                        'attributes' => [
+                            'title' => 'test - too-obscure',
+                            'content' => 'predetermined content for automated testing - too-obscure',
+                        ],
+                        'relationships' => [
+                            'tags' => ['data' => $data],
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $body = json_decode((string) $response->getBody(), true);
+
+        $this->assertEquals(400, $response->getStatusCode(), json_encode($body));
+        $this->assertEquals("/data/relationships/tags/data$pointer", $body['errors'][0]['source']['pointer']);
+    }
+
+    public static function malformedTags(): array
+    {
+        return [
+            'id is a list' => [[['type' => 'tags', 'id' => ['1']]], '/0/id'],
+            'id is an object' => [[['type' => 'tags', 'id' => ['a' => '1']]], '/0/id'],
+            'identifier is a string' => [['1'], '/0'],
+            'data is a string' => ['1', ''],
+        ];
     }
 }

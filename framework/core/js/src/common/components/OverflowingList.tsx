@@ -108,33 +108,23 @@ export default class OverflowingList extends Component<IOverflowingListAttrs> {
     // component's own output and never seeing the space open back up. The
     // container tracks the viewport, and its other children (a logo, the
     // controls opposite) can change width with no resize event of their own.
-    //
-    // Where there is no ResizeObserver the row still works: it lays out on
-    // creation and on window resizes, and only misses changes that resize a
-    // sibling without resizing the window.
-    if (typeof ResizeObserver !== 'undefined') {
-      this.observer = new ResizeObserver(() => this.recalculate());
+    this.observer = new ResizeObserver(() => this.recalculate());
 
-      const list = this.element as HTMLElement;
-      const row = list.parentElement;
-      const container = row?.parentElement ?? row ?? list;
-      this.observer.observe(container);
+    const list = this.element as HTMLElement;
+    const row = list.parentElement;
+    const container = row?.parentElement ?? row ?? list;
+    this.observer.observe(container);
 
-      // The siblings are watched as well as the container holding them. They
-      // take their space from the same line this row does and can change size
-      // without the container changing at all — a search control growing to
-      // show an active query, a badge appearing on a button — and the room
-      // they give back is room this row should be able to use again.
-      if (row) {
-        Array.from(container.children).forEach((child) => {
-          if (child !== row) this.observer!.observe(child);
-        });
-      }
+    // The siblings share this row's line and can change width without the
+    // container changing, such as a search control growing to show a query.
+    if (row) {
+      Array.from(container.children).forEach((child) => {
+        if (child !== row) this.observer!.observe(child);
+      });
     }
 
-    // Sibling controls can change width without the container resizing at all
-    // — a label dropping at a breakpoint, a badge appearing. Nothing reports
-    // that, so the row also re-checks on viewport changes.
+    // Siblings added after this point aren't observed, so the row also
+    // re-checks on viewport changes.
     this.onWindowResize = () => this.recalculate();
     window.addEventListener('resize', this.onWindowResize);
     window.addEventListener('orientationchange', this.onWindowResize);

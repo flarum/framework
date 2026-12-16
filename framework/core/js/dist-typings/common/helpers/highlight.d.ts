@@ -4,7 +4,8 @@ import type Mithril from 'mithril';
  * matches with the <mark> tag.
  *
  * @param string The string to highlight.
- * @param phrase The word or words to highlight.
+ * @param phrase The word or words to highlight, taken literally, or a regular
+ *     expression.
  * @param [length] The number of characters to truncate the string to.
  *     The string will be truncated surrounding the first match.
  * @param safe Whether the string is HTML to be rendered as-is, or plain text
