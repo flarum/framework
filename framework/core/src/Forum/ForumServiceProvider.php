@@ -243,7 +243,10 @@ class ForumServiceProvider extends AbstractServiceProvider
             $colorScheme = $settings->get('color_scheme') ?? 'auto';
             $secondaryColor = $settings->get('theme_secondary_color') ?? '#536F90';
             $darkBodyBg = DarkBodyBackground::cssColor($secondaryColor);
+            $locales = $container->make(LocaleManager::class);
             $layout->with([
+                'language' => $locales->getLocale(),
+                'direction' => $locales->getDirection(),
                 'colorScheme' => $colorScheme,
                 'darkBodyBg' => $darkBodyBg,
                 ...BasicLayoutColors::forPrimaryColor(

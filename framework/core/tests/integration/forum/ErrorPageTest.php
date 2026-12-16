@@ -416,7 +416,7 @@ class ErrorPageTest extends TestCase
     {
         $request = RequestUtil::withActor(new ServerRequest(), new Guest());
 
-        $this->assertStringContainsString('<html class="guest-user">', $this->render($request));
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', $this->render($request));
     }
 
     #[Test]
@@ -430,13 +430,13 @@ class ErrorPageTest extends TestCase
 
         $request = RequestUtil::withActor(new ServerRequest(), User::findOrFail(2));
 
-        $this->assertStringContainsString('<html class="logged-in">', $this->render($request));
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', $this->render($request));
     }
 
     #[Test]
     public function error_page_has_no_actor_class_without_an_actor(): void
     {
-        $this->assertStringContainsString('<html>', $this->render());
+        $this->assertStringContainsString('<html lang="en" dir="ltr">', $this->render());
     }
 
     #[Test]
@@ -460,7 +460,7 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/does-not-exist', ['authenticatedAs' => 2]));
 
         $this->assertEquals(404, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="logged-in">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', (string) $response->getBody());
         $this->assertEquals('private, no-cache', $response->getHeaderLine('Cache-Control'));
     }
 
@@ -470,7 +470,7 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/does-not-exist'));
 
         $this->assertEquals(404, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="guest-user">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', (string) $response->getBody());
     }
 
     #[Test]
@@ -488,12 +488,12 @@ class ErrorPageTest extends TestCase
 
         $this->assertEquals(400, $response->getStatusCode());
         $this->assertEquals('private, no-cache', $response->getHeaderLine('Cache-Control'));
-        $this->assertStringContainsString('<html class="logged-in">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', (string) $response->getBody());
 
         $response = $this->send($this->htmlRequest('POST', '/logout'));
 
         $this->assertEquals(400, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="guest-user">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', (string) $response->getBody());
     }
 
     #[Test]
@@ -506,12 +506,12 @@ class ErrorPageTest extends TestCase
 
         $this->assertEquals(503, $response->getStatusCode());
         $this->assertEquals('private, no-cache', $response->getHeaderLine('Cache-Control'));
-        $this->assertStringContainsString('<html class="logged-in">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', (string) $response->getBody());
 
         $response = $this->send($this->htmlRequest('GET', '/'));
 
         $this->assertEquals(503, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="guest-user">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', (string) $response->getBody());
     }
 
     #[Test]
@@ -522,7 +522,7 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/logout', ['authenticatedAs' => 2]));
 
         $this->assertEquals(200, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="logged-in">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', (string) $response->getBody());
     }
 
     #[Test]
@@ -533,13 +533,13 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/maintenance/login'));
 
         $this->assertEquals(200, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="guest-user">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', (string) $response->getBody());
     }
 
     private function assertPageClass(string $class, ResponseInterface $response, int $status = 200): void
     {
         $this->assertEquals($status, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="'.$class.'">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="'.$class.'">', (string) $response->getBody());
     }
 
     /**
@@ -622,7 +622,7 @@ class ErrorPageTest extends TestCase
         $response = $this->send($this->htmlRequest('GET', '/admin/does-not-exist', $options));
 
         $this->assertEquals(404, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="'.$class.'">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="'.$class.'">', (string) $response->getBody());
         $this->assertEquals('max-age=0, no-store', $response->getHeaderLine('Cache-Control'));
     }
 

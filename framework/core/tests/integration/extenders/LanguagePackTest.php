@@ -228,6 +228,23 @@ class LanguagePackTest extends TestCase
     }
 
     #[Test]
+    public function an_error_page_in_a_right_to_left_language_is_right_to_left()
+    {
+        $this->setting('default_locale', 'ar');
+        $this->languagePack(
+            (new Extend\LanguagePack())->direction('rtl'),
+            ['flarum-locale' => ['code' => 'ar', 'title' => 'العربية']]
+        );
+
+        $html = $this->send($this->request('GET', '/does-not-exist')->withHeader('Accept', 'text/html'))->getBody()->getContents();
+
+        preg_match('/<html[^>]*>/', $html, $matches);
+
+        $this->assertStringContainsString('lang="ar"', $matches[0] ?? '');
+        $this->assertStringContainsString('dir="rtl"', $matches[0] ?? '');
+    }
+
+    #[Test]
     public function a_pack_can_set_its_direction_in_composer_json()
     {
         $this->setting('default_locale', 'ar');
