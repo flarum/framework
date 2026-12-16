@@ -353,6 +353,17 @@ class IconImageTest extends TestCase
     }
 
     #[Test]
+    public function a_gif_the_decoder_fails_on_is_rejected(): void
+    {
+        $this->config('intervention.driver', 'gd');
+
+        $response = $this->upload(__DIR__.'/../../../fixtures/assets/reserved-disposal-method.gif', 'icon.gif', 'image/gif');
+
+        $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertNull($this->storedPath());
+    }
+
+    #[Test]
     public function a_file_that_is_not_an_image_is_rejected(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'flarum-icon-image-').'.png';
