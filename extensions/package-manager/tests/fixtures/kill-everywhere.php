@@ -32,7 +32,6 @@ use Flarum\ExtensionManager\Api\Controller\RollbackController;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Swapping;
-use Flarum\ExtensionManager\Host\PhpBinary;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepJob;
@@ -683,7 +682,7 @@ $work = $undo ? fn () => undo() : fn () => drive();
 $broken = [];
 $points = 0;
 
-for ($n = 1; ; $n++) {
+for ($n = 1;; $n++) {
     $finished = false;
 
     $queues = ['no queue', 'queue first', 'queue last', 'command line'];

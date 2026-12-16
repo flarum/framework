@@ -15,8 +15,8 @@ use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Apply\Swapper;
 use Flarum\ExtensionManager\Apply\Swapping;
-use Flarum\ExtensionManager\Host\UpdaterToken;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Host\UpdaterToken;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
@@ -650,6 +650,7 @@ class SwapTest extends TestCase
 
         try {
             $this->finisher()->refuseUnlessPossible();
+
             throw new Unreached('the old composer.lock would go back over the new acme/p20');
         } catch (RefusedException $e) {
             $this->assertStringContainsString('acme/p20', $e->getMessage());
@@ -671,6 +672,7 @@ class SwapTest extends TestCase
 
         try {
             $this->finisher()->refuseUnlessPossible();
+
             throw new Unreached('the undo would stop at acme/p20 with the forum closed');
         } catch (RefusedException $e) {
             $this->assertStringContainsString('vendor/acme/p20', $e->getMessage());
@@ -689,6 +691,7 @@ class SwapTest extends TestCase
 
         try {
             $this->finisher()->putBack(null);
+
             throw new Unreached('the autoloader was not copied');
         } catch (\RuntimeException) {
         }
