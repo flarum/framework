@@ -85,6 +85,12 @@ describe('GlobalSearchState keeps only a well-formed sort and filter from the ad
     expect(new GlobalSearchState().stickyParams().filter).toEqual({});
   });
 
+  test('a filter list keeps its named keys, as the server does', () => {
+    visit('?filter[]=x&filter[author]=alice');
+
+    expect(new GlobalSearchState().stickyParams().filter).toEqual({ author: 'alice' });
+  });
+
   test('a sort and a filter map pass through', () => {
     visit('?sort=oldest&filter[author]=alice');
 

@@ -2,7 +2,7 @@ import app from '../../forum/app';
 import setRouteWithForcedRefresh from '../../common/utils/setRouteWithForcedRefresh';
 import SearchState from '../../common/states/SearchState';
 
-type SearchParams = Record<string, string>;
+type SearchParams = Record<string, any>;
 
 export default class GlobalSearchState extends SearchState {
   private initialValueSet = false;
@@ -87,17 +87,15 @@ export default class GlobalSearchState extends SearchState {
    * This can be used to generate a link that clears filters.
    */
   stickyParams(): SearchParams {
-    // The server ignores a sort that is not a string and a filter that is not a map.
+    // The server ignores a sort that is not a string. It passes a filter's list entries on, and they match no filter.
     const sort: unknown = m.route.param('sort');
     const filter = m.route.param('filter');
 
     return {
       // Kept without a value: a list compares only the keys it is given, so a dropped key would keep the old sort.
-      sort: (typeof sort === 'string' ? sort : undefined) as string,
+      sort: typeof sort === 'string' ? sort : undefined,
       q: this.routeSearch(),
-      // Objects must be copied, otherwise they are passed by reference.
-      // Which could end up undesirably modifying the mithril route params.
-      filter: Object.assign({}, typeof filter === 'object' && !Array.isArray(filter) ? filter : undefined),
+      filter: Object.fromEntries(Object.entries(typeof filter === 'object' ? filter : {}).filter(([key]) => !/^\d+$/.test(key))),
     };
   }
 
