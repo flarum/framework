@@ -9,6 +9,7 @@ import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 import RequestErasureModal from '../../../../src/forum/components/RequestErasureModal';
+import ErasureRequest from '../../../../src/common/models/ErasureRequest';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const coreJsDir = resolve(testDir, '../../../../../../../framework/core/js');
@@ -24,6 +25,7 @@ beforeAll(() => {
   }
 
   app.boot();
+  app.store.models['user-erasure-requests'] = ErasureRequest;
 
   app.translator.addTranslations(flatten(jsYaml.load(readFileSync(resolve(testDir, '../../../../../resources/locale/en.yml'), 'utf8'))) as any);
 });
@@ -84,6 +86,39 @@ describe('RequestErasureModal', () => {
       const items = fieldsForStatus(status, null, processedAt);
       expect(items.has('status')).toBe(false);
       expect(items.has('submit')).toBe(true);
+    }
+  });
+
+  it('shows the request form again after cancelling', async () => {
+    const originalRequest = app.request;
+    const originalClose = app.modal.close;
+    app.request = () => Promise.resolve() as any;
+    app.modal.close = () => {};
+
+    try {
+      const request = app.store.createRecord<ErasureRequest>('user-erasure-requests', {
+        id: '1',
+        attributes: { status: 'user_confirmed', reason: null },
+      });
+      const modal: any = {
+        loading: false,
+        user: { erasureRequest: () => request },
+        reason: Stream(''),
+        password: Stream(''),
+        oncancel: RequestErasureModal.prototype.oncancel,
+      };
+
+      expect(RequestErasureModal.prototype.fields.call(modal).has('cancel')).toBe(true);
+
+      modal.oncancel(new Event('click'));
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 0));
+
+      const items = RequestErasureModal.prototype.fields.call(modal);
+      expect(items.has('cancel')).toBe(false);
+      expect(items.has('submit')).toBe(true);
+    } finally {
+      app.request = originalRequest;
+      app.modal.close = originalClose;
     }
   });
 
