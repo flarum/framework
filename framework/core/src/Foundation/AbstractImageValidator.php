@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace Flarum\Foundation;
 
 use Error;
+use Flarum\Image\ImageResolution;
 use Flarum\Locale\TranslatorInterface;
 use Illuminate\Validation\Factory;
 use Intervention\Gif\Exceptions\DecoderException as GifDecoderException;
@@ -91,16 +92,17 @@ abstract class AbstractImageValidator extends AbstractValidator
         // sized to width * height from the header, regardless of the compressed
         // byte size, so a tiny "decompression bomb" declaring huge dimensions
         // could otherwise exhaust the available memory during the decode below.
-        $dimensions = @getimagesizefromstring((string) $file->getStream());
+        $resolution = ImageResolution::of((string) $file->getStream());
 
-        if ($dimensions === false) {
+        if ($resolution === null) {
             $this->raise('image');
 
             return;
         }
 
-        if ($dimensions[0] * $dimensions[1] > $this->getMaxResolution()) {
-            $this->raise('dimensions');
+        if ($resolution->pixels > $this->getMaxResolution()) {
+            $this->assertAnimationSupported($file);
+            $this->raise($resolution->frames > 1 ? 'animation_resolution' : 'dimensions');
         }
 
         $this->assertDecodable($file);
@@ -137,12 +139,16 @@ abstract class AbstractImageValidator extends AbstractValidator
 
     protected function raiseUndecodable(UploadedFileInterface $file): void
     {
+        $this->assertAnimationSupported($file);
+        $this->raise('image');
+    }
+
+    private function assertAnimationSupported(UploadedFileInterface $file): void
+    {
         // GD cannot decode animated WebP at all.
         if ($this->imageManager->driver() instanceof GdDriver && $this->isAnimatedWebp($file)) {
             $this->raise('animated_webp');
         }
-
-        $this->raise('image');
     }
 
     /**
@@ -202,10 +208,9 @@ abstract class AbstractImageValidator extends AbstractValidator
 
     /**
      * The maximum number of pixels (width * height) allowed in an uploaded
-     * image. This bounds the memory a single decode can allocate, guarding
-     * against decompression-bomb uploads that declare huge dimensions in a
-     * tiny file. ~24 megapixels comfortably covers legitimate photos while
-     * rejecting pathological dimensions.
+     * image, added up over the frames of an animation, each of which counts as
+     * at least ImageResolution::MIN_FRAME_PIXELS. ~24 megapixels comfortably
+     * covers legitimate photos while rejecting pathological dimensions.
      */
     public function getMaxResolution(): int
     {

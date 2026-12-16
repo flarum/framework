@@ -17,6 +17,7 @@ use Flarum\Bus\Dispatcher;
 use Flarum\Foundation\ValidationException;
 use Flarum\Group\Group;
 use Flarum\Http\SlugManager;
+use Flarum\Image\ImageResolution;
 use Flarum\Locale\LocaleManager;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\Notification;
@@ -822,16 +823,16 @@ class UserResource extends AbstractDatabaseResource
     }
 
     /**
-     * Cheaply reject images whose declared dimensions exceed the maximum
-     * resolution before they are decoded, so a fetched "decompression bomb"
+     * Cheaply reject images that exceed the maximum resolution, over all of
+     * their frames, before they are decoded, so a fetched "decompression bomb"
      * cannot force a huge memory allocation.
      */
     private function withinMaxResolution(string $contents): bool
     {
-        $dimensions = @getimagesizefromstring($contents);
+        $resolution = ImageResolution::of($contents);
 
-        return $dimensions !== false
-            && $dimensions[0] * $dimensions[1] <= $this->imageValidator->getMaxResolution();
+        return $resolution !== null
+            && $resolution->pixels <= $this->imageValidator->getMaxResolution();
     }
 
     private function fulfillToken(User $user, #[\SensitiveParameter] RegistrationToken $token): void

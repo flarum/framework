@@ -13,6 +13,7 @@ use Closure;
 use Flarum\Api\JsonApi;
 use Flarum\Api\Resource\UserResource;
 use Flarum\Testing\unit\TestCase;
+use Flarum\Tests\fixtures\AnimatedImages;
 use Flarum\User\AvatarUploader;
 use Flarum\User\AvatarValidator;
 use Flarum\User\User;
@@ -26,6 +27,8 @@ use Psr\Log\LoggerInterface;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
+
+require_once __DIR__.'/../../fixtures/AnimatedImages.php';
 
 class AvatarUrlFetchTest extends TestCase
 {
@@ -190,6 +193,30 @@ class AvatarUrlFetchTest extends TestCase
             ->invoke($resource, 'https://avatar-fetch.invalid/avatar');
 
         $this->assertNull($result);
+    }
+
+    #[Test]
+    #[DataProvider('pictures')]
+    public function it_counts_every_frame_towards_the_maximum_resolution(bool $expected, string $contents): void
+    {
+        $validator = $this->createStub(AvatarValidator::class);
+        $validator->method('getMaxResolution')->willReturn(1_000_000);
+
+        $resource = (new ReflectionClass(UserResource::class))->newInstanceWithoutConstructor();
+        (new ReflectionProperty(UserResource::class, 'imageValidator'))->setValue($resource, $validator);
+
+        $this->assertSame($expected, (new ReflectionMethod(UserResource::class, 'withinMaxResolution'))->invoke($resource, $contents));
+    }
+
+    public static function pictures(): array
+    {
+        return [
+            'still image at the limit' => [true, AnimatedImages::gif(1000, 1000, 1)],
+            'still image over the limit' => [false, AnimatedImages::gif(1001, 1000, 1)],
+            'animation at the limit' => [true, AnimatedImages::gif(500, 500, 4)],
+            'animation over the limit' => [false, AnimatedImages::gif(500, 500, 5)],
+            'not an image' => [false, 'not an image'],
+        ];
     }
 
     public static function undecodableAvatars(): array
