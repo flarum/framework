@@ -183,16 +183,7 @@ class TestCaseTest extends TestCase
         ]);
 
         $this->extend(
-            (new Extend\Routes('api'))->get('/posts-exist-per-discussion', 'posts-exist-per-discussion', fn () => new class implements RequestHandlerInterface {
-                public function handle(ServerRequestInterface $request): ResponseInterface
-                {
-                    foreach (Discussion::all() as $discussion) {
-                        $discussion->loadExists('posts');
-                    }
-
-                    return new EmptyResponse();
-                }
-            })
+            (new Extend\Routes('api'))->get('/posts-exist-per-discussion', 'posts-exist-per-discussion', PostsExistPerDiscussion::class)
         );
 
         $this->expectException(AssertionFailedError::class);
@@ -237,5 +228,17 @@ class TestCaseTest extends TestCase
         $baseAssetsUrl = $extensions->getAsset($currExtension, '');
 
         $this->assertEquals($expected, $baseAssetsUrl);
+    }
+}
+
+class PostsExistPerDiscussion implements RequestHandlerInterface
+{
+    public function handle(ServerRequestInterface $request): ResponseInterface
+    {
+        foreach (Discussion::all() as $discussion) {
+            $discussion->loadExists('posts');
+        }
+
+        return new EmptyResponse();
     }
 }
