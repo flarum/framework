@@ -415,12 +415,15 @@ class ErasureRecoveryTest extends TestCase
         ]);
         FailingType::$failing = false;
 
-        $this->send(
+        $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/1', [
                 'authenticatedAs' => 1,
                 'json' => ['data' => ['attributes' => ['processorComment' => 'Please hurry']]],
             ])
         );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, ErasureRequest::findOrFail(1)->status);
 
         $this->assertNotNull(User::find(5));
     }
