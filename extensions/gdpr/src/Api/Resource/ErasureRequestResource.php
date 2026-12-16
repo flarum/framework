@@ -140,7 +140,9 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
                     $request->refresh();
 
-                    $this->notifications->sync(new ErasureRequestCancelledBlueprint($request), [$request->user]);
+                    if ($request->user) {
+                        $this->notifications->sync(new ErasureRequestCancelledBlueprint($request), [$request->user]);
+                    }
 
                     $this->events->dispatch(new ErasureCancelled($context->getActor(), $request));
                 })

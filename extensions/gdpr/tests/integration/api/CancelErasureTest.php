@@ -11,6 +11,7 @@ namespace Flarum\Gdpr\Tests\integration\Api;
 
 use Carbon\Carbon;
 use Flarum\Extend;
+use Flarum\Gdpr\Events\ErasureCancelled;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Group\Group;
 use Flarum\Notification\Notification;
@@ -143,5 +144,27 @@ class CancelErasureTest extends TestCase
         $notification = Notification::query()->where('user_id', 4)->where('type', 'gdpr_erasure_cancelled')->first();
 
         $this->assertNotNull($notification);
+    }
+
+    #[Test]
+    public function moderator_can_cancel_the_erasure_request_of_a_deleted_user()
+    {
+        $cancelled = [];
+
+        $this->extend((new Extend\Event())
+            ->listen(ErasureCancelled::class, function (ErasureCancelled $event) use (&$cancelled) {
+                $cancelled[] = $event->request->id;
+            }));
+
+        $this->app();
+
+        ErasureRequest::query()->whereKey(1)->update(['user_id' => null]);
+
+        $response = $this->cancelErasureRequest(1, 3);
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(ErasureRequest::STATUS_CANCELLED, ErasureRequest::query()->find(1)->status);
+        $this->assertEquals([1], $cancelled);
+        $this->assertEquals(0, Notification::query()->where('type', 'gdpr_erasure_cancelled')->count());
     }
 }

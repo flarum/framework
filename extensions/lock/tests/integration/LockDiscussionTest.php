@@ -1,0 +1,80 @@
+<?php
+
+/*
+ * This file is part of Flarum.
+ *
+ * For detailed copyright and license information, please view the
+ * LICENSE file that was distributed with this source code.
+ */
+
+namespace Flarum\Lock\Tests\integration;
+
+use Carbon\Carbon;
+use Flarum\Discussion\Discussion;
+use Flarum\Lock\Post\DiscussionLockedPost;
+use Flarum\Notification\Notification;
+use Flarum\Post\Post;
+use Flarum\Testing\integration\RetrievesAuthorizedUsers;
+use Flarum\Testing\integration\TestCase;
+use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+
+class LockDiscussionTest extends TestCase
+{
+    use RetrievesAuthorizedUsers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->extension('flarum-lock');
+
+        $this->prepareDatabase([
+            User::class => [$this->normalUser()],
+            Discussion::class => [
+                ['id' => 1, 'title' => 'Unlocked', 'user_id' => 2, 'created_at' => Carbon::now(), 'is_locked' => false],
+                ['id' => 2, 'title' => 'Locked', 'user_id' => 2, 'created_at' => Carbon::now(), 'is_locked' => true],
+                ['id' => 3, 'title' => 'Unlocked, author deleted', 'user_id' => null, 'created_at' => Carbon::now(), 'is_locked' => false],
+                ['id' => 4, 'title' => 'Locked, author deleted', 'user_id' => null, 'created_at' => Carbon::now(), 'is_locked' => true],
+            ],
+        ]);
+    }
+
+    /**
+     * @return array<string, array{int, bool, int[]}>
+     */
+    public static function discussions(): array
+    {
+        return [
+            'locking notifies the author' => [1, true, [2]],
+            'unlocking notifies the author' => [2, false, [2]],
+            'locking without an author notifies no one' => [3, true, []],
+            'unlocking without an author notifies no one' => [4, false, []],
+        ];
+    }
+
+    /**
+     * @param int[] $notified
+     */
+    #[Test]
+    #[DataProvider('discussions')]
+    public function changing_the_lock_adds_an_event_post_and_notifies_the_author(int $id, bool $lock, array $notified)
+    {
+        $response = $this->send(
+            $this->request('PATCH', "/api/discussions/$id", [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['attributes' => ['isLocked' => $lock]]],
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame($lock, Discussion::query()->findOrFail($id)->is_locked);
+
+        $posts = Post::query()->where('discussion_id', $id)->where('type', DiscussionLockedPost::$type)->get();
+
+        $this->assertCount(1, $posts);
+        $this->assertSame(['locked' => $lock], $posts->first()->content);
+        $this->assertEquals($notified, Notification::query()->where('type', 'discussionLocked')->pluck('user_id')->all());
+    }
+}
