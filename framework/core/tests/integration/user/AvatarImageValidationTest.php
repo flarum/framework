@@ -9,13 +9,17 @@
 
 namespace Flarum\Tests\integration\user;
 
+use Error;
 use Flarum\Foundation\ValidationException;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\AvatarValidator;
 use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
 use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\ColorInterface;
+use Intervention\Image\Interfaces\ImageInterface;
 use Laminas\Diactoros\UploadedFile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -102,6 +106,79 @@ class AvatarImageValidationTest extends TestCase
         $this->validator(ImagickDriver::class)->assertImageValid('avatar', $file);
 
         $this->addToAssertionCount(1);
+    }
+
+    public static function gifsGdCannotDecode(): array
+    {
+        return [
+            'reserved disposal method' => ['reserved-disposal-method.gif'],
+            'animation without graphic control extensions' => ['no-graphic-control-extension.gif'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('gifsGdCannotDecode')]
+    public function gd_rejects_a_gif_its_decoder_fails_on(string $name): void
+    {
+        $file = $this->uploadedFile(__DIR__.'/../../fixtures/assets/'.$name, 'image/gif', $name);
+
+        try {
+            $this->validator(GdDriver::class)->assertImageValid('avatar', $file);
+            $this->fail('Expected a validation error.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['avatar' => 'The avatar field must be an image.'], $e->getAttributes());
+        }
+    }
+
+    #[Test]
+    #[RequiresPhpExtension('imagick')]
+    #[DataProvider('gifsGdCannotDecode')]
+    public function imagick_accepts_a_gif_the_gd_decoder_fails_on(string $name): void
+    {
+        $file = $this->uploadedFile(__DIR__.'/../../fixtures/assets/'.$name, 'image/gif', $name);
+
+        $this->validator(ImagickDriver::class)->assertImageValid('avatar', $file);
+
+        $this->addToAssertionCount(1);
+    }
+
+    #[Test]
+    public function a_php_error_on_another_format_is_not_reported_as_an_invalid_image(): void
+    {
+        $driver = new class extends GdDriver {
+            public function handleInput(mixed $input, array $decoders = []): ImageInterface|ColorInterface
+            {
+                throw new Error('Call to undefined function imagecreatefrompng()');
+            }
+        };
+        $file = $this->uploadedFile(__DIR__.'/../../fixtures/assets/avatar.png', 'image/png', 'avatar.png');
+
+        $this->expectException(Error::class);
+        $this->expectExceptionMessage('imagecreatefrompng');
+
+        $this->app()->getContainer()
+            ->make(AvatarValidator::class, ['imageManager' => new ImageManager($driver)])
+            ->assertImageValid('avatar', $file);
+    }
+
+    #[Test]
+    #[RequiresPhpExtension('imagick')]
+    public function a_php_error_on_a_gif_from_another_driver_is_not_reported_as_an_invalid_image(): void
+    {
+        $driver = new class extends ImagickDriver {
+            public function handleInput(mixed $input, array $decoders = []): ImageInterface|ColorInterface
+            {
+                throw new Error('Imagick is broken');
+            }
+        };
+        $file = $this->uploadedFile(__DIR__.'/../../fixtures/assets/avatar.gif', 'image/gif', 'avatar.gif');
+
+        $this->expectException(Error::class);
+        $this->expectExceptionMessage('Imagick is broken');
+
+        $this->app()->getContainer()
+            ->make(AvatarValidator::class, ['imageManager' => new ImageManager($driver)])
+            ->assertImageValid('avatar', $file);
     }
 
     #[Test]
