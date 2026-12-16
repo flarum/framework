@@ -22,6 +22,9 @@
     "require": {
         "flarum/core": "^2.1.0-beta.4"
     },
+    "conflict": {
+        "flarum/audit": "<2.1.0-beta.5"
+    },
     "autoload": {
         "psr-4": {
             "Flarum\\Tags\\": "src/"
