@@ -110,7 +110,7 @@ describe('GlobalSearchState keeps only a well-formed sort and filter from the ad
 describe('GlobalSearchState gives the discussion list its parameters', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  test('an address without a sort reloads a list sorted oldest first', async () => {
+  test('a list sorted oldest first reloads unsorted when the address drops its sort', async () => {
     jest.spyOn(app, 'preloadedApiDocument').mockReturnValue(null as any);
     const find = jest
       .spyOn(app.store, 'find')

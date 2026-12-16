@@ -87,7 +87,6 @@ export default class GlobalSearchState extends SearchState {
    * This can be used to generate a link that clears filters.
    */
   stickyParams(): SearchParams {
-    // The server ignores a sort that is not a string. It passes a filter's list entries on, and they match no filter.
     let sort: unknown = m.route.param('sort');
     const filter = m.route.param('filter');
 
@@ -98,6 +97,7 @@ export default class GlobalSearchState extends SearchState {
       // Kept without a value: a list compares only the keys it is given, so a dropped key would keep the old sort.
       sort: typeof sort === 'string' ? sort : undefined,
       q: this.routeSearch(),
+      // The server passes a filter list's numbered entries on, and they match no filter.
       filter: Object.fromEntries(Object.entries(typeof filter === 'object' ? filter : {}).filter(([key]) => !/^\d+$/.test(key))),
     };
   }
