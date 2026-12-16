@@ -9,6 +9,7 @@
 
 namespace Flarum\Testing\Tests\integration;
 
+use Flarum\Discussion\Discussion;
 use Flarum\Extend;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Foundation\Config;
@@ -18,7 +19,12 @@ use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Database\Schema\Builder;
+use Laminas\Diactoros\Response\EmptyResponse;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
 
 class TestCaseTest extends TestCase
 {
@@ -167,6 +173,34 @@ class TestCaseTest extends TestCase
         );
 
         $this->assertEquals(200, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function an_aggregate_loaded_per_record_fails_as_an_n_plus_one()
+    {
+        $this->prepareDatabase([
+            Discussion::class => array_map(fn (int $id) => ['id' => $id, 'user_id' => 1], range(1, 6)),
+        ]);
+
+        $this->extend(
+            (new Extend\Routes('api'))->get('/posts-exist-per-discussion', 'posts-exist-per-discussion', fn () => new class implements RequestHandlerInterface {
+                public function handle(ServerRequestInterface $request): ResponseInterface
+                {
+                    foreach (Discussion::all() as $discussion) {
+                        $discussion->loadExists('posts');
+                    }
+
+                    return new EmptyResponse();
+                }
+            })
+        );
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('ran one query per record');
+
+        $this->send(
+            $this->request('GET', '/api/posts-exist-per-discussion')
+        );
     }
 
     #[Test]

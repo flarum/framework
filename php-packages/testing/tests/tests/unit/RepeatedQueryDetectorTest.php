@@ -129,11 +129,7 @@ class RepeatedQueryDetectorTest extends TestCase
         $queries = [];
 
         for ($id = 1; $id <= 5; $id++) {
-            $alias = $prefix.$id;
-            $queries[] = [
-                "select `discussions`.*, exists(select * from `posts` where `$alias`.`id` = `posts`.`discussion_id`) as `posts_exists` from `discussions` as `$alias` where `$alias`.`id` = ?",
-                [$id * 10],
-            ];
+            $queries[] = [$this->loadExistsQuery($prefix.$id, $id * 10), []];
         }
 
         $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
@@ -141,6 +137,30 @@ class RepeatedQueryDetectorTest extends TestCase
         $this->assertCount(1, $repeats);
         $this->assertSame(5, $repeats[0]['count']);
         $this->assertTrue(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    #[Test]
+    #[DataProvider('reservedAliasPrefixes')]
+    public function the_same_record_loaded_repeatedly_under_numbered_table_aliases_does_not_scale(string $prefix)
+    {
+        $queries = [];
+
+        for ($id = 1; $id <= 5; $id++) {
+            $queries[] = [$this->loadExistsQuery($prefix.$id, 10), []];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertFalse(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    /**
+     * Shape of `$discussion->loadExists('posts')`: the key is inlined, not bound.
+     */
+    private function loadExistsQuery(string $alias, int $id): string
+    {
+        return "select `$alias`.`id`, exists(select * from `posts` where `$alias`.`id` = `posts`.`discussion_id`) as `posts_exists` from `discussions` as `$alias` where `$alias`.`id` in ($id)";
     }
 
     public static function reservedAliasPrefixes(): array
