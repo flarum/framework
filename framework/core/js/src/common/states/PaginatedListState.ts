@@ -193,6 +193,12 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
       delete params.include;
     }
 
+    // Without a page size yet, the API works out where the page starts from its own limit.
+    if (!this.pageSize && page > 1) {
+      delete params.page?.offset;
+      params.page = { ...params.page, number: page };
+    }
+
     return app.store.find<T[]>(this.type, this.mutateRequestParams(params, page)).then((results) => {
       const usedPerPage = results.payload?.meta?.page?.limit || results.payload?.meta?.perPage;
       const usedTotal = results.payload?.meta?.page?.total;

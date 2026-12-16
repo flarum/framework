@@ -1370,6 +1370,10 @@ core:
       success_message: "You have successfully unsubscribed from \"{type}\" notification from {forumTitle}. If you wish to receive them again, please [update your settings]({settingsLink})."
       invalid_message: "This unsubscribe link is invalid or has already been used. For any changes in your email notifications from {forumTitle}, please [check your settings]({settingsLink})."
 
+    # Translations in this namespace are displayed when an email unsubscribe link is invalid or already used.
+    unsubscribe_email_error:
+      title: Invalid Unsubscribe Link
+
   # Translations in this namespace are used in messages output by the API.
   api:
     app_icon_too_small_message: "The app icon must be at least {size} pixels wide or tall, so it stays sharp on home screens."

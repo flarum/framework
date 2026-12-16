@@ -9,6 +9,8 @@ export default class ErasureRequest extends Model {
     autoAttempts(): number;
     processorComment(): string;
     processedMode(): string;
+    /** Whether a moderator chose `processedMode`. */
+    modeChosen(): boolean;
     user(): false | User;
     processedBy(): false | User;
 }

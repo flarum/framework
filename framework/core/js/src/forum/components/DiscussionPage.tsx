@@ -187,6 +187,9 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
    * Load the discussion from the API or use the preloaded one.
    */
   load(): void {
+    // Once the visitor has left, `show()` must not run, nor what extensions add to
+    // it: it would change the page they went to.
+    const page = app.current;
     const preloadedDiscussion = app.preloadedApiDocument<Discussion>();
 
     // Kick off the network requests immediately: they must not wait for the
@@ -223,6 +226,8 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
         // will be ineffective and thus any configs (scroll code) will be run
         // before stuff is drawn to the page.
         setTimeout(() => {
+          if (app.current !== page) return;
+
           this.pendingPostWindow = this.preloadedNearPage(preloadedDiscussion, pagePostIds);
           this.show(preloadedDiscussion, this.pendingPostWindow);
         }, 0);
@@ -233,6 +238,8 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
       // The default error handler has already shown an alert by then.
       Promise.all([discussionPromise!, postsPromise ?? [], components]).then(
         ([discussion, posts]) => {
+          if (app.current !== page) return;
+
           this.pendingPostWindow = posts;
           this.show(discussion, posts);
         },
@@ -299,6 +306,9 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
    * Initialize the component to display the given discussion.
    */
   show(discussion: ApiResponseSingle<Discussion>, preloadedPosts: Post[] = []): void {
+    // The visitor can leave while the stream loads its posts.
+    const page = app.current;
+
     this.loading = false;
 
     // Recover the stashed window if an extension override of show() didn't
@@ -325,8 +335,10 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
     this.stream.goToNumber(targetPost, true).then(() => {
       this.discussion = discussion;
 
-      app.current.set('discussion', discussion);
-      app.current.set('stream', this.stream);
+      page.set('discussion', discussion);
+      page.set('stream', this.stream);
+
+      m.redraw();
     });
   }
 

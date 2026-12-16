@@ -10,6 +10,8 @@ import AffixedSidebar from './AffixedSidebar';
 import type User from '../../common/models/User';
 import type Mithril from 'mithril';
 import PageStructure from './PageStructure';
+import Placeholder from '../../common/components/Placeholder';
+import RequestError from '../../common/utils/RequestError';
 
 export interface IUserPageAttrs extends IPageAttrs {}
 
@@ -32,6 +34,12 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
    */
   user: User | null = null;
 
+  /**
+   * What loading the user failed with, if it failed. The page shows it in place
+   * of the profile.
+   */
+  protected loadError: unknown = null;
+
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
@@ -42,6 +50,19 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
    * Base view template for the user page.
    */
   view() {
+    if (this.loadError) {
+      // The error alert is dismissed by the next request, so the page keeps
+      // its own copy of the message.
+      const message =
+        (this.loadError instanceof RequestError && this.loadError.alert?.content) || app.translator.trans('core.lib.error.generic_message');
+
+      return (
+        <PageStructure className="UserPage">
+          <Placeholder text={message} />
+        </PageStructure>
+      );
+    }
+
     return (
       <PageStructure className="UserPage" hero={this.hero.bind(this)} sidebar={this.sidebar.bind(this)} loading={!this.user}>
         {this.user && this.content()}
@@ -83,6 +104,7 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
    */
   show(user: User): void {
     this.user = user;
+    this.loadError = null;
 
     app.current.set('user', user);
 
@@ -111,9 +133,16 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
    *
    * Resolves once `this.user` is set so that subclasses can safely chain
    * dependent work (e.g. fetching related resources keyed off the user id). It
-   * does not wait for that background fetch.
+   * does not wait for that background fetch. If the visitor has left the page by
+   * the time the user arrives, `show()` is not called.
+   *
+   * Rejects if the user can't be loaded, after the page has been set to show the
+   * error. A caller that chains work onto it must handle that; one that ignores
+   * the promise need not.
    */
   loadUser(username: string): Promise<void> {
+    this.loadError = null;
+
     // A response that arrives after the visitor has left must not reach the next page's state.
     const state = app.current;
     const resolved = (user: User) => state.set('resolvedUser', { slug: username, user });
@@ -143,12 +172,35 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
       return Promise.resolve();
     }
 
-    return app.store.find<User>('users', username, { bySlug: true }).then((user) => {
-      profileLoaded.add(user);
+    const loaded = app.store.find<User>('users', username, { bySlug: true }).then(
+      (user) => {
+        profileLoaded.add(user);
 
-      resolved(user);
-      this.show(user);
+        resolved(user);
+
+        // Not left to `show()`: what extensions add to it must not run either.
+        if (app.current !== state) {
+          this.user = user;
+          return;
+        }
+
+        this.show(user);
+      },
+      (error) => {
+        this.loadError = error;
+        m.redraw();
+
+        throw error;
+      }
+    );
+
+    // The page shows a failed request, so it needn't also be reported as an
+    // unhandled rejection. An error thrown by `show()` still must be.
+    loaded.catch((error) => {
+      if (error !== this.loadError) throw error;
     });
+
+    return loaded;
   }
 
   /**

@@ -9,7 +9,7 @@
 @endphp
 
 <!DOCTYPE html>
-<html{!! isset($actorClass) ? ' class="'.e($actorClass).'"' : '' !!}>
+<html lang="{{ $language }}" dir="{{ $direction }}"{!! isset($actorClass) ? ' class="'.e($actorClass).'"' : '' !!}>
   <head>
     <meta charset="utf-8">
     <title>@hasSection('title') @yield('title') - @endif{{ $settings->get('forum_title') }}</title>

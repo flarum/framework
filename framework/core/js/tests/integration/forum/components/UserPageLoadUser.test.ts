@@ -3,6 +3,7 @@ import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import mq from 'mithril-query';
 import { app } from '../../../../src/forum';
 import UserPage from '../../../../src/forum/components/UserPage';
+import RequestError from '../../../../src/common/utils/RequestError';
 import { makeUser } from '../../../factory';
 
 beforeAll(() => bootstrapForum());
@@ -14,10 +15,12 @@ beforeAll(() => bootstrapForum());
 function open(username: string) {
   const shown: unknown[] = [];
   let loaded: Promise<void> = Promise.resolve();
+  let instance!: UserPage;
 
   class TestUserPage extends UserPage {
     oninit(vnode: any) {
       super.oninit(vnode);
+      instance = this;
       loaded = this.loadUser(username);
     }
 
@@ -36,9 +39,9 @@ function open(username: string) {
     }
   }
 
-  mq(TestUserPage, {});
+  const page = mq(TestUserPage, {});
 
-  return { shown, loaded };
+  return { shown, loaded, page, instance };
 }
 
 /**
@@ -173,6 +176,98 @@ describe('UserPage.loadUser', () => {
       await left.loaded;
 
       expect(current.get('resolvedUser')).toBeUndefined();
+    });
+
+    it('is not shown once the visitor has gone to another page', async () => {
+      let respond: (user: any) => void = () => {};
+      find.mockImplementationOnce((() => new Promise((resolve) => (respond = resolve))) as any);
+
+      const left = open('19');
+      open('oscar');
+      const current = app.current;
+      const setTitle = jest.spyOn(app, 'setTitle');
+      const push = jest.spyOn(app.history, 'push');
+      const user = pushAuthor('19', 'quinn');
+      respond(user);
+      await left.loaded;
+
+      expect(left.shown).toEqual([]);
+      expect(current.get('user')).toBeUndefined();
+      expect(setTitle).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+      // Work chained onto `loadUser` can still rely on the user being set.
+      expect(left.instance.user).toBe(user);
+    });
+  });
+
+  describe('when the user fails to load', () => {
+    const notFound = () => {
+      const error = new RequestError(404, '{"errors":[{"status":"404","code":"not_found"}]}', { url: '/api/users/nobody' } as any, {} as any);
+      error.alert = { type: 'error', content: 'The requested resource was not found.' };
+
+      return error;
+    };
+
+    // `loaded` is left alone here, as most profile pages leave it: Jest fails the
+    // test if that makes the rejection an unhandled one.
+    it('shows the error instead of loading forever', async () => {
+      find.mockImplementationOnce((() => Promise.reject(notFound())) as any);
+
+      const { shown, page } = open('nobody');
+      expect(page).toHaveElement('#page-main .LoadingIndicator');
+
+      const redraw = jest.spyOn(m, 'redraw');
+      await flush();
+      expect(redraw).toHaveBeenCalled();
+      page.redraw();
+
+      expect(shown).toEqual([]);
+      expect(page).not.toHaveElement('#page-main .LoadingIndicator');
+      expect(page).toHaveElement('.UserPage .Placeholder');
+      expect(page).toContainRaw('The requested resource was not found.');
+    });
+
+    it('shows a generic message for an error that has none of its own', async () => {
+      find.mockImplementationOnce((() => Promise.reject(new Error('internal detail'))) as any);
+
+      const { page } = open('nobody');
+      await flush();
+      page.redraw();
+
+      expect(page).toContainRaw(app.translator.trans('core.lib.error.generic_message', {}, true));
+      expect(page).not.toContainRaw('internal detail');
+    });
+
+    it('rejects, so that work chained onto it does not run without a user', async () => {
+      const error = notFound();
+      find.mockImplementationOnce((() => Promise.reject(error)) as any);
+
+      await expect(open('nobody').loaded).rejects.toBe(error);
+    });
+
+    it('shows the user when loading again on the same page succeeds', async () => {
+      find.mockImplementationOnce((() => Promise.reject(notFound())) as any);
+
+      const { page, instance } = open('ruth');
+      await flush();
+
+      find.mockImplementationOnce((async () => pushAuthor('20', 'ruth')) as any);
+      await instance.loadUser('ruth');
+      page.redraw();
+
+      expect(page).not.toHaveElement('.UserPage .Placeholder');
+      expect(page).toHaveElement('.UserHero');
+    });
+
+    it('shows a user the caller falls back to', async () => {
+      find.mockImplementationOnce((() => Promise.reject(notFound())) as any);
+
+      const { loaded, page, instance } = open('tina');
+      await loaded.catch(() => instance.show(pushAuthor('22', 'uma')));
+      page.redraw();
+
+      expect(page).not.toHaveElement('.UserPage .Placeholder');
+      expect(page).toHaveElement('.UserHero');
     });
   });
 

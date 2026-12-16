@@ -25,6 +25,11 @@ export default class ProcessErasureRequestModal<
   loadingDeletion: boolean = false;
   request!: ErasureRequest;
 
+  /**
+   * Whether a failed attempt may have changed whose choice is kept.
+   */
+  protected outdated: boolean = false;
+
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
@@ -81,6 +86,7 @@ export default class ProcessErasureRequestModal<
                     date: fullTime(new Date(userConfirmedAt.getTime() + 30 * 24 * 60 * 60 * 1000)),
                   })}
             </p>
+            {autoAttempts < 3 && this.keptMode(erasureRequest)}
           </>
         )}
       </div>,
@@ -115,6 +121,7 @@ export default class ProcessErasureRequestModal<
             {
               className: 'Button Button--primary Button--block',
               loading: this.loadingAnonymization,
+              disabled: this.sending(),
               onclick: () => this.process('anonymization'),
             },
             app.translator.trans('flarum-gdpr.forum.process_erasure.anonymization_button')
@@ -131,6 +138,7 @@ export default class ProcessErasureRequestModal<
             {
               className: 'Button Button--danger Button--block',
               loading: this.loadingDeletion,
+              disabled: this.sending(),
               onclick: () => this.process('deletion'),
             },
             app.translator.trans('flarum-gdpr.forum.process_erasure.deletion_button')
@@ -140,6 +148,30 @@ export default class ProcessErasureRequestModal<
     }
 
     return items;
+  }
+
+  /**
+   * The method the scheduled task will use instead of the default one.
+   */
+  keptMode(request: ErasureRequest): Mithril.Children {
+    // While a new choice is sent, the request already holds it.
+    if (this.sending() || this.outdated || request.status() !== 'user_confirmed' || !request.modeChosen()) return null;
+
+    const params = { username: username(request.processedBy()) };
+
+    if (request.processedMode() === 'anonymization' && app.forum.attribute('erasureAnonymizationAllowed')) {
+      return <p>{app.translator.trans('flarum-gdpr.forum.process_erasure.kept_anonymization', params)}</p>;
+    }
+
+    if (request.processedMode() === 'deletion' && app.forum.attribute('erasureDeletionAllowed')) {
+      return <p>{app.translator.trans('flarum-gdpr.forum.process_erasure.kept_deletion', params)}</p>;
+    }
+
+    return null;
+  }
+
+  protected sending(): boolean {
+    return this.loadingAnonymization || this.loadingDeletion;
   }
 
   async process(mode: string) {
@@ -166,7 +198,7 @@ export default class ProcessErasureRequestModal<
     m.redraw();
 
     this.request
-      .save({ processedMode: mode, processorComment: this.comments() })
+      .save({ processedMode: mode, processorComment: this.comments() }, { errorHandler: this.onerror.bind(this) })
       .then((erasureRequest) => {
         app.store.remove(erasureRequest);
         this.loadingAnonymization = false;
@@ -175,9 +207,25 @@ export default class ProcessErasureRequestModal<
         this.hide();
       })
       .catch(() => {
+        this.outdated = true;
         this.loadingAnonymization = false;
         this.loadingDeletion = false;
         m.redraw();
+        this.refreshRequest();
       });
+  }
+
+  protected refreshRequest() {
+    const user = this.request.user();
+
+    if (!user) return;
+
+    app.store.find('users', user.id()!, { include: 'erasureRequest.processedBy' }, { errorHandler: () => {} }).then(
+      () => {
+        this.outdated = false;
+        m.redraw();
+      },
+      () => {}
+    );
   }
 }
