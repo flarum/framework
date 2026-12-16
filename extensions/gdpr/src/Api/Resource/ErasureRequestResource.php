@@ -147,7 +147,8 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                 ->response(fn () => new EmptyResponse(204)),
             Endpoint\Index::make()
                 ->can('processErasure')
-                ->defaultInclude(['user'])
+                ->defaultInclude(['user', 'processedBy'])
+                ->eagerLoad(['user.groups', 'processedBy.groups'])
                 ->paginate(),
         ];
     }
@@ -168,6 +169,8 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                 ->writableOnUpdate()
                 ->requiredOnUpdate()
                 ->in((new ErasureModes($this->settings))->enabled()),
+            Schema\Boolean::make('modeChosen')
+                ->visible($this->canProcess(...)),
             Schema\Str::make('processorComment')
                 ->visible($this->canProcess(...))
                 ->writableOnUpdate()
@@ -181,6 +184,9 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
             Schema\Relationship\ToOne::make('processedBy')
                 ->visible($this->canProcess(...))
                 ->includable()
+                // Not a relation of User: the inverse guessed by default is, and
+                // makes this request the moderator's own.
+                ->inverse('processedErasureRequests')
                 ->type('users'),
         ];
     }

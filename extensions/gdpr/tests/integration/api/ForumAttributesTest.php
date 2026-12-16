@@ -64,6 +64,7 @@ class ForumAttributesTest extends TestCase
 
         $this->assertTrue($json['data']['attributes']['erasureAnonymizationAllowed']);
         $this->assertFalse($json['data']['attributes']['erasureDeletionAllowed']);
+        $this->assertSame(ErasureRequest::MODE_ANONYMIZATION, $json['data']['attributes']['erasureDefaultMode']);
     }
 
     #[Test]
