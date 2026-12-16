@@ -44,8 +44,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\ImageInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 /**
  * @extends AbstractDatabaseResource<User>
@@ -595,22 +597,19 @@ class UserResource extends AbstractDatabaseResource
         $url2x = $this->validHiDpiAvatarUrl($url2x, 'avatar_url_2x');
         $url3x = $this->validHiDpiAvatarUrl($url3x, 'avatar_url_3x');
 
-        $urlContents = $this->retrieveAvatarFromUrl($url);
+        $image = $this->readAvatarFromUrl($url);
 
-        if ($urlContents === null || ! $this->withinMaxResolution($urlContents)) {
+        if ($image === null) {
             return;
         }
 
         // If the OAuth driver provided explicit HiDPI URLs, fetch and store them directly.
         if ($url2x !== null || $url3x !== null) {
-            $image1x = $this->imageManager->read($urlContents);
             $image2x = $url2x !== null ? $this->readAvatarFromUrl($url2x) : null;
             $image3x = $url3x !== null ? $this->readAvatarFromUrl($url3x) : null;
 
-            $this->avatarUploader->uploadPresized($user, $image1x, $image2x, $image3x);
+            $this->avatarUploader->uploadPresized($user, $image, $image2x, $image3x);
         } else {
-            $image = $this->imageManager->read($urlContents);
-
             $this->avatarUploader->upload($user, $image);
         }
     }
@@ -671,7 +670,7 @@ class UserResource extends AbstractDatabaseResource
         }
     }
 
-    private function readAvatarFromUrl(string $url): ?\Intervention\Image\Interfaces\ImageInterface
+    private function readAvatarFromUrl(string $url): ?ImageInterface
     {
         $contents = $this->retrieveAvatarFromUrl($url);
 
@@ -679,7 +678,17 @@ class UserResource extends AbstractDatabaseResource
             return null;
         }
 
-        return $this->imageManager->read($contents);
+        try {
+            return $this->imageManager->read($contents);
+        } catch (Throwable $e) {
+            // The registrant can't change the provider's picture, so one that
+            // can't be decoded is skipped rather than blocking sign-up.
+            $this->api->getContainer()->make(LoggerInterface::class)->warning(
+                'Skipped an avatar from '.parse_url($url, PHP_URL_HOST).': it could not be decoded ('.$e->getMessage().').'
+            );
+
+            return null;
+        }
     }
 
     private function retrieveAvatarFromUrl(string $url): ?string

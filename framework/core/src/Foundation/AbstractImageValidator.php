@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Flarum\Foundation;
 
+use Error;
 use Flarum\Image\ImageResolution;
 use Flarum\Locale\TranslatorInterface;
 use Illuminate\Validation\Factory;
@@ -20,6 +21,7 @@ use Intervention\Image\Exceptions\DecoderException;
 use Intervention\Image\ImageManager;
 use Psr\Http\Message\UploadedFileInterface;
 use Symfony\Component\Mime\MimeTypes;
+use Throwable;
 
 abstract class AbstractImageValidator extends AbstractValidator
 {
@@ -110,8 +112,28 @@ abstract class AbstractImageValidator extends AbstractValidator
     {
         try {
             $this->imageManager->read($file->getStream()->getMetadata('uri'));
-        } catch (DecoderException|GifDecoderException) {
+        } catch (DecoderException|GifDecoderException|Error $e) {
+            $this->rethrowUnlessGifError($e, $file);
             $this->raiseUndecodable($file);
+        }
+    }
+
+    /**
+     * intervention/gif 4, which only the GD driver uses, lets PHP errors escape
+     * on GIFs it can't handle, such as ones using a reserved disposal method.
+     * Any other error is a fault in the server's setup or the driver, not in
+     * the image.
+     */
+    protected function rethrowUnlessGifError(Throwable $e, UploadedFileInterface $file): void
+    {
+        if (! $e instanceof Error) {
+            return;
+        }
+
+        $info = @getimagesizefromstring((string) $file->getStream());
+
+        if (! $this->imageManager->driver() instanceof GdDriver || $info === false || $info[2] !== IMAGETYPE_GIF) {
+            throw $e;
         }
     }
 
