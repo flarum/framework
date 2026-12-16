@@ -14,6 +14,7 @@ use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Config\Repositories;
 use Flarum\ExtensionManager\Config\Stability;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -152,7 +153,8 @@ class ConfigTest extends TestCase
 
         try {
             $repos->add('vcs', 'not a url');
-            $this->fail('should have been refused');
+
+            throw new Unreached('should have been refused');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('repository URL', $e->getMessage());
         }
@@ -169,7 +171,8 @@ class ConfigTest extends TestCase
 
             try {
                 $repos->add('composer', $url);
-                $this->fail("$url should have been refused");
+
+                throw new Unreached("$url should have been refused");
             } catch (RuntimeException $e) {
                 $this->assertStringContainsString('secure-http', $e->getMessage());
             }

@@ -12,6 +12,7 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\ComposerStepsFactory;
 use Flarum\ExtensionManager\Work\Permissions;
 use Flarum\ExtensionManager\Work\StaleCache;
@@ -117,7 +118,8 @@ class PermissionsTest extends TestCase
 
         try {
             $steps->doItem('plan', 'check file permissions', $run);
-            $this->fail('a run that cannot move a package was allowed to start');
+
+            throw new Unreached('a run that cannot move a package was allowed to start');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString($this->dir.'/vendor/acme/widget', $e->getMessage());
         }

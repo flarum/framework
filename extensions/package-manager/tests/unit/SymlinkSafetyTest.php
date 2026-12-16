@@ -14,6 +14,7 @@ use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Rollback;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -138,7 +139,8 @@ class SymlinkSafetyTest extends TestCase
 
         try {
             $this->applier()->applyOne($change);
-            $this->fail('a path install should be refused');
+
+            throw new Unreached('a path install should be refused');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('local path', $e->getMessage());
             $this->assertStringContainsString('git', $e->getMessage(), 'the refusal should say what to do instead');
