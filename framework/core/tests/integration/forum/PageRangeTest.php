@@ -11,7 +11,9 @@ namespace Flarum\Tests\integration\forum;
 
 use Flarum\Discussion\Discussion;
 use Flarum\Post\Post;
+use Flarum\Post\PostRepository;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
@@ -66,6 +68,16 @@ class PageRangeTest extends TestCase
         preg_match_all('/<link rel="(canonical|prev|next)" href="([^"]*)">/', (string) $response->getBody(), $matches);
 
         return array_combine($matches[1], $matches[2]);
+    }
+
+    /**
+     * @return int[] the numbers of the posts the page lists
+     */
+    private function listedPosts(ResponseInterface $response): array
+    {
+        preg_match_all('/<p>Post (\d+)<\/p>/', (string) $response->getBody(), $matches);
+
+        return array_map('intval', $matches[1]);
     }
 
     public static function pagesWithContent(): array
@@ -127,19 +139,10 @@ class PageRangeTest extends TestCase
         $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*\?page=2$/', $links['next']);
     }
 
-    public static function postLinksPastTheLastPage(): array
-    {
-        return [
-            'the last post' => ['/d/1/20'],
-            'a number past the last post' => ['/d/1/100'],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('postLinksPastTheLastPage')]
-    public function a_post_link_past_the_last_page_points_at_the_last_page(string $path)
+    public function a_link_to_the_last_post_of_a_full_last_page_shows_that_page()
     {
-        $response = $this->get($path);
+        $response = $this->get('/d/1/20');
 
         $this->assertEquals(200, $response->getStatusCode());
 
@@ -148,6 +151,22 @@ class PageRangeTest extends TestCase
         $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $links['canonical']);
         $this->assertArrayNotHasKey('prev', $links);
         $this->assertArrayNotHasKey('next', $links);
+    }
+
+    #[Test]
+    public function a_post_number_past_the_last_post_points_at_the_last_page()
+    {
+        $this->addPosts(21, 30);
+
+        $response = $this->get('/d/1/100');
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $links = $this->links($response);
+
+        $this->assertMatchesRegularExpression('/\?page=2$/', $links['canonical']);
+        $this->assertArrayNotHasKey('next', $links);
+        $this->assertEquals(range(21, 30), $this->listedPosts($response));
     }
 
     #[Test]
@@ -171,6 +190,105 @@ class PageRangeTest extends TestCase
 
         $this->assertMatchesRegularExpression('/\?page=3$/', $links['next']);
         $this->assertEquals(200, $this->get('/d/1', 3)->getStatusCode());
+    }
+
+    #[Test]
+    public function a_link_to_the_last_post_of_a_page_shows_that_page()
+    {
+        $this->addPosts(21, 30);
+
+        $response = $this->get('/d/1/20');
+        $links = $this->links($response);
+
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $links['canonical']);
+        $this->assertArrayNotHasKey('prev', $links);
+        $this->assertMatchesRegularExpression('/\?page=2$/', $links['next']);
+        $this->assertEquals(range(1, 20), $this->listedPosts($response));
+    }
+
+    #[Test]
+    public function a_post_link_lists_the_posts_of_the_page_it_shows()
+    {
+        $this->addPosts(21, 30);
+
+        $response = $this->get('/d/1/25');
+        $links = $this->links($response);
+
+        $this->assertMatchesRegularExpression('/\?page=2$/', $links['canonical']);
+        $this->assertArrayHasKey('prev', $links);
+        $this->assertEquals(range(21, 30), $this->listedPosts($response));
+    }
+
+    public static function postLinksWithAnotherPage(): array
+    {
+        return [
+            'the first post' => ['/d/1/1'],
+            'the last post of the page' => ['/d/1/20'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('postLinksWithAnotherPage')]
+    public function a_post_link_shows_the_page_of_its_post_over_another_page_in_the_query(string $path)
+    {
+        $this->addPosts(21, 30);
+
+        $response = $this->get($path, 2);
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $this->links($response)['canonical']);
+        $this->assertEquals(range(1, 20), $this->listedPosts($response));
+    }
+
+    #[Test]
+    public function a_post_link_shows_the_last_page_when_a_post_is_deleted_after_its_page_was_found()
+    {
+        $this->addPosts(21, 21);
+
+        $this->app()->getContainer()->instance(PostRepository::class, new class extends PostRepository {
+            public function getIndexForNumber(int $discussionId, int $number, ?User $actor = null): int
+            {
+                $index = parent::getIndexForNumber($discussionId, $number, $actor);
+
+                Post::query()->where('id', 5)->delete();
+
+                return $index;
+            }
+        });
+
+        $response = $this->get('/d/1/21');
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $this->links($response)['canonical']);
+        $this->assertEquals([...range(1, 4), ...range(6, 21)], $this->listedPosts($response));
+    }
+
+    #[Test]
+    public function a_post_link_finds_the_page_among_the_posts_the_actor_can_see()
+    {
+        $this->database()->table('posts')->whereBetween('id', [5, 9])->update(['hidden_at' => '2020-01-02 00:00:00', 'hidden_user_id' => 1]);
+        $this->addPosts(21, 30);
+
+        $guestView = $this->get('/d/1/25');
+
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $this->links($guestView)['canonical']);
+        $this->assertEquals([...range(1, 4), ...range(10, 25)], $this->listedPosts($guestView));
+
+        $adminView = $this->get('/d/1/25', null, 1);
+
+        $this->assertMatchesRegularExpression('/\?page=2$/', $this->links($adminView)['canonical']);
+    }
+
+    #[Test]
+    public function a_link_to_a_post_before_any_the_actor_can_see_shows_the_first_page()
+    {
+        $this->database()->table('posts')->whereBetween('id', [1, 5])->update(['hidden_at' => '2020-01-02 00:00:00', 'hidden_user_id' => 1]);
+
+        $response = $this->get('/d/1/3');
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertMatchesRegularExpression('/\/d\/1-[^"?]*$/', $this->links($response)['canonical']);
+        $this->assertEquals(range(6, 20), $this->listedPosts($response));
     }
 
     #[Test]

@@ -39,7 +39,7 @@ class ConfirmErasureViewController extends AbstractHtmlController
             ->where('verification_token', $token)
             ->firstOrFail();
 
-        if (in_array($erasureRequest->status, [ErasureRequest::STATUS_PROCESSED, ErasureRequest::STATUS_MANUAL])) {
+        if (in_array($erasureRequest->status, [ErasureRequest::STATUS_PROCESSING, ErasureRequest::STATUS_PROCESSED, ErasureRequest::STATUS_MANUAL])) {
             throw new ValidationException(['request' => 'This erasure request has already been processed.']);
         }
 

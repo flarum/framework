@@ -6,6 +6,7 @@ export default class ErasureRequest extends Model {
     createdAt(): Date | null | undefined;
     userConfirmedAt(): Date | null | undefined;
     processedAt(): Date | null | undefined;
+    autoAttempts(): number;
     processorComment(): string;
     processedMode(): string;
     user(): false | User;

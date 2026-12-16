@@ -178,6 +178,7 @@ flarum-gdpr:
             requested_at: "Requested: {date}"
             confirmed_at: "Confirmed: {date}"
             eligible_at: "Eligible for auto-processing: {date}"
+            auto_processing_failed: "Automatic processing failed after repeated attempts and requires manual action."
 
         request_erasure:
             title: Request account erasure
@@ -187,6 +188,8 @@ flarum-gdpr:
                     You should have received an email to confirm your account erasure request.
                 user_confirmed: |
                     You have confirmed your account erasure request. Action will be taken within 30 days, as required by the GDPR.
+                processing: |
+                    Your account erasure request is currently being processed.
             text: Once received and confirmed, an admin will review your request within 30 days, as required by the GDPR.
             password_label: Confirm Password
             reason_label: Reason (optional)

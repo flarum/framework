@@ -42,13 +42,22 @@ export default class RequestErasureModal extends FormModal {
   fields() {
     const items = new ItemList<Mithril.Children>();
 
-    const currRequest = this.user?.erasureRequest() as ErasureRequest | null;
+    const currRequest = (this.user?.erasureRequest() || null) as ErasureRequest | null;
+    const status = currRequest?.status();
+    const isOpenRequest =
+      currRequest &&
+      (status === 'awaiting_user_confirmation' ||
+        status === 'user_confirmed' ||
+        status === 'processing' ||
+        (status === 'manual' && !currRequest.processedAt()));
 
-    if (currRequest && currRequest.status() !== 'cancelled') {
+    if (isOpenRequest) {
+      const statusKey = status === 'manual' ? 'processing' : status;
+
       items.add(
         'status',
         <div className="Form-group">
-          <p className="helpText">{app.translator.trans(`flarum-gdpr.forum.request_erasure.status.${currRequest.status()}`)}</p>
+          <p className="helpText">{app.translator.trans(`flarum-gdpr.forum.request_erasure.status.${statusKey}`)}</p>
         </div>
       );
 
@@ -61,19 +70,21 @@ export default class RequestErasureModal extends FormModal {
         );
       }
 
-      items.add(
-        'cancel',
-        <div className="Form-group">
-          {Button.component(
-            {
-              className: 'Button Button--primary Button--block',
-              onclick: this.oncancel.bind(this),
-              loading: this.loading,
-            },
-            app.translator.trans('flarum-gdpr.forum.request_erasure.cancel_button')
-          )}
-        </div>
-      );
+      if (['awaiting_user_confirmation', 'user_confirmed'].includes(currRequest.status())) {
+        items.add(
+          'cancel',
+          <div className="Form-group">
+            {Button.component(
+              {
+                className: 'Button Button--primary Button--block',
+                onclick: this.oncancel.bind(this),
+                loading: this.loading,
+              },
+              app.translator.trans('flarum-gdpr.forum.request_erasure.cancel_button')
+            )}
+          </div>
+        );
+      }
     } else {
       items.add('text', <p className="helpText">{app.translator.trans('flarum-gdpr.forum.request_erasure.text')}</p>);
 
@@ -131,19 +142,28 @@ export default class RequestErasureModal extends FormModal {
     this.loading = true;
     m.redraw();
 
-    if (this.user) {
-      const request = this.user.erasureRequest();
+    const request = this.user?.erasureRequest();
 
-      app
-        .request({
-          method: 'POST',
-          url: app.forum.attribute('apiUrl') + '/user-erasure-requests/' + request.id() + '/cancel',
-        })
-        .then(() => {
-          this.loading = false;
-          app.modal.close();
-        });
+    if (!request) {
+      this.loading = false;
+      m.redraw();
+
+      return;
     }
+
+    app
+      .request({
+        method: 'POST',
+        url: app.forum.attribute('apiUrl') + '/user-erasure-requests/' + request.id() + '/cancel',
+      })
+      .then(() => {
+        this.loading = false;
+        app.modal.close();
+      })
+      .catch(() => {
+        this.loading = false;
+        m.redraw();
+      });
   }
 
   data() {

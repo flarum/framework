@@ -9,7 +9,9 @@
 
 namespace Flarum\Gdpr\tests\integration\api;
 
+use Carbon\Carbon;
 use Flarum\Gdpr\Models\ErasureRequest;
+use Flarum\Group\Group;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
@@ -145,6 +147,70 @@ class DeleteUserTest extends TestCase
 
         $user = User::query()->where('id', 2)->first();
         $this->assertNull($user);
+    }
+
+    #[Test]
+    public function user_who_processed_an_erasure_can_be_deleted()
+    {
+        $this->setting('flarum-gdpr.allow-deletion', true);
+
+        $this->prepareDatabase([
+            User::class => [
+                ['id' => 3, 'username' => 'processor', 'email' => 'processor@machine.local', 'is_email_confirmed' => 1],
+            ],
+            'group_user' => [
+                ['user_id' => 3, 'group_id' => Group::ADMINISTRATOR_ID],
+            ],
+            'gdpr_erasure' => [
+                ['id' => 1, 'user_id' => 2, 'verification_token' => 'token', 'status' => ErasureRequest::STATUS_USER_CONFIRMED, 'created_at' => Carbon::now(), 'user_confirmed_at' => Carbon::now()],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('PATCH', '/api/user-erasure-requests/1', [
+                'authenticatedAs' => 3,
+                'json' => ['data' => ['attributes' => ['processedMode' => ErasureRequest::MODE_ANONYMIZATION]]],
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertEquals(3, ErasureRequest::query()->findOrFail(1)->processed_by);
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/users/3', [
+                'authenticatedAs' => 1,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertNull(User::query()->find(3));
+        $this->assertNull(ErasureRequest::query()->findOrFail(1)->processedBy);
+    }
+
+    #[Test]
+    public function admin_can_delete_their_own_account()
+    {
+        $this->setting('flarum-gdpr.allow-deletion', true);
+
+        $this->prepareDatabase([
+            User::class => [
+                ['id' => 3, 'username' => 'admin2', 'email' => 'admin2@machine.local', 'is_email_confirmed' => 1],
+            ],
+            'group_user' => [
+                ['user_id' => 3, 'group_id' => Group::ADMINISTRATOR_ID],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/users/3', [
+                'authenticatedAs' => 3,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertNull(User::query()->find(3));
     }
 
     #[Test]

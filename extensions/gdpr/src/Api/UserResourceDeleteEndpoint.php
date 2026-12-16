@@ -19,13 +19,17 @@ use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use Illuminate\Contracts\Queue\Queue;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
+use Throwable;
 
 class UserResourceDeleteEndpoint
 {
     public function __construct(
         protected SettingsRepositoryInterface $settings,
-        protected Queue $queue
+        protected Queue $queue,
+        protected ConnectionInterface $db,
     ) {
     }
 
@@ -61,23 +65,67 @@ class UserResourceDeleteEndpoint
             throw new ValidationException(['mode' => "Invalid erasure mode: $mode"]);
         }
 
-        ErasureRequest::unguard();
+        try {
+            $erasureRequest = $this->db->transaction(function () use ($user, $actor, $mode): ErasureRequest {
+                /** @var ErasureRequest|null $existing */
+                $existing = ErasureRequest::query()
+                    ->where('user_id', $user->id)
+                    ->lockForUpdate()
+                    ->first();
 
-        $erasureRequest = ErasureRequest::firstOrNew([
-            'user_id' => $user->id,
-        ]);
+                if ($existing && $existing->isInProgress()) {
+                    throw new ValidationException(['request' => 'An erasure request for this user is already being processed.']);
+                }
 
-        $erasureRequest->user_id = $user->id;
-        $erasureRequest->status = ErasureRequest::STATUS_MANUAL;
-        $erasureRequest->created_at = Carbon::now();
-        $erasureRequest->processed_mode = $mode;
-        $erasureRequest->processed_at = Carbon::now();
-        $erasureRequest->processed_by = $actor->id;
+                // Do not treat an already-cancelled row (such as an earlier failed
+                // admin deletion) as a prior request to restore; leaving previous_state
+                // null lets a subsequent failed admin deletion keep its own created_at
+                // and still be retried.
+                $previousState = ($existing !== null
+                    && ! ($existing->status === ErasureRequest::STATUS_CANCELLED && $existing->processed_at === null))
+                    ? $existing->snapshotForRestore()
+                    : null;
+                $request = $existing ?? new ErasureRequest();
+                $now = Carbon::now();
 
-        $erasureRequest->save();
+                ErasureRequest::unguard();
 
-        ErasureRequest::reguard();
+                try {
+                    $request->user_id = $user->id;
+                    $request->status = ErasureRequest::STATUS_MANUAL;
+                    $request->created_at = $now;
+                    $request->processed_mode = $mode;
+                    $request->processed_at = null;
+                    $request->processed_by = $actor->id;
+                    $request->cancelled_at = null;
+                    $request->processor_comment = null;
+                    $request->auto_attempts = 0;
+                    $request->requeue_attempts = 0;
+                    $request->processing_started_at = $now;
+                    $request->previous_state = $previousState;
+                    $request->save();
+                } finally {
+                    ErasureRequest::reguard();
+                }
 
-        $this->queue->push(new ErasureJob($erasureRequest));
+                return $request;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            /** @var ErasureRequest|null $existing */
+            $existing = ErasureRequest::query()->where('user_id', $user->id)->first();
+            if ($existing && $existing->isInProgress()) {
+                throw new ValidationException(['request' => 'An erasure request for this user is already being processed.']);
+            }
+
+            throw $e;
+        }
+
+        try {
+            $this->queue->push(new ErasureJob($erasureRequest));
+        } catch (Throwable $e) {
+            $erasureRequest->releaseProcessing();
+
+            throw $e;
+        }
     }
 }

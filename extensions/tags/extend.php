@@ -213,15 +213,23 @@ return [
                 ->using(new AuditIntegration()),
 
             // The audit `tag` relationship is only meaningful when tags is present
-            // (AuditLog::getTagAttribute() resolves it from the payload).
+            // (its key, `tag_id`, comes from the entry's payload).
+            (new Extend\Model(\Flarum\Audit\AuditLog::class))
+                ->belongsTo('tag', Tag::class, 'tag_id'),
             (new Extend\ApiResource(\Flarum\Audit\Api\Resource\AuditLogResource::class))
                 ->fields(fn () => [
                     Schema\Relationship\ToOne::make('tag')
                         ->type('tags')
-                        ->includable()
-                        ->get(fn ($log) => $log->tag),
+                        ->includable(),
                 ])
-                ->endpoint(Endpoint\Index::class, fn (Endpoint\Index $endpoint) => $endpoint->addDefaultInclude(['tag'])),
+                ->endpoint(Endpoint\Index::class, fn (Endpoint\Index $endpoint) => $endpoint
+                    ->addDefaultInclude(['tag'])
+                    ->eagerLoadWhenIncluded([
+                        'tag' => ['tag.parent'],
+                        'discussion' => ['discussion.tags.parent'],
+                        'newDiscussion' => ['newDiscussion.tags.parent'],
+                        'post' => ['post.discussion.tags.parent'],
+                    ])),
         ])
         ->whenExtensionEnabled('flarum-gdpr', fn () => [
             (new Extend\Event())

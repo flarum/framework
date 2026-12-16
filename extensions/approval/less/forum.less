@@ -12,8 +12,10 @@
 // ancestor, and each popup's own container is left out of it. Every part of the
 // post a reader can see while its menus are closed is still at half strength.
 .Post--unapproved {
+  // `> ul` keeps this off the user card, a sibling of the list whose links are
+  // coloured for the card's own background.
   .Post-header,
-  .Post-header a,
+  .Post-header > ul a,
   .PostUser .PostUser-name,
   .PostUser .PostUser-name a {
     color: var(--muted-more-color);

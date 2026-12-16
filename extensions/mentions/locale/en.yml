@@ -69,7 +69,10 @@ flarum-mentions:
       deleted_text: "[unknown]"
 
     group_mention:
-      deleted_text: "[unknown group]"
+      deleted_text: "[not available]"
+
+    tag_mention:
+      unavailable_text: "[not available]"
 
   # Translations in this namespace are used in emails sent by the forum.
   email:
