@@ -13,6 +13,8 @@ use Flarum\Http\UrlGenerator;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\Filesystem\Cloud;
 use Illuminate\Contracts\Filesystem\Factory;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 class SplashScreen
 {
@@ -189,10 +191,16 @@ class SplashScreen
         // Each version is drawn into a directory of its own, so the outdated
         // ones go with one listing and a delete each, however many screens
         // they hold, even on a remote disk.
-        foreach ($this->assets->directories(self::DIRECTORY) as $directory) {
-            if (basename($directory) !== $version) {
-                $this->assets->deleteDirectory($directory);
+        try {
+            foreach ($this->assets->directories(self::DIRECTORY) as $directory) {
+                if (basename($directory) !== $version) {
+                    $this->assets->deleteDirectory($directory);
+                }
             }
+        } catch (Throwable $e) {
+            resolve(LoggerInterface::class)->error($e->getMessage(), ['exception' => $e]);
+
+            return;
         }
 
         $this->settings->set('splash_version', $version);

@@ -308,7 +308,9 @@ class ForumServiceProvider extends AbstractServiceProvider
             }
         );
 
-        $events->listen(Saved::class, RedrawAppIcon::class);
+        // Redraw after settings validation, before any submitted setting is persisted.
+        $this->container->booted(fn () => $events->listen(Saving::class, RedrawAppIcon::class));
+
         $events->listen(Saved::class, ForgetOutdatedSplashScreens::class);
 
         $events->listen(
