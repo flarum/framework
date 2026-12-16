@@ -349,7 +349,7 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
       const loaded = this.checkModule(namespace, id);
 
       if (loaded) {
-        if (loaded.default !== undefined) return loaded;
+        if (Object.prototype.hasOwnProperty.call(loaded, 'default')) return loaded;
 
         // Shaped as an imported chunk is below. Bundles register the default
         // export itself, which may be a primitive or frozen and can't take it.
@@ -374,7 +374,7 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
       .then(() => {
         const m = this.get(namespace, id);
 
-        m.default ??= m;
+        if (!Object.prototype.hasOwnProperty.call(m, 'default')) m.default = m;
 
         return m;
       });

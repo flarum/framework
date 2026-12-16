@@ -465,4 +465,36 @@ describe('ExportRegistry#asyncModuleImport', () => {
     expect(runtime.mock.calls[0][0]).toBe('34');
     expect(module.default).toBe(Modal);
   });
+
+  // Bundles register a class itself, so the `default` set on a parent class is
+  // a static property its subclasses inherit.
+  it('resolves a subclass in a chunk with itself once its parent was imported (#5807)', async () => {
+    const registry = new ExportRegistry();
+    class ComposerBody {}
+    class ReplyComposer extends ComposerBody {}
+
+    registry.addChunkModule(12, 34, 'core', 'forum/components/ComposerBody');
+    registry.addChunkModule(56, 78, 'core', 'forum/components/ReplyComposer');
+    registry.add('core', 'forum/components/ComposerBody', ComposerBody);
+    registry.add('core', 'forum/components/ReplyComposer', ReplyComposer);
+
+    const runtime: any = jest.fn();
+    runtime.e = jest.fn(() => Promise.resolve());
+    (registry as any)._webpack_runtimes['core'] = runtime;
+
+    expect((await registry.asyncModuleImport('flarum/forum/components/ComposerBody')).default).toBe(ComposerBody);
+    expect((await registry.asyncModuleImport('flarum/forum/components/ReplyComposer')).default).toBe(ReplyComposer);
+  });
+
+  it('resolves a loaded subclass with itself once its parent was imported (#5807)', async () => {
+    const registry = new ExportRegistry();
+    class ComposerBody {}
+    class ReplyComposer extends ComposerBody {}
+
+    registry.add('acme-thing', 'forum/components/ComposerBody', ComposerBody);
+    registry.add('acme-thing', 'forum/components/ReplyComposer', ReplyComposer);
+
+    expect((await registry.asyncModuleImport('ext:acme/thing/forum/components/ComposerBody')).default).toBe(ComposerBody);
+    expect((await registry.asyncModuleImport('ext:acme/thing/forum/components/ReplyComposer')).default).toBe(ReplyComposer);
+  });
 });
