@@ -86,5 +86,22 @@ describe('DiscussionListState', () => {
 
       expect(state.pageSize).toBe(21);
     });
+
+    test('lets the API place a later page while it is not known', async () => {
+      jest.spyOn(app, 'preloadedApiDocument').mockReturnValue(null as any);
+      const find = jest
+        .spyOn(app.store, 'find')
+        .mockResolvedValue(
+          Object.assign([], { payload: { data: [], links: { next: '/' }, meta: { page: { total: 91, offset: 42, limit: 21 } } } }) as any
+        );
+
+      const state = new DiscussionListState({});
+      await state.refresh(3);
+      await state.loadNext();
+
+      expect((find.mock.calls[0][1] as any).page).toMatchObject({ number: 3 });
+      expect((find.mock.calls[0][1] as any).page).not.toHaveProperty('offset');
+      expect((find.mock.calls[1][1] as any).page).toMatchObject({ offset: 63, limit: 21 });
+    });
   });
 });
