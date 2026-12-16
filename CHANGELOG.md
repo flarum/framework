@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.8.23](https://github.com/flarum/framework/compare/v1.8.22...v1.8.23)
+### Fixed
+* Forum failing to boot in browsers without native XSLT when assets had not been republished; core now serves the XSLT polyfill itself (https://github.com/flarum/framework/pull/5734)
+* Posts failing to render after clearing the cache, until it was cleared again (https://github.com/flarum/framework/pull/5703)
+### Changed
+* Update `xslt-polyfill` to 1.0.38 (https://github.com/flarum/framework/pull/5675)
+
 ## [v1.8.22](https://github.com/flarum/framework/compare/v1.8.21...v1.8.22)
 ### Fixed
 * Hide a discussion's first, last and most relevant post when the actor cannot see it (https://github.com/flarum/framework/pull/5533)
