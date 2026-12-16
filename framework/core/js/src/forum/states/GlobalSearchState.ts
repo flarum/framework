@@ -94,7 +94,7 @@ export default class GlobalSearchState extends SearchState {
     if (typeof sort === 'boolean') sort = String(sort);
 
     return {
-      // Kept without a value: a list compares only the keys it is given, so a dropped key would keep the old sort.
+      // Kept without a value: PaginatedListState.paramsChanged() compares only the keys it is given, so a dropped key would keep the old sort.
       sort: typeof sort === 'string' ? sort : undefined,
       q: this.routeSearch(),
       // The server passes a filter list's numbered entries on, and they match no filter.
