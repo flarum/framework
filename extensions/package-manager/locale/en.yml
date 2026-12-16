@@ -27,7 +27,7 @@ flarum-extension-manager:
         search_button: Search
         searching: Searching…
         hint: >-
-          Every Flarum extension published on Packagist, most widely used first.
+          Flarum extensions published on Packagist, most widely used first. Abandoned ones only appear when you search.
         # Against the version this forum RUNS, not against "Flarum 2". A forum on
         # 2.0.0 and one on 2.1.0 get different answers, and saying which version
         # was used is what makes the badge checkable.

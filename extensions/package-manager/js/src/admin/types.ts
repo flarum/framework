@@ -216,6 +216,8 @@ export interface DiscoverPayload {
   results: Found[];
   installedNames?: string[];
   more?: boolean;
+  /** The page the results are from, which can be later than the one asked for. */
+  page?: number;
   error?: string | null;
 }
 

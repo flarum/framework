@@ -285,6 +285,25 @@ describe('Discover', () => {
     expect(tab.results.map((r: any) => r.name)).toEqual(['acme/seo']);
   });
 
+  test('"Show more" carries on from the page the server answered with, not the one asked for', async () => {
+    const tab: any = new (DiscoverTab as any)();
+    tab.attrs = { starting: false, oninstall: () => {} };
+
+    tab.search();
+    calls.shift()!.resolve({ results: [{ name: 'acme/one' }], more: true, page: 2 });
+    await flush();
+    calls.shift(); // the compatibility pass
+
+    tab.showMore();
+    expect(calls[0].opts.url).toContain('page=3&');
+    calls.shift()!.resolve({ results: [{ name: 'acme/two' }], more: true, page: 5 });
+    await flush();
+    calls.shift();
+
+    tab.showMore();
+    expect(calls[0].opts.url).toContain('page=6&');
+  });
+
   describe('a replaced or abandoned package', () => {
     const tab = (verdicts: Record<string, any>, installedNames: string[] = []): any => {
       const t: any = new (DiscoverTab as any)();
