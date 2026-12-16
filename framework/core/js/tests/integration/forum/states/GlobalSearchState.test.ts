@@ -1,7 +1,11 @@
+import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import m from 'mithril';
 import GlobalSearchState from '../../../../src/forum/states/GlobalSearchState';
+import DiscussionListState from '../../../../src/forum/states/DiscussionListState';
+import Discussion from '../../../../src/common/models/Discussion';
 import app from '../../../../src/forum/app';
+import { makeDiscussion } from '../../../factory';
 
 beforeAll(() => {
   bootstrapForum();
@@ -66,7 +70,7 @@ describe('GlobalSearchState keeps only a well-formed sort and filter from the ad
   test('a sort that is not a string is no sort', () => {
     visit('?sort[]=oldest');
 
-    expect(new GlobalSearchState().stickyParams().sort).toBeUndefined();
+    expect(new GlobalSearchState().stickyParams()).toHaveProperty('sort', undefined);
   });
 
   test('a filter that is not a map is no filter', () => {
@@ -88,6 +92,27 @@ describe('GlobalSearchState keeps only a well-formed sort and filter from the ad
 
     expect(params.sort).toBe('oldest');
     expect(params.filter).toEqual({ author: 'alice' });
+  });
+});
+
+describe('GlobalSearchState gives the discussion list its parameters', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('an address without a sort reloads a list sorted oldest first', async () => {
+    jest.spyOn(app, 'preloadedApiDocument').mockReturnValue(null as any);
+    const find = jest
+      .spyOn(app.store, 'find')
+      .mockResolvedValue(Object.assign([new Discussion(makeDiscussion({ id: '1' }))], { payload: { data: [] } }) as any);
+    const list = new DiscussionListState({});
+
+    visit('?sort=oldest');
+    await list.refreshParams(new GlobalSearchState().stickyParams(), 1);
+
+    visit('');
+    await list.refreshParams(new GlobalSearchState().stickyParams(), 1);
+
+    expect(find).toHaveBeenCalledTimes(2);
+    expect((find.mock.calls[1][1] as any).sort).toBeUndefined();
   });
 });
 

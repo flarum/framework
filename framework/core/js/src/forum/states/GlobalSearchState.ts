@@ -92,7 +92,8 @@ export default class GlobalSearchState extends SearchState {
     const filter = m.route.param('filter');
 
     return {
-      ...(typeof sort === 'string' ? { sort } : {}),
+      // Kept without a value: a list compares only the keys it is given, so a dropped key would keep the old sort.
+      sort: (typeof sort === 'string' ? sort : undefined) as string,
       q: this.routeSearch(),
       // Objects must be copied, otherwise they are passed by reference.
       // Which could end up undesirably modifying the mithril route params.
