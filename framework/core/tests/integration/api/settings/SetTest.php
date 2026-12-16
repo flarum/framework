@@ -80,6 +80,21 @@ class SetTest extends TestCase
     }
 
     #[Test]
+    public function max_setting_length_validated_for_dotted_keys()
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'acme-ext.hello' => str_repeat('a', 66000),
+                ],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode());
+    }
+
+    #[Test]
     public function theme_primary_color_rejects_less_import()
     {
         $response = $this->send(
