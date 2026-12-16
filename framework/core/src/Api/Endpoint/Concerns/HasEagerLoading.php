@@ -44,7 +44,7 @@ trait HasEagerLoading
      */
     public function eagerLoad(array|string|Closure $relations): static
     {
-        if (! is_callable($relations)) {
+        if (! $relations instanceof Closure) {
             $this->loadRelations = array_merge($this->loadRelations, array_map('strval', (array) $relations));
         } else {
             $this->loadRelations[] = $relations;
@@ -352,7 +352,7 @@ trait HasEagerLoading
         $relations = [];
 
         foreach ($this->loadRelations as $relation) {
-            if (is_callable($relation)) {
+            if ($relation instanceof Closure) {
                 $returnedRelations = $relation($included, $context);
                 $relations = array_merge($relations, array_map('strval', (array) $returnedRelations));
             } else {
@@ -383,7 +383,7 @@ trait HasEagerLoading
         $includes = $this->stringInclude($this->getInclude($context));
 
         foreach ($this->compileSimpleEagerLoads($context, $includes) as $relation) {
-            if (! is_callable($relation)) {
+            if (! $relation instanceof Closure) {
                 if (Str::startsWith($relation, "$included.")) {
                     $subRelations[] = Str::after($relation, "$included.");
                 }

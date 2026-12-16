@@ -634,6 +634,36 @@ class ApiResourceTest extends TestCase
     }
 
     #[Test]
+    public function custom_relation_named_like_a_php_function_is_loaded_if_added()
+    {
+        $users = null;
+
+        $this->extend(
+            (new Extend\Model(User::class))
+                ->hasOne('file', Post::class, 'user_id'),
+            (new Extend\ApiResource(UserResource::class))
+                ->endpoint(Index::class, function (Index $endpoint) use (&$users) {
+                    return $endpoint
+                        ->eagerLoad('file')
+                        ->after(function ($context, $data) use (&$users) {
+                            $users = $data;
+
+                            return $data;
+                        });
+                })
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/api/users', [
+                'authenticatedAs' => 1,
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), $response->getBody()->getContents());
+        $this->assertFalse($users->filter->relationLoaded('file')->isEmpty());
+    }
+
+    #[Test]
     public function custom_second_level_relation_is_not_loaded_by_default()
     {
         $users = null;
