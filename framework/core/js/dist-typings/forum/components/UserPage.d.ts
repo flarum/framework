@@ -16,6 +16,11 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
      * The user this page is for.
      */
     user: User | null;
+    /**
+     * What loading the user failed with, if it failed. The page shows it in place
+     * of the profile.
+     */
+    protected loadError: unknown;
     oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
     /**
      * Base view template for the user page.
@@ -53,6 +58,10 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
      * Resolves once `this.user` is set so that subclasses can safely chain
      * dependent work (e.g. fetching related resources keyed off the user id). It
      * does not wait for that background fetch.
+     *
+     * Rejects if the user can't be loaded, after the page has been set to show the
+     * error. A caller that chains work onto it must handle that; one that ignores
+     * the promise need not.
      */
     loadUser(username: string): Promise<void>;
     /**
