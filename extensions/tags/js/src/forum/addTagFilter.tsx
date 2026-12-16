@@ -49,7 +49,11 @@ export default function addTagFilter() {
       tag = findTag(slug);
     }
 
-    if ((slug && !tag) || (tag && !tag.isChild() && !tag.children())) {
+    // This runs on every redraw, and a request that settles causes one. Asking again
+    // for a tag the last answer did not bring would repeat for as long as the page is open.
+    const page = this.current;
+
+    if (page.get('requestedTag') !== slug && ((slug && !tag) || (tag && !tag.isChild() && !tag.children()))) {
       if (this.currentTagLoading) {
         return;
       }
@@ -67,7 +71,10 @@ export default function addTagFilter() {
 
           m.redraw();
         })
+        // The request has shown its own error.
+        .catch(() => {})
         .finally(() => {
+          page.set('requestedTag', slug);
           this.currentTagLoading = false;
         });
     }

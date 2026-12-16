@@ -4,6 +4,7 @@ import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { jest } from '@jest/globals';
 
+import PageState from 'flarum/common/states/PageState';
 import GlobalSearchState from 'flarum/forum/states/GlobalSearchState';
 
 import addTagFilter from '../../../src/forum/addTagFilter';
@@ -131,6 +132,55 @@ describe('app.currentTag()', () => {
     routeTagsParam = 'bugs';
 
     expect(app.currentTag()!.slug()).toBe('bugs');
+  });
+});
+
+describe('when the current tag has to be requested', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  let current: PageState;
+
+  beforeEach(() => {
+    current = app.current;
+    app.current = new PageState(null);
+  });
+
+  afterEach(() => {
+    app.current = current;
+    jest.restoreAllMocks();
+  });
+
+  // A failed request redraws the page, and the page asks for its tag on every redraw.
+  it.each([
+    ['fails', () => Promise.reject(new Error('not found'))],
+    ['answers with a tag under another slug', () => Promise.resolve()],
+  ])('asks once per visit if the request %s', async (_name, response) => {
+    const find = jest.spyOn(app.store, 'find').mockImplementation(response as any);
+    routeTagsParam = 'missing';
+
+    for (let i = 0; i < 3; i++) {
+      expect(app.currentTag(true)).toBeUndefined();
+      await settle();
+    }
+
+    expect(find).toHaveBeenCalledTimes(1);
+
+    app.current = new PageState(null);
+    app.currentTag(true);
+
+    expect(find).toHaveBeenCalledTimes(2);
+    await settle();
+  });
+
+  it('still shows a known tag whose children could not be loaded', async () => {
+    app.store.pushPayload({ data: [{ id: '5', type: 'tags', attributes: { slug: 'childless', name: 'Childless' } }] } as any);
+    const find = jest.spyOn(app.store, 'find').mockRejectedValue(new Error('unavailable'));
+    routeTagsParam = 'childless';
+
+    app.currentTag(true);
+    await settle();
+
+    expect(app.currentTag(true)?.slug()).toBe('childless');
+    expect(find).toHaveBeenCalledTimes(1);
   });
 });
 

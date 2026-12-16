@@ -111,7 +111,8 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
    *
    * Resolves once `this.user` is set so that subclasses can safely chain
    * dependent work (e.g. fetching related resources keyed off the user id). It
-   * does not wait for that background fetch.
+   * does not wait for that background fetch. If the visitor has left the page by
+   * the time the user arrives, `show()` is not called.
    */
   loadUser(username: string): Promise<void> {
     // A response that arrives after the visitor has left must not reach the next page's state.
@@ -147,6 +148,13 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
       profileLoaded.add(user);
 
       resolved(user);
+
+      // Not left to `show()`: what extensions add to it must not run either.
+      if (app.current !== state) {
+        this.user = user;
+        return;
+      }
+
       this.show(user);
     });
   }

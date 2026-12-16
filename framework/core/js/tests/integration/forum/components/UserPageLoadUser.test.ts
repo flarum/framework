@@ -14,10 +14,12 @@ beforeAll(() => bootstrapForum());
 function open(username: string) {
   const shown: unknown[] = [];
   let loaded: Promise<void> = Promise.resolve();
+  let page!: UserPage;
 
   class TestUserPage extends UserPage {
     oninit(vnode: any) {
       super.oninit(vnode);
+      page = this;
       loaded = this.loadUser(username);
     }
 
@@ -38,7 +40,7 @@ function open(username: string) {
 
   mq(TestUserPage, {});
 
-  return { shown, loaded };
+  return { shown, loaded, page };
 }
 
 /**
@@ -173,6 +175,27 @@ describe('UserPage.loadUser', () => {
       await left.loaded;
 
       expect(current.get('resolvedUser')).toBeUndefined();
+    });
+
+    it('is not shown once the visitor has gone to another page', async () => {
+      let respond: (user: any) => void = () => {};
+      find.mockImplementationOnce((() => new Promise((resolve) => (respond = resolve))) as any);
+
+      const left = open('19');
+      open('oscar');
+      const current = app.current;
+      const setTitle = jest.spyOn(app, 'setTitle');
+      const push = jest.spyOn(app.history, 'push');
+      const user = pushAuthor('19', 'quinn');
+      respond(user);
+      await left.loaded;
+
+      expect(left.shown).toEqual([]);
+      expect(current.get('user')).toBeUndefined();
+      expect(setTitle).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+      // Work chained onto `loadUser` can still rely on the user being set.
+      expect(left.page.user).toBe(user);
     });
   });
 
