@@ -15,6 +15,7 @@ use Flarum\Api\Endpoint;
 use Flarum\Api\Resource;
 use Flarum\Api\Schema;
 use Flarum\Foundation\ValidationException;
+use Flarum\Gdpr\ErasureModes;
 use Flarum\Gdpr\Events\ErasureCancelled;
 use Flarum\Gdpr\Events\ErasureRequested;
 use Flarum\Gdpr\Jobs\ErasureJob;
@@ -166,10 +167,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                 ->visible($this->canProcess(...))
                 ->writableOnUpdate()
                 ->requiredOnUpdate()
-                ->in(array_keys(array_filter([
-                    ErasureRequest::MODE_ANONYMIZATION => $this->settings->get('flarum-gdpr.allow-anonymization'),
-                    ErasureRequest::MODE_DELETION => $this->settings->get('flarum-gdpr.allow-deletion'),
-                ]))),
+                ->in((new ErasureModes($this->settings))->enabled()),
             Schema\Str::make('processorComment')
                 ->visible($this->canProcess(...))
                 ->writableOnUpdate()
