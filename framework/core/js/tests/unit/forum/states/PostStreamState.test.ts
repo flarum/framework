@@ -63,11 +63,11 @@ function postsFor(ids: string[]): Post[] {
   return ids.map((id) => app.store.getById<Post>('posts', id)!);
 }
 
-// preloadedNearPage only reads the store + discussion.postIds() — no component
-// state — so we can call it off a bare prototype instance.
-function nearPage(discussion: Discussion): Post[] {
+// preloadedNearPage needs no component state, so we can call it off a bare
+// prototype instance.
+function nearPage(discussion: Discussion, pagePostIds?: string[]): Post[] {
   const page = Object.create(DiscussionPage.prototype) as DiscussionPage;
-  return page.preloadedNearPage(discussion);
+  return page.preloadedNearPage(discussion as any, pagePostIds);
 }
 
 describe('PostStreamState', () => {
@@ -143,10 +143,99 @@ describe('PostStreamState', () => {
       expect(nearPage(discussion).map((p) => p.id())).toEqual(postIds.slice(4, 7));
     });
 
+    test('returns the page the document names, not a longer run of other included posts', () => {
+      const { discussion, postIds } = seedStore(21, [0, 1, 2, 20]);
+
+      expect(nearPage(discussion, [postIds[20]]).map((p) => p.id())).toEqual([postIds[20]]);
+    });
+
+    test('does not extend the page with an included post right next to it', () => {
+      const { discussion, postIds } = seedStore(6, [0, 1, 2, 3]);
+
+      expect(nearPage(discussion, postIds.slice(0, 3)).map((p) => p.id())).toEqual(postIds.slice(0, 3));
+    });
+
     test('returns an empty array when no posts are loaded (in-app navigation)', () => {
       const { discussion } = seedStore(3, []);
 
       expect(nearPage(discussion)).toEqual([]);
+    });
+  });
+
+  describe('posts that were only included by the discussion', () => {
+    let find: ReturnType<typeof jest.spyOn>;
+
+    afterEach(() => find.mockRestore());
+
+    function stream(respond: (ids: string[]) => Promise<Post[]>) {
+      const { discussion, postIds } = seedStore(6, [0, 1, 2, 4, 5]);
+      find = jest.spyOn(app.store, 'find').mockImplementation(((_type: string, ids: string[]) => respond(ids)) as any);
+
+      PostStreamState.markIncluded(postsFor([postIds[4]]));
+
+      return { discussion, postIds, state: new PostStreamState(discussion, postsFor(postIds.slice(0, 3))) };
+    }
+
+    test('are requested when the stream reaches them, then count as loaded', async () => {
+      const { postIds, state } = stream((ids) => Promise.resolve(postsFor(ids).filter(Boolean)));
+
+      state.visibleEnd = 6;
+      expect(state.posts()[4]).toBeNull();
+
+      await state.loadRange(3, 6);
+
+      expect(find).toHaveBeenCalledWith('posts', [postIds[3], postIds[4]]);
+      expect(state.posts()[4]?.id()).toBe(postIds[4]);
+
+      find.mockClear();
+      await state.loadRange(4, 6);
+      expect(find).not.toHaveBeenCalled();
+    });
+
+    test('are requested again after a request for them failed', async () => {
+      const { postIds, state } = stream(() => Promise.reject(new Error('offline')));
+
+      await expect(state.loadRange(4, 6)).rejects.toThrow('offline');
+      await expect(state.loadRange(4, 6)).rejects.toThrow('offline');
+
+      expect(find).toHaveBeenLastCalledWith('posts', [postIds[4]]);
+    });
+
+    test('are still requested by a later stream, until one has loaded them', async () => {
+      const { discussion, postIds } = stream((ids) => Promise.resolve(postsFor(ids)));
+
+      await new PostStreamState(discussion).loadRange(4, 6);
+      expect(find).toHaveBeenCalledWith('posts', [postIds[4]]);
+
+      find.mockClear();
+      PostStreamState.markIncluded(postsFor([postIds[4]]));
+      await new PostStreamState(discussion).loadRange(4, 6);
+      expect(find).not.toHaveBeenCalled();
+    });
+
+    test('stay visible when the response leaves them out', async () => {
+      const { postIds, state } = stream(() => Promise.resolve([]));
+
+      state.visibleEnd = 6;
+      await state.loadRange(4, 6);
+
+      expect(state.posts()[4]?.id()).toBe(postIds[4]);
+    });
+
+    test('can be jumped to when the response leaves them out', async () => {
+      const { postIds, state } = stream((ids) => Promise.resolve(postsFor(ids.filter((id) => id !== postIds[4])).filter(Boolean)));
+
+      await state.goToIndex(4);
+
+      expect(state.posts().map((p) => p?.id())).toContain(postIds[4]);
+    });
+
+    test('count as loaded once they are part of a page that is shown', () => {
+      const { postIds, state } = stream(() => Promise.resolve([]));
+
+      state.show(postsFor(postIds.slice(4, 6)));
+
+      expect(state.posts().map((p) => p?.id())).toEqual(postIds.slice(4, 6));
     });
   });
 
