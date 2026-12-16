@@ -73,7 +73,7 @@ export default class FlagPostModal extends FormModal {
           <textarea
             className="FormControl"
             name="reasonDetail"
-            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_label')}
+            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             placeholder={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             value={this.reasonDetail()}
             oninput={withAttr('value', this.reasonDetail)}
@@ -103,7 +103,7 @@ export default class FlagPostModal extends FormModal {
           <textarea
             className="FormControl"
             name="reasonDetail"
-            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_label')}
+            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             placeholder={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             value={this.reasonDetail()}
             oninput={withAttr('value', this.reasonDetail)}
@@ -123,7 +123,7 @@ export default class FlagPostModal extends FormModal {
           <textarea
             className="FormControl"
             name="reasonDetail"
-            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_label')}
+            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             placeholder={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             value={this.reasonDetail()}
             oninput={withAttr('value', this.reasonDetail)}
