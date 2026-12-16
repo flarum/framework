@@ -76,4 +76,81 @@ describe('Routes extender', () => {
     // @ts-ignore
     expect(app.route.nonexistent()).toBe('/nonexistent');
   });
+
+  test('removed route no longer works', () => {
+    app.bootExtensions({
+      first: {
+        extend: [new Routes().add('removable', '/removable', null)],
+      },
+      second: {
+        extend: [new Routes().remove('removable')],
+      },
+    });
+
+    app.boot();
+
+    expect(app.routes).not.toHaveProperty('removable');
+    expect(() => app.route('removable')).toThrow();
+  });
+
+  test.each([
+    ['remove then add', new Routes().remove('replaceable').add('replaceable', '/replaced', null)],
+    ['add then remove', new Routes().add('replaceable', '/replaced', null).remove('replaceable')],
+  ])('a route removed and added by the same extender is replaced (%s)', (_order, replacing) => {
+    app.bootExtensions({
+      first: {
+        extend: [new Routes().add('replaceable', '/original', null)],
+      },
+      second: {
+        extend: [replacing],
+      },
+    });
+
+    app.boot();
+
+    expect(app.route('replaceable')).toBe('/replaced');
+  });
+
+  test('a route registered in an initializer is removed', () => {
+    app.initializers.add('test-route-initializer', () => {
+      app.routes.fromInitializer = { path: '/from-initializer', component: null };
+    });
+
+    app.bootExtensions({
+      test: {
+        extend: [new Routes().remove('fromInitializer')],
+      },
+    });
+
+    app.boot();
+    app.initializers.remove('test-route-initializer');
+
+    expect(app.routes).not.toHaveProperty('fromInitializer');
+  });
+
+  test('removing a route that does not exist does not throw', () => {
+    app.bootExtensions({
+      test: {
+        extend: [new Routes().remove('neverRegistered')],
+      },
+    });
+
+    expect(() => app.boot()).not.toThrow();
+  });
+
+  test('removing a route leaves other routes intact', () => {
+    app.bootExtensions({
+      first: {
+        extend: [new Routes().add('kept', '/kept', null).add('dropped', '/dropped', null)],
+      },
+      second: {
+        extend: [new Routes().remove('dropped')],
+      },
+    });
+
+    app.boot();
+
+    expect(app.route('kept')).toBe('/kept');
+    expect(app.routes).not.toHaveProperty('dropped');
+  });
 });
