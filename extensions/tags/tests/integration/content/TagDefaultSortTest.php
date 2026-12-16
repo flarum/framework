@@ -24,9 +24,10 @@ use PHPUnit\Framework\Attributes\Test;
  * discussions arrive in the right order to begin with instead of being
  * reordered in front of the reader.
  *
- * An explicit `?sort=` in the URL always wins: the default answers "what should
- * this tag look like when nobody has asked for anything", not "how must this
- * tag always look".
+ * A `?sort=` in the URL wins: the default answers "what should this tag look
+ * like when nobody has asked for anything", not "how must this tag always
+ * look". An empty `?sort=` or a `?sort[]=` list asks for nothing, so the
+ * default applies.
  */
 class TagDefaultSortTest extends TestCase
 {
