@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Apply;
 
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
@@ -46,6 +47,70 @@ class Rollback
         protected ?string $installPath = null,
         protected ?string $savedManifests = null,
     ) {
+    }
+
+    /** @return list<Change> every package a put-back may move */
+    public function changes(): array
+    {
+        return array_values(array_map(
+            fn (array $entry) => Change::fromArray((array) $entry['change']),
+            array_filter($this->journal->entries(), fn (array $entry) => isset($entry['change']))
+        ));
+    }
+
+    /**
+     * Refuses, with nothing changed, when an old copy is gone or a folder cannot be moved.
+     *
+     * run() cannot tell a copy that is gone from a package the swap never reached,
+     * and would put the old composer.lock over the new package.
+     */
+    public function refuseUnlessPossible(bool $registered): void
+    {
+        $gone = $blocked = [];
+
+        // Once the new packages are registered, the old lock and the journal are what says how to go back.
+        if ($registered && $this->savedManifests !== null) {
+            foreach ([$this->savedManifests.'/composer.lock.before', $this->journal->path()] as $file) {
+                is_file($file) || $gone[] = basename($file);
+            }
+        }
+
+        foreach ($this->journal->entries() as $entry) {
+            if (! isset($entry['change'])) {
+                continue;
+            }
+
+            $change = Change::fromArray((array) $entry['change']);
+            $live = $this->path($this->vendorDir, $change->relativePath());
+            $stash = $this->path($this->trashDir, (string) ($entry['trash'] ?? $change->trashName()));
+            // An undo by an earlier version, cut off after it restored this one.
+            $restored = $change->op === Change::REMOVE ? is_dir($live) : $this->movedAside($change);
+
+            if ($change->op !== Change::ADD && Journal::isDone($entry) && ! is_dir($stash) && ! $restored) {
+                $gone[] = $change->package;
+            }
+
+            // A folder moved to another parent must itself be writable.
+            array_push($blocked, $live, dirname($live), $stash);
+        }
+
+        if ($gone !== []) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.copies_gone', ['packages' => implode(', ', $gone)]), 'copies_gone');
+        }
+
+        array_push($blocked, $this->vendorDir, $this->vendorDir.'/composer', $this->trashDir);
+
+        foreach (['composer.lock', 'composer.json'] as $file) {
+            if ($this->installPath !== null && is_file($this->savedManifests.'/'.$file.'.before')) {
+                $blocked[] = $this->installPath.'/'.$file;
+            }
+        }
+
+        $blocked = array_values(array_unique(array_filter($blocked, fn (string $path) => file_exists($path) && ! is_writable($path))));
+
+        if ($blocked !== []) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.not_writable', ['paths' => implode("\n", array_slice($blocked, 0, 10))]), 'not_writable');
+        }
     }
 
     /**
@@ -146,8 +211,9 @@ class Rollback
         // An earlier put-back copied the stash in across filesystems and was killed
         // deleting it: the live copy is the whole one, what is left of the stash is not.
         // A marker from the betas names no source, and they wrote one on forward copies
-        // from staging too: it is the stash's copy only if what is left of the stash matches it.
-        if (Tree::finishMove($stash, $live, fn (): bool => $this->holds($live, $stash))) {
+        // from staging too: it is the stash's copy only if the new version was moved
+        // aside first, and what is left of the stash matches it.
+        if (Tree::finishMove($stash, $live, fn (): bool => ($change->op === Change::REMOVE || $this->movedAside($change)) && $this->holds($live, $stash))) {
             return;
         }
 
@@ -176,6 +242,15 @@ class Rollback
         if (! Tree::move($stash, $live)) {
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.rollback.restore_failed', ['from' => $stash, 'to' => $live]));
         }
+    }
+
+    /** Whether this run's new version was moved aside: an earlier run's, left under the same name, is older than the journal. */
+    protected function movedAside(Change $change): bool
+    {
+        $aside = $this->path($this->trashDir, $change->trashName().'.rolledback');
+        clearstatcache();
+
+        return is_dir($aside) && (int) @filectime($aside) >= (int) @filemtime($this->journal->path());
     }
 
     /** Whether every file left in $part is in $whole, the same. */

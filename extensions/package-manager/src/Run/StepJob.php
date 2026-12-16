@@ -9,7 +9,6 @@
 
 namespace Flarum\ExtensionManager\Run;
 
-use Flarum\Locale\TranslatorInterface;
 use Flarum\Queue\AbstractJob;
 use Illuminate\Contracts\Bus\Dispatcher;
 
@@ -116,23 +115,11 @@ class StepJob extends AbstractJob
     }
 
     /**
-     * A failed job must not leave the run looking alive.
-     *
-     * Otherwise the job dies, the run still says `running`, and every later
-     * update is refused because something looks busy. Recording the failure means the admin
-     * screen can show it and offer a rollback.
+     * A failed job must not leave the run looking alive: every later update
+     * would be refused because something looks busy.
      */
     public function failed(\Throwable $e): void
     {
-        $store = resolve(RunStore::class);
-        $run = $store->load($this->runId);
-
-        if ($run !== null && ! $run->isFinished()) {
-            $translator = resolve(TranslatorInterface::class);
-            $error = $translator->trans('flarum-extension-manager.api.run.worker_stopped', ['error' => $e->getMessage()]);
-            $step = $translator->trans('flarum-extension-manager.api.run.queue_worker');
-
-            $store->save($run->failed($error, $step, time(), resolve(StepRunner::class)->failedNote($step, $error)));
-        }
+        resolve(StepRunner::class)->workerStopped($this->runId, $e);
     }
 }

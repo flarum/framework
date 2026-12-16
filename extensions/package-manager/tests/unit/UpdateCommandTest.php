@@ -565,8 +565,7 @@ class UpdateCommandTest extends TestCase
         $this->site(require: ['a/thing' => '^1.0'], installed: ['a/thing' => '1.0.0']);
         (new WorkDir(EnglishTranslator::make(), $this->dir, 'r-failed'))->create();
         $this->store()->save(Run::start('r-failed', time() - 120)->enteredPhase('apply', time() - 30)->failed('could not move acme/p back', 'apply → swap', time() - 30, 'failed', 'apply', 'swap'));
-        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir, $this->dir, 'r-failed');
-        \Flarum\ExtensionManager\Apply\Swapping::back(EnglishTranslator::make(), $this->dir);
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir, $this->dir, 'r-failed', \Flarum\ExtensionManager\Apply\Swapping::BACK);
 
         $tester = $this->runCommand(['packages' => ['a/thing']], ['plan' => ['work out the change']]);
 

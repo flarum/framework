@@ -37,8 +37,7 @@ class Swapper
     }
 
     /**
-     * Flarum core LAST: the step that swaps it is the one that brings the
-     * database up to date.
+     * Flarum core last, so recovery needs the run's copies of it for as short a time as possible.
      *
      * @param list<Change> $plan
      * @return list<Change>
@@ -81,16 +80,18 @@ class Swapper
      * has written every entry back.
      *
      * @param list<Change> $plan
+     * @return bool whether Composer's map changed
      */
-    public function guard(array $plan): void
+    public function guard(array $plan): bool
     {
         try {
-            $this->protectOwnBootstrap($plan);
-            AutoloadFiles::withdraw(
+            $redirected = $this->protectOwnBootstrap($plan);
+
+            return AutoloadFiles::withdraw(
                 $this->vendorDir,
                 array_map(fn (Change $c) => $c->relativePath(), $plan),
                 rtrim($this->vendorDir, '/').'/'.self::OWN_BOOTSTRAP
-            );
+            ) !== [] || $redirected;
         } catch (\RuntimeException $e) {
             throw new \RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $e->getMessage()]), 0, $e);
         }
@@ -103,12 +104,12 @@ class Swapper
      *
      * @param list<Change> $plan
      */
-    public function protectOwnBootstrap(array $plan): void
+    public function protectOwnBootstrap(array $plan): bool
     {
         $own = array_values(array_filter($plan, fn (Change $c) => $c->package === self::OWN_PACKAGE));
 
         if ($own === []) {
-            return;
+            return false;
         }
 
         $copy = rtrim($this->vendorDir, '/').'/'.self::EARLY_COPY;
@@ -122,6 +123,8 @@ class Swapper
         }
 
         AutoloadFiles::redirect($this->vendorDir, self::OWN_BOOTSTRAP, self::EARLY_COPY);
+
+        return true;
     }
 
     /**

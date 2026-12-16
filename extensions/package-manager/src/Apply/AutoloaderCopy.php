@@ -18,20 +18,29 @@ namespace Flarum\ExtensionManager\Apply;
  * A put-back restores exactly the tree this copy describes, so when Composer
  * cannot rebuild the autoloader afterwards (no network, a Composer that the
  * swap itself replaced), putting the copy back is the correct autoloader rather
- * than a guess. Without it the 2.1.0-beta.3 rehearsal put every file back and
- * left autoload_files.php requiring a bootstrap that had just been removed: the
- * forum answered 500 to every request.
+ * than a guess.
  */
 class AutoloaderCopy
 {
     public const DIR = 'autoloader.before';
 
+    public static function taken(string $workDir): bool
+    {
+        return is_file($workDir.'/'.self::DIR.'/complete');
+    }
+
+    /** False for the copy taken as an undo starts, of a run that swapped without taking one: it describes the newer tree. */
+    public static function fromBeforeTheSwap(string $workDir): bool
+    {
+        return self::taken($workDir) && @file_get_contents($workDir.'/'.self::DIR.'/complete') !== 'late';
+    }
+
     /** Taken once per run: a resumed swap must not copy its own half-swapped state. */
-    public static function take(string $vendorDir, string $workDir): void
+    public static function take(string $vendorDir, string $workDir, bool $beforeTheSwap = true): void
     {
         $copy = $workDir.'/'.self::DIR;
 
-        if (is_file($copy.'/complete')) {
+        if (self::taken($workDir)) {
             return;
         }
 
@@ -45,7 +54,7 @@ class AutoloaderCopy
 
         $autoload = rtrim($vendorDir, '/').'/autoload.php';
 
-        if ((is_file($autoload) && ! @copy($autoload, $copy.'/autoload.php')) || @file_put_contents($copy.'/complete', (string) time()) === false) {
+        if ((is_file($autoload) && ! @copy($autoload, $copy.'/autoload.php')) || @file_put_contents($copy.'/complete', $beforeTheSwap ? (string) time() : 'late') === false) {
             throw new \RuntimeException($copy);
         }
     }
@@ -55,7 +64,7 @@ class AutoloaderCopy
     {
         $copy = $workDir.'/'.self::DIR;
 
-        if (! is_file($copy.'/complete')) {
+        if (! self::taken($workDir)) {
             return false;
         }
 

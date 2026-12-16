@@ -16,8 +16,9 @@
  * recovery could run. Loads the package where it is, else a whole copy of it
  * from the run (the staged new version, or the old one in the trash), else
  * answers "being updated". The rebuild after the swap points the entry back.
- * Only this run's copies count: the staged one and the exact trash name of the
- * version it replaces, never another copy kept in the trash.
+ * Only this run's copies count: the staged one, the exact trash name of the
+ * version it replaces and, going back, the new version moved aside under that
+ * name. And only a version that knows the marker: an older one would boot Flarum.
  */
 (static function (): void {
     $prefix = 'Flarum\\ExtensionManager\\';
@@ -28,7 +29,7 @@
     $marker = json_decode((string) @file_get_contents(__DIR__.'/.extension-manager-swapping.json'), true);
 
     if (is_array($marker) && is_string($marker['storage'] ?? null) && is_string($marker['run'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,64}$/', $marker['run'])) {
-        $staged = $trash = [];
+        $staged = $trash = $aside = [];
 
         foreach (['extension-manager', 'millwright'] as $name) {
             $own = $marker['storage'].'/'.$name;
@@ -36,6 +37,7 @@
 
             if (is_string($trashName) && $trashName !== '' && ! str_contains($trashName, '/')) {
                 $trash[] = $own.'/trash/'.$trashName;
+                $aside[] = $own.'/trash/'.$trashName.'.rolledback';
             }
         }
 
@@ -46,7 +48,7 @@
          * one in the trash going back.
          */
         $candidates = ($marker['direction'] ?? '') === 'back'
-            ? [...$trash, $vendor, ...$staged]
+            ? [...$trash, $vendor, ...$aside, ...$staged]
             : [...$staged, $vendor, ...$trash];
 
         // A copy whose move is still deleting its source is the whole one (Tree::copyMove()).
@@ -54,7 +56,7 @@
     }
 
     foreach ($candidates as $dir) {
-        if (! is_file($dir.'/bootstrap/web-reset.php') || ! is_dir($dir.'/src')) {
+        if (! is_file($dir.'/bootstrap/web-reset.php') || ! is_file($dir.'/src/Run/Unfinished.php')) {
             continue;
         }
 

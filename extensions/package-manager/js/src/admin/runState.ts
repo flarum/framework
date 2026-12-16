@@ -140,9 +140,9 @@ export const PAUSE_AFTER = 8;
  * another driver may well be advancing it; this call simply did not land.
  *
  * And a failure to DRIVE is not a reason to stop WATCHING. `/extension-manager/step`
- * is a POST that takes the lock; `/extension-manager/state` is a GET that does not
- * take it. When the first fails the second still works, and the panel's whole
- * job is to show progress. Falling back is what stops a completed update
+ * is a POST that does an item; `/extension-manager/state` is a GET that only reads
+ * the run (and finishes an undo that was cut off). When the first fails the second
+ * usually still works, and the panel's whole job is to show progress. Falling back is what stops a completed update
  * looking frozen at step one.
  */
 export function pollOutcome(status: number | null, misses: number, readsFailing = true): PollOutcome {

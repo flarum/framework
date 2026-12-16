@@ -18,6 +18,7 @@ use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Run\Stopping;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -139,7 +140,7 @@ class StopContinuationStatusTest extends TestCase
 
         $this->assertSame(Status::STUCK, $status['code']);
         $this->assertStringContainsString('composer install', implode(' ', $status['lines']));
-        $this->assertStringContainsString(Swapping::FILE, implode(' ', $status['lines']));
+        $this->assertStringContainsString('flarum migrate', implode(' ', $status['lines']));
     }
 
     public function test_status_is_not_idle_while_a_lock_is_held(): void
@@ -215,6 +216,10 @@ class StopContinuationStatusTest extends TestCase
     /** A Stop that cannot be written is not "too late": it says which file it could not write. */
     public function test_a_stop_that_cannot_be_written_says_so_rather_than_too_late(): void
     {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root can write anywhere');
+        }
+
         [$runner] = $this->runner(['plan' => ['resolve'], 'fetch' => ['a'], 'apply' => ['swap']]);
         $runner->begin('r1');
         @mkdir($this->runs().'/r1');
@@ -234,6 +239,10 @@ class StopContinuationStatusTest extends TestCase
     /** A Stop that could not put the manifests back says so, with where the saved copies are. */
     public function test_a_stop_that_cannot_put_the_manifests_back_says_so(): void
     {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root can write anywhere');
+        }
+
         [$runner] = $this->runner(['plan' => ['resolve'], 'fetch' => ['a', 'b'], 'apply' => ['swap']]);
         $runner->begin('r1');
         $runner->step('r1');
@@ -249,6 +258,30 @@ class StopContinuationStatusTest extends TestCase
 
         $this->assertSame(Run::FAILED, $run->state);
         $this->assertStringContainsString('composer.lock could not be put back', (string) $run->log[array_key_last($run->log)]);
+    }
+
+    /** Killed between the two: the run must already say it stopped, or it carries on by the old composer.lock. */
+    public function test_a_stop_is_recorded_before_the_manifests_go_back(): void
+    {
+        [$runner] = $this->runner(['plan' => ['resolve'], 'fetch' => ['a', 'b'], 'apply' => ['swap']]);
+        $runner->begin('r1');
+        $runner->step('r1');
+        $this->manifests('r1');
+        $lock = (string) file_get_contents($this->base.'/composer.lock');
+        Stopping::request($this->runs(), 'r1', 'Admin', $this->base);
+        rename($this->runs().'/r1.json', $this->runs().'/r1.kept');
+        mkdir($this->runs().'/r1.json');   // the record cannot be saved
+        $run = Run::fromArray(json_decode((string) file_get_contents($this->runs().'/r1.kept'), true));
+
+        try {
+            Stopping::stop(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->runs()), $run, 'Admin', $this->base);
+
+            throw new Unreached('the record was not supposed to be writable');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertSame($lock, file_get_contents($this->base.'/composer.lock'));
+        $this->assertFileExists($this->runs().'/r1/'.Stopping::FILE, 'the next step would not stop it again');
     }
 
     private function stepWithStopArrivingMidItem(StepRunner $runner, string $id): Run

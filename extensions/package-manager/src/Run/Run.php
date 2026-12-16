@@ -168,37 +168,18 @@ class Run
     }
 
     /**
-     * A run that failed while Finishing up, started again from that phase's
-     * first step. Only that phase: by then every file is in place, and its
-     * steps (registering with Composer, migrations, assets, caches, the health
-     * check) are each safe to repeat.
+     * Running from Finishing up's first step: a run that failed in that phase, or
+     * one whose swap was finished without its driver. Only that phase: by then
+     * every file is in place, and its steps (registering with Composer,
+     * migrations, assets, caches, the health check) are each safe to repeat.
      */
-    public function retryingFinalise(int $now, string $note): self
+    public function finalising(int $now, string $note): self
     {
         return $this->copy([
             'state' => self::RUNNING,
             'phase' => 'finalise',
             'items' => [],
             'index' => 0,
-            'error' => null,
-            'errorStep' => null,
-            'errorPhase' => null,
-            'errorItem' => null,
-            'movedAt' => $now,
-            'log' => [...$this->log, $note],
-        ]);
-    }
-
-    /**
-     * Failed on the current item, which has since been completed by someone
-     * else (Run\Unfinished finishing a swap whose worker died): running again,
-     * from the next item.
-     */
-    public function recovered(int $now, string $note): self
-    {
-        return $this->copy([
-            'state' => self::RUNNING,
-            'index' => $this->index + 1,
             'error' => null,
             'errorStep' => null,
             'errorPhase' => null,

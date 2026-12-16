@@ -16,9 +16,7 @@ use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Undo is never offered across a core version change. The 2.1.0-beta.3
- * rehearsal took over a forum whose last run was made on 2.0.2 by Millwright,
- * and offered "Undo this update" on 2.1.
+ * Undo is never offered across a core version change.
  */
 class UndoAcrossCoreChangeTest extends TestCase
 {
@@ -30,6 +28,8 @@ class UndoAcrossCoreChangeTest extends TestCase
         mkdir($this->dir.'/vendor/composer', 0775, true);
         mkdir($this->dir.'/runs', 0775, true);
         $this->core('2.0.2');
+        mkdir($this->dir.'/runs/r1', 0775, true);
+        touch($this->dir.'/runs/r1/composer.lock.before');
     }
 
     protected function tearDown(): void
@@ -91,7 +91,7 @@ class UndoAcrossCoreChangeTest extends TestCase
 
     public function test_a_run_with_no_record_is_not_undoable(): void
     {
-        // Written by Millwright before the hand-over: it recorded no version.
+        // An older run recorded no version.
         $run = Run::start('r1', 1000)->finished(1001, 'done');
         file_put_contents($this->dir.'/runs/r1.json', json_encode($run->toArray()));
 
@@ -116,5 +116,14 @@ class UndoAcrossCoreChangeTest extends TestCase
 
         $this->assertTrue($store->undoable($run));
         $this->assertFalse($store->undoable(Run::start('r2', 1000)));
+    }
+
+    public function test_a_run_that_saved_nothing_to_go_back_to_is_not_undoable(): void
+    {
+        $run = Run::start('r1', 1000)->failed('boom', 'plan', 1001, 'failed');
+        $this->store()->save($run);
+        unlink($this->dir.'/runs/r1/composer.lock.before');
+
+        $this->assertFalse($this->store()->undoable($run));
     }
 }

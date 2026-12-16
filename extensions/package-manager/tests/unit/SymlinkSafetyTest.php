@@ -14,6 +14,7 @@ use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Rollback;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 

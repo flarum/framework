@@ -21,7 +21,9 @@ use Flarum\ExtensionManager\Host\Opcache;
 use Flarum\ExtensionManager\Host\PhpBinary;
 use Flarum\ExtensionManager\Run\Reverted;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\SwapRecord;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\Fetcher;
@@ -48,6 +50,8 @@ class CoreBridgeTest extends TestCase
     private ?Container $previous;
 
     private ?SettingsRepositoryInterface $settings = null;
+
+    private bool $migrated;
 
     protected function setUp(): void
     {
@@ -278,9 +282,27 @@ class CoreBridgeTest extends TestCase
             $table->string('extension')->nullable();
         });
 
+        $settings = $this->settings ??= new MigrateDropsMissing([]);
+
+        foreach ($settings->all() as $key => $value) {
+            $db->table('settings')->insert(['key' => $key, 'value' => $value]);
+        }
+
+        // Migrate runs right after the enabled list is read.
+        if ($settings instanceof MigrateDropsMissing) {
+            $db->setEventDispatcher(new \Illuminate\Events\Dispatcher());
+            $db->listen(function ($query) use ($settings) {
+                if (in_array('extensions_enabled', $query->bindings, true) && ! isset($this->migrated)) {
+                    $this->migrated = true;
+                    $settings->afterMigrate === null ?: $settings->set('extensions_enabled', $settings->afterMigrate);
+                    $settings->migrate === null ?: ($settings->migrate)();
+                }
+            });
+        }
+
         $container = new Container();
         $container->instance(ConnectionInterface::class, $db);
-        $container->instance(SettingsRepositoryInterface::class, $this->settings ??= new MigrateDropsMissing([]));
+        $container->instance(SettingsRepositoryInterface::class, $settings);
         Container::setInstance($container);
     }
 
@@ -301,8 +323,7 @@ class CoreBridgeTest extends TestCase
     {
         @mkdir($this->dir.'/storage', 0775, true);
         @mkdir($this->dir.'/project/vendor/composer', 0775, true);
-        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/storage', 'r-failed');
-        \Flarum\ExtensionManager\Apply\Swapping::back(EnglishTranslator::make(), $this->dir.'/project/vendor');
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/storage', 'r-failed', \Flarum\ExtensionManager\Apply\Swapping::BACK);
 
         file_put_contents($this->dir.'/work/plan.json', json_encode(['changes' => [['op' => 'replace', 'package' => 'acme/widget', 'from' => '1.0.0', 'to' => '2.0.0']], 'sources' => []]));
         $steps = $this->steps($this->dir.'/storage', RebuildSucceeds::class);
@@ -313,6 +334,30 @@ class CoreBridgeTest extends TestCase
         }
 
         $this->assertSame('r-failed', \Flarum\ExtensionManager\Apply\Swapping::read($this->dir.'/project/vendor')['run'] ?? null, "the new run took down the earlier run's guard; its put-back is abandoned");
+    }
+
+    /** The command line's --resume reaches doItem() with no guard in the way, whatever phase the run had got to. */
+    public function test_resuming_a_run_whose_undo_was_cut_off_goes_on_undoing_it(): void
+    {
+        foreach (['storage', 'project/vendor/composer', 'project/vendor/acme/widget', 'storage/extension-manager/trash/acme+widget@1.0.0'] as $dir) {
+            @mkdir($this->dir.'/'.$dir, 0775, true);
+        }
+        file_put_contents($this->dir.'/project/vendor/acme/widget/file.txt', 'new');
+        file_put_contents($this->dir.'/storage/extension-manager/trash/acme+widget@1.0.0/file.txt', 'old');
+        $journal = new Journal(EnglishTranslator::make(), $this->dir.'/work/journal.jsonl');
+        $journal->complete($journal->begin(['change' => ['op' => 'replace', 'package' => 'acme/widget', 'from' => '1.0.0', 'to' => '2.0.0'], 'trash' => 'acme+widget@1.0.0']));
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/storage', 'work', \Flarum\ExtensionManager\Apply\Swapping::BACK);
+        $run = Run::fromArray(['id' => 'work', 'state' => 'running', 'phase' => 'finalise', 'items' => ['migrations'], 'index' => 0]);
+
+        try {
+            $this->steps($this->dir.'/storage', RebuildSucceeds::class)->doItem('finalise', 'migrations', $run);
+
+            throw new Unreached('the run was carried on over half-moved packages');
+        } catch (Reverted) {
+        }
+
+        $this->assertSame('old', file_get_contents($this->dir.'/project/vendor/acme/widget/file.txt'));
+        $this->assertNull(\Flarum\ExtensionManager\Apply\Swapping::read($this->dir.'/project/vendor'));
     }
 
     private function bridge(): string
@@ -343,11 +388,11 @@ class CoreBridgeTest extends TestCase
     }
 }
 
-/** Settings in memory; the first read of the enabled list stands in for 2.1's migrate re-saving it. */
+/** Settings in memory, and what 2.1's migrate does before it fails: see CoreBridgeTest::forum(). */
 class MigrateDropsMissing implements SettingsRepositoryInterface
 {
-    /** @param \Closure():void|null $migrate what "migrate" does before it fails */
-    public function __construct(private array $values, private ?string $afterMigrate = null, private ?\Closure $migrate = null)
+    /** @param \Closure():void|null $migrate */
+    public function __construct(private array $values, public ?string $afterMigrate = null, public ?\Closure $migrate = null)
     {
     }
 
@@ -358,19 +403,7 @@ class MigrateDropsMissing implements SettingsRepositoryInterface
 
     public function get(string $key, mixed $default = null): mixed
     {
-        $value = $this->values[$key] ?? $default;
-
-        if ($key === 'extensions_enabled' && $this->afterMigrate !== null) {
-            $this->values[$key] = $this->afterMigrate;
-            $this->afterMigrate = null;
-        }
-
-        if ($key === 'extensions_enabled' && $this->migrate !== null) {
-            ($this->migrate)();
-            $this->migrate = null;
-        }
-
-        return $value;
+        return $this->values[$key] ?? $default;
     }
 
     public function set(string $key, mixed $value): void
@@ -400,17 +433,11 @@ class ResetTiming extends ComposerSteps
     protected function finisher(): SwapFinisher
     {
         $vendor = $this->vendor();
-        $storage = $this->storagePath;
 
-        return new class($this->translator, new Swapper($this->translator, $this->applier, $vendor), $this->registrar(), new Rollback($this->translator, $vendor, $this->workDir.'/trash', $this->journal, $this->installPath, $this->workDir), $vendor, $this->workDir, fn () => $this->dropStaleCode(), $storage) extends SwapFinisher {
-            public function __construct($t, $s, $r, $rb, $v, $w, $d, private string $storage)
+        return new class($this->translator, new Swapper($this->translator, $this->applier, $vendor), $this->registrar(), new Rollback($this->translator, $vendor, $this->workDir.'/trash', $this->journal, $this->installPath, $this->workDir), SwapRecord::for($this->translator, $this->storagePath, $vendor, 'work'), $vendor, $this->workDir, $this->storagePath, fn () => $this->dropStaleCode()) extends SwapFinisher {
+            public function finishOrPutBack(array $plan, ?\Closure $bridge = null): array
             {
-                parent::__construct($t, $s, $r, $rb, $v, $w, $d);
-            }
-
-            public function finishOrPutBack(array $plan, ?\Closure $bridge = null, ?\Closure $putBack = null): array
-            {
-                ResetTiming::$pendingDuringSwap = Opcache::webResetPending($this->storage);
+                ResetTiming::$pendingDuringSwap = Opcache::webResetPending($this->storagePath);
                 $this->reopen();
 
                 return ['prunedFiles' => false, 'bridged' => null];

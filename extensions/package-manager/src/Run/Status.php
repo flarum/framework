@@ -32,7 +32,8 @@ class Status
     /** The forum could neither finish nor put back a swap: needs the procedure below. */
     public const STUCK = 3;
 
-    public const PROCEDURE = 'In the forum\'s folder, run "composer install", then delete vendor/'.Swapping::FILE.'. The details are in the PHP error log.';
+    /** Never "composer install" over the half-moved packages: it compares its own records, not the files, and may find nothing to do. */
+    public const PROCEDURE = 'The PHP error log says why: usually a folder the web server cannot write, or a full disk. Put that right and load any page: it is tried again a minute after the last attempt. If that does not help, delete the vendor/ folder, then run "composer install" and "php flarum migrate" in the forum\'s folder.';
 
     /** @return array{code:int, lines:list<string>} */
     public static function of(string $storage, string $vendorDir, ?int $now = null): array

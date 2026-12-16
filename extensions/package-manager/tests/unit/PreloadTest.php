@@ -14,9 +14,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * A run that replaces this package moves its files away while the run's
  * process still has the core database step, Restore and the failure paths ahead
- * of it (2.1.0-beta.3 rehearsal: Millwright's copy of this missed a class and
- * the whole update rolled back). Preload must leave every class usable after
- * the package directory is gone.
+ * of it. Preload must leave every class usable after the package directory is
+ * gone.
  */
 class PreloadTest extends TestCase
 {

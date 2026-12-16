@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\Fetcher;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;

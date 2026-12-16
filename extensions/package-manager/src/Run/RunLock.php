@@ -24,6 +24,9 @@ use Flarum\Locale\TranslatorInterface;
  */
 class RunLock
 {
+    /** @var array<int, string> the run each lock this process holds is for, by resource id */
+    protected static array $held = [];
+
     public function __construct(
         protected TranslatorInterface $translator,
         protected ?string $dir,
@@ -63,12 +66,21 @@ class RunLock
             return null;
         }
 
+        self::$held[get_resource_id($handle)] = $id;
+
         return $handle;
+    }
+
+    /** Whether the holder is this very process, e.g. a worker's timeout signal arriving in the middle of a step. */
+    public static function heldHere(string $id): bool
+    {
+        return in_array($id, self::$held, true);
     }
 
     /** @param resource $handle */
     public function release($handle): void
     {
+        unset(self::$held[get_resource_id($handle)]);
         flock($handle, LOCK_UN);
         fclose($handle);
     }

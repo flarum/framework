@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Work;
 
 use Flarum\ExtensionManager\Host\PhpBinary;
+use Flarum\ExtensionManager\Host\PhpOverride;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
@@ -55,6 +56,12 @@ class ComposerRunner
         ?string $phpBin = null,
     ) {
         $this->php = new PhpBinary($translator, $phpBin);
+    }
+
+    /** The site's Composer, as every step, undo and recovery of a run uses it. */
+    public static function forSite(TranslatorInterface $translator, string $basePath, string $storagePath): self
+    {
+        return new self($translator, $basePath, null, $storagePath.'/.composer', (new PhpOverride($translator, $storagePath))->get());
     }
 
     /** The same runner, judging the host through a different PhpBinary. */

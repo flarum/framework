@@ -7,7 +7,7 @@
  * LICENSE file that was distributed with this source code.
  */
 
-namespace Flarum\ExtensionManager\Tests\Unit;
+namespace Flarum\ExtensionManager\Tests;
 
 /**
  * Thrown where a test expects an exception and the code under test returned

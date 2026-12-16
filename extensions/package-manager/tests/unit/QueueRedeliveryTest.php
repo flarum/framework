@@ -27,17 +27,16 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * A queue worker that dies mid-swap (out of memory, a restart, the timeout):
- * Laravel's Worker fails the redelivered job, and StepJob::failed() saves the
- * run as FAILED with the guard still up, going forward. SwapTest covers what
- * the next request must then do with that run.
+ * Laravel's Worker fails the redelivered job, whenever that is. It fails the run
+ * only when nothing else has it in hand.
  */
 class QueueRedeliveryTest extends TestCase
 {
-    public function test_a_job_redelivered_after_its_worker_died_mid_swap_leaves_the_run_failed_guard_up(): void
+    public function test_a_job_redelivered_after_its_worker_died_mid_swap_leaves_the_run_to_recovery(): void
     {
         $dir = sys_get_temp_dir().'/mw-queue-'.bin2hex(random_bytes(4));
         mkdir("$dir/vendor", 0775, true);
-        $store = new RunStore(EnglishTranslator::make(), "$dir/storage/extension-manager/runs");
+        $store = new RunStore(EnglishTranslator::make(), "$dir/storage/extension-manager/runs", "$dir/vendor");
         $store->save(Run::start('r1', time())->enteredPhase('apply', time())->withItems([ComposerSteps::SWAP], time()));
         Swapping::begin(EnglishTranslator::make(), "$dir/vendor", "$dir/storage", 'r1');
 
@@ -95,7 +94,58 @@ class QueueRedeliveryTest extends TestCase
         $marker = Swapping::read("$dir/vendor");
         exec('rm -rf '.escapeshellarg($dir));
 
-        $this->assertSame(Run::FAILED, $run?->state);
+        $this->assertSame(Run::RUNNING, $run?->state, 'a late failure marked a run whose files the next request settles');
         $this->assertNotNull($marker);
+    }
+
+    /** The queue hands a job out again while its first worker is still on a step longer than its retry_after. */
+    public function test_a_redelivered_job_never_fails_a_run_another_driver_holds(): void
+    {
+        $this->inPlan(function (RunStore $store, StepRunner $runner, string $locks): void {
+            // Another process: a lock of this one's own would be its own step, interrupted.
+            $holder = proc_open([PHP_BINARY, '-r', '$h = fopen($argv[1], "c"); flock($h, LOCK_EX); echo "held"; fgets(STDIN);', "$locks/r1.lock"], [['pipe', 'r'], ['pipe', 'w']], $pipes);
+            $this->assertSame('held', fread($pipes[1], 4));
+
+            $runner->workerStopped('r1', new \RuntimeException('attempted too many times'));
+            fclose($pipes[0]);
+            proc_close($holder);
+
+            $this->assertSame(Run::RUNNING, $store->load('r1')?->state);
+        });
+    }
+
+    public function test_a_dead_worker_before_any_file_moved_fails_the_run(): void
+    {
+        $this->inPlan(function (RunStore $store, StepRunner $runner): void {
+            $runner->workerStopped('r1', new \RuntimeException('out of memory'));
+
+            $this->assertSame(Run::FAILED, $store->load('r1')?->state);
+            $this->assertStringContainsString('out of memory', (string) $store->load('r1')?->error);
+        });
+    }
+
+    /** Laravel's timeout fails the job from a signal handler, inside the step that holds the lock, and then exits. */
+    public function test_a_step_that_times_out_fails_its_own_run(): void
+    {
+        $this->inPlan(function (RunStore $store, StepRunner $runner): void {
+            $runner->whileHolding('r1', 'busy', fn () => $runner->workerStopped('r1', new \RuntimeException('timed out')));
+
+            $this->assertSame(Run::FAILED, $store->load('r1')?->state);
+        });
+    }
+
+    private function inPlan(\Closure $test): void
+    {
+        $dir = sys_get_temp_dir().'/mw-queue-'.bin2hex(random_bytes(4));
+        mkdir("$dir/locks", 0775, true);
+        mkdir("$dir/vendor", 0775, true);
+        $store = new RunStore(EnglishTranslator::make(), "$dir/runs", "$dir/vendor");
+        $store->save(Run::start('r1', time()));
+
+        try {
+            $test($store, new StepRunner(EnglishTranslator::make(), $store, $this->createStub(Steps::class), fn () => time(), "$dir/locks"), "$dir/locks");
+        } finally {
+            exec('rm -rf '.escapeshellarg($dir));
+        }
     }
 }

@@ -232,7 +232,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
             </h3>
             {target && (done || failed || rolled) ? <div className="ExtensionManager-runTarget">{target}</div> : null}
           </div>
-          {this.attrs.driver ? <span className="ExtensionManager-driver">{this.attrs.driver}</span> : null}
+          {this.attrs.driver && !runIsOver(run) ? <span className="ExtensionManager-driver">{this.attrs.driver}</span> : null}
         </div>
 
         {!done && !failed && !rolled ? this.phases(run) : null}
@@ -370,7 +370,6 @@ export default class RunPanel extends Component<RunPanelAttrs> {
          * back" sat first, as a full button, and read to a tester like a
          * cleanup of leftover files (ClaudiusH, 2026-10-07).
          */}
-
         {done || rolled || failed ? (
           <div className="ExtensionManager-runActions">
             <Button className="Button" onclick={() => this.attrs.ondismiss()}>
@@ -523,6 +522,15 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     );
   }
 
+  protected filesGoingIn(e: RequestError): boolean {
+    return isSwappingAnswer(e?.status ?? null, errorPayload(e), e?.xhr?.getResponseHeader('X-Extension-Manager') ?? null);
+  }
+
+  /** "The new files are going in" is the update working, not a failure to alert about. */
+  protected pollFailed(e: RequestError) {
+    if (!this.filesGoingIn(e)) this.pollAlert.handler(e);
+  }
+
   poll() {
     if (this.polling) return;
     this.polling = true;
@@ -536,11 +544,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
       .request<StepPayload>({
         method: 'POST',
         url: apiUrl() + '/extension-manager/step',
-        // "The new files are going in" is the update working, not a failure to alert about.
-        errorHandler: (e: RequestError) => {
-          if (!isSwappingAnswer(e?.status ?? null, errorPayload(e), e?.xhr?.getResponseHeader('X-Extension-Manager') ?? null))
-            this.pollAlert.handler(e);
-        },
+        errorHandler: (e: RequestError) => this.pollFailed(e),
       })
       .then((data) => {
         this.misses = 0;
@@ -565,7 +569,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
          * next one picks up where the last left off. Backing off keeps a
          * struggling host from being hammered while it recovers.
          */
-        if (isSwappingAnswer(e?.status ?? null, errorPayload(e), e?.xhr?.getResponseHeader('X-Extension-Manager') ?? null)) {
+        if (this.filesGoingIn(e)) {
           this.swapping = true;
           m.redraw();
           setTimeout(() => this.tick(), 1500);
@@ -589,7 +593,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
          * Driving the run and WATCHING it are two different jobs, and only
          * one of them is this panel's reason to exist.
          *
-         * /extension-manager/step is a POST: it takes the lock and does an item. When
+         * /extension-manager/step is a POST that does an item. When
          * it fails — an expired session, a proxy that strips the write, a host
          * that 502s under a Composer install — the panel used to show nothing
          * at all, frozen on whatever it had when it mounted, while the queue
@@ -597,10 +601,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
          * exactly that happen twice: "it stayed on the first step the whole
          * time", on a run that had in fact finished.
          *
-         * /extension-manager/state is a GET that does not take the run's lock or
-         * do an item itself (the forum may still settle a stopped swap, or carry
-         * an idle run on, around any request). So when we cannot drive, we watch.
-         * The run still moves, and the screen says so.
+         * /extension-manager/state is a GET that does no item of the run. So when we
+         * cannot drive, we watch. The run still moves, and the screen says so.
          */
         this.watch();
       });
@@ -614,7 +616,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
    */
   protected watch() {
     app
-      .request<StatePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/state', errorHandler: this.pollAlert.handler })
+      .request<StatePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/state', errorHandler: (e: RequestError) => this.pollFailed(e) })
       .then((data) => {
         this.watching = true;
         this.readsFailing = false;
@@ -658,6 +660,9 @@ export default class RunPanel extends Component<RunPanelAttrs> {
 
     requestStop(runId)
       .then((data) => {
+        // Late: the panel has moved on to another run, or already shows how this one ended.
+        if (this.attrs.run?.id !== runId || runIsOver(this.attrs.run)) return;
+
         // "stopping": a step held the lock; the next one stops the run, and polling shows it.
         this.stopping = !!(data as { stopping?: boolean }).stopping && !runIsOver(data.run);
         this.attrs.onprogress(data);
@@ -677,15 +682,15 @@ export default class RunPanel extends Component<RunPanelAttrs> {
 
   /** Undoing a run is asked for, finished or failed, and says whether the database goes back too. */
   confirmRollback(run: Run) {
-    confirmRollback(run, () => this.rollback());
+    confirmRollback(run, () => this.rollback(run.id));
   }
 
-  rollback() {
+  rollback(runId: string) {
     this.rollingBack = true;
     this.polling = false;
     m.redraw();
 
-    requestRollback()
+    requestRollback(runId)
       .then((data) => {
         this.rollingBack = false;
         this.attrs.onrollback(data);

@@ -90,11 +90,11 @@ describe('a poll that cannot drive the run', () => {
   });
 
   /*
-   * THE BUG. /extension-manager/step is a POST that takes the lock; it was the
+   * THE BUG. /extension-manager/step is a POST that does an item; it was the
    * panel's only source of state. When it failed, the panel froze on whatever
    * it mounted with while the queue worker carried the update to completion —
    * so a finished update looked stuck on step one. Watching is a different job
-   * from driving, and the read-only endpoint can always do it.
+   * from driving, and /extension-manager/state can usually still do it.
    */
   it('falls back to watching rather than giving up', () => {
     expect(pollOutcome(500, 1).action).toBe('watch');

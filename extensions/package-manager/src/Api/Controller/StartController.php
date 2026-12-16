@@ -27,6 +27,7 @@ use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StartLock;
 use Flarum\ExtensionManager\Run\StartLockUnwritable;
 use Flarum\ExtensionManager\Run\StepRunner;
+use Flarum\ExtensionManager\Work\PendingUndo;
 use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Application;
@@ -213,6 +214,11 @@ class StartController implements RequestHandlerInterface
         }
 
         try {
+            // An undo that was cut off may still have the database to take back, which only the latest run is asked for.
+            if (($unfinished = PendingUndo::finish($this->translator, $this->runs->latest(), $this->paths)) !== null) {
+                throw new RefusedException($unfinished, 'undo_unfinished', 409);
+            }
+
             $existing = $this->runs->latest();
 
             if ($existing !== null && ! $existing->isFinished()) {

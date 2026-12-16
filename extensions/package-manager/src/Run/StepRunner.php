@@ -153,8 +153,7 @@ class StepRunner
         try {
             return $this->work($run);
         } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+            $this->lock()->release($lock);
         }
     }
 
@@ -173,15 +172,52 @@ class StepRunner
         try {
             return $work();
         } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+            $this->lock()->release($lock);
         }
     }
 
     /** @return resource|null */
     protected function acquire(string $id)
     {
-        return (new RunLock($this->translator, $this->lockDir))->acquire($id);
+        return $this->lock()->acquire($id);
+    }
+
+    protected function lock(): RunLock
+    {
+        return new RunLock($this->translator, $this->lockDir);
+    }
+
+    /**
+     * The queue gave up on the job driving this run. That fails the run only
+     * when nothing else has it in hand: not while another driver holds its lock
+     * (the queue hands a job out again while its first worker is still on a long
+     * step), nor once its files have moved. A swap cut off is settled by the
+     * next web request, and after it only repeatable steps are left, which the
+     * admin page or the next visit carries on.
+     */
+    public function workerStopped(string $id, Throwable $e): void
+    {
+        $lock = $this->acquire($id);
+
+        if ($lock === null && ! RunLock::heldHere($id)) {
+            return;
+        }
+
+        try {
+            $run = $this->store->load($id);
+
+            if ($run === null || $run->isFinished() || $this->store->filesMoved($id)) {
+                return;
+            }
+
+            $error = $this->translator->trans('flarum-extension-manager.api.run.worker_stopped', ['error' => $e->getMessage()]);
+            $step = $this->translator->trans('flarum-extension-manager.api.run.queue_worker');
+            $this->store->save($run->failed($error, $step, $this->now(), $this->failedNote($step, $error)));
+        } finally {
+            if ($lock !== null) {
+                $this->lock()->release($lock);
+            }
+        }
     }
 
     protected function work(Run $run): Run

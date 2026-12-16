@@ -10,17 +10,19 @@
 namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Apply\Applier;
+use Flarum\ExtensionManager\Apply\AutoloaderCopy;
 use Flarum\ExtensionManager\Apply\Journal;
-use Flarum\ExtensionManager\Apply\Rollback;
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Apply\Swapper;
 use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Host\UpdaterToken;
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\Unfinished;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\Registrar;
@@ -112,7 +114,7 @@ class SwapTest extends TestCase
     {
         $this->swapKilledAt('completed', 'acme/p20');
         $this->assertSame('finished', $this->unfinished()->settle(Swapping::FORWARD));
-        $this->assertSame(1, $this->storedRun()?->index, 'recovery did not record the swap item as done');
+        $this->assertSame('finalise', $this->storedRun()?->phase, 'recovery did not record the swap item as done');
 
         $entries = $this->site('vendor/composer/autoload_files.php');
         file_put_contents($entries, "<?php\n\n\$vendorDir = dirname(__DIR__);\n\$baseDir = dirname(\$vendorDir);\n\nreturn array(\n    '0123456789abcdef0123456789abcdef' => \$vendorDir . '/acme/p3/src/Deep.php',\n);\n");
@@ -172,7 +174,8 @@ class SwapTest extends TestCase
         $staged = $this->work('staging/flarum/extension-manager');
         foreach ([$own, $staged] as $dir) {
             @mkdir($dir.'/bootstrap', 0775, true);
-            @mkdir($dir.'/src', 0775, true);
+            @mkdir($dir.'/src/Run', 0775, true);
+            touch($dir.'/src/Run/Unfinished.php');
             file_put_contents($dir.'/bootstrap/web-reset.php', '<?php // stub');
         }
         file_put_contents($staged.'/src/Probe.php', '<?php namespace Flarum\\ExtensionManager; class Probe {}');
@@ -203,7 +206,7 @@ class SwapTest extends TestCase
         $this->earlyPackage($trash.'/flarum+extension-manager@2.1.0', 'being restored');
         $this->earlyPackage($trash.'/flarum+extension-manager@2.1.0.rolledback', 'set aside');
         $early = $this->earlyCopy('2.1.0', '2.1.1');
-        Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN, Swapping::BACK);
 
         $this->assertSame('being restored', $this->loadThrough($early));
     }
@@ -235,6 +238,19 @@ class SwapTest extends TestCase
         $this->assertSame('copied in', $this->loadThrough($early));
     }
 
+    /** A version that does not know the marker would boot Flarum over half-moved packages. */
+    public function test_the_early_bootstrap_passes_over_a_version_that_does_not_know_the_marker(): void
+    {
+        $trash = $this->site('storage/extension-manager/trash');
+        $this->earlyPackage($trash.'/flarum+extension-manager@2.0.5', 'older than the marker');
+        unlink($trash.'/flarum+extension-manager@2.0.5/src/Run/Unfinished.php');
+        $this->earlyPackage($trash.'/flarum+extension-manager@2.0.5.rolledback', 'moved aside');
+        $early = $this->earlyCopy('2.0.5', '2.1.0');
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN, Swapping::BACK);
+
+        $this->assertSame('moved aside', $this->loadThrough($early));
+    }
+
     private function earlyPackage(string $dir, string $label): void
     {
         exec('rm -rf '.escapeshellarg($dir));
@@ -242,6 +258,8 @@ class SwapTest extends TestCase
         @mkdir($dir.'/src', 0775, true);
         file_put_contents($dir.'/bootstrap/web-reset.php', '<?php echo '.var_export($label, true).';');
         file_put_contents($dir.'/src/Probe.php', '<?php namespace Flarum\\ExtensionManager; class Probe {}');
+        @mkdir($dir.'/src/Run', 0775, true);
+        touch($dir.'/src/Run/Unfinished.php');
     }
 
     private function earlyCopy(string $from, string $to): string
@@ -277,7 +295,7 @@ class SwapTest extends TestCase
         $this->assertFileExists($this->site('vendor/'.Swapper::EARLY_COPY));
     }
 
-    /** 2.1.0-beta.3 rehearsal: a put-back left autoload_files.php requiring a removed bootstrap. */
+    /** A put-back once left autoload_files.php requiring a removed bootstrap. */
     public function test_a_put_back_whose_rebuild_fails_restores_the_autoloader_from_before_the_swap(): void
     {
         $files = $this->site('vendor/composer/autoload_files.php');
@@ -314,7 +332,7 @@ class SwapTest extends TestCase
     {
         $before = $this->snapshot();
         $this->swapKilledAt('completed', 'acme/p20');
-        Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN, Swapping::BACK);
 
         $this->assertSame(Swapping::BACK, Swapping::read($this->site('vendor'))['direction'] ?? null);
         $this->assertSame('put back', $this->unfinished()->settle(Swapping::BACK));
@@ -386,7 +404,7 @@ class SwapTest extends TestCase
         $this->swapKilledAt('completed', 'acme/p40');
         $store = new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs'));
         $store->save($store->load(self::RUN)->failed('could not move acme/p20 back', 'apply → swap', time(), 'failed', 'apply', ComposerSteps::SWAP));
-        Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN, Swapping::BACK);
 
         $this->assertSame('put back', $this->unfinished()->settle(Swapping::BACK));
 
@@ -396,8 +414,8 @@ class SwapTest extends TestCase
     }
 
     /**
-     * The queue worker died mid-swap and the redelivered job was failed
-     * (StepJob::failed()): the run is FAILED with the guard up, going forward.
+     * A swap that failed, and whose put-back could not even be started (vendor/
+     * not writable for a moment): the run is FAILED with the guard up, going forward.
      * The next request finishes the swap; the run must carry on to Finishing
      * up, not stay failed for the next Start to put the old lock back over the
      * new packages.
@@ -504,7 +522,7 @@ class SwapTest extends TestCase
         $this->swapKilledAt('completed', 'acme/p40');
         $store = new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs'));
         $store->save($store->load(self::RUN)->failed('could not move acme/p20 back', 'apply → swap', time(), 'failed', 'apply', ComposerSteps::SWAP));
-        Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN, Swapping::BACK);
 
         $atReopen = null;
         $this->assertSame('put back', $this->unfinished(function () use (&$atReopen): void {
@@ -532,7 +550,7 @@ class SwapTest extends TestCase
     public function test_a_put_back_killed_before_reopening_still_reopens(): void
     {
         $this->swapKilledAt('completed', 'acme/p40');
-        Swapping::back(EnglishTranslator::make(), $this->site('vendor'));
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN, Swapping::BACK);
         file_put_contents($this->work(SwapFinisher::PUT_BACK), '');
         file_put_contents($this->site('vendor/'.Swapper::EARLY_COPY), '<?php');
 
@@ -540,6 +558,186 @@ class SwapTest extends TestCase
 
         $this->assertNull(Swapping::read($this->site('vendor')));
         $this->assertFileDoesNotExist($this->site('vendor/'.Swapper::EARLY_COPY), 'reopen() never ran: no stale-code reset, the early copy is left behind');
+    }
+
+    /** Full disk, or a runs folder another user made: the files are all back, so the forum opens, and the record follows. */
+    public function test_a_put_back_whose_run_cannot_be_saved_still_reopens_the_forum(): void
+    {
+        $this->swapKilledAt('completed', 'acme/p40');
+        $store = new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs'));
+        $store->save($store->load(self::RUN)->failed('could not move acme/p20 back', 'apply → swap', time(), 'failed', 'apply', ComposerSteps::SWAP));
+        Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN, Swapping::BACK);
+
+        // The record's own folder refuses; the run's work folder inside it does not.
+        $runs = $this->site('storage/extension-manager/runs');
+        chmod($runs, 0555);
+
+        if (is_writable($runs)) {
+            $this->markTestSkipped('running as root: no folder refuses');
+        }
+
+        $log = ini_set('error_log', $this->root.'/php.log');
+
+        try {
+            $this->assertSame('put back', $this->unfinished()->settle(Swapping::BACK));
+        } finally {
+            chmod($runs, 0775);
+            ini_set('error_log', (string) $log);
+        }
+
+        $this->assertNull(Swapping::read($this->site('vendor')), 'the files are all back, but every request still answers "stuck"');
+        $this->assertSame(Run::FAILED, $this->storedRun()?->state);
+
+        // The admin page's next state request reads the flag on disk, not the record.
+        $previous = \Illuminate\Container\Container::getInstance();
+        $c = new \Illuminate\Container\Container();
+        \Illuminate\Container\Container::setInstance($c);
+
+        foreach ([\Illuminate\Database\ConnectionInterface::class, \Flarum\Database\Migrator::class, \Flarum\Extension\ExtensionManager::class] as $class) {
+            $c->instance($class, $this->createStub($class));
+        }
+
+        try {
+            $paths = new \Flarum\Foundation\Paths(['base' => $this->site(''), 'public' => $this->site(''), 'storage' => $this->site('storage'), 'vendor' => $this->site('vendor')]);
+            $this->assertNull(\Flarum\ExtensionManager\Work\PendingUndo::finish(EnglishTranslator::make(), $this->storedRun(), $paths));
+        } finally {
+            \Illuminate\Container\Container::setInstance($previous);
+        }
+
+        $this->assertSame(Run::ROLLBACK, $this->storedRun()?->state);
+    }
+
+    /** A failed run whose files went all the way in, whatever recorded it as failed. */
+    public function test_the_next_start_never_puts_the_old_lock_over_registered_packages(): void
+    {
+        touch($this->site('composer.lock'), time() - 600);
+        $failed = $this->storedRun()->failed('worker stopped', 'queue worker', time(), 'failed', 'apply', ComposerSteps::SWAP);
+        file_put_contents($this->work(Registrar::REGISTERED), '');
+
+        $this->assertSame([], \Flarum\ExtensionManager\Work\SavedManifests::afterFailedRun($failed, $this->work(''), $this->site('')));
+
+        // Put back since, the old lock is the right one.
+        file_put_contents($this->work(SwapFinisher::PUT_BACK), '');
+        $this->assertContains('composer.lock', \Flarum\ExtensionManager\Work\SavedManifests::afterFailedRun($failed, $this->work(''), $this->site('')));
+    }
+
+    /**
+     * A class outside PSR-4, known to Composer's class map only: without
+     * ext-intl, MessageFormatter is a stub of symfony/polyfill-intl-messageformatter,
+     * and recovery's translator needs it.
+     */
+    public function test_a_class_map_class_is_found_in_the_runs_copies_while_its_package_is_away(): void
+    {
+        foreach ([$this->site('vendor/acme/p20'), $this->work('staging/acme/p20')] as $copy) {
+            mkdir($copy.'/Resources/stubs', 0775, true);
+            file_put_contents($copy.'/Resources/stubs/OnlyInTheClassMap.php', "<?php\nclass OnlyInTheClassMap {}\n");
+        }
+
+        $this->swapKilledAt('stashed', 'acme/p20');
+        $this->assertDirectoryDoesNotExist($this->site('vendor/acme/p20'));
+
+        exec('php '.escapeshellarg(__DIR__.'/../fixtures/reach-class-map.php').' '.escapeshellarg($this->site('vendor')).' 2>&1', $out);
+
+        $this->assertSame('found', implode("\n", $out));
+    }
+
+    public function test_an_undo_is_refused_when_an_old_copy_is_gone(): void
+    {
+        $this->finisher()->finish($this->plan());
+        $after = $this->snapshot();
+        $copy = (new Change(Change::REPLACE, 'acme/p20', '1.0.0', '2.0.0'))->trashName();
+        exec('rm -rf '.escapeshellarg($this->site('storage/extension-manager/trash/'.$copy)));
+
+        try {
+            $this->finisher()->refuseUnlessPossible();
+            throw new Unreached('the old composer.lock would go back over the new acme/p20');
+        } catch (RefusedException $e) {
+            $this->assertStringContainsString('acme/p20', $e->getMessage());
+        }
+
+        $this->assertSame($after, $this->snapshot());
+        $this->assertFalse(Swapping::present($this->site('vendor')));
+    }
+
+    public function test_an_undo_is_refused_when_a_package_folder_cannot_be_moved(): void
+    {
+        $this->finisher()->finish($this->plan());
+        $package = $this->site('vendor/acme/p20');
+        chmod($package, 0555);
+
+        if (is_writable($package)) {
+            $this->markTestSkipped('running as root: no folder refuses');
+        }
+
+        try {
+            $this->finisher()->refuseUnlessPossible();
+            throw new Unreached('the undo would stop at acme/p20 with the forum closed');
+        } catch (RefusedException $e) {
+            $this->assertStringContainsString('vendor/acme/p20', $e->getMessage());
+        } finally {
+            chmod($package, 0775);
+        }
+
+        $this->finisher()->refuseUnlessPossible();
+    }
+
+    public function test_a_put_back_that_cannot_start_leaves_the_forum_open(): void
+    {
+        $this->finisher()->finish($this->plan());
+        exec('rm -rf '.escapeshellarg($this->work('autoloader.before')));
+        file_put_contents($this->work('autoloader.before'), 'no folder can be made here');
+
+        try {
+            $this->finisher()->putBack(null);
+            throw new Unreached('the autoloader was not copied');
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertFalse(Swapping::present($this->site('vendor')), 'nothing moved, but the forum is closed');
+    }
+
+    /** A host that kills Composer every time would otherwise keep the forum closed for good. */
+    public function test_a_swap_that_keeps_being_killed_is_put_back_without_composer(): void
+    {
+        $before = $this->snapshot();
+        AutoloaderCopy::take($this->site('vendor'), $this->work(''), true);
+        $this->swapKilledAt('completed', 'acme/p20');
+        file_put_contents($this->work('settle.attempts'), '2');
+
+        $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
+
+        $this->assertSame([], self::$composerCalls, 'Composer was started again');
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame(Run::ROLLBACK, $this->storedRun()?->state);
+        $this->assertFileDoesNotExist($this->work('settle.attempts'));
+    }
+
+    /** Only a version that does not know the marker starts a run while one is up. */
+    public function test_a_marker_left_behind_by_an_older_run_moves_nothing(): void
+    {
+        $this->swapKilledAt('completed', 'acme/p20');
+        $tree = $this->snapshot();
+        (new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs')))->save(Run::start('later', time() + 60));
+
+        $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
+
+        $this->assertSame($tree, $this->snapshot());
+        $this->assertFalse(Swapping::present($this->site('vendor')));
+    }
+
+    /** vendor/ deleted and installed again, as the stuck page says: the marker went with it. */
+    public function test_a_swap_repaired_by_hand_is_neither_carried_on_nor_undone(): void
+    {
+        AutoloaderCopy::take($this->site('vendor'), $this->work(''), true);
+        $this->swapKilledAt('completed', 'acme/p20');
+        $this->assertFalse($this->finisher()->guardRemoved());
+        Swapping::end(EnglishTranslator::make(), $this->site('vendor'));
+        $this->assertTrue($this->finisher()->guardRemoved());
+
+        $this->finisher()->abandon();
+
+        $this->expectException(RefusedException::class);
+        $this->finisher()->refuseUnlessPossible();
     }
 
     public function test_without_its_plan_the_guard_stays_up(): void
@@ -615,7 +813,7 @@ class SwapTest extends TestCase
         $this->swapKilledAt('completed', 'acme/p40');
         file_put_contents($this->site('vendor/composer/autoload_files.php'), "<?php\n\n\$vendorDir = dirname(__DIR__);\n\$baseDir = dirname(\$vendorDir);\n\nreturn array(\n    '0123456789abcdef0123456789abcdef' => \$vendorDir . '/acme/p3/src/Deep.php',\n);\n");
 
-        $this->finisher()->putBack($this->plan());
+        $this->finisher()->putBack(null);
 
         $this->assertStringNotContainsString('/acme/p3/', (string) file_get_contents($this->site('vendor/composer/autoload_files.php')), 'a request between two moves would require a file that is away');
     }
@@ -766,9 +964,9 @@ class SwapTest extends TestCase
                 parent::__construct($translator, $vendorDir, $storagePath, $runId);
             }
 
-            protected function finisher(\Flarum\ExtensionManager\Work\WorkDir $work): SwapFinisher
+            protected function finisher(): SwapFinisher
             {
-                $finisher = parent::finisher($work);
+                $finisher = parent::finisher();
 
                 if ($this->reopening !== null) {
                     (new \ReflectionProperty(SwapFinisher::class, 'dropStaleCode'))->setValue($finisher, $this->reopening);
@@ -798,7 +996,6 @@ class SwapTest extends TestCase
 
     private function finisher(): SwapFinisher
     {
-        $journal = $this->journal();
         $composer = new class(EnglishTranslator::make(), $this->site('')) extends ComposerRunner {
             public function inProcess(): bool
             {
@@ -813,14 +1010,7 @@ class SwapTest extends TestCase
             }
         };
 
-        return new SwapFinisher(
-            EnglishTranslator::make(),
-            new Swapper(EnglishTranslator::make(), $this->applier(), $this->site('vendor')),
-            new Registrar(EnglishTranslator::make(), $this->site(''), $this->work(''), $composer),
-            new Rollback(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage/extension-manager/trash'), $journal, $this->site(''), $this->work('')),
-            $this->site('vendor'),
-            rtrim($this->work(''), '/'),
-        );
+        return SwapFinisher::for(EnglishTranslator::make(), $this->site(''), $this->site('vendor'), $this->site('storage'), self::RUN, $composer, fn () => null);
     }
 
     private function storedRun(): ?Run

@@ -208,6 +208,7 @@ class CrashRecoveryTest extends TestCase
         }
         touch("$live/".Tree::COPIED);
         mkdir($stash, 0775, true);
+        mkdir($stash.'.rolledback');
         file_put_contents("$stash/c.php", 'old c.php');
 
         (new Rollback(EnglishTranslator::make(), "$root/vendor", "$root/trash", $journal))->run();
@@ -439,6 +440,26 @@ class CrashRecoveryTest extends TestCase
         $this->assertSame('old a.php', @file_get_contents("$live/a.php"), 'the put-back deleted the only old copy and kept the new version');
     }
 
+    /** The same when the new version only adds files, so everything in the stash is in it too: the staged copy still being deleted tells. */
+    public function test_a_put_back_over_a_beta_forward_copy_of_an_additive_release_keeps_the_old_version(): void
+    {
+        $change = new Change(Change::REPLACE, 'acme/p', '1.0.0', '2.0.0');
+        $journal = new Journal(EnglishTranslator::make(), $this->root.'/journal.jsonl');
+        $journal->begin(['change' => $change->toArray(), 'trash' => $change->trashName()]);
+        $live = $this->root.'/vendor/acme/p';
+        $stash = $this->root.'/trash/'.$change->trashName();
+
+        foreach ([$stash.'/a.php', $live.'/a.php', $live.'/added.php', $live.'/'.Tree::COPIED, $this->root.'/work/staging/acme/p/added.php'] as $file) {
+            @mkdir(dirname($file), 0775, true);
+            file_put_contents($file, str_ends_with($file, Tree::COPIED) ? '' : 'the same');
+        }
+
+        (new Rollback(EnglishTranslator::make(), $this->root.'/vendor', $this->root.'/trash', $journal, $this->root, $this->root.'/work'))->run();
+
+        $this->assertFileDoesNotExist("$live/added.php", 'the put-back deleted the only old copy and kept the new version');
+        $this->assertFileExists("$live/a.php");
+    }
+
     /**
      * The other case a marker naming nothing can mean: a beta put-back copied
      * the stash in across filesystems and was killed deleting it. What is left
@@ -455,6 +476,7 @@ class CrashRecoveryTest extends TestCase
         $stash = $this->root.'/trash/'.$change->trashName();
         mkdir($stash, 0775, true);
         file_put_contents("$stash/a.php", 'old a.php');
+        mkdir($stash.'.rolledback');
         $live = $this->root.'/vendor/acme/p';
         mkdir($live, 0775, true);
         file_put_contents("$live/a.php", 'old a.php');

@@ -61,7 +61,7 @@ class MigrationLedger
         $path = $this->workDir.'/migrations.before.json';
 
         if (! is_file($path)) {
-            file_put_contents($path, json_encode([
+            $this->write($path, (string) json_encode([
                 'migrations' => $this->current($db),
                 // From the table, not the settings repository: see ComposerSteps::recordedVersion().
                 'version' => $db->table('settings')->where('key', 'version')->value('value'),
@@ -90,7 +90,7 @@ class MigrationLedger
             @copy($from, $to);
         }
 
-        file_put_contents($this->workDir.'/migrations.json', json_encode($added, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        $this->write($this->workDir.'/migrations.json', (string) json_encode($added, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 
         return $added;
     }
@@ -141,6 +141,12 @@ class MigrationLedger
         touch($this->workDir.'/migrations.pending');
 
         return true;
+    }
+
+    /** The put-back that prepare() was for never started: nothing is to be reversed. */
+    public function withdraw(): void
+    {
+        @unlink($this->workDir.'/migrations.pending');
     }
 
     public function pending(): bool
@@ -244,10 +250,29 @@ class MigrationLedger
         }
     }
 
+    /** Whole or not at all: a full disk must not leave half a list to undo from. */
+    protected function write(string $path, string $json): void
+    {
+        $temp = $path.'.'.bin2hex(random_bytes(4)).'.tmp';
+
+        if (@file_put_contents($temp, $json) !== strlen($json) || ! @rename($temp, $path)) {
+            @unlink($temp);
+
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $path]));
+        }
+    }
+
     /** @return array{migrations: list<array{migration:string, extension:?string}>, version: ?string} */
     protected function beforeState(): array
     {
-        $raw = (array) json_decode((string) @file_get_contents($this->workDir.'/migrations.before.json'), true);
+        $path = $this->workDir.'/migrations.before.json';
+        $raw = is_file($path) ? json_decode((string) @file_get_contents($path), true) : [];
+
+        // Read as "nothing had run before", an undo would reverse every migration
+        // of the packages this update changed, back to their first.
+        if (! is_array($raw)) {
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.read_failed', ['path' => $path]));
+        }
 
         // A run recorded before the version was kept stored the bare list.
         return array_is_list($raw)

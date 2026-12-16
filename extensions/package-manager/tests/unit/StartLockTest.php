@@ -18,6 +18,7 @@ use Flarum\ExtensionManager\Run\StartLockUnwritable;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\Foundation\Paths;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -186,8 +187,7 @@ class StartLockTest extends TestCase
     /** The admin page refuses too, while an earlier run's swap is still being finished or put back. */
     public function test_a_start_is_refused_while_an_earlier_swap_is_unfinished(): void
     {
-        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir, $this->dir, 'r-failed');
-        \Flarum\ExtensionManager\Apply\Swapping::back(EnglishTranslator::make(), $this->dir);
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir, $this->dir, 'r-failed', \Flarum\ExtensionManager\Apply\Swapping::BACK);
 
         try {
             $this->begin();

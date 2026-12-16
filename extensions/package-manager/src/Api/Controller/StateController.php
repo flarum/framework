@@ -50,6 +50,8 @@ class StateController implements RequestHandlerInterface
 
         $run = $this->runs->latest();
         $undoError = PendingUndo::finish($this->translator, $run, $this->paths);
+        // It may have recorded how the run ended.
+        $run = $run === null ? null : $this->runs->load($run->id);
 
         $check = new UpdateCheck(StorageDir::of($this->paths->storage).'/updates.json', $this->http);
         $cached = $check->current($this->paths->base.'/composer.lock');

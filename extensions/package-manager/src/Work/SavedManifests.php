@@ -131,10 +131,8 @@ class SavedManifests
             return [];
         }
 
-        // Once the core bridge has started, vendor/ and the database are the new
-        // version and the new lock describes them; a put-back of the bridge
-        // (Rollback) brings the old manifests back itself. As ComposerSteps::doItem().
-        if (is_file($workDir.'/'.SwapFinisher::BRIDGE_STARTED)) {
+        // The new lock describes what is in vendor/. As ComposerSteps::doItem().
+        if (SwapFinisher::newFilesStand($workDir)) {
             return [];
         }
 

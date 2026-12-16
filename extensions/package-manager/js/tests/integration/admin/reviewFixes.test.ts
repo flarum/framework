@@ -201,6 +201,49 @@ describe('the run panel', () => {
     panel.polling = false;
   });
 
+  test('reading progress while the files go in is not a failure to alert about', async () => {
+    const panel: any = new (RunPanel as any)();
+    panel.attrs = { run: run(), onprogress: () => {}, ondone: () => {} };
+
+    panel.watch();
+    calls.shift()!.reject({ status: 503, response: { errors: [{ code: 'extension_manager_updating' }] }, alert: { type: 'error', content: 'down' } });
+    await flush();
+
+    expect(shown).toHaveLength(0);
+  });
+
+  test('a forum that needs the admin says what to do, in its own words', () => {
+    alertOnce().handler({
+      status: 503,
+      response: { errors: [{ code: 'extension_manager_stuck', detail: 'Delete the vendor/ folder' }] },
+      alert: { type: 'error', content: 'Something went wrong' },
+    } as any);
+
+    expect(shown[0][1]).toBe('Delete the vendor/ folder');
+  });
+
+  test('a Stop answered after the next update began changes nothing on it', async () => {
+    const progress: any[] = [];
+    const panel: any = new (RunPanel as any)();
+    panel.attrs = { run: run({ phase: 'fetch' }), onprogress: (d: any) => progress.push(d), ondone: (r: any) => progress.push(r) };
+
+    panel.stop('r1');
+    panel.attrs = { ...panel.attrs, run: run({ id: 'r2', phase: 'plan' }) };
+    calls.shift()!.resolve({ run: run({ state: 'failed' }) });
+    await flush();
+
+    expect(progress).toEqual([]);
+  });
+
+  test('an undo names the update it was confirmed for', () => {
+    const panel: any = new (RunPanel as any)();
+    panel.attrs = { run: run({ state: 'done' }), onrollback: () => {} };
+
+    panel.rollback('r1');
+
+    expect(calls[0].opts.body).toEqual({ run: 'r1' });
+  });
+
   test('alertOnce shows again only after clear()', () => {
     const once = alertOnce();
     const e: any = { alert: { type: 'error', content: 'x' } };

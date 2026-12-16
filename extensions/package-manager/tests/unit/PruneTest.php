@@ -19,6 +19,7 @@ use Flarum\ExtensionManager\Prune\Retention;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 

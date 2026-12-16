@@ -20,6 +20,7 @@ use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StartLock;
 use Flarum\ExtensionManager\Run\StartLockUnwritable;
 use Flarum\ExtensionManager\Run\StepRunner;
+use Flarum\ExtensionManager\Work\PendingUndo;
 use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
@@ -280,6 +281,13 @@ class UpdateCommand extends AbstractCommand
         }
 
         try {
+            // As StartController: only the latest run's undo is ever finished.
+            if (($unfinished = PendingUndo::finish($this->translator, $this->runs->latest(), $this->paths)) !== null) {
+                $this->error($unfinished);
+
+                return null;
+            }
+
             $existing = $this->runs->latest();
 
             if ($existing !== null && ! $existing->isFinished()) {
@@ -359,7 +367,7 @@ class UpdateCommand extends AbstractCommand
          * hand-over below finishes: run --resume, and the new code completes it.
          */
         if ($run->state === Run::FAILED && $run->phase === 'finalise') {
-            $run = $run->retryingFinalise(time(), "Retrying Finishing up from its first step, after: {$run->error}");
+            $run = $run->finalising(time(), "Retrying Finishing up from its first step, after: {$run->error}");
             $this->runs->save($run);
             $this->info("Retrying {$run->id} from the start of Finishing up.");
 

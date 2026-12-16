@@ -475,7 +475,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       this.rollingBack = true;
       m.redraw();
 
-      requestRollback()
+      requestRollback(run.id)
         .then((data) => {
           this.rollingBack = false;
           /*

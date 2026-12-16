@@ -109,25 +109,29 @@ class Stopping
     /** Stops it now: put the manifests back and record who stopped it, where. */
     public static function stop(TranslatorInterface $translator, RunStore $store, Run $run, string $name, string $base): Run
     {
-        @unlink($store->dir()."/{$run->id}/".self::FILE);
-
-        // Written beside and renamed into place, keeping the file mode, as a failing run's put-back is.
         $work = $store->dir().'/'.$run->id;
-        SavedManifests::restore($work, $base);
-
         $item = $run->current();
         $where = $run->phase.($item !== null ? ' → '.$item : '');
         $stopped = $translator->trans('flarum-extension-manager.api.run.stopped_by', ['name' => $name]);
         $note = $translator->trans('flarum-extension-manager.api.run.failed_during', ['step' => $where, 'error' => $stopped]);
 
+        // Recorded first: killed in between, the next Start puts the manifests back. The
+        // other way round, the run would carry on and register its packages by the old lock.
+        $failed = $run->failed($stopped, $where, time(), $note, $run->phase, $item);
+        $store->save($failed);
+
+        // Written beside and renamed into place, keeping the file mode, as a failing run's put-back is.
+        SavedManifests::restore($work, $base);
+
         // Said, not swallowed: a lock left describing the stopped update makes the next one plan nothing.
         if (($left = SavedManifests::differing($work, $base)) !== []) {
             $note .= ' '.$translator->trans('flarum-extension-manager.api.run.stop_manifests_left', ['files' => implode(', ', $left), 'dir' => $work]);
+            $failed = $run->failed($stopped, $where, time(), $note, $run->phase, $item);
+            $store->save($failed);
         }
 
-        $run = $run->failed($stopped, $where, time(), $note, $run->phase, $item);
-        $store->save($run);
+        @unlink($work.'/'.self::FILE);
 
-        return $run;
+        return $failed;
     }
 }

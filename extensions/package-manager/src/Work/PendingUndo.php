@@ -11,9 +11,12 @@ namespace Flarum\ExtensionManager\Work;
 
 use Flarum\Database\Migrator;
 use Flarum\Extension\ExtensionManager;
+use Flarum\ExtensionManager\Apply\Refresh;
+use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunLock;
+use Flarum\ExtensionManager\Run\SwapRecord;
 use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
 use Illuminate\Database\ConnectionInterface;
@@ -31,13 +34,23 @@ class PendingUndo
     /** @return string|null why it could not finish, or null when there was nothing to do or it is done */
     public static function finish(TranslatorInterface $translator, ?Run $run, Paths $paths): ?string
     {
-        if ($run === null || $run->state !== Run::ROLLBACK) {
+        if ($run === null) {
             return null;
         }
 
-        $ledger = new MigrationLedger($translator, (new WorkDir($translator, $paths->storage, $run->id))->root());
+        $work = (new WorkDir($translator, $paths->storage, $run->id))->root();
+        $ledger = new MigrationLedger($translator, $work);
 
-        if (! $ledger->pending()) {
+        // The flags count as well as the record, which could not be saved then.
+        $putBack = is_file($work.'/'.SwapFinisher::PUT_BACK);
+
+        if ($run->state === Run::FAILED && SwapFinisher::newFilesStand($work)) {
+            SwapRecord::for($translator, $paths->storage, $paths->vendor, $run->id)->finished();
+
+            return null;
+        }
+
+        if ($run->state === Run::ROLLBACK ? ! $ledger->pending() && ! Refresh::isDue($work) : ! $putBack) {
             return null;
         }
 
@@ -57,12 +70,23 @@ class PendingUndo
             }
 
             try {
+                if ($putBack) {
+                    SwapRecord::for($translator, $paths->storage, $paths->vendor, $run->id)->putBack(null, []);
+                }
+
                 $ledger->finish(
                     resolve(ConnectionInterface::class),
                     resolve(Migrator::class),
                     resolve(ExtensionManager::class),
                     $paths->vendor
                 );
+
+                // An undo that was cut off and carried on before Flarum booted.
+                if (Refresh::isDue($work)) {
+                    $done = [];
+
+                    return (new Refresh($translator, $paths->base, $paths->storage, ComposerRunner::forSite($translator, $paths->base, $paths->storage)))->run($work, $done);
+                }
             } finally {
                 $lock->release($held);
             }

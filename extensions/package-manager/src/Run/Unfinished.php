@@ -9,25 +9,22 @@
 
 namespace Flarum\ExtensionManager\Run;
 
-use Flarum\ExtensionManager\Apply\Applier;
-use Flarum\ExtensionManager\Apply\Journal;
-use Flarum\ExtensionManager\Apply\Rollback;
+use Composer\Autoload\ClassLoader;
 use Flarum\ExtensionManager\Apply\SwapFinisher;
-use Flarum\ExtensionManager\Apply\Swapper;
 use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Apply\Tree;
 use Flarum\ExtensionManager\Host\EarlyTranslator;
+use Flarum\ExtensionManager\Host\FlarumUpdater;
 use Flarum\ExtensionManager\Host\Opcache;
-use Flarum\ExtensionManager\Host\PhpOverride;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Host\UpdaterToken;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Work\ComposerRunner;
-use Flarum\ExtensionManager\Work\ComposerSteps;
+use Flarum\ExtensionManager\Work\FlarumCommand;
 use Flarum\ExtensionManager\Work\InProcess;
-use Flarum\ExtensionManager\Work\Registrar;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Locale\TranslatorInterface;
+use GuzzleHttp\Client;
 use RuntimeException;
 use Throwable;
 
@@ -53,6 +50,9 @@ class Unfinished
     public const STUCK = 'stuck';
 
     public const AGAIN = 'again';
+
+    /** How many requests have started settling the run, in its folder. */
+    protected const ATTEMPTS = 'settle.attempts';
 
     public static function honour(string $vendorDir): void
     {
@@ -85,10 +85,6 @@ class Unfinished
             return self::PASS;
         }
 
-        if (Swapping::failedRecently($vendorDir, $marker['storage'])) {
-            return self::STUCK;
-        }
-
         $lock = self::lock(StorageDir::of($marker['storage']).'/locks/'.$marker['run'].'.lock');
 
         if (! is_resource($lock)) {
@@ -103,9 +99,30 @@ class Unfinished
                 return self::AGAIN;
             }
 
+            if (Swapping::failedRecently($vendorDir, $current['storage'])) {
+                return self::STUCK;
+            }
+
+            $attempts = StorageDir::of($current['storage']).'/runs/'.$current['run'].'/'.self::ATTEMPTS;
+            $attempt = (int) @file_get_contents($attempts) + 1;
+            @file_put_contents($attempts, (string) $attempt);
+
+            // Being killed reaches no catch, so after two of those the next requests wait like after a failure.
+            if ($attempt > 2) {
+                Swapping::failed($vendorDir, $current['storage']);
+            }
+
             self::reachMoved($vendorDir, $current);
             $self = $make !== null ? $make($current) : new self(EarlyTranslator::make(), $vendorDir, $current['storage'], $current['run']);
-            $self->settle($current['direction']);
+
+            if ($self->overtaken()) {
+                Swapping::end($self->translator, $vendorDir);
+            } else {
+                $self->settle($current['direction'], $attempt);
+            }
+
+            Swapping::forgetFailure($vendorDir, $current['storage']);
+            @unlink($attempts);
 
             return self::AGAIN;
         } catch (Throwable $e) {
@@ -120,23 +137,16 @@ class Unfinished
     }
 
     /**
-     * Classes of the packages this run moves, from this run's own copies.
+     * Classes of the packages this run moves, from this run's own copies: what
+     * recovery loads (the translator alone needs core, symfony and illuminate)
+     * may be in a package that is away, or half deleted by a move between
+     * filesystems.
      *
-     * A swap stashes each old copy before it installs the new one. Killed in
-     * between, Composer's map points at a folder that is not there; killed
-     * while a stash that crossed filesystems deletes its source, at one that
-     * is half there. Everything recovery loads may live in such a package:
-     * the translator, which every class here is typed against, comes from
-     * core, extends symfony/translation's, and implements interfaces from
-     * illuminate/contracts and symfony/translation-contracts.
-     *
-     * So, before anything else is loaded, every class of a package in the
-     * plan is looked for in that package's copies first: a copy still
-     * deleting its source (it is the whole one, see Tree::copyMove()), then
-     * the one the swap was heading for, then the rest. A copy that is half
-     * deleted still serves the files it has left. PSR-4 only, as every
-     * package on that path uses; this package's own classes are excluded
-     * (SwapFinisher::preload() loads them from vendor/).
+     * A copy still deleting its source comes first (it is the whole one, see
+     * Tree::copyMove()), then the one the swap was heading for, then the rest.
+     * PSR-4, then Composer's class map for the few classes outside it, e.g. the
+     * stubs of symfony's polyfills. This package's own classes are excluded:
+     * the early bootstrap has found a whole copy of them.
      *
      * @param array{run:string, storage:string, direction:string} $marker
      */
@@ -145,7 +155,7 @@ class Unfinished
         $storage = StorageDir::of($marker['storage']);
         $root = $storage.'/runs/'.$marker['run'];
         $plan = json_decode((string) @file_get_contents($root.'/plan.json'), true);
-        $map = [];
+        $map = $packages = [];
 
         foreach ((array) ($plan['changes'] ?? []) as $row) {
             if (! is_array($row) || ! is_string($row['package'] ?? null) || $row['package'] === 'flarum/extension-manager') {
@@ -164,6 +174,8 @@ class Unfinished
                 : [$root.'/staging/'.$change->relativePath(), $vendor, $storage.'/trash/'.$change->trashName()];
             usort($copies, fn (string $a, string $b): int => (int) is_file($b.'/'.Tree::COPIED) <=> (int) is_file($a.'/'.Tree::COPIED));
 
+            $packages[$vendor.'/'] = $copies;
+
             foreach ($copies as $copy) {
                 $manifest = json_decode((string) @file_get_contents($copy.'/composer.json'), true);
 
@@ -181,11 +193,11 @@ class Unfinished
             }
         }
 
-        if ($map === []) {
+        if ($packages === []) {
             return;
         }
 
-        spl_autoload_register(static function (string $class) use ($map): void {
+        spl_autoload_register(static function (string $class) use ($map, $packages): void {
             if (str_starts_with($class, 'Flarum\\ExtensionManager\\')) {
                 return;
             }
@@ -202,6 +214,25 @@ class Unfinished
                         require $dir.$relative;
 
                         return;
+                    }
+                }
+            }
+
+            foreach (ClassLoader::getRegisteredLoaders() as $loader) {
+                // The map spells vendor/ its own way ("vendor/composer/../symfony/…").
+                $mapped = (string) preg_replace('#/[^/]+/\.\.(?=/)#', '', $loader->getClassMap()[$class] ?? '');
+
+                foreach ($packages as $prefix => $copies) {
+                    if (! str_starts_with($mapped, $prefix)) {
+                        continue;
+                    }
+
+                    foreach ($copies as $copy) {
+                        if (is_file($file = $copy.'/'.substr($mapped, strlen($prefix)))) {
+                            require $file;
+
+                            return;
+                        }
                     }
                 }
             }
@@ -245,14 +276,34 @@ class Unfinished
     ) {
     }
 
-    /** @return string 'finished' or 'put back'; throws when neither is possible */
-    public function settle(string $direction): string
+    /**
+     * Whether a later run has started since: only a version of this package that
+     * does not know the marker does that, after an undo back to it was cut off at
+     * its very end. Settling the old run would put its packages over the later one's.
+     */
+    protected function overtaken(): bool
     {
+        $runs = StorageDir::of($this->storagePath).'/runs/';
+        $started = fn (string $file): int => (int) (json_decode((string) @file_get_contents($file), true)['startedAt'] ?? 0);
+        $own = $started($runs.$this->runId.'.json');
+
+        return $own > 0 && array_filter(glob($runs.'*.json') ?: [], fn (string $file) => $started($file) > $own) !== [];
+    }
+
+    /**
+     * @param int $attempt how many requests have tried, this one included. Where
+     *        Composer keeps being killed, the third puts everything back without it.
+     * @return string 'finished' or 'put back'; throws when neither is possible
+     */
+    public function settle(string $direction, int $attempt = 1): string
+    {
+        $compose = $attempt < 3;
         $work = new WorkDir($this->translator, $this->storagePath, $this->runId);
         $plan = $this->plan($work->root().'/plan.json');
 
-        if ($plan === null) {
-            // Without the plan nothing can be proven about the tree: keep the guard up.
+        // Going back needs only the journal. Forwards, without the plan nothing can
+        // be proven about the tree: keep the guard up.
+        if ($plan === null && $direction !== Swapping::BACK) {
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.read_failed', ['path' => $work->root().'/plan.json']));
         }
 
@@ -260,69 +311,67 @@ class Unfinished
         InProcess::raiseLimits();
         SwapFinisher::preload();
 
-        $finisher = $this->finisher($work);
-        $movesCore = (bool) array_filter($plan, fn (Change $c) => $c->package === 'flarum/core' && $c->op === Change::REPLACE);
+        $finisher = $this->finisher();
+        $movesCore = (bool) array_filter((array) $plan, fn (Change $c) => $c->package === 'flarum/core' && $c->op === Change::REPLACE);
 
-        if ($finisher->putBackDone()) {
-            // Put back already, then cut off before the guard came down: recorded
-            // (a second time is a no-op), then reopened as a put-back always is.
-            $this->record($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), []);
-            $finisher->reopen();
+        if ($finisher->putBackDone() || $direction === Swapping::BACK) {
+            $finisher->resumePutBack($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $compose);
 
             return 'put back';
         }
 
-        // Recorded before the guard comes down: cut off after that, nothing would
-        // enter recovery again, and a failed run would never read as rolled back.
-        if ($direction === Swapping::BACK || ($movesCore && ! $finisher->bridgeStarted())) {
-            $why = $movesCore && $direction !== Swapping::BACK
-                ? $this->translator->trans('flarum-extension-manager.api.run.core_swap_put_back')
-                : $this->translator->trans('flarum-extension-manager.api.run.put_back_resumed');
-            $finisher->putBack($plan, fn (array $undone) => $this->record($why, $undone));
+        if ($movesCore && ! $finisher->bridgeStarted()) {
+            $finisher->putBack($this->translator->trans('flarum-extension-manager.api.run.core_swap_put_back'), $compose);
 
             return 'put back';
         }
 
-        $bridgeStarted = $finisher->bridgeStarted();
+        if (! $compose && ! SwapFinisher::newFilesStand($work->root())) {
+            $finisher->putBack($this->translator->trans('flarum-extension-manager.api.run.swap_kept_stopping'), false);
+
+            return 'put back';
+        }
 
         try {
-            // A core whose bridge started is finished forwards (a failure is rethrown, the
-            // guard stays up); Flarum's own updater completes its database.
-            $finisher->finishOrPutBack($plan, null, fn (array $undone, string $why) => $this->record($why, $undone));
+            $finisher->finishOrPutBack((array) $plan, $movesCore && $compose ? fn () => $this->bridge() : null);
         } catch (Reverted) {
             return 'put back';
         }
-
-        $this->advance($bridgeStarted);
 
         return 'finished';
     }
 
     /**
-     * Records the swap item as done, so the run's next driver goes on to
-     * Finishing up instead of running the swap again.
-     *
-     * A run recorded as failed mid-swap (its queue worker died: the queue
-     * fails a job handed out again) carries on too, once its swap is finished:
-     * left failed, its extensions' migrations would never run, and the next
-     * Start would put the old composer.lock back over the new packages. Not
-     * one whose core bridge started: that failure is the bridge's own, and
-     * stands (Flarum's updater takes the database the rest of the way).
+     * The database update of a core whose bridge was cut off. Whatever stops it,
+     * the forum reopens on the new files: Flarum's own updater is there for the rest.
      */
-    protected function advance(bool $bridgeStarted): void
+    protected function bridge(): string
     {
-        $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs', $this->vendorDir);
-        $run = $store->load($this->runId);
+        try {
+            $this->migrate(dirname($this->vendorDir));
+        } catch (Throwable $e) {
+            error_log('[extension-manager] could not finish the database update, Flarum will ask for it: '.$e->getMessage());
+        }
 
-        if ($run === null || $run->phase !== 'apply' || $run->current() !== ComposerSteps::SWAP) {
+        return '';
+    }
+
+    protected function migrate(string $base): void
+    {
+        $composer = $this->composer($base);
+
+        if ($composer->canSpawn()) {
+            $result = (new FlarumCommand($this->translator, $base, $composer))->run('migrate', []);
+
+            if ($result['code'] !== 0) {
+                throw new RuntimeException(FlarumCommand::excerpt($result['output']));
+            }
+
             return;
         }
 
-        if ($run->state === Run::FAILED && ! $bridgeStarted) {
-            $store->save($run->recovered(time(), $this->translator->trans('flarum-extension-manager.api.run.swap_finished_after_failure')));
-        } elseif (! $run->isFinished()) {
-            $store->save($run->advanced(time(), $this->translator->trans('flarum-extension-manager.api.run.swap_finished_early')));
-        }
+        $config = @include $base.'/config.php';
+        (new FlarumUpdater($this->translator, new Client(), (string) (((array) $config)['url'] ?? ''), $this->storagePath))->migrate();
     }
 
     /** @return list<Change>|null */
@@ -337,63 +386,24 @@ class Unfinished
         return array_map(fn (array $row) => Change::fromArray($row), array_values($data['changes']));
     }
 
-    protected function finisher(WorkDir $work): SwapFinisher
+    protected function finisher(): SwapFinisher
     {
         $base = dirname($this->vendorDir);
-        $journal = new Journal($this->translator, $work->journalPath());
 
-        return new SwapFinisher(
+        return SwapFinisher::for(
             $this->translator,
-            new Swapper($this->translator, new Applier($this->translator, $this->vendorDir, $work->staging(), $work->trash(), $journal), $this->vendorDir),
-            new Registrar($this->translator, $base, $work->root(), $this->composer($base)),
-            new Rollback($this->translator, $this->vendorDir, $work->trash(), $journal, $base, $work->root()),
+            $base,
             $this->vendorDir,
-            $work->root(),
+            $this->storagePath,
+            $this->runId,
+            $this->composer($base),
             fn () => (new Opcache($this->translator))->clear(),
         );
     }
 
-    /** The same Composer the run's own steps use (ComposerStepsFactory::composer). */
     protected function composer(string $base): ComposerRunner
     {
-        return new ComposerRunner(
-            $this->translator,
-            $base,
-            null,
-            $this->storagePath.'/.composer',
-            (new PhpOverride($this->translator, $this->storagePath))->get()
-        );
-    }
-
-    /** @param list<string> $undone */
-    protected function record(string $why, array $undone): void
-    {
-        $store = new RunStore($this->translator, StorageDir::of($this->storagePath).'/runs', $this->vendorDir);
-        $run = $store->load($this->runId);
-
-        if ($run === null || $run->state === Run::DONE || $run->state === Run::ROLLBACK) {
-            return;
-        }
-
-        $putBack = $this->translator->trans('flarum-extension-manager.api.run.put_back', ['undone' => implode(', ', $undone) ?: $this->translator->trans('flarum-extension-manager.api.run.nothing_to_undo')]);
-
-        /*
-         * Failed with the guard up: the bridge's Restore stopped partway, after
-         * it had queued the migrations to reverse and put the version back.
-         * Put back now, it is a rollback like any other, and PendingUndo
-         * reverses those migrations (it only acts on rolled-back runs).
-         */
-        if ($run->state === Run::FAILED) {
-            $store->save($run->rolledBack(time(), $putBack));
-
-            return;
-        }
-
-        $step = 'apply → '.ComposerSteps::SWAP;
-        $store->save($run->revertedAfter($why, $step, [
-            $this->translator->trans('flarum-extension-manager.api.run.failed_during', ['step' => $step, 'error' => $why]),
-            $putBack,
-        ], time()));
+        return ComposerRunner::forSite($this->translator, $base, $this->storagePath);
     }
 
     /**

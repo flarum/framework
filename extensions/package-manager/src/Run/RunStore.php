@@ -9,6 +9,8 @@
 
 namespace Flarum\ExtensionManager\Run;
 
+use Flarum\ExtensionManager\Apply\SwapFinisher;
+use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
@@ -35,39 +37,22 @@ class RunStore
     ) {
     }
 
-    /** @var array<string, array{0:string, 1:?string}> installed.php's stamp and what it said, by path */
-    protected static array $coreSeen = [];
-
     /**
      * Flarum's version as Composer installed it, read from disk: a request
      * that started before a core update has the old Application::VERSION.
      * With the commit, since two builds of 2.x-dev share one version.
      *
-     * Compiled again only when the file changes: /state asks on every poll.
+     * Read as text: including it would need the compiled copy thrown away on every /state.
      */
     public static function coreVersion(string $vendorDir): ?string
     {
-        $file = rtrim($vendorDir, '/').'/composer/installed.php';
-        // The content, not the mtime: Composer can rewrite it twice within a second.
-        $stamp = (string) @hash_file('xxh128', $file);
+        $php = (string) @file_get_contents(rtrim($vendorDir, '/').'/composer/installed.php');
 
-        if ((self::$coreSeen[$file][0] ?? null) === $stamp) {
-            return self::$coreSeen[$file][1];
+        if (! preg_match("/'flarum\\/core'\\s*=>\\s*array\\s*\\(([^()]*)/", $php, $core) || ! preg_match("/'pretty_version'\\s*=>\\s*'([^']+)'/", $core[1], $version)) {
+            return null;
         }
 
-        if (function_exists('opcache_invalidate')) {
-            @opcache_invalidate($file, true);
-        }
-
-        $installed = is_file($file) ? @include $file : null;
-        $core = is_array($installed) ? ($installed['versions']['flarum/core'] ?? null) : null;
-        $version = is_array($core) && is_string($core['pretty_version'] ?? null)
-            ? $core['pretty_version'].(is_string($core['reference'] ?? null) && $core['reference'] !== '' ? '#'.$core['reference'] : '')
-            : null;
-
-        self::$coreSeen[$file] = [$stamp, $version];
-
-        return $version;
+        return $version[1].(preg_match("/'reference'\\s*=>\\s*'([^']+)'/", $core[1], $reference) ? '#'.$reference[1] : '');
     }
 
     /**
@@ -75,13 +60,19 @@ class RunStore
      *
      * Only for a finished or failed run, and only while Flarum is the version
      * the run last saw: putting a run's files back after the core has moved
-     * under it (an update made by hand, or by Millwright before the hand-over,
-     * which records no version) puts extensions written for the old core onto
-     * the new one (2.1.0-beta.3 rehearsal: a 2.0.2 run offered Undo on 2.1).
+     * under it (by hand, say, which records no version) puts extensions written
+     * for the old core onto the new one.
      */
     public function undoable(Run $run): bool
     {
         if (! in_array($run->state, [Run::DONE, Run::FAILED], true)) {
+            return false;
+        }
+
+        $work = $this->dir().'/'.$run->id;
+
+        // Nothing was saved to go back to, or vendor/ was put right by hand since.
+        if ((! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl')) || is_file($work.'/'.SwapFinisher::ABANDONED)) {
             return false;
         }
 
@@ -95,6 +86,16 @@ class RunStore
         // A record without the commit was written before it was kept: the version alone.
         return is_string($recorded) && $current !== null
             && ($recorded === $current || (! str_contains($recorded, '#') && $recorded === strstr($current, '#', true)));
+    }
+
+    /** Whether this run's packages are moving, or have been moved or put back: what its files say, not its record. */
+    public function filesMoved(string $id): bool
+    {
+        $work = $this->dir().'/'.$id;
+
+        return is_file($work.'/'.SwapFinisher::PUT_BACK)
+            || SwapFinisher::newFilesStand($work)
+            || ($this->vendorDir !== null && (Swapping::read($this->vendorDir)['run'] ?? null) === $id);
     }
 
     public function dir(): string
@@ -111,7 +112,7 @@ class RunStore
 
         $json = json_encode($run->toArray(), JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
 
-        $handle = fopen($temp, 'wb');
+        $handle = @fopen($temp, 'wb');
 
         if ($handle === false) {
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.state_write_failed', ['path' => $temp]));
@@ -130,6 +131,12 @@ class RunStore
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.state_write_failed', ['path' => $temp]));
         }
 
+        // What undoable() compares against, for the runs it is asked about; see there.
+        // Before the record: nothing saves a finished run again.
+        if ($this->vendorDir !== null && $run->isFinished() && ($core = self::coreVersion($this->vendorDir)) !== null) {
+            @file_put_contents($path.'.core', $core);
+        }
+
         // rename() is atomic, so a concurrent reader sees either the whole
         // previous state or the whole new one, and never a half-written file.
         if (! @rename($temp, $path)) {
@@ -142,11 +149,6 @@ class RunStore
 
         // Every run that reaches an end is in the history, from this one place.
         (new History(dirname(rtrim($this->dir, '/'))))->record($run);
-
-        // What undoable() compares against, for the runs it is asked about; see there.
-        if ($this->vendorDir !== null && $run->isFinished() && ($core = self::coreVersion($this->vendorDir)) !== null) {
-            @file_put_contents($path.'.core', $core);
-        }
     }
 
     /**

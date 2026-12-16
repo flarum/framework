@@ -25,6 +25,9 @@ use RuntimeException;
  */
 class Registrar
 {
+    /** Written once the record and autoloader agree with the swapped files. */
+    public const REGISTERED = 'registered';
+
     public function __construct(
         protected TranslatorInterface $translator,
         protected string $installPath,
@@ -33,10 +36,9 @@ class Registrar
     ) {
     }
 
-    /** Written once the record and autoloader agree with the swapped files. */
     public function isRegistered(): bool
     {
-        return is_file($this->workDir.'/registered');
+        return is_file($this->workDir.'/'.self::REGISTERED);
     }
 
     public function register(): string
@@ -54,7 +56,7 @@ class Registrar
         }
 
         // Unrecorded, every later request would run Composer again to find out.
-        $flag = $this->workDir.'/registered';
+        $flag = $this->workDir.'/'.self::REGISTERED;
         if (@file_put_contents($flag, (string) time()) === false) {
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $flag]));
         }
@@ -65,14 +67,13 @@ class Registrar
     /**
      * After the old packages are put back: the record from the restored lock,
      * then the autoloader. Record first, or `install` re-extracts the packages
-     * just put back, with a Composer that lives in this same vendor/ (how an
-     * update took wowcraft.online down).
+     * just put back, with a Composer that lives in this same vendor/.
      */
     public function rebuild(): void
     {
         (new InstalledRecord($this->translator, $this->installPath))->syncFromLock();
         $this->install();
-        @unlink($this->workDir.'/registered');
+        @unlink($this->workDir.'/'.self::REGISTERED);
     }
 
     protected function registerWith(?string $snapshot): void

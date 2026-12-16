@@ -9,24 +9,42 @@
 
 namespace Flarum\ExtensionManager\Apply;
 
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Run\Reverted;
+use Flarum\ExtensionManager\Run\SwapRecord;
+use Flarum\ExtensionManager\Work\AutoloadFiles;
+use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\Registrar;
+use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Locale\TranslatorInterface;
 use Throwable;
 
 /**
- * Takes a site from "swapping" to a state it can boot in: finished, or put back.
+ * Takes a site from one set of packages to the other, and back. Everything that
+ * moves packages goes through here: the swap step, a failed core update, the
+ * Undo button, the automatic undo, and Run\Unfinished after any of them was killed.
  *
- * The order is fixed: swap, rebuild the autoloader, bring the database up to
- * date for a core that moved, and only then reopen the forum (drop compiled
- * code, remove the marker). The swap step and Run\Unfinished both go through
- * finishOrPutBack(), so they make the same decisions.
+ * What holds at every moment, including after a SIGKILL:
+ *
+ *  1. While packages are moving, the marker (Swapping) is up, so no request boots
+ *     them. Its direction says which way they may be carried on.
+ *  2. The marker comes down only over a whole set of packages, with Composer's
+ *     record and autoloader and composer.lock describing that set.
+ *  3. How it ended is on disk (REGISTERED, PUT_BACK) and in the run's record
+ *     before the marker comes down.
+ *  4. Once core's database update has started, only Restore, which reverses the
+ *     database too, puts the files back.
+ *
+ * tests/fixtures/kill-everywhere.php checks these at every file operation.
  */
 class SwapFinisher
 {
     /** Written before the core bridge migrates: from then on files are never put back over the database. */
     public const BRIDGE_STARTED = 'bridge.started';
+
+    /** Written when somebody put vendor/ right by hand: this run neither carries on nor can be undone. */
+    public const ABANDONED = 'abandoned';
 
     /** Written once a put-back is complete, before the marker goes: nothing may finish this run forwards again. */
     public const PUT_BACK = 'put.back';
@@ -36,19 +54,84 @@ class SwapFinisher
         protected Swapper $swapper,
         protected Registrar $registrar,
         protected Rollback $rollback,
+        protected SwapRecord $record,
         protected string $vendorDir,
         protected string $workDir,
+        protected string $storagePath,
         protected ?\Closure $dropStaleCode = null,
     ) {
+    }
+
+    /** @param \Closure():mixed $dropStaleCode */
+    public static function for(
+        TranslatorInterface $translator,
+        string $basePath,
+        string $vendorDir,
+        string $storagePath,
+        string $runId,
+        ComposerRunner $composer,
+        \Closure $dropStaleCode,
+    ): self {
+        $work = new WorkDir($translator, $storagePath, $runId);
+        $journal = new Journal($translator, $work->journalPath());
+
+        return new self(
+            $translator,
+            new Swapper($translator, new Applier($translator, $vendorDir, $work->staging(), $work->trash(), $journal), $vendorDir),
+            new Registrar($translator, $basePath, $work->root(), $composer),
+            new Rollback($translator, $vendorDir, $work->trash(), $journal, $basePath, $work->root()),
+            SwapRecord::for($translator, $storagePath, $vendorDir, $runId),
+            $vendorDir,
+            $work->root(),
+            $storagePath,
+            $dropStaleCode,
+        );
+    }
+
+    /**
+     * Whether a run's new packages are in place to stay, whatever its record says:
+     * registered, or past the point where core's database was touched, and not put back.
+     */
+    public static function newFilesStand(string $workDir): bool
+    {
+        return ! is_file($workDir.'/'.self::PUT_BACK)
+            && (is_file($workDir.'/'.Registrar::REGISTERED) || is_file($workDir.'/'.self::BRIDGE_STARTED) || is_file($workDir.'/'.self::ABANDONED));
+    }
+
+    /** This run's marker, up now; false for another run's. */
+    public function guarding(): bool
+    {
+        return (Swapping::read($this->vendorDir)['run'] ?? null) === basename($this->workDir);
+    }
+
+    /** Whether a put-back has started: from then on nothing carries the run forwards. */
+    public function goingBack(): bool
+    {
+        return $this->putBackDone() || ($this->guarding() && Swapping::read($this->vendorDir)['direction'] === Swapping::BACK);
+    }
+
+    /**
+     * Whether the guard went away with the swap unfinished. Nothing here does
+     * that, so somebody put vendor/ right by hand (Status::PROCEDURE), and
+     * swapping on would stash their new files as the old version.
+     */
+    public function guardRemoved(): bool
+    {
+        return $this->storagePath !== '' && AutoloaderCopy::taken($this->workDir) && $this->rollback->changes() !== []
+            && ! $this->registrar->isRegistered() && ! $this->putBackDone() && ! Swapping::present($this->vendorDir);
+    }
+
+    public function abandon(): void
+    {
+        $this->mark(self::ABANDONED);
     }
 
     /**
      * Loads every class of this package before anything is swapped.
      * Registration, the core bridge, Restore and whatever a failure reaches all
      * run in this process afterwards, and a run that replaces this package has
-     * moved its files away by then: a hand-kept list missed a class Millwright's
-     * copy of this needed, and its hand-over to this package failed at the
-     * database step (2.1.0-beta.3 rehearsal, 2026-12-05).
+     * moved its files away by then. Every class, because one missing from a
+     * hand-kept list fails the update at its database step.
      */
     public static function preload(): void
     {
@@ -79,32 +162,22 @@ class SwapFinisher
      *
      * @param list<Change> $plan
      * @param \Closure():string|null $bridge
-     * @param \Closure(list<string>, string):void|null $putBack records a put-back
-     *        (what was undone, why) before the guard comes down
      * @return array{prunedFiles:bool, bridged:?string}
      * @throws Reverted when it ended put back
      */
-    public function finishOrPutBack(array $plan, ?\Closure $bridge = null, ?\Closure $putBack = null): array
+    public function finishOrPutBack(array $plan, ?\Closure $bridge = null): array
     {
         try {
             return $this->finish($plan, $bridge);
         } catch (Reverted $e) {
-            // The bridge's own migration-aware Restore already put files and database back.
-            $this->mark(self::PUT_BACK);
-
-            if ($putBack !== null) {
-                $putBack($e->undone, $e->getMessage());
-            }
-
-            $this->reopen();
-
+            // The bridge's Restore has been through putBack() already.
             throw $e;
         } catch (Throwable $e) {
             if ($this->bridgeStarted()) {
                 throw $e;
             }
 
-            throw new Reverted($e->getMessage(), $this->putBack($plan, $putBack === null ? null : fn (array $undone) => $putBack($undone, $e->getMessage())));
+            throw new Reverted($e->getMessage(), $this->putBack($e->getMessage())['undone']);
         }
     }
 
@@ -116,63 +189,151 @@ class SwapFinisher
      */
     public function finish(array $plan, ?\Closure $bridge = null): array
     {
+        $registered = $this->registrar->isRegistered();
+        $this->guard(Swapping::FORWARD, ! $registered);
+        $result = ['prunedFiles' => false];
+
         // Registered means every package is in place and the entries rebuilt: swapping
         // again would only withdraw the autoload.files entries the rebuild wrote.
-        if (! $this->registrar->isRegistered()) {
-            try {
-                AutoloaderCopy::take($this->vendorDir, $this->workDir);
-            } catch (\RuntimeException $e) {
-                throw new \RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $e->getMessage()]), 0, $e);
-            }
-        }
-
-        $result = $this->registrar->isRegistered()
-            ? ['prunedFiles' => false]
-            : $this->swapper->swapAll($plan);
-
-        if (! $this->registrar->isRegistered()) {
+        if (! $registered) {
+            $this->withdraw($plan);
+            $result = $this->swapper->swapAll($plan);
             $this->registrar->register();
         }
 
         $bridged = $bridge !== null ? $bridge() : null;
+        $this->record->finished();
         $this->reopen();
 
         return $result + ['bridged' => $bridged];
     }
 
     /**
-     * Every swapped package back from the trash, composer.json and composer.lock
-     * back from the run's copies, then the autoloader rebuilt for them. Never
-     * after the core bridge has started: that is Restore's job.
+     * Every package the journal says was moved, back from the trash; composer.json
+     * and composer.lock back from the run's copies; the autoloader rebuilt for them.
      *
-     * @param list<Change> $plan
-     * @param \Closure(list<string>):void|null $done records it, before the guard comes down
-     * @return list<string> what was put back
+     * @param ?string $why what went wrong; null when an admin asked for it
+     * @param bool $compose false when Composer keeps being killed here: the copy from before the swap is used instead
+     * @return array{undone: list<string>, rebuildError: ?string} rebuildError when Composer
+     *         could not rebuild the autoloader and the copy stands in for it
      */
-    public function putBack(array $plan, ?\Closure $done = null): array
+    public function putBack(?string $why, bool $compose = true): array
     {
-        Swapping::back($this->translator, $this->vendorDir);
-        $this->swapper->guard($plan);
+        $this->guard(Swapping::BACK);
+        // Left by an earlier undo of this run: from here it would say this one is complete.
+        @unlink($this->workDir.'/'.self::PUT_BACK);
+        $this->withdraw($this->rollback->changes());
         $undone = $this->rollback->run();
+        $error = null;
 
         try {
-            $this->registrar->rebuild();
+            if (! $compose && AutoloaderCopy::fromBeforeTheSwap($this->workDir)) {
+                AutoloaderCopy::putBack($this->vendorDir, $this->workDir);
+            } else {
+                $this->registrar->rebuild();
+            }
         } catch (Throwable $e) {
-            // The restored tree is the one the copy describes.
             if (! AutoloaderCopy::putBack($this->vendorDir, $this->workDir)) {
                 throw $e;
             }
+
+            AutoloadFiles::pruneMissing($this->vendorDir);
+            $error = $e->getMessage();
         }
 
         $this->mark(self::PUT_BACK);
-
-        if ($done !== null) {
-            $done($undone);
-        }
-
+        $this->record->putBack($why, $undone);
         $this->reopen();
 
-        return $undone;
+        return ['undone' => $undone, 'rebuildError' => $error];
+    }
+
+    /** A put-back that was cut off: carried on, or only reopened when the files were all back. */
+    public function resumePutBack(string $why, bool $compose = true): void
+    {
+        if (! $this->putBackDone()) {
+            $this->putBack($why, $compose);
+
+            return;
+        }
+
+        $this->record->putBack($why, []);
+        $this->reopen();
+    }
+
+    /**
+     * Refuses a put-back that could not be completed, before it closes the forum.
+     * One already under way is past refusing.
+     *
+     * @throws RefusedException
+     */
+    public function refuseUnlessPossible(): void
+    {
+        if (is_file($this->workDir.'/'.self::ABANDONED)) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.repaired_by_hand'), 'repaired_by_hand');
+        }
+
+        if (! $this->goingBack()) {
+            $this->rollback->refuseUnlessPossible($this->registrar->isRegistered());
+        }
+    }
+
+    /**
+     * Their `autoload.files` entries, out of Composer's map before they move. From
+     * the command line the web server has that map compiled, and would go on
+     * requiring files that are away, so it is told before anything moves.
+     *
+     * @param list<Change> $plan
+     */
+    protected function withdraw(array $plan): void
+    {
+        if ($this->swapper->guard($plan) && PHP_SAPI === 'cli' && $this->dropStaleCode !== null) {
+            ($this->dropStaleCode)();
+        }
+    }
+
+    /**
+     * The marker, before anything moves. Never over another run's: that one's
+     * packages are still half moved, and only its own journal can settle them.
+     *
+     * The autoloader is copied first: a full disk then fails with the forum still open.
+     */
+    protected function guard(string $direction, bool $copyAutoloader = true): void
+    {
+        // No storage, no run to come back to (unit tests of the steps).
+        if ($this->storagePath === '') {
+            $copyAutoloader && $this->copyAutoloader($direction === Swapping::FORWARD);
+
+            return;
+        }
+
+        $runId = basename($this->workDir);
+        $marker = Swapping::read($this->vendorDir);
+
+        if (Swapping::present($this->vendorDir) && ($marker['run'] ?? null) !== $runId) {
+            throw new \RuntimeException($this->translator->trans('flarum-extension-manager.api.run.swap_other_run', ['run' => (string) ($marker['run'] ?? '?')]));
+        }
+
+        if ($marker !== null && $marker['direction'] === Swapping::BACK && $direction === Swapping::FORWARD) {
+            throw new \LogicException('A put-back is only ever carried on backwards.');
+        }
+
+        if ($copyAutoloader) {
+            $this->copyAutoloader($direction === Swapping::FORWARD);
+        }
+
+        if (($marker['direction'] ?? null) !== $direction) {
+            Swapping::begin($this->translator, $this->vendorDir, $this->storagePath, $runId, $direction);
+        }
+    }
+
+    protected function copyAutoloader(bool $beforeTheSwap): void
+    {
+        try {
+            AutoloaderCopy::take($this->vendorDir, $this->workDir, $beforeTheSwap);
+        } catch (\RuntimeException $e) {
+            throw new \RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $e->getMessage()]), 0, $e);
+        }
     }
 
     protected function mark(string $flag): void

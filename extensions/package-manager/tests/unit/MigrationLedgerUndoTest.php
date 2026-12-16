@@ -13,6 +13,7 @@ use Flarum\Database\DatabaseMigrationRepository;
 use Flarum\Database\Migrator;
 use Flarum\Extension\ExtensionManager;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\MigrationLedger;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\Capsule\Manager as Capsule;
@@ -85,6 +86,27 @@ class MigrationLedgerUndoTest extends TestCase
         $this->assertFalse($this->db->getSchemaBuilder()->hasTable('first'));
         $this->assertFalse($this->db->getSchemaBuilder()->hasTable('second'));
         $this->assertSame([], $this->migrator->getRepository()->getRan());
+    }
+
+    /** A list a full disk cut short used to read as "nothing had run before", and everything core ever ran was queued to be reversed. */
+    public function test_an_unreadable_list_of_earlier_migrations_stops_the_undo(): void
+    {
+        $this->plan('flarum/core');
+        $this->up('2026_01_01_000001_create_first');
+        $ledger = $this->ledger();
+        $ledger->before($this->db);
+        $this->up('2026_01_01_000002_create_second');
+        $before = $this->dir.'/work/migrations.before.json';
+        file_put_contents($before, substr((string) file_get_contents($before), 0, 20));
+
+        try {
+            $this->prepare($ledger);
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('migrations.before.json', $e->getMessage());
+        }
+
+        $this->assertNotContains('2026_01_01_000001_create_first', array_column($ledger->ran(), 'migration'), 'the undo would drop a table that was there before the update');
+        $this->assertFalse($ledger->pending());
     }
 
     public function test_an_undo_that_stopped_partway_finishes_on_the_next_attempt(): void
