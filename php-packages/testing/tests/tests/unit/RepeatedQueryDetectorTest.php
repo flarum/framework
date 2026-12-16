@@ -155,12 +155,57 @@ class RepeatedQueryDetectorTest extends TestCase
         $this->assertFalse(RepeatedQueryDetector::scalesWithData($repeats[0]));
     }
 
+    #[Test]
+    public function distinct_multi_key_lists_under_numbered_table_aliases_scale()
+    {
+        $queries = [];
+
+        for ($id = 1; $id <= 9; $id += 2) {
+            $queries[] = [$this->loadExistsQuery("flarum_reserved_$id", $id.', '.($id + 1)), []];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertTrue(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    #[Test]
+    public function the_same_multi_key_list_under_numbered_table_aliases_does_not_scale()
+    {
+        $queries = [];
+
+        for ($alias = 1; $alias <= 5; $alias++) {
+            $queries[] = [$this->loadExistsQuery("flarum_reserved_$alias", '1, 2'), []];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertFalse(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    #[Test]
+    public function inlined_keys_without_a_reserved_alias_are_not_distinct_values()
+    {
+        $queries = [];
+
+        for ($id = 10; $id <= 50; $id += 10) {
+            $queries[] = ["select * from `discussions` where `id` in ($id)", []];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertFalse(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
     /**
      * Shape of `$discussion->loadExists('posts')`: the key is inlined, not bound.
      */
-    private function loadExistsQuery(string $alias, int $id): string
+    private function loadExistsQuery(string $alias, int|string $ids): string
     {
-        return "select `$alias`.`id`, exists(select * from `posts` where `$alias`.`id` = `posts`.`discussion_id`) as `posts_exists` from `discussions` as `$alias` where `$alias`.`id` in ($id)";
+        return "select `$alias`.`id`, exists(select * from `posts` where `$alias`.`id` = `posts`.`discussion_id`) as `posts_exists` from `discussions` as `$alias` where `$alias`.`id` in ($ids)";
     }
 
     public static function reservedAliasPrefixes(): array
