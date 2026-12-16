@@ -97,17 +97,7 @@ class ProcessEraseRequests extends Command
                 $previousRequeues = (int) $request->requeue_attempts;
 
                 if ($previousRequeues >= static::MAX_STALE_REQUEUES) {
-                    if ($request->status === ErasureRequest::STATUS_PROCESSING) {
-                        ErasureRequest::query()
-                            ->whereKey($request->id)
-                            ->where('status', ErasureRequest::STATUS_PROCESSING)
-                            ->whereNull('processed_at')
-                            ->update([
-                                'auto_attempts' => max((int) $request->auto_attempts, static::MAX_ATTEMPTS),
-                            ]);
-                    }
-
-                    if ($request->releaseProcessing()) {
+                    if ($request->releaseProcessing(static::MAX_ATTEMPTS)) {
                         $logger->error(
                             sprintf('Released stale erasure request #%d after %d re-queue attempts without completion.', $request->id, $previousRequeues),
                             ['erasure_request_id' => $request->id, 'requeue_attempts' => $previousRequeues]

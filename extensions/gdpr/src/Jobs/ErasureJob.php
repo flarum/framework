@@ -129,15 +129,6 @@ class ErasureJob extends GdprJob
                     return;
                 }
 
-                if ($this->claimedBeforeDispatch && $request->processed_at !== null) {
-                    $logger->warning(
-                        sprintf('Skipping erasure job for request #%d: request was already processed.', $request->id),
-                        ['erasure_request_id' => $request->id, 'status' => $request->status]
-                    );
-
-                    return;
-                }
-
                 $isManualRetry = $this->claimedBeforeDispatch
                     && $this->dispatchedStatus === ErasureRequest::STATUS_MANUAL
                     && $this->dispatchedMode !== null;
@@ -146,7 +137,18 @@ class ErasureJob extends GdprJob
                     $sameManualRow = $this->dispatchedCreatedAt !== null
                         && $request->created_at?->format('Y-m-d H:i:s') === $this->dispatchedCreatedAt;
 
-                    if ($request->status === ErasureRequest::STATUS_CANCELLED
+                    if ($request->status === ErasureRequest::STATUS_MANUAL
+                        && ($this->dispatchedCreatedAt === null || $sameManualRow)
+                    ) {
+                        if ($request->processed_at !== null) {
+                            $logger->warning(
+                                sprintf('Skipping erasure job for request #%d: request was already processed.', $request->id),
+                                ['erasure_request_id' => $request->id, 'status' => $request->status]
+                            );
+
+                            return;
+                        }
+                    } elseif ($request->status === ErasureRequest::STATUS_CANCELLED
                         && $sameManualRow
                         && $request->user_confirmed_at === null
                         && $request->verification_token === null
@@ -167,7 +169,7 @@ class ErasureJob extends GdprJob
                         $request->processing_started_at = Carbon::now();
                         $request->requeue_attempts = 0;
                         $request->save();
-                    } elseif ($request->status !== ErasureRequest::STATUS_MANUAL) {
+                    } else {
                         $targetUser = User::query()->find($request->user_id);
                         if (! $targetUser || ($this->dispatchedMode === ErasureRequest::MODE_ANONYMIZATION && $targetUser->anonymized)) {
                             $logger->warning(
@@ -185,6 +187,14 @@ class ErasureJob extends GdprJob
                         ));
                     }
                 } else {
+                    if ($this->claimedBeforeDispatch && $request->processed_at !== null) {
+                        $logger->warning(
+                            sprintf('Skipping erasure job for request #%d: request was already processed.', $request->id),
+                            ['erasure_request_id' => $request->id, 'status' => $request->status]
+                        );
+
+                        return;
+                    }
                     // Pre-upgrade UserResourceDeleteEndpoint did not clear cancelled_at,
                     // so pre-upgrade jobs check only the status column.
                     $isCancelled = $this->claimedBeforeDispatch
@@ -224,7 +234,7 @@ class ErasureJob extends GdprJob
                 $this->erasureRequest = $request;
 
                 /** @var User|null $user */
-                $user = User::find($request->user_id);
+                $user = User::query()->lockForUpdate()->find($request->user_id);
 
                 // The user may have been deleted since the request was made.
                 if (! $user?->exists) {

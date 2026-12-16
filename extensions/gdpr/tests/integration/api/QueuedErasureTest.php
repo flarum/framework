@@ -687,6 +687,139 @@ class QueuedErasureTest extends TestCase
             fn (array $entry) => $entry['level'] === 'warning' && str_contains($entry['message'], 'not queued for processing')
         ));
     }
+
+    #[Test]
+    public function stale_manual_request_past_requeue_cap_exhausts_auto_attempts_on_restored_member_request()
+    {
+        $this->setting('flarum-gdpr.default-erasure', ErasureRequest::MODE_DELETION);
+
+        $app = $this->app();
+
+        // Member has a >30-day-old confirmed request with auto_attempts = 0.
+        ErasureRequest::query()->whereKey(1)->update([
+            'status' => ErasureRequest::STATUS_USER_CONFIRMED,
+            'user_confirmed_at' => Carbon::now()->subDays(35),
+            'auto_attempts' => 0,
+        ]);
+
+        // Admin starts a manual anonymization over that request.
+        $response = $this->send(
+            $this->request('DELETE', '/api/users/5', [
+                'authenticatedAs' => 1,
+                'json' => ['gdprMode' => ErasureRequest::MODE_ANONYMIZATION],
+            ])
+        );
+        $this->assertEquals(204, $response->getStatusCode());
+
+        // Drain the initial job and simulate the manual request exhausting its stale re-queues.
+        $this->database()->table('queue_jobs')->delete();
+        ErasureRequest::query()->whereKey(1)->update([
+            'processing_started_at' => Carbon::now()->subHours(ProcessEraseRequests::STALE_PROCESSING_HOURS + 1),
+            'requeue_attempts' => ProcessEraseRequests::MAX_STALE_REQUEUES,
+        ]);
+
+        $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
+
+        $restored = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $restored->status);
+        $this->assertGreaterThanOrEqual(ProcessEraseRequests::MAX_ATTEMPTS, $restored->auto_attempts);
+        $this->assertSame(0, $this->database()->table('queue_jobs')->count(), 'Restored member request must not be picked up in the same run with default deletion mode.');
+    }
+
+    #[Test]
+    public function retrying_failed_manual_deletion_of_anonymized_user_fails_visibly()
+    {
+        $this->app();
+
+        // Mark user 5 as already anonymized with a completed earlier request.
+        User::query()->whereKey(5)->update(['anonymized' => 1]);
+        ErasureRequest::query()->whereKey(1)->update([
+            'status' => ErasureRequest::STATUS_PROCESSED,
+            'processed_mode' => ErasureRequest::MODE_ANONYMIZATION,
+            'processed_at' => Carbon::now()->subDay(),
+            'created_at' => Carbon::now()->subDays(2),
+        ]);
+
+        QueuedThrowingType::$shouldFail = true;
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/users/5', [
+                'authenticatedAs' => 1,
+                'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+            ])
+        );
+        $this->assertEquals(204, $response->getStatusCode());
+
+        $payload = $this->database()->table('queue_jobs')->orderByDesc('id')->value('payload');
+        $this->runNextQueuedJob(maxTries: 1);
+
+        // Failure restored the earlier processed anonymization row while the user still exists.
+        $restored = ErasureRequest::find(1);
+        $this->assertEquals(ErasureRequest::STATUS_PROCESSED, $restored->status);
+        $this->assertNotNull($restored->processed_at);
+        $this->assertNotNull(User::find(5));
+
+        QueuedThrowingType::$shouldFail = false;
+        $decoded = json_decode((string) $payload, true);
+        $retriedJob = unserialize($decoded['data']['command']);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('request state has changed to "processed"');
+        $this->app()->getContainer()->call([$retriedJob, 'handle']);
+    }
+
+    #[Test]
+    public function second_failed_manual_admin_deletion_can_still_be_retried()
+    {
+        QueuedThrowingType::$shouldFail = true;
+        $base = Carbon::now()->startOfSecond();
+
+        try {
+            Carbon::setTestNow($base);
+            $first = $this->send(
+                $this->request('DELETE', '/api/users/2', [
+                    'authenticatedAs' => 1,
+                    'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+                ])
+            );
+            $this->assertEquals(204, $first->getStatusCode());
+            $this->runNextQueuedJob(maxTries: 1);
+
+            $afterFirst = ErasureRequest::query()->where('user_id', 2)->first();
+            $this->assertNotNull($afterFirst);
+            $this->assertEquals(ErasureRequest::STATUS_CANCELLED, $afterFirst->status);
+
+            // Second admin deletion at a later timestamp also fails.
+            Carbon::setTestNow($base->copy()->addSeconds(10));
+            $second = $this->send(
+                $this->request('DELETE', '/api/users/2', [
+                    'authenticatedAs' => 1,
+                    'json' => ['gdprMode' => ErasureRequest::MODE_DELETION],
+                ])
+            );
+            $this->assertEquals(204, $second->getStatusCode());
+
+            $secondPayload = $this->database()->table('queue_jobs')->orderByDesc('id')->value('payload');
+            $this->runNextQueuedJob(maxTries: 1);
+
+            $afterSecond = $afterFirst->fresh();
+            $this->assertEquals(ErasureRequest::STATUS_CANCELLED, $afterSecond->status);
+            $this->assertNull($afterSecond->previous_state);
+
+            // Retrying the second failed job should reclaim the row and delete the user.
+            QueuedThrowingType::$shouldFail = false;
+            $decoded = json_decode((string) $secondPayload, true);
+            $retriedJob = unserialize($decoded['data']['command']);
+            $this->app()->getContainer()->call([$retriedJob, 'handle']);
+
+            $this->assertNull(User::find(2));
+            $done = $afterSecond->fresh();
+            $this->assertEquals(ErasureRequest::STATUS_MANUAL, $done->status);
+            $this->assertNotNull($done->processed_at);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }
 
 class QueuedThrowingType extends Type

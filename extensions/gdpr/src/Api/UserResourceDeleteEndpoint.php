@@ -77,7 +77,14 @@ class UserResourceDeleteEndpoint
                     throw new ValidationException(['request' => 'An erasure request for this user is already being processed.']);
                 }
 
-                $previousState = $existing?->snapshotForRestore();
+                // Do not treat an already-cancelled row (such as an earlier failed
+                // admin deletion) as a prior request to restore; leaving previous_state
+                // null lets a subsequent failed admin deletion keep its own created_at
+                // and still be retried.
+                $previousState = ($existing !== null
+                    && ! ($existing->status === ErasureRequest::STATUS_CANCELLED && $existing->processed_at === null))
+                    ? $existing->snapshotForRestore()
+                    : null;
                 $request = $existing ?? new ErasureRequest();
                 $now = Carbon::now();
 

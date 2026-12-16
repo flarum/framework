@@ -61,6 +61,20 @@ describe('RequestErasureModal', () => {
     }
   });
 
+  it('shows the request form when erasureRequest() returns false (no related model)', () => {
+    const modal = {
+      user: { erasureRequest: () => false },
+      reason: Stream(''),
+      password: Stream(''),
+      loading: false,
+      oncancel: RequestErasureModal.prototype.oncancel,
+    };
+
+    const items = RequestErasureModal.prototype.fields.call(modal as any);
+    expect(items.has('status')).toBe(false);
+    expect(items.has('submit')).toBe(true);
+  });
+
   it('shows the request form for cancelled, processed, and completed manual requests', () => {
     for (const [status, processedAt] of [
       ['cancelled', null],

@@ -112,20 +112,34 @@ class ErasureRequest extends AbstractModel
         ];
     }
 
-    public function releaseProcessing(): bool
+    public function releaseProcessing(int $minAutoAttempts = 0): bool
     {
+        $processingUpdate = [
+            'status' => self::STATUS_USER_CONFIRMED,
+            'processed_by' => null,
+            'processed_mode' => null,
+            'processor_comment' => null,
+            'processing_started_at' => null,
+            'requeue_attempts' => 0,
+        ];
+        $synced = [
+            'status',
+            'processed_by',
+            'processed_mode',
+            'processor_comment',
+            'processing_started_at',
+            'requeue_attempts',
+        ];
+        if ($minAutoAttempts > 0) {
+            $processingUpdate['auto_attempts'] = max((int) $this->auto_attempts, $minAutoAttempts);
+            $synced[] = 'auto_attempts';
+        }
+
         $updated = static::query()
             ->whereKey($this->id)
             ->where('status', self::STATUS_PROCESSING)
             ->whereNull('processed_at')
-            ->update([
-                'status' => self::STATUS_USER_CONFIRMED,
-                'processed_by' => null,
-                'processed_mode' => null,
-                'processor_comment' => null,
-                'processing_started_at' => null,
-                'requeue_attempts' => 0,
-            ]);
+            ->update($processingUpdate);
 
         if ($updated > 0) {
             $this->status = self::STATUS_USER_CONFIRMED;
@@ -134,19 +148,15 @@ class ErasureRequest extends AbstractModel
             $this->processor_comment = null;
             $this->processing_started_at = null;
             $this->requeue_attempts = 0;
-            $this->syncOriginalAttributes([
-                'status',
-                'processed_by',
-                'processed_mode',
-                'processor_comment',
-                'processing_started_at',
-                'requeue_attempts',
-            ]);
+            if ($minAutoAttempts > 0) {
+                $this->auto_attempts = $processingUpdate['auto_attempts'];
+            }
+            $this->syncOriginalAttributes($synced);
 
             return true;
         }
 
-        return $this->getConnection()->transaction(function (): bool {
+        return $this->getConnection()->transaction(function () use ($minAutoAttempts): bool {
             /** @var self|null $current */
             $current = static::query()
                 ->whereKey($this->id)
@@ -179,6 +189,7 @@ class ErasureRequest extends AbstractModel
                             'processor_comment' => null,
                             'processing_started_at' => null,
                             'requeue_attempts' => 0,
+                            'auto_attempts' => max((int) $current->auto_attempts, $minAutoAttempts),
                         ]);
                         $this->refresh();
 
@@ -201,7 +212,9 @@ class ErasureRequest extends AbstractModel
                     'processor_comment' => $previous['processor_comment'] ?? null,
                     'processed_at' => $previous['processed_at'] ?? null,
                     'processed_mode' => $previous['processed_mode'] ?? null,
-                    'auto_attempts' => (int) ($previous['auto_attempts'] ?? 0),
+                    'auto_attempts' => $previous['status'] === self::STATUS_USER_CONFIRMED
+                        ? max((int) ($previous['auto_attempts'] ?? 0), $minAutoAttempts)
+                        : (int) ($previous['auto_attempts'] ?? 0),
                     'processing_started_at' => null,
                     'requeue_attempts' => 0,
                     'previous_state' => null,

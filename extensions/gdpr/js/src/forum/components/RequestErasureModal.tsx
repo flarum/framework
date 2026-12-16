@@ -42,7 +42,7 @@ export default class RequestErasureModal extends FormModal {
   fields() {
     const items = new ItemList<Mithril.Children>();
 
-    const currRequest = this.user?.erasureRequest() as ErasureRequest | null;
+    const currRequest = (this.user?.erasureRequest() || null) as ErasureRequest | null;
     const status = currRequest?.status();
     const isOpenRequest =
       currRequest &&
