@@ -11,7 +11,7 @@ export default class NicknameModal extends FormModal {
   }
 
   className() {
-    return 'NickameModal Modal--small';
+    return 'NicknameModal NickameModal Modal--small';
   }
 
   title() {
