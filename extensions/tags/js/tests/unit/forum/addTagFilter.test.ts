@@ -4,7 +4,10 @@ import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { jest } from '@jest/globals';
 
+import SearchManager from 'flarum/common/SearchManager';
 import PageState from 'flarum/common/states/PageState';
+import IndexPage from 'flarum/forum/components/IndexPage';
+import DiscussionListState from 'flarum/forum/states/DiscussionListState';
 import GlobalSearchState from 'flarum/forum/states/GlobalSearchState';
 
 import addTagFilter from '../../../src/forum/addTagFilter';
@@ -236,6 +239,21 @@ describe("a tag's default sort", () => {
     expect(params().sort).toBeUndefined();
   });
 
+  // The page's parameters are read before its document reaches the store.
+  it('is known for a tag that only the preloaded document has', () => {
+    app.data.apiDocument = {
+      data: [],
+      included: [{ id: '6', type: 'tags', attributes: { slug: 'child', name: 'Child', defaultSort: 'oldest' } }],
+    } as any;
+    routeParams = { tags: 'Child' };
+
+    try {
+      expect(params().sort).toBe('oldest');
+    } finally {
+      app.data.apiDocument = null;
+    }
+  });
+
   it('is ignored when the sort no longer exists', () => {
     // The extension that registered it may simply be disabled for now, and
     // passing it on would have the API reject the request.
@@ -294,6 +312,108 @@ describe("a tag's default sort", () => {
 
       expect(urlSortAfterChoosing('latest')).toBeUndefined();
       expect(urlSortAfterChoosing('newest')).toBe('newest');
+    });
+  });
+
+  describe('on a tag that has to be requested', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const previous: Record<string, any> = {};
+    let refreshParams: jest.SpiedFunction<typeof app.discussions.refreshParams>;
+
+    /** Visit the tag's page, which loads its list before the tag has arrived. */
+    const visit = async (slug: string, defaultSort: string | null, whileLoading = () => {}, fails = false) => {
+      routeParams = { ...routeParams, tags: slug };
+      app.current = new PageState(IndexPage);
+      app.discussions = new DiscussionListState(params());
+      refreshParams = jest.spyOn(app.discussions, 'refreshParams').mockResolvedValue();
+
+      jest.spyOn(app.store, 'find').mockImplementation((async () => {
+        await Promise.resolve();
+
+        app.store.pushPayload({
+          data: [{ id: slug, type: 'tags', attributes: { slug, name: slug, defaultSort }, relationships: { children: { data: [] } } }],
+        } as any);
+
+        if (fails) throw new Error('unavailable');
+      }) as any);
+
+      app.currentTag(true);
+      whileLoading();
+      await settle();
+    };
+
+    beforeEach(() => {
+      Object.assign(previous, { current: app.current, discussions: app.discussions, search: app.search });
+      app.search = new SearchManager(new GlobalSearchState());
+    });
+
+    afterEach(() => {
+      Object.assign(app, previous);
+      jest.restoreAllMocks();
+    });
+
+    it('is applied to the list once the tag arrives', async () => {
+      routeParams = { page: '2' };
+      await visit('late-sorted', 'oldest');
+
+      expect(refreshParams).toHaveBeenCalledTimes(1);
+      expect(refreshParams).toHaveBeenCalledWith(expect.objectContaining({ tags: 'late-sorted', sort: 'oldest' }), 2);
+    });
+
+    it.each([
+      ['the tag has none', 'late-plain', null, {}],
+      ['the reader chose a sort', 'late-chosen', 'oldest', { sort: 'newest' }],
+    ])('does not reload the list if %s', async (_name, slug, defaultSort, query) => {
+      routeParams = query;
+      await visit(slug, defaultSort);
+
+      expect(refreshParams).not.toHaveBeenCalled();
+    });
+
+    it('names the order of a list that is already in it, without reloading', async () => {
+      routeParams = {};
+      await visit('late-latest', 'latest');
+
+      expect(refreshParams).not.toHaveBeenCalled();
+      expect(app.discussions.getParams().sort).toBe('latest');
+    });
+
+    it('is applied if the request fails but the tag came with the discussions', async () => {
+      routeParams = {};
+      await visit('late-failed', 'oldest', undefined, true);
+
+      expect(refreshParams).toHaveBeenCalledTimes(1);
+    });
+
+    it('reloads a text search, which is not in the default order', async () => {
+      routeParams = { filter: { q: 'example' } as any };
+      await visit('late-searched', 'latest');
+
+      expect(refreshParams).toHaveBeenCalledTimes(1);
+    });
+
+    it('is applied if the reader left and came back before the tag arrived', async () => {
+      routeParams = {};
+      await visit('late-returned', 'oldest', () => (app.current = new PageState(IndexPage)));
+
+      expect(refreshParams).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not reload the list once the reader is elsewhere', async () => {
+      routeParams = {};
+      await visit('late-left', 'oldest', () => (app.current = new PageState(null)));
+
+      expect(refreshParams).not.toHaveBeenCalled();
+    });
+
+    it("does not reload another tag's list", async () => {
+      routeParams = {};
+      await visit('late-switched', 'oldest', () => {
+        routeParams = { tags: 'general' };
+        app.current = new PageState(IndexPage);
+      });
+
+      expect(refreshParams).not.toHaveBeenCalled();
     });
   });
 });
