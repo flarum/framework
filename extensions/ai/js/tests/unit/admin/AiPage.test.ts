@@ -170,7 +170,8 @@ describe('model issues', () => {
 });
 
 describe('the Features tab', () => {
-  const feature = { key: 'acme.thing', label: 'acme.thing_label', description: null, extension: null, permission: 'ai.feature.acme.thing' };
+  const feature = { key: 'acme.thing', label: 'acme.thing_label', description: null, extension: null, permission: 'ai.feature.acme.thing', system: false };
+  const systemFeature = { key: 'acme.check', label: 'acme.check_label', description: null, extension: null, permission: null, system: true };
 
   it('keys every section, as Mithril needs of a list where any is keyed', () => {
     (app.data as any)['flarum-ai'].features = [feature];
@@ -249,5 +250,20 @@ describe('the Features tab', () => {
     app.data.permissions = { [feature.permission]: ['3'] } as any;
 
     expect(ai.guestsUnlimited()).toBe(false);
+  });
+
+  it('tells the admin a feature only the forum uses has no permission', () => {
+    const ai = page();
+
+    expect(JSON.stringify(ai.featureSection(systemFeature as any))).toContain('flarum-ai.admin.features.system_help');
+    expect(JSON.stringify(ai.featureSection(systemFeature as any))).not.toContain('flarum-ai.admin.features.help');
+    expect(JSON.stringify(ai.featureSection(feature as any))).toContain('flarum-ai.admin.features.help');
+  });
+
+  it("doesn't warn about guests for a feature only the forum uses, even with a grant left from before", () => {
+    (app.data as any)['flarum-ai'].features = [systemFeature];
+    app.data.permissions = { 'ai.feature.acme.check': ['2'], null: ['2'] } as any;
+
+    expect(page().guestsUnlimited()).toBe(false);
   });
 });

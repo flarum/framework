@@ -84,8 +84,29 @@ class ForumServiceProvider extends AbstractServiceProvider
                 HttpMiddleware\ShareErrorsFromSession::class,
                 HttpMiddleware\FlarumPromotionHeader::class,
                 HttpMiddleware\ReferrerPolicyHeader::class,
-                HttpMiddleware\ContentTypeOptionsHeader::class
+                HttpMiddleware\ContentTypeOptionsHeader::class,
+                'flarum.forum.frame_ancestors',
             ];
+        });
+
+        $this->container->singleton('flarum.forum.frame_ancestors_routes', function () {
+            return [];
+        });
+
+        $this->container->bind('flarum.forum.frame_ancestors', function (Container $container) {
+            $policies = $container->make('flarum.forum.frame_ancestors_routes');
+
+            // The homepage is registered as 'default' with another route's handler (see setDefaultRoute()); give it that route's policy too.
+            if ($policies && ! array_key_exists('default', $policies)) {
+                $defaultPath = $container->make('flarum.settings')->get('default_route');
+                $shownRoute = $container->make('flarum.forum.routes')->getRouteData()[0]['GET'][$defaultPath]['name'] ?? 'index';
+
+                if (array_key_exists($shownRoute, $policies)) {
+                    $policies['default'] = $policies[$shownRoute];
+                }
+            }
+
+            return new HttpMiddleware\FrameAncestorsHeader($container->make('flarum.config'), $policies);
         });
 
         $this->container->bind('flarum.forum.error_handler', function (Container $container) {

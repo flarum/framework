@@ -9,10 +9,18 @@
 
 namespace Flarum\Tests\unit\Frontend;
 
+use Flarum\Foundation\Config;
+use Flarum\Frontend\Compiler\VersionerInterface;
 use Flarum\Frontend\Document;
+use Flarum\Frontend\Driver\TitleDriverInterface;
 use Flarum\Testing\unit\TestCase;
+use Illuminate\Contracts\Filesystem\Cloud;
+use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
+use Illuminate\Contracts\View\Factory;
+use Mockery as m;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ServerRequestInterface;
 
 class DocumentTest extends TestCase
 {
@@ -62,5 +70,50 @@ class DocumentTest extends TestCase
                 'http://localhost:8080/#discussions',
             ],
         ];
+    }
+
+    private function documentWithRevisions(array $revisions): Document
+    {
+        $versioner = m::mock(VersionerInterface::class);
+        $versioner->shouldReceive('getRevision')->andReturnUsing(fn (string $file) => $revisions[$file] ?? null);
+
+        $assets = m::mock(Cloud::class);
+        $assets->shouldReceive('url')->with('js')->andReturn('https://example.com/assets/js');
+
+        $filesystem = m::mock(FilesystemFactory::class);
+        $filesystem->shouldReceive('disk')->with('flarum-assets')->andReturn($assets);
+
+        return new Document(
+            m::mock(Factory::class),
+            [],
+            m::mock(ServerRequestInterface::class),
+            m::mock(TitleDriverInterface::class),
+            new Config(['url' => 'https://example.com']),
+            $versioner,
+            $filesystem
+        );
+    }
+
+    #[Test]
+    public function a_chunk_is_preloaded_from_its_revisioned_file()
+    {
+        $document = $this->documentWithRevisions(['js/core/forum/components/PostStream.js' => 'abc123']);
+
+        $document->preloadChunk('core', 'forum/components/PostStream');
+
+        $this->assertSame(
+            [['href' => 'https://example.com/assets/js/core/forum/components/PostStream.abc123.js', 'as' => 'script']],
+            $document->preloads
+        );
+    }
+
+    #[Test]
+    public function a_chunk_without_a_revision_is_not_preloaded()
+    {
+        $document = $this->documentWithRevisions([]);
+
+        $document->preloadChunk('core', 'forum/components/PostStream');
+
+        $this->assertSame([], $document->preloads);
     }
 }

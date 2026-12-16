@@ -70,7 +70,8 @@ const TAB_OF_SETTING: Record<string, string> = {
 
 /**
  * The AI page: Connections, Features and Usage tabs, then core's Permissions
- * tab, which lists each feature's permission. One save covers every tab.
+ * tab, which lists the permission of each feature members and guests use. One
+ * save covers every tab.
  */
 export default class AiPage extends ExtensionPage {
   connections!: Connections;
@@ -529,7 +530,7 @@ export default class AiPage extends ExtensionPage {
   guestsUnlimited(): boolean {
     if (this.setting(GUEST_DAILY_SETTING)()) return false;
 
-    return aiPayload().features.some((feature) => (app.data.permissions[feature.permission] || []).includes(Group.GUEST_ID));
+    return aiPayload().features.some((feature) => feature.permission && (app.data.permissions[feature.permission] || []).includes(Group.GUEST_ID));
   }
 
   /**
@@ -602,7 +603,7 @@ export default class AiPage extends ExtensionPage {
         description={[
           feature.description ? <span>{app.translator.trans(feature.description)} </span> : null,
           extension ? <span>{app.translator.trans('flarum-ai.admin.features.extension_text', { extension })} </span> : null,
-          app.translator.trans('flarum-ai.admin.features.help'),
+          app.translator.trans(feature.system ? 'flarum-ai.admin.features.system_help' : 'flarum-ai.admin.features.help'),
         ]}
         icon="fas fa-wand-magic-sparkles"
       >

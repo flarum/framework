@@ -13,10 +13,11 @@ export { default as extend } from './extend';
 app.initializers.add('flarum-ai', () => {
   const registry = app.registry.for('flarum-ai');
 
-  // Each feature an extension registers has its own permission, listed with
-  // the others a member uses to take part. Features can be called for guests,
-  // who share their own daily limit, so guests can be granted it too.
+  // Features can be called for guests, who share their own daily limit, so
+  // guests can be granted them too.
   aiPayload().features.forEach((feature) => {
+    if (!feature.permission) return;
+
     registry.registerPermission(
       {
         icon: 'fas fa-wand-magic-sparkles',

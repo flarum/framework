@@ -101,7 +101,11 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
      */
     private legacyChunk;
     loadChunk(original: Function, url: string, done: (...args: any) => Promise<void>, key: number, chunkId: number | string, namespace?: string): Promise<void>;
+    /**
+     * Null when the chunk is unknown, or this page has no revision for it.
+     */
     chunkUrl(chunkId: number | string, namespace?: string, url?: string): string | null;
+    private chunkLocation;
     /**
      * Where a chunk lives, for a chunk the registry does not know about.
      *
@@ -122,7 +126,7 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
      * the url it asked for carries that path. Nothing here depends on the
      * registry, only on the layout the asset compiler already writes.
      */
-    private rebuiltChunkUrl;
+    private rebuiltChunkLocation;
     /**
      * The url path webpack encoded in a chunk's file name, relative to the
      * frontend it belongs to — the same value {@link Chunk.urlPath} holds for a
@@ -130,10 +134,10 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
      */
     private chunkUrlPath;
     /**
-     * A chunk's url, carrying the revision recorded for it so a rebuild is not
-     * served from cache.
+     * Chunks are only written under their revisioned name.
      */
     private versionedChunkUrl;
+    private chunkPath;
     asyncModuleImport(path: string): Promise<any>;
     clear(): void;
     namespaceAndIdFromPath(path: string): [string, string];

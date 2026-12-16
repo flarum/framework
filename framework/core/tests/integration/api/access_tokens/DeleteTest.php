@@ -10,6 +10,7 @@
 namespace Flarum\Tests\integration\api\access_tokens;
 
 use Carbon\Carbon;
+use Flarum\Api\ApiKey;
 use Flarum\Group\Group;
 use Flarum\Http\AccessToken;
 use Flarum\Http\DeveloperAccessToken;
@@ -159,6 +160,76 @@ class DeleteTest extends TestCase
                 })
                 ->count()
         );
+    }
+
+    #[Test]
+    public function terminating_all_other_sessions_with_a_token_header_keeps_that_token()
+    {
+        $this->prepareDatabase([
+            AccessToken::class => [
+                ['id' => 7, 'token' => 'g', 'user_id' => 1, 'last_activity_at' => Carbon::now(), 'type' => 'session_remember'],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/sessions')->withAddedHeader('Authorization', 'Token g')
+        );
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(
+            ['g'],
+            AccessToken::query()
+                ->where('user_id', 1)
+                ->whereIn('type', [SessionAccessToken::$type, RememberAccessToken::$type])
+                ->pluck('token')
+                ->all()
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/api/access-tokens')->withAddedHeader('Authorization', 'Token g')
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
+    public function terminating_all_other_sessions_with_an_api_key_ends_every_session()
+    {
+        $this->prepareDatabase([
+            ApiKey::class => [
+                ['key' => 'apikey', 'user_id' => 1, 'created_at' => Carbon::now()->toDateTimeString()],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/sessions')->withAddedHeader('Authorization', 'Token apikey')
+        );
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(
+            0,
+            AccessToken::query()
+                ->where('user_id', 1)
+                ->whereIn('type', [SessionAccessToken::$type, RememberAccessToken::$type])
+                ->count()
+        );
+    }
+
+    #[Test]
+    public function user_can_delete_the_token_a_token_header_authenticated_with()
+    {
+        $this->prepareDatabase([
+            AccessToken::class => [
+                ['id' => 7, 'token' => 'g', 'user_id' => 1, 'last_activity_at' => Carbon::now(), 'type' => 'session_remember'],
+            ],
+        ]);
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/access-tokens/7')->withAddedHeader('Authorization', 'Token g')
+        );
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertNull(AccessToken::query()->find(7));
     }
 
     #[Test]

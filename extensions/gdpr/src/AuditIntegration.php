@@ -31,8 +31,8 @@ use Illuminate\Contracts\Events\Dispatcher;
  * Both operations run in queued jobs, where the request-scoped AuditLogger::$actor is not set.
  * We therefore set the actor explicitly before logging (the same pattern core integrations use,
  * e.g. CoreUserIntegration::loggedIn): the erasure is attributed to whoever processed it
- * (ErasureRequest::processed_by — null for the scheduled "system" path), and the export to the
- * actor who requested it.
+ * (ErasureRequest::processed_by — null when the scheduled task applied the default action, or when
+ * that person's account is gone), and the export to the actor who requested it.
  */
 class AuditIntegration
 {
@@ -93,12 +93,16 @@ class AuditIntegration
             ? 'user.gdpr_anonymized'
             : 'user.gdpr_deleted';
 
-        // Who processed it: the admin's id, or null when the scheduled task processed it.
         $processedBy = $event->request?->processed_by;
 
         // Attribute the log entry to the processor. A null processor (system erasure) leaves the
         // actor null, which the audit log renders as a system/guest action.
-        AuditLogger::$actor = $processedBy ? User::find($processedBy) : null;
+        // Someone who deleted their own account can no longer be looked up.
+        AuditLogger::$actor = match (true) {
+            ! $processedBy => null,
+            (int) $processedBy === $event->user->id => $event->user,
+            default => User::find($processedBy),
+        };
 
         AuditLogger::log($action, [
             'user_id' => $event->user->id,

@@ -58,6 +58,46 @@ describe('Dropdown displays as expected', () => {
     expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', 'Change sorting');
   });
 
+  it('keeps a visible label that the accessible label only contains inside a word', () => {
+    const dropdown = mq(m(Dropdown, { label: 'P', accessibleToggleLabel: 'Select text type' }, [m(Button, 'one')]));
+
+    expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', 'P, Select text type');
+  });
+
+  it('does not repeat a multi-word visible label the accessible label already contains', () => {
+    const dropdown = mq(m(Dropdown, { label: 'Text type', accessibleToggleLabel: 'Select text type' }, [m(Button, 'one')]));
+
+    expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', 'Select text type');
+  });
+
+  it.each([
+    ['Ж', 'Выберите режим', 'Ж, Выберите режим'],
+    ['Café', 'Choose a café', 'Choose a café'],
+    ['通知', '查看通知', '查看通知'],
+    ['C++', 'Choose a C-style language', 'C++, Choose a C-style language'],
+    ['+', 'Insert +', 'Insert +'],
+    ['…', 'More actions', '…, More actions'],
+  ])('matches the visible label %s against %s as whole words', (label, description, expected) => {
+    const dropdown = mq(m(Dropdown, { label, accessibleToggleLabel: description }, [m(Button, 'one')]));
+
+    expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', expected);
+  });
+
+  it.each([
+    ['pt_BR', 'P', 'Select text type', 'P, Select text type'],
+    ['tr', 'Kategori', 'KATEGORİ seçin', 'KATEGORİ seçin'],
+  ])('matches labels in the document language %s', (lang, label, description, expected) => {
+    document.documentElement.lang = lang;
+
+    try {
+      const dropdown = mq(m(Dropdown, { label, accessibleToggleLabel: description }, [m(Button, 'one')]));
+
+      expect(dropdown).toHaveElementAttr('button.Dropdown-toggle', 'aria-label', expected);
+    } finally {
+      document.documentElement.lang = '';
+    }
+  });
+
   it('names a select dropdown after its active option', () => {
     const dropdown = mq(
       m(SelectDropdown, { defaultLabel: 'All Discussions', accessibleToggleLabel: 'Toggle navigation dropdown menu' }, [
@@ -191,5 +231,61 @@ describe('Dropdown viewport alignment', () => {
       m.mount(root, null);
       root.remove();
     }
+  });
+});
+
+describe('Dropdown opening and closing', () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement('div');
+    document.body.append(root);
+  });
+
+  afterEach(() => {
+    m.mount(root, null);
+    root.remove();
+  });
+
+  const isOpen = () => root.firstElementChild!.classList.contains('open');
+
+  function mountOpen(onhide: () => void): Element {
+    m.mount(root, { view: () => m(Dropdown, { label: 'Sorting', onhide }, [m(Button, 'Latest')]) });
+    const toggle = root.querySelector('.Dropdown-toggle')!;
+
+    ($(toggle) as any).dropdown('toggle');
+    expect(isOpen()).toBe(true);
+
+    return toggle;
+  }
+
+  it('opens when its toggle is clicked', () => {
+    const onshow = jest.fn();
+    m.mount(root, { view: () => m(Dropdown, { label: 'Sorting', onshow }, [m(Button, 'Latest')]) });
+
+    root.querySelector<HTMLButtonElement>('.Dropdown-toggle')!.click();
+
+    expect(isOpen()).toBe(true);
+    expect(onshow).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when toggled again', () => {
+    const onhide = jest.fn();
+    const toggle = mountOpen(onhide);
+
+    ($(toggle) as any).dropdown('toggle');
+
+    expect(isOpen()).toBe(false);
+    expect(onhide).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes when the page is clicked', () => {
+    const onhide = jest.fn();
+    mountOpen(onhide);
+
+    document.body.click();
+
+    expect(isOpen()).toBe(false);
+    expect(onhide).toHaveBeenCalledTimes(1);
   });
 });

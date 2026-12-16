@@ -63,8 +63,20 @@ class AdminServiceProvider extends AbstractServiceProvider
                 Middleware\RequireAdministrateAbility::class,
                 HttpMiddleware\ReferrerPolicyHeader::class,
                 HttpMiddleware\ContentTypeOptionsHeader::class,
+                'flarum.admin.frame_ancestors',
                 Middleware\DisableBrowserCache::class,
             ];
+        });
+
+        $this->container->singleton('flarum.admin.frame_ancestors_routes', function () {
+            return [];
+        });
+
+        $this->container->bind('flarum.admin.frame_ancestors', function (Container $container) {
+            return new HttpMiddleware\FrameAncestorsHeader(
+                $container->make('flarum.config'),
+                $container->make('flarum.admin.frame_ancestors_routes')
+            );
         });
 
         $this->container->bind('flarum.admin.error_handler', function (Container $container) {

@@ -34,8 +34,14 @@ const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 
 /** The request's timestamps, as the modal shows them. */
-function timestamps(createdAt: Date, userConfirmedAt: Date | null) {
-  const request = { createdAt: () => createdAt, userConfirmedAt: () => userConfirmedAt, reason: () => null, user: () => app.session.user };
+function timestamps(createdAt: Date, userConfirmedAt: Date | null, autoAttempts = 0) {
+  const request = {
+    createdAt: () => createdAt,
+    userConfirmedAt: () => userConfirmedAt,
+    autoAttempts: () => autoAttempts,
+    reason: () => null,
+    user: () => app.session.user,
+  };
   const items = ProcessErasureRequestModal.prototype.fields.call({ attrs: { request }, request, comments: () => '' } as any);
 
   return mq({ view: () => items.get('timestamps') });
@@ -59,5 +65,14 @@ describe('ProcessErasureRequestModal', () => {
     const createdAt = new Date(Date.now() - 18 * MINUTE);
 
     expect(timestamps(createdAt, null).find('time')).toHaveLength(1);
+  });
+
+  it('shows manual action notice instead of eligibility date after three failed automatic attempts', () => {
+    const confirmedAt = new Date(Date.now() - 31 * DAY);
+    const out = timestamps(confirmedAt, confirmedAt, 3);
+
+    expect(out.find('time')).toHaveLength(2);
+    expect(out.rootEl.textContent).toContain('Automatic processing failed after repeated attempts and requires manual action.');
+    expect(out.rootEl.textContent).not.toContain('Eligible for auto-processing');
   });
 });

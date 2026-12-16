@@ -1,5 +1,78 @@
 # Changelog
 
+## [v2.1.0-beta.4](https://github.com/flarum/framework/compare/v2.1.0-beta.3...v2.1.0-beta.4)
+
+### Added
+
+- (core) export `isForumRoute` for extensions that route links, and send guests on `/settings` to the home page by @imorland [#5702]
+- (core) let extensions decide when and how the composer asks before closing, through public `ComposerState` methods by @imorland [#5709]
+- (core, audit) log failed logins by @imorland [#5699]
+- (messages) let members report private messages to moderators, with flags by @imorland [#5701]
+- (suspend, realtime) end a user's sessions and websockets when they are suspended by @imorland [#5698]
+
+### Fixed
+
+- (core) never load a lazy chunk under its unversioned name by @imorland [#5678]
+- (core) return the exact length from `generateRandomString` for odd lengths by @hkwongax [#5680]
+- (core) forward the queue index from `RoutingQueue::pop()` by @BartVB [#5683]
+- (core) keep phone pages from being 50px taller than the screen by @imorland [#5684]
+- (core) fit the composer on short screens and resize it by touch by @imorland [#5687]
+- (core) don't save `extensions_enabled` while reading it by @BartVB [#5688]
+- (core) stop a closing modal from taking Enter or clicks by @imorland [#5693]
+- (core) rebuild the formatter when its cached renderer class is gone by @imorland [#5700]
+- (core) fall back to the null mail driver when `mail_driver` is unset by @imorland [#5708]
+- (core) keep a dropdown's visible label in its accessible name when its description contains it within a word by @imorland [#5710]
+- (core, messages) keep text readable on the coloured header and the message composer by @imorland [#5689]
+- (core, messages, tags) ignore the case of every letter in search on SQLite by @imorland [#5695]
+- (core, tags) return 404 for forum pages past the last one by @imorland [#5697]
+- (deck, emoji, likes, mentions, tags) use logical CSS properties, so layouts follow the text direction by @claudiush [#5592]
+- (flags) list each flagged post's latest flag, newest first by @imorland [#5705]
+- (messages) make conversations usable on phones, tablets and foldables by @imorland [#5686]
+- (messages) fix the conversation title weight and the clipped badge shadow by @imorland [#5690]
+- (messages) hide the list hero on phones by @imorland [#5692]
+- (messages) keep the conversation hero's tooltips clear of the header, and name the members by @imorland [#5696]
+- (messages) keep one-to-one conversation badge tooltips clear of the header by @imorland [#5704]
+
+### Changed
+
+- (messages) conversation starters can no longer remove administrators by @imorland [#5679]
+
+## [v2.1.0-beta.3](https://github.com/flarum/framework/compare/v2.1.0-beta.2...v2.1.0-beta.3)
+
+### Added
+
+- (core) send a frame-ancestors policy on forum and admin pages, configurable with the `FrameAncestors` extender by @imorland [#5665]
+- (ai) let extensions register features only the forum itself uses by @imorland [#5660]
+- (messages) let members refuse new conversations, and manage group members by @imorland [#5655]
+- (messages) start a new message from a link by @imorland [#5663]
+- (realtime) push a user's own actions and read state to their other sessions by @imorland [#5644]
+
+### Fixed
+
+- (core) load post stream pages further ahead and size placeholders like posts by @imorland [#5645]
+- (core) give the session length unit select its caret by @imorland [#5651]
+- (core) keep alerts and their controls on screen on phones by @imorland [#5652]
+- (core) let Approval show empty pending discussions without nesting post scopes by @imorland [#5653]
+- (core) mark the settings tab of changes inside custom settings on any tab by @imorland [#5661]
+- (core) keep the authenticating token current for Token header requests by @imorland [#5669]
+- (core) change the avatar of the user the request resolved by @imorland [#5670]
+- (core) restore the image upload error messages by @imorland [#5674]
+- (gdpr) render the admin page's data overviews as tables by @imorland [#5658]
+- (messages) store messages longer than 64 KB whole on MySQL and MariaDB by @imorland [#5657]
+- (messages) show group badges for authors who joined through a group by @imorland [#5672]
+- (oauth-provider) share the keys between every server behind a forum by @imorland [#5662]
+- (realtime) drop websocket subscriptions when their session ends by @imorland [#5647]
+
+### Security
+
+- (realtime) generate a random app secret instead of deriving it from the database password (also in 2.1.0-beta.2.1 and 2.0.3) by @imorland, reported by @joemax-o360 [GHSA-p7pg-w358-f35f](https://github.com/flarum/framework/security/advisories/GHSA-p7pg-w358-f35f)
+- (realtime) validate websocket client input and limit request bodies, so malformed input can't stop the daemon (also in 2.1.0-beta.2.1 and 2.0.3) by @imorland, reported by @joemax-o360 [GHSA-jxjc-5hw5-pv2x](https://github.com/flarum/framework/security/advisories/GHSA-jxjc-5hw5-pv2x)
+
+### Performance
+
+- (core) keep the formatter's parser instead of reloading it for every post by @BartVB [#5664]
+- (audit) skip unused totals in the audit browser by @imorland [#5671]
+
 ## [v2.1.0-beta.2](https://github.com/flarum/framework/compare/v2.1.0-beta.1...v2.1.0-beta.2)
 
 ### Added

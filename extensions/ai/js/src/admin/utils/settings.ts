@@ -38,7 +38,10 @@ export interface FeatureInfo {
   description: string | null;
   /** The ID of the extension that registered it. */
   extension: string | null;
-  permission: string;
+  /** Null when only the forum itself uses the feature. */
+  permission: string | null;
+  /** Whether only the forum itself uses the feature, so members and guests are never given it. */
+  system: boolean;
 }
 
 export interface FeatureSettings {

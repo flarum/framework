@@ -540,7 +540,8 @@ export default class AuditBrowser extends Component<AuditBrowserAttrs> {
 
   loadResults(offset: number | undefined = undefined, requestId: number = this.requestId) {
     const params = this.requestParams();
-    params.page = { offset };
+    // The browser only needs links.next, so avoid counting every match.
+    params.page = { offset, total: 0 };
 
     return app.store.find<AuditLog[]>('audit', params, undefined, {
       // Returning false falls back to core's error alert; a superseded request fails silently.

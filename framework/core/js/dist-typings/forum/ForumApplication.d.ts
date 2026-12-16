@@ -1,3 +1,4 @@
+import type Mithril from 'mithril';
 import History from './utils/History';
 import Pane from './utils/Pane';
 import { ForumRoutes } from './routes';
@@ -14,6 +15,26 @@ import type PostModel from '../common/models/Post';
 import SearchManager from '../common/SearchManager';
 export interface ForumApplicationData extends ApplicationData {
 }
+export interface NotificationGroup {
+    /**
+     * Notifications on the same page of the list whose groups have the same key
+     * are listed together. Prefix it with your extension's ID unless you mean to
+     * share a group with another extension.
+     */
+    key: string;
+    label: Mithril.Children;
+    /**
+     * A forum path from `app.route()`, or a full URL. Without one, the header
+     * isn't a link.
+     */
+    href?: string;
+    badges?: Mithril.Children[];
+}
+/**
+ * Returns the group a notification is listed in, or nothing to list it with
+ * its discussion (or, without one, under the forum title).
+ */
+export type NotificationGroupResolver = (notification: NotificationModel) => NotificationGroup | null | undefined;
 export default class ForumApplication extends Application {
     /**
      * A map of notification types to their components.
@@ -23,6 +44,10 @@ export default class ForumApplication extends Application {
     }, Notification<{
         notification: NotificationModel;
     }>>>;
+    /**
+     * A map of notification types to the resolvers that pick their group.
+     */
+    notificationGroups: Record<string, NotificationGroupResolver>;
     /**
      * A map of post types to their components.
      */

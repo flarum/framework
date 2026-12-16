@@ -64,6 +64,7 @@ export default class ProcessErasureRequestModal<
 
     const createdAt = erasureRequest.createdAt();
     const userConfirmedAt = erasureRequest.userConfirmedAt();
+    const autoAttempts = erasureRequest.autoAttempts?.() ?? 0;
 
     items.add(
       'timestamps',
@@ -73,10 +74,12 @@ export default class ProcessErasureRequestModal<
           <>
             <p>{app.translator.trans('flarum-gdpr.forum.process_erasure.confirmed_at', { date: humanTime(userConfirmedAt) })}</p>
             <p>
-              {/* A date to come, which humanTime would show as "a few seconds ago". 30 days is gdpr:process-erase-requests' wait. */}
-              {app.translator.trans('flarum-gdpr.forum.process_erasure.eligible_at', {
-                date: fullTime(new Date(userConfirmedAt.getTime() + 30 * 24 * 60 * 60 * 1000)),
-              })}
+              {/* 3 attempts and 30 days match ProcessEraseRequests::MAX_ATTEMPTS and ::days. */}
+              {autoAttempts >= 3
+                ? app.translator.trans('flarum-gdpr.forum.process_erasure.auto_processing_failed')
+                : app.translator.trans('flarum-gdpr.forum.process_erasure.eligible_at', {
+                    date: fullTime(new Date(userConfirmedAt.getTime() + 30 * 24 * 60 * 60 * 1000)),
+                  })}
             </p>
           </>
         )}

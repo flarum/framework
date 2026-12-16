@@ -239,6 +239,91 @@ describe('DiscussionPage', () => {
     expect(findsFor('posts')).toHaveLength(0);
   });
 
+  describe('posts the discussion includes from outside the page', () => {
+    const ids = [501, 502, 503, 504, 505];
+
+    const mountPreloaded = () => {
+      app.data.apiDocument = {
+        data: discussionData(ids),
+        included: [501, 502, 503, 505].map((id) => makePostData(id, id - 500)),
+        meta: { pagePostIds: ['505'] },
+      } as any;
+      // @ts-ignore
+      app.initialRoute = window.location.href;
+      routeParams = { id: '476-test-discussion' };
+
+      return mountPage();
+    };
+
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+    const shownNumbers = (stream: any) => stream.posts().map((post: Post | null) => post?.number());
+
+    test('do not change which posts a page load opens with, and are requested when reached', async () => {
+      mountPreloaded();
+      await settle();
+
+      const stream = app.current.get('stream');
+      expect(shownNumbers(stream)).toStrictEqual([5]);
+      expect(findsFor('posts')).toHaveLength(0);
+
+      stream.loadRange(0, 5);
+      expect(findsFor('posts')[0][1]).toEqual(['501', '502', '503', '504']);
+    });
+
+    test('are told apart even if a live event updates the discussion before the stream is set up', async () => {
+      mountPreloaded();
+      app.store.pushPayload({ data: discussionData(ids) } as any);
+      await settle();
+
+      expect(shownNumbers(app.current.get('stream'))).toStrictEqual([5]);
+    });
+
+    test('leave no gap when a post of the page is removed before the stream is set up', async () => {
+      const page = { data: discussionData([701, 702, 703, 704]), included: [701, 702, 703].map((id) => makePostData(id, id - 700)) };
+      app.data.apiDocument = { ...page, meta: { pagePostIds: ['701', '702', '703'] } } as any;
+      // @ts-ignore
+      app.initialRoute = window.location.href;
+      routeParams = { id: '476-test-discussion' };
+      mountPage();
+
+      app.store.pushPayload({ data: discussionData([701, 703, 704]) } as any);
+      await settle();
+
+      expect(shownNumbers(app.current.get('stream'))).toStrictEqual([1, 3]);
+    });
+
+    test('are requested when reached after in-app navigation too', async () => {
+      seedDiscussionFromList();
+      routeParams = { id: '476-test-discussion' };
+      mountPage();
+
+      const list = { data: [601, 602].map((id, i) => makePostData(id, i + 1)) };
+      pendingFinds.find((p) => p.args[0] === 'posts')!.resolve(app.store.pushPayload<Post[]>(list as any));
+      const show = { data: discussionData([601, 602, 603]), included: [makePostData(601, 1), makePostData(603, 3)] };
+      pendingFinds.find((p) => p.args[0] === 'discussions')!.resolve(app.store.pushPayload<Discussion>(show as any));
+      await settle();
+
+      const stream = app.current.get('stream');
+      expect(shownNumbers(stream)).toStrictEqual([1, 2]);
+
+      stream.loadRange(0, 3);
+      expect(findsFor('posts')[1][1]).toEqual(['603']);
+    });
+
+    test('do not make a live reply at the end of the stream cost a request', async () => {
+      mountPreloaded();
+      await settle();
+      app.store.pushPayload({ data: discussionData([...ids, 506]), included: [makePostData(506, 6)] } as any);
+
+      const stream = app.current.get('stream');
+      await stream.update();
+
+      expect(shownNumbers(stream)).toStrictEqual([5, 6]);
+      expect(findsFor('posts')).toHaveLength(0);
+    });
+  });
+
   describe('the pinned discussion list pane on a direct load', () => {
     // Loading a discussion URL directly leaves the discussion list empty: it is
     // only filled by the index page. A reader who pinned the pane must still

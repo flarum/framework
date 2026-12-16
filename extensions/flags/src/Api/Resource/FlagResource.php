@@ -25,6 +25,7 @@ use Flarum\Post\PostRepository;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\Exception\PermissionDeniedException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Arr;
 use Tobyz\JsonApiServer\Context;
 
@@ -53,14 +54,19 @@ class FlagResource extends AbstractDatabaseResource
     public function query(Context $context): object
     {
         if ($context->listing(self::class)) {
-            $query = Flag::query()->whenPgSql(
-                fn (Builder $query) => $query->distinct('post_id')->orderBy('post_id')->orderBy('created_at', 'desc'),
-                else: fn (Builder $query) => $query->groupBy('post_id')
-            );
+            // One entry per post. Scoped before picking the latest, so a post whose
+            // latest flag the actor can't see still lists an older one they can.
+            $latest = Flag::query();
 
-            $this->scope($query, $context);
+            $this->scope($latest, $context);
 
-            return $query;
+            $grammar = $latest->getQuery()->getGrammar();
+
+            $latest
+                ->select(new Expression('max('.$grammar->wrap('flags.id').')'))
+                ->groupBy('flags.post_id');
+
+            return Flag::query()->whereIn('flags.id', $latest);
         }
 
         return parent::query($context);
@@ -123,13 +129,7 @@ class FlagResource extends AbstractDatabaseResource
     {
         return [
             Schema\Str::make('type'),
-            Schema\Str::make('reason')
-                ->writableOnCreate()
-                ->nullable()
-                ->requiredOnCreateWithout(['reasonDetail'])
-                ->validationMessages([
-                    'reason.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
-                ]),
+            // Before `reason`: when both are missing, the form focuses the field of the first error.
             Schema\Str::make('reasonDetail')
                 ->writableOnCreate()
                 ->nullable()
@@ -137,11 +137,19 @@ class FlagResource extends AbstractDatabaseResource
                 ->validationMessages([
                     'reasonDetail.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
                 ]),
+            Schema\Str::make('reason')
+                ->writableOnCreate()
+                ->nullable()
+                ->requiredOnCreateWithout(['reasonDetail'])
+                ->validationMessages([
+                    'reason.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
+                ]),
             Schema\DateTime::make('createdAt'),
 
             Schema\Relationship\ToOne::make('post')
                 ->includable()
                 ->writable(fn (Flag $flag, FlarumContext $context) => $context->creating())
+                ->requiredOnCreate()
                 ->set(function (Flag $flag, Post $post, FlarumContext $context) {
                     if (! ($post instanceof CommentPost)) {
                         throw new InvalidParameterException;

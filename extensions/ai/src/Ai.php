@@ -45,14 +45,15 @@ class Ai
     }
 
     /**
-     * The keys of the features a member or guest could use now.
+     * The keys of the features a member or guest could use now. Features only
+     * the forum itself uses are never among them.
      *
      * @return string[]
      */
     public function availableTo(User $actor): array
     {
         return array_values(array_filter(
-            array_keys($this->features->all()),
+            array_keys(array_filter($this->features->all(), fn ($feature) => ! $feature->system)),
             fn (string $key) => $this->feature($key)->as($actor)->available()
         ));
     }

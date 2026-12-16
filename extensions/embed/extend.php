@@ -26,6 +26,11 @@ return [
             }
         ),
 
+    // No header rather than '*': '*' would also refuse non-http(s) parents
+    // and override an X-Frame-Options the web server sends.
+    (new Extend\FrameAncestors('forum'))
+        ->route('embed.discussion', false),
+
     (new Extend\Frontend('embed'))
         ->js(__DIR__.'/js/dist/forum.js')
         ->css(__DIR__.'/less/forum.less')

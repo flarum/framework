@@ -158,7 +158,7 @@ export default class AuditItem implements ClassComponent<AuditItemAttrs> {
       translationKeyForPayload = translationPrefix + 'setting_changed_with_values';
     }
 
-    // An action for an email with no matching account uses a distinct message.
+    // An action for an email or username with no matching account uses a distinct message.
     if (payload.matched === false && app.translator.translations[translationKeyForPayload + '_unmatched']) {
       translationKeyForPayload += '_unmatched';
     }
@@ -225,10 +225,13 @@ export default class AuditItem implements ClassComponent<AuditItemAttrs> {
           </Link>
         ),
 
-        postuser: (
+        // Without the post, deleted or not visible to the reader, its author isn't known.
+        postuser: post ? (
           <Link external href={postUser ? routes().user(postUser) : '#'}>
             {username(postUser || null)}
           </Link>
+        ) : (
+          app.translator.trans(translationPrefix + 'unknownPostUser')
         ),
 
         until: payload.until ? dayjs(payload.until).format('LLLL') : '?',

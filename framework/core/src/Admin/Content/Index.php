@@ -12,7 +12,6 @@ namespace Flarum\Admin\Content;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Foundation\Application;
 use Flarum\Frontend\Document;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\View\Factory;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
@@ -20,15 +19,14 @@ class Index
 {
     public function __construct(
         protected Factory $view,
-        protected ExtensionManager $extensions,
-        protected SettingsRepositoryInterface $settings
+        protected ExtensionManager $extensions
     ) {
     }
 
     public function __invoke(Document $document, Request $request): Document
     {
         $extensions = $this->extensions->getExtensions();
-        $extensionsEnabled = json_decode($this->settings->get('extensions_enabled', '{}'), true);
+        $extensionsEnabled = $this->extensions->getEnabled();
         $csrfToken = $request->getAttribute('session')->token();
 
         $dbDriver = $document->payload['dbDriver'];

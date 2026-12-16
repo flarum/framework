@@ -9,6 +9,7 @@ export interface IMessageComposerAttrs extends IComposerBodyAttrs {
     replyingTo?: Dialog;
     onsubmit?: (message: DialogMessage) => void;
     recipients?: User[];
+    recipientGroups?: Group[];
 }
 /**
  * The `MessageComposer` component displays the composer content for sending

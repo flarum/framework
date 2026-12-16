@@ -24,6 +24,9 @@ class RoutingQueueTest extends TestCase
             /** @var array<int, array{method: string, job: mixed, queue: mixed}> */
             public array $pushed = [];
 
+            /** @var array<int, array<int, mixed>> */
+            public array $popped = [];
+
             public function push($job, $data = '', $queue = null)
             {
                 $this->pushed[] = ['method' => 'push', 'job' => $job, 'queue' => $queue];
@@ -62,8 +65,10 @@ class RoutingQueueTest extends TestCase
                 return null;
             }
 
-            public function pop($queue = null)
+            public function pop($queue = null, $index = 0)
             {
+                $this->popped[] = [$queue, $index];
+
                 return null;
             }
 
@@ -199,6 +204,17 @@ class RoutingQueueTest extends TestCase
 
         $this->assertSame('test', $queue->getConnectionName());
         $this->assertSame(0, $queue->size());
+    }
+
+    #[Test]
+    public function pop_forwards_the_queue_index_to_the_driver(): void
+    {
+        $inner = $this->recordingQueue();
+        $queue = $this->routing($inner, []);
+
+        $queue->pop('default', 1);
+
+        $this->assertSame([['default', 1]], $inner->popped);
     }
 
     #[Test]

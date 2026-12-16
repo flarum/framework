@@ -274,6 +274,10 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
     dialog?.classList.remove('in');
     dialog?.classList.add('out');
 
+    // The dialog stays mounted until its transition ends; without this, Enter or a
+    // click in that time would still act on a modal that was just dismissed.
+    if (dialog) dialog.inert = true;
+
     // Closing before the first painted frame (or with transitions disabled)
     // produces no transitionend. Allow the CSS transition time plus a small margin.
     const style = dialog && getComputedStyle(dialog);

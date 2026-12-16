@@ -17,8 +17,8 @@ use PHPUnit\Framework\Attributes\Test;
 /**
  * Text buttons (Sign Up, Log In, the language selector) have no background to
  * change, so in a coloured header they show hover, focus and an open dropdown
- * by their colour; in the high-contrast schemes, where that colour barely
- * differs, by an underline as well. Inside the header's dropdown panels, which
+ * by their colour; in the high-contrast schemes, where that colour is the
+ * header's text colour already, by an underline as well. Inside the header's dropdown panels, which
  * have the page background, they take the link colour as they do elsewhere on
  * the page.
  */
@@ -49,7 +49,7 @@ class ColoredHeaderTextButtonTest extends TestCase
 
     /**
      * The high-contrast schemes are left out: there the text and control
-     * colours are nearly the same, so the underline does the work instead.
+     * colours are the same, so the underline does the work instead.
      */
     public static function coloredSchemes(): iterable
     {
@@ -113,8 +113,6 @@ class ColoredHeaderTextButtonTest extends TestCase
     #[Test]
     public function text_buttons_in_dropdown_panels_stay_visible_on_the_panel(): void
     {
-        // The header's text colour is chosen for the coloured background, and
-        // in the light and dark schemes it is the page background itself.
         $colours = $this->compiled('default');
 
         foreach (array_keys(CompiledColors::SCHEMES) as $scheme) {

@@ -150,6 +150,35 @@ class CacheClearCommandTest extends ConsoleTestCase
     }
 
     #[Test]
+    public function a_clear_removes_chunks_older_builds_left_under_their_bare_names()
+    {
+        $assetsDir = $this->app()->getContainer()->make(AssetManager::class)->frontend('forum')->getAssetsDir();
+
+        $assetsDir->put('js/core/forum/components/Composer.js', 'console.log("old build");');
+        $assetsDir->put('js/core/forum/components/Composer.js.map', '{}');
+
+        $this->runCacheClear();
+
+        $this->assertFalse($assetsDir->exists('js/core/forum/components/Composer.js'));
+        $this->assertFalse($assetsDir->exists('js/core/forum/components/Composer.js.map'));
+        $this->assertNotEmpty(preg_grep('~/Composer\.[0-9a-f]{32}\.js$~', $assetsDir->files('js/core/forum/components')));
+    }
+
+    #[Test]
+    public function only_the_first_clear_looks_for_chunks_under_their_bare_names()
+    {
+        $assetsDir = $this->app()->getContainer()->make(AssetManager::class)->frontend('forum')->getAssetsDir();
+
+        $this->runCacheClear();
+
+        $assetsDir->put('js/core/forum/components/Composer.js', 'console.log("not an older build");');
+
+        $this->runCacheClear();
+
+        $this->assertTrue($assetsDir->exists('js/core/forum/components/Composer.js'));
+    }
+
+    #[Test]
     public function it_records_a_revision_for_the_rebuilt_assets()
     {
         /** @var VersionerInterface $versioner */

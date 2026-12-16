@@ -22,6 +22,10 @@ export default class ErasureRequest extends Model {
     return Model.attribute('processedAt', Model.transformDate).call(this);
   }
 
+  autoAttempts() {
+    return Model.attribute<number>('autoAttempts').call(this);
+  }
+
   processorComment() {
     return Model.attribute<string>('processorComment').call(this);
   }

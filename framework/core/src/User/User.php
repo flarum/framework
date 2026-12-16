@@ -488,6 +488,12 @@ class User extends AbstractModel
 
         $user = $value !== null ? Arr::only((array) json_decode($value, true), array_keys(static::$preferences)) : [];
 
+        // Values stored before this preference was validated may not be a locale code.
+        // One that is only missing its language pack is kept, for when the pack is back.
+        if (isset($user['locale']) && ! (is_string($user['locale']) && preg_match('/^[a-z0-9@_.-]{1,50}$/iD', $user['locale']))) {
+            unset($user['locale']);
+        }
+
         return array_merge($defaults, $user);
     }
 
@@ -528,7 +534,8 @@ class User extends AbstractModel
             $preferences = $this->preferences;
 
             $transformer = static::$preferences[$key]['transformer'];
-            if ($transformer !== null) {
+            // An unchanged value isn't judged again: the language pack behind a stored locale may only be disabled for now.
+            if ($transformer !== null && $value !== ($preferences[$key] ?? null)) {
                 $preferences[$key] = $transformer($value);
             } else {
                 $preferences[$key] = $value;

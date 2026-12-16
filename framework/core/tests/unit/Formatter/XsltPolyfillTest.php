@@ -10,6 +10,7 @@
 namespace Flarum\Tests\unit\Formatter;
 
 use Flarum\Formatter\XsltPolyfill;
+use Flarum\Foundation\Config;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -32,5 +33,13 @@ class XsltPolyfillTest extends TestCase
 
         $this->assertNotNull($version);
         $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+/', $version);
+    }
+
+    #[Test]
+    public function url_is_under_the_forum_base_url_including_a_subfolder(): void
+    {
+        $url = XsltPolyfill::url(new Config(['url' => 'https://example.com/forum/']));
+
+        $this->assertSame('https://example.com/forum/xslt-polyfill?v='.XsltPolyfill::version(), $url);
     }
 }

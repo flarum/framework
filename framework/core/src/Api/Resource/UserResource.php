@@ -17,6 +17,7 @@ use Flarum\Bus\Dispatcher;
 use Flarum\Foundation\ValidationException;
 use Flarum\Group\Group;
 use Flarum\Http\SlugManager;
+use Flarum\Image\ImageResolution;
 use Flarum\Locale\LocaleManager;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\Notification;
@@ -43,8 +44,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\ImageInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 /**
  * @extends AbstractDatabaseResource<User>
@@ -174,8 +177,11 @@ class UserResource extends AbstractDatabaseResource
                         ]);
                     }
 
+                    /** @var User $user */
+                    $user = $context->model;
+
                     return $this->bus->dispatch(
-                        new UploadAvatar((int) $context->modelId, $file, $context->getActor())
+                        new UploadAvatar($user->id, $file, $context->getActor())
                     );
                 }),
             Endpoint\Endpoint::make('avatar.delete')
@@ -183,8 +189,11 @@ class UserResource extends AbstractDatabaseResource
                 ->authenticated()
                 ->can('editAvatar')
                 ->action(function (Context $context) {
+                    /** @var User $user */
+                    $user = $context->model;
+
                     return $this->bus->dispatch(
-                        new DeleteAvatar(Arr::get($context->request->getQueryParams(), 'id'), $context->getActor())
+                        new DeleteAvatar($user->id, $context->getActor())
                     );
                 }),
             Endpoint\Endpoint::make('notificationPreferences.reset')
@@ -588,22 +597,19 @@ class UserResource extends AbstractDatabaseResource
         $url2x = $this->validHiDpiAvatarUrl($url2x, 'avatar_url_2x');
         $url3x = $this->validHiDpiAvatarUrl($url3x, 'avatar_url_3x');
 
-        $urlContents = $this->retrieveAvatarFromUrl($url);
+        $image = $this->readAvatarFromUrl($url);
 
-        if ($urlContents === null || ! $this->withinMaxResolution($urlContents)) {
+        if ($image === null) {
             return;
         }
 
         // If the OAuth driver provided explicit HiDPI URLs, fetch and store them directly.
         if ($url2x !== null || $url3x !== null) {
-            $image1x = $this->imageManager->read($urlContents);
             $image2x = $url2x !== null ? $this->readAvatarFromUrl($url2x) : null;
             $image3x = $url3x !== null ? $this->readAvatarFromUrl($url3x) : null;
 
-            $this->avatarUploader->uploadPresized($user, $image1x, $image2x, $image3x);
+            $this->avatarUploader->uploadPresized($user, $image, $image2x, $image3x);
         } else {
-            $image = $this->imageManager->read($urlContents);
-
             $this->avatarUploader->upload($user, $image);
         }
     }
@@ -664,7 +670,7 @@ class UserResource extends AbstractDatabaseResource
         }
     }
 
-    private function readAvatarFromUrl(string $url): ?\Intervention\Image\Interfaces\ImageInterface
+    private function readAvatarFromUrl(string $url): ?ImageInterface
     {
         $contents = $this->retrieveAvatarFromUrl($url);
 
@@ -672,7 +678,17 @@ class UserResource extends AbstractDatabaseResource
             return null;
         }
 
-        return $this->imageManager->read($contents);
+        try {
+            return $this->imageManager->read($contents);
+        } catch (Throwable $e) {
+            // The registrant can't change the provider's picture, so one that
+            // can't be decoded is skipped rather than blocking sign-up.
+            $this->api->getContainer()->make(LoggerInterface::class)->warning(
+                'Skipped an avatar from '.parse_url($url, PHP_URL_HOST).': it could not be decoded ('.$e->getMessage().').'
+            );
+
+            return null;
+        }
     }
 
     private function retrieveAvatarFromUrl(string $url): ?string
@@ -807,16 +823,16 @@ class UserResource extends AbstractDatabaseResource
     }
 
     /**
-     * Cheaply reject images whose declared dimensions exceed the maximum
-     * resolution before they are decoded, so a fetched "decompression bomb"
+     * Cheaply reject images that exceed the maximum resolution, over all of
+     * their frames, before they are decoded, so a fetched "decompression bomb"
      * cannot force a huge memory allocation.
      */
     private function withinMaxResolution(string $contents): bool
     {
-        $dimensions = @getimagesizefromstring($contents);
+        $resolution = ImageResolution::of($contents);
 
-        return $dimensions !== false
-            && $dimensions[0] * $dimensions[1] <= $this->imageValidator->getMaxResolution();
+        return $resolution !== null
+            && $resolution->pixels <= $this->imageValidator->getMaxResolution();
     }
 
     private function fulfillToken(User $user, #[\SensitiveParameter] RegistrationToken $token): void

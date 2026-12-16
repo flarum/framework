@@ -198,7 +198,11 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
     let postsPromise: Promise<Post[]> | null = null;
 
     if (!preloadedDiscussion) {
-      discussionPromise = app.store.find<Discussion>('discussions', m.route.param('id'), this.requestParams());
+      discussionPromise = app.store.find<Discussion>('discussions', m.route.param('id'), this.requestParams()).then((discussion) => {
+        this.markIncludedPosts(discussion);
+
+        return discussion;
+      });
       postsPromise = this.prefetchPosts();
     }
 
@@ -208,13 +212,18 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
     });
 
     if (preloadedDiscussion) {
+      // Read the document before anything else (such as a live event) can push
+      // the discussion again, which replaces its payload.
+      const pagePostIds = preloadedDiscussion.payload.meta?.pagePostIds;
+      this.markIncludedPosts(preloadedDiscussion);
+
       components.then(() => {
         // We must wrap this in a setTimeout because if we are mounting this
         // component for the first time on page load, then any calls to m.redraw
         // will be ineffective and thus any configs (scroll code) will be run
         // before stuff is drawn to the page.
         setTimeout(() => {
-          this.pendingPostWindow = this.preloadedNearPage(preloadedDiscussion);
+          this.pendingPostWindow = this.preloadedNearPage(preloadedDiscussion, pagePostIds);
           this.show(preloadedDiscussion, this.pendingPostWindow);
         }, 0);
       });
@@ -326,22 +335,20 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
    * discussion document, so the post stream can render without re-fetching
    * the same posts via the API.
    *
-   * On the initial page load, Content\Discussion embeds the `page[near]`
-   * window of posts in the preloaded document (it needs them for the noscript
-   * content anyway), and `preloadedApiDocument()` has already pushed them into
-   * the store by the time this runs. Returns the longest run of posts that is
-   * contiguous in stream order: stray posts pulled in by other relationships
-   * (e.g. extension includes) must not corrupt the visible window — that
-   * non-contiguity is what caused #4137. API show responses (post-#4067)
-   * include no posts page, so for in-app navigation this returns an empty
-   * array and the stream fetches as before.
+   * On the initial page load, Content\Discussion embeds the requested page of
+   * posts in the preloaded document (for a post link, the page that contains
+   * the post; it needs them for the noscript content anyway), and `preloadedApiDocument()` has already pushed them into
+   * the store by the time this runs. `pagePostIds` (the document's) tell that page
+   * from posts that other relationships included, which can be next to it or
+   * a longer run. Returns the page's longest run of posts that is contiguous in
+   * stream order, as a gap would corrupt the visible window (#4137).
    */
-  preloadedNearPage(discussion: ApiResponseSingle<Discussion>): Post[] {
+  preloadedNearPage(discussion: ApiResponseSingle<Discussion>, pagePostIds?: string[]): Post[] {
     let best: Post[] = [];
     let current: Post[] = [];
 
     for (const id of discussion.postIds()) {
-      const post = id ? app.store.getById<Post>('posts', id) : null;
+      const post = id && (!pagePostIds || pagePostIds.includes(id)) ? app.store.getById<Post>('posts', id) : null;
 
       if (post) {
         current.push(post);
@@ -352,6 +359,21 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
     }
 
     return best;
+  }
+
+  /**
+   * Tell the stream which of the document's posts aren't from its page of posts.
+   */
+  protected markIncludedPosts(discussion: ApiResponseSingle<Discussion>): void {
+    const { included = [], meta } = discussion.payload ?? {};
+    const pagePostIds: string[] = meta?.pagePostIds ?? [];
+
+    PostStreamState.markIncluded(
+      included
+        .filter(({ type, id }) => type === 'posts' && !pagePostIds.includes(id))
+        .map(({ id }) => app.store.getById<Post>('posts', id))
+        .filter((post): post is Post => !!post)
+    );
   }
 
   /**

@@ -133,16 +133,19 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
             // With each message's conversation: its members, which its title
             // is made from, and the member's own read state; with its members,
             // their groups, which serialising each of them reads. Otherwise a
-            // query per conversation, or per member.
+            // query per conversation, or per member. The authors' groups, which
+            // serialising each author reads, are included for their badges:
+            // someone in only through a recipient group isn't among the
+            // members, so nothing else brings them.
             Endpoint\Show::make()
                 ->authenticated()
-                ->defaultInclude(['user', 'dialog', 'editedUser', 'eventUsers', 'eventGroups'])
+                ->defaultInclude(['user', 'user.groups', 'dialog', 'editedUser', 'eventUsers', 'eventGroups'])
                 ->eagerLoadWhenIncluded(['dialog' => ['dialog.users', 'dialog.state', 'dialog.groups'], 'dialog.users' => ['dialog.users.groups']]),
             Endpoint\Index::make()
                 ->authenticated()
-                ->defaultInclude(['user', 'dialog', 'editedUser', 'eventUsers', 'eventGroups'])
+                ->defaultInclude(['user', 'user.groups', 'dialog', 'editedUser', 'eventUsers', 'eventGroups'])
                 ->beforeSerialization(fn (Context $context, mixed $data) => resolve(LoadNoticeSubjects::class)($context, $data))
-                ->eagerLoadWhenIncluded(['dialog' => ['dialog.users', 'dialog.state', 'dialog.groups'], 'dialog.users' => ['dialog.users.groups']])
+                ->eagerLoadWhenIncluded(['user' => ['user.groups'], 'dialog' => ['dialog.users', 'dialog.state', 'dialog.groups'], 'dialog.users' => ['dialog.users.groups']])
                 ->defaultSort('-number')
                 // Whether each message can be edited or deleted turns on its
                 // conversation, and whether its members can still be written

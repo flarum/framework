@@ -11,11 +11,14 @@ namespace Flarum\Mentions\Formatter;
 
 use Flarum\Group\Group;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\User\Guest;
+use Psr\Http\Message\ServerRequestInterface;
 use s9e\TextFormatter\Renderer;
 use s9e\TextFormatter\Utils;
 
 class FormatGroupMentions
 {
+    use ChecksMentionVisibility;
     use LooksUpMentionedModels;
 
     public function __construct(
@@ -23,15 +26,17 @@ class FormatGroupMentions
     ) {
     }
 
-    public function __invoke(Renderer $renderer, mixed $context, string $xml): string
+    public function __invoke(Renderer $renderer, mixed $context, string $xml, ?ServerRequestInterface $request = null): string
     {
+        $actor = $request?->getAttribute('actorReference')?->getActor() ?? new Guest();
+
         $groups = $this->mentionedModels($context, 'mentionsGroups', $xml, 'GROUPMENTION', Group::query());
 
-        return Utils::replaceAttributes($xml, 'GROUPMENTION', function ($attributes) use ($groups) {
+        return Utils::replaceAttributes($xml, 'GROUPMENTION', function ($attributes) use ($groups, $actor) {
             /** @var Group|null $group */
             $group = $groups->find($attributes['id']);
 
-            if ($group) {
+            if ($group && ! $this->isHiddenFrom($actor, $group->id, Group::query())) {
                 $attributes['groupname'] = $group->name_plural;
                 $attributes['icon'] = $group->icon ?? 'fas fa-at';
                 $attributes['iconimage'] = $group->icon_image_url ?? '';

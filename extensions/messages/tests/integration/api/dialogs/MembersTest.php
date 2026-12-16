@@ -63,12 +63,15 @@ class MembersTest extends TestCase
                 ['id' => 92, 'type' => 'direct', 'user_id' => 3, 'first_message_id' => 92, 'last_message_id' => 92, 'last_message_at' => Carbon::now()->subDay(), 'created_at' => Carbon::now()->subDay()],
                 // Addressed to the Helpers as well as to alice and dave.
                 ['id' => 94, 'type' => 'group', 'user_id' => 3, 'first_message_id' => 94, 'last_message_id' => 94, 'last_message_at' => Carbon::now()->subHour(), 'created_at' => Carbon::now()->subHour()],
+                // With the admin in it.
+                ['id' => 96, 'type' => 'group', 'user_id' => 3, 'first_message_id' => 196, 'last_message_id' => 196, 'last_message_at' => Carbon::now()->subHour(), 'created_at' => Carbon::now()->subHour()],
             ],
             DialogMessage::class => [
                 ['id' => 90, 'dialog_id' => 90, 'user_id' => 3, 'content' => '<t><p>Hi all</p></t>', 'number' => 1, 'created_at' => Carbon::now()->subDay()],
                 ['id' => 91, 'dialog_id' => 90, 'user_id' => 5, 'content' => '<t><p>Hi alice</p></t>', 'number' => 2, 'created_at' => Carbon::now()->subHour()],
                 ['id' => 92, 'dialog_id' => 92, 'user_id' => 3, 'content' => '<t><p>Hi bob</p></t>', 'number' => 1, 'created_at' => Carbon::now()->subDay()],
                 ['id' => 94, 'dialog_id' => 94, 'user_id' => 3, 'content' => '<t><p>Hi helpers</p></t>', 'number' => 1, 'created_at' => Carbon::now()->subHour()],
+                ['id' => 196, 'dialog_id' => 96, 'user_id' => 3, 'content' => '<t><p>Hi admin</p></t>', 'number' => 1, 'created_at' => Carbon::now()->subHour()],
             ],
             'dialog_user' => [
                 ['dialog_id' => 90, 'user_id' => 3, 'joined_at' => Carbon::now()->subDay(), 'last_read_message_id' => 91],
@@ -80,6 +83,10 @@ class MembersTest extends TestCase
                 ['dialog_id' => 92, 'user_id' => 4, 'joined_at' => Carbon::now()->subDay()],
                 ['dialog_id' => 94, 'user_id' => 3, 'joined_at' => Carbon::now()->subHour(), 'last_read_message_id' => 94],
                 ['dialog_id' => 94, 'user_id' => 6, 'joined_at' => Carbon::now()->subHour()],
+                ['dialog_id' => 96, 'user_id' => 3, 'joined_at' => Carbon::now()->subHour(), 'last_read_message_id' => 196],
+                ['dialog_id' => 96, 'user_id' => 1, 'joined_at' => Carbon::now()->subHour()],
+                ['dialog_id' => 96, 'user_id' => 4, 'joined_at' => Carbon::now()->subHour()],
+                ['dialog_id' => 96, 'user_id' => 7, 'joined_at' => Carbon::now()->subHour()],
             ],
             'dialog_group' => [
                 ['dialog_id' => 94, 'group_id' => 10],
@@ -576,6 +583,133 @@ class MembersTest extends TestCase
         $this->assertEquals(4, Dialog::query()->findOrFail($dialogId)->user_id);
         $this->assertOk($this->remove($dialogId, 4, users: [5]));
         $this->assertRefused(403, $this->remove($dialogId, 6, users: [4]));
+    }
+
+    #[Test]
+    public function whoever_started_the_group_cannot_take_an_administrator_out(): void
+    {
+        $this->assertRefused(422, $this->remove(96, 3, users: [1, 4]), '/data/attributes/users');
+
+        $this->assertEquals(200, $this->showStatus(96, 1));
+        $this->assertEquals(200, $this->showStatus(96, 4));
+    }
+
+    #[Test]
+    public function the_refusal_does_not_name_a_role_hidden_from_the_starter(): void
+    {
+        $detail = function (): string {
+            $response = $this->remove(96, 3, users: [1]);
+            $this->assertRefused(422, $response, '/data/attributes/users');
+
+            return json_decode((string) $response->getBody(), true)['errors'][0]['detail'];
+        };
+
+        $this->assertStringContainsString('administrators', $detail());
+
+        $this->database()->table('groups')->where('id', Group::ADMINISTRATOR_ID)->update(['is_hidden' => true]);
+
+        $this->assertEquals('Only a moderator can make this change to who is in the conversation.', $detail());
+    }
+
+    #[Test]
+    public function nor_take_out_a_recipient_group_an_administrator_is_there_through(): void
+    {
+        $this->prepareDatabase(['group_user' => [['user_id' => 1, 'group_id' => 10]]]);
+
+        $this->assertRefused(422, $this->remove(94, 3, groups: [10]), '/data/attributes/groups');
+        $this->assertEquals(200, $this->showStatus(94, 1));
+    }
+
+    #[Test]
+    public function a_recipient_group_can_go_when_its_administrators_are_in_the_conversation_anyway(): void
+    {
+        $this->prepareDatabase([
+            'group_user' => [['user_id' => 1, 'group_id' => 10]],
+            'dialog_user' => [['dialog_id' => 94, 'user_id' => 1, 'joined_at' => Carbon::now()->subHour()]],
+        ]);
+
+        $this->assertOk($this->remove(94, 3, groups: [10]));
+        $this->assertEquals(200, $this->showStatus(94, 1));
+    }
+
+    #[Test]
+    public function a_recipient_group_can_go_when_its_administrators_are_in_through_another_group_that_stays(): void
+    {
+        $this->prepareDatabase([
+            'group_user' => [['user_id' => 1, 'group_id' => 10], ['user_id' => 1, 'group_id' => 11]],
+            'dialog_group' => [['dialog_id' => 94, 'group_id' => 11]],
+        ]);
+        $this->setting('flarum-messages.recipient_groups', '[10,11]');
+
+        $this->assertRefused(422, $this->remove(94, 3, groups: [10, 11]), '/data/attributes/groups');
+        $this->assertEqualsCanonicalizing([10, 11], Dialog::query()->findOrFail(94)->groups()->pluck('groups.id')->map(fn ($id) => (int) $id)->all());
+
+        $this->assertOk($this->remove(94, 3, groups: [10]));
+        $this->assertEquals(200, $this->showStatus(94, 1));
+        $this->assertRefused(422, $this->remove(94, 3, groups: [11]), '/data/attributes/groups');
+    }
+
+    #[Test]
+    public function a_hidden_recipient_group_keeps_its_administrators_in(): void
+    {
+        $this->prepareDatabase([
+            'group_user' => [['user_id' => 1, 'group_id' => 10], ['user_id' => 1, 'group_id' => 11]],
+            'dialog_group' => [['dialog_id' => 94, 'group_id' => 11]],
+        ]);
+        $this->database()->table('groups')->where('id', 11)->update(['is_hidden' => true]);
+
+        $this->assertOk($this->remove(94, 3, groups: [10]));
+        $this->assertEquals(200, $this->showStatus(94, 1));
+    }
+
+    #[Test]
+    public function a_recipient_group_can_go_when_its_administrators_already_left(): void
+    {
+        $this->prepareDatabase([
+            'group_user' => [['user_id' => 1, 'group_id' => 10]],
+            'dialog_user' => [['dialog_id' => 94, 'user_id' => 1, 'joined_at' => Carbon::now()->subHour(), 'is_recipient' => false, 'left_at' => Carbon::now()->subMinute()]],
+        ]);
+
+        $this->assertOk($this->remove(94, 3, groups: [10]));
+    }
+
+    #[Test]
+    public function whoever_started_the_group_cannot_take_out_the_administrators_group(): void
+    {
+        $this->setting('flarum-messages.recipient_groups', '[1,10]');
+        $this->prepareDatabase(['dialog_group' => [['dialog_id' => 94, 'group_id' => Group::ADMINISTRATOR_ID]]]);
+
+        $this->assertRefused(422, $this->remove(94, 3, groups: [Group::ADMINISTRATOR_ID]), '/data/attributes/groups');
+        $this->assertEquals(200, $this->showStatus(94, 1));
+    }
+
+    #[Test]
+    public function moderators_can_take_out_a_recipient_group_an_administrator_is_there_through(): void
+    {
+        $this->prepareDatabase([
+            'group_user' => [['user_id' => 1, 'group_id' => 10]],
+            'dialog_user' => [['dialog_id' => 94, 'user_id' => 7, 'joined_at' => Carbon::now()->subHour()]],
+        ]);
+
+        $this->assertOk($this->remove(94, 7, groups: [10]));
+        $this->assertEquals(404, $this->showStatus(94, 1));
+    }
+
+    #[Test]
+    public function moderators_can_take_an_administrator_out(): void
+    {
+        $this->assertOk($this->remove(96, 7, users: [1]));
+
+        $this->assertNotContains(1, Dialog::query()->findOrFail(96)->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all());
+    }
+
+    #[Test]
+    public function members_are_told_whether_they_may_take_administrators_out(): void
+    {
+        $this->assertFalse($this->dialog(96, 3)['attributes']['canRemoveAdministrators']);
+        $this->assertTrue($this->dialog(96, 7)['attributes']['canRemoveAdministrators']);
+        $this->assertTrue($this->dialog(96, 1)['attributes']['canRemoveAdministrators']);
+        $this->assertArrayNotHasKey('canRemoveAdministrators', $this->dialog(96, 4)['attributes']);
     }
 
     #[Test]

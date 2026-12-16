@@ -36,6 +36,7 @@ app.initializers.add('flarum-nicknames', () => {
         <label>{app.translator.trans('flarum-nicknames.forum.edit_user.nicknames_heading')}</label>
         <input
           className="FormControl"
+          name="nickname"
           placeholder={extractText(app.translator.trans('flarum-nicknames.forum.edit_user.nicknames_text'))}
           bidi={this.nickname}
         />
@@ -64,7 +65,7 @@ app.initializers.add('flarum-nicknames', () => {
     if (app.forum.attribute('displayNameDriver') !== 'nickname') return;
 
     if (app.forum.attribute('setNicknameOnRegistration') && app.forum.attribute('randomizeUsernameOnRegistration')) {
-      this.$('[name=nickname]').select();
+      this.$('[name=nickname]').trigger('focus').trigger('select');
     }
   });
 
