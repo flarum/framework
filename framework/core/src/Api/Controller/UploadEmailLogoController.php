@@ -10,9 +10,11 @@
 namespace Flarum\Api\Controller;
 
 use Flarum\Admin\LogoValidator;
+use Flarum\Forum\Branding\ImageUpload;
 use Flarum\Mail\EmailLogo;
 use Intervention\Image\Interfaces\EncodedImageInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
 
 /**
@@ -38,9 +40,9 @@ class UploadEmailLogoController extends UploadImageController
         return $encoded;
     }
 
-    protected function afterStore(ServerRequestInterface $request, UploadedFileInterface $file): void
+    protected function prepareUpload(ImageUpload $upload, UploadedFileInterface $file, EncodedImageInterface|StreamInterface|string $image): void
     {
-        $this->settings->set(EmailLogo::SIZE_KEY, $this->resolvedSize);
+        $upload->setting(EmailLogo::SIZE_KEY, $this->resolvedSize);
     }
 
     protected function fileExtension(ServerRequestInterface $request, UploadedFileInterface $file): string

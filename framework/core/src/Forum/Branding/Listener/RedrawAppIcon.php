@@ -10,7 +10,7 @@
 namespace Flarum\Forum\Branding\Listener;
 
 use Flarum\Forum\Branding\AppIcon;
-use Flarum\Settings\Event\Saved;
+use Flarum\Settings\Event\Saving;
 
 class RedrawAppIcon
 {
@@ -19,10 +19,10 @@ class RedrawAppIcon
     ) {
     }
 
-    public function handle(Saved $event): void
+    public function handle(Saving $event): void
     {
-        if (array_key_exists('app_icon_background', $event->settings)) {
-            $this->appIcon->draw();
+        if (isset($event->settings['app_icon_background'])) {
+            $this->appIcon->draw($event->settings['app_icon_background'] ?: '#ffffff');
         }
     }
 }
