@@ -87,7 +87,9 @@ class PostResource extends AbstractDatabaseResource
             Endpoint\Create::make()
                 ->authenticated()
                 ->visible(function (Context $context): bool {
-                    $discussionId = (int) Arr::get($context->body(), 'data.relationships.discussion.data.id');
+                    // Not Arr::get(): a key with dots in it would win over the
+                    // relationship the post is saved with.
+                    $discussionId = (int) ($context->body()['data']['relationships']['discussion']['data']['id'] ?? null);
 
                     // Make sure the user has permission to reply to this discussion. First,
                     // make sure the discussion exists and that the user has permission to
