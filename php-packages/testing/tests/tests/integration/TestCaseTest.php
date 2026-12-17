@@ -189,9 +189,19 @@ class TestCaseTest extends TestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('ran one query per record');
 
-        $this->send(
-            $this->request('GET', '/api/posts-exist-per-discussion')
-        );
+        // The deliberate N+1 must not reach CI's repeated-query report.
+        $log = getenv('FLARUM_REPEATED_QUERY_LOG');
+        putenv('FLARUM_REPEATED_QUERY_LOG');
+
+        try {
+            $this->send(
+                $this->request('GET', '/api/posts-exist-per-discussion')
+            );
+        } finally {
+            if ($log !== false) {
+                putenv("FLARUM_REPEATED_QUERY_LOG=$log");
+            }
+        }
     }
 
     #[Test]
