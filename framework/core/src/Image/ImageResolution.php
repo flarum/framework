@@ -11,9 +11,15 @@ namespace Flarum\Image;
 
 /**
  * What an image counts towards the maximum resolution: its pixels, over all of
- * its frames. Read from the structure of the file without decoding it.
+ * its frames. Read from the structure of the file without decoding it, so an
+ * upload can be refused before a decoder allocates memory for every frame.
  *
- * @internal
+ * @example
+ * $resolution = ImageResolution::of($contents);
+ *
+ * if ($resolution === null || $resolution->pixels > 24_000_000) {
+ *     // Refuse the upload.
+ * }
  */
 final readonly class ImageResolution
 {
@@ -23,9 +29,14 @@ final readonly class ImageResolution
      */
     public const MIN_FRAME_PIXELS = 200 * 200;
 
+    /**
+     * @param int $frames How many frames the image has: 1 for a still image.
+     * @param int|float $pixels Its pixels over all of its frames, each frame of an
+     *     animation counting as at least the whole canvas and MIN_FRAME_PIXELS.
+     *     A float beyond the integer range.
+     */
     private function __construct(
         public int $frames,
-        // A float beyond the integer range.
         public int|float $pixels
     ) {
     }
