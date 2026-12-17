@@ -70,11 +70,13 @@ class Formatter implements ExtenderInterface, LifecycleInterface
      * Prepare the system for unparsing. This can be used to modify the text that was parsed.
      * Please note that the parsed text must be returned, regardless of whether it's changed.
      *
-     * @param (callable(mixed $context, string $xml): string)|class-string $callback
+     * @param (callable(mixed $context, string $xml, ?\Flarum\User\User $viewer): string)|class-string $callback
      *
      * The callback can be a closure or invokable class, and should accept:
      * - mixed $context
      * - string $xml: The parsed text.
+     * - \Flarum\User\User|null $viewer: Who the text will be shown to, such as an email's recipient, or null when it is
+     *   the source to edit. This argument MUST either be nullable, or omitted entirely.
      *
      * The callback should return:
      * - string $xml: The text to be unparsed.

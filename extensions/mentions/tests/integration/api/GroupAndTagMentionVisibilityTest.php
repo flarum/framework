@@ -150,7 +150,7 @@ class GroupAndTagMentionVisibilityTest extends TestCase
     }
 
     /**
-     * Emails go to people who can see the forum, even when guests cannot.
+     * They may go to people who can see the forum, even when guests cannot.
      */
     #[Test]
     public function renders_without_a_viewer_describe_unrestricted_tags_when_guests_cannot_view_the_forum()
