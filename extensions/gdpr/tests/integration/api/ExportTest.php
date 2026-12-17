@@ -434,6 +434,63 @@ class ExportTest extends TestCase
     }
 
     #[Test]
+    public function export_does_not_contain_token_secrets()
+    {
+        $secrets = [
+            'password token' => str_repeat('p', 40),
+            'second password token' => str_repeat('q', 40),
+            'email token' => str_repeat('e', 40),
+            'access token' => str_repeat('a', 40),
+            'api key' => str_repeat('k', 40),
+        ];
+
+        $this->prepareDatabase([
+            'password_tokens' => [
+                ['token' => $secrets['password token'], 'user_id' => 1, 'created_at' => Carbon::now()],
+                ['token' => $secrets['second password token'], 'user_id' => 1, 'created_at' => Carbon::now()],
+            ],
+            'email_tokens' => [
+                ['token' => $secrets['email token'], 'user_id' => 1, 'email' => 'new@machine.local', 'created_at' => Carbon::now()],
+            ],
+            'access_tokens' => [
+                ['id' => 15, 'token' => $secrets['access token'], 'user_id' => 1, 'created_at' => Carbon::now(), 'last_activity_at' => Carbon::now(), 'type' => 'session'],
+            ],
+            'api_keys' => [
+                ['id' => 7, 'key' => $secrets['api key'], 'user_id' => 1, 'created_at' => Carbon::now()],
+            ],
+        ]);
+
+        $response = $this->makeExportRequest(3, 1);
+        $this->assertEquals(201, $response->getStatusCode());
+
+        $export = $this->getExportRecordFor(1);
+
+        $zip = new ZipFile();
+        $zip->openFromString($this->getStorageFilesystem()->get("export-{$export->id}.zip"));
+
+        $files = $zip->getListFiles();
+
+        foreach ($files as $file) {
+            foreach ($secrets as $name => $secret) {
+                $this->assertStringNotContainsString($secret, $file, "The $name is in the name of an exported file.");
+                $this->assertStringNotContainsString($secret, $zip->getEntryContents($file), "The $name is in the contents of $file.");
+            }
+        }
+
+        foreach ([
+            'tokens/token-PasswordToken-1.json',
+            'tokens/token-PasswordToken-2.json',
+            'tokens/token-EmailToken-1.json',
+            'tokens/token-AccessToken-15.json',
+            'tokens/token-ApiKey-7.json',
+        ] as $expected) {
+            $this->assertContains($expected, $files);
+        }
+
+        $zip->close();
+    }
+
+    #[Test]
     public function cannot_export_data_for_already_anonymized_user()
     {
         $response = $this->makeExportRequest(1, 4);
