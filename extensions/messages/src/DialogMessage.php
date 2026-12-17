@@ -23,6 +23,7 @@ use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
 use Illuminate\Contracts\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Query\Expression;
@@ -151,6 +152,31 @@ class DialogMessage extends AbstractModel implements Formattable
             if ($dialog->isDirty()) {
                 $dialog->save();
             }
+        });
+    }
+
+    /**
+     * Messages sent to a dialog at the same moment queue for its row, as posts
+     * do for their discussion's: see Post::insertAndSetId().
+     */
+    protected function insertAndSetId(Builder $query, $attributes): void
+    {
+        $db = $this->getConnection();
+
+        if ($db->getDriverName() === 'sqlite' || ! ($attributes['number'] ?? null) instanceof Expression) {
+            parent::insertAndSetId($query, $attributes);
+
+            return;
+        }
+
+        $db->transaction(function () use ($db, $query, $attributes) {
+            $firstMessageId = $db->table('dialogs')->where('id', $this->dialog_id)->lockForUpdate()->value('first_message_id');
+
+            if (! $firstMessageId && $db->table('dialog_messages')->where('dialog_id', $this->dialog_id)->doesntExist()) {
+                $attributes['number'] = 1;
+            }
+
+            parent::insertAndSetId($query, $attributes);
         });
     }
 

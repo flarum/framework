@@ -28,7 +28,12 @@ class UserMetadataUpdater
 
     public function whenPostWasPosted(Posted $event): void
     {
-        $this->updateCommentsCount($event->post->user);
+        $user = $event->post->user;
+
+        // Saving a new discussion has locked its author's row for sharing, so
+        // updating it in the same transaction would deadlock with another
+        // discussion they are starting.
+        $event->post->getConnection()->afterCommit(fn () => $this->updateCommentsCount($user));
     }
 
     public function whenPostWasDeleted(PostDeleted $event): void
