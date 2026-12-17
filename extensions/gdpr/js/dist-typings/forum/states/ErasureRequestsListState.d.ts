@@ -1,4 +1,5 @@
 import PaginatedListState from 'flarum/common/states/PaginatedListState';
+import type { ApiQueryParamsPlural, ApiResponsePlural } from 'flarum/common/Store';
 import type ErasureRequest from '../../common/models/ErasureRequest';
 export default class ErasureRequestsListState extends PaginatedListState<ErasureRequest> {
     constructor();
@@ -8,4 +9,7 @@ export default class ErasureRequestsListState extends PaginatedListState<Erasure
      * handled one since.
      */
     load(): Promise<void>;
+    handled(request: ErasureRequest): void;
+    protected mutateRequestParams(params: ApiQueryParamsPlural, page: number): ApiQueryParamsPlural;
+    protected loadPage(page?: number): Promise<ApiResponsePlural<ErasureRequest>>;
 }
