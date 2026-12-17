@@ -185,7 +185,15 @@ export default class OverflowingList extends Component<IOverflowingListAttrs> {
     // Decided from the measured widths and the container's width — never from
     // the row's current width, which is a consequence of the last decision and
     // would turn this into a feedback loop.
-    const fits = countItemsThatFit(this.itemWidths, available, this.toggleWidth);
+    //
+    // Every item and the toggle carry one gap, so the row gets one extra to
+    // offset the gap that isn't there after the last of them.
+    const gap = parseFloat(style.columnGap) || 0;
+    const fits = countItemsThatFit(
+      this.itemWidths.map((width) => width + gap),
+      available + gap,
+      this.toggleWidth + gap
+    );
 
     if (fits !== this.visibleCount) {
       this.visibleCount = fits;
