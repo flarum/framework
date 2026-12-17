@@ -42,12 +42,14 @@ class Posts
         $sort = Arr::pull($queryParams, 'sort');
         $q = Arr::pull($queryParams, 'q');
         $page = max(1, intval(Arr::pull($queryParams, 'page')));
+        $filter = Arr::pull($queryParams, 'filter', []);
 
         $sortMap = $this->resource->sortMap();
 
         $params = [
             ...$queryParams,
-            'sort' => $sort && isset($sortMap[$sort]) ? $sortMap[$sort] : '-createdAt',
+            'sort' => is_string($sort) && isset($sortMap[$sort]) ? $sortMap[$sort] : '-createdAt',
+            'filter' => is_array($filter) ? $filter : [],
             'page' => [
                 'number' => $page
             ],
