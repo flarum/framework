@@ -12,7 +12,11 @@ export default class NotificationsPage<CustomAttrs extends IPageAttrs = IPageAtt
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
-    app.history.push('notifications', extractText(app.translator.trans('core.forum.notifications.title')));
+    const title = extractText(app.translator.trans('core.forum.notifications.title'));
+
+    app.history.push('notifications', title);
+    app.setTitle(title);
+    app.setTitleCount(0);
 
     app.notifications.load();
 
