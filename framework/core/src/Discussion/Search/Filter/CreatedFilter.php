@@ -42,14 +42,11 @@ class CreatedFilter implements FilterInterface
 
     protected function constrain(Builder $query, ?string $from, ?string $to, bool $negate): void
     {
-        // If we've just been provided with a single YYYY-MM-DD date, then find
-        // discussions that were started on that exact date. But if we've been
-        // provided with a YYYY-MM-DD..YYYY-MM-DD range, then find discussions
-        // that were started during that period.
         if (empty($to)) {
             $query->whereDate('created_at', $negate ? '!=' : '=', $from);
         } else {
-            $query->whereBetween('created_at', [$from, $to], 'and', $negate);
+            // A bare end date would mean its midnight, leaving out the day itself.
+            $query->whereBetween('created_at', [$from, "$to 23:59:59"], 'and', $negate);
         }
     }
 }
