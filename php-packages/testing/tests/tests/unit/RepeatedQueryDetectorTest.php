@@ -124,12 +124,12 @@ class RepeatedQueryDetectorTest extends TestCase
 
     #[Test]
     #[DataProvider('reservedAliasQueries')]
-    public function per_record_loads_under_numbered_table_aliases_are_one_shape(string $query)
+    public function per_record_loads_under_numbered_table_aliases_are_one_shape(string $template)
     {
         $queries = [];
 
         for ($alias = 1; $alias <= 5; $alias++) {
-            $queries[] = [sprintf($query, $alias, $alias * 10), []];
+            $queries[] = [sprintf($template, $alias, $alias * 10), []];
         }
 
         $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
@@ -141,12 +141,12 @@ class RepeatedQueryDetectorTest extends TestCase
 
     #[Test]
     #[DataProvider('reservedAliasQueries')]
-    public function the_same_record_loaded_repeatedly_under_numbered_table_aliases_does_not_scale(string $query)
+    public function the_same_record_loaded_repeatedly_under_numbered_table_aliases_does_not_scale(string $template)
     {
         $queries = [];
 
         for ($alias = 1; $alias <= 5; $alias++) {
-            $queries[] = [sprintf($query, $alias, 10), []];
+            $queries[] = [sprintf($template, $alias, 10), []];
         }
 
         $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);

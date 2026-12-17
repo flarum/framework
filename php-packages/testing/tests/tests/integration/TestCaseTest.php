@@ -190,7 +190,7 @@ class TestCaseTest extends TestCase
         $this->expectExceptionMessage('ran one query per record');
 
         // The deliberate N+1 must not reach CI's repeated-query report.
-        $log = getenv('FLARUM_REPEATED_QUERY_LOG');
+        $logPath = getenv('FLARUM_REPEATED_QUERY_LOG');
         putenv('FLARUM_REPEATED_QUERY_LOG');
 
         try {
@@ -198,8 +198,8 @@ class TestCaseTest extends TestCase
                 $this->request('GET', '/api/posts-exist-per-discussion')
             );
         } finally {
-            if ($log !== false) {
-                putenv("FLARUM_REPEATED_QUERY_LOG=$log");
+            if ($logPath !== false) {
+                putenv("FLARUM_REPEATED_QUERY_LOG=$logPath");
             }
         }
     }

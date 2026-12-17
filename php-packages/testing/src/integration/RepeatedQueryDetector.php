@@ -24,7 +24,7 @@ namespace Flarum\Testing\integration;
  * bindings is the real N+1 signal. Reporting them separately is what stops
  * "the same SQL text appeared 4 times" from being mistaken for an N+1 when the
  * queries were for four different users. A query's values are its bindings
- * plus, for reserved-alias aggregate queries, its inlined integer keys.
+ * plus, for queries carrying a reserved alias, its inlined integer keys.
  */
 class RepeatedQueryDetector
 {
