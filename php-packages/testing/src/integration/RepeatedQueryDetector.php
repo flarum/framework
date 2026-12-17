@@ -74,7 +74,6 @@ class RepeatedQueryDetector
 
             // Eloquent inlines integer keys (whereIntegerInRaw), so a per-record
             // loadCount()/loadExists() differs only there.
-            // Reserved-alias (loadAggregate) queries only: a per-record load() stays out of scope.
             if (preg_match('/'.self::RESERVED_ALIAS.'/', $sql)) {
                 preg_match_all('/\bin\s*\((\s*\d+\s*(?:,\s*\d+\s*)*)\)/i', $sql, $matches);
                 $inlined = $matches[1];
