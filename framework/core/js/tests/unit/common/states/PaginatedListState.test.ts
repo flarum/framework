@@ -407,7 +407,7 @@ describe('PaginatedListState', () => {
       expect(state.totalItems).toBeNull();
     });
 
-    test('does not let a superseded loadPage response overwrite totalItems', async () => {
+    test('does not let a superseded loadPage response overwrite totalItems or pageSize', async () => {
       const resolvers: ((value: any) => void)[] = [];
       (window as any).app = {
         store: {
@@ -420,13 +420,15 @@ describe('PaginatedListState', () => {
       const first = state.refreshParams({ filter: { tag: 'a' } }, 1);
       const second = state.refreshParams({ filter: { tag: 'b' } }, 1);
 
-      resolvers[1](makeResponse([{ id: '2' }], { total: 10 }));
+      resolvers[1](makeResponse([{ id: '2' }], { limit: 15, total: 10 }));
       await second;
       expect(state.totalItems).toBe(10);
+      expect(state.pageSize).toBe(15);
 
-      resolvers[0](makeResponse([{ id: '1' }], { total: 42 }));
+      resolvers[0](makeResponse([{ id: '1' }], { limit: 50, total: 42 }));
       await first;
       expect(state.totalItems).toBe(10);
+      expect(state.pageSize).toBe(15);
     });
   });
 });

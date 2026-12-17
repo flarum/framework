@@ -52,6 +52,8 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
       // The server preloads `?q=` as a plain text search, because gambits are
       // parsed in the frontend only: a query holding one must be requested again.
       if (!this.queryHasGambits()) {
+        const usedTotal = preloadedDiscussions.payload?.meta?.page?.total;
+        this.totalItems = typeof usedTotal === 'number' ? usedTotal : null;
         this.initialLoading = false;
 
         return Promise.resolve(preloadedDiscussions);
