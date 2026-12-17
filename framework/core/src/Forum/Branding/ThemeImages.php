@@ -22,15 +22,17 @@ use Illuminate\Contracts\Filesystem\Factory;
 use Intervention\Image\ImageManager;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 use Throwable;
 
 /**
  * The logos and icons a theme sets with the Theme extender.
  *
  * Each is drawn into the assets directory the way an upload would be, and
- * drawn again only when its file's contents or its options change. A file is
- * only read again when its size or modification time changes. What was drawn
- * is kept in a setting, so clearing the cache doesn't draw it again.
+ * drawn again when its file's contents or its options change, or when its
+ * files are found missing after the cache is cleared. A file is only read
+ * again when its size or modification time changes. What was drawn is kept
+ * in a setting, so clearing the cache doesn't otherwise draw it again.
  *
  * While a theme sets an image, the setting an upload of it is kept in holds
  * the drawn file instead, when that is the kind of file an upload would be.
@@ -196,6 +198,8 @@ class ThemeImages
             $changed = true;
         }
 
+        $this->redrawMissing($state, $config);
+
         foreach ($retired as $i => $entry) {
             if ($entry['retired_at'] <= $now - self::KEEP_RETIRED_FOR) {
                 $this->deletePaths($entry['paths']);
@@ -222,15 +226,64 @@ class ThemeImages
         try {
             return $this->draw($image, $options, $signature);
         } catch (Throwable $e) {
-            $this->container->make(LoggerInterface::class)->error(sprintf(
-                'The %s set with the Theme extender, %s, could not be drawn: %s',
-                str_replace('_', ' ', $image),
-                $options['file'],
-                $e->getMessage()
-            ));
+            $this->logFailure($image, $options, $e);
 
             return ['signature' => $signature, 'paths' => []];
         }
+    }
+
+    /**
+     * Looked for once per set of drawn files, so again after the cache is
+     * cleared, rather than on every request: a cloud disk would be asked about
+     * each file each time.
+     */
+    protected function redrawMissing(array $state, array $config): void
+    {
+        $paths = array_column($state, 'paths');
+
+        if (! array_filter($paths)) {
+            return;
+        }
+
+        $cache = $this->container->make(Repository::class);
+        $key = 'theme-images-stored.'.md5((string) json_encode($paths));
+
+        // Another request looking already serves the files it has, as this one does.
+        if ($cache->has($key) || ! $cache->add($key.'.looking', true, 60)) {
+            return;
+        }
+
+        foreach ($state as $image => $entry) {
+            try {
+                $missing = array_values(array_filter($entry['paths'], fn (string $path) => ! $this->assets->exists($path)));
+            } catch (Throwable) {
+                // The disk can't tell: asked again in a minute rather than on every request.
+                return;
+            }
+
+            if (! $missing) {
+                continue;
+            }
+
+            try {
+                $this->draw($image, $config[$image], $entry['signature'], $missing);
+            } catch (Throwable $e) {
+                // To be tried again once the cache is next cleared.
+                $this->logFailure($image, $config[$image], $e);
+            }
+        }
+
+        $cache->forever($key, true);
+    }
+
+    protected function logFailure(string $image, array $options, Throwable $e): void
+    {
+        $this->container->make(LoggerInterface::class)->error(sprintf(
+            'The %s set with the Theme extender, %s, could not be drawn: %s',
+            str_replace('_', ' ', $image),
+            $options['file'],
+            $e->getMessage()
+        ));
     }
 
     /**
@@ -262,7 +315,10 @@ class ThemeImages
     /**
      * @return array{signature: string, paths: array<string, string>, email_size?: string}
      */
-    protected function draw(string $image, array $options, string $signature): array
+    /**
+     * @param list<string>|null $only the paths to write, drawn again under the same names; the others are left as they are
+     */
+    protected function draw(string $image, array $options, string $signature, ?array $only = null): array
     {
         $this->assertDrawable($image, $options);
 
@@ -320,7 +376,15 @@ class ThemeImages
 
         foreach ($files as $name => [$contents, $extension]) {
             $paths[$name] = $prefix.'-'.pathinfo($name, PATHINFO_FILENAME)."-$short.$extension";
-            $this->assets->put($paths[$name], $contents, StoredFiles::options($paths[$name]));
+
+            if ($only !== null && ! in_array($paths[$name], $only, true)) {
+                continue;
+            }
+
+            // The disk reports a failed write by returning false.
+            if (! $this->assets->put($paths[$name], $contents, StoredFiles::options($paths[$name])) && $only !== null) {
+                throw new RuntimeException("$paths[$name] could not be written.");
+            }
         }
 
         return array_filter(['signature' => $signature, 'paths' => $paths, 'email_size' => $emailSize]);
