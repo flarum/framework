@@ -13,6 +13,7 @@ use Flarum\Extend;
 use Flarum\Formatter\Formatter;
 use Flarum\Testing\integration\RefreshesFormatterCache;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
 class FormatterTest extends TestCase
@@ -100,6 +101,32 @@ class FormatterTest extends TestCase
         $this->extend((new Extend\Formatter)->unparse(InvokableUnparsing::class));
 
         $this->assertEquals('ReplacedText<a>', $this->getFormatter()->unparse('<t>Text&lt;a&gt;</t>'));
+    }
+
+    #[Test]
+    public function unparsing_callbacks_are_given_the_viewer_when_unparsing_for_one()
+    {
+        $viewers = [];
+
+        $this->extend((new Extend\Formatter)->unparse(function ($context, $xml, ?User $viewer = null) use (&$viewers) {
+            $viewers[] = $viewer;
+
+            return $xml;
+        }));
+
+        $user = new User();
+
+        $this->assertEquals('Text<a>', $this->getFormatter()->unparseFor($user, '<t>Text&lt;a&gt;</t>'));
+        $this->assertEquals('Text<a>', $this->getFormatter()->unparse('<t>Text&lt;a&gt;</t>'));
+        $this->assertSame([$user, null], $viewers);
+    }
+
+    #[Test]
+    public function unparsing_for_a_viewer_works_with_callbacks_that_do_not_accept_one()
+    {
+        $this->extend((new Extend\Formatter)->unparse(InvokableUnparsing::class));
+
+        $this->assertEquals('ReplacedText<a>', $this->getFormatter()->unparseFor(new User(), '<t>Text&lt;a&gt;</t>'));
     }
 
     #[Test]

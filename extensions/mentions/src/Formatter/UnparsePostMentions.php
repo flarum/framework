@@ -11,21 +11,34 @@ namespace Flarum\Mentions\Formatter;
 
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Post\Post;
+use Flarum\User\User;
 use s9e\TextFormatter\Utils;
 
 class UnparsePostMentions
 {
     use LooksUpMentionedModels;
+    use ReplacesMentionText;
 
     public function __construct(
         private readonly TranslatorInterface $translator
     ) {
     }
 
-    public function __invoke(mixed $context, ?string $xml): ?string
+    public function __invoke(mixed $context, ?string $xml, ?User $viewer = null): ?string
     {
         if ($xml === null) {
             return null;
+        }
+
+        if ($viewer && $ids = Utils::getAttributeValues($xml, 'POSTMENTION', 'id')) {
+            $visible = Post::query()->whereVisibleTo($viewer)->whereIn('id', array_unique($ids))->pluck('id')->flip();
+
+            $xml = $this->replaceMentionText(
+                $xml,
+                'POSTMENTION',
+                $this->translator->trans('flarum-mentions.forum.post_mention.deleted_text'),
+                fn (int $id) => ! $visible->has($id)
+            );
         }
 
         return $this->unparsePostMentionTags(

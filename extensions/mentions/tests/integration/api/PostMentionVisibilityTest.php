@@ -141,8 +141,8 @@ class PostMentionVisibilityTest extends TestCase
     }
 
     /**
-     * Emails render without a viewer. As core does for links to discussions,
-     * mentions keep their link but only name discussions guests can see.
+     * As core does for links to discussions, mentions rendered without a viewer
+     * keep their link but only name discussions guests can see.
      */
     #[Test]
     #[DataProvider('rendersWithoutAViewer')]

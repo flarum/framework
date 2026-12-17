@@ -64,8 +64,8 @@ class FormatTagMentions
     }
 
     /**
-     * Renders without an actor, such as emails, go to people who can see the
-     * forum. Guests may not, and then cannot see its unrestricted tags either.
+     * Renders without an actor may go to people who can see the forum when
+     * guests cannot, and guests then cannot see its unrestricted tags either.
      */
     private function restrictedTags(): Builder
     {

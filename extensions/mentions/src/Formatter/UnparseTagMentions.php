@@ -9,17 +9,35 @@
 
 namespace Flarum\Mentions\Formatter;
 
+use Flarum\Locale\TranslatorInterface;
 use Flarum\Tags\Tag;
+use Flarum\User\User;
 use s9e\TextFormatter\Utils;
 
 class UnparseTagMentions
 {
+    use ChecksMentionVisibility;
     use LooksUpMentionedModels;
+    use ReplacesMentionText;
 
-    public function __invoke(mixed $context, ?string $xml): ?string
+    public function __construct(
+        private readonly TranslatorInterface $translator
+    ) {
+    }
+
+    public function __invoke(mixed $context, ?string $xml, ?User $viewer = null): ?string
     {
         if ($xml === null) {
             return null;
+        }
+
+        if ($viewer) {
+            $xml = $this->replaceMentionText(
+                $xml,
+                'TAGMENTION',
+                $this->translator->trans('flarum-mentions.forum.tag_mention.unavailable_text'),
+                fn (int $id) => $this->isHiddenFrom($viewer, $id, Tag::query())
+            );
         }
 
         return $this->unparseTagMentionTags(
