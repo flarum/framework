@@ -126,6 +126,21 @@ describe('UserPage.loadUser', () => {
       expect(find).toHaveBeenCalledTimes(1);
     });
 
+    it('redraws when the fetch succeeds, as nothing else does for a background request', async () => {
+      const author = pushAuthor('23', 'victor');
+      let respond: (user: any) => void = () => {};
+      find.mockImplementationOnce((() => new Promise((resolve) => (respond = resolve))) as any);
+
+      open('victor');
+      await flush();
+
+      const redraw = jest.spyOn(m, 'redraw');
+      respond(author);
+      await flush();
+
+      expect(redraw).toHaveBeenCalled();
+    });
+
     it('tries again on the next visit if the fetch failed', async () => {
       pushAuthor('10', 'grace');
       find.mockImplementationOnce((() => Promise.reject(new Error('offline'))) as any);

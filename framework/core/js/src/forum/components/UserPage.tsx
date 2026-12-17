@@ -215,7 +215,11 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
 
     profileLoaded.add(user);
 
-    app.store.find<User>('users', user.slug(), { bySlug: true }, { errorHandler: () => {} }).catch(() => profileLoaded.delete(user));
+    app.store
+      .find<User>('users', user.slug(), { bySlug: true }, { errorHandler: () => {} })
+      // Requests are in the background by default, so Mithril doesn't redraw after them.
+      .then(() => m.redraw())
+      .catch(() => profileLoaded.delete(user));
   }
 
   /**
