@@ -123,13 +123,13 @@ class RepeatedQueryDetectorTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('reservedAliasPrefixes')]
-    public function per_record_loads_under_numbered_table_aliases_are_one_shape(string $prefix)
+    #[DataProvider('reservedAliasQueries')]
+    public function per_record_loads_under_numbered_table_aliases_are_one_shape(string $query)
     {
         $queries = [];
 
-        for ($id = 1; $id <= 5; $id++) {
-            $queries[] = [$this->loadExistsQuery($prefix.$id, $id * 10), []];
+        for ($alias = 1; $alias <= 5; $alias++) {
+            $queries[] = [sprintf($query, $alias, $alias * 10), []];
         }
 
         $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
@@ -140,13 +140,13 @@ class RepeatedQueryDetectorTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('reservedAliasPrefixes')]
-    public function the_same_record_loaded_repeatedly_under_numbered_table_aliases_does_not_scale(string $prefix)
+    #[DataProvider('reservedAliasQueries')]
+    public function the_same_record_loaded_repeatedly_under_numbered_table_aliases_does_not_scale(string $query)
     {
         $queries = [];
 
-        for ($id = 1; $id <= 5; $id++) {
-            $queries[] = [$this->loadExistsQuery($prefix.$id, 10), []];
+        for ($alias = 1; $alias <= 5; $alias++) {
+            $queries[] = [sprintf($query, $alias, 10), []];
         }
 
         $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
@@ -161,7 +161,7 @@ class RepeatedQueryDetectorTest extends TestCase
         $queries = [];
 
         for ($id = 1; $id <= 9; $id += 2) {
-            $queries[] = [$this->loadExistsQuery("flarum_reserved_$id", $id.', '.($id + 1)), []];
+            $queries[] = [self::loadExistsQuery("flarum_reserved_$id", $id.', '.($id + 1)), []];
         }
 
         $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
@@ -176,7 +176,7 @@ class RepeatedQueryDetectorTest extends TestCase
         $queries = [];
 
         for ($alias = 1; $alias <= 5; $alias++) {
-            $queries[] = [$this->loadExistsQuery("flarum_reserved_$alias", '1, 2'), []];
+            $queries[] = [self::loadExistsQuery("flarum_reserved_$alias", '1, 2'), []];
         }
 
         $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
@@ -203,17 +203,21 @@ class RepeatedQueryDetectorTest extends TestCase
     /**
      * Shape of `$discussion->loadExists('posts')`: the key is inlined, not bound.
      */
-    private function loadExistsQuery(string $alias, int|string $ids): string
+    private static function loadExistsQuery(string $alias, int|string $ids): string
     {
         return "select `$alias`.`id`, exists(select * from `posts` where `$alias`.`id` = `posts`.`discussion_id`) as `posts_exists` from `discussions` as `$alias` where `$alias`.`id` in ($ids)";
     }
 
-    public static function reservedAliasPrefixes(): array
+    /**
+     * sprintf templates: `%1$d` is the alias number, `%2$s` the inlined keys.
+     */
+    public static function reservedAliasQueries(): array
     {
         return [
-            'flarum' => ['flarum_reserved_'],
-            'laravel' => ['laravel_reserved_'],
-            'table prefix' => ['flarum_c_flarum_reserved_'],
+            'flarum' => [self::loadExistsQuery('flarum_reserved_%1$d', '%2$s')],
+            // Laravel's self-relation count: the alias is on the related table inside the subquery (see Flarum\Database\Eloquent\Collection).
+            'laravel' => ['select `id`, (select count(*) from `posts` as `laravel_reserved_%1$d` inner join `post_mentions_post` on `laravel_reserved_%1$d`.`id` = `post_mentions_post`.`post_id` where `posts`.`id` = `post_mentions_post`.`mentions_post_id`) as `mentioned_by_count` from `posts` where `posts`.`id` in (%2$s)'],
+            'table prefix' => [self::loadExistsQuery('flarum_c_flarum_reserved_%1$d', '%2$s')],
         ];
     }
 
