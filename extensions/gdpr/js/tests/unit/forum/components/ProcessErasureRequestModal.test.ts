@@ -180,4 +180,22 @@ describe('ProcessErasureRequestModal', () => {
       expect(text(chose('deletion'), 3)).not.toContain('chose');
     });
   });
+
+  it('takes the request off the list once it is handled', async () => {
+    const request = { user: () => app.session.user, save: async () => request, data: { type: 'user-erasure-requests' }, id: () => '1' };
+    const handled = jest.fn();
+    const hide = jest.fn();
+
+    app.erasureRequests = { handled } as any;
+    jest.spyOn(app, 'confirm').mockResolvedValue(true as any);
+    jest.spyOn(app.store, 'remove').mockImplementation(() => {});
+
+    const modal = Object.assign(Object.create(ProcessErasureRequestModal.prototype), { attrs: { request }, request, comments: () => '', hide });
+
+    await modal.process('anonymization');
+    await new Promise((done) => setTimeout(done, 0));
+
+    expect(handled).toHaveBeenCalledWith(request);
+    expect(hide).toHaveBeenCalledTimes(1);
+  });
 });

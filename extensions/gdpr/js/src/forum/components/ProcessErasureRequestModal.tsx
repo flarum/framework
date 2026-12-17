@@ -201,6 +201,7 @@ export default class ProcessErasureRequestModal<
       .save({ processedMode: mode, processorComment: this.comments() }, { errorHandler: this.onerror.bind(this) })
       .then((erasureRequest) => {
         app.store.remove(erasureRequest);
+        app.erasureRequests.handled(erasureRequest);
         this.loadingAnonymization = false;
         this.loadingDeletion = false;
         m.redraw();
