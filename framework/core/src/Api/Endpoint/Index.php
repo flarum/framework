@@ -34,6 +34,7 @@ use Tobyz\JsonApiServer\Pagination\OffsetPagination;
 use Tobyz\JsonApiServer\Pagination\Pagination;
 use Tobyz\JsonApiServer\Resource\Paginatable;
 use Tobyz\JsonApiServer\Schema\Concerns\HasMeta;
+use Tobyz\JsonApiServer\Schema\Sort;
 
 use function Tobyz\JsonApiServer\json_api_response;
 
@@ -86,7 +87,7 @@ class Index extends Endpoint
 
                     $results = $search->query(
                         $modelClass,
-                        new SearchCriteria($actor, $filters, $limit, $offset, $sort, $sortIsDefault),
+                        new SearchCriteria($actor, $filters, $limit, $offset, $sort, $sortIsDefault, $this->sortAppliers($context, $sort)),
                     );
 
                     $context = $context->withSearchResults($results);
@@ -260,14 +261,10 @@ class Index extends Endpoint
                 throw new RuntimeException('The collection '.$collection::class.' must extend '.AbstractResource::class);
             }
 
-            $sorts = $collection->resolveSorts();
-
             foreach ($sort as $name => $direction) {
-                foreach ($sorts as $field) {
-                    if ($field->name === $name && $field->isVisible($context)) {
-                        $field->apply($query, $direction, $context);
-                        continue 2;
-                    }
+                if ($field = $this->findSort($collection, $name, $context)) {
+                    $field->apply($query, $direction, $context);
+                    continue;
                 }
 
                 throw (new BadRequestException("Invalid sort: $name"))->setSource([
@@ -297,6 +294,37 @@ class Index extends Endpoint
 
             $query->orderBy($query->getModel()->getQualifiedKeyName(), $direction);
         }
+    }
+
+    /**
+     * @return array<string, Closure(EloquentBuilder, string): void>
+     */
+    private function sortAppliers(Context $context, ?array $sort): array
+    {
+        $collection = $context->collection;
+        $appliers = [];
+
+        if ($collection instanceof AbstractResource) {
+            foreach (array_keys($sort ?? []) as $name) {
+                // An `extractSort()` callback may ask for a column that isn't a sort of the resource.
+                if ($field = $this->findSort($collection, $name, $context)) {
+                    $appliers[$name] = fn (EloquentBuilder $query, string $direction) => $field->apply($query, $direction, $context->withQuery($query));
+                }
+            }
+        }
+
+        return $appliers;
+    }
+
+    private function findSort(AbstractResource $collection, string $name, Context $context): ?Sort
+    {
+        foreach ($collection->resolveSorts() as $field) {
+            if ($field->name === $name && $field->isVisible($context)) {
+                return $field;
+            }
+        }
+
+        return null;
     }
 
     final protected function applyFilters($query, Context $context, array $filters): void

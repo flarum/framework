@@ -34,6 +34,7 @@ abstract class AbstractSearcher implements SearcherInterface
 
         $search = new DatabaseSearchState($actor, $criteria->isFulltext());
         $search->setQuery($query);
+        $search->setSortAppliers($criteria->sortAppliers);
 
         $this->filters->apply($search, $criteria->filters);
 
@@ -79,8 +80,12 @@ abstract class AbstractSearcher implements SearcherInterface
 
     protected function applySort(DatabaseSearchState $state, ?array $sort = null, bool $sortIsDefault = false): void
     {
+        $appliers = $state->getSortAppliers();
+
         if ($sortIsDefault && ! empty($state->getDefaultSort())) {
             $sort = $state->getDefaultSort();
+            // A filter's default sort names columns, not the resource's sorts.
+            $appliers = [];
         }
 
         if (is_callable($sort)) {
@@ -91,6 +96,8 @@ abstract class AbstractSearcher implements SearcherInterface
                     foreach ($order as $value) {
                         $state->getQuery()->orderByRaw(Str::snake($field).' != ?', [$value]);
                     }
+                } elseif (isset($appliers[$field])) {
+                    $appliers[$field]($state->getQuery(), $order);
                 } else {
                     $state->getQuery()->orderBy(Str::snake($field), $order);
                 }
