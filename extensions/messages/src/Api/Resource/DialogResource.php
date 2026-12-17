@@ -286,7 +286,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
     protected function changeMembers(string $command, Context $context): Dialog
     {
         $this->bus->dispatch(
-            new $command((int) $context->modelId, $context->getActor(), (array) Arr::get($context->body(), 'data.attributes', []))
+            new $command((int) $context->modelId, $context->getActor(), (array) ($context->body()['data']['attributes'] ?? []))
         );
 
         // As the Show endpoint loads it.

@@ -77,4 +77,39 @@ class LockDiscussionTest extends TestCase
         $this->assertSame(['locked' => $lock], $posts->first()->content);
         $this->assertEquals($notified, Notification::query()->where('type', 'discussionLocked')->pluck('user_id')->all());
     }
+
+    /**
+     * @return array<string, array{array<string, string>}>
+     */
+    public static function unrelatedMembers(): array
+    {
+        return [
+            'nothing else in the body' => [[]],
+            'a dotted key naming an unlocked discussion' => [['data.relationships.discussion.data.id' => '1']],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $members
+     */
+    #[Test]
+    #[DataProvider('unrelatedMembers')]
+    public function a_member_cannot_reply_to_a_locked_discussion(array $members)
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/posts', [
+                'authenticatedAs' => 2,
+                'json' => $members + [
+                    'data' => [
+                        'type' => 'posts',
+                        'attributes' => ['content' => 'Hello'],
+                        'relationships' => ['discussion' => ['data' => ['type' => 'discussions', 'id' => '2']]],
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(403, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame(0, Post::query()->where('discussion_id', 2)->count());
+    }
 }

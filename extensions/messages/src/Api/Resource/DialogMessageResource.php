@@ -97,7 +97,9 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 ->visible(function (Context $context): bool {
                     $actor = $context->getActor();
 
-                    $dialogId = (int) Arr::get($context->body(), 'data.relationships.dialog.data.id');
+                    // Not Arr::get(): a key with dots in it would win over the
+                    // relationship the message is saved with.
+                    $dialogId = (int) ($context->body()['data']['relationships']['dialog']['data']['id'] ?? null);
 
                     // If this is a new dialog instance, the user must have permission to
                     // start new dialogs. Otherwise, they must have access to send messages in
