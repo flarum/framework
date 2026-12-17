@@ -38,6 +38,8 @@ function atPhoneWidth() {
 }
 
 beforeEach(() => {
+  goToRoute.mockClear();
+
   // The forum bootstrap creates the drawer's focus trap before the test adds a
   // #drawer element, so activating it would throw for want of a container.
   jest.spyOn(app.drawer.focusTrap, 'activate').mockImplementation(() => {});
@@ -109,6 +111,20 @@ test('does not show a tooltip while the phone drawer is open', () => {
   expect($('.tooltip.in .tooltip-inner').text()).toBe('Notifications');
 });
 
+test('opens and loads a dropdown outside the closed drawer at phone width', () => {
+  atPhoneWidth();
+  root = document.createElement('div');
+  document.body.appendChild(root);
+  const load = jest.fn();
+  m.mount(root, { view: () => m(TestHeaderDropdown, { label: 'Notifications', state: { load } }) });
+
+  root.querySelector<HTMLElement>('button.Dropdown-toggle')!.click();
+
+  expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(true);
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(goToRoute).not.toHaveBeenCalled();
+});
+
 test('opens its page from the phone drawer without leaving the dropdown open', () => {
   drawer = document.createElement('div');
   drawer.id = 'drawer';
@@ -121,7 +137,6 @@ test('opens its page from the phone drawer without leaving the dropdown open', (
 
   app.drawer.show();
 
-  goToRoute.mockClear();
   root.querySelector<HTMLElement>('button.Dropdown-toggle')!.click();
 
   expect(goToRoute).toHaveBeenCalledTimes(1);
@@ -211,6 +226,9 @@ test.each(openingKeys)('does not open from the phone drawer with %p', (key, whic
   button.focus();
   const event = keydown(button, key, which);
 
+  expect(app.drawer.isOpen()).toBe(true);
+  expect(goToRoute).not.toHaveBeenCalled();
+
   // On phones an open dropdown is a sheet over the drawer.
   expect(root.querySelector('.Dropdown')!.classList.contains('open')).toBe(false);
   expect(document.querySelector('.dropdown-backdrop')).toBeNull();
@@ -239,7 +257,6 @@ test('opens its page only once and keeps the dropdown closed on Space then Enter
 
   const button = root.querySelector<HTMLElement>('button.Dropdown-toggle')!;
   button.focus();
-  goToRoute.mockClear();
 
   // Space clicks the button when the key comes up, which opens the page and
   // closes the drawer. Enter straight after clicks it again while the drawer

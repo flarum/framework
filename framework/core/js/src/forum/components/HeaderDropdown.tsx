@@ -104,7 +104,7 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
    * its controls can still receive a second tap or key press.
    */
   inDrawer(): boolean {
-    return app.drawer.isOpen() || app.drawer.drawerAvailableMediaQuery.matches;
+    return app.drawer.isOpen() || (app.drawer.drawerAvailableMediaQuery.matches && !!this.element.closest('#drawer'));
   }
 
   onclick(e?: MouseEvent) {
