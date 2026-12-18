@@ -82,6 +82,7 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
 
   public clear(): void {
     this.pages = [];
+    this.totalItems = null;
 
     m.redraw();
   }
@@ -199,7 +200,11 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
       params.page = { ...params.page, number: page };
     }
 
+    const generation = this.generation;
+
     return app.store.find<T[]>(this.type, this.mutateRequestParams(params, page)).then((results) => {
+      if (generation !== this.generation) return results;
+
       const usedPerPage = results.payload?.meta?.page?.limit || results.payload?.meta?.perPage;
       const usedTotal = results.payload?.meta?.page?.total;
 
@@ -211,9 +216,7 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
         this.pageSize = usedPerPage || PaginatedListState.DEFAULT_PAGE_SIZE;
       }
 
-      if (!this.totalItems || (usedTotal && this.totalItems !== usedTotal)) {
-        this.totalItems = usedTotal || null;
-      }
+      this.totalItems = typeof usedTotal === 'number' ? usedTotal : null;
 
       return results;
     });
