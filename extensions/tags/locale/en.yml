@@ -85,6 +85,7 @@ flarum-tags:
   # Translations in this namespace are returned by the API.
   api:
     cannot_change_is_primary_message: A tag is made primary or secondary by changing the tag order.
+    parent_must_be_primary_message: The parent must be a primary tag that is not a child itself.
 
   # Translations in this namespace are used by the forum user interface.
   forum:
