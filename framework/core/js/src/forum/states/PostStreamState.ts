@@ -47,6 +47,22 @@ export default class PostStreamState {
    */
   scrollAdjustment = 0;
 
+  /**
+   * Posts that arrived but wait for their page's anchored redraw, so that an
+   * earlier redraw can't draw them without keeping the reader in place.
+   *
+   * @internal
+   */
+  arrivingPostIds = new Set<string>();
+
+  /**
+   * Counts the windows reset() has set up, so a page requested for an earlier
+   * window leaves the current one alone.
+   *
+   * @internal
+   */
+  windowCount = 0;
+
   index = 0;
   number = 1;
 
@@ -306,8 +322,15 @@ export default class PostStreamState {
   loadPage(start: number, end: number, backwards = false) {
     this.pagesLoading++;
 
+    const forWindow = this.windowCount;
+
     const redraw = () => {
-      if (start < this.visibleStart || end > this.visibleEnd) return;
+      // The window moved on: a jump draws its own posts (a redraw now would scroll to a target that isn't loaded yet),
+      // and a page outside the window has nothing to draw.
+      if (forWindow !== this.windowCount || end <= this.visibleStart || start >= this.visibleEnd) return;
+
+      // Scrolling moved the window past part of the page: nothing to anchor, but it may show posts that were held back.
+      if (start < this.visibleStart || end > this.visibleEnd) return m.redraw();
 
       const anchorIndex = backwards ? this.visibleEnd - 1 : this.visibleStart;
       const scrollY = window.scrollY;
@@ -318,8 +341,18 @@ export default class PostStreamState {
 
     this.loadPageTimeouts[start] = setTimeout(
       () => {
+        const arriving = this.discussion
+          .postIds()
+          .slice(start, end)
+          .filter((id) => !this.loadedPost(id));
+        arriving.forEach((id) => this.arrivingPostIds.add(id));
+
         this.loadRange(start, end)
-          .then(() => redraw())
+          // In a frame: during momentum scrolling iOS drops scroll writes made from other tasks.
+          .then(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+          // After a reset another page may hold back the same posts.
+          .finally(() => forWindow === this.windowCount && arriving.forEach((id) => this.arrivingPostIds.delete(id)))
+          .then(redraw)
           // The request has shown its own error. Scroll loading waits while a
           // page is loading, so the count must come down either way.
           .catch(() => {})
@@ -385,6 +418,13 @@ export default class PostStreamState {
   reset(start?: number, end?: number) {
     this.visibleStart = start || 0;
     this.visibleEnd = this.sanitizeIndex(end || PostStreamState.loadCount);
+    this.arrivingPostIds.clear();
+    this.windowCount++;
+
+    // Pages of the old window that are not requested yet are no longer needed.
+    Object.values(this.loadPageTimeouts).forEach(clearTimeout);
+    this.pagesLoading -= Object.keys(this.loadPageTimeouts).length;
+    this.loadPageTimeouts = {};
   }
 
   /**
@@ -394,9 +434,14 @@ export default class PostStreamState {
     return this.discussion
       .postIds()
       .slice(this.visibleStart, this.visibleEnd)
-      .map((id) => this.loadedPost(id));
+      .map((id) => (this.arrivingPostIds.has(id) ? null : this.loadedPost(id)));
   }
 
+  /**
+   * The post with the given ID, if the store holds all of it.
+   *
+   * @internal
+   */
   protected loadedPost(id: string): Post | null {
     const post = app.store.getById<Post>('posts', id);
 

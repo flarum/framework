@@ -28,7 +28,9 @@ export default function anchorScroll(element, callback) {
 
   const after = $(element).offset();
 
-  if (after) {
+  // Only when the element moved on screen: a needless write can throw off momentum scrolling on iOS and cuts a
+  // smooth scroll short, and the browser's own scroll anchoring may already have made up for the move.
+  if (after && Math.abs(after.top - $window.scrollTop() - relativeScroll) >= 1) {
     $window.scrollTop(after.top - relativeScroll);
   }
 }

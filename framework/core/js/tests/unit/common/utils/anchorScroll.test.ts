@@ -52,4 +52,66 @@ describe('anchorScroll', () => {
     // 300px below the top of the window before, so 300px below it after.
     expect(scrolledTo).toEqual([500]);
   });
+
+  // On iOS a scroll write during momentum scrolling can throw the reader off.
+  it('does not scroll when the element has not moved', () => {
+    document.body.innerHTML = '<div class="anchor"></div>';
+
+    jest.spyOn(($ as any).fn, 'offset').mockImplementation(() => ({ top: 500, left: 0 }));
+
+    const scrolledTo: number[] = [];
+    jest.spyOn(($ as any).fn, 'scrollTop').mockImplementation(function (this: any, value?: number) {
+      if (value === undefined) return 200;
+
+      scrolledTo.push(value);
+
+      return this;
+    });
+
+    anchorScroll('.anchor', jest.fn());
+
+    expect(scrolledTo).toEqual([]);
+  });
+
+  it('puts the element back on screen when the callback scrolled the window', () => {
+    document.body.innerHTML = '<div class="anchor"></div>';
+
+    jest.spyOn(($ as any).fn, 'offset').mockImplementation(() => ({ top: 500, left: 0 }));
+
+    let scrollTop = 200;
+    const scrolledTo: number[] = [];
+    jest.spyOn(($ as any).fn, 'scrollTop').mockImplementation(function (this: any, value?: number) {
+      if (value === undefined) return scrollTop;
+
+      scrolledTo.push(value);
+
+      return this;
+    });
+
+    anchorScroll('.anchor', () => (scrollTop = 400));
+
+    expect(scrolledTo).toEqual([200]);
+  });
+
+  // The browser's scroll anchoring may already have scrolled along with the element; a write would also cut a smooth scroll short.
+  it('does not scroll when the browser kept the element in place on screen', () => {
+    document.body.innerHTML = '<div class="anchor"></div>';
+
+    const tops = [500, 800];
+    const scrollTops = [200, 500];
+    jest.spyOn(($ as any).fn, 'offset').mockImplementation(() => ({ top: tops.shift(), left: 0 }));
+
+    const scrolledTo: number[] = [];
+    jest.spyOn(($ as any).fn, 'scrollTop').mockImplementation(function (this: any, value?: number) {
+      if (value === undefined) return scrollTops.shift();
+
+      scrolledTo.push(value);
+
+      return this;
+    });
+
+    anchorScroll('.anchor', jest.fn());
+
+    expect(scrolledTo).toEqual([]);
+  });
 });
