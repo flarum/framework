@@ -159,11 +159,10 @@ class ApiServiceProvider extends AbstractServiceProvider
         });
 
         $this->container->singleton(Client::class, function ($container) {
-            $exclude = $container->make('flarum.api_client.exclude_middleware');
-
-            $middlewareStack = array_filter($container->make('flarum.api.middleware'), function ($middlewareClass) use ($exclude) {
-                return ! in_array($middlewareClass, $exclude);
-            });
+            $middlewareStack = ClientMiddlewarePipe::excluding(
+                $container->make('flarum.api.middleware'),
+                $container->make('flarum.api_client.exclude_middleware')
+            );
 
             $middlewareStack[] = HttpMiddleware\ExecuteRoute::class;
 

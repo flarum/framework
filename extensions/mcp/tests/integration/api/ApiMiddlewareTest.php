@@ -13,9 +13,12 @@ use Flarum\Api\Middleware\ThrottleApi;
 use Flarum\Extend;
 use Flarum\Extend\ExtenderInterface;
 use Flarum\Extension\Extension;
+use Flarum\Http\Middleware\AuthenticateWithSession;
 use Flarum\Mcp\Testing\McpTestCase;
 use Flarum\Mcp\Tests\integration\api\Fixtures\RecordsApiActor;
 use Flarum\Mcp\Tests\integration\api\Fixtures\RefusesRequests;
+use Flarum\Mcp\Tests\integration\api\Fixtures\SessionAuthenticationReplacement;
+use Flarum\Mcp\Tests\integration\api\Fixtures\ThrottlingReplacement;
 use Flarum\User\User;
 use Illuminate\Contracts\Container\Container;
 use PHPUnit\Framework\Attributes\Test;
@@ -98,6 +101,16 @@ class ApiMiddlewareTest extends McpTestCase
     }
 
     #[Test]
+    public function a_replacement_of_skipped_middleware_is_skipped_too(): void
+    {
+        $this->extend((new Extend\Middleware('api'))->replace(AuthenticateWithSession::class, SessionAuthenticationReplacement::class));
+
+        $output = $this->toolOutput($this->callTool('get_resource', ['type' => 'users', 'id' => '2'], $this->bearer($this->developerToken(2))));
+
+        $this->assertSame('2', $output['data']['id'] ?? null);
+    }
+
+    #[Test]
     public function calls_are_throttled_even_where_the_api_client_skips_throttling(): void
     {
         $this->extend(
@@ -106,6 +119,26 @@ class ApiMiddlewareTest extends McpTestCase
                 public function extend(Container $container, ?Extension $extension = null): void
                 {
                     $container->extend('flarum.api_client.exclude_middleware', fn (array $exclude) => [...$exclude, ThrottleApi::class]);
+                }
+            }
+        );
+
+        $error = $this->toolOutput($this->callTool('get_resource', ['type' => 'users', 'id' => '2'], $this->bearer($this->developerToken(2))), expectError: true);
+
+        $this->assertSame('You are doing that too often; wait before trying again.', $error['error']);
+    }
+
+    #[Test]
+    public function calls_are_throttled_where_the_api_client_skips_a_replacement_of_throttling(): void
+    {
+        $this->extend(
+            (new Extend\ThrottleApi())->set('always', fn () => true),
+            (new Extend\Middleware('api'))->replace(ThrottleApi::class, ThrottlingReplacement::class),
+            new class implements ExtenderInterface {
+                public function extend(Container $container, ?Extension $extension = null): void
+                {
+                    $container->bind(ThrottlingReplacement::class, fn (Container $container) => new ThrottlingReplacement($container->make('flarum.api.throttlers')));
+                    $container->extend('flarum.api_client.exclude_middleware', fn (array $exclude) => [...$exclude, ThrottlingReplacement::class]);
                 }
             }
         );
