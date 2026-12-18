@@ -12,6 +12,7 @@ namespace Flarum\Api\Resource;
 use Flarum\Api\Context;
 use Flarum\Api\Endpoint;
 use Flarum\Api\Schema;
+use Flarum\Api\Sort\SortColumn;
 use Flarum\Http\AccessToken;
 use Flarum\Http\DeveloperAccessToken;
 use Flarum\Http\Event\DeveloperTokenCreated;
@@ -72,6 +73,8 @@ class AccessTokenResource extends AbstractDatabaseResource
                 ->authenticated(),
             Endpoint\Index::make()
                 ->authenticated()
+                // Serializing an included owner checks `editCredentials`, which reads their groups.
+                ->eagerLoadWhenIncluded(['user' => ['user.groups']])
                 ->paginate(),
         ];
     }
@@ -84,8 +87,15 @@ class AccessTokenResource extends AbstractDatabaseResource
                     return $context->getActor()->id === $token->user_id && ! in_array('token', $token->getHidden(), true);
                 }),
             Schema\Integer::make('userId'),
-            Schema\DateTime::make('createdAt'),
-            Schema\DateTime::make('lastActivityAt'),
+            Schema\Relationship\ToOne::make('user')
+                ->includable()
+                ->ui(['column' => 90, 'display' => 'username', 'label' => 'core.admin.access_tokens.columns.user']),
+            Schema\Str::make('type')
+                ->ui(['column' => 80, 'label' => 'core.admin.access_tokens.columns.type']),
+            Schema\DateTime::make('createdAt')
+                ->ui(['column' => 50, 'label' => 'core.admin.access_tokens.columns.created_at']),
+            Schema\DateTime::make('lastActivityAt')
+                ->ui(['column' => 40, 'label' => 'core.admin.access_tokens.columns.last_activity_at']),
             Schema\Boolean::make('isCurrent')
                 ->get(function (#[\SensitiveParameter] AccessToken $token, Context $context) {
                     return RequestUtil::getAccessToken($context->request)?->id === $token->id;
@@ -94,15 +104,38 @@ class AccessTokenResource extends AbstractDatabaseResource
                 ->get(function (#[\SensitiveParameter] AccessToken $token) {
                     return in_array($token->type, [SessionAccessToken::$type, RememberAccessToken::$type], true);
                 }),
+            // Mirrors `delete()`: a token header may revoke the token it authenticated with.
+            Schema\Boolean::make('canDelete')
+                ->get(fn (#[\SensitiveParameter] AccessToken $token, Context $context) => ! $this->isCurrentSession($token, $context)
+                    && $context->getActor()->can('revoke', $token)),
             Schema\Str::make('title')
                 ->writableOnCreate()
                 ->requiredOnCreate()
-                ->maxLength(255),
-            Schema\Str::make('lastIpAddress'),
+                ->maxLength(255)
+                ->ui(['column' => 75, 'label' => 'core.admin.access_tokens.columns.title']),
+            Schema\Str::make('lastIpAddress')
+                ->ui(['column' => 60, 'label' => 'core.admin.access_tokens.columns.last_ip_address']),
             Schema\Str::make('device')
+                ->ui(['column' => 70, 'label' => 'core.admin.access_tokens.columns.device'])
                 ->nullable()
                 ->get(fn (#[\SensitiveParameter] AccessToken $token) => $this->describeDevice($token->last_user_agent)),
         ];
+    }
+
+    public function sorts(): array
+    {
+        return [
+            SortColumn::make('createdAt'),
+            SortColumn::make('lastActivityAt'),
+        ];
+    }
+
+    protected function isCurrentSession(#[\SensitiveParameter] AccessToken $token, \Tobyz\JsonApiServer\Context $context): bool
+    {
+        /** @var Session|null $session */
+        $session = $context->request->getAttribute('session');
+
+        return $session !== null && $token->token === $session->get('access_token');
     }
 
     protected function describeDevice(?string $userAgent): ?string
@@ -147,11 +180,8 @@ class AccessTokenResource extends AbstractDatabaseResource
      */
     public function delete(object $model, \Tobyz\JsonApiServer\Context $context): void
     {
-        /** @var Session|null $session */
-        $session = $context->request->getAttribute('session');
-
         // Current session should only be terminated through logout.
-        if ($session && $model->token === $session->get('access_token')) {
+        if ($this->isCurrentSession($model, $context)) {
             throw new PermissionDeniedException();
         }
 
