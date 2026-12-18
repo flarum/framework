@@ -10,17 +10,22 @@ import ItemList from '../../common/utils/ItemList';
 import InfoTile from '../../common/components/InfoTile';
 import { MaintenanceMode } from '../../common/Application';
 import Button from '../../common/components/Button';
+import LoadingIndicator from '../../common/components/LoadingIndicator';
 import Switch from '../../common/components/Switch';
 import Select from '../../common/components/Select';
 import classList from '../../common/utils/classList';
 import ExtensionBisect from './ExtensionBisect';
-import { DatabaseDriver } from '../AdminApplication';
-import type { AccessTokenLifetime } from '../AdminApplication';
+import { DatabaseDriver, type AccessTokenLifetime, type ScheduledTask } from '../AdminApplication';
 import { DURATION_UNITS, toDuration, toSeconds, type DurationUnit } from '../../common/utils/duration';
+import type { SaveSubmitEvent } from './AdminPage';
+import { formatNextRunInTimezone } from '../utils/schedulerSchedule';
+import dayjs from 'dayjs';
 
 export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> extends AdminPage<CustomAttrs> {
   searchDriverOptions: Record<string, Record<string, string>> = {};
   urlRequestedModalHasBeenShown = false;
+  schedulerLoading = false;
+  private schedulerRequestId = 0;
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -34,6 +39,10 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
         this.searchDriverOptions[model][option] = locale.search[option] || option;
       });
     });
+
+    if (!app.data.schedulerTasks) {
+      this.refreshSchedulerTasks();
+    }
   }
 
   headerInfo() {
@@ -82,9 +91,171 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
 
     items.add('queue', this.queue(), 70);
 
+    items.add('scheduler', this.scheduler(), 65);
+
     items.add('sessions', this.sessions(), 60);
 
     return items;
+  }
+
+  saveSettings(e: SaveSubmitEvent) {
+    const timezoneChanged = 'scheduler.timezone' in this.dirty();
+
+    return super.saveSettings(e).then(() => {
+      if (timezoneChanged) {
+        return this.refreshSchedulerTasks();
+      }
+
+      return undefined;
+    });
+  }
+
+  refreshSchedulerTasks() {
+    const requestId = ++this.schedulerRequestId;
+    this.schedulerLoading = true;
+
+    return app
+      .request<{ data: ScheduledTask[]; meta?: { timezones?: string[] } }>({
+        method: 'GET',
+        url: app.forum.attribute('apiUrl') + '/scheduler',
+      })
+      .then((response) => {
+        if (requestId !== this.schedulerRequestId) return;
+
+        app.data.schedulerTasks = response.data;
+        if (response.meta?.timezones) {
+          app.data.schedulerTimezones = response.meta.timezones;
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (requestId === this.schedulerRequestId) {
+          this.schedulerLoading = false;
+          m.redraw();
+        }
+      });
+  }
+
+  scheduler() {
+    return (
+      <FormSection icon="fas fa-clock" label={app.translator.trans('core.admin.advanced.scheduler.section_label')}>
+        {this.schedulerItems().toArray()}
+      </FormSection>
+    );
+  }
+
+  schedulerItems() {
+    const items = new ItemList<Mithril.Children>();
+    const currentTimezone = app.data.settings['scheduler.timezone'] || 'UTC';
+    const timezones = app.data.schedulerTimezones?.length ? app.data.schedulerTimezones : Array.from(new Set(['UTC', currentTimezone]));
+    const timezoneOptions = Object.fromEntries(timezones.map((tz) => [tz, tz]));
+
+    items.add(
+      'timezone',
+      <Form>
+        {this.buildSettingComponent({
+          type: 'select',
+          setting: 'scheduler.timezone',
+          options: timezoneOptions,
+          default: 'UTC',
+          label: app.translator.trans('core.admin.advanced.scheduler.timezone_label'),
+          help: app.translator.trans('core.admin.advanced.scheduler.timezone_help'),
+        })}
+      </Form>,
+      100
+    );
+
+    items.add('tasks', this.schedulerTasksList(), 90);
+
+    return items;
+  }
+
+  schedulerTasksList() {
+    const tasks = app.data.schedulerTasks;
+
+    return (
+      <div className="Form-group SchedulerTasks">
+        <label>{app.translator.trans('core.admin.advanced.scheduler.tasks_label')}</label>
+        <p className="helpText">{app.translator.trans('core.admin.advanced.scheduler.tasks_help')}</p>
+        {this.schedulerLoading && !tasks ? (
+          <LoadingIndicator />
+        ) : !tasks || tasks.length === 0 ? (
+          <InfoTile icon="fas fa-clock" className="InfoTile--muted">
+            {app.translator.trans('core.admin.advanced.scheduler.no_tasks')}
+          </InfoTile>
+        ) : (
+          <ul className="SchedulerTasks-list">{tasks.map((task) => this.schedulerTaskItem(task))}</ul>
+        )}
+      </div>
+    );
+  }
+
+  schedulerTaskItem(task: ScheduledTask) {
+    const extensionTitle = task.extension
+      ? app.data.extensions[task.extension]?.extra['flarum-extension']?.title || task.extension
+      : app.translator.trans('core.admin.advanced.scheduler.core_source');
+
+    const commandLabel = task.args.length ? `${task.command} ${task.args.join(' ')}` : task.command;
+    const nextRunFormatted = formatNextRunInTimezone(task.nextRunAt, task.timezone);
+    const nextRunRelative = task.nextRunAt ? dayjs(task.nextRunAt).fromNow() : null;
+
+    return (
+      <li
+        className={classList('SchedulerTask', { 'SchedulerTask--overridden': task.overridden, 'SchedulerTask--locked': !task.overridable })}
+        key={task.id}
+      >
+        <div className="SchedulerTask-main">
+          <div className="SchedulerTask-header">
+            <code className="SchedulerTask-command">{commandLabel}</code>
+            <span className="SchedulerTask-badge">{extensionTitle}</span>
+            {task.overridden && (
+              <span className="SchedulerTask-badge SchedulerTask-badge--overridden">
+                {app.translator.trans('core.admin.advanced.scheduler.overridden_badge')}
+              </span>
+            )}
+            {!task.overridable && (
+              <span
+                className="SchedulerTask-badge SchedulerTask-badge--locked"
+                title={extractText(app.translator.trans('core.admin.advanced.scheduler.locked_help'))}
+              >
+                <i className="fas fa-lock" aria-hidden="true" /> {app.translator.trans('core.admin.advanced.scheduler.locked_badge')}
+              </span>
+            )}
+          </div>
+          {task.description && <p className="helpText SchedulerTask-description">{task.description}</p>}
+          <div className="helpText SchedulerTask-meta">
+            <span className="SchedulerTask-schedule">
+              <code>{task.expression}</code> · {task.timezone}
+            </span>
+            {task.overridden && task.expression !== task.defaultExpression && (
+              <span className="SchedulerTask-default">
+                {app.translator.trans('core.admin.advanced.scheduler.default_schedule_label', { expression: task.defaultExpression })}
+              </span>
+            )}
+            <span className="SchedulerTask-nextRun">
+              {app.translator.trans('core.admin.advanced.scheduler.next_run_label', {
+                time: nextRunRelative ? `${nextRunFormatted} (${nextRunRelative})` : nextRunFormatted,
+              })}
+            </span>
+          </div>
+        </div>
+        {task.overridable && (
+          <div className="SchedulerTask-actions">
+            <Button
+              className="Button Button--icon SchedulerTask-edit"
+              icon="fas fa-pencil-alt"
+              aria-label={extractText(app.translator.trans('core.admin.advanced.scheduler.edit_button'))}
+              onclick={() =>
+                app.modal.show(() => import('./EditScheduledTaskModal'), {
+                  task,
+                  onsave: () => m.redraw(),
+                })
+              }
+            />
+          </div>
+        )}
+      </li>
+    );
   }
 
   sessions() {
@@ -704,6 +875,11 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
         id: 'fontawesome_kit_url',
         label: app.translator.trans('core.admin.advanced.fontawesome.kit_url_label', {}, true),
         visible: () => app.data.settings.fontawesome_source === 'kit' && !app.data.fontawesomeByConfig,
+      },
+      {
+        id: 'scheduler.timezone',
+        label: app.translator.trans('core.admin.advanced.scheduler.timezone_label', {}, true),
+        help: app.translator.trans('core.admin.advanced.scheduler.timezone_help', {}, true),
       },
     ]);
   }

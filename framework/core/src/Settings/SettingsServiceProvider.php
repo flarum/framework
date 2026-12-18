@@ -65,6 +65,8 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'pgsql_search_configuration' => 'english',
             'search_cjk_mode' => false,
             'search_min_length' => 3,
+            'scheduler.timezone' => 'UTC',
+            'scheduler.overrides' => '{}',
         ]);
     }
 
