@@ -15,6 +15,7 @@
 - (core, sticky) apply an API resource's own sorts to models with a searcher by @imorland [#5852]
 - (gdpr) serve the erasure requests page directly, and keep the count of waiting requests right by @imorland [#5853]
 - (messages) keep the conversation's band while it loads, instead of the list's hero by @imorland [#5859]
+- (tags) accept a parent only when a primary tag is created, and only a top-level primary tag by @imorland [#5863]
 - (testing) report per-record `loadCount`/`loadExists` queries as one repeated shape by @novacuum [#5733]
 
 ### Security
