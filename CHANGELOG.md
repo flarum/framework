@@ -1,5 +1,26 @@
 # Changelog
 
+## [v2.1.0](https://github.com/flarum/framework/compare/v2.1.0-beta.5...v2.1.0)
+
+### Fixed
+
+- (core) keep header dropdowns usable from the keyboard, and stop a quick second press opening them over the phone drawer by @ekumanov [#5773]
+- (core) include the whole end date in a `created:` range by @imorland [#5851]
+- (core) parse JSON request bodies whatever their `Content-Type` by @imorland [#5855]
+- (core) apply resource scopes to every kind of relationship by @imorland [#5856]
+- (core) redraw a profile when the user fetched in the background arrives by @imorland [#5857]
+- (core, flags, gdpr) set the page title on the notifications, flags and erasure requests pages by @imorland [#5850]
+- (core, mentions, messages, subscriptions) show posts in notification emails as their recipient sees them by @imorland [#5849]
+- (core, messages, tags) don't fail when several people post at the same moment by @imorland [#5858]
+- (core, sticky) apply an API resource's own sorts to models with a searcher by @imorland [#5852]
+- (gdpr) serve the erasure requests page directly, and keep the count of waiting requests right by @imorland [#5853]
+- (messages) keep the conversation's band while it loads, instead of the list's hero by @imorland [#5859]
+- (testing) report per-record `loadCount`/`loadExists` queries as one repeated shape by @novacuum [#5733]
+
+### Security
+
+- (core, messages) check replies and messages against the discussion or conversation they are saved in by @imorland, reported by @lightangel1412 [#5854]
+
 ## [v2.1.0-beta.5](https://github.com/flarum/framework/compare/v2.1.0-beta.4...v2.1.0-beta.5)
 
 ### Added
