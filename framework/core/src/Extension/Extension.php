@@ -83,8 +83,6 @@ class Extension implements Arrayable
     /**
      * Whether the composer package is marked as abandoned.
      * If true, it may contain the name of a replacement package.
-     *
-     * @var bool|string
      */
     protected bool|string $abandoned = false;
 
