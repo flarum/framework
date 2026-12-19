@@ -22,8 +22,6 @@ class ConnectionLogger extends Logger implements ConnectionInterface
 
     /**
      * Create a new instance and add a connection to watch.
-     *
-     * @return self
      */
     public static function decorate(ConnectionInterface $app): self
     {

@@ -13,8 +13,6 @@ trait ValidatesMailSettings
 {
     /**
      * Returns a validation rule that checks for leading or trailing whitespace.
-     *
-     * @return callable
      */
     protected function noWhitespace(): callable
     {

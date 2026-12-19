@@ -29,8 +29,6 @@ class QueryParams
 
     /**
      * Get all query parameters.
-     *
-     * @return array
      */
     public function all(): array
     {
@@ -43,8 +41,6 @@ class QueryParams
 
     /**
      * Get a specific query parameter.
-     *
-     * @return string
      */
     public function get(string $name): string
     {
