@@ -461,7 +461,6 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      *     interaction. All cookies returned from the server in that response
      *     (via the "Set-Cookie" header) will be copied to the cookie params of
      *     the new request.
-     * @return ServerRequestInterface
      */
     protected function request(string $method, string $path, array $options = []): ServerRequestInterface
     {

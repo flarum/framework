@@ -24,8 +24,6 @@ class StorageManager
 
     /**
      * Stores the export on the disk.
-     *
-     * @return void
      */
     public function storeExport(Export $export, string $filePath): void
     {
@@ -49,8 +47,6 @@ class StorageManager
 
     /**
      * Returns the size of the stored export in bytes.
-     *
-     * @return int
      */
     public function getStoredExportSize(Export $export): int
     {
@@ -59,8 +55,6 @@ class StorageManager
 
     /**
      * Deletes the stored export from the disk.
-     *
-     * @return void
      */
     public function deleteStoredExport(Export $export): void
     {
@@ -69,8 +63,6 @@ class StorageManager
 
     /**
      * Returns the filename for this export file.
-     *
-     * @return string
      */
     private function storageFilename(Export $export): string
     {

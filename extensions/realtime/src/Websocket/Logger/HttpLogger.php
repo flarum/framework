@@ -24,8 +24,6 @@ class HttpLogger extends Logger implements MessageComponentInterface
 
     /**
      * Create a new instance and add the app to watch.
-     *
-     * @return self
      */
     public static function decorate(MessageComponentInterface $app): self
     {
