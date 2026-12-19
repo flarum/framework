@@ -71,7 +71,6 @@ class Logger
     /**
      * Trigger an Info message.
      *
-     * @param  string  $message
      * @return void
      */
     protected function info(string $message)
@@ -82,7 +81,6 @@ class Logger
     /**
      * Trigger a Warning message.
      *
-     * @param  string  $message
      * @return void
      */
     protected function warn(string $message)
@@ -99,7 +97,6 @@ class Logger
     /**
      * Trigger an Error message.
      *
-     * @param  string  $message
      * @return void
      */
     protected function error(string $message)

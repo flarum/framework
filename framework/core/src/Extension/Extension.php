@@ -200,8 +200,6 @@ class Extension implements Arrayable
     }
 
     /**
-     * @param bool|string $abandoned
-     *
      * @internal
      */
     public function setAbandoned(bool|string $abandoned): static
