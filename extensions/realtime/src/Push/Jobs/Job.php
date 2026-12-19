@@ -41,7 +41,6 @@ abstract class Job extends AbstractJob
     }
 
     /**
-     * @param Discussion|null $visible
      * @return Collection&iterable<User>
      * @throws \Pusher\PusherException
      */

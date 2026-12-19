@@ -73,7 +73,6 @@ class Audit implements ExtenderInterface
      * Force the admin grouping key. Omit to auto-detect from the consuming extension's id
      * (the common third-party case). Pass null to group under core.
      *
-     * @param string|null $group
      * @return self
      */
     public function group(?string $group): self
@@ -89,7 +88,6 @@ class Audit implements ExtenderInterface
      * binding an event listener. Useful for actions logged from middleware, console
      * commands or lifecycle hooks rather than events.
      *
-     * @param string ...$actions
      * @return self
      */
     public function register(string ...$actions): self

@@ -40,8 +40,6 @@ class UserData implements ExtenderInterface
      *
      * Must be a class that implements Flarum\Gdpr\Contracts\DataType.
      *
-     * @param string $type
-     *
      * @return self
      */
     public function addType(string $type): self
@@ -53,8 +51,6 @@ class UserData implements ExtenderInterface
 
     /**
      * Removes a data type from exports.
-     *
-     * @param string $type
      *
      * @return self
      */
