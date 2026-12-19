@@ -83,8 +83,6 @@ class Extension implements Arrayable
     /**
      * Whether the composer package is marked as abandoned.
      * If true, it may contain the name of a replacement package.
-     *
-     * @var bool|string
      */
     protected bool|string $abandoned = false;
 
@@ -200,8 +198,6 @@ class Extension implements Arrayable
     }
 
     /**
-     * @param bool|string $abandoned
-     *
      * @internal
      */
     public function setAbandoned(bool|string $abandoned): static
@@ -250,8 +246,6 @@ class Extension implements Arrayable
 
     /**
      * Check if the composer package is marked as abandoned.
-     *
-     * @return bool
      */
     public function isAbandoned(): bool
     {
@@ -261,8 +255,6 @@ class Extension implements Arrayable
     /**
      * Get the abandoned status.
      * Returns false if not abandoned, or a string with the replacement package name if abandoned.
-     *
-     * @return bool|string
      */
     public function getAbandoned(): bool|string
     {

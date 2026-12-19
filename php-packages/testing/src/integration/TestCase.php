@@ -448,8 +448,6 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      * integration tests. It provides options for all features repeatedly being
      * used in those tests.
      *
-     * @param string $method
-     * @param string $path
      * @param array $options
      *   An array of optional request properties.
      *   Currently supported:
@@ -463,7 +461,6 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
      *     interaction. All cookies returned from the server in that response
      *     (via the "Set-Cookie" header) will be copied to the cookie params of
      *     the new request.
-     * @return ServerRequestInterface
      */
     protected function request(string $method, string $path, array $options = []): ServerRequestInterface
     {
