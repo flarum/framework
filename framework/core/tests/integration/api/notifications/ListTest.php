@@ -15,11 +15,20 @@ use Flarum\Discussion\Discussion;
 use Flarum\Extend;
 use Flarum\Notification\AlertableInterface;
 use Flarum\Notification\Blueprint\BlueprintInterface;
+use Flarum\Notification\Filter\NotificationSearcher;
 use Flarum\Notification\Notification;
+use Flarum\Notification\NotificationRepository;
 use Flarum\Post\Post;
+use Flarum\Search\Database\DatabaseSearchDriver;
+use Flarum\Search\Database\DatabaseSearchState;
+use Flarum\Search\SearchCriteria;
+use Flarum\Search\SearchManager;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Expression;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class ListTest extends TestCase
@@ -311,6 +320,256 @@ class ListTest extends TestCase
         $this->assertEquals([false, true], array_column(array_column($body['data'], 'attributes'), 'isRead'));
     }
 
+    #[Test]
+    public function notifications_on_subjects_the_user_cannot_see_do_not_shorten_a_page()
+    {
+        $this->seedRenamedDiscussionNotifications(25);
+
+        // Newer than every visible one, so the page has to look past all of them.
+        $hidden = [];
+        $notifications = [];
+
+        for ($i = 0; $i < 30; $i++) {
+            $hidden[] = ['id' => 200 + $i, 'title' => 'H'.$i, 'comment_count' => 1, 'user_id' => 1, 'hidden_at' => Carbon::now()];
+            $notifications[] = ['id' => 200 + $i, 'user_id' => 2, 'from_user_id' => 1, 'type' => 'discussionRenamed', 'subject_id' => 200 + $i, 'read_at' => null, 'created_at' => Carbon::now()->addMinutes($i + 1)];
+        }
+
+        $this->prepareDatabase([Discussion::class => $hidden, Notification::class => $notifications]);
+
+        [$body] = $this->listNotifications(['total' => 0]);
+
+        $this->assertEquals(array_merge(['1'], array_map('strval', range(100, 118))), array_column($body['data'], 'id'));
+        $this->assertArrayHasKey('next', $body['links']);
+
+        [$body] = $this->listNotifications(['offset' => 20, 'total' => 0]);
+
+        $this->assertEquals(array_map('strval', range(119, 124)), array_column($body['data'], 'id'));
+        $this->assertArrayNotHasKey('next', $body['links']);
+    }
+
+    #[Test]
+    public function pages_match_the_grouped_notification_query_when_it_takes_over_from_the_batches()
+    {
+        $this->extend(
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->addSearcher(Notification::class, ShortScanNotificationSearcher::class)
+        );
+
+        $this->assertTrue($this->assertPagesMatchTheGroupedQuery(true), 'No page fell back to the grouped query.');
+    }
+
+    #[Test]
+    public function pages_match_the_grouped_notification_query()
+    {
+        $this->assertPagesMatchTheGroupedQuery(false);
+    }
+
+    /**
+     * @return bool Whether the grouped query listed a page asked for without a total.
+     */
+    protected function assertPagesMatchTheGroupedQuery(bool $groupedWithoutTotal): bool
+    {
+        $fellBack = false;
+
+        $this->extend(
+            (new Extend\Notification())->type(PostSubjectBlueprint::class, ['alert'])
+        );
+
+        $this->seedMixedNotifications();
+
+        $container = $this->app()->getContainer();
+        $user = User::query()->findOrFail(2);
+        $expected = $container->make(NotificationRepository::class)
+            ->query($user)
+            ->orderBy('notifications.id', 'desc')
+            ->get()
+            ->map(fn (Notification $notification) => [(string) $notification->id, (int) $notification->unread_count])
+            ->all();
+
+        $this->assertCount(9, $expected);
+
+        foreach ([true, false] as $withTotal) {
+            foreach ([1, 3, 7, 9] as $limit) {
+                $actual = [];
+
+                for ($offset = 0; $offset < count($expected) + $limit; $offset += $limit) {
+                    [$body, $grouped] = $this->listNotifications(['offset' => $offset, 'limit' => $limit] + ($withTotal ? [] : ['total' => 0]));
+
+                    $actual = array_merge($actual, array_column($body['data'], 'id'));
+
+                    $this->assertSame(
+                        $offset + $limit < count($expected),
+                        isset($body['links']['next']),
+                        "links.next at offset $offset, limit $limit"
+                    );
+
+                    if ($withTotal) {
+                        $this->assertSame(count($expected), $body['meta']['page']['total'] ?? null);
+                        $this->assertNotEmpty($grouped, 'The grouped count query is no longer recognised.');
+                    } else {
+                        $this->assertArrayNotHasKey('total', $body['meta']['page']);
+
+                        if (! $groupedWithoutTotal) {
+                            $this->assertSame([], $grouped, 'The grouped query ran although no total was asked for.');
+                        }
+
+                        $fellBack = $fellBack || $grouped;
+                    }
+                }
+
+                $this->assertSame(array_column($expected, 0), $actual, "limit $limit");
+            }
+        }
+
+        $results = $container->make(SearchManager::class)
+            ->query(Notification::class, new SearchCriteria($user, [], 100))
+            ->getResults();
+
+        $this->assertSame($expected, $results->map(fn (Notification $notification) => [(string) $notification->id, (int) $notification->unread_count])->all());
+
+        return $fellBack;
+    }
+
+    public static function queriesTheBatchesDoNotStandFor(): array
+    {
+        return [['a top-level OR'], ['another order'], ['a union']];
+    }
+
+    #[Test]
+    #[DataProvider('queriesTheBatchesDoNotStandFor')]
+    public function a_mutated_query_is_listed_by_the_grouped_query(string $mutation)
+    {
+        $mutator = match ($mutation) {
+            'a top-level OR' => fn (DatabaseSearchState $search) => $search->getQuery()->orWhere('notifications.user_id', 3),
+            'another order' => fn (DatabaseSearchState $search) => $search->getQuery()->reorder('notifications.id', 'asc'),
+            'a union' => fn (DatabaseSearchState $search) => $search->getQuery()->unionAll(Notification::query()->select('notifications.*')->selectRaw('0 as unread_count')->whereRaw('1 = 0')),
+        };
+
+        $this->extend(
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->addMutator(NotificationSearcher::class, $mutator)
+        );
+
+        $this->seedMixedNotifications();
+
+        [, $grouped] = $this->listNotifications(['total' => 0]);
+
+        $this->assertNotEmpty($grouped);
+    }
+
+    #[Test]
+    public function a_searcher_with_its_own_query_is_listed_by_it()
+    {
+        $this->extend(
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->addSearcher(Notification::class, OwnQueryNotificationSearcher::class)
+        );
+
+        $this->seedMixedNotifications();
+
+        [$body] = $this->listNotifications(['total' => 0]);
+
+        $this->assertSame(['22'], array_column($body['data'], 'id'));
+    }
+
+    #[Test]
+    public function a_page_keeps_what_a_search_mutator_selects()
+    {
+        $this->extend(
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->addMutator(NotificationSearcher::class, function (DatabaseSearchState $search) {
+                    $search->getQuery()->addSelect(new Expression("'mutated' as marker"));
+                })
+        );
+
+        $container = $this->app()->getContainer();
+
+        $results = $container->make(SearchManager::class)
+            ->query(Notification::class, new SearchCriteria(User::query()->findOrFail(2), [], 20))
+            ->getResults();
+
+        $this->assertSame(['mutated'], $results->pluck('marker')->all());
+    }
+
+    #[Test]
+    public function the_largest_offset_gives_an_empty_page()
+    {
+        [$body] = $this->listNotifications(['offset' => PHP_INT_MAX, 'total' => 0]);
+
+        $this->assertSame([], $body['data']);
+    }
+
+    /**
+     * List user 2's notifications, and the queries that ran query()'s grouping.
+     */
+    protected function listNotifications(array $page): array
+    {
+        $db = $this->database();
+        $db->enableQueryLog();
+
+        $response = $this->send(
+            $this->request('GET', '/api/notifications', ['authenticatedAs' => 2])
+                ->withQueryParams(['page' => $page])
+        );
+
+        $queries = array_column($db->getQueryLog(), 'query');
+        $db->flushQueryLog();
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+
+        $grouped = array_values(array_filter($queries, fn (string $sql) => stripos($sql, 'group by') !== false));
+
+        return [json_decode((string) $response->getBody(), true), $grouped];
+    }
+
+    protected function seedMixedNotifications(): void
+    {
+        $now = Carbon::parse('2026-01-01 12:00:00');
+
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 10, 'title' => 'A', 'comment_count' => 1, 'user_id' => 2],
+                ['id' => 11, 'title' => 'B', 'comment_count' => 1, 'user_id' => 2],
+                ['id' => 12, 'title' => 'C', 'comment_count' => 1, 'user_id' => 2],
+                ['id' => 13, 'title' => 'Hidden', 'comment_count' => 1, 'user_id' => 1, 'hidden_at' => $now],
+                ['id' => 14, 'title' => 'D', 'comment_count' => 1, 'user_id' => 2],
+                ['id' => 15, 'title' => 'E', 'comment_count' => 1, 'user_id' => 2],
+            ],
+            Post::class => [
+                ['id' => 10, 'discussion_id' => 10, 'user_id' => 2, 'type' => 'comment', 'content' => 'A', 'number' => 1],
+                ['id' => 11, 'discussion_id' => 13, 'user_id' => 1, 'type' => 'comment', 'content' => 'B', 'number' => 1],
+                ['id' => 12, 'discussion_id' => 11, 'user_id' => 2, 'type' => 'comment', 'content' => 'C', 'number' => 1, 'hidden_at' => $now],
+                ['id' => 13, 'discussion_id' => 12, 'user_id' => 1, 'type' => 'comment', 'content' => 'D', 'number' => 1],
+            ],
+            Notification::class => [
+                // Three on discussion 10: the newest row by id is the older date.
+                ['id' => 20, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 10, 'read_at' => $now, 'created_at' => $now->copy()->subHours(5)],
+                ['id' => 21, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 10, 'read_at' => null, 'created_at' => $now->copy()->subHours(1)],
+                ['id' => 22, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 10, 'read_at' => null, 'created_at' => $now->copy()->subHours(3)],
+                // The newest on discussion 11 is deleted, so the older one stands.
+                ['id' => 23, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 11, 'read_at' => $now, 'created_at' => $now->copy()->subHours(2)],
+                ['id' => 24, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 11, 'read_at' => null, 'created_at' => $now, 'is_deleted' => true],
+                // Not visible: a hidden discussion, a post in it, a post that doesn't exist.
+                ['id' => 25, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 13, 'read_at' => null, 'created_at' => $now],
+                ['id' => 26, 'user_id' => 2, 'type' => 'postSubjectBlueprint', 'subject_id' => 11, 'read_at' => null, 'created_at' => $now],
+                ['id' => 27, 'user_id' => 2, 'type' => 'postSubjectBlueprint', 'subject_id' => 99, 'read_at' => null, 'created_at' => $now],
+                // Same subject id, another type: a group of its own.
+                ['id' => 28, 'user_id' => 2, 'type' => 'postSubjectBlueprint', 'subject_id' => 10, 'read_at' => null, 'created_at' => $now->copy()->subHours(4)],
+                ['id' => 29, 'user_id' => 2, 'type' => 'postSubjectBlueprint', 'subject_id' => 10, 'read_at' => $now, 'created_at' => $now->copy()->subHours(4)],
+                ['id' => 30, 'user_id' => 2, 'type' => 'postSubjectBlueprint', 'subject_id' => 13, 'read_at' => null, 'created_at' => $now->copy()->subHours(6)],
+                // A hidden post of the user's own, which they still see; and a type that isn't registered.
+                ['id' => 31, 'user_id' => 2, 'type' => 'postSubjectBlueprint', 'subject_id' => 12, 'read_at' => null, 'created_at' => $now->copy()->subMinutes(30)],
+                ['id' => 37, 'user_id' => 2, 'type' => 'postLiked', 'subject_id' => 10, 'read_at' => null, 'created_at' => $now->copy()->addHour()],
+                // Ties on the date, in both id orders.
+                ['id' => 32, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 12, 'read_at' => null, 'created_at' => $now->copy()->subHours(4)],
+                ['id' => 33, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 14, 'read_at' => null, 'created_at' => $now->copy()->subHours(4)],
+                ['id' => 34, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 15, 'read_at' => $now, 'created_at' => $now->copy()->subHours(7)],
+                ['id' => 35, 'user_id' => 3, 'type' => 'discussionRenamed', 'subject_id' => 10, 'read_at' => null, 'created_at' => $now->copy()->addHour()],
+                ['id' => 36, 'user_id' => 3, 'type' => 'discussionRenamed', 'subject_id' => 15, 'read_at' => null, 'created_at' => $now->copy()->addHour()],
+            ],
+        ]);
+    }
+
     /**
      * Give user 2 one `discussionRenamed` notification on each of $count new
      * discussions, the newest on the lowest discussion id.
@@ -330,6 +589,20 @@ class ListTest extends TestCase
             Discussion::class => $discussions,
             Notification::class => $notifications,
         ]);
+    }
+}
+
+class ShortScanNotificationSearcher extends NotificationSearcher
+{
+    protected const MAX_BATCH = 2;
+    protected const SCAN_LIMIT = 6;
+}
+
+class OwnQueryNotificationSearcher extends NotificationSearcher
+{
+    public function getQuery(User $actor): Builder
+    {
+        return parent::getQuery($actor)->where('notifications.subject_id', 10)->where('notifications.type', 'discussionRenamed');
     }
 }
 
