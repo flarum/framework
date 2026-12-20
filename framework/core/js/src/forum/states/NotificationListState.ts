@@ -1,5 +1,5 @@
 import app from '../../forum/app';
-import PaginatedListState from '../../common/states/PaginatedListState';
+import PaginatedListState, { type PaginatedListRequestParams } from '../../common/states/PaginatedListState';
 import Notification from '../../common/models/Notification';
 
 export default class NotificationListState extends PaginatedListState<Notification> {
@@ -9,6 +9,11 @@ export default class NotificationListState extends PaginatedListState<Notificati
 
   get type(): string {
     return 'notifications';
+  }
+
+  protected requestParams(): PaginatedListRequestParams {
+    // The list shows no total, and counting a long history costs more than the page.
+    return { ...this.params, page: { total: 0 } };
   }
 
   /**

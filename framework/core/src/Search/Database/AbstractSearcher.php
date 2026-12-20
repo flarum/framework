@@ -28,28 +28,12 @@ abstract class AbstractSearcher implements SearcherInterface
 
     public function search(SearchCriteria $criteria): SearchResults
     {
-        $actor = $criteria->actor;
-
-        $query = $this->getQuery($actor);
-
-        $search = new DatabaseSearchState($actor, $criteria->isFulltext());
-        $search->setQuery($query);
-        $search->setSortAppliers($criteria->sortAppliers);
-
-        $this->filters->apply($search, $criteria->filters);
-
-        $this->applySort($search, $criteria->sort, $criteria->sortIsDefault);
-        $this->applyOffset($search, $criteria->offset);
-        $this->applyLimit($search, $criteria->limit ? $criteria->limit + 1 : null);
-
-        foreach ($this->mutators as $mutator) {
-            $mutator($search, $criteria);
-        }
-
-        // After the mutators, since one may have rewritten the query into a union.
-        $this->applyTieBreaker($search);
-
-        $query = $search->getQuery();
+        $query = $this->prepareQuery(
+            $criteria,
+            $this->getQuery($criteria->actor),
+            $criteria->offset,
+            $criteria->limit ? $criteria->limit + 1 : null
+        );
 
         // Execute the search query and retrieve the results. We get one more
         // results than the user asked for, so that we can say if there are more
@@ -61,6 +45,28 @@ abstract class AbstractSearcher implements SearcherInterface
         }
 
         return new SearchResults($results, $areMoreResults, $this->getTotalResults($query->clone()));
+    }
+
+    protected function prepareQuery(SearchCriteria $criteria, Builder $query, int $offset, ?int $limit): Builder
+    {
+        $search = new DatabaseSearchState($criteria->actor, $criteria->isFulltext());
+        $search->setQuery($query);
+        $search->setSortAppliers($criteria->sortAppliers);
+
+        $this->filters->apply($search, $criteria->filters);
+
+        $this->applySort($search, $criteria->sort, $criteria->sortIsDefault);
+        $this->applyOffset($search, $offset);
+        $this->applyLimit($search, $limit);
+
+        foreach ($this->mutators as $mutator) {
+            $mutator($search, $criteria);
+        }
+
+        // After the mutators, since one may have rewritten the query into a union.
+        $this->applyTieBreaker($search);
+
+        return $search->getQuery();
     }
 
     protected function getTotalResults(Builder $query): Closure
