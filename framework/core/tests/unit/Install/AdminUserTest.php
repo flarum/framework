@@ -30,13 +30,26 @@ class AdminUserTest extends TestCase
         return [
             'empty' => [''],
             'seven characters' => ['1234567'],
+            'whitespace only' => ['        '],
+            'seven multibyte characters (more than eight bytes)' => ['ééééééé'],
         ];
     }
 
-    public function test_it_accepts_a_password_of_eight_characters()
+    #[DataProvider('validPasswordProvider')]
+    public function test_it_accepts_a_password_of_eight_characters(string $password)
     {
-        $user = new AdminUser('admin', '12345678', 'admin@example.com');
+        $user = new AdminUser('admin', $password, 'admin@example.com');
 
         $this->assertSame('admin', $user->getUsername());
+        $this->assertTrue(password_verify($password, $user->getAttributes()['password']));
+    }
+
+    public static function validPasswordProvider(): array
+    {
+        return [
+            'eight ASCII characters' => ['12345678'],
+            'eight multibyte characters' => ['éééééééé'],
+            'surrounding whitespace is kept' => [' abcdefg '],
+        ];
     }
 }

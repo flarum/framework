@@ -48,8 +48,23 @@ readonly class AdminUser
             throw new ValidationFailed('Username can only contain letters, numbers, underscores, and dashes.');
         }
 
-        if (strlen($this->password) < 8) {
-            throw new ValidationFailed('Password must be at least 8 characters.');
+        if ($error = self::validatePassword($this->password)) {
+            throw new ValidationFailed($error);
         }
+    }
+
+    /**
+     * Check a password against the same rules UserValidator applies (`required`, `min:8`):
+     * blank or whitespace-only passwords are rejected, and length is counted in characters.
+     *
+     * @return string|null The error message, or null if the password is acceptable.
+     */
+    public static function validatePassword(#[\SensitiveParameter] string $password): ?string
+    {
+        if (trim($password) === '' || mb_strlen($password) < 8) {
+            return 'Password must be at least 8 characters.';
+        }
+
+        return null;
     }
 }

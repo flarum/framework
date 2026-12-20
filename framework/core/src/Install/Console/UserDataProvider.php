@@ -104,8 +104,8 @@ class UserDataProvider implements DataProviderInterface
         while (true) {
             $password = $this->secret('Admin password (required >= 8 characters):');
 
-            if (strlen($password) < 8) {
-                $this->validationError('Password must be at least 8 characters.');
+            if ($error = AdminUser::validatePassword($password)) {
+                $this->validationError($error);
                 continue;
             }
 
