@@ -1,6 +1,5 @@
 import app from '../../forum/app';
 import { throttle } from 'throttle-debounce';
-import anchorScroll from '../../common/utils/anchorScroll';
 import type Discussion from '../../common/models/Discussion';
 import type Post from '../../common/models/Post';
 
@@ -46,6 +45,25 @@ export default class PostStreamState {
    * place, so that it isn't mistaken for the reader scrolling.
    */
   scrollAdjustment = 0;
+
+  /**
+   * Ask the next PostStream redraw to keep the post being read where it is on
+   * screen. That redraw uses it up.
+   */
+  keepReaderInPlace = false;
+
+  /**
+   * The height of each post unloaded above the window, by post ID, measured
+   * while it was drawn. PostStream keeps that much empty space above the
+   * posts, so unloading them moves nothing on screen, and draws them back
+   * into it when the reader scrolls there. A jump drops it.
+   */
+  keptHeights = new Map<string, number>();
+
+  /**
+   * The sum of `keptHeights`.
+   */
+  keptSpace = 0;
 
   index = 0;
   number = 1;
@@ -306,20 +324,27 @@ export default class PostStreamState {
   loadPage(start: number, end: number, backwards = false) {
     this.pagesLoading++;
 
+    const inWindow = () => start >= this.visibleStart && end <= this.visibleEnd;
     const redraw = () => {
-      if (start < this.visibleStart || end > this.visibleEnd) return;
+      // A jump waiting for its posts redraws itself; drawing now would scroll to a target that isn't loaded yet.
+      if (this.needsScroll || !inWindow()) return;
 
-      const anchorIndex = backwards ? this.visibleEnd - 1 : this.visibleStart;
-      const scrollY = window.scrollY;
-      anchorScroll(`.PostStream-item[data-index="${anchorIndex}"]`, m.redraw.sync);
-      this.scrollAdjustment += window.scrollY - scrollY;
+      this.keepReaderInPlace = true;
+      m.redraw.sync();
     };
     redraw();
 
     this.loadPageTimeouts[start] = setTimeout(
       () => {
         this.loadRange(start, end)
-          .then(() => redraw())
+          .then(() => {
+            // Whichever redraw draws these posts first keeps the reader in place.
+            if (inWindow()) this.keepReaderInPlace = true;
+
+            // Ours runs in a frame: during momentum scrolling iOS Safari drops scroll writes made from other tasks.
+            return new Promise((resolve) => requestAnimationFrame(resolve));
+          })
+          .then(redraw)
           // The request has shown its own error. Scroll loading waits while a
           // page is loading, so the count must come down either way.
           .catch(() => {})
@@ -385,6 +410,8 @@ export default class PostStreamState {
   reset(start?: number, end?: number) {
     this.visibleStart = start || 0;
     this.visibleEnd = this.sanitizeIndex(end || PostStreamState.loadCount);
+    this.keptHeights = new Map();
+    this.keptSpace = 0;
   }
 
   /**
