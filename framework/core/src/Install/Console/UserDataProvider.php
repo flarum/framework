@@ -15,6 +15,7 @@ use Flarum\Install\DatabaseConfig;
 use Flarum\Install\Installation;
 use Flarum\Install\ValidationFailed;
 use Illuminate\Support\Str;
+use Symfony\Component\Console\Exception\MissingInputException;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -101,9 +102,17 @@ class UserDataProvider implements DataProviderInterface
 
     private function askForAdminPassword(): string
     {
+        $blankAnswers = 0;
+
         while (true) {
             // QuestionHelper returns null, not '', for an empty or whitespace-only answer.
             $password = (string) $this->secret('Admin password (required >= 8 characters):');
+
+            // Hidden questions also return null when input runs out (piped input, Ctrl-D, non-interactive),
+            // which can't be told apart from a blank answer, so give up rather than ask forever.
+            if ($password === '' && ++$blankAnswers >= 3) {
+                throw new MissingInputException('Aborted.');
+            }
 
             if ($error = AdminUser::validatePassword($password)) {
                 $this->validationError($error);
