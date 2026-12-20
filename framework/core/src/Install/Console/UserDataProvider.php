@@ -102,7 +102,8 @@ class UserDataProvider implements DataProviderInterface
     private function askForAdminPassword(): string
     {
         while (true) {
-            $password = $this->secret('Admin password (required >= 8 characters):');
+            // QuestionHelper returns null, not '', for an empty or whitespace-only answer.
+            $password = (string) $this->secret('Admin password (required >= 8 characters):');
 
             if ($error = AdminUser::validatePassword($password)) {
                 $this->validationError($error);
