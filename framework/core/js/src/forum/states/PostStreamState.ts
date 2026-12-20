@@ -256,8 +256,11 @@ export default class PostStreamState {
    */
   startAfterLoadingNext(): number {
     const twoPagesAway = this.visibleEnd - PostStreamState.loadCount * 2;
+    const start = twoPagesAway > this.visibleStart && twoPagesAway >= 0 ? twoPagesAway + PostStreamState.loadCount + 1 : this.visibleStart;
 
-    return twoPagesAway > this.visibleStart && twoPagesAway >= 0 ? twoPagesAway + PostStreamState.loadCount + 1 : this.visibleStart;
+    // Never unload a post still on screen, as on a viewport taller than two pages of posts. `index` is the
+    // viewport's top as the scrubber last measured it, counted from 1; 0 before it has.
+    return this.index ? Math.max(this.visibleStart, Math.min(start, Math.floor(this.index) - 1)) : start;
   }
 
   /**

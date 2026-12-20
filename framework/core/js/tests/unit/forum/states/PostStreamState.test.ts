@@ -329,4 +329,13 @@ describe('PostStreamState page unloading', () => {
     expect(stream.endAfterLoadingPrevious()).toBe(40);
   });
 
+  it('unloads no post that is still on screen', () => {
+    const stream = streamOver(0, 60);
+    // The scrubber measured post 31 (index 30) at the top of the viewport.
+    stream.index = 31.5;
+
+    stream._loadNext();
+
+    expect(stream.visibleStart).toBe(30);
+  });
 });
