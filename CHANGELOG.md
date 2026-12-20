@@ -2,6 +2,10 @@
 
 ## [v2.1.0](https://github.com/flarum/framework/compare/v2.1.0-beta.5...v2.1.0)
 
+### Added
+
+- (core) make `ImageResolution` public API, so extensions can measure their own image uploads the same way by @imorland [#5860]
+
 ### Fixed
 
 - (core) keep header dropdowns usable from the keyboard, and stop a quick second press opening them over the phone drawer by @ekumanov [#5773]
@@ -9,18 +13,28 @@
 - (core) parse JSON request bodies whatever their `Content-Type` by @imorland [#5855]
 - (core) apply resource scopes to every kind of relationship by @imorland [#5856]
 - (core) redraw a profile when the user fetched in the background arrives by @imorland [#5857]
+- (core) draw a theme's images again when their files are gone by @imorland [#5861]
+- (core) don't parse the internal API path as a URL, so a slug like `admin:3` no longer returns a 500 by @karl-bullock [#5871]
+- (core) space user card badges and profile correctly in right-to-left languages by @imorland [#5873]
 - (core, flags, gdpr) set the page title on the notifications, flags and erasure requests pages by @imorland [#5850]
 - (core, mentions, messages, subscriptions) show posts in notification emails as their recipient sees them by @imorland [#5849]
 - (core, messages, tags) don't fail when several people post at the same moment by @imorland [#5858]
 - (core, sticky) apply an API resource's own sorts to models with a searcher by @imorland [#5852]
 - (gdpr) serve the erasure requests page directly, and keep the count of waiting requests right by @imorland [#5853]
+- (install) require `adminUser.password` in install config files by @imorland [#5870]
+- (install) require an admin password of at least 8 characters by @SanzarRehman [#5866]
 - (messages) keep the conversation's band while it loads, instead of the list's hero by @imorland [#5859]
+- (phpstan) resolve model casts given as a class name or with parameters by @imorland [#5872]
 - (tags) accept a parent only when a primary tag is created, and only a top-level primary tag by @imorland [#5863]
 - (testing) report per-record `loadCount`/`loadExists` queries as one repeated shape by @novacuum [#5733]
 
 ### Security
 
 - (core, messages) check replies and messages against the discussion or conversation they are saved in by @imorland, reported by @lightangel1412 [#5854]
+
+### Performance
+
+- (core) list notifications without grouping a user's whole history by @imorland [#5868]
 
 ## [v2.1.0-beta.5](https://github.com/flarum/framework/compare/v2.1.0-beta.4...v2.1.0-beta.5)
 
