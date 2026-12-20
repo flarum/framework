@@ -47,5 +47,9 @@ readonly class AdminUser
         if (! $this->username || preg_match('/[^a-z0-9_-]/i', $this->username)) {
             throw new ValidationFailed('Username can only contain letters, numbers, underscores, and dashes.');
         }
+
+        if (strlen($this->password) < 8) {
+            throw new ValidationFailed('Password must be at least 8 characters.');
+        }
     }
 }
