@@ -64,16 +64,25 @@ class SettingsValidator extends AbstractValidator
             };
         }
 
-        // Escape dots so keys like `vendor-ext.key` aren't read as nested paths.
-        $rules = array_combine(
-            array_map(fn ($key) => str_replace('.', '\.', $key), array_keys($rules)),
-            $rules
-        );
+        // Escape dots so `vendor-ext.key` isn't read as a nested path, and append these rules after
+        // the callbacks: a callback's `vendor-ext\.key` rules would otherwise collide with them.
+        $dottedRules = [];
+
+        foreach ($rules as $key => $value) {
+            if (str_contains($key, '.')) {
+                $dottedRules[str_replace('.', '\.', $key)] = $value;
+                unset($rules[$key]);
+            }
+        }
 
         $validator = $this->validator->make($attributes, $rules, $this->getMessages());
 
         foreach ($this->configuration as $callable) {
             $callable($this, $validator);
+        }
+
+        if ($dottedRules) {
+            $validator->appendRules($dottedRules);
         }
 
         return $validator;

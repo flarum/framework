@@ -9,9 +9,12 @@
 
 namespace Flarum\Tests\integration\api\settings;
 
+use Flarum\Extend;
+use Flarum\Settings\SettingsValidator;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class SetTest extends TestCase
@@ -87,6 +90,86 @@ class SetTest extends TestCase
                 'authenticatedAs' => 1,
                 'json' => [
                     'acme-ext.hello' => str_repeat('a', 66000),
+                ],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode());
+        $this->assertEquals(
+            '/data/attributes/acme-ext.hello',
+            json_decode((string) $response->getBody(), true)['errors'][0]['source']['pointer']
+        );
+        $this->assertNull($this->app->getContainer()->make('flarum.settings')->get('acme-ext.hello'));
+    }
+
+    #[Test]
+    public function dotted_setting_can_be_updated_by_admin()
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'acme-ext.hello' => 'world',
+                ],
+            ])
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertEquals('world', $this->app->getContainer()->make('flarum.settings')->get('acme-ext.hello'));
+    }
+
+    public static function extensionRuleConfigurations(): array
+    {
+        return [
+            'rules added before the existing ones' => ['prepend'],
+            'rules merged after the existing ones' => ['merge'],
+            'rules appended' => ['append'],
+        ];
+    }
+
+    private function extendWithIntegerRule(string $how): void
+    {
+        $this->extend((new Extend\Validator(SettingsValidator::class))->configure(function ($flarumValidator, $validator) use ($how) {
+            $rules = ['acme-ext\.limit' => ['integer']];
+
+            match ($how) {
+                'prepend' => $validator->setRules($rules + $validator->getRules()),
+                'merge' => $validator->setRules(array_merge($validator->getRules(), $rules)),
+                'append' => $validator->appendRules($rules),
+            };
+        }));
+    }
+
+    #[Test]
+    #[DataProvider('extensionRuleConfigurations')]
+    public function extension_rules_apply_to_dotted_keys(string $how)
+    {
+        $this->extendWithIntegerRule($how);
+
+        $response = $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'acme-ext.limit' => 'abc',
+                ],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode());
+        $this->assertNull($this->app->getContainer()->make('flarum.settings')->get('acme-ext.limit'));
+    }
+
+    #[Test]
+    #[DataProvider('extensionRuleConfigurations')]
+    public function max_setting_length_still_applies_to_dotted_keys_with_extension_rules(string $how)
+    {
+        $this->extendWithIntegerRule($how);
+
+        $response = $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'acme-ext.limit' => str_repeat('1', 66000),
                 ],
             ])
         );
