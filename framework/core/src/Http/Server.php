@@ -72,7 +72,7 @@ readonly class Server
 
             try {
                 $this->cleanBootExceptionLog($e, $unavailable);
-            } catch (Throwable $e) {
+            } catch (Throwable) {
                 // Ignore errors in logger. The important goal is to log the original error
             }
 
