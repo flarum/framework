@@ -118,6 +118,10 @@ class DialogResource extends Resource\AbstractDatabaseResource
                 ->defaultSort('-lastMessageAt')
                 ->paginate()
                 ->eagerLoad(['users.groups', 'state', 'groups'])
+                // Before LoadNoticeSubjects, whose loadMissing() would leave each
+                // message's dialog unset for its permission fields to fetch again.
+                // Serialising a user reads their groups.
+                ->eagerLoadWhenIncluded(['lastMessage' => ['lastMessage'], 'lastMessage.user' => ['lastMessage.user.groups']])
                 ->beforeSerialization(LoadNoticeSubjects::forDialogs(...)),
         ];
     }
