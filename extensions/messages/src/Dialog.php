@@ -36,6 +36,7 @@ use InvalidArgumentException;
  * @property \Carbon\Carbon $updated_at
  * @property-read \Illuminate\Database\Eloquent\Collection<int, DialogMessage> $messages
  * @property-read \Illuminate\Database\Eloquent\Collection<int, User> $users
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, User> $directMembers
  * @property-read \Illuminate\Database\Eloquent\Collection<int, Group> $groups
  * @property-read \Illuminate\Database\Eloquent\Collection<int, UserDialogState> $states
  * @property-read DialogMessage|null $firstMessage
@@ -83,6 +84,21 @@ class Dialog extends AbstractModel
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'dialog_user')->wherePivot('is_recipient', true)->wherePivotNull('left_at');
+    }
+
+    /**
+     * For deciding who may write in a direct conversation: endpoints scope
+     * users() to whom the actor may see. Must not get an API field, or they
+     * would scope this too. Empty for a group.
+     */
+    public function directMembers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'dialog_user')
+            ->wherePivot('is_recipient', true)
+            ->wherePivotNull('left_at')
+            ->whereExists(fn ($query) => $query->from('dialogs')
+                ->whereColumn('dialogs.id', 'dialog_user.dialog_id')
+                ->where('dialogs.type', self::DIRECT));
     }
 
     public function groups(): BelongsToMany

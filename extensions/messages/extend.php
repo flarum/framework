@@ -130,7 +130,7 @@ return [
                 // reply in its conversation, which reads its members' groups.
                 ->endpoint([Endpoint\Show::class, Endpoint\Index::class], fn (Endpoint\Show|Endpoint\Index $endpoint) => $endpoint
                     ->addDefaultInclude(['likes'])
-                    ->eagerLoad(['dialog.users.groups'])),
+                    ->eagerLoad(['dialog.directMembers.groups'])),
 
             (new Extend\ThrottleApi())
                 ->set('messageLikeTimeout', Api\DialogMessageLikeThrottler::class),

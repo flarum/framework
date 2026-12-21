@@ -71,11 +71,11 @@ class DialogResource extends Resource\AbstractDatabaseResource
         return [
             Endpoint\Show::make()
                 ->authenticated()
-                ->eagerLoad(['state', 'users.groups', 'groups'])
+                ->eagerLoad(['state', 'users.groups', 'directMembers.groups', 'groups'])
                 ->beforeSerialization(LoadNoticeSubjects::forDialogs(...)),
             Endpoint\Update::make()
                 ->authenticated()
-                ->eagerLoad(['state', 'users.groups', 'groups'])
+                ->eagerLoad(['state', 'users.groups', 'directMembers.groups', 'groups'])
                 ->beforeSerialization(LoadNoticeSubjects::forDialogs(...)),
             Endpoint\Endpoint::make('read')
                 ->route('POST', '/read')
@@ -117,7 +117,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
                 ->authenticated()
                 ->defaultSort('-lastMessageAt')
                 ->paginate()
-                ->eagerLoad(['users.groups', 'state', 'groups'])
+                ->eagerLoad(['users.groups', 'directMembers.groups', 'state', 'groups'])
                 // Before LoadNoticeSubjects, whose loadMissing() would leave each
                 // message's dialog unset for its permission fields to fetch again.
                 // Serialising a user reads their groups.
@@ -293,7 +293,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
             new $command((int) $context->modelId, $context->getActor(), (array) ($context->body()['data']['attributes'] ?? []))
         );
 
-        // As the Show endpoint loads it.
+        // As the Show endpoint loads it, but for directMembers: only groups get here.
         return Dialog::query()->with(['state', 'users.groups', 'groups'])->findOrFail($context->modelId);
     }
 
