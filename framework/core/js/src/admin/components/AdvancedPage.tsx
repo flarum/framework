@@ -320,6 +320,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
             },
             default: MaintenanceMode.NO_MAINTENANCE,
           })}
+          <p className="helpText">{app.translator.trans('core.admin.advanced.maintenance.update_help')}</p>
           {this.setting('maintenance_mode')() === MaintenanceMode.SAFE_MODE
             ? this.buildSettingComponent({
                 type: 'dropdown',

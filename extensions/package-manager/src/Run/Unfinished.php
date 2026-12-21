@@ -403,7 +403,7 @@ class Unfinished
         try {
             $this->migrate(dirname($this->vendorDir));
         } catch (Throwable $e) {
-            error_log('[extension-manager] could not finish the database update, Flarum will ask for it: '.$e->getMessage());
+            error_log('[extension-manager] could not finish the database update, Flarum will ask for it (at ?update in maintenance mode): '.$e->getMessage());
         }
 
         return '';

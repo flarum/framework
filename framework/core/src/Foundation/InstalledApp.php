@@ -73,6 +73,13 @@ class InstalledApp implements AppInterface
     {
         $pipe = new MiddlewarePipe;
         $pipe->pipe(new BasePath($this->basePath()));
+
+        if ($this->container->make(MaintenanceMode::class)->inMaintenanceMode()) {
+            $pipe->pipe(new HttpMiddleware\ShowMaintenanceDuringUpdate(
+                $this->container->make('flarum.maintenance.handler')
+            ));
+        }
+
         $pipe->pipe(
             new HttpMiddleware\ResolveRoute($this->container->make('flarum.update.routes'))
         );
