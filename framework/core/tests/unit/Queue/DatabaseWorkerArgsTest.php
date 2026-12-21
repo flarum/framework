@@ -38,6 +38,14 @@ class DatabaseWorkerArgsTest extends TestCase
     }
 
     #[Test]
+    public function it_does_not_sleep_before_stopping_when_empty()
+    {
+        $workerArgs = new DatabaseWorkerArgs($this->mockSettings([]));
+
+        $this->assertSame(0, $workerArgs->args()['--sleep'] ?? null);
+    }
+
+    #[Test]
     public function it_adds_retries_when_setting_exists()
     {
         $settings = $this->mockSettings(['database-queue.retries' => '5']);
