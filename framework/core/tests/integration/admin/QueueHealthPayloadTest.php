@@ -10,11 +10,11 @@
 namespace Flarum\Tests\integration\admin;
 
 use Carbon\Carbon;
+use Flarum\Queue\AbstractJob;
 use Flarum\Queue\QueueFactory;
 use Flarum\Queue\WorkerHeartbeat;
 use Flarum\Testing\integration\TestCase;
 use Illuminate\Contracts\Cache\Repository;
-use Flarum\Queue\AbstractJob;
 use Illuminate\Contracts\Queue\Factory;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Contracts\Queue\Queue;
