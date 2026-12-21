@@ -11,7 +11,6 @@ namespace Flarum\Mentions\Formatter;
 
 use Flarum\Group\Group;
 use Flarum\Locale\TranslatorInterface;
-use Flarum\User\Guest;
 use Psr\Http\Message\ServerRequestInterface;
 use s9e\TextFormatter\Renderer;
 use s9e\TextFormatter\Utils;
@@ -28,7 +27,7 @@ class FormatGroupMentions
 
     public function __invoke(Renderer $renderer, mixed $context, string $xml, ?ServerRequestInterface $request = null): string
     {
-        $actor = $request?->getAttribute('actorReference')?->getActor() ?? new Guest();
+        $actor = $request?->getAttribute('actorReference')?->getActor();
 
         $groups = $this->mentionedModels($context, 'mentionsGroups', $xml, 'GROUPMENTION', Group::query());
 
