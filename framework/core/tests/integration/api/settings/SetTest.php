@@ -127,10 +127,10 @@ class SetTest extends TestCase
         ];
     }
 
-    private function extendWithIntegerRule(string $how): void
+    private function extendWithRule(string $key, array $rule, string $how): void
     {
-        $this->extend((new Extend\Validator(SettingsValidator::class))->configure(function ($flarumValidator, $validator) use ($how) {
-            $rules = ['acme-ext\.limit' => ['integer']];
+        $this->extend((new Extend\Validator(SettingsValidator::class))->configure(function ($flarumValidator, $validator) use ($key, $rule, $how) {
+            $rules = [$key => $rule];
 
             match ($how) {
                 'prepend' => $validator->setRules($rules + $validator->getRules()),
@@ -144,7 +144,7 @@ class SetTest extends TestCase
     #[DataProvider('extensionRuleConfigurations')]
     public function extension_rules_apply_to_dotted_keys(string $how)
     {
-        $this->extendWithIntegerRule($how);
+        $this->extendWithRule('acme-ext\.limit', ['integer'], $how);
 
         $response = $this->send(
             $this->request('POST', '/api/settings', [
@@ -163,13 +163,59 @@ class SetTest extends TestCase
     #[DataProvider('extensionRuleConfigurations')]
     public function max_setting_length_still_applies_to_dotted_keys_with_extension_rules(string $how)
     {
-        $this->extendWithIntegerRule($how);
+        $this->extendWithRule('acme-ext\.text', ['string'], $how);
 
         $response = $this->send(
             $this->request('POST', '/api/settings', [
                 'authenticatedAs' => 1,
                 'json' => [
-                    'acme-ext.limit' => str_repeat('1', 66000),
+                    'acme-ext.text' => str_repeat('a', 66000),
+                ],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode());
+        $this->assertStringContainsString('65000', (string) $response->getBody());
+    }
+
+    public static function numericRuleKeys(): array
+    {
+        return [
+            'dotted key, rules added before the existing ones' => ['acme-ext.ttl', 'prepend'],
+            'dotted key, rules merged after the existing ones' => ['acme-ext.ttl', 'merge'],
+            'dotted key, rules appended' => ['acme-ext.ttl', 'append'],
+            'plain key, rules appended' => ['acme_ext_ttl', 'append'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('numericRuleKeys')]
+    public function max_setting_length_does_not_cap_numeric_values(string $key, string $how)
+    {
+        $this->extendWithRule(str_replace('.', '\.', $key), ['integer'], $how);
+
+        $response = $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    $key => '86400',
+                ],
+            ])
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertEquals('86400', $this->app->getContainer()->make('flarum.settings')->get($key));
+    }
+
+    #[Test]
+    public function numeric_setting_keys_keep_their_rules_alongside_dotted_keys()
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'acme-ext.hello' => 'world',
+                    '42' => str_repeat('a', 66000),
                 ],
             ])
         );

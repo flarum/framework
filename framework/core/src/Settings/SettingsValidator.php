@@ -22,14 +22,15 @@ use Illuminate\Validation\Validator;
 class SettingsValidator extends AbstractValidator
 {
     /**
-     * These rules apply to all attributes.
-     *
      * Entries in the default DB settings table are limited to 65,000
      * characters. We validate against this to avoid confusing errors.
      */
-    protected array $globalRules = [
-        'max:65000',
-    ];
+    public const MAX_LENGTH = 65000;
+
+    /**
+     * These rules apply to all attributes, alongside the length limit.
+     */
+    protected array $globalRules = [];
 
     protected array $rules = [
         'forum_short_name' => ['max:'.ShortName::MAX_LENGTH],
@@ -45,10 +46,9 @@ class SettingsValidator extends AbstractValidator
 
     protected function makeValidator(array $attributes): Validator
     {
-        // Apply global rules first.
-        $rules = array_map(function () {
-            return $this->globalRules;
-        }, $attributes);
+        // Apply global rules first. Laravel's `max` would compare the number instead of its
+        // length once a key has a numeric rule, so the length limit is a rule of its own.
+        $rules = array_map(fn () => [...$this->globalRules, $this->maxLength(...)], $attributes);
 
         // Apply attribute specific rules.
         foreach ($rules as $key => $value) {
@@ -82,9 +82,24 @@ class SettingsValidator extends AbstractValidator
         }
 
         if ($dottedRules) {
-            $validator->appendRules($dottedRules);
+            // Not `appendRules()`: its `array_merge_recursive()` renumbers numeric setting keys.
+            $merged = $validator->getRulesWithoutPlaceholders();
+
+            foreach ($dottedRules as $key => $value) {
+                $merged[$key] = array_merge($merged[$key] ?? [], $value);
+            }
+
+            $validator->setRules($merged);
         }
 
         return $validator;
+    }
+
+    protected function maxLength(string $attribute, mixed $value, Closure $fail): void
+    {
+        if (is_string($value) && mb_strlen($value) > self::MAX_LENGTH) {
+            // Translations are ICU MessageFormat, which doesn't fill Laravel's `:max` placeholder.
+            $fail(str_replace(':max', (string) self::MAX_LENGTH, $this->translator->trans('validation.max.string')));
+        }
     }
 }
