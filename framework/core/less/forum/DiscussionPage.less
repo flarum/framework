@@ -16,7 +16,12 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 10px;
-      padding: 15px;
+      padding: 0 15px;
+    }
+
+    // Collapse to the border when every item has moved into the header.
+    > ul:has(> li > :not(.App-primaryControl, .App-titleControl)) {
+      padding-block: 15px;
     }
 
     // These controls are moved into the phone header; without a box of their
