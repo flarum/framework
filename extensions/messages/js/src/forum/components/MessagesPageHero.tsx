@@ -24,6 +24,8 @@ import type Mithril from 'mithril';
 export interface IMessagesPageHeroAttrs extends IHeroAttrs {
   /** The open conversation, which the hero then heads in place of the page. */
   dialog?: Dialog | null;
+  /** The conversation the address names is still loading: its band is kept for it, empty. */
+  loading?: boolean;
   /** After its members or title changed, for the notice of it to be brought into the stream. */
   onchange?: () => void;
   onleave?: () => void;
@@ -34,7 +36,10 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
   static AVATARS = 3;
 
   className(): string {
-    return classList('MessagesPageHero', { 'MessagesPageHero--dialog': this.attrs.dialog, 'MessagesPageHero--group': this.attrs.dialog?.isGroup() });
+    return classList('MessagesPageHero', {
+      'MessagesPageHero--dialog': this.attrs.dialog || this.attrs.loading,
+      'MessagesPageHero--group': this.attrs.dialog?.isGroup(),
+    });
   }
 
   bodyItems(): ItemList<Mithril.Children> {
@@ -50,6 +55,8 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
         </div>,
         80
       );
+    } else if (this.attrs.loading) {
+      items.add('dialog', <div className="MessagesPageHero-dialog" aria-busy="true" />, 80);
     } else {
       items.add('content', <div className="containerNarrow">{this.contentItems().toArray()}</div>, 80);
     }

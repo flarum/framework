@@ -11,10 +11,12 @@ namespace Flarum\Tags\Tests\integration\api\discussions;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Discussion\Event\Hidden;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\Testing\integration\TestCase;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Database\Events\QueryExecuted;
 use PHPUnit\Framework\Attributes\Test;
 
 class TagDiscussionCountTest extends TestCase
@@ -72,6 +74,17 @@ class TagDiscussionCountTest extends TestCase
         $this->retagDiscussion(1, [2], ['isHidden' => true]);
 
         $this->assertDiscussionCounts([1 => 0, 2 => 1]);
+    }
+
+    #[Test]
+    public function hiding_a_discussion_and_moving_it_to_an_empty_tag_in_one_request_leaves_that_tag_empty()
+    {
+        $this->app();
+        Tag::query()->whereKey(2)->update(['discussion_count' => 0]);
+
+        $this->retagDiscussion(1, [2], ['isHidden' => true]);
+
+        $this->assertDiscussionCounts([1 => 0, 2 => 0]);
     }
 
     #[Test]
@@ -157,6 +170,73 @@ class TagDiscussionCountTest extends TestCase
         );
 
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    /**
+     * Updating a tag inside the transaction that creates the discussion would
+     * deadlock two members starting discussions in that tag.
+     */
+    #[Test]
+    public function a_new_discussion_updates_its_tag_once_its_transaction_has_committed()
+    {
+        $db = $this->database();
+        $outside = $db->transactionLevel();
+        $levels = [];
+
+        $db->listen(function (QueryExecuted $query) use ($db, &$levels) {
+            if (preg_match('/^update ["`]\w*tags["`]/i', $query->sql)) {
+                $levels[] = $db->transactionLevel();
+            }
+        });
+
+        $response = $this->send(
+            $this->request('POST', '/api/discussions', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'data' => [
+                        'type' => 'discussions',
+                        'attributes' => ['title' => 'New', 'content' => 'First post'],
+                        'relationships' => ['tags' => ['data' => [['type' => 'tags', 'id' => '1']]]],
+                    ],
+                ],
+            ])
+        );
+
+        $body = (string) $response->getBody();
+        $this->assertEquals(201, $response->getStatusCode(), $body);
+
+        $this->assertNotEmpty($levels);
+        $this->assertSame([$outside], array_values(array_unique($levels)));
+
+        $this->assertDiscussionCounts([1 => 2, 2 => 1]);
+        $this->assertEquals(json_decode($body, true)['data']['id'], Tag::find(1)->last_posted_discussion_id);
+    }
+
+    #[Test]
+    public function a_count_changed_meanwhile_is_not_overwritten()
+    {
+        $this->app();
+
+        $discussion = Discussion::find(1);
+        $discussion->load('tags');
+
+        Tag::query()->whereKey(1)->update(['discussion_count' => 7]);
+
+        $this->app()->getContainer()->make(Dispatcher::class)->dispatch(new Hidden($discussion));
+
+        $this->assertDiscussionCounts([1 => 6, 2 => 1]);
+    }
+
+    #[Test]
+    public function a_count_already_at_zero_stays_there()
+    {
+        $this->app();
+
+        Tag::query()->whereKey(1)->update(['discussion_count' => 0]);
+
+        $this->app()->getContainer()->make(Dispatcher::class)->dispatch(new Hidden(Discussion::find(1)));
+
+        $this->assertDiscussionCounts([1 => 0]);
     }
 
     /**

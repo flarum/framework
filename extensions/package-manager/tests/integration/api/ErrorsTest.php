@@ -9,9 +9,15 @@
 
 namespace Flarum\ExtensionManager\Tests\integration\api;
 
+use Flarum\ExtensionManager\Host\StorageDir;
+use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunStore;
+use Flarum\ExtensionManager\Run\StartLock;
+use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * Refusals reach the browser through Flarum's error handling, with a detail
@@ -83,5 +89,59 @@ class ErrorsTest extends TestCase
         $error = json_decode((string) $response->getBody(), true)['errors'][0];
         $this->assertSame('nothing_to_roll_back', $error['code']);
         $this->assertNotEmpty($error['detail']);
+    }
+
+    /** A new update would plan from files the undo is about to move. */
+    #[Test]
+    public function nothing_is_undone_while_an_update_is_starting(): void
+    {
+        $storage = $this->app()->getContainer()->make(Paths::class)->storage;
+        $starting = new StartLock(StorageDir::of($storage).'/locks');
+        $this->assertTrue($starting->acquire());
+
+        try {
+            $response = $this->send(
+                $this->request('POST', '/api/extension-manager/rollback', ['authenticatedAs' => 1])
+            );
+        } finally {
+            $starting->release();
+        }
+
+        $this->assertEquals(409, $response->getStatusCode());
+        $this->assertSame('run_in_progress', json_decode((string) $response->getBody(), true)['errors'][0]['code']);
+    }
+
+    #[Test]
+    public function an_update_already_undone_is_not_undone_again(): void
+    {
+        $response = $this->undo(fn (Run $run) => $run->rolledBack(time(), 'undone'), 'r1');
+
+        $this->assertEquals(409, $response->getStatusCode());
+        $this->assertSame('nothing_to_roll_back', json_decode((string) $response->getBody(), true)['errors'][0]['code']);
+    }
+
+    /** The confirmation named an update that is no longer the latest. */
+    #[Test]
+    public function an_undo_confirmed_for_another_update_is_refused(): void
+    {
+        $response = $this->undo(fn (Run $run) => $run->finished(time(), 'done'), 'r0');
+
+        $this->assertEquals(409, $response->getStatusCode());
+        $this->assertSame('newer_run', json_decode((string) $response->getBody(), true)['errors'][0]['code']);
+    }
+
+    /** @param \Closure(Run):Run $end */
+    private function undo(\Closure $end, string $confirmed): ResponseInterface
+    {
+        $runs = $this->app()->getContainer()->make(RunStore::class);
+        $runs->save($end(Run::start('r1', time())));
+
+        try {
+            return $this->send(
+                $this->request('POST', '/api/extension-manager/rollback', ['authenticatedAs' => 1, 'json' => ['run' => $confirmed]])
+            );
+        } finally {
+            array_map('unlink', glob($runs->dir().'/r1.*') ?: []);
+        }
     }
 }

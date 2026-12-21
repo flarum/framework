@@ -26,11 +26,12 @@ export function confirmRollback(run: Run, onconfirm: () => void): void {
     .then((confirmed) => confirmed && onconfirm());
 }
 
-/** Undoes the latest run, the only one the endpoint acts on. A refusal is shown as the server's words. */
-export function requestRollback(): Promise<RollbackPayload> {
+/** Names the run the admin confirmed: the endpoint only acts on the latest. A refusal is shown as the server's words. */
+export function requestRollback(runId: string): Promise<RollbackPayload> {
   return app.request<RollbackPayload>({
     method: 'POST',
     url: apiUrl() + '/extension-manager/rollback',
+    body: { run: runId },
     errorHandler: alertError('flarum-extension-manager.admin.run.rollback_failed'),
   });
 }

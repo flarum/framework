@@ -63,54 +63,27 @@ abstract class EloquentBuffer
         ) {
             $query = $relation instanceof Relation ? $relation->getQuery() : $relation;
 
-            // When loading the relationship, we need to scope the query
-            // using the scopes defined in the related API resource – there
-            // may be multiple if this is a polymorphic relationship. We
-            // start by getting the resource types this relationship
-            // could possibly contain.
-            /** @var (AbstractDatabaseResource|AbstractResource)[] $resources */
-            $resources = $context->api->resources;
-
-            if ($relationship && $type = $relationship->collections) {
-                $resources = array_intersect_key($resources, array_flip($type));
-            }
-
-            // Now, construct a map of model class names -> scoping
-            // functions. This will be provided to the MorphTo::constrain
-            // method in order to apply type-specific scoping.
-            $constrain = [];
-
             if (! $aggregate && $relationship) {
-                foreach ($resources as $resource) {
-                    $modelClass = $resource instanceof AbstractDatabaseResource ? get_class($resource->newModel($context)) : null;
+                /** @var Endpoint $endpoint */
+                $endpoint = $context->endpoint;
 
-                    if ($resource instanceof AbstractDatabaseResource && ! isset($constrain[$modelClass])) {
-                        $constrain[$modelClass] = function (Builder $query) use ($resource, $context, $relationship, $relation) {
-                            /** @var Endpoint $endpoint */
-                            $endpoint = $context->endpoint;
-
-                            $query
-                                ->with($endpoint->getEagerLoadsFor($relationship->name, $context))
-                                ->with($endpoint->getWhereEagerLoadsFor($relationship->name, $context));
-
-                            $resource->scope($query, $context);
-
-                            if (($relationship instanceof ToMany || $relationship instanceof ToOne) && $relationship->scope) {
-                                ($relationship->scope)($relation, $context);
-                            }
-                        };
-                    }
-                }
+                RelatedResourceScope::apply(
+                    $relation,
+                    $relationship,
+                    $context,
+                    constraint: $relationship instanceof ToMany || $relationship instanceof ToOne ? $relationship->scope : null,
+                    beforeScope: fn (Builder $query, AbstractDatabaseResource $resource) => $query->with(
+                        $endpoint->getScopedEagerLoadsFor($relationship->name, $context, $resource)
+                    ),
+                );
             } elseif (! empty($aggregate['constrain'])) {
-                $modelClass = get_class($relation->getModel());
-
-                $constrain[$modelClass] = fn (Builder $query) => ($aggregate['constrain'])($query, $context);
-            }
-
-            if ($relation instanceof MorphTo) {
-                $relation->constrain($constrain);
-            } elseif ($constrain) {
-                reset($constrain)($query);
+                if ($relation instanceof MorphTo) {
+                    $relation->constrain([
+                        get_class($relation->getModel()) => fn (Builder $query) => ($aggregate['constrain'])($query, $context),
+                    ]);
+                } else {
+                    ($aggregate['constrain'])($query, $context);
+                }
             }
 
             return $query;

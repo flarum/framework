@@ -11,6 +11,7 @@ namespace Flarum\ExtensionManager\Api\Controller;
 
 use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\Extension\ExtensionManager;
+use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Discover\Cache;
 use Flarum\ExtensionManager\Discover\Compatibility;
@@ -26,6 +27,7 @@ use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StartLock;
 use Flarum\ExtensionManager\Run\StartLockUnwritable;
 use Flarum\ExtensionManager\Run\StepRunner;
+use Flarum\ExtensionManager\Work\PendingUndo;
 use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Application;
@@ -212,6 +214,11 @@ class StartController implements RequestHandlerInterface
         }
 
         try {
+            // An undo that was cut off may still have the database to take back, which only the latest run is asked for.
+            if (($unfinished = PendingUndo::refusal($this->translator, $this->runs->latest(), $this->paths)) !== null) {
+                throw new RefusedException($unfinished, 'undo_unfinished', 409);
+            }
+
             $existing = $this->runs->latest();
 
             if ($existing !== null && ! $existing->isFinished()) {
@@ -226,6 +233,11 @@ class StartController implements RequestHandlerInterface
                 throw new RefusedException($age > 120
                     ? $this->translator->trans('flarum-extension-manager.api.start.in_progress_stale', ['minutes' => round($age / 60)])
                     : $this->translator->trans('flarum-extension-manager.api.start.in_progress'), 'run_in_progress', 409);
+            }
+
+            // A swap still being finished or put back: a new run would take its marker over.
+            if (Swapping::present($this->paths->vendor)) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.swap_unfinished'), 'run_in_progress', 409);
             }
 
             /*

@@ -11,9 +11,12 @@ namespace Flarum\Api\Controller;
 
 use Flarum\Admin\AppIconValidator;
 use Flarum\Forum\Branding\AppIcon;
+use Flarum\Forum\Branding\IconSet;
+use Flarum\Forum\Branding\ImageUpload;
 use Flarum\Forum\Branding\SplashScreen;
 use Intervention\Image\Interfaces\EncodedImageInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
 
 class UploadAppIconController extends UploadImageController
@@ -32,9 +35,14 @@ class UploadAppIconController extends UploadImageController
             ->toPng();
     }
 
+    protected function prepareUpload(ImageUpload $upload, UploadedFileInterface $file, EncodedImageInterface|StreamInterface|string $image): void
+    {
+        $background = $this->container->make(AppIcon::class)->background();
+        $upload->fileSet('app_icon_paths', $this->container->make(IconSet::class)->appIcon((string) $image, $background));
+    }
+
     protected function afterStore(ServerRequestInterface $request, UploadedFileInterface $file): void
     {
-        $this->container->make(AppIcon::class)->draw();
         $this->container->make(SplashScreen::class)->forgetOutdated();
     }
 }

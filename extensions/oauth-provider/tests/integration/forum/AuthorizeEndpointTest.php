@@ -177,7 +177,7 @@ class AuthorizeEndpointTest extends TestCase
 
         $this->assertEquals(200, $response->getStatusCode());
         $body = (string) $response->getBody();
-        $this->assertStringContainsString('<html class="logged-in">', $body);
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', $body);
         $this->assertStringContainsString('Authorize application - ', $body);
         $this->assertMatchesRegularExpression('/<button[^>]*value="1" class="button">\s*Authorize\s*<\/button>\s*<button[^>]*value="0" class="button button-secondary">\s*Cancel\s*<\/button>/', $body);
     }

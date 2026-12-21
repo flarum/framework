@@ -289,6 +289,13 @@ describe('the hero', () => {
     output.should.have('.MessagesPageHero-controls');
     output.should.not.have('.Hero-subtitle');
   });
+
+  it('keeps the band for a conversation that is still loading', () => {
+    const output = rendered(null, { loading: true });
+
+    output.should.have('.MessagesPageHero--dialog .MessagesPageHero-dialog[aria-busy=true]');
+    output.should.not.have('.Hero-title');
+  });
 });
 
 describe("a group conversation's details", () => {

@@ -100,6 +100,27 @@ class CreateTest extends TestCase
     }
 
     #[Test]
+    public function a_dotted_key_does_not_stand_in_for_the_discussion()
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/posts', [
+                'authenticatedAs' => 3,
+                'json' => [
+                    'data.relationships.discussion.data.id' => '1',
+                    'data' => [
+                        'type' => 'posts',
+                        'attributes' => [
+                            'content' => 'reply with predetermined content for automated testing - too-obscure',
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(404, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
     public function limited_by_throttler()
     {
         $response = $this->send(

@@ -19,9 +19,7 @@ class Erased
         public string $email,
         public string $mode,
         public User $user,
-        // The originating erasure request, carrying who processed it (processed_by) — null for
-        // the scheduled/system path. Optional so existing listeners that construct this event
-        // without it keep working.
+        // Optional so that code which constructs this event without it keeps working.
         public ?ErasureRequest $request = null
     ) {
     }

@@ -9,6 +9,8 @@
 
 namespace Flarum\ExtensionManager\Run;
 
+use Flarum\ExtensionManager\Apply\SwapFinisher;
+use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
@@ -31,7 +33,74 @@ class RunStore
     public function __construct(
         protected TranslatorInterface $translator,
         protected string $dir,
+        protected ?string $vendorDir = null,
     ) {
+    }
+
+    /**
+     * Flarum's version as Composer installed it, read from disk: a request
+     * that started before a core update has the old Application::VERSION.
+     * With the commit, since two builds of 2.x-dev share one version.
+     *
+     * Read as text: including it would need the compiled copy thrown away on every /state.
+     */
+    public static function coreVersion(string $vendorDir): ?string
+    {
+        $php = (string) @file_get_contents(rtrim($vendorDir, '/').'/composer/installed.php');
+
+        if (! preg_match("/'flarum\\/core'\\s*=>\\s*array\\s*\\(([^()]*)/", $php, $core) || ! preg_match("/'pretty_version'\\s*=>\\s*'([^']+)'/", $core[1], $version)) {
+            return null;
+        }
+
+        return $version[1].(preg_match("/'reference'\\s*=>\\s*'([^']+)'/", $core[1], $reference) ? '#'.$reference[1] : '');
+    }
+
+    /**
+     * Whether Undo may be offered for this run.
+     *
+     * Only for a finished or failed run, and only while Flarum is the version
+     * the run last saw: putting a run's files back after the core has moved
+     * under it (by hand, say, which records no version) puts extensions written
+     * for the old core onto the new one.
+     */
+    public function undoable(Run $run): bool
+    {
+        if (! in_array($run->state, [Run::DONE, Run::FAILED], true)) {
+            return false;
+        }
+
+        $work = $this->dir().'/'.$run->id;
+
+        // Nothing was saved to go back to, or vendor/ was put right by hand since.
+        if ((! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl')) || is_file($work.'/'.SwapFinisher::ABANDONED)) {
+            return false;
+        }
+
+        if ($this->vendorDir === null) {
+            return true;
+        }
+
+        $recorded = @file_get_contents($this->path($run->id).'.core');
+        $current = self::coreVersion($this->vendorDir);
+
+        // A record without the commit was written before it was kept: the version alone.
+        return is_string($recorded) && $current !== null
+            && ($recorded === $current || (! str_contains($recorded, '#') && $recorded === strstr($current, '#', true)));
+    }
+
+    /** Whether this run's packages are moving, or have been moved or put back: what its files say, not its record. */
+    public function filesMoved(string $id): bool
+    {
+        $work = $this->dir().'/'.$id;
+
+        return is_file($work.'/'.SwapFinisher::PUT_BACK)
+            || SwapFinisher::newFilesStand($work)
+            || ($this->vendorDir !== null && (Swapping::read($this->vendorDir)['run'] ?? null) === $id);
+    }
+
+    public function dir(): string
+    {
+        return rtrim($this->dir, '/');
     }
 
     public function save(Run $run): void
@@ -43,7 +112,7 @@ class RunStore
 
         $json = json_encode($run->toArray(), JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
 
-        $handle = fopen($temp, 'wb');
+        $handle = @fopen($temp, 'wb');
 
         if ($handle === false) {
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.state_write_failed', ['path' => $temp]));
@@ -62,6 +131,12 @@ class RunStore
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.state_write_failed', ['path' => $temp]));
         }
 
+        // What undoable() compares against, for the runs it is asked about; see there.
+        // Before the record: nothing saves a finished run again.
+        if ($this->vendorDir !== null && $run->isFinished() && ($core = self::coreVersion($this->vendorDir)) !== null) {
+            @file_put_contents($path.'.core', $core);
+        }
+
         // rename() is atomic, so a concurrent reader sees either the whole
         // previous state or the whole new one, and never a half-written file.
         if (! @rename($temp, $path)) {
@@ -70,8 +145,33 @@ class RunStore
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.state_move_failed', ['path' => $path]));
         }
 
+        $this->markLive($run);
+
         // Every run that reaches an end is in the history, from this one place.
         (new History(dirname(rtrim($this->dir, '/'))))->record($run);
+    }
+
+    /**
+     * runs/live names the run still going, when it last moved and which process
+     * last saved it, and is gone when none is: what Continuation and
+     * extension-manager:status read, one stat when nothing is being updated.
+     */
+    protected function markLive(Run $run): void
+    {
+        $live = rtrim($this->dir, '/').'/live';
+
+        if ($run->isFinished()) {
+            $current = json_decode((string) @file_get_contents($live), true);
+
+            if (is_array($current) && ($current['id'] ?? null) === $run->id) {
+                @unlink($live);
+            }
+
+            return;
+        }
+
+        @file_put_contents($live.'.tmp', json_encode(['id' => $run->id, 'movedAt' => $run->movedAt, 'pid' => getmypid()]));
+        @rename($live.'.tmp', $live);
     }
 
     /** @return list<array<string,mixed>> what changed recently, newest first */
@@ -149,12 +249,14 @@ class RunStore
             // The database changes undoing would reverse; see MigrationLedger.
             'migrations' => array_values(array_map(fn ($m) => (string) ($m['migration'] ?? ''), (array) $migrations)),
             'abandoned' => array_values(array_filter((array) ($plan['abandoned'] ?? []), fn ($a) => is_array($a) && is_string($a['package'] ?? null))),
+            'undoable' => $this->undoable($run),
         ];
     }
 
     public function forget(string $id): void
     {
         @unlink($this->path($id));
+        @unlink($this->path($id).'.core');
     }
 
     protected function path(string $id): string

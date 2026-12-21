@@ -53,6 +53,9 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
     app.current.set('noTagsList', true);
 
+    // Before the list loads, so the page and its hero are laid out for the conversation from the start.
+    this.currentDialogId = m.route.param('id') || null;
+
     openQueuedComposeLink();
 
     if (app.dialogs.hasItems()) {
@@ -155,11 +158,9 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
     // The composer docked under the page takes its height off the page's, and
     // can be resized without a redraw.
-    if (typeof ResizeObserver !== 'undefined') {
-      this.sizeObserver = new ResizeObserver(this.onResize);
-      const composer = document.getElementById('composer');
-      if (composer) this.sizeObserver.observe(composer);
-    }
+    this.sizeObserver = new ResizeObserver(this.onResize);
+    const composer = document.getElementById('composer');
+    if (composer) this.sizeObserver.observe(composer);
 
     this.fitToViewport();
   }
@@ -253,7 +254,12 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
 
   hero(): Mithril.Children {
     return (
-      <MessagesPageHero dialog={this.selectedDialog()} onchange={() => this.dialogChanged()} onleave={() => m.route.set(app.route('messages'))} />
+      <MessagesPageHero
+        dialog={this.selectedDialog()}
+        loading={!!this.currentDialogId && !this.selectedDialog()}
+        onchange={() => this.dialogChanged()}
+        onleave={() => m.route.set(app.route('messages'))}
+      />
     );
   }
 

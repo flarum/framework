@@ -27,11 +27,18 @@ trait AccountActivationMailerTrait
      */
     protected function getEmailData(User $user, #[\SensitiveParameter] EmailToken $token): array
     {
-        return [
-            'username' => $user->display_name,
-            'url' => $this->url->to('forum')->route('confirmEmail', ['token' => $token->token]),
-            'forum' => $this->settings->get('forum_title')
-        ];
+        $previousLocale = $this->translator->getLocale();
+        $this->translator->setLocale($user->getPreference('locale') ?? $this->settings->get('default_locale'));
+
+        try {
+            return [
+                'username' => $user->display_name,
+                'url' => $this->url->to('forum')->route('confirmEmail', ['token' => $token->token]),
+                'forum' => $this->settings->get('forum_title')
+            ];
+        } finally {
+            $this->translator->setLocale($previousLocale);
+        }
     }
 
     protected function sendConfirmationEmail(User $user, array $data): void

@@ -129,13 +129,7 @@ class FlagResource extends AbstractDatabaseResource
     {
         return [
             Schema\Str::make('type'),
-            Schema\Str::make('reason')
-                ->writableOnCreate()
-                ->nullable()
-                ->requiredOnCreateWithout(['reasonDetail'])
-                ->validationMessages([
-                    'reason.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
-                ]),
+            // Before `reason`: when both are missing, the form focuses the field of the first error.
             Schema\Str::make('reasonDetail')
                 ->writableOnCreate()
                 ->nullable()
@@ -143,11 +137,19 @@ class FlagResource extends AbstractDatabaseResource
                 ->validationMessages([
                     'reasonDetail.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
                 ]),
+            Schema\Str::make('reason')
+                ->writableOnCreate()
+                ->nullable()
+                ->requiredOnCreateWithout(['reasonDetail'])
+                ->validationMessages([
+                    'reason.required_without' => $this->translator->trans('flarum-flags.forum.flag_post.reason_missing_message'),
+                ]),
             Schema\DateTime::make('createdAt'),
 
             Schema\Relationship\ToOne::make('post')
                 ->includable()
                 ->writable(fn (Flag $flag, FlarumContext $context) => $context->creating())
+                ->requiredOnCreate()
                 ->set(function (Flag $flag, Post $post, FlarumContext $context) {
                     if (! ($post instanceof CommentPost)) {
                         throw new InvalidParameterException;

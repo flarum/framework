@@ -72,6 +72,8 @@ export default class FlagPostModal extends FormModal {
         {this.reason() === 'off_topic' && (
           <textarea
             className="FormControl"
+            name="reasonDetail"
+            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             placeholder={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             value={this.reasonDetail()}
             oninput={withAttr('value', this.reasonDetail)}
@@ -100,6 +102,8 @@ export default class FlagPostModal extends FormModal {
         {this.reason() === 'inappropriate' && (
           <textarea
             className="FormControl"
+            name="reasonDetail"
+            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             placeholder={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             value={this.reasonDetail()}
             oninput={withAttr('value', this.reasonDetail)}
@@ -118,6 +122,8 @@ export default class FlagPostModal extends FormModal {
         {this.reason() === 'spam' && (
           <textarea
             className="FormControl"
+            name="reasonDetail"
+            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             placeholder={app.translator.trans('flarum-flags.forum.flag_post.reason_details_placeholder')}
             value={this.reasonDetail()}
             oninput={withAttr('value', this.reasonDetail)}
@@ -133,7 +139,13 @@ export default class FlagPostModal extends FormModal {
         <input type="radio" name="reason" checked={this.reason() === 'other'} value="other" onclick={withAttr('value', this.reason)} />
         <strong>{app.translator.trans('flarum-flags.forum.flag_post.reason_other_label')}</strong>
         {this.reason() === 'other' && (
-          <textarea className="FormControl" value={this.reasonDetail()} oninput={withAttr('value', this.reasonDetail)}></textarea>
+          <textarea
+            className="FormControl"
+            name="reasonDetail"
+            aria-label={app.translator.trans('flarum-flags.forum.flag_post.reason_details_label')}
+            value={this.reasonDetail()}
+            oninput={withAttr('value', this.reasonDetail)}
+          ></textarea>
         )}
       </label>,
       10

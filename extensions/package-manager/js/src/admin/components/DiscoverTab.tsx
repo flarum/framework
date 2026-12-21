@@ -39,7 +39,7 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
   protected compact: Intl.NumberFormat | null = null;
 
   /*
-   * The list loads on open, with no query, showing everything installable
+   * The list loads on open, with no query, showing what can be installed
    * straight away, which is the right behaviour: somebody opening
    * a tab called "Find extensions" is asking what exists, not to guess a search
    * term first. The first version required typing before anything appeared,
@@ -491,6 +491,7 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
         if (mine !== this.seq) return;
 
         this.searching = false;
+        this.page = data.page ?? 1;
         this.results = data.results || [];
         this.installedNames = data.installedNames || this.installedNames;
         this.more = !!data.more;
@@ -546,7 +547,7 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
       .then((data) => {
         if (mine !== this.seq) return;
 
-        this.page += 1;
+        this.page = data.page ?? this.page + 1;
         this.loadingMore = false;
         this.more = !!data.more;
 

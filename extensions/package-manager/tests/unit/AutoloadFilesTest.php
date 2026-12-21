@@ -96,6 +96,46 @@ PHP);
         $this->assertStringContainsString("\$baseDir . '/src/root.php'", $files);
     }
 
+    /** A withdraw that could not be written must stop the swap before anything moves. */
+    public function test_a_withdraw_that_cannot_be_written_fails_loudly(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root can write anything');
+        }
+
+        chmod($this->dir.'/vendor/composer', 0555);
+        $thrown = false;
+
+        // Not $this->fail() inside the try: PHPUnit's failure is a RuntimeException too.
+        try {
+            AutoloadFiles::withdraw($this->dir.'/vendor', ['acme/kept'], '');
+        } catch (\RuntimeException) {
+            $thrown = true;
+        } finally {
+            chmod($this->dir.'/vendor/composer', 0775);
+        }
+
+        $this->assertTrue($thrown, 'a withdraw that was not written must not pass silently');
+    }
+
+    public function test_a_swap_withdraws_its_packages_entries_but_never_the_bootstrap(): void
+    {
+        mkdir($this->dir.'/vendor/flarum/extension-manager/bootstrap', 0775, true);
+        $hook = $this->dir.'/vendor/flarum/extension-manager/bootstrap/web-reset.php';
+        file_put_contents($hook, '<?php');
+        $files = $this->dir.'/vendor/composer/autoload_files.php';
+        file_put_contents($files, str_replace("return array(\n", "return array(\n    'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' => \$vendorDir . '/flarum/extension-manager/bootstrap/web-reset.php',\n", (string) file_get_contents($files)));
+
+        $dropped = AutoloadFiles::withdraw($this->dir.'/vendor', ['acme/kept', 'flarum/extension-manager'], $hook);
+
+        $this->assertSame([$this->dir.'/vendor/acme/kept/helpers.php'], $dropped);
+        $this->assertFileExists($this->dir.'/vendor/acme/kept/helpers.php', 'only the entry goes, never the file');
+        $left = (string) file_get_contents($files);
+        $this->assertStringNotContainsString('/acme/kept/helpers.php', $left);
+        $this->assertStringContainsString('/flarum/extension-manager/bootstrap/web-reset.php', $left);
+        $this->assertStringContainsString("\$baseDir . '/src/root.php'", $left);
+    }
+
     public function test_the_pruned_autoloader_still_loads(): void
     {
         AutoloadFiles::pruneMissing($this->dir.'/vendor');
@@ -125,5 +165,28 @@ PHP);
         $this->assertSame([], AutoloadFiles::pruneMissing($this->dir.'/vendor'));
         clearstatcache();
         $this->assertSame(1000, filemtime($static));
+    }
+
+    /** What Composer itself calls while it rebuilds: the entry goes back, after the early bootstrap's, in both maps. */
+    public function test_the_entries_of_packages_in_place_again_go_back_last(): void
+    {
+        $vendor = sys_get_temp_dir().'/mw-admit-'.bin2hex(random_bytes(4));
+        mkdir($vendor.'/composer', 0775, true);
+        mkdir($vendor.'/react/promise/src', 0775, true);
+        touch($vendor.'/react/promise/src/functions.php');
+        touch($vendor.'/own.php');
+        file_put_contents($vendor.'/react/promise/composer.json', json_encode(['autoload' => ['files' => ['src/functions.php', 'src/missing.php', "src/it's.php"]]]));
+        file_put_contents($vendor.'/composer/autoload_files.php', "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    '00000000000000000000000000000000' => \$vendorDir . '/own.php',\n);\n");
+        file_put_contents($vendor.'/composer/autoload_static.php', "<?php\n\nclass AdmitStaticProbe\n{\n    public static \$files = array (\n        '00000000000000000000000000000000' => __DIR__ . '/..' . '/own.php',\n    );\n\n    public static \$other = array (\n    );\n}\n");
+
+        AutoloadFiles::admit($vendor, ['react/promise' => 'react/promise']);
+        AutoloadFiles::admit($vendor, ['react/promise' => 'react/promise']);   // twice is once
+
+        $want = [str_repeat('0', 32) => '/own.php', md5('react/promise:src/functions.php') => '/react/promise/src/functions.php'];
+        $this->assertSame(array_map(fn (string $path) => $vendor.$path, $want), require $vendor.'/composer/autoload_files.php');
+        require $vendor.'/composer/autoload_static.php';
+        $this->assertSame(array_map(fn (string $path) => $vendor.'/composer/..'.$path, $want), \AdmitStaticProbe::$files);
+        $this->assertSame([], \AdmitStaticProbe::$other);
+        exec('rm -rf '.escapeshellarg($vendor));
     }
 }

@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
 use Flarum\Post\CommentPost;
 use Flarum\Post\Post;
+use Flarum\Tags\Tag;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
@@ -98,6 +99,39 @@ class PostMentionVisibilityTest extends TestCase
         $this->assertStringContainsString('/d/2-public-discussion/1', $html);
     }
 
+    #[Test]
+    public function mentions_in_a_post_included_through_another_discussion_do_not_link_to_discussions_the_actor_cannot_see()
+    {
+        $this->extension('flarum-tags');
+
+        $this->prepareDatabase([
+            Tag::class => [
+                ['id' => 1, 'name' => 'General', 'slug' => 'general', 'last_posted_discussion_id' => 2],
+            ],
+            Discussion::class => [
+                ['id' => 3, 'title' => 'Another discussion', 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 2, 'first_post_id' => 110, 'last_post_id' => 110, 'last_post_number' => 1, 'comment_count' => 1],
+            ],
+            Post::class => [
+                ['id' => 110, 'number' => 1, 'discussion_id' => 3, 'created_at' => Carbon::now(), 'user_id' => 2, 'type' => 'comment', 'content' => '<t>first</t>'],
+            ],
+            'discussion_tag' => [
+                ['discussion_id' => 3, 'tag_id' => 1],
+            ],
+        ]);
+
+        $html = $this->contentHtmlOfPost101('/api/discussions', [
+            'filter' => ['author' => 'normal'],
+            'include' => 'lastPost,tags.lastPostedDiscussion.lastPost',
+        ], null);
+
+        $this->assertStringNotContainsString('private-discussion', $html);
+        $this->assertStringNotContainsString('hidden-discussion', $html);
+        $this->assertStringContainsString('PostMention--deleted" data-id="50"', $html);
+        $this->assertStringContainsString('PostMention--deleted" data-id="60"', $html);
+        $this->assertStringContainsString('PostMention--deleted" data-id="102"', $html);
+        $this->assertStringContainsString('/d/2-public-discussion/1', $html);
+    }
+
     public static function rendersWithoutAViewer(): array
     {
         return [
@@ -107,8 +141,8 @@ class PostMentionVisibilityTest extends TestCase
     }
 
     /**
-     * Emails render without a viewer. As core does for links to discussions,
-     * mentions keep their link but only name discussions guests can see.
+     * As core does for links to discussions, mentions rendered without a viewer
+     * keep their link but only name discussions guests can see.
      */
     #[Test]
     #[DataProvider('rendersWithoutAViewer')]

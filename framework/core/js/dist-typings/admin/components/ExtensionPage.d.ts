@@ -85,6 +85,10 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     content(vnode: Mithril.VnodeDOM<Attrs, this>): JSX.Element;
     setting(key: string, fallback?: string, label?: Mithril.Children): Stream<string>;
     settingsRegistryKey(): string;
+    /**
+     * Subclasses can read settings in field initializers, before `oninit()` sets the extension.
+     */
+    protected registeredDefault(key: string): string | undefined;
     settingsFormControls(): ItemList<Mithril.Children>;
     noSettingsMessage(): Mithril.Children;
     /**

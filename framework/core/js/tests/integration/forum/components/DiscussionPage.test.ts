@@ -4,6 +4,7 @@ import DiscussionPage from '../../../../src/forum/components/DiscussionPage';
 import Discussion from '../../../../src/common/models/Discussion';
 import DiscussionListState from '../../../../src/forum/states/DiscussionListState';
 import Post from '../../../../src/common/models/Post';
+import PageState from '../../../../src/common/states/PageState';
 import RequestError from '../../../../src/common/utils/RequestError';
 import mq from 'mithril-query';
 import { jest } from '@jest/globals';
@@ -237,6 +238,197 @@ describe('DiscussionPage', () => {
 
     expect(findsFor('discussions')).toHaveLength(1);
     expect(findsFor('posts')).toHaveLength(0);
+  });
+
+  describe('when the visitor leaves before the discussion is ready', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+    const leave = () => {
+      app.current = new PageState(null);
+
+      return {
+        page: app.current,
+        show: jest.spyOn(DiscussionPage.prototype, 'show'),
+        setTitle: jest.spyOn(app, 'setTitle'),
+        push: jest.spyOn(app.history, 'push'),
+      };
+    };
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test('a discussion that loads afterwards is not shown', async () => {
+      seedDiscussionFromList();
+      routeParams = { id: '476-test-discussion' };
+      mountPage();
+      const { page, show, setTitle, push } = leave();
+
+      resolvePosts([101, 102, 103]);
+      resolveDiscussion([101, 102, 103]);
+      await settle();
+
+      expect(show).not.toHaveBeenCalled();
+      expect(setTitle).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+      expect(page.get('discussion')).toBeUndefined();
+    });
+
+    test('a preloaded discussion is not shown', async () => {
+      app.data.apiDocument = { data: discussionData([101]), included: [makePostData(101, 1)] } as any;
+      // @ts-ignore
+      app.initialRoute = window.location.href;
+      routeParams = { id: '476-test-discussion' };
+      mountPage();
+      const { show } = leave();
+
+      await settle();
+
+      expect(show).not.toHaveBeenCalled();
+    });
+
+    test('posts that load afterwards leave the next page its own discussion and stream', async () => {
+      routeParams = { id: '998-unknown-discussion' };
+      mq(DiscussionPage as any, { id: '998-unknown-discussion' });
+      const own = app.current;
+      const pending = pendingFinds.find((p) => p.args[0] === 'discussions')!;
+      pending.resolve(app.store.pushPayload<Discussion>({ data: discussionData([801, 802]) } as any));
+      await settle();
+      expect(findsFor('posts')).toHaveLength(1);
+
+      const { page } = leave();
+      resolvePosts([801, 802]);
+      await settle();
+
+      expect(page.get('discussion')).toBeUndefined();
+      expect(page.get('stream')).toBeUndefined();
+      expect(own.get('discussion').id()).toBe('476');
+    });
+  });
+
+  describe('when the posts near the target arrive after the discussion', () => {
+    const ids = Array.from({ length: 30 }, (_, i) => 801 + i);
+    const postsData = (from: number, to: number) => ids.slice(from, to).map((id, i) => makePostData(id, from + i + 1));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+    const originalRequestAnimationFrame = window.requestAnimationFrame;
+    let root: HTMLElement;
+
+    beforeEach(() => {
+      // The test setup's requestAnimationFrame runs its callback at once, which sends jQuery's animation loop into endless recursion.
+      window.requestAnimationFrame = (callback) => window.setTimeout(callback, 0);
+      $.fx.off = true;
+      root = document.body.appendChild(document.createElement('div'));
+    });
+
+    afterEach(() => {
+      m.mount(root, null);
+      root.remove();
+      $.fx.off = false;
+      window.requestAnimationFrame = originalRequestAnimationFrame;
+    });
+
+    test('shows the stream at the reply placeholder without waiting for another redraw', async () => {
+      routeParams = { id: '476-test-discussion', near: 'reply' };
+      // m.mount() rather than mithril-query, whose output ignores m.redraw().
+      m.mount(root, { view: () => m(DiscussionPage as any, { id: '476-test-discussion' }) });
+
+      const document = { data: discussionData(ids), included: postsData(0, 20), meta: { pagePostIds: ids.slice(0, 20).map(String) } };
+      pendingFinds.find((p) => p.args[0] === 'discussions')!.resolve(app.store.pushPayload<Discussion>(document as any));
+      await settle();
+
+      expect(root.querySelector('#page-main .LoadingIndicator')).not.toBeNull();
+
+      const postsFinds = pendingFinds.filter((p) => p.args[0] === 'posts');
+      postsFinds[postsFinds.length - 1].resolve(app.store.pushPayload<Post[]>({ data: postsData(19, 30) } as any));
+      await settle();
+
+      expect(root.querySelector('#page-main .LoadingIndicator')).toBeNull();
+      expect(root.querySelector('.PostStream-item[data-number="30"]')).not.toBeNull();
+    });
+  });
+
+  describe('posts the discussion includes from outside the page', () => {
+    const ids = [501, 502, 503, 504, 505];
+
+    const mountPreloaded = () => {
+      app.data.apiDocument = {
+        data: discussionData(ids),
+        included: [501, 502, 503, 505].map((id) => makePostData(id, id - 500)),
+        meta: { pagePostIds: ['505'] },
+      } as any;
+      // @ts-ignore
+      app.initialRoute = window.location.href;
+      routeParams = { id: '476-test-discussion' };
+
+      return mountPage();
+    };
+
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+    const shownNumbers = (stream: any) => stream.posts().map((post: Post | null) => post?.number());
+
+    test('do not change which posts a page load opens with, and are requested when reached', async () => {
+      mountPreloaded();
+      await settle();
+
+      const stream = app.current.get('stream');
+      expect(shownNumbers(stream)).toStrictEqual([5]);
+      expect(findsFor('posts')).toHaveLength(0);
+
+      stream.loadRange(0, 5);
+      expect(findsFor('posts')[0][1]).toEqual(['501', '502', '503', '504']);
+    });
+
+    test('are told apart even if a live event updates the discussion before the stream is set up', async () => {
+      mountPreloaded();
+      app.store.pushPayload({ data: discussionData(ids) } as any);
+      await settle();
+
+      expect(shownNumbers(app.current.get('stream'))).toStrictEqual([5]);
+    });
+
+    test('leave no gap when a post of the page is removed before the stream is set up', async () => {
+      const page = { data: discussionData([701, 702, 703, 704]), included: [701, 702, 703].map((id) => makePostData(id, id - 700)) };
+      app.data.apiDocument = { ...page, meta: { pagePostIds: ['701', '702', '703'] } } as any;
+      // @ts-ignore
+      app.initialRoute = window.location.href;
+      routeParams = { id: '476-test-discussion' };
+      mountPage();
+
+      app.store.pushPayload({ data: discussionData([701, 703, 704]) } as any);
+      await settle();
+
+      expect(shownNumbers(app.current.get('stream'))).toStrictEqual([1, 3]);
+    });
+
+    test('are requested when reached after in-app navigation too', async () => {
+      seedDiscussionFromList();
+      routeParams = { id: '476-test-discussion' };
+      mountPage();
+
+      const list = { data: [601, 602].map((id, i) => makePostData(id, i + 1)) };
+      pendingFinds.find((p) => p.args[0] === 'posts')!.resolve(app.store.pushPayload<Post[]>(list as any));
+      const show = { data: discussionData([601, 602, 603]), included: [makePostData(601, 1), makePostData(603, 3)] };
+      pendingFinds.find((p) => p.args[0] === 'discussions')!.resolve(app.store.pushPayload<Discussion>(show as any));
+      await settle();
+
+      const stream = app.current.get('stream');
+      expect(shownNumbers(stream)).toStrictEqual([1, 2]);
+
+      stream.loadRange(0, 3);
+      expect(findsFor('posts')[1][1]).toEqual(['603']);
+    });
+
+    test('do not make a live reply at the end of the stream cost a request', async () => {
+      mountPreloaded();
+      await settle();
+      app.store.pushPayload({ data: discussionData([...ids, 506]), included: [makePostData(506, 6)] } as any);
+
+      const stream = app.current.get('stream');
+      await stream.update();
+
+      expect(shownNumbers(stream)).toStrictEqual([5, 6]);
+      expect(findsFor('posts')).toHaveLength(0);
+    });
   });
 
   describe('the pinned discussion list pane on a direct load', () => {

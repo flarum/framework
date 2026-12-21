@@ -37,11 +37,8 @@ export default function addMessageFlags() {
     (vdom.children as Mithril.ChildArray).push(<MessageFlagList state={state} />);
   });
 
-  extend(FlagsDropdown.prototype, 'onclick', function () {
-    if (canViewMessageFlags() && !app.drawer.isOpen()) app.messageFlags.load().catch(() => {});
-  });
-
-  extend('ext:flarum/flags/forum/components/FlagsPage', 'oninit', function () {
+  // The list is created when it's shown: in the open dropdown, or on the page.
+  extend('ext:flarum/flags/forum/components/FlagList', 'oninit', function () {
     if (canViewMessageFlags()) app.messageFlags.load().catch(() => {});
   });
 

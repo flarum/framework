@@ -83,10 +83,10 @@ class Run
     /**
      * A run nobody has advanced for a while.
      *
-     * Reported, never acted on automatically, and never used to silently skip
-     * work. Refusing to dispatch while a task looks busy, and saying nothing,
-     * lets one dead run block every later one forever. Here a stale run is surfaced to the admin with its
-     * age and a button, and the decision is theirs.
+     * Reported to the admin with its age, and never used to skip work silently
+     * (that let one dead run block every later one). Continuation separately
+     * drives a run nobody has moved for a while, through the run's lock, so a
+     * stale run is carried on rather than decided about.
      */
     public function isStale(int $now, int $after = 120): bool
     {
@@ -168,12 +168,12 @@ class Run
     }
 
     /**
-     * A run that failed while Finishing up, started again from that phase's
-     * first step. Only that phase: by then every file is in place, and its
-     * steps (registering with Composer, migrations, assets, caches, the health
-     * check) are each safe to repeat.
+     * Running from Finishing up's first step: a run that failed in that phase, or
+     * one whose swap was finished without its driver. Only that phase: by then
+     * every file is in place, and its steps (registering with Composer,
+     * migrations, assets, caches, the health check) are each safe to repeat.
      */
-    public function retryingFinalise(int $now, string $note): self
+    public function finalising(int $now, string $note): self
     {
         return $this->copy([
             'state' => self::RUNNING,

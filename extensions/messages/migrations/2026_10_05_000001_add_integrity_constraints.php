@@ -90,9 +90,30 @@ return [
         });
     },
     'down' => function (Builder $schema) {
+        // MySQL and MariaDB drop a foreign key's own index once another index
+        // starts with its column, and then refuse to drop that index while the
+        // foreign key needs it: give each foreign key an index of its own first.
+        $indexForeignKeys = function (string $tableName, array $columns) use ($schema) {
+            if (! in_array($schema->getConnection()->getDriverName(), ['mysql', 'mariadb'])) {
+                return;
+            }
+
+            $missing = array_filter($columns, fn (string $column) => ! $schema->hasIndex($tableName, [$column]));
+
+            $schema->table($tableName, function (Blueprint $table) use ($missing) {
+                foreach ($missing as $column) {
+                    $table->index($column);
+                }
+            });
+        };
+
+        $indexForeignKeys('dialog_messages', ['dialog_id']);
+
         $schema->table('dialog_messages', function (Blueprint $table) {
             $table->dropUnique(['dialog_id', 'number']);
         });
+
+        $indexForeignKeys('dialog_user', ['dialog_id', 'user_id']);
 
         $schema->table('dialog_user', function (Blueprint $table) {
             $table->dropIndex(['user_id', 'last_read_message_id']);

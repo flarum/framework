@@ -12,7 +12,18 @@ import type { ComponentAttrs } from 'flarum/common/Component';
 import TagHero from './components/TagHero';
 import type Tag from '../common/models/Tag';
 
-const findTag = (slug: string) => app.store.all<Tag>('tags').find((tag) => tag.slug().localeCompare(slug, undefined, { sensitivity: 'base' }) === 0);
+const isSameSlug = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' }) === 0;
+
+const findTag = (slug: string) => app.store.all<Tag>('tags').find((tag) => isSameSlug(tag.slug(), slug));
+
+/**
+ * A page reads its parameters before the document preloaded for it is pushed
+ * to the store, and for some tags (children, less used secondary ones) that
+ * document is the only place they are.
+ */
+const preloadedDefaultSort = (slug: string): string | null | undefined =>
+  app.data.apiDocument?.included?.find(({ type, attributes }) => type === 'tags' && attributes?.slug && isSameSlug(attributes.slug as string, slug))
+    ?.attributes?.defaultSort as string | null | undefined;
 
 /**
  * The sort a tag's page opens with, if it names one that still exists. An
@@ -21,9 +32,34 @@ const findTag = (slug: string) => app.store.all<Tag>('tags').find((tag) => tag.s
  * the request.
  */
 const tagDefaultSort = (slug: string | undefined): string | undefined => {
-  const defaultSort = slug ? findTag(slug)?.defaultSort() : null;
+  const tag = slug ? findTag(slug) : undefined;
+  const defaultSort = tag ? tag.defaultSort() : slug && preloadedDefaultSort(slug);
 
   return defaultSort && defaultSort in app.discussions.sortMap() ? defaultSort : undefined;
+};
+
+/**
+ * A list doesn't wait for a tag that has to be requested, so it may have been
+ * loaded before the tag's default sort was known. The reader may have changed
+ * page since, so this goes by the page they are on.
+ */
+const applyLateDefaultSort = () => {
+  if (!app.current.matches(IndexPage)) return;
+
+  const params = app.search.state.params();
+  const listParams = app.discussions.getParams();
+
+  if (params.sort === listParams.sort) return;
+
+  const listSort = listParams.sort ?? Object.keys(app.discussions.sortMap())[0];
+
+  if (params.sort === listSort && !('q' in app.discussions.activeFilters())) {
+    // Already in that order: only the name is missing, which would otherwise
+    // reload the list on the next visit.
+    listParams.sort = params.sort;
+  } else {
+    app.discussions.refreshParams(params, Number(m.route.param('page')) || 1);
+  }
 };
 
 export default function addTagFilter() {
@@ -49,7 +85,11 @@ export default function addTagFilter() {
       tag = findTag(slug);
     }
 
-    if ((slug && !tag) || (tag && !tag.isChild() && !tag.children())) {
+    // This runs on every redraw, and a request that settles causes one. Asking again
+    // for a tag the last answer did not bring would repeat for as long as the page is open.
+    const page = this.current;
+
+    if (page.get('requestedTag') !== slug && ((slug && !tag) || (tag && !tag.isChild() && !tag.children()))) {
       if (this.currentTagLoading) {
         return;
       }
@@ -67,8 +107,14 @@ export default function addTagFilter() {
 
           m.redraw();
         })
+        // The request has shown its own error.
+        .catch(() => {})
         .finally(() => {
+          page.set('requestedTag', slug);
           this.currentTagLoading = false;
+
+          // Even after a failure: the discussions may have brought the tag.
+          applyLateDefaultSort();
         });
     }
 

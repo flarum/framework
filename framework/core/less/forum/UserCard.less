@@ -33,12 +33,12 @@
   grid-template-columns: 104px 1fr;
   gap: 26px;
   text-align: start;
-  padding-right: 20px;
+  padding-inline-end: 20px;
 
   @media @phone {
     grid-template-columns: 1fr;
     text-align: center;
-    padding-right: 0;
+    padding-inline-end: 0;
   }
 }
 .UserCard-identity {
@@ -65,7 +65,8 @@
 }
 .UserCard-badges {
   list-style: none;
-  margin: 0 0 0 15px;
+  margin: 0;
+  margin-inline-start: 15px;
   padding: 0;
 
   &, > li {

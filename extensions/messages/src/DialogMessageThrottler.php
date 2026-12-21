@@ -45,12 +45,16 @@ class DialogMessageThrottler
 
     public function __invoke(ServerRequestInterface $request): ?bool
     {
-        $body = (array) $request->getParsedBody();
+        // Not Arr::get(): a key with dots in it would win over what the request
+        // goes on to use.
+        $data = ((array) $request->getParsedBody())['data'] ?? [];
+        $attributes = (array) ($data['attributes'] ?? []);
+        $dialogId = $data['relationships']['dialog']['data']['id'] ?? null;
         $route = $request->getAttribute('routeName');
 
         // Naming a group posts a notice everyone in it sees, so it waits as a
         // message does. Not marking it read, through the same endpoint.
-        $renaming = $route === 'dialogs.update' && Arr::has($body, 'data.attributes.name');
+        $renaming = $route === 'dialogs.update' && array_key_exists('name', $attributes);
         // Bringing people into a group reaches them as opening one would.
         $adding = $route === 'dialogs.addMembers';
 
@@ -77,17 +81,17 @@ class DialogMessageThrottler
         }
 
         if ($adding) {
-            $reaching = count(array_filter((array) Arr::get($body, 'data.attributes.users', []), fn ($user) => is_array($user)))
-                + $this->membersOf(NewRecipients::ids(Arr::get($body, 'data.attributes.groups', [])) ?? [], $actor);
+            $reaching = count(array_filter((array) ($attributes['users'] ?? []), fn ($user) => is_array($user)))
+                + $this->membersOf(NewRecipients::ids($attributes['groups'] ?? []) ?? [], $actor);
 
             return $reaching && $this->reachedThisHour($actor) + $reaching > max(self::$newRecipientsPerHour, $this->recipientLimit->get()) ? true : null;
         }
 
         // A message with no dialog opens one, unless the pair already talk
         // directly. A group always opens one.
-        $reaching = Arr::get($body, 'data.relationships.dialog.data.id') ? 0 : $this->recipientsOfNewDialog($actor->id, $body);
+        $reaching = $dialogId ? 0 : $this->recipientsOfNewDialog($actor->id, $attributes);
 
-        if ($reaching || (! Arr::get($body, 'data.relationships.dialog.data.id') && Arr::get($body, 'data.attributes.groups'))) {
+        if ($reaching || (! $dialogId && ! empty($attributes['groups']))) {
             // Conversations they opened themselves, by their first messages:
             // being added to others' doesn't use up a member's allowance.
             $opened = DialogMessage::query()
@@ -106,7 +110,7 @@ class DialogMessageThrottler
             // rather than throttled.
             $limit = $this->recipientLimit->get();
 
-            if ($reached + (Arr::get($body, 'data.attributes.groups') ? $reaching : min($reaching, $limit)) > max(self::$newRecipientsPerHour, $limit)) {
+            if ($reached + (! empty($attributes['groups']) ? $reaching : min($reaching, $limit)) > max(self::$newRecipientsPerHour, $limit)) {
                 return true;
             }
         }
@@ -159,15 +163,15 @@ class DialogMessageThrottler
      * How many people a message with no dialog would open one with: none when
      * it continues the pair's direct conversation.
      */
-    private function recipientsOfNewDialog(int $actorId, array $body): int
+    private function recipientsOfNewDialog(int $actorId, array $attributes): int
     {
         $recipients = array_unique(array_map('intval', array_filter(
-            Arr::pluck(Arr::get($body, 'data.attributes.users', []), 'id'),
+            Arr::pluck($attributes['users'] ?? [], 'id'),
             fn (mixed $id) => $id && (int) $id !== $actorId
         )));
 
         $groups = array_values(array_unique(array_filter(
-            Arr::pluck(Arr::get($body, 'data.attributes.groups', []), 'id'),
+            Arr::pluck($attributes['groups'] ?? [], 'id'),
             fn (mixed $id) => is_int($id) || is_string($id)
         )));
         if ($groups && count($groups) <= RecipientGroups::LIMIT) {

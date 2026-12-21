@@ -18,6 +18,7 @@ use Flarum\Group\Group;
 use Flarum\Group\PermissionCache;
 use Flarum\Http\Access\AccessTokenPolicy;
 use Flarum\Http\AccessToken;
+use Flarum\Locale\LocaleManager;
 use Flarum\Post\Access\PostPolicy;
 use Flarum\Post\Post;
 use Flarum\Settings\SettingsRepositoryInterface;
@@ -152,7 +153,9 @@ class UserServiceProvider extends AbstractServiceProvider
 
         User::registerPreference('discloseOnline', 'boolval', true);
         User::registerPreference('indexProfile', 'boolval', true);
-        User::registerPreference('locale');
+        User::registerPreference('locale', function (mixed $locale) use ($container): ?string {
+            return is_string($locale) && $container->make(LocaleManager::class)->hasLocale($locale) ? $locale : null;
+        });
         User::registerPreference('colorScheme', 'strval', 'auto');
         User::registerPreference('hapticFeedback', 'boolval', true);
 

@@ -10,6 +10,7 @@
 namespace Flarum\Gdpr\tests\integration\api;
 
 use Carbon\Carbon;
+use ErrorException;
 use Flarum\Gdpr\Console\ProcessEraseRequests;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -100,7 +101,7 @@ class OrphanedErasureRequestTest extends TestCase
 
         // A queue worker turns PHP warnings into exceptions, so fail on them here too.
         set_error_handler(function (int $severity, string $message, string $file, int $line) {
-            throw new \ErrorException($message, 0, $severity, $file, $line);
+            throw new ErrorException($message, 0, $severity, $file, $line);
         });
 
         try {

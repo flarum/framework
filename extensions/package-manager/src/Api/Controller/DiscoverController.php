@@ -28,8 +28,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * Search Packagist for extensions.
  *
- * One HTTP call (two when Flarum's abandoned list has to be fetched first),
- * and no compatibility work. Whether each result fits this Flarum is a
+ * One HTTP call (plus one when Flarum's abandoned list has to be fetched first,
+ * and one for each page skipped because everything on it is abandoned), and no compatibility work. Whether each result fits this Flarum is a
  * separate question costing a request per package, and doing it here
  * would make somebody wait a dozen round trips before seeing anything — on a
  * screen they are typing into, on a host that may cut the request at thirty
@@ -52,7 +52,7 @@ class DiscoverController implements RequestHandlerInterface
 
         $params = $request->getQueryParams();
         $query = trim((string) ($params['q'] ?? ''));
-        $page = max(1, min(20, (int) ($params['page'] ?? 1)));
+        $page = max(1, min(Packagist::LAST_PAGE, (int) ($params['page'] ?? 1)));
 
         /*
          * No query means BROWSE, not "return nothing". The first version
@@ -61,8 +61,7 @@ class DiscoverController implements RequestHandlerInterface
          * answers this by popularity, which is the right default ordering for
          * somebody who does not yet know what they are looking for.
          *
-         * The page number is clamped: it reaches an outbound URL, and twenty
-         * pages is more than anybody browses before searching instead.
+         * The page number is clamped: it reaches an outbound URL.
          */
         $found = (new Packagist($this->translator, $this->cache(), $this->http, AbandonedList::fromCore($this->abandoned)))->search($query, 12, $page, (string) ($params['category'] ?? ''));
 

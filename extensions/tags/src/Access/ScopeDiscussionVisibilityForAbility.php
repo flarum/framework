@@ -38,24 +38,23 @@ class ScopeDiscussionVisibilityForAbility
 
         $hasGlobalPermission = $actor->hasPermission($permission) || $actor->hasPermission("discussion.$permission");
 
-        // Without the global permission, an ability other than `view` follows
-        // the tags DiscussionPolicy: only the discussion's restricted tags
-        // count, and at least one of them must grant it. An open parent
-        // doesn't block a granted restricted child, but a restricted parent
-        // must grant it too, which the policy doesn't check. `view` keeps
-        // requiring the permission in every tag.
-        $onlyRestrictedTags = $ability !== 'view' && ! $hasGlobalPermission;
+        // An ability other than `view` counts only restricted tags, so an open
+        // child is ignored. A restricted child counts and fails when its restricted
+        // parent does not grant the ability; the tags DiscussionPolicy checks the
+        // tag alone.
+        $onlyRestrictedTags = $ability !== 'view';
+        $requiresPermittedTag = $onlyRestrictedTags && ! $hasGlobalPermission;
 
-        $permittedTagIds = function ($query) use ($actor, $permission, $onlyRestrictedTags) {
-            Tag::query()->setQuery($query->from('tags'))->whereHasPermission($actor, $permission, $onlyRestrictedTags)->select('tags.id');
+        $permittedTagIds = function ($query) use ($actor, $permission, $requiresPermittedTag) {
+            Tag::query()->setQuery($query->from('tags'))->whereHasPermission($actor, $permission, $requiresPermittedTag)->select('tags.id');
         };
 
-        // Exclude discussions with a tag (only a restricted one, in that mode)
-        // that doesn't grant the permission: a double notIn, because every
-        // such tag must grant it, not just one.
-        $query->where(function ($query) use ($actor, $permission, $onlyRestrictedTags, $permittedTagIds) {
+        // Exclude discussions with a counted tag that doesn't grant the
+        // permission: a double notIn, because every such tag must grant it,
+        // not just one.
+        $query->where(function ($query) use ($actor, $permission, $onlyRestrictedTags, $requiresPermittedTag, $permittedTagIds) {
             $query
-                ->where(function ($query) use ($onlyRestrictedTags, $permittedTagIds) {
+                ->where(function ($query) use ($onlyRestrictedTags, $requiresPermittedTag, $permittedTagIds) {
                     $query->whereNotIn('discussions.id', function ($query) use ($onlyRestrictedTags, $permittedTagIds) {
                         $query->select('discussion_id')
                             ->from('discussion_tag')
@@ -65,7 +64,7 @@ class ScopeDiscussionVisibilityForAbility
                             }));
                     });
 
-                    if ($onlyRestrictedTags) {
+                    if ($requiresPermittedTag) {
                         $query->whereIn('discussions.id', function ($query) use ($permittedTagIds) {
                             $query->select('discussion_id')
                                 ->from('discussion_tag')

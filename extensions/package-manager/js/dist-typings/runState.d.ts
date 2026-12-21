@@ -82,7 +82,7 @@ export declare function dismissalApplies(run: RunLike | null | undefined, stored
  * "used to work".
  */
 export declare function shouldPoll(run: RunLike | null | undefined, polling: boolean): boolean;
-export type PollAction = 'drive' | 'watch' | 'stop';
+export type PollAction = 'drive' | 'watch' | 'pause';
 export interface PollOutcome {
     action: PollAction;
     /** Milliseconds until the next attempt. */
@@ -90,6 +90,8 @@ export interface PollOutcome {
     /** Which explanation to show, if any. */
     message: 'none' | 'unauthorised' | 'failing';
 }
+/** Failed drives in a row, with progress unreadable too, before the page pauses and offers Keep trying. */
+export declare const PAUSE_AFTER = 8;
 /**
  * What to do after an attempt to drive the run.
  *
@@ -97,12 +99,12 @@ export interface PollOutcome {
  * another driver may well be advancing it; this call simply did not land.
  *
  * And a failure to DRIVE is not a reason to stop WATCHING. `/extension-manager/step`
- * is a POST that takes the lock; `/extension-manager/state` is a GET that changes
- * nothing. When the first fails the second still works, and the panel's whole
- * job is to show progress. Falling back is what stops a completed update
+ * is a POST that does an item; `/extension-manager/state` is a GET that only reads
+ * the run (and finishes an undo that was cut off). When the first fails the second
+ * usually still works, and the panel's whole job is to show progress. Falling back is what stops a completed update
  * looking frozen at step one.
  */
-export declare function pollOutcome(status: number | null, misses: number): PollOutcome;
+export declare function pollOutcome(status: number | null, misses: number, readsFailing?: boolean): PollOutcome;
 export interface CardLike {
     update?: {
         from: string;
@@ -159,3 +161,19 @@ export declare function requestSequence(): {
     isCurrent: (ticket: number) => boolean;
     invalidate: () => void;
 };
+/**
+ * Whether a failed poll was the forum saying "the new files are going in" (a
+ * few seconds of 503 from Run\Unfinished), which is not a miss. The header is
+ * the reliable sign: the body is HTML when the request asked for no JSON.
+ */
+export declare function isSwappingAnswer(status: number | null, body: unknown, header?: string | null): boolean;
+/** Stop is offered only before any file has moved (Run\Stopping::PHASES). */
+export declare function canStop(run: RunLike | null | undefined): boolean;
+/**
+ * Whether the panel still shows "Stopping…": only for the run the Stop was
+ * pressed on, and only while that run can still be stopped. A stop the run
+ * no longer honours, or the next run, must get a working Stop button again.
+ */
+export declare function stillStopping(stopping: boolean, stoppedRunId: string | null, run: (RunLike & {
+    id?: string;
+}) | null | undefined): boolean;

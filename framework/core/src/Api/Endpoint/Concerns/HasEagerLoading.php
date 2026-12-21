@@ -12,11 +12,12 @@ namespace Flarum\Api\Endpoint\Concerns;
 use Closure;
 use Flarum\Api\Context as FlarumContext;
 use Flarum\Api\Resource\AbstractDatabaseResource;
+use Flarum\Api\Resource\RelatedResourceScope;
 use Flarum\Api\Schema\Relationship\ToMany;
 use Flarum\Api\Schema\Relationship\ToOne;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOneOrManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Str;
@@ -28,7 +29,7 @@ use Tobyz\JsonApiServer\Context;
 trait HasEagerLoading
 {
     /**
-     * @var array<string|callable>
+     * @var array<string|Closure>
      */
     protected array $loadRelations = [];
 
@@ -40,11 +41,11 @@ trait HasEagerLoading
     /**
      * Eager loads relationships needed for serializer logic.
      *
-     * @param string|string[] $relations
+     * @param string|string[]|Closure(string[] $included, Context $context): (string|string[]) $relations
      */
     public function eagerLoad(array|string|Closure $relations): static
     {
-        if (! is_callable($relations)) {
+        if (! $relations instanceof Closure) {
             $this->loadRelations = array_merge($this->loadRelations, array_map('strval', (array) $relations));
         } else {
             $this->loadRelations[] = $relations;
@@ -148,19 +149,13 @@ trait HasEagerLoading
     }
 
     /**
-     * Apply each related resource's scope() to the relations pre-loaded here.
+     * Apply each related resource's scope() to eager-loaded relations.
      *
-     * Relations loaded lazily at serialisation time are scoped by
-     * EloquentBuffer::load(), which is the only place a related resource's
-     * scope() (i.e. whereVisibleTo) is applied to a relationship query. A
-     * relation pre-loaded here never reaches that code — the serialiser skips
-     * the buffer for anything already loaded — so without scoping it here, a
-     * relation named in an endpoint's eagerLoad() list is serialised with no
-     * visibility check: the discussion Show endpoint's `firstPost.user.groups`
-     * handed a moderator-hidden opening post to anyone who could see the
-     * discussion.
+     * The serialiser uses a relation that is already loaded as it is, so one
+     * that is eager loaded without its resource's scope() (i.e. whereVisibleTo)
+     * is serialised with no visibility check.
      *
-     * Note that loadMissing() binds a path's callback to its LAST segment only,
+     * Note that Eloquent binds a path's callback to its LAST segment only,
      * so 'firstPost.user.groups' => $scope would scope `groups` and leave
      * `firstPost` unscoped. Each path is expanded into its prefixes, each
      * scoped by the resource that owns it.
@@ -181,54 +176,32 @@ trait HasEagerLoading
         $scoped = [];
 
         foreach ($relations as $relation) {
-            $owner = $resource;
+            $owners = [$resource];
+            $parents = [];
             $path = '';
 
             foreach (explode('.', $relation) as $segment) {
                 $path = $path === '' ? $segment : "$path.$segment";
-
-                $field = $owner ? $this->relationshipField($owner, $segment, $context) : null;
-                $related = $field ? $this->singleResourceFor($field, $context) : null;
-
-                // A segment we cannot resolve to a single database resource has
-                // no scope to apply. Keep loading it — dropping the path would
-                // reintroduce the N+1 this eager load exists to prevent — and
-                // leave it to the serialiser, which still authorises each field.
-                // loadMissing() hands the callback the Relation, while scope()
-                // takes the Eloquent builder underneath it.
-                // A relation registered through eagerLoadWhere() carries its own
-                // query modification; it is applied alongside the scope, not
-                // instead of it.
                 $callback = $callbacks[$path] ?? null;
+                $fields = $this->relationshipFields($owners, $segment, $context);
 
-                // A relationship marked withoutRelatedScope() is read by more
-                // than the serialiser, so it is loaded in full, and leaves out
-                // what the actor may not see when it is serialised. The path
-                // still resolves through it: the segments beyond it are scoped
-                // as usual.
-                $inFull = $field && ! $field->relatedScope;
+                $scoped[$path] = function (Relation $query) use ($fields, $parents, $context, $callback) {
+                    $field = $this->fieldForRelation($query, $fields, $parents, $context);
 
-                // Polymorphic relations span several resources, so the scope has
-                // to be applied per concrete model class through constrain() --
-                // the same shape EloquentBuffer::load() uses. Calling scope() on
-                // a MorphTo's own builder would resolve the related model's
-                // scopes against the wrong model.
-                $constrain = $field && ! $inFull ? $this->morphConstraints($field, $context) : [];
-                $scopedBy = $inFull ? null : $related;
-
-                $scoped[$path] = function (Relation|Builder $query) use ($scopedBy, $context, $callback, $constrain) {
-                    if ($query instanceof MorphTo && $constrain) {
-                        $query->constrain($constrain);
-                    } elseif ($scopedBy) {
-                        $scopedBy->scope($query instanceof Relation ? $query->getQuery() : $query, $context);
-                    }
-
-                    if ($callback) {
+                    // A relationship marked withoutRelatedScope() is read by
+                    // more than the serialiser, so it is loaded in full.
+                    if ($field && $field->relatedScope) {
+                        RelatedResourceScope::apply($query, $field, $context, $callback);
+                    } elseif ($callback) {
                         $callback($query, $context);
                     }
                 };
 
-                $owner = $related;
+                $owners = array_merge(...array_map(
+                    fn (ToOne|ToMany $field) => RelatedResourceScope::resources($field, $context),
+                    array_values($fields)
+                ));
+                $parents = $fields;
             }
         }
 
@@ -248,48 +221,54 @@ trait HasEagerLoading
     }
 
     /**
-     * The database resource behind a relationship field, when it resolves to
-     * exactly one. Polymorphic relations return null and are scoped through
-     * morphConstraints() instead.
+     * @param AbstractDatabaseResource[] $owners
+     * @return array<string, ToOne|ToMany> keyed by the type of the resource each belongs to
      */
-    private function singleResourceFor(ToOne|ToMany $field, Context $context): ?AbstractDatabaseResource
+    private function relationshipFields(array $owners, string $segment, FlarumContext $context): array
     {
-        $types = (array) ($field->collections ?? []);
+        $fields = [];
 
-        if (count($types) !== 1) {
-            return null;
+        foreach ($owners as $owner) {
+            if ($field = $this->relationshipField($owner, $segment, $context)) {
+                $fields[$owner->type()] = $field;
+            }
         }
 
-        $related = $context->api->resources[$types[0]] ?? null;
-
-        return $related instanceof AbstractDatabaseResource ? $related : null;
+        return $fields;
     }
 
     /**
-     * A model class => scoping closure map for a polymorphic relationship, for
-     * MorphTo::constrain().
-     *
-     * @return array<class-string, callable>
+     * @param array<string, ToOne|ToMany> $fields those the relation may be loaded for
+     * @param array<string, ToOne|ToMany> $parents those its owner may have been loaded for
      */
-    private function morphConstraints(ToOne|ToMany $field, FlarumContext $context): array
+    private function fieldForRelation(Relation $relation, array $fields, array $parents, FlarumContext $context): ToOne|ToMany|null
     {
-        $constrain = [];
+        if (! $parents) {
+            return reset($fields) ?: null;
+        }
 
-        foreach ((array) ($field->collections ?? []) as $type) {
-            $resource = $context->api->resources[$type] ?? null;
+        // The parent of a relation through another model is that model.
+        $owner = $relation instanceof HasOneOrManyThrough
+            ? (fn () => $this->farParent)->call($relation)
+            : $relation->getParent();
 
-            if (! $resource instanceof AbstractDatabaseResource) {
-                continue;
-            }
+        foreach ($parents as $parent) {
+            $type = RelatedResourceScope::resourceFor($owner, $parent, $context)?->type();
 
-            $modelClass = get_class($resource->newModel($context));
-
-            if (! isset($constrain[$modelClass])) {
-                $constrain[$modelClass] = fn (Builder $query) => $resource->scope($query, $context);
+            if ($type !== null && isset($fields[$type])) {
+                return $fields[$type];
             }
         }
 
-        return $constrain;
+        // Our Collection loads a relation of different models as that of the
+        // first, which needn't be one that exposes it.
+        foreach ($fields as $field) {
+            if ($relation instanceof MorphTo || RelatedResourceScope::resourceFor($relation->getRelated(), $field, $context)) {
+                return $field;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -358,7 +337,7 @@ trait HasEagerLoading
         $relations = [];
 
         foreach ($this->loadRelations as $relation) {
-            if (is_callable($relation)) {
+            if ($relation instanceof Closure) {
                 $returnedRelations = $relation($included, $context);
                 $relations = array_merge($relations, array_map('strval', (array) $returnedRelations));
             } else {
@@ -379,6 +358,9 @@ trait HasEagerLoading
         return $relations;
     }
 
+    /**
+     * Not scoped to the actor: load them through getScopedEagerLoadsFor().
+     */
     public function getEagerLoadsFor(string $included, Context $context): array
     {
         $subRelations = [];
@@ -386,13 +368,8 @@ trait HasEagerLoading
         $includes = $this->stringInclude($this->getInclude($context));
 
         foreach ($this->compileSimpleEagerLoads($context, $includes) as $relation) {
-            if (! is_callable($relation)) {
-                if (Str::startsWith($relation, "$included.")) {
-                    $subRelations[] = Str::after($relation, "$included.");
-                }
-            } else {
-                $returnedRelations = $relation($includes, $context);
-                $subRelations = array_merge($subRelations, array_map('strval', (array) $returnedRelations));
+            if (Str::startsWith($relation, "$included.")) {
+                $subRelations[] = Str::after($relation, "$included.");
             }
         }
 
@@ -401,8 +378,10 @@ trait HasEagerLoading
 
     /**
      * The constrained eager loads beneath a relationship the serializer is
-     * loading, for `with()` on its query: keyed by the path below it, with
-     * their constraints, as compileWhereEagerLoads() gives the top level.
+     * loading: keyed by the path below it, with their constraints, as
+     * compileWhereEagerLoads() gives the top level.
+     *
+     * Not scoped to the actor: load them through getScopedEagerLoadsFor().
      */
     public function getWhereEagerLoadsFor(string $included, Context $context): array
     {
@@ -415,6 +394,25 @@ trait HasEagerLoading
         }
 
         return $subRelations;
+    }
+
+    /**
+     * All the eager loads beneath a relationship the serializer is loading,
+     * each scoped by the resource it belongs to.
+     *
+     * @param AbstractDatabaseResource $resource the resource of the relationship's models
+     * @return array<string, callable>
+     */
+    public function getScopedEagerLoadsFor(string $included, FlarumContext $context, AbstractDatabaseResource $resource): array
+    {
+        $constrained = $this->getWhereEagerLoadsFor($included, $context);
+
+        return $this->scopeEagerLoads(
+            array_unique(array_merge($this->getEagerLoadsFor($included, $context), array_keys($constrained))),
+            $context,
+            $resource,
+            $constrained
+        );
     }
 
     /**
