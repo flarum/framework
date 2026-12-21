@@ -24,16 +24,19 @@ use Flarum\User\Console\ConvertAvatarsToWebpCommand;
 use Illuminate\Console\CacheCommandMutex;
 use Illuminate\Console\CommandMutex;
 use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Scheduling\CacheEventMutex;
 use Illuminate\Console\Scheduling\CacheSchedulingMutex;
 use Illuminate\Console\Scheduling\EventMutex;
 use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
+use Illuminate\Console\Scheduling\ScheduleFinishCommand;
 use Illuminate\Console\Scheduling\ScheduleListCommand;
 use Illuminate\Console\Scheduling\ScheduleRunCommand;
 use Illuminate\Console\Scheduling\SchedulingMutex;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Events\Dispatcher;
+use Psr\Log\LoggerInterface;
 
 class ConsoleServiceProvider extends AbstractServiceProvider
 {
@@ -73,6 +76,7 @@ class ConsoleServiceProvider extends AbstractServiceProvider
                 InfoCommand::class,
                 MigrateCommand::class,
                 ResetCommand::class,
+                ScheduleFinishCommand::class,
                 ScheduleListCommand::class,
                 ScheduleRunCommand::class,
                 ToggleExtensionCommand::class,
@@ -96,6 +100,15 @@ class ConsoleServiceProvider extends AbstractServiceProvider
             $event = $schedule->command($scheduled['command'], $scheduled['args']);
             $scheduled['callback']($event);
         }
+
+        // A background task's output goes nowhere, and Laravel only reports failures of foreground ones.
+        $events->listen(ScheduledBackgroundTaskFinished::class, function (ScheduledBackgroundTaskFinished $event) use ($container) {
+            if ($event->task->exitCode) {
+                $container->make(LoggerInterface::class)->warning(
+                    "Scheduled command [{$event->task->command}] exited with code {$event->task->exitCode}."
+                );
+            }
+        });
 
         $events->listen(CommandFinished::class, function (CommandFinished $event) use ($container) {
             $cache = $container->make(CacheRepository::class);
