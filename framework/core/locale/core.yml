@@ -45,6 +45,7 @@ core:
         safe_mode_extensions: Extensions allowed to boot during safe mode
         safe_mode_extensions_override_help: "This setting is overridden by the <code>safe_mode_extensions</code> key in your <code>config.php</code> file. (<b>{extensions}</b>)"
         section_label: Maintenance
+        update_help: While new Flarum files wait for their database update, visitors see the maintenance page instead of the update form. Turn maintenance mode on before uploading the files, then finish the update with <code>php flarum migrate</code> or by opening your forum's address with <code>?update</code> at the end.
       fontawesome:
         section_label: FontAwesome Icons
         source_label: Icon Source
