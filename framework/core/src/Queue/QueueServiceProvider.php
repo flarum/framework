@@ -26,6 +26,9 @@ use Illuminate\Queue\Connectors\ConnectorInterface;
 use Illuminate\Queue\Console as Commands;
 use Illuminate\Queue\DatabaseQueue;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobPopping;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Queue\Failed\NullFailedJobProvider;
 use Illuminate\Queue\Listener as QueueListener;
 use Illuminate\Queue\QueueRoutes;
@@ -129,6 +132,8 @@ class QueueServiceProvider extends AbstractServiceProvider
 
             return $queue;
         });
+
+        $this->container->singleton(WorkerHeartbeat::class);
 
         $this->container->singleton(ExceptionHandling::class, function (Container $container) {
             return new ExceptionHandler($container['log']);
@@ -292,6 +297,17 @@ class QueueServiceProvider extends AbstractServiceProvider
                 foreach ($reporters as $reporter) {
                     $reporter->report($error->getException());
                 }
+            }
+        });
+
+        $events->listen(JobPopping::class, function () use ($container) {
+            $container->make(WorkerHeartbeat::class)->popping();
+        });
+
+        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($container) {
+            // The sync driver runs jobs inside the request: there is no worker to record.
+            if (! $event->job instanceof SyncJob) {
+                $container->make(WorkerHeartbeat::class)->processing($event->job);
             }
         });
 

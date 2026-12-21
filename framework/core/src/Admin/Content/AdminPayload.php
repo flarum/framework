@@ -21,6 +21,8 @@ use Flarum\Frontend\Document;
 use Flarum\Group\Permission;
 use Flarum\Http\AccessToken;
 use Flarum\Http\SessionConfig;
+use Flarum\Queue\DatabaseQueueStatsProvider;
+use Flarum\Queue\WorkerHeartbeat;
 use Flarum\Search\AbstractDriver;
 use Flarum\Search\SearcherInterface;
 use Flarum\Settings\Event\Deserializing;
@@ -34,6 +36,13 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 
 class AdminPayload
 {
+    /**
+     * Seconds a due job may wait on the database queue before the admin panel
+     * warns. The scheduler starts a worker every minute, so on a healthy queue
+     * no job waits anywhere near this long.
+     */
+    protected const QUEUE_BACKLOG_AGE = 300;
+
     /**
      * The names of the queues currently paused on the active connection —
      * powers the dashboard warning and the Advanced page toggle, regardless
@@ -50,6 +59,19 @@ class AdminPayload
         $queue = $this->container->make(\Illuminate\Contracts\Queue\Queue::class);
 
         return $factory->pausedQueues((string) $queue->getConnectionName());
+    }
+
+    /**
+     * @param string[] $pausedQueues
+     * @return array{age: int, queue: string}|null
+     */
+    protected function queueBacklog(string $driver, array $pausedQueues): ?array
+    {
+        if ($driver !== 'database' || in_array('*', $pausedQueues, true)) {
+            return null;
+        }
+
+        return $this->container->make(DatabaseQueueStatsProvider::class)->waitingSince(static::QUEUE_BACKLOG_AGE, $pausedQueues);
     }
 
     /**
@@ -171,9 +193,12 @@ class AdminPayload
         $document->payload['dbOptions'] = $this->appInfo->identifyDatabaseOptions();
         $document->payload['debugEnabled'] = Arr::get($this->config, 'debug');
 
-        $document->payload['schedulerStatus'] = $this->appInfo->getSchedulerStatus();
+        $document->payload['schedulerState'] = $schedulerState = $this->appInfo->getSchedulerState();
+        $document->payload['schedulerStatus'] = $this->appInfo->getSchedulerStatus($schedulerState);
         $document->payload['queueDriver'] = $this->appInfo->identifyQueueDriver();
-        $document->payload['pausedQueues'] = $this->pausedQueues();
+        $document->payload['pausedQueues'] = $pausedQueues = $this->pausedQueues();
+        $document->payload['queueBacklog'] = $this->queueBacklog($document->payload['queueDriver'], $pausedQueues);
+        $document->payload['queueWorkerActive'] = $this->container->make(WorkerHeartbeat::class)->isActive();
         $document->payload['knownQueues'] = $this->container->make('flarum.queue.queues');
         $document->payload['sessionDriver'] = $this->appInfo->identifySessionDriver(true);
         $document->payload['imageDriver'] = $this->appInfo->identifyImageDriver();

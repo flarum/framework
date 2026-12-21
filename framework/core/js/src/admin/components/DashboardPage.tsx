@@ -12,6 +12,7 @@ import Link from '../../common/components/Link';
 import Icon from '../../common/components/Icon';
 import Button from '../../common/components/Button';
 import { streamingCheck } from '../utils/streamingCheck';
+import { queueHealthAlerts } from '../utils/queueHealth';
 import type Mithril from 'mithril';
 
 export default class DashboardPage extends AdminPage {
@@ -93,6 +94,16 @@ export default class DashboardPage extends AdminPage {
           {app.translator.trans('core.lib.notices.maintenance_mode_' + app.data.maintenanceMode)}
         </AlertWidget>,
         110
+      );
+    }
+
+    for (const { itemName, alert, content } of queueHealthAlerts().toArray()) {
+      items.add(
+        `queue-${itemName}`,
+        <AlertWidget className="QueueHealthWidget" alert={alert}>
+          {content}
+        </AlertWidget>,
+        104
       );
     }
 

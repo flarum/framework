@@ -37,4 +37,14 @@ describe('DashboardPage', () => {
 
     expect(mq(DashboardPage)).toHaveElement('.StreamingWarningWidget');
   });
+
+  test('it shows queue warnings', () => {
+    Object.assign(app.data, { queueDriver: 'sync', debugEnabled: false, schedulerState: 'active', queueBacklog: null, queueWorkerActive: false });
+
+    expect(mq(DashboardPage)).toHaveElement('.QueueHealthWidget');
+
+    app.data.queueDriver = 'database';
+
+    expect(mq(DashboardPage)).not.toHaveElement('.QueueHealthWidget');
+  });
 });

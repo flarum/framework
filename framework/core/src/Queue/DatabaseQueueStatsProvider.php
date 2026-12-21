@@ -9,6 +9,7 @@
 
 namespace Flarum\Queue;
 
+use Carbon\Carbon;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -49,5 +50,30 @@ class DatabaseQueueStatsProvider implements QueueStatsProvider
         }
 
         return $queues;
+    }
+
+    /**
+     * The first job, by id, that has been due for at least $minAge seconds
+     * without a worker picking it up. Asking for jobs already that late, rather
+     * than the earliest due one, means a delayed job that has only just become
+     * due can't hide an older backlog, and the lookup can stop at the first
+     * match.
+     *
+     * @param string[] $exceptQueues
+     * @return array{age: int, queue: string}|null
+     */
+    public function waitingSince(int $minAge, array $exceptQueues = []): ?array
+    {
+        $now = Carbon::now()->getTimestamp();
+
+        $job = $this->db->table('queue_jobs')
+            ->select('queue', 'available_at')
+            ->whereNull('reserved_at')
+            ->where('available_at', '<=', $now - $minAge)
+            ->when($exceptQueues, fn ($query) => $query->whereNotIn('queue', $exceptQueues))
+            ->orderBy('id')
+            ->first();
+
+        return $job ? ['age' => $now - (int) $job->available_at, 'queue' => (string) $job->queue] : null;
     }
 }
