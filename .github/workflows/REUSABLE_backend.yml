@@ -72,7 +72,7 @@ on:
         type: string
         required: false
         # Keep PHP versions synced with build-install-packages.yml
-        default: '["8.3", "8.4", "8.5"]'
+        default: '["8.3", "8.4", "8.5", "8.6"]'
 
       latest_php:
         description: >-
@@ -80,7 +80,7 @@ on:
           `php_versions`; otherwise the newest entry of `php_versions` is used.
         type: string
         required: false
-        default: '8.5'
+        default: '8.6'
 
       php_extensions:
         description: PHP extensions to install.
@@ -177,7 +177,8 @@ jobs:
   # through to the newest PHP with the newest. The newest version of each driver also carries
   # the prefixed run (identifier limits and the prefix handling are per driver), and a driver
   # with a single version gets both a plain and a prefixed run. Every PHP version listed runs
-  # at least once. With the defaults this is 11 jobs, one per database plus a prefixed SQLite.
+  # at least once, on SQLite when no database is paired with it. With the defaults this is 12
+  # jobs: one per database, a prefixed SQLite and a SQLite run for PHP 8.4.
   plan:
     name: Plan the test matrix
     runs-on: ${{ inputs.runner_type }}
