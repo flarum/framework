@@ -39,6 +39,12 @@ export type SettingsComponentOptions = FieldComponentOptions & {
    * The default is the group link, then the page or extension route.
    */
   link?: string;
+  /**
+   * Optional: Show the setting only while this returns true. It's given the page, so it can
+   * read other settings' unsaved values with `page.setting(key)()`. Hidden settings stay in
+   * an extension page's Reset settings and in admin search, which links to their tab.
+   */
+  visibleWhen?: (page: AdminPage<any>) => boolean;
 };
 
 /**
@@ -190,8 +196,11 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
       return entry.call(this);
     }
 
-    // Search-only; strip before forwarding.
-    const { setting, section, json, refreshAfterSaving, link: _link, ...attrs } = entry;
+    // Registry options, not FormGroup attrs.
+    const { setting, section, json, refreshAfterSaving, link: _link, visibleWhen: _visibleWhen, ...attrs } = entry;
+
+    // A keyed placeholder keeps keyed siblings from being mixed with an unkeyed `null`.
+    if (!this.isSettingShown(entry)) return attrs.key == null ? null : m.fragment({ key: attrs.key }, []);
 
     const originalBidi: (value?: string) => any = this.setting(setting, (entry as any).default ?? '');
     let bidi: (value?: string) => any;
@@ -278,6 +287,13 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
     const groups = this.settingsGroups(tab);
 
     groups.forEach(({ section, settings }, index) => {
+      // An empty slot rather than none, so the sections after it keep their place in the redraw.
+      if (!settings.some(this.isSettingShown.bind(this))) {
+        items.add(section?.id ?? 'ungrouped', null, section ? groups.length - index : 1000);
+
+        return;
+      }
+
       if (!section) {
         items.add('ungrouped', <div className="AdminPage-ungrouped">{settings.map(this.buildSettingComponent.bind(this))}</div>, 1000);
 
@@ -299,6 +315,13 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
     });
 
     return items;
+  }
+
+  /**
+   * Custom settings decide for themselves whether they render.
+   */
+  isSettingShown(setting: SettingConfigInternal): boolean {
+    return typeof setting === 'function' || !setting.visibleWhen || setting.visibleWhen(this);
   }
 
   /**
@@ -398,13 +421,24 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
   }
 
   /**
+   * The `default` a registered setting declares, so a read of its value before it renders
+   * (such as another setting's `visibleWhen`) starts from the same value it will show.
+   */
+  protected registeredDefault(key: string): string | undefined {
+    const registryKey = this.settingsRegistryKey();
+    const entry = registryKey ? app.registry.getSettings(registryKey)?.find((s) => typeof s !== 'function' && s.setting === key) : undefined;
+
+    return entry && typeof entry !== 'function' ? (entry as { default?: string }).default : undefined;
+  }
+
+  /**
    * Returns a function that fetches the setting from the `app` global.
    *
    * An optional `label` can be provided to associate a human-readable label
    * with the setting key, which is used by `resetButton()` in the reset modal.
    */
-  setting(key: string, fallback: string = '', label?: Mithril.Children): Stream<string> {
-    this.settings[key] = this.settings[key] || Stream<string>(app.data.settings[key] ?? fallback);
+  setting(key: string, fallback?: string, label?: Mithril.Children): Stream<string> {
+    this.settings[key] = this.settings[key] || Stream<string>(app.data.settings[key] ?? fallback ?? this.registeredDefault(key) ?? '');
 
     if (label !== undefined) {
       this.settingLabels[key] = label;

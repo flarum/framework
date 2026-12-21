@@ -414,7 +414,7 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     );
   }
 
-  setting(key: string, fallback: string = '', label?: Mithril.Children): Stream<string> {
+  setting(key: string, fallback?: string, label?: Mithril.Children): Stream<string> {
     const created = !this.settings[key];
     const stream = super.setting(key, fallback, label);
 
@@ -438,6 +438,13 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
 
   settingsRegistryKey(): string {
     return this.extension.id;
+  }
+
+  /**
+   * Subclasses can read settings in field initializers, before `oninit()` sets the extension.
+   */
+  protected registeredDefault(key: string): string | undefined {
+    return this.extension ? super.registeredDefault(key) : undefined;
   }
 
   settingsFormControls(): ItemList<Mithril.Children> {
