@@ -140,9 +140,14 @@ export default class AdminRegistry {
         content = content(original) as SettingConfigInternal;
       }
 
-      // A replacement that doesn't say where it goes stays in the original's section.
+      // Replacements are often written from scratch: one that leaves out where it goes or when
+      // it's shown keeps the original's section and visibility.
       if (original.section && !(content as SettingConfigInternal).section) {
         content = Object.assign(content, { section: original.section });
+      }
+
+      if (typeof original !== 'function' && original.visibleWhen && typeof content !== 'function' && !('visibleWhen' in content)) {
+        content = Object.assign(content, { visibleWhen: original.visibleWhen });
       }
 
       settings.setContent(key, content as SettingConfigInternal);
