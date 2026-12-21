@@ -19,6 +19,7 @@ use Flarum\Settings\DefaultSettingsRepository;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Builder;
 use Laminas\Diactoros\Response\EmptyResponse;
 use PHPUnit\Framework\AssertionFailedError;
@@ -309,6 +310,22 @@ class TestCaseTest extends TestCase
         $this->populateDatabase();
 
         $this->assertEquals(1, $this->database()->table('posts')->find(1)->discussion_id);
+    }
+
+    #[Test]
+    public function a_reference_to_a_missing_row_is_rejected_after_seeding()
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1],
+            ],
+        ]);
+
+        $this->expectException(QueryException::class);
+
+        $this->database()->table('posts')->insert(
+            $this->throughFactory(Post::class, ['id' => 1, 'discussion_id' => 2, 'user_id' => 1])
+        );
     }
 }
 

@@ -197,7 +197,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
     protected function populateDatabase(): void
     {
         // Foreign key checks are off while seeding, so rows can be inserted in any order.
-        // SQLite cannot turn them off inside a transaction, so it defers them to its end instead.
+        // SQLite cannot turn them off inside a transaction, so it defers them until seeding is done.
         $this->database()->getSchemaBuilder()->disableForeignKeyConstraints();
 
         if ($this->database()->getDriverName() === 'pgsql') {
@@ -273,6 +273,11 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         }
 
         $this->database()->getSchemaBuilder()->enableForeignKeyConstraints();
+
+        if ($this->database()->getDriverName() === 'sqlite') {
+            // From here on a dangling reference is rejected as it is written, as on a real forum.
+            $this->database()->statement('PRAGMA defer_foreign_keys = OFF');
+        }
     }
 
     protected function throughFactory(string $modelClass, array $attributes): array
