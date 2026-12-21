@@ -236,6 +236,8 @@ flarum-extension-manager:
       details: Update details
       # Shown over the log once the reader has scrolled up and newer lines arrived below.
       new_lines: New lines below
+      # Read out for the log box, which takes keyboard focus so it can be scrolled.
+      log_label: Update log
       start_failed: >-
         The update could not be started, and the forum did not say why. Nothing has
         changed.
