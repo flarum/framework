@@ -78,6 +78,9 @@
 
     @media @phone {
       position: static;
+      // Core's phone nav is a flex row; the embed stacks its controls and
+      // comment count above the buttons instead.
+      display: block;
     }
     @media @tablet-up {
       padding: 15px 15px;
