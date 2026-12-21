@@ -153,7 +153,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 // conversation, and whether its members can still be written
                 // to: included or not, once for the page, not per message.
                 ->eagerLoad(function () {
-                    $relations = ['dialog.users.groups'];
+                    $relations = ['dialog.directMembers.groups'];
 
                     if (! $this->extensions->isEnabled('flarum-mentions')) {
                         return $relations;
