@@ -22,13 +22,7 @@ use Illuminate\Validation\Validator;
 class SettingsValidator extends AbstractValidator
 {
     /**
-     * Entries in the default DB settings table are limited to 65,000
-     * characters. We validate against this to avoid confusing errors.
-     */
-    public const MAX_LENGTH = 65000;
-
-    /**
-     * These rules apply to all attributes, alongside the length limit.
+     * These rules apply to all attributes, alongside MaxSettingLength.
      */
     protected array $globalRules = [];
 
@@ -46,9 +40,7 @@ class SettingsValidator extends AbstractValidator
 
     protected function makeValidator(array $attributes): Validator
     {
-        // Apply global rules first. Laravel's `max` would compare the number instead of its
-        // length once a key has a numeric rule, so the length limit is a rule of its own.
-        $rules = array_map(fn () => [...$this->globalRules, $this->maxLength(...)], $attributes);
+        $rules = array_map(fn () => [...$this->globalRules, new MaxSettingLength($this->translator)], $attributes);
 
         // Apply attribute specific rules.
         foreach ($rules as $key => $value) {
@@ -93,13 +85,5 @@ class SettingsValidator extends AbstractValidator
         }
 
         return $validator;
-    }
-
-    protected function maxLength(string $attribute, mixed $value, Closure $fail): void
-    {
-        if (is_string($value) && mb_strlen($value) > self::MAX_LENGTH) {
-            // Translations are ICU MessageFormat, which doesn't fill Laravel's `:max` placeholder.
-            $fail(str_replace(':max', (string) self::MAX_LENGTH, $this->translator->trans('validation.max.string')));
-        }
     }
 }

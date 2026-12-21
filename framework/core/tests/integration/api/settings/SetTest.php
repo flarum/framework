@@ -221,6 +221,26 @@ class SetTest extends TestCase
         );
 
         $this->assertEquals(422, $response->getStatusCode());
+        $this->assertEquals(
+            '/data/attributes/42',
+            json_decode((string) $response->getBody(), true)['errors'][0]['source']['pointer']
+        );
+        $this->assertNull($this->app->getContainer()->make('flarum.settings')->get('42'));
+    }
+
+    #[Test]
+    public function max_setting_length_applies_to_whitespace_only_values()
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'acme-ext.hello' => str_repeat(' ', 66000),
+                ],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode());
     }
 
     #[Test]
