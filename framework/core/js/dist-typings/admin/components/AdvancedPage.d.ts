@@ -41,7 +41,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
     queueItems(): ItemList<Mithril.Children>;
     queuePauseControl(): JSX.Element;
     queueSyncContent(): JSX.Element;
-    queueDatabaseContent(): JSX.Element;
+    queueDatabaseContent(): (JSX.Element | JSX.Element[])[];
     queueDatabaseSettings(): ItemList<Mithril.Children>;
     queueCustomContent(): JSX.Element;
     pgsqlSettings(): JSX.Element;
