@@ -53,11 +53,8 @@ class DatabaseQueueStatsProvider implements QueueStatsProvider
     }
 
     /**
-     * The first job, by id, that has been due for at least $minAge seconds
-     * without a worker picking it up. Asking for jobs already that late, rather
-     * than the earliest due one, means a delayed job that has only just become
-     * due can't hide an older backlog, and the lookup can stop at the first
-     * match.
+     * A job due for at least $minAge seconds that no worker has picked up.
+     * Filtering by age first lets the lookup stop at the first match by id.
      *
      * @param string[] $exceptQueues
      * @return array{age: int, queue: string}|null

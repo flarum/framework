@@ -32,11 +32,13 @@ class WorkerHeartbeat
     protected const GRACE = 180;
 
     /**
-     * Each process extends the record at most this often.
+     * A process only rewrites the record to push it at least this much later.
      */
     protected const MIN_EXTENSION = 60;
 
     protected int $writtenUntil = 0;
+
+    protected ?int $workerTimeout = null;
 
     public function __construct(
         protected Repository $cache,
@@ -53,9 +55,15 @@ class WorkerHeartbeat
      * A running job doesn't ask for another one, so the worker stays busy for
      * as long as the job may run.
      */
+    public function workerTimeout(int $seconds): void
+    {
+        $this->workerTimeout = $seconds;
+    }
+
     public function processing(Job $job): void
     {
-        $timeout = $job->timeout() ?? (int) ($this->settings->get('database-queue.timeout') ?: 60);
+        // queue:work --once starts no daemon and reports no worker options.
+        $timeout = $job->timeout() ?? $this->workerTimeout ?? (int) ($this->settings->get('database-queue.timeout') ?: 60);
 
         $this->extendTo(Carbon::now()->getTimestamp() + $timeout + static::GRACE);
     }

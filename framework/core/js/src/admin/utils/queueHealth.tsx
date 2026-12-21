@@ -44,8 +44,6 @@ export function queueHealthAlerts(includeSyncInDebug = false): ItemList<QueueHea
 
   const params = { queue: backlog.queue, minutes: Math.floor(backlog.age / 60) };
 
-  // A late job is the evidence; whether a worker is running tells a stopped
-  // queue from a busy one, however the forum runs its workers.
   if (!app.data.queueWorkerActive) {
     items.add('notProcessing', {
       alert: {

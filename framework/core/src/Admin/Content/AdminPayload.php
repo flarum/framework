@@ -38,8 +38,7 @@ class AdminPayload
 {
     /**
      * Seconds a due job may wait on the database queue before the admin panel
-     * warns. The scheduler starts a worker every minute, so on a healthy queue
-     * no job waits anywhere near this long.
+     * warns. A healthy queue has a worker within a minute or so.
      */
     protected const QUEUE_BACKLOG_AGE = 300;
 

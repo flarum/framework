@@ -265,6 +265,17 @@ class QueueHealthPayloadTest extends TestCase
     }
 
     #[Test]
+    public function a_job_without_its_own_timeout_keeps_the_worker_active_for_the_worker_timeout()
+    {
+        $heartbeat = $this->app()->getContainer()->make(WorkerHeartbeat::class);
+        $heartbeat->workerTimeout(600);
+
+        $heartbeat->processing($this->createStub(Job::class));
+
+        $this->assertGreaterThanOrEqual(Carbon::now()->getTimestamp() + 600, $this->cache()->get(WorkerHeartbeat::CACHE_KEY));
+    }
+
+    #[Test]
     public function a_job_run_by_the_sync_driver_records_no_worker()
     {
         $this->cache()->forget(WorkerHeartbeat::CACHE_KEY);
