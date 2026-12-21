@@ -13,11 +13,22 @@ const globalEventEmitter = new EventEmitter();
 export default class DiscussionListState<P extends DiscussionListParams = DiscussionListParams> extends PaginatedListState<Discussion, P> {
   protected extraDiscussions: Discussion[] = [];
   protected eventEmitter: EventEmitter;
+  protected deletionListener: (discussion: Discussion) => void;
 
   constructor(params: P, page: number = 1) {
     super(params, page, null);
 
-    this.eventEmitter = globalEventEmitter.on('discussion.deleted', this.deleteDiscussion.bind(this));
+    this.deletionListener = this.deleteDiscussion.bind(this);
+    this.eventEmitter = globalEventEmitter.on('discussion.deleted', this.deletionListener);
+  }
+
+  /**
+   * Stop listening for discussion deletions, so a list that is no longer used
+   * can be garbage-collected. Call it when dropping a list state created per
+   * page or per mount; `app.discussions` lives for the whole session.
+   */
+  destroy(): void {
+    globalEventEmitter.off('discussion.deleted', this.deletionListener);
   }
 
   get type(): string {

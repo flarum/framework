@@ -18,12 +18,19 @@ export default class DiscussionsUserPage extends UserPage<IUserPageAttrs, Discus
   show(user: User): void {
     super.show(user);
 
+    this.state?.destroy();
     this.state = new DiscussionListState({
       filter: { author: user.slug() },
       sort: 'newest',
     });
 
     this.state.refresh();
+  }
+
+  onremove(vnode: Mithril.VnodeDOM<IUserPageAttrs, this>) {
+    super.onremove(vnode);
+
+    this.state?.destroy();
   }
 
   content() {
