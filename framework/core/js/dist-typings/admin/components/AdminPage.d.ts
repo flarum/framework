@@ -26,6 +26,12 @@ export type SettingsComponentOptions = FieldComponentOptions & {
      * The default is the group link, then the page or extension route.
      */
     link?: string;
+    /**
+     * Optional: Show the setting only while this returns true. It's given the page, so it can
+     * read other settings' unsaved values with `page.setting(key)()`. Hidden settings stay in
+     * an extension page's Reset settings and in admin search, which links to their tab.
+     */
+    visibleWhen?: (page: AdminPage<any>) => boolean;
 };
 /**
  * Valid attrs that can be returned by the `headerInfo` function
@@ -137,6 +143,10 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
      */
     settingsSections(tab?: string | null): ItemList<Mithril.Children>;
     /**
+     * Custom settings decide for themselves whether they render.
+     */
+    isSettingShown(setting: SettingConfigInternal): boolean;
+    /**
      * The registered settings on a tab, in display order, split into their sections.
      *
      * @param tab `null` for every tab.
@@ -175,6 +185,11 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
      * Called when `saveSettings` fails to complete.
      */
     onsavefailed(): void;
+    /**
+     * The `default` a registered setting declares, so a read of its value before it renders
+     * (such as another setting's `visibleWhen`) starts from the same value it will show.
+     */
+    protected registeredDefault(key: string): string | undefined;
     /**
      * Returns a function that fetches the setting from the `app` global.
      *
