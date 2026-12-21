@@ -21,6 +21,8 @@ class DatabaseWorkerArgs
     {
         $args = [
             '--stop-when-empty',
+            // --sleep defaults to 3 s, slept on an empty queue before --stop-when-empty exits.
+            '--sleep' => 0,
         ];
 
         if ($retries = $this->settings->get('database-queue.retries')) {
