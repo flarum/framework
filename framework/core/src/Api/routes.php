@@ -268,6 +268,18 @@ return function (RouteCollection $map, RouteHandlerFactory $route) {
         $route->toController(Controller\ForgetFailedJobController::class)
     );
 
+    // List and configure scheduled console tasks
+    $map->get(
+        '/scheduler',
+        'scheduler.index',
+        $route->toController(Controller\ListScheduledTasksController::class)
+    );
+    $map->patch(
+        '/scheduler/tasks',
+        'scheduler.tasks.update',
+        $route->toController(Controller\UpdateScheduledTaskController::class)
+    );
+
     // List available mail drivers, available fields and validation status
     $map->get(
         '/mail/settings',

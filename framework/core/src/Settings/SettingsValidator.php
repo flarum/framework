@@ -10,6 +10,8 @@
 namespace Flarum\Settings;
 
 use Closure;
+use Cron\CronExpression;
+use Flarum\Console\SchedulerManager;
 use Flarum\Forum\Branding\ShortName;
 use Flarum\Forum\Branding\SplashScreen;
 use Flarum\Forum\Branding\WebManifest;
@@ -60,6 +62,52 @@ class SettingsValidator extends AbstractValidator
             $rules['app_start_page'][] = function (string $attribute, mixed $value, Closure $fail) {
                 if (! is_string($value) || ! $this->container->make(WebManifest::class)->isStartPage($value)) {
                     $fail('validation.in')->translate();
+                }
+            };
+        }
+
+        if (array_key_exists(SchedulerManager::SETTING_TIMEZONE, $rules)) {
+            $rules[SchedulerManager::SETTING_TIMEZONE][] = function (string $attribute, mixed $value, Closure $fail) {
+                if (! is_string($value) || ! SchedulerManager::isValidTimezone($value)) {
+                    $fail('validation.timezone')->translate();
+                }
+            };
+        }
+
+        if (array_key_exists(SchedulerManager::SETTING_OVERRIDES, $rules)) {
+            $rules[SchedulerManager::SETTING_OVERRIDES][] = function (string $attribute, mixed $value, Closure $fail) {
+                if (! is_string($value)) {
+                    $fail('validation.json')->translate();
+
+                    return;
+                }
+
+                $decoded = json_decode($value, true);
+
+                if (! is_array($decoded)) {
+                    $fail('validation.json')->translate();
+
+                    return;
+                }
+
+                foreach ($decoded as $override) {
+                    if (! is_array($override)) {
+                        $fail('validation.array')->translate();
+
+                        return;
+                    }
+
+                    if (isset($override['expression']) && $override['expression'] !== '' && (! is_string($override['expression']) || ! CronExpression::isValidExpression($override['expression']))) {
+                        $fail($this->translator->trans('core.api.scheduler.invalid_expression'));
+
+                        return;
+                    }
+
+                    if (isset($override['timezone']) && $override['timezone'] !== '' && (! is_string($override['timezone']) || ! SchedulerManager::isValidTimezone($override['timezone']))) {
+                        $fail('validation.timezone')->translate();
+
+                        return;
+                    }
                 }
             };
         }

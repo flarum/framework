@@ -131,3 +131,73 @@
     margin-top: 4px;
   }
 }
+
+.SchedulerTasks-list {
+  align-self: stretch;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.SchedulerTask {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--control-bg);
+  border-radius: var(--border-radius);
+  border: 1px solid transparent;
+
+  &--overridden {
+    border-color: var(--primary-color);
+  }
+
+  &-main {
+    min-width: 0;
+    flex: 1;
+  }
+
+  &-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &-command {
+    font-weight: 600;
+    word-break: break-word;
+  }
+
+  &-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: var(--border-radius);
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--body-bg);
+    color: var(--muted-color);
+
+    &--overridden {
+      background: var(--primary-color);
+      color: #fff;
+    }
+  }
+
+  &-description,
+  &-meta {
+    margin-top: 4px;
+  }
+
+  &-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+}
