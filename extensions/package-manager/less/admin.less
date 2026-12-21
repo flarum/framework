@@ -609,9 +609,40 @@ a.ExtensionManager-name {
   font-size: 13px;
 }
 
+// The log's box: the fade and the "New lines below" button sit over its foot.
+.ExtensionManager-logBox {
+  position: relative;
+  margin-top: 18px;
+
+  // More lines out of sight below: fade the last visible ones into the box's own color.
+  &--more::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    height: 48px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--text-color) 3%, var(--body-bg)));
+  }
+}
+
+.ExtensionManager-logNew {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: 10px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--text-color) 18%, transparent);
+}
+
 .ExtensionManager-log {
   list-style: none;
-  margin: 18px 0 0;
+  margin: 0;
   padding: 14px @mw-pad;
   border-top: 1px solid @mw-hairline;
   background: @mw-tint;
