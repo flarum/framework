@@ -18,9 +18,13 @@ use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Mail\Events\MessageSending;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PhpZip\ZipFile;
 use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
+use Symfony\Component\Mime\Email;
 
 class ExportTest extends TestCase
 {
@@ -171,6 +175,130 @@ class ExportTest extends TestCase
         $this->notification_is_created_after_requesting_export_data(3, 2);
 
         $this->zip_file_contains_expected_files(3, 2);
+    }
+
+    #[Test]
+    public function moderators_cannot_export_an_administrators_data()
+    {
+        $response = $this->makeExportRequest(3, 1);
+
+        $this->assertEquals(403, $response->getStatusCode());
+        $this->assertNull($this->getExportRecordFor(1));
+    }
+
+    #[Test]
+    public function administrators_can_export_another_administrators_data()
+    {
+        $this->prepareDatabase([
+            User::class => [
+                ['id' => 5, 'username' => 'admin2', 'email' => 'admin2@machine.local', 'is_email_confirmed' => 1],
+            ],
+            'group_user' => [
+                ['user_id' => 5, 'group_id' => 1],
+            ],
+        ]);
+
+        $this->assertEquals(201, $this->makeExportRequest(1, 5)->getStatusCode());
+        $this->assertNotNull($this->getExportRecordFor(5));
+    }
+
+    #[Test]
+    public function user_is_emailed_when_someone_else_exports_their_data()
+    {
+        $sent = $this->captureEmails();
+
+        $this->assertEquals(201, $this->makeExportRequest(3, 2)->getStatusCode());
+
+        $toUser = array_values(array_filter((array) $sent, fn (Email $email) => $email->getTo()[0]->getAddress() === 'normal@machine.local'));
+
+        $this->assertCount(1, $toUser);
+        $this->assertSame('Your data has been exported', $toUser[0]->getSubject());
+        $this->assertStringContainsString('A moderator or administrator of Flarum Test', $toUser[0]->getTextBody());
+
+        $body = $toUser[0]->getTextBody().$toUser[0]->getHtmlBody();
+        $this->assertStringNotContainsString('/gdpr/export/', $body, 'The download link belongs to whoever asked for the export.');
+        $this->assertStringNotContainsString('moderator@machine.local', $body);
+    }
+
+    #[Test]
+    public function user_with_a_bounced_email_is_not_emailed_when_bounces_are_suppressed()
+    {
+        $this->setting('mail_suppress_bounced', true);
+        $sent = $this->captureEmails();
+        User::query()->whereKey(2)->update(['email_bounced_at' => Carbon::now()]);
+
+        $this->assertEquals(201, $this->makeExportRequest(3, 2)->getStatusCode());
+
+        $this->assertSame(['moderator@machine.local'], $this->recipients($sent));
+    }
+
+    #[Test]
+    public function user_is_emailed_even_when_the_requester_cannot_be()
+    {
+        $sent = $this->captureEmails(failFor: 'moderator@machine.local');
+
+        $this->makeExportRequest(3, 2);
+
+        $this->assertSame(['normal@machine.local'], $this->recipients($sent));
+    }
+
+    #[Test]
+    public function export_is_delivered_even_when_the_user_cannot_be_emailed()
+    {
+        $sent = $this->captureEmails(failFor: 'normal@machine.local');
+
+        $this->assertEquals(201, $this->makeExportRequest(3, 2)->getStatusCode());
+
+        $this->assertSame(['moderator@machine.local'], $this->recipients($sent));
+    }
+
+    #[Test]
+    #[TestWith([3, 2, true])]
+    #[TestWith([3, 1, false])]
+    #[TestWith([1, 3, true])]
+    #[TestWith([2, 3, false])]
+    public function export_control_matches_who_may_export(int $actorId, int $userId, bool $expected)
+    {
+        $response = $this->send($this->request('GET', "/api/users/$userId", ['authenticatedAs' => $actorId]));
+
+        $this->assertSame($expected, json_decode((string) $response->getBody(), true)['data']['attributes']['canModerateExports']);
+    }
+
+    #[Test]
+    public function user_is_not_told_about_their_own_export()
+    {
+        $sent = $this->captureEmails();
+
+        $this->assertEquals(201, $this->makeExportRequest(2, 2)->getStatusCode());
+
+        $this->assertSame(['Data export available'], array_map(fn (Email $email) => $email->getSubject(), (array) $sent));
+    }
+
+    /**
+     * @return \ArrayObject<int, Email>
+     */
+    protected function captureEmails(?string $failFor = null): \ArrayObject
+    {
+        $sent = new \ArrayObject();
+
+        $this->app()->getContainer()->make('events')->listen(MessageSending::class, function (MessageSending $event) use ($sent, $failFor) {
+            if ($event->message->getTo()[0]->getAddress() === $failFor) {
+                throw new RuntimeException('Mailbox unavailable.');
+            }
+
+            $sent->append($event->message);
+        });
+
+        return $sent;
+    }
+
+    /**
+     * @param \ArrayObject<int, Email> $sent
+     * @return string[]
+     */
+    protected function recipients(\ArrayObject $sent): array
+    {
+        return array_map(fn (Email $email) => $email->getTo()[0]->getAddress(), (array) $sent);
     }
 
     #[Test]
@@ -446,24 +574,24 @@ class ExportTest extends TestCase
 
         $this->prepareDatabase([
             'password_tokens' => [
-                ['token' => $secrets['password token'], 'user_id' => 1, 'created_at' => Carbon::now()],
-                ['token' => $secrets['second password token'], 'user_id' => 1, 'created_at' => Carbon::now()],
+                ['token' => $secrets['password token'], 'user_id' => 2, 'created_at' => Carbon::now()],
+                ['token' => $secrets['second password token'], 'user_id' => 2, 'created_at' => Carbon::now()],
             ],
             'email_tokens' => [
-                ['token' => $secrets['email token'], 'user_id' => 1, 'email' => 'new@machine.local', 'created_at' => Carbon::now()],
+                ['token' => $secrets['email token'], 'user_id' => 2, 'email' => 'new@machine.local', 'created_at' => Carbon::now()],
             ],
             'access_tokens' => [
-                ['id' => 15, 'token' => $secrets['access token'], 'user_id' => 1, 'created_at' => Carbon::now(), 'last_activity_at' => Carbon::now(), 'type' => 'session'],
+                ['id' => 15, 'token' => $secrets['access token'], 'user_id' => 2, 'created_at' => Carbon::now(), 'last_activity_at' => Carbon::now(), 'type' => 'session'],
             ],
             'api_keys' => [
-                ['id' => 7, 'key' => $secrets['api key'], 'user_id' => 1, 'created_at' => Carbon::now()],
+                ['id' => 7, 'key' => $secrets['api key'], 'user_id' => 2, 'created_at' => Carbon::now()],
             ],
         ]);
 
-        $response = $this->makeExportRequest(3, 1);
+        $response = $this->makeExportRequest(3, 2);
         $this->assertEquals(201, $response->getStatusCode());
 
-        $export = $this->getExportRecordFor(1);
+        $export = $this->getExportRecordFor(2);
 
         $zip = new ZipFile();
         $zip->openFromString($this->getStorageFilesystem()->get("export-{$export->id}.zip"));

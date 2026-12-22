@@ -141,6 +141,13 @@ flarum-gdpr:
 
                 This export will remain available until {destroys_at}.
 
+        exported_by_other:
+            subject: Your data has been exported
+            body: |
+                A moderator or administrator of {forum} has exported a copy of the data held in your account, {username}.
+
+                If you asked them to do this, you don't need to do anything. If you weren't expecting it, please contact the forum's administrators.
+
     forum:
         badges:
             anonymized_user: Anonymized User
