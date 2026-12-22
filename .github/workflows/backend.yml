@@ -64,6 +64,9 @@ jobs:
       enable_backend_testing: ${{ needs.changes.outputs.backend == 'true' }}
       backend_directory: .
       reduce_drafts: true
+      # Every integration test starts a PHP process of its own; the file cache saves each one from
+      # compiling Flarum again. setup-php turns the JIT on, which only slows such short runs.
+      php_ini_values: error_reporting=E_ALL, opcache.enable_cli=1, opcache.file_cache=/tmp, opcache.file_cache_only=1, opcache.jit=disable
       monorepo_lanes: 4
       # Longest first, so the lanes finish close together.
       monorepo_tests: "framework/core:6 extensions/messages extensions/oauth-provider extensions/tags extensions/package-manager extensions/gdpr extensions/mcp extensions/mentions extensions/approval extensions/ai extensions/realtime extensions/likes extensions/audit extensions/sticky extensions/akismet extensions/embed extensions/flags extensions/nicknames extensions/statistics extensions/subscriptions extensions/suspend extensions/lock extensions/deck php-packages/testing/tests"
