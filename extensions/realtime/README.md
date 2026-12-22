@@ -53,6 +53,7 @@ All options:
   - `app-key` / default(hashed version of config url) ; the publicly available key to authenticate with against the Realtime daemon
   - `app-secret` / default(a random secret generated and stored on first run) ; the secret password to grant access to private channels and to dispatch events to the Realtime daemon with. Set this to use your own value; it is kept server-side only. After updating, run `php flarum migrate` and `php flarum cache:clear` so the daemon and queue workers restart with it.
 - `max-connections` / default(`1000`), the maximum number of allowed concurrent connections. Reduce this number to lower the strain on your server in case you notice the Realtime daemon being a problem.
+- `max-message-size` / default(`16`), the largest message a client may send to the Realtime daemon, in kilobytes. A client sending more is disconnected. Only raise it for an extension that sends larger client events.
 
 
 ### Run the websocket server

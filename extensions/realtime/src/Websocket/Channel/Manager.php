@@ -22,11 +22,9 @@ class Manager
 {
     use Promises;
 
-    private array $connections = [];
     private array $channels = [];
     private int $maxConnections;
     private int $maxChannelsPerConnection;
-    private bool $connectionsAllowed = true;
     private array $urls;
     private array $users = [];
     private array $userSockets = [];
@@ -95,6 +93,8 @@ class Manager
      */
     private array $revokedCredentials = [];
 
+    private const MAX_CHANNEL_NAME_LENGTH = 200;
+
     private const REVOKED_HORIZON = 600 * 1_000_000_000;
 
     /**
@@ -120,7 +120,7 @@ class Manager
 
     public function allowsNewConnection(): bool
     {
-        return $this->connectionsAllowed;
+        return count($this->openedAt) < $this->maxConnections;
     }
 
     public function getUrls(): array
@@ -157,6 +157,10 @@ class Manager
     {
         /** @phpstan-ignore-next-line */
         $socketId = $connection->socketId;
+
+        if (strlen($channelName) > self::MAX_CHANNEL_NAME_LENGTH) {
+            return $this->createFulfilledPromise(false);
+        }
 
         // A connection already holding its full quota of channels is refused
         // before anything is allocated. One unauthenticated socket must not be
@@ -209,8 +213,6 @@ class Manager
         }
 
         if ($subscribed) {
-            $this->connections[$socketId] = true;
-            $this->connectionsAllowed = count($this->connections) < $this->maxConnections;
             $this->socketChannels[$socketId][$channelName] = true;
             $this->rememberUserChannel($connection, $channelName);
             $this->bind($connection, $channelName, $binding);
@@ -476,9 +478,7 @@ class Manager
         });
 
         /** @phpstan-ignore-next-line */
-        unset($this->connections[$connection->socketId], $this->socketUsers[$connection->socketId], $this->socketChannels[$connection->socketId], $this->openedAt[$connection->socketId], $this->socketBindings[$connection->socketId]);
-
-        $this->connectionsAllowed = count($this->connections) < $this->maxConnections;
+        unset($this->socketUsers[$connection->socketId], $this->socketChannels[$connection->socketId], $this->openedAt[$connection->socketId], $this->socketBindings[$connection->socketId]);
 
         return $this->createFulfilledPromise(true);
     }
@@ -593,8 +593,14 @@ class Manager
     {
         /** @phpstan-ignore-next-line */
         $this->users[$channel][$connection->socketId] = json_encode($user);
+
+        $sockets = $this->userSockets["{$channel}:{$user->user_id}"] ?? [];
+
         /** @phpstan-ignore-next-line */
-        $this->userSockets["{$channel}:{$user->user_id}"][] = $connection->socketId;
+        if (! in_array($connection->socketId, $sockets, true)) {
+            /** @phpstan-ignore-next-line */
+            $this->userSockets["{$channel}:{$user->user_id}"][] = $connection->socketId;
+        }
 
         return $this->createFulfilledPromise(true);
     }

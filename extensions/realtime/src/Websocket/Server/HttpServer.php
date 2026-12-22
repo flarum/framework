@@ -12,19 +12,50 @@ namespace Flarum\Realtime\Websocket\Server;
 use Psr\Log\LoggerInterface;
 use Ratchet\ConnectionInterface;
 use Ratchet\Http\HttpServerInterface;
+use React\EventLoop\Loop;
+use React\EventLoop\TimerInterface;
+use WeakMap;
 
 class HttpServer extends \Ratchet\Http\HttpServer
 {
     /**
-     * Create a new server instance.
-     *
-     * @return void
+     * @var WeakMap<ConnectionInterface, TimerInterface>
      */
-    public function __construct(HttpServerInterface $component, int $maxRequestSize = 4096)
+    protected WeakMap $timers;
+
+    /**
+     * @param int $maxRequestSize in bytes, of the headers and whatever of the body arrives with them
+     * @param float $requestTimeout seconds a client has to send its whole request
+     */
+    public function __construct(HttpServerInterface $component, int $maxRequestSize = 4096, protected float $requestTimeout = 30)
     {
         parent::__construct($component);
 
+        $this->_reqParser = new HttpRequestParser();
         $this->_reqParser->maxSize = $maxRequestSize;
+        $this->timers = new WeakMap();
+    }
+
+    public function onOpen(ConnectionInterface $conn): void
+    {
+        parent::onOpen($conn);
+
+        $this->timers[$conn] = Loop::addTimer($this->requestTimeout, fn () => $conn->close());
+    }
+
+    public function onClose(ConnectionInterface $conn): void
+    {
+        $this->stopTimer($conn);
+
+        parent::onClose($conn);
+    }
+
+    protected function stopTimer(ConnectionInterface $conn): void
+    {
+        if (isset($this->timers[$conn])) {
+            Loop::cancelTimer($this->timers[$conn]);
+            unset($this->timers[$conn]);
+        }
     }
 
     /**
@@ -35,6 +66,11 @@ class HttpServer extends \Ratchet\Http\HttpServer
     {
         try {
             parent::onMessage($from, $msg);
+
+            // Set once the request became a websocket, which stays open.
+            if (isset($from->WebSocket)) {
+                $this->stopTimer($from);
+            }
         } catch (\Error $e) { // @phpstan-ignore catch.neverThrown
             $from->close();
 

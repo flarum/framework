@@ -64,10 +64,16 @@ abstract class Controller implements HttpServerInterface
             return;
         }
 
+        $contentLength = $this->contentLength($request->getHeaders());
+
+        // Before waiting for the rest of the body: the signature covers its hash.
+        $this->validateSignature($request, $contentLength > 0);
+        $this->validateTimestamp($request);
+
         $this->pending()[$conn] = [
             'request' => $request,
             'buffer' => $request->getBody()->getContents(),
-            'contentLength' => $this->contentLength($request->getHeaders()),
+            'contentLength' => $contentLength,
         ];
 
         $this->handleIfComplete($conn);
@@ -125,6 +131,13 @@ abstract class Controller implements HttpServerInterface
 
         unset($this->pending()[$conn]);
 
+        if ($this->buffer !== '' && ! hash_equals($this->query($this->request)['body_md5'], md5($this->buffer))) {
+            throw new Exception('Invalid auth signature provided.');
+        }
+
+        // The body may have taken until after the request expired, when its replay is no longer recognised.
+        $this->validateTimestamp($this->request);
+
         $this->handleRequest($conn);
     }
 
@@ -138,9 +151,6 @@ abstract class Controller implements HttpServerInterface
 
     protected function handleRequest(ConnectionInterface $conn): void
     {
-        $query = [];
-        parse_str($this->request->getUri()->getQuery(), $query);
-
         $request = (new ServerRequest(
             [],
             [],
@@ -149,12 +159,10 @@ abstract class Controller implements HttpServerInterface
             $this->request->getBody(),
             $this->request->getHeaders()
         ))
-            ->withQueryParams($query)
+            ->withQueryParams($this->query($this->request))
             ->withParsedBody(json_decode($this->buffer, true))
             /** @phpstan-ignore-next-line */
             ->withAttribute('socket_id', $conn->socketId ?? null);
-
-        $this->validateSignature($request);
 
         if ($this->rejectsReplays && ! resolve(SeenSignatures::class)->firstUse(
             (string) $request->getQueryParams()['auth_signature'],
@@ -196,9 +204,6 @@ abstract class Controller implements HttpServerInterface
         return (int) $value;
     }
 
-    /**
-     * The body is buffered until it is complete, before the signature is checked.
-     */
     protected static function maxBodySize(): int
     {
         return ((int) (\getenv('WSS_MAX_BODY_SIZE_KB') ?: 4096)) * 1024;
@@ -209,14 +214,30 @@ abstract class Controller implements HttpServerInterface
         return strlen($this->buffer) === $this->contentLength;
     }
 
-    protected function validateSignature(ServerRequest $request): void
+    /**
+     * @return array<string, mixed>
+     */
+    protected function query(RequestInterface $request): array
     {
-        $params = Arr::except($request->getQueryParams(), [
+        parse_str($request->getUri()->getQuery(), $query);
+
+        return $query;
+    }
+
+    protected function validateSignature(RequestInterface $request, bool $hasBody): void
+    {
+        $query = $this->query($request);
+
+        $params = Arr::except($query, [
             'auth_signature', 'body_md5', 'appId', 'appKey', 'channelName', 'userId', 'tokenId', 'apiKeyId',
         ]);
 
-        if ($this->buffer !== '') {
-            $params['body_md5'] = md5($this->buffer);
+        if ($hasBody) {
+            if (! is_string($query['body_md5'] ?? null)) {
+                throw new Exception('Invalid auth signature provided.');
+            }
+
+            $params['body_md5'] = $query['body_md5'];
         }
 
         ksort($params);
@@ -228,13 +249,16 @@ abstract class Controller implements HttpServerInterface
 
         $authSignature = hash_hmac('sha256', $signature, $settings->appSecret);
 
-        $given = $request->getQueryParams()['auth_signature'] ?? null;
+        $given = $query['auth_signature'] ?? null;
 
         if (! is_string($given) || ! hash_equals($authSignature, $given)) {
             throw new Exception('Invalid auth signature provided.');
         }
+    }
 
-        $timestamp = $request->getQueryParams()['auth_timestamp'] ?? null;
+    protected function validateTimestamp(RequestInterface $request): void
+    {
+        $timestamp = $this->query($request)['auth_timestamp'] ?? null;
 
         if (! is_numeric($timestamp) || abs(time() - (int) $timestamp) > SeenSignatures::WINDOW) {
             throw new Exception('Expired auth timestamp.');
