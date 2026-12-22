@@ -67,7 +67,6 @@ class QueueFactory implements Factory
      *
      * @param string $connection
      * @param string $queue
-     * @return bool
      */
     public function isPaused($connection, $queue): bool
     {
@@ -86,7 +85,6 @@ class QueueFactory implements Factory
      *
      * @param string $connection
      * @param array $queues
-     * @return array
      */
     public function getPausedQueues($connection, $queues): array
     {
@@ -101,7 +99,6 @@ class QueueFactory implements Factory
      *
      * @param string $connection
      * @param string $queue
-     * @return void
      */
     public function pause($connection, $queue): void
     {
@@ -118,7 +115,6 @@ class QueueFactory implements Factory
      * @param string $connection
      * @param string $queue
      * @param \DateTimeInterface|\DateInterval|int $ttl
-     * @return void
      */
     public function pauseFor($connection, $queue, $ttl): void
     {
@@ -134,7 +130,6 @@ class QueueFactory implements Factory
      *
      * @param string $connection
      * @param string $queue
-     * @return void
      */
     public function resume($connection, $queue): void
     {
@@ -191,8 +186,6 @@ class QueueFactory implements Factory
 
     /**
      * Indicate that queue workers should not poll for restart or pause signals.
-     *
-     * @return void
      */
     public function withoutInterruptionPolling(): void
     {

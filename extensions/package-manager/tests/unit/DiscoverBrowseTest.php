@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * The rule these protect: an empty query means BROWSE, never "return
  * nothing".
  *
- * Showing everything installable the moment the tab opens is the right
+ * Showing what can be installed the moment the tab opens is the right
  * behaviour: somebody opening a tab called "Find extensions"
  * is asking what exists, not to guess a search term first. The first version of
  * this refused an empty query and left the tab blank, which made a catalogue
@@ -152,8 +152,80 @@ class DiscoverBrowseTest extends TestCase
 
         $this->assertSame(
             ['acme/old' => 'acme/new', 'acme/gone' => true, 'acme/forked' => 'acme/maintained', 'acme/fine' => false],
-            array_column($p->search('')['results'], 'abandoned', 'name')
+            array_column($p->search('acme')['results'], 'abandoned', 'name')
         );
+    }
+
+    public function test_browsing_leaves_out_abandoned_extensions(): void
+    {
+        $body = json_encode(['results' => [
+            ['name' => 'acme/listed'],
+            ['name' => 'acme/listed-without-replacement'],
+            ['name' => 'acme/flagged', 'abandoned' => 'acme/fine'],
+            ['name' => 'acme/flagged-without-replacement', 'abandoned' => true],
+            ['name' => 'acme/fine', 'abandoned' => false],
+        ]]);
+
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn () => $body), AbandonedList::fromMap([
+            'acme/listed' => ['replacement' => 'acme/fine'],
+            'acme/listed-without-replacement' => [],
+        ]));
+
+        $this->assertSame(['acme/fine'], array_column($p->search('')['results'], 'name'));
+        $this->assertSame(['acme/fine'], array_column($p->search('', 12, 1, 'theme')['results'], 'name'), 'a category is browsing too');
+        $this->assertSame(
+            [
+                'acme/listed' => 'acme/fine',
+                'acme/listed-without-replacement' => true,
+                'acme/flagged' => 'acme/fine',
+                'acme/flagged-without-replacement' => true,
+                'acme/fine' => false,
+            ],
+            array_column($p->search('acme', 12, 1, 'theme')['results'], 'abandoned', 'name'),
+            'a search within a category still finds them'
+        );
+    }
+
+    public function test_browsing_skips_a_page_with_nothing_but_abandoned_extensions(): void
+    {
+        [$p, $urls] = $this->pages([2 => ['name' => 'acme/old', 'abandoned' => true], 3 => ['name' => 'acme/fine']]);
+
+        $found = $p->search('', 12, 2, 'language');
+
+        $this->assertSame(['acme/fine'], array_column($found['results'], 'name'));
+        $this->assertSame(3, $found['page'], 'the next page asked for has to follow the one shown');
+        $this->assertStringContainsString('&tags[]=locale&tags[]=language', urldecode($urls[1] ?? ''));
+    }
+
+    public function test_skipping_stops_at_the_last_page(): void
+    {
+        $old = ['name' => 'acme/old', 'abandoned' => true];
+        [$p, $urls] = $this->pages(array_fill(1, 30, $old));
+
+        $found = $p->search('', 12, Packagist::LAST_PAGE - 1);
+
+        $this->assertCount(2, $urls);
+        $this->assertSame([], $found['results']);
+        $this->assertSame(Packagist::LAST_PAGE, $found['page']);
+        $this->assertFalse($found['more'], 'a later page would be clamped back to this one');
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $pages the one result on each page, all with a next page
+     * @return array{0: Packagist, 1: \ArrayObject<int,string>}
+     */
+    private function pages(array $pages): array
+    {
+        $urls = new \ArrayObject();
+
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(function (string $url) use ($urls, $pages) {
+            $urls->append($url);
+            preg_match('/&page=(\d+)/', $url, $m);
+
+            return json_encode(['results' => [$pages[(int) $m[1]]], 'next' => 'https://packagist.org/...']);
+        }), new AbandonedList());
+
+        return [$p, $urls];
     }
 
     public function test_an_unreachable_packagist_is_reported_not_silently_empty(): void

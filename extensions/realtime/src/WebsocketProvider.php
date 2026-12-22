@@ -45,7 +45,8 @@ class WebsocketProvider extends AbstractServiceProvider
             // push interrupted in transit fails outright. The server on the other
             // end is ours and restarts on deployment, so brief retries are the
             // difference between a lost push and a failed job.
-            return $this->pusher($container, $timeout, PusherClientFactory::make($timeout));
+            // A visitor shouldn't wait out the timeout three times; a queue worker can.
+            return $this->pusher($container, $timeout, PusherClientFactory::make($timeout, retryTimeouts: PHP_SAPI === 'cli'));
         });
 
         // For calls made inside a forum request, which must not wait long on a

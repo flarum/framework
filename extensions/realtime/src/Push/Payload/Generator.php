@@ -16,9 +16,11 @@ use Flarum\Api\Resource\PostResource;
 use Flarum\Api\Resource\UserResource;
 use Flarum\Database\AbstractModel;
 use Flarum\Discussion\Discussion;
+use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Realtime\Push\RealtimeRegistry;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\Guest;
 use Flarum\User\User;
 
@@ -42,13 +44,34 @@ class Generator
         Notification::class => NotificationResource::class,
     ];
 
+    private TranslatorInterface $translator;
+    private SettingsRepositoryInterface $settings;
+
     public function __construct(
         private Client $client,
         private RealtimeRegistry $registry,
+        ?TranslatorInterface $translator = null,
+        ?SettingsRepositoryInterface $settings = null,
     ) {
+        $this->translator = $translator ?? resolve(TranslatorInterface::class);
+        $this->settings = $settings ?? resolve(SettingsRepositoryInterface::class);
     }
 
     public function __invoke(AbstractModel $subject, ?User $recipient = null, ?array $includes = null): ?array
+    {
+        $previousLocale = $this->translator->getLocale();
+
+        // The API requests below only switch locale for a recipient who has chosen one.
+        $this->translator->setLocale($this->settings->get('default_locale', 'en'));
+
+        try {
+            return $this->generate($subject, $recipient, $includes);
+        } finally {
+            $this->translator->setLocale($previousLocale);
+        }
+    }
+
+    private function generate(AbstractModel $subject, ?User $recipient, ?array $includes): ?array
     {
         // Merge extension-registered endpoints at call time so they are
         // available even if registered after this class was first constructed.

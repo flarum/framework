@@ -766,7 +766,8 @@ class RuleHints
             return null;
         }
 
-        $modifiers = substr($regex, $end + 1);
+        // `D` makes `$` match only at the very end, as it always does in JS; PCRE ignores it under `m`.
+        $modifiers = str_replace('D', '', substr($regex, $end + 1));
 
         if (array_diff(str_split($modifiers, 1), self::JS_FLAGS, ['']) !== []) {
             return null;

@@ -12,7 +12,12 @@ namespace Flarum\ExtensionManager\Work;
 use Flarum\Extension\ExtensionManager;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
+use Flarum\ExtensionManager\Apply\Refresh;
 use Flarum\ExtensionManager\Apply\Restore;
+use Flarum\ExtensionManager\Apply\Rollback;
+use Flarum\ExtensionManager\Apply\SwapFinisher;
+use Flarum\ExtensionManager\Apply\Swapper;
+use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Host\CoreVersion;
@@ -31,7 +36,9 @@ use Flarum\ExtensionManager\Run\NotYet;
 use Flarum\ExtensionManager\Run\Reverted;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\Steps;
+use Flarum\ExtensionManager\Run\SwapRecord;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\Settings\SettingsRepositoryInterface;
 use GuzzleHttp\ClientInterface;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
@@ -47,12 +54,20 @@ use RuntimeException;
  *
  * Every doItem() has to be safe to run twice. The driver saves progress AFTER
  * the work, so a process killed in between asks for the same item again on
- * resume. Fetch checks whether the package is already staged; apply's stash is a
- * no-op when the source is already gone; the finalise commands are all
- * idempotent by nature. That is a property to preserve, not an accident.
+ * resume. Fetch checks whether the package is already staged; the swap skips
+ * what its journal records as done and, once registered, everything; the
+ * finalise commands are all idempotent by nature. That is a property to
+ * preserve, not an accident.
  */
 class ComposerSteps implements Steps
 {
+    /** A cache reset asked of the web server went unanswered: see clearWebCache(). */
+    protected bool $webDoesNotAnswer = false;
+
+    public const SWAP = 'put the new files in place';
+
+    public const BRIDGE_STARTED = SwapFinisher::BRIDGE_STARTED;
+
     public function __construct(
         protected TranslatorInterface $translator,
         protected string $installPath,
@@ -96,7 +111,8 @@ class ComposerSteps implements Steps
         return match ($phase) {
             'plan' => ['check the site', 'work out what changes', 'check file permissions'],
             'fetch' => array_map(fn (Change $c) => $c->package, $this->downloadable()),
-            'apply' => array_map(fn (Change $c) => $c->package, $this->applyOrder()),
+            // One item: see Apply\Swapper for why the swaps are not spread over steps.
+            'apply' => $this->plan() === [] ? [] : [self::SWAP],
             /*
              * 'tidy the trash' is LAST, after the site has been checked: an
              * update that is about to be undone automatically must not have its
@@ -118,6 +134,15 @@ class ComposerSteps implements Steps
 
     public function doItem(string $phase, string $item, Run $run): ?string
     {
+        $finisher = $this->finisher();
+
+        // Whoever drives this run, the command line included, which no guard stops.
+        if ($finisher->goingBack()) {
+            $why = $this->translator->trans('flarum-extension-manager.api.run.put_back_resumed');
+
+            throw new Reverted($why, $finisher->resumePutBack($why, true, fn () => (new MigrationLedger($this->translator, $this->workDir))->restoreVersion(resolve(SettingsRepositoryInterface::class))));
+        }
+
         if (! in_array($phase, SavedManifests::BEFORE_LOCK_STAYS, true)) {
             return $this->item($phase, $item, $run);
         }
@@ -136,8 +161,14 @@ class ComposerSteps implements Steps
              * update check would read it and call the site up to date. The
              * rollback still finds the saved copies, for the files it has to
              * move back.
+             *
+             * Not once the new files stand, or while they still may: the guard is up
+             * when even putting them back could not start, and the next request
+             * then finishes the swap by the new lock.
              */
-            SavedManifests::restore($this->workDir, $this->installPath);
+            if (! SwapFinisher::newFilesStand($this->workDir) && ! $finisher->guarding()) {
+                SavedManifests::restore($this->workDir, $this->installPath);
+            }
 
             throw $e;
         }
@@ -152,7 +183,7 @@ class ComposerSteps implements Steps
                 default => $this->resolve(),
             },
             'fetch' => $this->fetchOne($item),
-            'apply' => $this->applyOne($item),
+            'apply' => $this->swap(),
             'finalise' => $this->finalise($item, $run),
             default => null,
         };
@@ -164,8 +195,7 @@ class ComposerSteps implements Steps
      * `--no-install`: this updates composer.lock and NOTHING else. Composer's
      * own install would rebuild a tree; all that is wanted here is the answer to
      * "what moves", which is 16 seconds and 165 MB rather than minutes and a
-     * mutated vendor directory. The install is ours to do, one package at a
-     * time, after the user has seen the list.
+     * mutated vendor directory. The install is ours to do.
      */
     protected function resolve(): string
     {
@@ -727,55 +757,78 @@ class ComposerSteps implements Steps
     }
 
     /**
-     * The plan in the order it is applied: Flarum core LAST.
-     *
-     * A host without processes applies one package per request, and the
-     * moment core's files land every later request gets "Update Flarum".
-     * Alphabetically core was 4th of 27 on rc.8 → nightly, so the other 23
-     * swaps — and the database update after them — could never run. Last, it
-     * is swapped in the same request that brings the database up to date.
-     *
-     * @return list<Change>
+     * Every package swapped, the autoloader rebuilt and, for a core that moved,
+     * the database brought up to date, all in ONE step and in that order, before
+     * the forum reopens. Requests meanwhile get "being updated" (Run\Unfinished).
+     * A failure puts everything back. Once the core bridge has started only its own
+     * Restore does, which reverses the database too; if that refuses, the guard
+     * stays up and the next request finishes forwards.
      */
-    protected function applyOrder(): array
+    protected function swap(): string
     {
         $plan = $this->plan();
-        usort($plan, fn (Change $a, Change $b) => (int) ($a->package === 'flarum/core') <=> (int) ($b->package === 'flarum/core'));
+        $finisher = $this->finisher();
 
-        return $plan;
-    }
+        if ($finisher->guardRemoved()) {
+            $finisher->abandon();
 
-    protected function applyOne(string $package): string
-    {
-        $plan = $this->applyOrder();
-
-        foreach ($plan as $change) {
-            if ($change->package === $package) {
-                $done = $this->applier->applyOne($change);
-
-                /*
-                 * In this request, before anything else can fail. A package
-                 * with `autoload.files` that this swap took away (a removal, or
-                 * a new version without that file) would otherwise kill every
-                 * request in Composer's autoloader, this updater's next step and
-                 * its undo included. See AutoloadFiles.
-                 */
-                if (AutoloadFiles::pruneMissing($this->installPath.'/vendor') !== []) {
-                    $done .= '. '.$this->translator->trans('flarum-extension-manager.api.composer.autoload_files_pruned');
-                }
-
-                $this->dropStaleCode();
-
-                // The last swap of an update that moved Flarum itself.
-                if ($package === end($plan)->package && $this->movesCore($plan)) {
-                    $done .= '. '.$this->bridgeCore();
-                }
-
-                return $done;
-            }
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.repaired_by_hand'));
         }
 
-        throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.not_in_plan', ['package' => $package]));
+        // Composer would run in here after the swap, on whatever this process loaded
+        // before it. A request of the admin page has loaded none of it.
+        if (PHP_SAPI === 'cli' && $this->composer->inProcess() && ! $this->registrar()->isRegistered()) {
+            $this->needsFreshCode();
+        }
+
+        $this->raisePins();
+
+        // Registration runs in this process after the swap: load our own classes
+        // first, so a run that replaces this package never mixes two versions of them.
+        SwapFinisher::preload();
+
+        $result = $finisher->finishOrPutBack($plan, $this->movesCore($plan) ? fn () => $this->bridgeCore() : null);
+
+        $notes = [$this->translator->trans('flarum-extension-manager.api.composer.swapped', ['count' => count($plan)])];
+
+        if ($result['prunedFiles']) {
+            $notes[] = $this->translator->trans('flarum-extension-manager.api.composer.autoload_files_pruned');
+        }
+
+        $notes[] = $this->translator->trans('flarum-extension-manager.api.composer.registered');
+
+        if ($result['bridged'] !== null) {
+            $notes[] = $result['bridged'];
+        }
+
+        return implode('. ', $notes);
+    }
+
+    protected function vendor(): string
+    {
+        return $this->vendorPath !== '' ? $this->vendorPath : $this->installPath.'/vendor';
+    }
+
+    protected function finisher(): SwapFinisher
+    {
+        $vendor = $this->vendor();
+
+        return new SwapFinisher(
+            $this->translator,
+            new Swapper($this->translator, $this->applier, $vendor),
+            $this->registrar(),
+            new Rollback($this->translator, $vendor, StorageDir::of($this->storagePath).'/trash', $this->journal, $this->installPath, $this->workDir),
+            SwapRecord::for($this->translator, $this->storagePath, $vendor, basename($this->workDir)),
+            $vendor,
+            $this->workDir,
+            $this->storagePath,
+            fn () => $this->dropStaleCode(),
+        );
+    }
+
+    protected function registrar(): Registrar
+    {
+        return new Registrar($this->translator, $this->installPath, $this->workDir, $this->composer);
     }
 
     /** @param list<Change> $plan */
@@ -821,13 +874,26 @@ class ComposerSteps implements Steps
             return $this->translator->trans('flarum-extension-manager.api.composer.core_same_version', ['version' => $was]);
         }
 
-        try {
-            (new Opcache($this->translator))->clear();
+        if (@file_put_contents($this->workDir.'/'.self::BRIDGE_STARTED, (string) time()) === false) {
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $this->workDir.'/'.self::BRIDGE_STARTED]));
+        }
 
+        /*
+         * migrate re-saves extensions_enabled without any extension it cannot
+         * load. Put back as it was if the database step fails, before Restore runs.
+         * From the table: a queue worker's repository remembers an older list.
+         */
+        $settings = resolve(SettingsRepositoryInterface::class);
+        $enabledBefore = $db->table('settings')->where('key', 'extensions_enabled')->value('value');
+
+        try {
             if ($this->composer->canSpawn()) {
-                $this->registerWith(null);
+                // A new process: it compiles the new files itself.
                 $this->flarum('migrate', '');
             } else {
+                // Flarum's updater answers from a web worker sharing this worker's
+                // compiled code, which must be the new core's before it is asked.
+                (new Opcache($this->translator))->clear();
                 (new FlarumUpdater($this->translator, $this->http, $this->siteUrl, $this->storagePath))->migrate();
             }
 
@@ -843,16 +909,40 @@ class ComposerSteps implements Steps
 
             return $this->translator->trans('flarum-extension-manager.api.composer.core_moved', ['from' => $was, 'to' => $now]);
         } catch (\Throwable $e) {
+            /*
+             * What migrate did run before it failed, recorded while the new
+             * files (and their down steps) are still in place: without it
+             * Restore reverses nothing and the old core runs on a partly
+             * migrated database.
+             */
+            try {
+                $ledger->after($db, resolve(ExtensionManager::class), $this->vendorPath);
+            } catch (\Throwable) {
+                // Restore still puts the files and the recorded version back.
+            }
+
+            if (is_string($enabledBefore)) {
+                $settings->set('extensions_enabled', $enabledBefore);
+            }
+
             $restore = $this->restore();
 
             if ($restore === null || ! $restore->possible()) {
                 throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.core_db_failed', ['error' => $e->getMessage()]));
             }
 
-            $done = $restore->run();
+            /*
+             * Refused when a migration has no down step: the marker stays
+             * `forward`, so nothing later puts the old core over the migrated
+             * database. The next request finishes the swap forwards and reopens
+             * the forum on the new files, where Flarum's own updater brings the
+             * database the rest of the way.
+             */
+            $failure = $this->translator->trans('flarum-extension-manager.api.composer.core_db_failed_undone', ['error' => $e->getMessage()]);
+            $done = $restore->run($failure);
 
             throw new Reverted(
-                $this->translator->trans('flarum-extension-manager.api.composer.core_db_failed_undone', ['error' => $e->getMessage()]).($done['note'] !== null ? ' '.$done['note'] : ''),
+                $failure.($done['note'] !== null ? ' '.$done['note'] : ''),
                 $done['undone']
             );
         }
@@ -912,27 +1002,6 @@ class ComposerSteps implements Steps
         };
     }
 
-    /**
-     * `install`, not `dump-autoload`, and the difference is whether the
-     * update exists at all.
-     *
-     * Composer's record of what is installed is vendor/composer/installed.json,
-     * not composer.lock — and `dump-autoload` regenerates the autoloader FROM
-     * that record. So a package this pipeline placed by hand was autoloaded by
-     * nothing and invisible to Flarum: the files were right, the lock was right,
-     * every phase reported success, and the extension simply did not appear.
-     * Found by installing one on a real forum and looking for it afterwards.
-     *
-     * `install` reconciles the record with the lock. It is cheap because the
-     * tree already agrees — measured at 2.2s for a one-package change on a
-     * 226-package forum, touching only what moved.
-     *
-     * It does re-extract the packages this run changed, because Composer
-     * trusts its own record rather than the disk. That is a known cost and it
-     * is worth it: the staged apply is what makes the RISKY window atomic and
-     * reversible, and this runs afterwards, against a tree that is already
-     * consistent, where being killed costs a rerun rather than a broken site.
-     */
     /**
      * Clear Flarum's caches, and leave the formatter able to render.
      *
@@ -1100,9 +1169,8 @@ class ComposerSteps implements Steps
         // inside a long-lived process holding the update's classes.
         $this->needsFreshCode();
 
-        $done = $restore->run();
-
         $message = $this->translator->trans('flarum-extension-manager.api.composer.broke_site_restored').' '.$said;
+        $done = $restore->run($message);
 
         if ($done['note'] !== null) {
             $message .= ' '.$done['note'];
@@ -1127,40 +1195,57 @@ class ComposerSteps implements Steps
      */
     protected function clearWebCache(): bool
     {
+        // Asked again, but not waited for again: the forum is closed, and nothing here changes the answer.
+        if ($this->webDoesNotAnswer) {
+            Opcache::requestWebReset($this->storagePath);
+
+            return false;
+        }
+
         if (PHP_SAPI !== 'cli' || $this->storagePath === '' || ($health = $this->health()) === null) {
             return false;
         }
 
         Opcache::requestWebReset($this->storagePath);
 
-        for ($i = 0; $i < 10; $i++) {
-            $health->check(1);   // any answer will do; booting Flarum takes the flag
+        // The forum is closed meanwhile, so never for long.
+        $until = microtime(true) + 5;
+
+        do {
+            $answer = $health->check(1);   // any answer will do; the early bootstrap takes the flag
 
             if (! Opcache::webResetPending($this->storagePath)) {
                 return true;
             }
 
+            // Not reachable from here: the next visitor's request takes it.
+            if ($answer['status'] === null) {
+                break;
+            }
+
             usleep(500_000);
-        }
+        } while (microtime(true) < $until);
+
+        $this->webDoesNotAnswer = true;
 
         return false;
     }
 
     /**
-     * Straight after the files change, not at the end of the run.
+     * Straight after the files change, as the forum reopens, not at the end of
+     * the run: the web server would go on running a package's old compiled
+     * extend.php against its new files until it looks at them again.
      *
-     * With revalidate_freq=60 the web server kept running a package's OLD
-     * compiled extend.php against its NEW files for every step between the swap
-     * and 'code cache'. fof/best-answer 2.0.0 deleted a service provider its
-     * beta still registered, and every page and the admin panel on fbsfb.com
-     * answered "class not found" until the cache was cleared (2026-10-15).
+     * On the web, not at the start of the swap either: a reset cannot complete
+     * while this worker still uses the shared cache, and the cache is bypassed
+     * until it does.
      */
     protected function dropStaleCode(): void
     {
         if (PHP_SAPI !== 'cli') {
             (new Opcache($this->translator))->clear();
-        } else {
-            $this->clearWebCache();
+        } elseif (! $this->clearWebCache() && $this->storagePath !== '' && ! Opcache::webResetPending($this->storagePath)) {
+            Opcache::requestWebReset($this->storagePath);
         }
     }
 
@@ -1178,12 +1263,10 @@ class ComposerSteps implements Steps
         return new Restore(
             $this->translator,
             $this->vendorPath,
-            $this->installPath,
             $this->workDir,
-            StorageDir::of($this->storagePath).'/trash',
             $this->journal,
-            $this->composer,
-            $this->storagePath
+            $this->finisher(),
+            new Refresh($this->translator, $this->installPath, $this->storagePath, $this->composer)
         );
     }
 
@@ -1325,134 +1408,44 @@ class ComposerSteps implements Steps
             throw new RuntimeException($permissions->explain($blocked));
         }
 
-        return $this->translator->trans('flarum-extension-manager.api.composer.permissions_ok').($setAside !== '' ? '. '.$setAside : '');
+        return $this->translator->trans('flarum-extension-manager.api.composer.permissions_ok').($setAside !== '' ? '. '.$setAside : '').$this->copyWarning();
     }
 
     /**
-     * Make Composer's record and autoloader match the tree, without letting it
-     * re-extract anything. See InstalledRecord for the outage this prevents.
-     *
-     * The dry run is the guard, not a formality. If Composer would still
-     * change files after the record is synced, something disagrees that this
-     * step does not understand — and finding that out by letting Composer
-     * delete its own dependencies is how a site goes down. Stopping here leaves
-     * the applied tree in place and rollback available.
+     * The swap is renames only when the run's folder and vendor/ share a
+     * filesystem; otherwise every package is copied while the forum answers
+     * "being updated" (common with Docker volumes). Said up front.
+     */
+    protected function copyWarning(): string
+    {
+        $here = @stat($this->workDir);
+        $vendor = @stat($this->vendor());
+
+        return is_array($here) && is_array($vendor) && $here['dev'] !== $vendor['dev']
+            ? '. '.$this->translator->trans('flarum-extension-manager.api.composer.swap_copies')
+            : '';
+    }
+
+    /**
+     * The swap registers in its own step; this checks that it did, registering
+     * only if a run reached here without it, and ends that run's marker.
      */
     protected function register(): string
     {
-        $this->needsFreshCode();
+        $registrar = $this->registrar();
 
-        $this->raisePins();
-
-        $inProcess = $this->composer->inProcess();
-        $snapshot = $inProcess ? $this->snapshotAutoloader() : null;
-
-        try {
-            $done = $this->registerWith($snapshot);
+        if (! $registrar->isRegistered()) {
+            $this->needsFreshCode();
+            $this->raisePins();
+            $registrar->register();
             $this->dropStaleCode();
-
-            return $done;
-        } catch (\Throwable $e) {
-            if ($snapshot !== null) {
-                $this->restoreAutoloader($snapshot);
-            }
-
-            throw $e;
-        }
-    }
-
-    protected function registerWith(?string $snapshot): string
-    {
-        (new InstalledRecord($this->translator, $this->installPath))->syncFromLock();
-
-        $dry = $this->composer->run(['install', '--no-scripts', '--dry-run']);
-        if ($dry['code'] !== 0) {
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.composer_failed')."\n".$dry['output']);
         }
 
-        $planned = InstalledRecord::plannedOperations($dry['output']);
-        if ($planned > 0) {
-            throw new RuntimeException(
-                $this->translator->trans('flarum-extension-manager.api.composer.still_wants_changes', ['count' => $planned])."\n"
-                .$dry['output']
-            );
+        if ((Swapping::read($this->vendor())['run'] ?? null) === basename($this->workDir)) {
+            Swapping::end($this->translator, $this->vendor());
         }
 
-        if ($snapshot === null) {
-            return $this->composerCommand(['install', '--no-scripts'], $this->translator->trans('flarum-extension-manager.api.composer.registered'));
-        }
-
-        /*
-         * In-process, the autoloader is written by THIS request, and a host
-         * that kills it mid-write would leave vendor/composer half old, half
-         * new: every page a fatal. The snapshot taken before the record was
-         * synced goes back on the way down, so a kill leaves the autoloader
-         * exactly as the apply phase left it — which rollback understands.
-         */
-        $done = false;
-        register_shutdown_function(function () use (&$done, $snapshot): void {
-            // @phpstan-ignore booleanNot.alwaysTrue ($done is set by reference once the work completes)
-            if (! $done) {
-                $this->restoreAutoloader($snapshot);
-            }
-        });
-
-        try {
-            return $this->composerCommand(['install', '--no-scripts'], $this->translator->trans('flarum-extension-manager.api.composer.registered'));
-        } finally {
-            $done = true;
-        }
-    }
-
-    /**
-     * Copy Composer's record and autoloader aside before an in-process install.
-     */
-    protected function snapshotAutoloader(): string
-    {
-        $dir = $this->workDir.'/register.before';
-        $source = $this->installPath.'/vendor/composer';
-
-        if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.autoloader_copy_failed'));
-        }
-
-        foreach ([...(glob($source.'/*.php') ?: []), $source.'/installed.json', $this->installPath.'/vendor/autoload.php'] as $file) {
-            if (is_file($file) && ! copy($file, $dir.'/'.$this->snapshotName($file))) {
-                throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.autoloader_copy_failed'));
-            }
-        }
-
-        return $dir;
-    }
-
-    protected function restoreAutoloader(string $dir): void
-    {
-        foreach (glob($dir.'/*') ?: [] as $saved) {
-            $name = basename($saved);
-            $target = $name === 'autoload.php'
-                ? $this->installPath.'/vendor/autoload.php'
-                : $this->installPath.'/vendor/composer/'.substr($name, strlen('composer.'));
-
-            self::replaceFile($saved, $target);
-        }
-    }
-
-    protected function snapshotName(string $file): string
-    {
-        return basename(dirname($file)) === 'composer' ? 'composer.'.basename($file) : basename($file);
-    }
-
-    protected function composerCommand(array $args, string $note): string
-    {
-        $raised = $this->raisePins();
-
-        $result = $this->composer->run($args);
-
-        if ($result['code'] !== 0) {
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.composer_failed')."\n".$result['output']);
-        }
-
-        return $note;
+        return $this->translator->trans('flarum-extension-manager.api.composer.registered');
     }
 
     /** `flarum migrate`, writing down what it ran so undo can reverse it. See MigrationLedger. */

@@ -11,7 +11,9 @@ namespace Flarum\Realtime\Push\Jobs;
 
 use Flarum\Discussion\Discussion;
 use Flarum\Realtime\Push\Audience;
+use Flarum\Realtime\Push\ServerReachability;
 use Flarum\User\User;
+use Illuminate\Queue\Jobs\SyncJob;
 use Pusher\Pusher;
 
 /**
@@ -57,6 +59,11 @@ class SendRemovalJob extends Job
         [$userIds, $public] = $this->type === 'posts'
             ? $this->postAudience($audience)
             : $this->discussionAudience($audience);
+
+        // Inline, don't wait again on a server that finding the audience couldn't reach.
+        if ($this->job instanceof SyncJob && resolve(ServerReachability::class)->isUnreachable()) {
+            return;
+        }
 
         $payload = [
             'data' => ['type' => $this->type, 'id' => (string) $this->id],

@@ -42,18 +42,26 @@ export default class ComposerPostPreview extends Component {
 
       preview = content;
 
-      this.attrs.surround(() => {
-        s9e.TextFormatter.preview(preview || '', vnode.dom);
-
-        // The JS formatter works from the raw text alone, so it cannot know
-        // which links point back at this forum. Applied after it runs, so the
-        // preview matches what the server will render.
-        labelDiscussionLinks(vnode.dom);
-      });
+      this.attrs.surround(() => this.renderPreview(preview || ''));
     };
     updatePreview();
 
     this.updateInterval = setInterval(updatePreview, 50);
+  }
+
+  /**
+   * Runs each time the content changes, outside Mithril's redraws: extend it to
+   * adjust the rendered HTML.
+   *
+   * @param {string} content
+   */
+  renderPreview(content) {
+    s9e.TextFormatter.preview(content, this.element);
+
+    // The JS formatter works from the raw text alone, so it cannot know
+    // which links point back at this forum. Applied after it runs, so the
+    // preview matches what the server will render.
+    labelDiscussionLinks(this.element);
   }
 
   onremove(vnode) {

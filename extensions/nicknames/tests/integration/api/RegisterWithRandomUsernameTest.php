@@ -12,9 +12,11 @@ namespace Flarum\Nicknames\Tests\Integration\Api;
 use Flarum\Extend;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\RegistrationToken;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 
 class RegisterWithRandomUsernameTest extends TestCase
 {
@@ -176,5 +178,48 @@ class RegisterWithRandomUsernameTest extends TestCase
             'empty' => [''],
             'whitespace' => ['   '],
         ];
+    }
+
+    #[Test]
+    public function username_from_the_registration_token_wins_over_a_random_one()
+    {
+        $response = $this->registerWithToken(['username' => 'provided', 'email' => 'provided@example.com']);
+
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(201, $response->getStatusCode(), $body);
+        $this->assertEquals('provided', User::find(json_decode($body, true)['data']['id'])->username);
+    }
+
+    #[Test]
+    public function username_is_random_when_the_registration_token_has_none()
+    {
+        $response = $this->registerWithToken(['email' => 'provided@example.com']);
+
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(201, $response->getStatusCode(), $body);
+        $this->assertMatchesRegularExpression('/^user_[a-f0-9]{8}$/', User::find(json_decode($body, true)['data']['id'])->username);
+    }
+
+    private function registerWithToken(array $provided): ResponseInterface
+    {
+        // The token is saved through the app's database connection.
+        $this->app();
+
+        $token = RegistrationToken::generate('facebook', '1234', $provided, []);
+        $token->save();
+
+        return $this->send(
+            $this->request('POST', '/api/users', [
+                'json' => [
+                    'data' => [
+                        'attributes' => [
+                            'token' => $token->token,
+                        ],
+                    ],
+                ],
+            ])
+        );
     }
 }

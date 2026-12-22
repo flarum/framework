@@ -9,6 +9,6 @@
     </x-slot:body>
 
     <x-slot:preview>
-        {!! $blueprint->reply->formatContent() !!}
+        {!! $blueprint->reply->formatContentFor($user) !!}
     </x-slot:preview>
 </x-mail::html.notification>

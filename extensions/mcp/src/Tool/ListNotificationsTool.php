@@ -13,23 +13,26 @@ use DateTimeInterface;
 use Flarum\Api\JsonApi;
 use Flarum\Mcp\Capability\McpContext;
 use Flarum\Mcp\Capability\Tool;
-use Flarum\Notification\NotificationRepository;
+use Flarum\Notification\Notification;
+use Flarum\Search\SearchCriteria;
+use Flarum\Search\SearchManager;
 use Flarum\User\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
 /**
  * Reads notifications without marking them seen. The `notifications` Index
  * endpoint cannot be used: it sets the actor's `read_notifications_at` (the
- * forum's "seen" badge) before listing, so this reads through the repository
- * that endpoint's searcher uses, with the same grouping and subject visibility,
- * and shapes each notification as the API serialises it.
+ * forum's "seen" badge) before listing, so this reads through that endpoint's
+ * searcher, with the same grouping and subject visibility, and shapes each
+ * notification as the API serialises it.
  */
 class ListNotificationsTool extends Tool
 {
     public const int MAX_LIMIT = 50;
 
     public function __construct(
-        protected NotificationRepository $notifications,
+        protected SearchManager $search,
         protected JsonApi $api,
     ) {
     }
@@ -74,7 +77,8 @@ class ListNotificationsTool extends Tool
         $actor = $context->actor;
         $limit = max(1, min(static::MAX_LIMIT, (int) ($arguments['limit'] ?? 20)));
 
-        $models = $this->notifications->findByUser($actor, $limit);
+        /** @var Collection<int, Notification> $models */
+        $models = $this->search->query(Notification::class, new SearchCriteria($actor, [], $limit))->getResults();
 
         // As the API's eager load does, only senders the actor may see.
         $models->load(['fromUser' => fn (Relation $query) => $query->whereVisibleTo($actor)]);

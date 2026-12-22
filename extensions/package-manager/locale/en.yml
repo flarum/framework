@@ -27,7 +27,7 @@ flarum-extension-manager:
         search_button: Search
         searching: Searching…
         hint: >-
-          Every Flarum extension published on Packagist, most widely used first.
+          Flarum extensions published on Packagist, most widely used first. Abandoned ones only appear when you search.
         # Against the version this forum RUNS, not against "Flarum 2". A forum on
         # 2.0.0 and one on 2.1.0 get different answers, and saying which version
         # was used is what makes the badge checkable.
@@ -234,6 +234,10 @@ flarum-extension-manager:
         remove: Removing {packages}
         more: "{shown} and {count} more"
       details: Update details
+      # Shown over the log once the reader has scrolled up and newer lines arrived below.
+      new_lines: New lines below
+      # Read out for the log box, which takes keyboard focus so it can be scrolled.
+      log_label: Update log
       start_failed: >-
         The update could not be started, and the forum did not say why. Nothing has
         changed.
@@ -250,6 +254,7 @@ flarum-extension-manager:
         check_the_site: Checking the site
         work_out_what_changes: Working out what changes
         check_file_permissions: Checking file permissions
+        put_the_new_files_in_place: Putting the new files in place
         register: Updating Composer's records
         migrations: Running database migrations
         assets: Publishing assets
@@ -270,8 +275,8 @@ flarum-extension-manager:
         changed the database ({count, plural, one {# change} other {# changes}}). Undoing reverses those too,
         which removes anything stored in what they added.
       rollback_failed: >-
-        The rollback itself failed. Nothing was deleted at any point, so the old
-        files are still under storage/extension-manager/trash.
+        The undo did not answer. If it was cut off, the forum finishes it by
+        itself: reload the page in a moment to see how it ended.
       dismiss: Dismiss
       reload_page: Reload the page
       reload_page_why: This page still has the previous versions' code and version numbers until it reloads.
@@ -296,6 +301,20 @@ flarum-extension-manager:
         This page has failed to reach the forum {count} times in a row. The update
         itself is unaffected — it keeps its place on disk — and this will keep
         trying.{watching, select, yes { Showing progress read-only.} other {}}
+      poll_paused: >-
+        This page stopped trying after failing to reach the forum {count} times in a
+        row. The update keeps its place on disk. A queue worker carries it on, and
+        so do the forum's own visitors on most hosts (PHP-FPM or LiteSpeed). Press
+        Keep trying to watch it again.
+      keep_trying: Keep trying
+      swapping_now: >-
+        The new files are going in. The forum answers again in a few seconds.
+      stop: Stop the update
+      stop_confirm: >-
+        Stop this update? It has not changed any of the forum's files yet, and
+        composer.json and composer.lock go back to how they were.
+      stopping: Stopping…
+      stop_failed: The update could not be stopped.
 
     composer:
       title: Sources
@@ -544,9 +563,9 @@ flarum-extension-manager:
       php_override_hint: If you know where the command-line PHP is, enter its full path below and the Extension Manager will check it and use it.
       summary_in_process: >-
         Everything works on this host, with Composer running inside the web
-        request because separate processes are not allowed. Updates still
-        replace one package at a time, journalled, so they stay safe and
-        reversible.
+        request because separate processes are not allowed. An update still
+        keeps the previous version of everything it replaces, so it can be
+        undone.
       summary_in_process_time: >-
         Updates work here, with Composer running inside the web request. This
         host's time limit is short and locked, so the first update may need a
@@ -617,7 +636,6 @@ flarum-extension-manager:
       missing: "Composer itself could not be found. It ships with the Extension Manager, so this usually means the install is incomplete — reinstalling the extension should restore it."
       needs_git: "Composer needed to run git (for a Git or path repository) and this host does not allow PHP to start other programs. For a GitHub or GitLab repository, add an access token under the Extension Manager → Sources so Composer uses their API instead of git; otherwise install the package from a Composer repository (Packagist, Private Packagist or Satis)."
       no_archive: "There is no downloadable archive for {package}. It is probably installed from source or a path repository, which the Extension Manager cannot fetch."
-      not_in_plan: "{package} is not in the plan."
       nothing_changed_install: "Nothing changed — that package is already installed at this version."
       nothing_changed_remove: "Nothing changed — that package was not a direct requirement of this site."
       nothing_moved_pinned: "Nothing moved, because {pins}. A newer version cannot be installed until that requirement is changed."
@@ -630,6 +648,8 @@ flarum-extension-manager:
       pinned_to: "{package} is pinned to {constraint}"
       plan_unwritable: "Could not save the plan to {path}. Check the disk is not full and that the directory is writable. Nothing was changed."
       registered: "Composer now knows about the change"
+      swapped: "{count, plural, one {# package} other {# packages}} put in place"
+      swap_copies: "storage/ and vendor/ are on different filesystems here, so putting the new files in place copies them instead of moving them, and the forum shows \"This forum is being updated\" for longer. Putting both on the same filesystem keeps that to a few seconds."
       reread_done: "The web server has re-read the new files."
       resolve_failed: "Composer could not work out an update:"
       abandoned_blocked: "This forum's Composer settings block abandoned packages, and {mode, select, install {the install} other {the update}} needs {packages}, which {count, plural, one {is} other {are}} abandoned. To allow {count, plural, one {it} other {them}}, list {count, plural, one {it} other {them}} under \"{setting}\" in composer.json. Composer's own words:"
@@ -699,6 +719,8 @@ flarum-extension-manager:
     fs:
       create_failed: "Could not create {path}"
       read_failed: "Could not read {path}."
+      remove_failed: "Could not remove {path}."
+      write_failed: "Could not write {path}. Check that the folder is writable and the disk is not full."
     git:
       add_token: "Add a GitHub token under the Extension Manager → Sources so Composer reads these through GitHub's API instead: {urls}."
       blocked: "Nothing was changed. This host does not allow PHP to start other programs, so Composer cannot run git, and some of this site's package sources need it."
@@ -724,7 +746,7 @@ flarum-extension-manager:
       opcache_off_why: "Nothing stands between the files an update writes and the code that runs."
       opcache_rereads: "PHP re-reads changed files every {seconds, plural, one {# second} other {# seconds}}"
       opcache_restart: "This host never re-reads changed files and the cache cannot be cleared from here, so PHP-FPM has to be restarted for an update to take effect."
-      summary_full: "Everything works on this host. Updates replace one package at a time, which is safe and reversible."
+      summary_full: "Everything works on this host. An update keeps the previous version of everything it replaces, so it can be undone."
       summary_none: "This host does not have enough memory for Composer to work out what an update involves. Everything else is ready — ask your host to raise memory_limit to 256 MB."
       summary_targeted: "You can update extensions one at a time here. Updating Flarum itself needs a little more memory than this host allows."
       time_limit: "Execution limit: {seconds} seconds"
@@ -792,12 +814,17 @@ flarum-extension-manager:
       command_failed: "The files are back, but `php flarum {command}` failed, so the forum may still be serving the newer version's assets. Run `php flarum assets:publish`, `php flarum cache:clear` and `php flarum extension-manager:repair-formatter` and `php flarum extension-manager:rebuild-assets` to finish."
       composer_failed: "The files are back, but Composer could not be run here ({error}). Run `composer install` to finish putting things back."
       migrations_queued: "database changes queued to be reversed on the next request"
-      record_failed: "The files are back, but Composer could not update its own record. Run `composer install` to finish putting things back."
+      record_from_copy: "Composer's record and autoloader put back from the copy taken before the update"
       record_put_back: "Composer's record put back"
     rollback:
+      already: "This update has already been undone."
       busy: "This update is still working on a step, so it can't be rolled back yet. Try again in a minute."
+      copies_gone: "This update can't be undone: the copies of {packages} from before it are no longer there."
+      core_changed: "Flarum itself has been updated since this update ran, so it can't be undone: its old files were written for the previous Flarum."
       move_aside_failed: "Could not move {path} aside during rollback"
       nothing: "There is nothing to roll back."
+      newer_run: "Another update has started since, so nothing was undone. Reload the page to see it."
+      not_writable: "Nothing was undone: the web server's user cannot move these folders, usually because a command was run as root. Give them back to it, then try again:\n{paths}"
       nothing_changed: "That update never got as far as changing anything, so there is nothing to undo."
       put_back_failed: "Could not put {file} back from {from}"
       remove_failed: "Could not remove {path} during rollback"
@@ -816,6 +843,17 @@ flarum-extension-manager:
       no_worker: "There is no background worker on this forum, so keep this page open until it finishes. It will pick up where it left off if you do close it."
       nothing_to_undo: "nothing to undo"
       put_back: "Put back automatically: {undone}"
+      core_swap_put_back: "Flarum's files were being swapped when the update stopped, before its database could be updated, so everything was put back."
+      repaired_by_hand: "This update stopped while its files were going in, and they have been put right by hand since, so it ends here and can't be undone. If you have not yet, run \"php flarum migrate\"."
+      swap_kept_stopping: "This host kept stopping the forum while it finished putting the new files in place, so everything was put back."
+      put_back_resumed: "An earlier attempt to put this update back was interrupted; it has now been finished."
+      swap_finished_early: "The new files were put in place by the forum itself, after the step that started it was cut off."
+      swap_other_run: "Another update ({run}) stopped while it was moving files and has not been finished or put back yet, so this one has not moved anything."
+      stop_gone: "That update has already finished or been replaced by another. Reload the page."
+      stop_too_late: "The new files are already in place, so this update can no longer be stopped: stopping now would leave extensions without their database changes. Let it finish, then use Undo if you want it back."
+      stop_too_late_started: "This update has just started putting its new files in place, so it can no longer be stopped. Let it finish, then use Undo if you want it back."
+      stop_manifests_left: "{files} could not be put back as they were before this update. Copy them back from {dir} before you update again."
+      stopped_by: "Stopped by {name}"
       queue_worker: "queue worker"
       rolled_back: "Rolled back: {undone}"
       starting: "Starting"
@@ -830,6 +868,8 @@ flarum-extension-manager:
       abandoned_no_usable: "{name} is abandoned and no longer maintained, and none of the packages suggested in its place can be installed either, so it was not installed."
       in_progress: "An update is already in progress."
       in_progress_stale: "An update is already in progress, though nothing has moved for {minutes} minutes."
+      undo_unfinished: "An undo is still taking its database changes back. Wait a moment, then try again. Nothing was started."
+      swap_unfinished: "An earlier update stopped while it was moving files, and has not been finished or put back yet. Open the forum once so it can settle it, then try again. Nothing was started."
       lock_unwritable: "Could not create the update lock in {path}. Make sure the web server can write to that folder, then try again. Nothing was started."
       no_nightly: "There is no nightly build to move to: Packagist has no development branch for this Flarum, or could not be reached. Nothing was started."
       not_a_package: "That is not a package name: {package}"

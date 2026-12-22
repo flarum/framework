@@ -12,7 +12,7 @@ type ModelType = Post | (Model & {
 export interface IPostMetaAttrs extends ComponentAttrs {
     /** Can be a post or similar model like private message */
     post: ModelType;
-    permalink?: () => string;
+    permalink?: () => string | null;
 }
 /**
  * The `PostMeta` component displays the time of a post, and when clicked, shows

@@ -23,10 +23,10 @@ use Illuminate\Database\Eloquent\Relations\Relation;
  * and rendering it looks up whom it mentions. Loaded for every message at
  * once, rather than one by one.
  *
- * A relation loaded here is serialised as it is, so each is loaded as it
- * would be without this: the conversation scoped to what the actor may see,
- * its members and their groups in full (UserResource leaves out the hidden
- * groups), and mentions as flarum/mentions renders them.
+ * A relation loaded here is serialised as it is when included, so each is
+ * loaded as the API would: the conversation and its users scoped to what the
+ * actor may see, their groups in full (UserResource leaves out the hidden
+ * ones), and mentions as flarum/mentions renders them.
  *
  * Not through eagerLoadWhere('subject'), which would replace core's own
  * loading of the other subjects' relations.
@@ -55,8 +55,9 @@ class LoadLikedMessageSubjects
 
         $relations = [
             'dialog' => $this->scopedBy('dialogs', $context),
-            'dialog.users',
+            'dialog.users' => $this->scopedBy('users', $context),
             'dialog.users.groups',
+            'dialog.directMembers.groups',
         ];
 
         if ($this->extensions->isEnabled('flarum-mentions')) {

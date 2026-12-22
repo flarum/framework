@@ -11,8 +11,12 @@ namespace Flarum\User;
 
 use Illuminate\Contracts\Filesystem\Cloud;
 use Illuminate\Contracts\Filesystem\Factory;
+use Illuminate\Database\Connection;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Str;
 use Intervention\Image\Interfaces\ImageInterface;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 class AvatarUploader
 {
@@ -25,8 +29,11 @@ class AvatarUploader
         '@3x' => 300,
     ];
 
-    public function __construct(Factory $filesystemFactory)
-    {
+    public function __construct(
+        Factory $filesystemFactory,
+        protected ?ConnectionInterface $db = null,
+        protected ?LoggerInterface $logger = null,
+    ) {
         $this->uploadDir = $filesystemFactory->disk('flarum-avatars');
     }
 
@@ -131,17 +138,54 @@ class AvatarUploader
 
     /**
      * Delete the base file and all HiDPI variants (@2x, @3x) for a given base path.
-     * Safe to call with external URLs — the filesystem exists() check guards against it.
+     * Defers removal until after the current database transaction commits when a
+     * connection is available. Safe to call with external URLs.
      */
     public function deleteAllVariants(string $basePath): void
     {
+        if ($this->db instanceof Connection) {
+            $this->db->afterCommit(fn () => $this->deleteAllVariantsOrLog($basePath));
+
+            return;
+        }
+
+        $this->deleteAllVariantsNow($basePath);
+    }
+
+    protected function deleteAllVariantsNow(string $basePath): bool
+    {
         // Derive all variant paths from the base path (e.g. "abc.webp" → "abc@2x.webp")
         $paths = $this->variantPaths($basePath);
+        $deleted = true;
 
         foreach ($paths as $path) {
-            if ($this->uploadDir->exists($path)) {
-                $this->uploadDir->delete($path);
+            if ($this->uploadDir->exists($path) && ! $this->uploadDir->delete($path)) {
+                $deleted = false;
             }
+        }
+
+        return $deleted;
+    }
+
+    protected function deleteAllVariantsOrLog(string $basePath): void
+    {
+        $context = [];
+
+        try {
+            $deleted = $this->deleteAllVariantsNow($basePath);
+            $reason = 'the disk refused';
+        } catch (Throwable $e) {
+            $deleted = false;
+            $reason = $e->getMessage();
+            $context = ['exception' => $e];
+        }
+
+        if (! $deleted) {
+            $logger = $this->logger ?? resolve(LoggerInterface::class);
+            $logger->error(
+                sprintf('Could not delete the avatar [%s]: %s', $basePath, $reason),
+                $context
+            );
         }
     }
 

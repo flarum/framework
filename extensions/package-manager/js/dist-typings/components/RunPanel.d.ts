@@ -43,6 +43,15 @@ export default class RunPanel extends Component<RunPanelAttrs> {
         handler: (e: RequestError) => void;
         clear: () => void;
     };
+    /** Stopped trying after PAUSE_AFTER failures; Keep trying starts again. */
+    protected paused: boolean;
+    /** The forum answered "the new files are going in": seconds, not a failure. */
+    protected swapping: boolean;
+    protected stopping: boolean;
+    /** The run Stop was pressed on: a pending "Stopping…" never carries over to another. */
+    protected stoppedRun: string | null;
+    /** Consecutive failures to read progress (GET /state) too. */
+    protected failedReads: number;
     /** The run the loop is following, so a new one starts with a clean slate. */
     protected following: string | null;
     /** The run whose abandoned packages the live region has already announced. */
@@ -68,6 +77,9 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     shownPhases(run: Run): string[];
     phases(run: Run): JSX.Element;
     bar(run: Run): JSX.Element;
+    protected filesGoingIn(e: RequestError): boolean;
+    /** "The new files are going in" is the update working, not a failure to alert about. */
+    protected pollFailed(e: RequestError): void;
     poll(): void;
     tick(): void;
     /**
@@ -77,7 +89,9 @@ export default class RunPanel extends Component<RunPanelAttrs> {
      * driving again by itself.
      */
     protected watch(): void;
+    keepTrying(): void;
+    stop(runId: string): void;
     /** Undoing a run is asked for, finished or failed, and says whether the database goes back too. */
     confirmRollback(run: Run): void;
-    rollback(): void;
+    rollback(runId: string): void;
 }

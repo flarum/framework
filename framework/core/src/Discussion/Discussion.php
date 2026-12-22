@@ -64,8 +64,6 @@ class Discussion extends AbstractModel
 
     /**
      * An array of posts that have been modified during this request.
-     *
-     * @var array
      */
     protected array $modifiedPosts = [];
 

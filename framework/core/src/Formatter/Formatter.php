@@ -142,12 +142,27 @@ class Formatter
 
     public function unparse(?string $xml, mixed $context = null): ?string
     {
+        return $this->unparseWith($xml, $context, null);
+    }
+
+    /**
+     * Unparse content to show it to someone, rather than to edit it: callbacks
+     * are given the viewer, so they can leave out what that user cannot see.
+     * Parsing the result again may therefore not give the same content.
+     */
+    public function unparseFor(User $viewer, ?string $xml, mixed $context = null): ?string
+    {
+        return $this->unparseWith($xml, $context, $viewer);
+    }
+
+    protected function unparseWith(?string $xml, mixed $context, ?User $viewer): ?string
+    {
         if ($xml === null) {
             return null;
         }
 
         foreach ($this->unparsingCallbacks as $callback) {
-            $xml = $callback($context, $xml);
+            $xml = $callback($context, $xml, $viewer);
         }
 
         return Unparser::unparse($xml);
@@ -396,7 +411,7 @@ class Formatter
 
     /**
      * Resolve titles per render: the formatter can outlive the viewing actor.
-     * Requestless renders, including email views, may only expose public titles.
+     * Renders without an actor may only expose public titles.
      */
     protected function configureDiscussionTitles(string $xml, ?ServerRequestInterface $request): string
     {

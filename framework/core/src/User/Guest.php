@@ -16,8 +16,6 @@ class Guest extends User
 {
     /**
      * Override the ID of this user, as a guest does not have an ID.
-     *
-     * @var int
      */
     public int $id = 0;
 

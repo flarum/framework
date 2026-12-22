@@ -10,7 +10,7 @@
 namespace Flarum\Api\Controller;
 
 use Flarum\Api\JsonApi;
-use Flarum\Forum\Branding\StoredFiles;
+use Flarum\Forum\Branding\ImageUpload;
 use Flarum\Forum\Branding\ThemeImages;
 use Flarum\Foundation\ValidationException;
 use Flarum\Http\RequestUtil;
@@ -20,7 +20,6 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\EncodedImageInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -81,17 +80,10 @@ abstract class UploadImageController extends ShowForumController
 
         $encodedImage = $this->makeImage($file);
 
-        $filePathSettingKey = $this->filePathSettingKey($request, $file);
-
-        if (($path = $this->settings->get($filePathSettingKey)) && $this->uploadDir->exists($path)) {
-            $this->uploadDir->delete($path);
-        }
-
-        $uploadName = $filenamePrefix.'-'.Str::lower(Str::random(8)).'.'.$this->fileExtension($request, $file);
-
-        $this->uploadDir->put($uploadName, $encodedImage, StoredFiles::options($uploadName));
-
-        $this->settings->set($filePathSettingKey, $uploadName);
+        $upload = new ImageUpload($this->uploadDir, $this->settings);
+        $upload->file($this->filePathSettingKey($request, $file), $encodedImage, $filenamePrefix, $this->fileExtension($request, $file));
+        $this->prepareUpload($upload, $file, $encodedImage);
+        $upload->save();
 
         $this->afterStore($request, $file);
 
@@ -104,9 +96,13 @@ abstract class UploadImageController extends ShowForumController
 
     abstract protected function makeImage(UploadedFileInterface $file): EncodedImageInterface|StreamInterface|string;
 
+    protected function prepareUpload(ImageUpload $upload, UploadedFileInterface $file, EncodedImageInterface|StreamInterface|string $image): void
+    {
+    }
+
     /**
      * Runs after the image has been stored and its setting saved, before the
-     * forum document is returned. Override it to store derived images.
+     * forum document is returned.
      */
     protected function afterStore(ServerRequestInterface $request, UploadedFileInterface $file): void
     {

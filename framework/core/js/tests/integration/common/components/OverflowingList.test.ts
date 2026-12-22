@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import m from 'mithril';
 import mq from 'mithril-query';
@@ -9,11 +10,9 @@ beforeAll(() => bootstrapForum());
 
 /**
  * jsdom has no layout engine: every element measures zero and nothing ever
- * overflows, so the collapsing itself cannot be exercised here — that
- * arithmetic is covered directly in the unit tests for `countItemsThatFit`.
- * What these check is the markup either side of that decision: what renders
- * when nothing is collapsed, and what the overflow menu looks like when
- * something is.
+ * overflows. Most of these check the markup either side of that decision: what
+ * renders when nothing is collapsed, and what the overflow menu looks like when
+ * something is. The measuring tests at the end stub the layout instead.
  */
 function items(...labels: string[]) {
   const list = new ItemList();
@@ -65,8 +64,7 @@ describe('OverflowingList renders its items', () => {
 describe('OverflowingList overflow menu', () => {
   /**
    * Force a collapsed state. `visibleCount` is what the measuring pass would
-   * normally set; setting it directly is the only way to see the collapsed
-   * markup in an environment with no layout.
+   * normally set; setting it directly keeps these independent of the layout.
    */
   function collapsedTo(visible: number, ...labels: string[]) {
     class Collapsed extends OverflowingList {
@@ -111,5 +109,99 @@ describe('OverflowingList overflow menu', () => {
     expect(rendered).toHaveElement('.OverflowingList-toggle');
     expect(rendered).toContainRaw('One');
     expect(rendered).toContainRaw('Two');
+  });
+});
+
+describe('OverflowingList measuring', () => {
+  let containerWidth: number;
+  let columnGap: string;
+  let root: HTMLElement;
+
+  const widthOf = (el: Element) => {
+    if (el.classList.contains('OverflowingList-toggle')) return 50;
+    if (el.tagName === 'LI') return 100;
+    return containerWidth;
+  };
+
+  beforeEach(() => {
+    const realComputedStyle = window.getComputedStyle.bind(window);
+
+    jest.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      if (!el.classList.contains('OverflowingList')) return realComputedStyle(el, pseudo);
+
+      return { display: 'flex', flexDirection: 'row', columnGap } as CSSStyleDeclaration;
+    });
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { width: widthOf(this) } as DOMRect;
+    });
+    jest.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return widthOf(this);
+    });
+
+    const container = document.createElement('div');
+    root = container.appendChild(document.createElement('div'));
+    document.body.appendChild(container);
+  });
+
+  afterEach(() => {
+    m.mount(root, null);
+    root.parentElement!.remove();
+    jest.restoreAllMocks();
+  });
+
+  function mountIn(width: number, gap: string) {
+    containerWidth = width;
+    columnGap = gap;
+    m.mount(root, { view: () => m(OverflowingList, { items: items('One', 'Two', 'Three', 'Four') }) });
+    settle();
+  }
+
+  function resizeTo(width: number, gap: string) {
+    containerWidth = width;
+    columnGap = gap;
+    window.dispatchEvent(new Event('resize'));
+    settle();
+  }
+
+  function settle() {
+    for (let i = 0; i < 4; i++) m.redraw.sync();
+  }
+
+  const shown = () => root.querySelectorAll('.OverflowingList > li:not(.OverflowingList-toggle)').length;
+
+  it('ignores a gap that is not set', () => {
+    mountIn(400, 'normal');
+    expect(shown()).toBe(4);
+
+    resizeTo(399, 'normal');
+    expect(shown()).toBe(3);
+  });
+
+  it('counts the gaps between items', () => {
+    mountIn(472, '24px');
+    expect(shown()).toBe(4);
+
+    resizeTo(471, '24px');
+    expect(shown()).toBe(3);
+  });
+
+  it('counts the gap before the toggle', () => {
+    // 3 × 100 + 2 × 24, then 24 + 50 for the toggle.
+    mountIn(422, '24px');
+    expect(shown()).toBe(3);
+
+    resizeTo(421, '24px');
+    expect(shown()).toBe(2);
+  });
+
+  it('follows a gap that changes while items are collapsed', () => {
+    mountIn(380, '8px');
+    expect(shown()).toBe(3);
+
+    resizeTo(400, '24px');
+    expect(shown()).toBe(2);
+
+    resizeTo(380, '8px');
+    expect(shown()).toBe(3);
   });
 });

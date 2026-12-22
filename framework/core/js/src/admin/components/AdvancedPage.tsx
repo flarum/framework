@@ -8,6 +8,8 @@ import FormSectionGroup from './FormSectionGroup';
 import FormSection from './FormSection';
 import ItemList from '../../common/utils/ItemList';
 import InfoTile from '../../common/components/InfoTile';
+import Alert from '../../common/components/Alert';
+import { queueHealthAlerts } from '../utils/queueHealth';
 import { MaintenanceMode } from '../../common/Application';
 import Button from '../../common/components/Button';
 import Switch from '../../common/components/Switch';
@@ -318,6 +320,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
             },
             default: MaintenanceMode.NO_MAINTENANCE,
           })}
+          <p className="helpText">{app.translator.trans('core.admin.advanced.maintenance.update_help')}</p>
           {this.setting('maintenance_mode')() === MaintenanceMode.SAFE_MODE
             ? this.buildSettingComponent({
                 type: 'dropdown',
@@ -455,16 +458,18 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
   }
 
   queueSyncContent() {
-    return (
-      <InfoTile icon="fas fa-bolt" className="InfoTile--muted">
-        <p>{app.translator.trans('core.admin.advanced.queue.sync_info')}</p>
-        <p className="helpText">{app.translator.trans('core.admin.advanced.queue.sync_help')}</p>
-      </InfoTile>
-    );
+    const sync = queueHealthAlerts(true).get('sync');
+
+    return <Alert {...sync.alert}>{sync.content}</Alert>;
   }
 
   queueDatabaseContent() {
-    return <Form>{this.queueDatabaseSettings().toArray()}</Form>;
+    return [
+      queueHealthAlerts()
+        .toArray()
+        .map(({ alert, content }) => <Alert {...alert}>{content}</Alert>),
+      <Form>{this.queueDatabaseSettings().toArray()}</Form>,
+    ];
   }
 
   queueDatabaseSettings() {

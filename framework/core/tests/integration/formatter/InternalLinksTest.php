@@ -10,8 +10,10 @@
 namespace Flarum\Tests\integration\formatter;
 
 use Flarum\Formatter\Formatter;
+use Flarum\Post\CommentPost;
 use Flarum\Testing\integration\RefreshesFormatterCache;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -200,6 +202,28 @@ class InternalLinksTest extends TestCase
         $this->assertStringContainsString('Email discussion / 4', strip_tags($preview));
         $this->assertStringContainsString('width="16" height="16"', $preview);
         $this->assertStringContainsString('href="http://flarum.localhost/d/123/4"', $html);
+    }
+
+    #[Test]
+    public function content_formatted_for_a_user_shows_the_titles_they_can_see()
+    {
+        $this->prepareDatabase([
+            User::class => [
+                ['id' => 3, 'username' => 'author', 'email' => 'author@machine.local', 'is_email_confirmed' => 1],
+                ['id' => 4, 'username' => 'other', 'email' => 'other@machine.local', 'is_email_confirmed' => 1],
+            ],
+            'discussions' => [
+                ['id' => 123, 'title' => 'Hidden discussion', 'slug' => 'hidden', 'user_id' => 3, 'comment_count' => 1, 'created_at' => '2026-01-01 00:00:00', 'hidden_at' => '2026-01-02 00:00:00'],
+            ],
+        ]);
+        $this->app();
+
+        $post = new CommentPost;
+        $post->parsed_content = CommentPost::getFormatter()->parse('http://flarum.localhost/d/123');
+
+        $this->assertStringContainsString('>Hidden discussion</span>', $post->formatContentFor(User::findOrFail(3)));
+        $this->assertStringNotContainsString('Hidden discussion', $post->formatContentFor(User::findOrFail(4)));
+        $this->assertStringNotContainsString('Hidden discussion', $post->formatContent());
     }
 
     #[Test]

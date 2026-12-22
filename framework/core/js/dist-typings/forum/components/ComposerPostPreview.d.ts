@@ -16,6 +16,13 @@ export default class ComposerPostPreview extends Component<import("../../common/
     view(): JSX.Element;
     oncreate(vnode: any): void;
     updateInterval: NodeJS.Timeout | undefined;
+    /**
+     * Runs each time the content changes, outside Mithril's redraws: extend it to
+     * adjust the rendered HTML.
+     *
+     * @param {string} content
+     */
+    renderPreview(content: string): void;
     onremove(vnode: any): void;
 }
 import Component from '../../common/Component';

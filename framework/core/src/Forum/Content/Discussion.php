@@ -104,13 +104,15 @@ class Discussion
         $document->title = $apiDocument->data->attributes->title;
         $document->content = $this->view->make('flarum.forum::frontend.content.discussion', compact('apiDocument', 'page', 'hasPrevPage', 'hasNextPage', 'getResource', 'posts', 'url'));
 
-        $apiDocument->included = array_values(array_filter($apiDocument->included, function ($value) {
-            return $value->type !== 'posts';
-        }));
-        $apiDocument->included = array_merge($apiDocument->included, $postsApiDocument->data, $postsApiDocument->included);
+        $apiDocument->included = $this->mergePosts($apiDocument->included, $postsApiDocument);
         $apiDocument->included = array_values(array_filter($apiDocument->included, function ($value) use ($apiDocument) {
             return $value->type !== 'discussions' || $value->id !== $apiDocument->data->id;
         }));
+
+        // The document can hold posts from elsewhere in the discussion too, so the frontend
+        // can't tell from what is included which posts to open the stream with.
+        $apiDocument->meta = (object) ($apiDocument->meta ?? []);
+        $apiDocument->meta->pagePostIds = array_column($postsApiDocument->data, 'id');
 
         $document->payload['apiDocument'] = $apiDocument;
 
@@ -123,6 +125,42 @@ class Discussion
         $document->hasNextPage = $hasNextPage;
 
         return $document;
+    }
+
+    /**
+     * Add a page of posts to the resources included with the discussion. A post that is in both
+     * is kept once, as listed, with any relationships only the discussion's includes gave it.
+     *
+     * @param object[] $included
+     * @return object[]
+     */
+    protected function mergePosts(array $included, object $postsApiDocument): array
+    {
+        $listed = [...$postsApiDocument->data, ...$postsApiDocument->included];
+        $listedPosts = [];
+
+        foreach ($listed as $resource) {
+            if ($resource->type === 'posts') {
+                $listedPosts[$resource->id] = $resource;
+            }
+        }
+
+        $included = array_filter($included, function (object $resource) use ($listedPosts) {
+            if ($resource->type !== 'posts' || ! isset($listedPosts[$resource->id])) {
+                return true;
+            }
+
+            $post = $listedPosts[$resource->id];
+            $post->relationships ??= new \stdClass();
+
+            foreach ((array) ($resource->relationships ?? []) as $name => $relationship) {
+                $post->relationships->$name = (object) ((array) ($post->relationships->$name ?? []) + (array) $relationship);
+            }
+
+            return false;
+        });
+
+        return [...array_values($included), ...$listed];
     }
 
     /**

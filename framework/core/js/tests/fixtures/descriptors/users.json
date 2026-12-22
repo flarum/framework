@@ -93,6 +93,7 @@
                 }
             },
             "constraintsOnUpdate": {
+                "filled": true,
                 "minLength": 3,
                 "maxLength": 30,
                 "pattern": "^(?![0-9]*$)[a-z0-9_-]+$",
@@ -185,12 +186,14 @@
                 "update": true
             },
             "constraints": {
+                "filled": true,
                 "minLength": 8,
                 "messages": {
                     "required": "The password field is required."
                 }
             },
             "constraintsOnUpdate": {
+                "filled": true,
                 "minLength": 8
             }
         },

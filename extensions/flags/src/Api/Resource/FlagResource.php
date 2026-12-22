@@ -149,6 +149,7 @@ class FlagResource extends AbstractDatabaseResource
             Schema\Relationship\ToOne::make('post')
                 ->includable()
                 ->writable(fn (Flag $flag, FlarumContext $context) => $context->creating())
+                ->requiredOnCreate()
                 ->set(function (Flag $flag, Post $post, FlarumContext $context) {
                     if (! ($post instanceof CommentPost)) {
                         throw new InvalidParameterException;

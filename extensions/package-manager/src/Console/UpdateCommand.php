@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Console;
 
 use Flarum\Console\AbstractCommand;
+use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Host\Capability;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Plan\Nightly;
@@ -19,6 +20,7 @@ use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StartLock;
 use Flarum\ExtensionManager\Run\StartLockUnwritable;
 use Flarum\ExtensionManager\Run\StepRunner;
+use Flarum\ExtensionManager\Work\PendingUndo;
 use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
@@ -279,10 +281,24 @@ class UpdateCommand extends AbstractCommand
         }
 
         try {
+            // As StartController: only the latest run's undo is ever finished.
+            if (($unfinished = PendingUndo::refusal($this->translator, $this->runs->latest(), $this->paths)) !== null) {
+                $this->error($unfinished);
+
+                return null;
+            }
+
             $existing = $this->runs->latest();
 
             if ($existing !== null && ! $existing->isFinished()) {
                 $this->error('An update is already in progress. Drive it with --resume, or abandon it on the Extension Manager screen. Nothing was started.');
+
+                return null;
+            }
+
+            // A swap still being finished or put back (only web requests are guarded): a new run would take its marker over.
+            if (Swapping::present($this->paths->vendor)) {
+                $this->error('An earlier update stopped while it was moving files, and has not been finished or put back yet. Open the forum once so it can settle it, then try again. Nothing was started.');
 
                 return null;
             }
@@ -351,7 +367,7 @@ class UpdateCommand extends AbstractCommand
          * hand-over below finishes: run --resume, and the new code completes it.
          */
         if ($run->state === Run::FAILED && $run->phase === 'finalise') {
-            $run = $run->retryingFinalise(time(), "Retrying Finishing up from its first step, after: {$run->error}");
+            $run = $run->finalising(time(), "Retrying Finishing up from its first step, after: {$run->error}");
             $this->runs->save($run);
             $this->info("Retrying {$run->id} from the start of Finishing up.");
 
@@ -374,6 +390,9 @@ class UpdateCommand extends AbstractCommand
      */
     protected function pump(Run $run): int
     {
+        // Continuation leaves a run alone while the command line drives it (or stopped it on purpose).
+        @touch((new WorkDir($this->translator, $this->paths->storage, $run->id))->root().'/'.\Flarum\ExtensionManager\Run\Continuation::CLI_DRIVEN);
+
         $deadline = time() + max(60, (int) $this->input->getOption('timeout'));
         $replacedItself = false;
 
@@ -391,7 +410,7 @@ class UpdateCommand extends AbstractCommand
              * fail as soon as a constructor has changed (1.24.0 to 1.25.0,
              * "TranslatorInterface, string given" at Finishing up).
              */
-            if ($run->phase === 'apply' && in_array(static::SELF, $run->items, true)) {
+            if ($run->phase === 'apply' && (in_array(static::SELF, $run->items, true) || (new WorkDir($this->translator, $this->paths->storage, $run->id))->plans(static::SELF))) {
                 $replacedItself = true;
             }
 

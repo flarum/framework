@@ -187,13 +187,13 @@ describe('ResourceFormModal', () => {
       modalAttrs({ definition: new LocalizedUsers('users'), model: user })
     );
 
-    modal.formState!.stream('username')({ '*': '', de: 'x' });
+    modal.formState!.stream('username')({ '*': 'renamed', de: 'x' });
     out.redraw();
     out.trigger('form', 'submit', {} as Event);
     await flush();
     out.redraw();
 
-    // The empty base row is not required on update; the `de` value is too short.
+    // Only the `de` value is wrong.
     const tooShort = `de: ${app.translator.trans('core.lib.resource.validation.min_length', { count: 3 }, true)}`;
 
     expect(out).toHaveElement('.ResourceForm-field--username.has-error');

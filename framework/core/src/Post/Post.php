@@ -116,6 +116,34 @@ class Post extends AbstractModel
     }
 
     /**
+     * Without the lock, posts added to a discussion at the same moment deadlock
+     * on MySQL and MariaDB, and take the same number on PostgreSQL. SQLite has
+     * a single writer, and a transaction that starts with a read fails there
+     * when another one writes before it does.
+     */
+    protected function insertAndSetId(Builder $query, $attributes)
+    {
+        $db = $this->getConnection();
+
+        if ($db->getDriverName() === 'sqlite' || ! ($attributes['number'] ?? null) instanceof Expression) {
+            return parent::insertAndSetId($query, $attributes);
+        }
+
+        return $db->transaction(function () use ($db, $query, $attributes) {
+            $firstPostId = $db->table('discussions')->where('id', $this->discussion_id)->lockForUpdate()->value('first_post_id');
+
+            // Looking for the highest number where there is none locks the end
+            // of the index on MySQL and MariaDB, where every other new
+            // discussion's first post goes too.
+            if (! $firstPostId && $db->table('posts')->where('discussion_id', $this->discussion_id)->doesntExist()) {
+                $attributes['number'] = 1;
+            }
+
+            return parent::insertAndSetId($query, $attributes);
+        });
+    }
+
+    /**
      * Determine whether this post is visible to the given user.
      */
     public function isVisibleTo(User $user): bool
@@ -203,6 +231,7 @@ class Post extends AbstractModel
             /** @var Post $instance */
             $instance = new $class;
             $instance->exists = true;
+            $instance->mergeCasts($this->getQueryCasts());
             $instance->setRawAttributes($attributes, true);
             $instance->setConnection($connection ?: $this->connection);
 

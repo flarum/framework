@@ -38,7 +38,9 @@ class Audience
     {
         try {
             $response = $this->pusher->getChannels(['filter_by_prefix' => 'private-user=']);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            resolve(ServerReachability::class)->report($e);
+
             return null;
         }
 

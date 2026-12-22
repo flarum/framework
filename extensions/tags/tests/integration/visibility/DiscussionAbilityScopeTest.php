@@ -19,6 +19,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Database\Eloquent\Builder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -43,6 +44,7 @@ class DiscussionAbilityScopeTest extends TestCase
                 ['id' => 3, 'name' => 'Restricted, granted', 'slug' => 'restricted-granted', 'position' => 2, 'is_restricted' => true],
                 ['id' => 4, 'name' => 'Open › Restricted, granted', 'slug' => 'open-restricted-granted', 'position' => 0, 'parent_id' => 1, 'is_restricted' => true],
                 ['id' => 5, 'name' => 'Restricted, not granted › Restricted, granted', 'slug' => 'restricted-restricted-granted', 'position' => 0, 'parent_id' => 2, 'is_restricted' => true],
+                ['id' => 6, 'name' => 'Restricted, not granted › Open', 'slug' => 'restricted-open', 'position' => 1, 'parent_id' => 2],
             ],
             User::class => [
                 $this->normalUser(),
@@ -65,6 +67,8 @@ class DiscussionAbilityScopeTest extends TestCase
                 ['id' => 5, 'title' => 'open parent, granted restricted child', 'user_id' => 1, 'comment_count' => 1],
                 ['id' => 6, 'title' => 'ungranted restricted parent, granted restricted child', 'user_id' => 1, 'comment_count' => 1],
                 ['id' => 7, 'title' => 'granted and ungranted restricted tags', 'user_id' => 1, 'comment_count' => 1],
+                ['id' => 8, 'title' => 'open child of an ungranted restricted parent', 'user_id' => 1, 'comment_count' => 1],
+                ['id' => 9, 'title' => 'ungranted restricted parent and its open child', 'user_id' => 1, 'comment_count' => 1],
             ],
             Post::class => [
                 ['id' => 1, 'discussion_id' => 1, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p></p></t>'],
@@ -74,6 +78,8 @@ class DiscussionAbilityScopeTest extends TestCase
                 ['id' => 5, 'discussion_id' => 5, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p></p></t>'],
                 ['id' => 6, 'discussion_id' => 6, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p></p></t>'],
                 ['id' => 7, 'discussion_id' => 7, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p></p></t>'],
+                ['id' => 8, 'discussion_id' => 8, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p></p></t>'],
+                ['id' => 9, 'discussion_id' => 9, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p></p></t>'],
             ],
             'discussion_tag' => [
                 ['discussion_id' => 2, 'tag_id' => 1],
@@ -85,6 +91,9 @@ class DiscussionAbilityScopeTest extends TestCase
                 ['discussion_id' => 6, 'tag_id' => 5],
                 ['discussion_id' => 7, 'tag_id' => 2],
                 ['discussion_id' => 7, 'tag_id' => 3],
+                ['discussion_id' => 8, 'tag_id' => 6],
+                ['discussion_id' => 9, 'tag_id' => 2],
+                ['discussion_id' => 9, 'tag_id' => 6],
             ],
         ]);
     }
@@ -113,8 +122,36 @@ class DiscussionAbilityScopeTest extends TestCase
 
         [$allowed, $scoped] = $this->policyAndScope('arbitraryAbility');
 
-        $this->assertEqualsCanonicalizing([1, 2, 4, 5], $allowed, 'Policy');
-        $this->assertEqualsCanonicalizing([1, 2, 4, 5], $scoped, 'Scope');
+        $this->assertEqualsCanonicalizing([1, 2, 4, 5, 8], $allowed, 'Policy');
+        $this->assertEqualsCanonicalizing([1, 2, 4, 5, 8], $scoped, 'Scope');
+    }
+
+    public static function openChildOfUngrantedRestrictedParent(): array
+    {
+        return [
+            'global approvePosts holder' => ['approvePosts', true, [1, 2, 8]],
+            'global hidePosts holder' => ['hidePosts', true, [1, 2, 8]],
+            'approvePosts without the global permission' => ['approvePosts', false, []],
+            'hidePosts without the global permission' => ['hidePosts', false, []],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('openChildOfUngrantedRestrictedParent')]
+    public function scope_matches_policy_for_an_open_child_of_an_ungranted_restricted_parent(string $ability, bool $hasGlobalPermission, array $expected)
+    {
+        if ($hasGlobalPermission) {
+            $this->database()->table('group_permission')->insert([
+                ['group_id' => Group::MEMBER_ID, 'permission' => "discussion.$ability"],
+            ]);
+        }
+
+        $this->app();
+
+        [$allowed, $scoped] = $this->policyAndScope($ability);
+
+        $this->assertEqualsCanonicalizing($expected, $allowed, 'Policy');
+        $this->assertEqualsCanonicalizing($expected, $scoped, 'Scope');
     }
 
     #[Test]

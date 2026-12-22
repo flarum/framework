@@ -15,10 +15,15 @@ use Flarum\User\User;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Filesystem\Cloud;
 use Illuminate\Contracts\Filesystem\Factory;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\SQLiteConnection;
 use Intervention\Image\ImageManager;
 use Mockery as m;
+use PDO;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\LoggerInterface;
+use RuntimeException;
 
 class AvatarUploaderTest extends TestCase
 {
@@ -333,5 +338,86 @@ class AvatarUploaderTest extends TestCase
         $this->filesystem->shouldNotReceive('delete')->with('abc@3x.webp');
 
         $this->uploader->deleteAllVariants('abc.webp');
+    }
+
+    #[Test]
+    public function test_delete_all_variants_defers_until_transaction_commits_and_skips_on_rollback()
+    {
+        $db = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $db->setTransactionManager(new DatabaseTransactionsManager());
+        $logger = m::mock(LoggerInterface::class);
+        $logger->shouldNotReceive('error');
+
+        $uploader = new AvatarUploader($this->filesystemFactory, $db, $logger);
+
+        // Inside a rolled-back transaction, files must not be touched at all.
+        $this->filesystem->shouldNotReceive('exists');
+        $this->filesystem->shouldNotReceive('delete');
+
+        try {
+            $db->transaction(function () use ($uploader) {
+                $uploader->deleteAllVariants('rollback.webp');
+
+                throw new RuntimeException('Force rollback');
+            });
+        } catch (RuntimeException) {
+            // Expected rollback.
+        }
+
+        // Inside a committed transaction, deletion runs only after commit.
+        $deletedDuringTx = false;
+        $this->filesystem->shouldReceive('exists')->with('commit.webp')->andReturnUsing(function () use (&$deletedDuringTx) {
+            $deletedDuringTx = true;
+
+            return true;
+        });
+        $this->filesystem->shouldReceive('exists')->with('commit@2x.webp')->andReturn(false);
+        $this->filesystem->shouldReceive('exists')->with('commit@3x.webp')->andReturn(false);
+        $this->filesystem->shouldReceive('delete')->with('commit.webp')->once()->andReturn(true);
+
+        $db->transaction(function () use ($uploader, &$deletedDuringTx) {
+            $uploader->deleteAllVariants('commit.webp');
+            $this->assertFalse($deletedDuringTx, 'Avatar files must not be deleted before the transaction commits.');
+        });
+
+        $this->assertTrue($deletedDuringTx, 'Avatar files must be deleted once the transaction commits.');
+    }
+
+    #[Test]
+    public function test_delete_all_variants_logs_when_disk_refuses_deletion_after_commit()
+    {
+        $db = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $db->setTransactionManager(new DatabaseTransactionsManager());
+        $logger = m::mock(LoggerInterface::class);
+        $logger->shouldReceive('error')
+            ->once()
+            ->withArgs(fn (string $message) => str_contains($message, 'refused.webp') && str_contains($message, 'the disk refused'));
+
+        $this->filesystem->shouldReceive('exists')->with('refused.webp')->andReturn(true);
+        $this->filesystem->shouldReceive('exists')->with('refused@2x.webp')->andReturn(false);
+        $this->filesystem->shouldReceive('exists')->with('refused@3x.webp')->andReturn(false);
+        $this->filesystem->shouldReceive('delete')->with('refused.webp')->once()->andReturn(false);
+
+        $uploader = new AvatarUploader($this->filesystemFactory, $db, $logger);
+        $uploader->deleteAllVariants('refused.webp');
+    }
+
+    #[Test]
+    public function test_delete_all_variants_logs_and_swallows_exceptions_after_commit()
+    {
+        $db = new SQLiteConnection(new PDO('sqlite::memory:'));
+        $db->setTransactionManager(new DatabaseTransactionsManager());
+        $logger = m::mock(LoggerInterface::class);
+        $logger->shouldReceive('error')
+            ->once()
+            ->withArgs(fn (string $message, array $context) => str_contains($message, 'broken.webp')
+                && str_contains($message, 'disk offline')
+                && ($context['exception'] ?? null) instanceof RuntimeException);
+
+        $this->filesystem->shouldReceive('exists')->with('broken.webp')->andReturn(true);
+        $this->filesystem->shouldReceive('delete')->with('broken.webp')->once()->andThrow(new RuntimeException('disk offline'));
+
+        $uploader = new AvatarUploader($this->filesystemFactory, $db, $logger);
+        $uploader->deleteAllVariants('broken.webp');
     }
 }

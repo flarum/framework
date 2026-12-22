@@ -262,6 +262,24 @@ class ClientCrudTest extends TestCase
         $this->assertTrue($client->revoked);
     }
 
+    public static function blankNames(): array
+    {
+        return [
+            'empty string' => [''],
+            'whitespace' => ['   '],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('blankNames')]
+    public function admin_cannot_update_a_client_to_a_blank_name(string $name): void
+    {
+        $response = $this->updateClient('client-to-update', ['name' => $name]);
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('Old Name', Client::query()->find('client-to-update')->name);
+    }
+
     #[Test]
     public function admin_can_rotate_client_secret(): void
     {

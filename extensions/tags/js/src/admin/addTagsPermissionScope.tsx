@@ -5,6 +5,7 @@ import PermissionDropdown from 'flarum/admin/components/PermissionDropdown';
 import Dropdown from 'flarum/common/components/Dropdown';
 import Button from 'flarum/common/components/Button';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
+import Placeholder from 'flarum/common/components/Placeholder';
 
 import tagLabel from '../common/helpers/tagLabel';
 import tagIcon from '../common/helpers/tagIcon';
@@ -17,15 +18,27 @@ export default function () {
   });
 
   extend(PermissionGrid.prototype, 'oncreate', function () {
-    app.tagList.load().then(() => {
-      this.loading = false;
-      m.redraw();
-    });
+    app.tagList.load().then(
+      () => {
+        this.loading = false;
+        m.redraw();
+      },
+      () => {
+        this.loading = false;
+        this.tagsFailedToLoad = true;
+        m.redraw();
+      }
+    );
   });
 
   override(PermissionGrid.prototype, 'view', function (original, vnode) {
     if (this.loading) {
       return <LoadingIndicator />;
+    }
+
+    // Without the tags, the grid would look as if none had permissions of its own.
+    if (this.tagsFailedToLoad) {
+      return <Placeholder text={app.translator.trans('core.lib.error.generic_message')} />;
     }
 
     return original(vnode);

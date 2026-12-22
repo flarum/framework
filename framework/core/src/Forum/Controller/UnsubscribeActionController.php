@@ -35,9 +35,9 @@ class UnsubscribeActionController implements RequestHandlerInterface
         $userId = Arr::get($parsedBody, 'userId');
 
         /** @var UnsubscribeToken|null $unsubscribeRecord */
-        $unsubscribeRecord = UnsubscribeToken::where('user_id', $userId)
-            ->where('token', $token)
-            ->first();
+        $unsubscribeRecord = is_string($token)
+            ? UnsubscribeToken::where('user_id', $userId)->where('token', $token)->first()
+            : null;
 
         if ($unsubscribeRecord && empty($unsubscribeRecord->unsubscribed_at)) {
             $unsubscribeRecord->unsubscribed_at = Carbon::now();

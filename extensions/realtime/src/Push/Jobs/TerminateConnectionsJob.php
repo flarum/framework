@@ -53,6 +53,14 @@ class TerminateConnectionsJob extends Job
         return new self('api_keys', $apiKeyId);
     }
 
+    /**
+     * Contains its own failures, and must be attempted even while pushes are skipped.
+     */
+    public function middleware(): array
+    {
+        return [];
+    }
+
     public function __invoke(LoggerInterface $logger): void
     {
         // On the sync queue this runs inside the request, logging out for one: one

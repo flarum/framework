@@ -44,10 +44,10 @@ class MigrationLedgerVersionTest extends TestCase
         $settings = $this->createMock(SettingsRepositoryInterface::class);
         $settings->expects($this->once())->method('set')->with('version', '2.0.1');
 
-        $pending = (new MigrationLedger(EnglishTranslator::make(), $this->dir))
-            ->prepare($settings, $this->createStub(Migrator::class), $this->createStub(ExtensionManager::class), $this->dir);
+        $ledger = new MigrationLedger(EnglishTranslator::make(), $this->dir);
+        $ledger->restoreVersion($settings);
 
-        $this->assertFalse($pending, 'nothing ran, so nothing waits for the next request');
+        $this->assertFalse($ledger->prepare($this->createStub(Migrator::class), $this->createStub(ExtensionManager::class), $this->dir), 'nothing ran, so nothing waits for the next request');
     }
 
     public function test_an_unknown_version_is_left_alone(): void
@@ -58,6 +58,6 @@ class MigrationLedgerVersionTest extends TestCase
         $settings->expects($this->never())->method('set');
 
         (new MigrationLedger(EnglishTranslator::make(), $this->dir))
-            ->prepare($settings, $this->createStub(Migrator::class), $this->createStub(ExtensionManager::class), $this->dir);
+            ->restoreVersion($settings);
     }
 }

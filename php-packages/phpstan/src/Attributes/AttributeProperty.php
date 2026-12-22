@@ -20,11 +20,14 @@ class AttributeProperty implements PropertyReflection
     private $classReflection;
     /** @var Type */
     private $type;
+    /** @var Type|null */
+    private $writableType;
 
-    public function __construct(ClassReflection $classReflection, Type $type)
+    public function __construct(ClassReflection $classReflection, Type $type, ?Type $writableType = null)
     {
         $this->classReflection = $classReflection;
         $this->type = $type;
+        $this->writableType = $writableType;
     }
 
     public function getDeclaringClass(): ClassReflection
@@ -59,7 +62,7 @@ class AttributeProperty implements PropertyReflection
 
     public function getWritableType(): Type
     {
-        return $this->getReadableType();
+        return $this->writableType ?? $this->getReadableType();
     }
 
     public function canChangeTypeAfterAssignment(): bool

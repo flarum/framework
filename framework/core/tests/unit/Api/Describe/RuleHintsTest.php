@@ -92,7 +92,13 @@ class RuleHintsTest extends TestCase
     {
         $this->assertSame([], RuleHints::parse(['regex:/^a+$/x']));
         $this->assertSame([], RuleHints::parse(['regex:/^a+$/iU']));
-        $this->assertSame([], RuleHints::parse(['regex:/^a+$/D']));
+    }
+
+    #[Test]
+    public function the_dollar_end_only_modifier_is_dropped_from_the_flags()
+    {
+        $this->assertSame(['pattern' => '^a+$'], RuleHints::parse(['regex:/^a+$/D']));
+        $this->assertSame(['pattern' => '^a+$', 'patternFlags' => 'i'], RuleHints::parse(['regex:/^a+$/iD']));
     }
 
     #[Test]

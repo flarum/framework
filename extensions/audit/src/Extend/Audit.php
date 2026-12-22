@@ -72,9 +72,6 @@ class Audit implements ExtenderInterface
     /**
      * Force the admin grouping key. Omit to auto-detect from the consuming extension's id
      * (the common third-party case). Pass null to group under core.
-     *
-     * @param string|null $group
-     * @return self
      */
     public function group(?string $group): self
     {
@@ -88,9 +85,6 @@ class Audit implements ExtenderInterface
      * Declare loggable action strings so they appear in the admin settings, without
      * binding an event listener. Useful for actions logged from middleware, console
      * commands or lifecycle hooks rather than events.
-     *
-     * @param string ...$actions
-     * @return self
      */
     public function register(string ...$actions): self
     {
@@ -107,7 +101,6 @@ class Audit implements ExtenderInterface
      * @param string $event The event class name.
      * @param string $action The action string to log.
      * @param callable $payload A callback `fn (object $event): ?array`.
-     * @return self
      */
     public function listen(string $event, string $action, callable $payload): self
     {
@@ -132,7 +125,6 @@ class Audit implements ExtenderInterface
      * search autocomplete without a separate {@see register()} call.
      *
      * @param callable $callback A callback `fn (Container $container): void`.
-     * @return self
      */
     public function using(callable $callback): self
     {

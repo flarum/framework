@@ -19,6 +19,9 @@ use Flarum\Tags\Tag;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Jobs\SyncJob;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -150,7 +153,7 @@ class GroupAndTagMentionVisibilityTest extends TestCase
     }
 
     /**
-     * Emails go to people who can see the forum, even when guests cannot.
+     * They may go to people who can see the forum, even when guests cannot.
      */
     #[Test]
     public function renders_without_a_viewer_describe_unrestricted_tags_when_guests_cannot_view_the_forum()
@@ -167,24 +170,136 @@ class GroupAndTagMentionVisibilityTest extends TestCase
     {
         $this->app();
 
+        $this->copyPost101();
+
+        $queries = $this->queriesDuring(fn () => $this->contentHtmlOfPost101('/api/posts', ['filter' => ['discussion' => 2]], 2));
+
+        foreach (['groups', 'tags'] as $table) {
+            $lookups = $this->visibilityLookups($queries, $table);
+
+            $this->assertCount(1, $lookups, implode("\n", $lookups));
+        }
+    }
+
+    #[Test]
+    public function hidden_groups_and_tags_are_looked_up_once_for_renders_without_a_viewer()
+    {
+        $this->app();
+
+        $this->copyPost101();
+
+        $queries = $this->queriesDuring(function () {
+            foreach (CommentPost::query()->where('discussion_id', 2)->where('number', '>', 1)->get() as $post) {
+                $this->assertHiddenMentionsAreNotDescribed($post->formatContent());
+            }
+        });
+
+        foreach (['groups', 'tags'] as $table) {
+            $lookups = $this->visibilityLookups($queries, $table);
+
+            $this->assertCount(1, $lookups, implode("\n", $lookups));
+        }
+    }
+
+    /**
+     * A queue worker renders for many jobs, and what guests can see may change between them.
+     */
+    #[Test]
+    public function renders_without_a_viewer_in_a_queued_job_do_not_reuse_an_earlier_jobs_lookup()
+    {
+        $this->app();
+
+        $html = CommentPost::query()->findOrFail(101)->formatContent();
+
+        $this->assertStringContainsString('@Helpers', $html);
+        $this->assertStringContainsString('/t/general', $html);
+
+        Group::query()->whereKey(11)->update(['is_hidden' => true]);
+        Tag::query()->whereKey(1)->update(['is_restricted' => true]);
+
+        $this->app()->getContainer()->make('events')->dispatch(new JobProcessing('database', $this->createStub(Job::class)));
+
+        $html = CommentPost::query()->findOrFail(101)->formatContent();
+
+        $this->assertStringNotContainsString('@Helpers', $html);
+        $this->assertStringNotContainsString('#654321', $html);
+        $this->assertStringNotContainsString('/t/general', $html);
+    }
+
+    #[Test]
+    public function renders_without_a_viewer_follow_changes_to_guest_permissions()
+    {
+        $this->app();
+
+        $this->database()->table('group_permission')->insert(['group_id' => Group::GUEST_ID, 'permission' => 'tag4.viewForum']);
+
+        $this->assertStringContainsString('Staff Room', CommentPost::query()->findOrFail(101)->formatContent());
+
+        $response = $this->send($this->request('POST', '/api/permission', [
+            'authenticatedAs' => 1,
+            'json' => ['permission' => 'tag4.viewForum', 'groupIds' => [11]],
+        ]));
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+
+        $this->assertHiddenMentionsAreNotDescribed(CommentPost::query()->findOrFail(101)->formatContent());
+    }
+
+    /**
+     * Jobs on the sync queue run inside the request that dispatched them.
+     */
+    #[Test]
+    public function a_sync_job_keeps_the_lookups_of_renders_without_a_viewer()
+    {
+        $this->app();
+
+        $queries = $this->queriesDuring(function () {
+            CommentPost::query()->findOrFail(101)->formatContent();
+
+            $this->app()->getContainer()->make('events')->dispatch(new JobProcessing('sync', new SyncJob($this->app()->getContainer(), '{}', 'sync', 'default')));
+
+            CommentPost::query()->findOrFail(101)->formatContent();
+        });
+
+        foreach (['groups', 'tags'] as $table) {
+            $lookups = $this->visibilityLookups($queries, $table);
+
+            $this->assertCount(1, $lookups, implode("\n", $lookups));
+        }
+    }
+
+    private function copyPost101(): void
+    {
         $content = Post::query()->whereKey(101)->value('content');
 
         foreach (range(3, 8) as $number) {
             Post::query()->insert(['id' => 200 + $number, 'number' => $number, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => $content]);
             $this->database()->table('post_mentions_group')->insert(['post_id' => 200 + $number, 'mentions_group_id' => 11]);
         }
+    }
 
+    /**
+     * @return string[]
+     */
+    private function queriesDuring(callable $callback): array
+    {
+        $this->database()->flushQueryLog();
         $this->database()->enableQueryLog();
 
-        $this->contentHtmlOfPost101('/api/posts', ['filter' => ['discussion' => 2]], 2);
+        $callback();
 
-        $queries = array_column($this->database()->getQueryLog(), 'query');
+        $this->database()->disableQueryLog();
 
-        foreach (['groups', 'tags'] as $table) {
-            $lookups = preg_grep('/^select id from \w*'.$table.' where .*id not in/', str_replace(['"', '`'], '', $queries));
+        return array_column($this->database()->getQueryLog(), 'query');
+    }
 
-            $this->assertCount(1, $lookups, implode("\n", $queries));
-        }
+    /**
+     * @param string[] $queries
+     * @return string[]
+     */
+    private function visibilityLookups(array $queries, string $table): array
+    {
+        return preg_grep('/^select id from \w*'.$table.' where .*id not in/', str_replace(['"', '`'], '', $queries));
     }
 
     private function assertHiddenMentionsAreNotDescribed(string $html): void

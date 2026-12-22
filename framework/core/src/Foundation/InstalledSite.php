@@ -168,6 +168,12 @@ class InstalledSite implements SiteInterface
             // string $connectionName in the worker loop.
             'queue' => [
                 'default' => 'flarum',
+                // Illuminate needs both to roll back the open transaction of a job that
+                // timed out. Otherwise the record of its failure is rolled back as well.
+                'failed' => [
+                    'driver' => 'database-uuids',
+                    'database' => 'flarum',
+                ],
             ],
         ]);
     }

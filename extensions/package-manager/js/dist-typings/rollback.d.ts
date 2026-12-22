@@ -8,5 +8,5 @@ import type { RollbackPayload, Run } from './types';
  * they would be reversed.
  */
 export declare function confirmRollback(run: Run, onconfirm: () => void): void;
-/** Undoes the latest run, the only one the endpoint acts on. A refusal is shown as the server's words. */
-export declare function requestRollback(): Promise<RollbackPayload>;
+/** Names the run the admin confirmed: the endpoint only acts on the latest. A refusal is shown as the server's words. */
+export declare function requestRollback(runId: string): Promise<RollbackPayload>;

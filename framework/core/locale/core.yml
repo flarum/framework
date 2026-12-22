@@ -72,6 +72,7 @@ core:
         safe_mode_extensions: Extensions allowed to boot during safe mode
         safe_mode_extensions_override_help: "This setting is overridden by the <code>safe_mode_extensions</code> key in your <code>config.php</code> file. (<b>{extensions}</b>)"
         section_label: Maintenance
+        update_help: While new Flarum files wait for their database update, visitors see the maintenance page instead of the update form. Turn maintenance mode on before uploading the files, then finish the update with <code>php flarum migrate</code> or by opening your forum's address with <code>?update</code> at the end.
       fontawesome:
         section_label: FontAwesome Icons
         source_label: Icon Source
@@ -106,8 +107,6 @@ core:
           queues — jobs accumulate until processing is resumed. Jobs that are
           already running are not affected.
         section_label: Queue
-        sync_info: Your forum is using the synchronous queue driver. Jobs are processed immediately in the main process thread.
-        sync_help: For better performance and user experience, consider using the database queue driver. Learn more in the documentation.
         custom_driver: "Your forum is using the {driver} queue driver, which is provided by an extension."
         retries_label: Job Retries
         retries_help: Maximum number of times to attempt a job before marking it as failed. Default is 1.
@@ -312,6 +311,20 @@ core:
       show: Show announcements
       title: Announcements
       view_all: View all on discuss.flarum.org
+
+    # These translations are used in the queue warnings on the Dashboard and Advanced pages.
+    queue_health:
+      backlog:
+        detail: "A job on the {queue} queue has been waiting {minutes} minutes, although a queue worker is running. The worker may be busy with other jobs, or may not work through the {queue} queue at all: the worker the scheduler starts only handles the default queue, so other queues need a worker of their own. Check <code>storage/logs</code> for errors from the worker. If the queue falls behind often, your forum may have outgrown the database queue: see the <link>queue documentation</link>."
+        label: Queued jobs are falling behind
+      not_processing:
+        detail: "A job on the {queue} queue has been waiting {minutes} minutes, and no queue worker is running, so jobs such as notification emails are not being sent. Check the scheduler's cron job, which starts a worker every minute, or the worker you run yourself. The scheduler's worker only handles the default queue: other queues need a worker of their own. See the <link>scheduler documentation</link>."
+        detail_never_run: "A job on the {queue} queue has been waiting {minutes} minutes, and no queue worker is running. The database queue is worked through by Flarum's scheduler, and Flarum has no record of the scheduler running, so jobs such as notification emails are not being sent. Set up the scheduler's cron job: see the <link>scheduler documentation</link>. The scheduler's worker only handles the default queue: other queues need a worker of their own."
+        label: Queued jobs are not being processed
+      sync:
+        detail: "Your forum uses the <code>sync</code> queue, so jobs such as notification emails run while each visitor waits for the page, holding a database connection the whole time. That is fine for local testing, but a production forum should use a real queue: the database queue built into Flarum for small forums, Redis for medium ones and Horizon for large ones. Your scheduler is running, so you can switch to the database queue by setting the queue driver to <code>database</code> in <code>config.php</code>. See the <link>queue documentation</link>."
+        detail_no_scheduler: "Your forum uses the <code>sync</code> queue, so jobs such as notification emails run while each visitor waits for the page, holding a database connection the whole time. That is fine for local testing, but a production forum should use a real queue: the database queue built into Flarum for small forums, Redis for medium ones and Horizon for large ones. The database queue is worked through by Flarum's scheduler, and Flarum has no recent record of it running: make sure its cron job is set up first, then set the queue driver to <code>database</code> in <code>config.php</code>. See the <link>queue documentation</link>."
+        label: Jobs run while visitors wait
 
     # These translations are used in the Dashboard page.
     queue_widget:
@@ -1546,6 +1559,10 @@ core:
       confirm_message: "You have requested to unsubscribe from \"{type}\" email notifications from {forumTitle}."
       success_message: "You have successfully unsubscribed from \"{type}\" notification from {forumTitle}. If you wish to receive them again, please [update your settings]({settingsLink})."
       invalid_message: "This unsubscribe link is invalid or has already been used. For any changes in your email notifications from {forumTitle}, please [check your settings]({settingsLink})."
+
+    # Translations in this namespace are displayed when an email unsubscribe link is invalid or already used.
+    unsubscribe_email_error:
+      title: Invalid Unsubscribe Link
 
   # Translations in this namespace are used in messages output by the API.
   api:

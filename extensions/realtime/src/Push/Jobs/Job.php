@@ -11,6 +11,7 @@ namespace Flarum\Realtime\Push\Jobs;
 
 use Flarum\Discussion\Discussion;
 use Flarum\Queue\AbstractJob;
+use Flarum\Realtime\Push\Middleware\ContainInlineFailures;
 use Flarum\User\Guest;
 use Flarum\User\User;
 use Illuminate\Support\Collection;
@@ -27,6 +28,17 @@ abstract class Job extends AbstractJob
      */
     protected array $subscriptionCounts = [];
 
+    /**
+     * Subclasses with middleware of their own merge this in. No return type:
+     * other extensions' jobs may declare theirs without one.
+     *
+     * @return array<class-string|object>
+     */
+    public function middleware()
+    {
+        return [ContainInlineFailures::class];
+    }
+
     protected function pusher(): Pusher
     {
         return resolve(Pusher::class);
@@ -41,7 +53,6 @@ abstract class Job extends AbstractJob
     }
 
     /**
-     * @param Discussion|null $visible
      * @return Collection&iterable<User>
      * @throws \Pusher\PusherException
      */
