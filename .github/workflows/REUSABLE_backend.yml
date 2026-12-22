@@ -510,8 +510,9 @@ jobs:
               fi
 
               for i in "${!tests[@]}"; do
-                # Creating a directory is atomic, so only one lane can claim each entry.
-                mkdir "$logs/$i.claimed" 2>/dev/null || continue
+                # Only one lane can create the file. Not `mkdir`: the runner's (uutils) can succeed
+                # for two lanes at once.
+                ( set -o noclobber; : > "$logs/$i.claimed" ) 2>/dev/null || continue
                 start=$SECONDS
                 result=
                 if ! ( run_tests "$i" ) > "$logs/$i.log" 2>&1; then
