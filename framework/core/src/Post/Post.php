@@ -121,17 +121,15 @@ class Post extends AbstractModel
      * a single writer, and a transaction that starts with a read fails there
      * when another one writes before it does.
      */
-    protected function insertAndSetId(Builder $query, $attributes): void
+    protected function insertAndSetId(Builder $query, $attributes)
     {
         $db = $this->getConnection();
 
         if ($db->getDriverName() === 'sqlite' || ! ($attributes['number'] ?? null) instanceof Expression) {
-            parent::insertAndSetId($query, $attributes);
-
-            return;
+            return parent::insertAndSetId($query, $attributes);
         }
 
-        $db->transaction(function () use ($db, $query, $attributes) {
+        return $db->transaction(function () use ($db, $query, $attributes) {
             $firstPostId = $db->table('discussions')->where('id', $this->discussion_id)->lockForUpdate()->value('first_post_id');
 
             // Looking for the highest number where there is none locks the end
@@ -141,7 +139,7 @@ class Post extends AbstractModel
                 $attributes['number'] = 1;
             }
 
-            parent::insertAndSetId($query, $attributes);
+            return parent::insertAndSetId($query, $attributes);
         });
     }
 
