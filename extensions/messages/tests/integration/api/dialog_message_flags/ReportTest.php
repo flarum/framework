@@ -309,11 +309,8 @@ class ReportTest extends TestCase
     #[Test]
     public function deleting_the_message_for_good_resolves_its_reports(): void
     {
-        if ($this->database()->getDriverName() === 'sqlite') {
-            $this->markTestSkipped('flarum/testing turns off foreign keys on SQLite, and the database cascades the reports.');
-        }
-
         $this->report(307, 3);
+        $this->assertEquals(1, DialogMessageFlag::query()->count());
 
         DialogMessage::query()->findOrFail(307)->delete();
 
