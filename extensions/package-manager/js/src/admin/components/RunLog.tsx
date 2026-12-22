@@ -19,8 +19,8 @@ export default class RunLog extends Component<RunLogAttrs> {
   protected following = true;
   /** Lines in the log when the reader scrolled up. */
   protected seen = 0;
-  /** Whether lines are out of sight below, for the fade. */
-  protected more = false;
+  /** Where the log was last scrolled to. */
+  protected top = 0;
 
   oncreate(vnode: Mithril.VnodeDOM<RunLogAttrs, this>) {
     super.oncreate(vnode);
@@ -53,7 +53,7 @@ export default class RunLog extends Component<RunLogAttrs> {
     return (
       <details className="ExtensionManager-details" open={this.attrs.open} ontoggle={() => this.settle()}>
         <summary>{app.translator.trans('flarum-extension-manager.admin.run.details')}</summary>
-        <div className={'ExtensionManager-logBox' + (this.more ? ' ExtensionManager-logBox--more' : '')}>
+        <div className={'ExtensionManager-logBox' + (this.following ? '' : ' ExtensionManager-logBox--more')}>
           {/* Focusable, so it scrolls from the keyboard and can take focus back from the button below. */}
           <ol
             className="ExtensionManager-log"
@@ -80,21 +80,23 @@ export default class RunLog extends Component<RunLogAttrs> {
     if (!this.box) return;
 
     const bottom = atBottom(this.box);
-    const more = !bottom;
 
-    if (bottom === this.following && more === this.more) return;
-    if (!bottom && this.following) this.seen = this.attrs.lines.length;
+    // Lines wrapping in a narrower box also leave the bottom, but only the reader moves the log up.
+    if (this.following && !bottom && this.box.scrollTop >= this.top) return this.settle();
+
+    this.top = this.box.scrollTop;
+    if (bottom === this.following) return;
+
+    if (!bottom) this.seen = this.attrs.lines.length;
     this.following = bottom;
-    this.more = more;
     e.redraw = true;
   }
 
   // The button goes away when pressed, so focus moves to the log rather than dropping to the page.
   protected follow() {
     this.following = true;
-    this.more = false;
     if (!this.box) return;
-    this.box.scrollTop = this.box.scrollHeight;
+    this.settle();
     this.box.focus({ preventScroll: true });
   }
 
@@ -104,15 +106,13 @@ export default class RunLog extends Component<RunLogAttrs> {
 
     if (this.following) {
       box.scrollTop = box.scrollHeight;
+      this.top = box.scrollTop;
       return;
     }
 
-    // Paused, but everything now fits (a wider box): nothing is below, so follow again.
-    const bottom = atBottom(box);
-    if (bottom) this.following = true;
-
-    if (bottom || this.more !== !bottom) {
-      this.more = !bottom;
+    // A wider box unwraps lines, which can put a paused log back at the bottom without a scroll.
+    if (atBottom(box)) {
+      this.following = true;
       m.redraw();
     }
   }
