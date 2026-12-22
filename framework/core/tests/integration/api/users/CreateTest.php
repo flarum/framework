@@ -110,6 +110,61 @@ class CreateTest extends TestCase
         $this->assertEquals('test@machine.local', $user->email);
     }
 
+    private function signUpWith(array $attributes): ResponseInterface
+    {
+        return $this->send(
+            $this->request('POST', '/api/users', [
+                'json' => ['data' => ['type' => 'users', 'attributes' => $attributes]],
+            ])->withAttribute('bypassCsrfToken', true)
+        );
+    }
+
+    #[Test]
+    public function signing_up_with_an_unknown_token_is_refused_whatever_its_value()
+    {
+        foreach (['unknown', '0'] as $token) {
+            $response = $this->signUpWith(['token' => $token, 'username' => 'test', 'email' => 'test@machine.local']);
+            $body = (string) $response->getBody();
+
+            $this->assertEquals(403, $response->getStatusCode(), $body);
+            $this->assertEquals('invalid_confirmation_token', json_decode($body, true)['errors'][0]['code']);
+            $this->assertFalse(User::where('email', 'test@machine.local')->exists());
+        }
+    }
+
+    #[Test]
+    public function signing_up_with_a_blank_token_requires_the_other_fields()
+    {
+        $response = $this->signUpWith(['token' => '   ']);
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertEquals([
+            '/data/attributes/username',
+            '/data/attributes/email',
+            '/data/attributes/password',
+        ], array_column(array_column(json_decode($body, true)['errors'], 'source'), 'pointer'));
+    }
+
+    #[Test]
+    public function can_create_user_with_an_empty_token_and_the_other_fields()
+    {
+        $response = $this->signUpWith(['token' => '', 'username' => 'test', 'password' => 'too-obscure', 'email' => 'test@machine.local']);
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
+    public function cannot_create_user_with_a_line_break_after_the_username()
+    {
+        $response = $this->signUpWith(['username' => "test\n", 'password' => 'too-obscure', 'email' => 'test@machine.local']);
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertEquals('/data/attributes/username', json_decode($body, true)['errors'][0]['source']['pointer']);
+        $this->assertFalse(User::where('email', 'test@machine.local')->exists());
+    }
+
     #[Test]
     public function admins_can_create_activated_users()
     {
