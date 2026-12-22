@@ -10,7 +10,9 @@
 namespace Flarum\Realtime\Tests\integration;
 
 use Carbon\Carbon;
+use Flarum\Discussion\Discussion;
 use Flarum\Group\Group;
+use Flarum\Group\Permission;
 use Flarum\Realtime\Websocket\Channel\Channel;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\IndexTypingPresence;
@@ -18,13 +20,13 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * The index-typing presence tracker surfaces, in each broadcast, the tag IDs the
- * receiving channel's audience may light up on the tag list. The IDs are scoped
- * per channel so a restricted tag is never disclosed to an audience that can't
- * see it: the public channel carries a guest-visible discussion's tags, while
- * each restricted-tag channel carries only its own tag.
+ * receiving channel's audience may light up on the tag list. A discussion only
+ * goes to the public channel if guests can see it, and to a restricted tag's
+ * channel if everyone who can see that tag can see it.
  */
 class IndexTypingPresenceRoutingTest extends TestCase
 {
@@ -55,8 +57,23 @@ class IndexTypingPresenceRoutingTest extends TestCase
                 ['id' => 2, 'name' => 'Secondary', 'slug' => 'secondary', 'is_restricted' => false],
                 ['id' => 3, 'name' => 'Members', 'slug' => 'members', 'is_restricted' => true],
                 ['id' => 4, 'name' => 'Staff', 'slug' => 'staff', 'is_restricted' => true],
+                ['id' => 5, 'name' => 'Members child', 'slug' => 'members-child', 'is_restricted' => true, 'parent_id' => 3, 'position' => 0],
+                ['id' => 6, 'name' => 'Open child', 'slug' => 'open-child', 'is_restricted' => true, 'parent_id' => 1, 'position' => 0],
+                ['id' => 7, 'name' => 'Staff open child', 'slug' => 'staff-open-child', 'is_restricted' => false, 'parent_id' => 4, 'position' => 0],
+                ['id' => 8, 'name' => 'Announcements', 'slug' => 'announcements', 'is_restricted' => true],
             ],
             'discussions' => [
+                ...array_map(fn (int $id, array $attributes) => $attributes + ['id' => $id, 'title' => "Discussion $id", 'slug' => "discussion-$id", 'created_at' => Carbon::now()->toDateTimeString(), 'user_id' => 1, 'first_post_id' => 0, 'comment_count' => 1, 'is_private' => 0, 'hidden_at' => null], range(3, 11), [
+                    [], // 3: Members
+                    ['hidden_at' => Carbon::now()->toDateTimeString()], // 4: Members, hidden
+                    ['is_private' => 1], // 5: Members, private
+                    ['comment_count' => 0], // 6: Members, empty
+                    [], // 7: Members and its restricted child
+                    [], // 8: Open and Members
+                    [], // 9: Open and its restricted child
+                    [], // 10: Members and an open child of Staff
+                    [], // 11: Members and Announcements
+                ]),
                 // Guest-visible: tagged with two unrestricted tags.
                 ['id' => 1, 'title' => 'Public', 'slug' => 'public', 'created_at' => Carbon::now()->toDateTimeString(), 'user_id' => 1, 'first_post_id' => 0, 'comment_count' => 1, 'is_private' => 0],
                 // Restricted: tagged with two restricted tags.
@@ -67,6 +84,20 @@ class IndexTypingPresenceRoutingTest extends TestCase
                 ['discussion_id' => 1, 'tag_id' => 2],
                 ['discussion_id' => 2, 'tag_id' => 3],
                 ['discussion_id' => 2, 'tag_id' => 4],
+                ['discussion_id' => 3, 'tag_id' => 3],
+                ['discussion_id' => 4, 'tag_id' => 3],
+                ['discussion_id' => 5, 'tag_id' => 3],
+                ['discussion_id' => 6, 'tag_id' => 3],
+                ['discussion_id' => 7, 'tag_id' => 3],
+                ['discussion_id' => 7, 'tag_id' => 5],
+                ['discussion_id' => 8, 'tag_id' => 1],
+                ['discussion_id' => 8, 'tag_id' => 3],
+                ['discussion_id' => 9, 'tag_id' => 1],
+                ['discussion_id' => 9, 'tag_id' => 6],
+                ['discussion_id' => 10, 'tag_id' => 3],
+                ['discussion_id' => 10, 'tag_id' => 7],
+                ['discussion_id' => 11, 'tag_id' => 3],
+                ['discussion_id' => 11, 'tag_id' => 8],
             ],
         ]);
     }
@@ -189,27 +220,166 @@ class IndexTypingPresenceRoutingTest extends TestCase
         $this->assertEqualsCanonicalizing([1, 2], $broadcasts[0]->data['tags']);
     }
 
-    #[Test]
-    public function restricted_discussion_routes_per_tag_with_only_that_tag_disclosed(): void
+    /**
+     * @return array<string, int[]> Channel name => the tag IDs it was sent.
+     */
+    private function restrictedRouting(int $discussionId): array
     {
         $this->setting('flarum-realtime.index-typing-indicator-restricted', '1');
 
         [$presence, $broadcasts] = $this->presenceCapturingBroadcasts();
 
-        $presence->touch(2);
-
-        // One broadcast per restricted tag channel.
-        $this->assertCount(2, $broadcasts);
+        $presence->touch($discussionId);
 
         $byChannel = [];
         foreach ($broadcasts as $payload) {
-            $byChannel[$payload->channel] = $payload->data['tags'];
+            $tagIds = $payload->data['tags'];
+            sort($tagIds);
+            $byChannel[$payload->channel] = $tagIds;
         }
 
-        // Each restricted-tag channel carries ONLY its own tag — never the
-        // discussion's other restricted tag, which its audience may not see.
-        $this->assertSame([3], $byChannel[IndexTypingPresence::tagChannel(3)] ?? null);
-        $this->assertSame([4], $byChannel[IndexTypingPresence::tagChannel(4)] ?? null);
+        return $byChannel;
+    }
+
+    #[Test]
+    public function restricted_discussion_routes_to_its_tag(): void
+    {
+        $this->assertSame([IndexTypingPresence::tagChannel(3) => [3]], $this->restrictedRouting(3));
+    }
+
+    #[Test]
+    #[TestWith([2], 'in two unrelated restricted tags')]
+    #[TestWith([4], 'hidden')]
+    #[TestWith([5], 'private')]
+    #[TestWith([6], 'without comments')]
+    #[TestWith([10], 'in an open child of an unrelated restricted tag')]
+    #[TestWith([11], 'in a second restricted tag')]
+    public function restricted_discussion_some_of_the_tags_audience_cannot_see_is_not_surfaced(int $discussionId): void
+    {
+        $this->assertArrayNotHasKey(IndexTypingPresence::tagChannel(3), $this->restrictedRouting($discussionId));
+
+        $this->assertUserSees(false, $discussionId);
+    }
+
+    #[Test]
+    public function tag_only_admins_can_see_is_sent_all_its_discussions(): void
+    {
+        $this->assertSame([IndexTypingPresence::tagChannel(4) => [3, 4]], $this->restrictedRouting(2));
+    }
+
+    #[Test]
+    #[TestWith(['tag8.viewForum'])]
+    #[TestWith(['tag8.discussion.viewForum'])]
+    public function discussion_in_two_restricted_tags_the_same_group_can_see_routes_to_both(string $permission): void
+    {
+        $this->prepareDatabase(['group_permission' => [['group_id' => 100, 'permission' => $permission]]]);
+
+        $this->assertSame([
+            IndexTypingPresence::tagChannel(3) => [3, 8],
+            IndexTypingPresence::tagChannel(8) => [3, 8],
+        ], $this->restrictedRouting(11));
+        $this->assertUserSees(true, 11);
+    }
+
+    #[Test]
+    public function every_group_that_can_see_the_tag_must_see_the_others(): void
+    {
+        $this->prepareDatabase([
+            Group::class => [['id' => 101, 'name_singular' => 'Other', 'name_plural' => 'Others']],
+            'group_permission' => [
+                ['group_id' => 101, 'permission' => 'tag3.viewForum'],
+                ['group_id' => 101, 'permission' => 'tag8.viewForum'],
+            ],
+        ]);
+
+        $this->assertSame([IndexTypingPresence::tagChannel(8) => [3, 8]], $this->restrictedRouting(11));
+    }
+
+    #[Test]
+    public function discussion_in_a_restricted_tag_and_its_restricted_child_routes_to_the_child(): void
+    {
+        $this->prepareDatabase([
+            Group::class => [['id' => 102, 'name_singular' => 'Child', 'name_plural' => 'Children']],
+            'group_permission' => [['group_id' => 102, 'permission' => 'tag5.viewForum']],
+        ]);
+
+        // Seeing the child takes access to its parent, but not the other way around.
+        $this->assertSame([IndexTypingPresence::tagChannel(5) => [3, 5]], $this->restrictedRouting(7));
+    }
+
+    #[Test]
+    #[TestWith([8, 3])]
+    #[TestWith([9, 6])]
+    public function discussion_also_in_an_open_tag_routes_to_the_restricted_one(int $discussionId, int $tagId): void
+    {
+        $this->assertSame([IndexTypingPresence::tagChannel($tagId) => [1, $tagId]], $this->restrictedRouting($discussionId));
+    }
+
+    #[Test]
+    public function discussion_also_in_an_open_tag_routes_to_the_restricted_one_when_only_members_see_open_tags(): void
+    {
+        $this->replaceViewForumWith([['group_id' => Group::MEMBER_ID, 'permission' => 'viewForum']]);
+
+        $this->assertSame([IndexTypingPresence::tagChannel(3) => [1, 3]], $this->restrictedRouting(8));
+        $this->assertUserSees(true, 8);
+    }
+
+    #[Test]
+    public function discussion_also_in_an_open_tag_is_not_surfaced_when_the_tags_audience_may_not_see_open_tags(): void
+    {
+        $this->replaceViewForumWith([]);
+
+        $this->assertSame([], $this->restrictedRouting(8));
+        $this->assertUserSees(false, 8);
+        $this->assertUserSees(true, 3);
+
+        // Seeing tag 6 takes access to its open parent.
+        $this->assertSame([IndexTypingPresence::tagChannel(6) => [1, 6]], $this->restrictedRouting(9));
+    }
+
+    #[Test]
+    public function tag_guests_can_see_does_not_count_on_what_only_members_hold(): void
+    {
+        $this->replaceViewForumWith([
+            ['group_id' => Group::GUEST_ID, 'permission' => 'tag3.viewForum'],
+            ['group_id' => Group::MEMBER_ID, 'permission' => 'viewForum'],
+        ]);
+
+        $this->assertSame([], $this->restrictedRouting(8));
+    }
+
+    #[Test]
+    public function discussion_also_in_a_restricted_tag_everyone_can_see_routes_to_the_other(): void
+    {
+        $this->replaceViewForumWith([
+            ['group_id' => Group::GUEST_ID, 'permission' => 'viewForum'],
+            ['group_id' => Group::GUEST_ID, 'permission' => 'tag8.viewForum'],
+        ]);
+
+        $this->assertSame([IndexTypingPresence::tagChannel(3) => [3, 8]], $this->restrictedRouting(11));
+        $this->assertUserSees(true, 11);
+    }
+
+    /**
+     * @param array<int, array{group_id: int, permission: string}> $permissions
+     */
+    private function replaceViewForumWith(array $permissions): void
+    {
+        // Before booting: settings are only written then.
+        $this->setting('flarum-realtime.index-typing-indicator-restricted', '1');
+        // Seeing only some tags would otherwise deny the whole forum.
+        $this->setting('flarum-tags.min_primary_tags', '0');
+        $this->setting('flarum-tags.min_secondary_tags', '0');
+
+        $this->app();
+
+        Permission::query()->where('permission', 'viewForum')->delete();
+        Permission::query()->insert($permissions);
+    }
+
+    private function assertUserSees(bool $expected, int $discussionId): void
+    {
+        $this->assertSame($expected, Discussion::whereVisibleTo(User::findOrFail(2))->whereKey($discussionId)->exists());
     }
 
     #[Test]
@@ -218,7 +388,7 @@ class IndexTypingPresenceRoutingTest extends TestCase
         // Setting defaults off; no restricted routing, so nothing is broadcast.
         [$presence, $broadcasts] = $this->presenceCapturingBroadcasts();
 
-        $presence->touch(2);
+        $presence->touch(3);
 
         $this->assertCount(0, $broadcasts);
     }
