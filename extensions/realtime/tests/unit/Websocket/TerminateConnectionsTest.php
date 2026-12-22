@@ -45,6 +45,7 @@ class TerminateConnectionsTest extends TestCase
             'appSecret' => self::APP_SECRET,
             'maxConnections' => 1000,
             'maxChannelsPerConnection' => 100,
+            'maxClientEventsPerSecond' => 10,
             default => null,
         });
 

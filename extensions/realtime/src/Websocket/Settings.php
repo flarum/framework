@@ -31,6 +31,7 @@ use Illuminate\Validation\ValidationException;
  * @property int $maxConnections
  * @property int $maxChannelsPerConnection
  * @property int $maxMessageSize
+ * @property int $maxClientEventsPerSecond
  * @property string $appKey
  * @property string $appSecret
  */
@@ -76,6 +77,8 @@ class Settings implements Arrayable
             'max-channels-per-connection' => 100,
             // In kilobytes. Pusher allows client events of 10.
             'max-message-size' => 16,
+            // Per connection, as on Pusher. A typing client sends one every 2 seconds.
+            'max-client-events-per-second' => 10,
             'app-key' => md5($host),
             'app-secret' => null,
         ];
@@ -138,6 +141,7 @@ class Settings implements Arrayable
             'max-connections' => 'required|int|min:1',
             'max-channels-per-connection' => 'required|int|min:1',
             'max-message-size' => 'required|int|min:1',
+            'max-client-events-per-second' => 'required|int|min:1',
             'app-key' => 'required|string',
             'app-secret' => 'required|string'
         ];
