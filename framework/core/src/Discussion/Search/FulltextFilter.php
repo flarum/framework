@@ -13,7 +13,9 @@ use Flarum\Discussion\Discussion;
 use Flarum\Post\Post;
 use Flarum\Search\AbstractFulltextFilter;
 use Flarum\Search\Database\DatabaseSearchState;
+use Flarum\Search\Database\MatchesSearchText;
 use Flarum\Search\SearchState;
+use Flarum\Search\SearchText;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -25,6 +27,8 @@ use RuntimeException;
  */
 class FulltextFilter extends AbstractFulltextFilter
 {
+    use MatchesSearchText;
+
     public function __construct(
         protected SettingsRepositoryInterface $settings
     ) {
@@ -55,16 +59,16 @@ class FulltextFilter extends AbstractFulltextFilter
 
     protected function like(DatabaseSearchState $state, string $value): void
     {
-        $value = addcslashes($value, '\\%_');
+        $text = new SearchText($value);
         $query = $state->getQuery();
         $grammar = $query->getGrammar();
 
-        $matchingComments = function (QueryBuilder $query) use ($state, $value): QueryBuilder {
+        $matchingComments = function (QueryBuilder $query) use ($state, $text): QueryBuilder {
             return $query
                 ->from('posts')
                 ->whereColumn('posts.discussion_id', 'discussions.id')
                 ->where('posts.type', 'comment')
-                ->whereLike('posts.content', "%$value%")
+                ->where(fn (QueryBuilder $query) => $this->whereLikeText($query, 'posts.content', $text, markup: true))
                 ->whereIn('posts.id', Post::whereVisibleTo($state->getActor())->select('posts.id')->toBase());
         };
 
@@ -77,8 +81,8 @@ class FulltextFilter extends AbstractFulltextFilter
             ->selectSub(function (QueryBuilder $query) use ($matchingComments, $coalesce) {
                 $matchingComments($query)->selectRaw($coalesce);
             }, 'most_relevant_post_id')
-            ->where(function (Builder $query) use ($value, $matchingComments) {
-                $query->whereLike('discussions.title', "%$value%")
+            ->where(function (Builder $query) use ($text, $matchingComments) {
+                $query->where(fn (Builder $query) => $this->whereLikeText($query, 'discussions.title', $text))
                     ->orWhereExists(function (QueryBuilder $query) use ($matchingComments) {
                         $matchingComments($query)->selectRaw('1');
                     });
@@ -91,22 +95,23 @@ class FulltextFilter extends AbstractFulltextFilter
     {
         $query = $state->getQuery();
 
-        // Replace all non-word characters with spaces.
-        // We do this to prevent MySQL fulltext search boolean mode from taking
-        // effect: https://dev.mysql.com/doc/refman/5.7/en/fulltext-boolean.html
-        $value = preg_replace('/[^\p{L}\p{N}\p{M}_]+/u', ' ', $value);
+        $text = new SearchText($value);
+        $words = $this->onlyWords($text->withoutQuotes());
 
         $grammar = $query->getGrammar();
 
         $match = 'MATCH('.$grammar->wrap('posts.content').') AGAINST (?)';
-        $matchBooleanMode = 'MATCH('.$grammar->wrap('posts.content').') AGAINST (? IN BOOLEAN MODE)';
         $matchTitle = 'MATCH('.$grammar->wrap('discussions.title').') AGAINST (?)';
         $mostRelevantPostId = 'SUBSTRING_INDEX(GROUP_CONCAT('.$grammar->wrap('posts.id').' ORDER BY '.$match.' DESC, '.$grammar->wrap('posts.number').'), \',\', 1) as most_relevant_post_id';
 
         $discussionSubquery = Discussion::select('id')
             ->selectRaw('NULL as score')
             ->selectRaw('first_post_id as most_relevant_post_id')
-            ->whereRaw($matchTitle, [$value]);
+            ->when(
+                $text->phrases,
+                fn (Builder $query) => $this->whereMysqlText($query, 'discussions.title', $text),
+                fn (Builder $query) => $query->whereRaw($matchTitle, [$words])
+            );
 
         // Construct a subquery to fetch discussions which contain relevant
         // posts. Retrieve the collective relevance of each discussion's posts,
@@ -114,10 +119,10 @@ class FulltextFilter extends AbstractFulltextFilter
         // the ID of the most relevant post.
         $subquery = Post::whereVisibleTo($state->getActor())
             ->select('posts.discussion_id')
-            ->selectRaw("SUM($match) as score", [$value])
-            ->selectRaw($mostRelevantPostId, [$value])
+            ->selectRaw("SUM($match) as score", [$words])
+            ->selectRaw($mostRelevantPostId, [$words])
             ->where('posts.type', 'comment')
-            ->whereRaw($matchBooleanMode, [$value])
+            ->tap(fn (Builder $query) => $this->whereMysqlText($query, 'posts.content', $text, markup: true))
             ->groupBy('posts.discussion_id')
             ->union($discussionSubquery);
 
@@ -134,8 +139,8 @@ class FulltextFilter extends AbstractFulltextFilter
             ->groupBy('discussions.id')
             ->addBinding($subquery->getBindings(), 'join');
 
-        $state->setDefaultSort(function (Builder $query) use ($value, $matchTitle) {
-            $query->orderByRaw("$matchTitle desc", [$value]);
+        $state->setDefaultSort(function (Builder $query) use ($words, $matchTitle) {
+            $query->orderByRaw("$matchTitle desc", [$words]);
             $query->orderBy('posts_ft.score', 'desc');
         });
     }
@@ -143,23 +148,22 @@ class FulltextFilter extends AbstractFulltextFilter
     protected function pgsql(DatabaseSearchState $state, string $value): void
     {
         $searchConfig = $this->settings->get('pgsql_search_configuration');
+        $text = new SearchText($value);
 
         $query = $state->getQuery();
 
         $grammar = $query->getGrammar();
 
-        $matchCondition = 'to_tsvector(?::regconfig, '.$grammar->wrap('posts.content').') @@ plainto_tsquery(?::regconfig, ?)';
         $matchScore = 'ts_rank(to_tsvector(?::regconfig, '.$grammar->wrap('posts.content').'), plainto_tsquery(?::regconfig, ?))';
-        $matchTitleCondition = 'to_tsvector(?::regconfig, '.$grammar->wrap('discussions.title').') @@ plainto_tsquery(?::regconfig, ?)';
         $matchTitleScore = 'ts_rank(to_tsvector(?::regconfig, '.$grammar->wrap('discussions.title').'), plainto_tsquery(?::regconfig, ?))';
         $mostRelevantPostId = 'CAST(SPLIT_PART(STRING_AGG(CAST('.$grammar->wrap('posts.id')." AS VARCHAR), ',' ORDER BY ".$matchScore.' DESC, '.$grammar->wrap('posts.number')."), ',', 1) AS INTEGER) as most_relevant_post_id";
 
-        $matchBindings = [$searchConfig, $searchConfig, $value];
+        $matchBindings = [$searchConfig, $searchConfig, $text->withoutQuotes()];
 
         $discussionSubquery = Discussion::select('id')
             ->selectRaw('NULL as score')
             ->selectRaw('first_post_id as most_relevant_post_id')
-            ->whereRaw($matchTitleCondition, $matchBindings);
+            ->tap(fn (Builder $query) => $this->wherePgsqlText($query, 'discussions.title', $text, $searchConfig));
 
         // Construct a subquery to fetch discussions which contain relevant
         // posts. Retrieve the collective relevance of each discussion's posts,
@@ -170,7 +174,7 @@ class FulltextFilter extends AbstractFulltextFilter
             ->selectRaw("SUM($matchScore) as score", $matchBindings)
             ->selectRaw($mostRelevantPostId, $matchBindings)
             ->where('posts.type', 'comment')
-            ->whereRaw($matchCondition, $matchBindings)
+            ->tap(fn (Builder $query) => $this->wherePgsqlText($query, 'posts.content', $text, $searchConfig, markup: true))
             ->groupBy('posts.discussion_id')
             ->union($discussionSubquery);
 

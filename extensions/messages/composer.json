@@ -13,7 +13,7 @@
         "docs": "https://docs.flarum.org/extensions/messages"
     },
     "require": {
-        "flarum/core": "^2.1.0"
+        "flarum/core": "^2.1.1"
     },
     "conflict": {
         "flarum/realtime": "<2.1"

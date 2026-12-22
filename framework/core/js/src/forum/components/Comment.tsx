@@ -8,7 +8,7 @@ import type ItemList from '../../common/utils/ItemList';
 import type User from '../../common/models/User';
 import type Model from '../../common/Model';
 import type Post from '../../common/models/Post';
-import escapeRegExp from '../../common/utils/escapeRegExp';
+import { searchHighlightRegExp } from '../../common/utils/parseSearchText';
 import highlight from '../../common/helpers/highlight';
 
 export interface ICommentAttrs extends ComponentAttrs {
@@ -61,9 +61,7 @@ export default class Comment<CustomAttrs extends ICommentAttrs = ICommentAttrs> 
     }
 
     if (!this.attrs.isEditing && this.attrs.search) {
-      const phrase = escapeRegExp(this.attrs.search);
-      const highlightRegExp = new RegExp(phrase + '|' + phrase.trim().replace(/\s+/g, '|'), 'gi');
-      contentHtml = highlight(contentHtml, highlightRegExp, undefined, true);
+      contentHtml = highlight(contentHtml, searchHighlightRegExp(this.attrs.search), undefined, true);
     }
 
     if (typeof contentHtml === 'string') contentHtml = m.trust(contentHtml);
