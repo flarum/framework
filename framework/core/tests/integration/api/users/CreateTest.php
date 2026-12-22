@@ -9,6 +9,8 @@
 
 namespace Flarum\Tests\integration\api\users;
 
+use Flarum\Api\Resource\UserResource;
+use Flarum\Api\Schema;
 use Flarum\Extend;
 use Flarum\Locale\LocaleManager;
 use Flarum\Settings\SettingsRepositoryInterface;
@@ -623,7 +625,7 @@ class CreateTest extends TestCase
         );
     }
 
-    private function registerWithToken(array $userAttributes, array $attributes): ResponseInterface
+    private function registerWithToken(array $userAttributes, array $attributes = []): ResponseInterface
     {
         $this->app();
 
@@ -642,11 +644,16 @@ class CreateTest extends TestCase
 
     private function assertUsernameRequired(string $body): void
     {
+        $this->assertRefusedBecause('The username field is required.', 'username', $body);
+    }
+
+    private function assertRefusedBecause(string $reason, string $attribute, string $body): void
+    {
         $this->assertEquals([[
             'status' => '422',
             'code' => 'validation_error',
-            'detail' => 'The username field is required.',
-            'source' => ['pointer' => '/data/attributes/username'],
+            'detail' => $reason,
+            'source' => ['pointer' => "/data/attributes/$attribute"],
         ]], json_decode($body, true)['errors'] ?? null, $body);
     }
 
@@ -786,6 +793,195 @@ class CreateTest extends TestCase
         $this->assertEquals(422, $response->getStatusCode(), $body);
         $this->assertUsernameRequired($body);
         $this->assertNull(User::where('email', 'missing@machine.local')->first());
+    }
+
+    public static function unusableProviderUsernameProvider(): array
+    {
+        return [
+            'taken' => ['admin', 'The username has already been taken.'],
+            'invalid characters' => ['a b!', 'The username may only contain letters, numbers, and dashes. With at least one letter.'],
+            'only digits' => ['1234567', 'The username may only contain letters, numbers, and dashes. With at least one letter.'],
+            'too short' => ['ab', 'The username field must be at least 3 characters.'],
+            'too long' => [str_repeat('a', 31), 'The username field must not be greater than 30 characters.'],
+            'blank' => ['', 'The username field is required.'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('unusableProviderUsernameProvider')]
+    public function an_unusable_username_from_the_provider_is_refused_when_none_is_submitted(string $username, string $reason)
+    {
+        $response = $this->registerWithToken(['username' => $username, 'email' => 'new@machine.local']);
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertRefusedBecause($reason, 'username', $body);
+        $this->assertNull(User::where('email', 'new@machine.local')->first());
+    }
+
+    public static function replaceableProviderUsernameProvider(): array
+    {
+        return array_map(fn (array $case) => [$case[0]], self::unusableProviderUsernameProvider());
+    }
+
+    #[Test]
+    #[DataProvider('replaceableProviderUsernameProvider')]
+    public function a_submitted_username_replaces_an_unusable_one_from_the_provider(string $username)
+    {
+        $response = $this->registerWithToken(
+            ['username' => $username, 'email' => 'new@machine.local'],
+            ['username' => 'chosen']
+        );
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('chosen', User::where('email', 'new@machine.local')->firstOrFail()->username);
+    }
+
+    #[Test]
+    public function a_usable_username_from_the_provider_is_used_over_the_submitted_one()
+    {
+        $response = $this->registerWithToken(
+            ['username' => 'provided', 'email' => 'new@machine.local'],
+            ['username' => 'chosen']
+        );
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('provided', User::where('email', 'new@machine.local')->firstOrFail()->username);
+    }
+
+    #[Test]
+    #[DataProvider('submittedEmailProvider')]
+    public function an_email_from_the_provider_that_is_taken_is_refused(array $submitted)
+    {
+        $response = $this->registerWithToken(
+            ['username' => 'provided', 'email' => 'admin@machine.local'],
+            $submitted
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertRefusedBecause('The email has already been taken.', 'email', $body);
+        $this->assertNull(User::where('username', 'provided')->first());
+    }
+
+    #[Test]
+    #[DataProvider('registrationEventProvider')]
+    public function a_listener_can_correct_an_unusable_username_from_the_provider(string $event)
+    {
+        $this->extend(
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+                $event->user->username = str_replace([' ', '!'], '', $event->user->username).'.fixed';
+            })
+        );
+
+        $response = $this->registerWithToken(['username' => 'a b!', 'email' => 'new@machine.local']);
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('ab.fixed', User::where('email', 'new@machine.local')->firstOrFail()->username);
+    }
+
+    #[Test]
+    #[DataProvider('registrationEventProvider')]
+    public function a_taken_username_from_a_listener_is_refused(string $event)
+    {
+        $this->extend(
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+                $event->user->username = 'admin';
+            })
+        );
+
+        $response = $this->registerWithToken(['username' => 'ad min', 'email' => 'new@machine.local']);
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertRefusedBecause('The username has already been taken.', 'username', $body);
+    }
+
+    #[Test]
+    #[DataProvider('registrationEventProvider')]
+    public function a_taken_email_from_a_listener_is_refused(string $event)
+    {
+        $this->extend(
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+                $event->user->email = 'admin@machine.local';
+            })
+        );
+
+        $response = $this->registerWithToken(['username' => 'provided']);
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertRefusedBecause('The email has already been taken.', 'email', $body);
+    }
+
+    #[Test]
+    public function the_reason_a_username_from_the_provider_is_refused_names_the_field_in_the_visitors_language()
+    {
+        $this->extend(new Extend\Locales(dirname(__DIR__, 3).'/fixtures/validation-locales'));
+
+        $body = (string) $this->registerWithToken(['username' => '', 'email' => 'new@machine.local'])->getBody();
+
+        $this->assertRefusedBecause('The Benutzername field is required.', 'username', $body);
+    }
+
+    #[Test]
+    public function a_blank_submitted_username_is_required_when_the_one_from_the_provider_is_unusable()
+    {
+        $response = $this->registerWithToken(
+            ['username' => 'admin', 'email' => 'new@machine.local'],
+            ['username' => '']
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertRefusedBecause('The username field is required.', 'username', $body);
+    }
+
+    #[Test]
+    public function a_blank_username_from_the_provider_is_unusable_whatever_rules_an_extension_sets()
+    {
+        $this->extend(
+            (new Extend\ApiResource(UserResource::class))
+                ->field('username', fn (Schema\Str $field) => $field->rules(['regex:/^[a-z.]+$/'], true))
+        );
+
+        $response = $this->registerWithToken(
+            ['username' => '', 'email' => 'new@machine.local'],
+            ['username' => 'jane.doe']
+        );
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('jane.doe', User::where('email', 'new@machine.local')->firstOrFail()->username);
+    }
+
+    #[Test]
+    public function a_username_from_the_provider_follows_the_rules_an_extension_sets()
+    {
+        $this->extend(
+            (new Extend\ApiResource(UserResource::class))
+                ->field('username', fn (Schema\Str $field) => $field->rules(['regex:/^[a-z.]+$/'], true))
+        );
+
+        $response = $this->registerWithToken(
+            ['username' => 'jane.doe', 'email' => 'new@machine.local'],
+            ['username' => 'chosen']
+        );
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('jane.doe', User::where('email', 'new@machine.local')->firstOrFail()->username);
+    }
+
+    public static function submittedEmailProvider(): array
+    {
+        return [
+            'none submitted' => [[]],
+            'another submitted' => [['email' => 'other@machine.local']],
+        ];
     }
 
     #[Test]
