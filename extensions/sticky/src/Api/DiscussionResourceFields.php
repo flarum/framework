@@ -9,6 +9,8 @@
 
 namespace Flarum\Sticky\Api;
 
+use DOMDocument;
+use DOMXPath;
 use Flarum\Api\Context;
 use Flarum\Api\Resource\EloquentBuffer;
 use Flarum\Api\Schema;
@@ -92,7 +94,7 @@ class DiscussionResourceFields
                         // formatter render, no extension callbacks, no
                         // per-post policies — the things that made including
                         // the whole post expensive.
-                        $plain = trim(preg_replace('/\s+/', ' ', Utils::removeFormatting($post->parsed_content)) ?? '');
+                        $plain = trim(preg_replace('/\s+/', ' ', Utils::removeFormatting($this->withoutTagSource($post->parsed_content))) ?? '');
 
                         // The frontend truncates to its own display length;
                         // cap here only to keep pathological first posts off
@@ -101,5 +103,32 @@ class DiscussionResourceFields
                     };
                 }),
         ];
+    }
+
+    /**
+     * Swap tags whose text is their own source: user, post and group mentions
+     * become the name saved with the post, self-closing BBCodes are dropped.
+     */
+    protected function withoutTagSource(string $xml): string
+    {
+        $dom = new DOMDocument();
+        $dom->loadXML($xml);
+
+        foreach (iterator_to_array((new DOMXPath($dom))->query('//*[not(*)]')) as $node) {
+            $name = $node->nodeName;
+            $mentioned = $node->getAttribute($name === 'GROUPMENTION' ? 'groupname' : 'displayname');
+
+            $text = match ($name) {
+                'USERMENTION', 'GROUPMENTION' => $mentioned === '' ? null : '@'.$mentioned,
+                'POSTMENTION' => $mentioned === '' ? null : $mentioned,
+                default => $name === strtoupper($name) && str_starts_with(strtolower($node->textContent), '['.strtolower($name)) ? '' : null,
+            };
+
+            if ($text !== null) {
+                $node->parentNode->replaceChild($dom->createTextNode($text), $node);
+            }
+        }
+
+        return $dom->saveXML($dom->documentElement);
     }
 }
