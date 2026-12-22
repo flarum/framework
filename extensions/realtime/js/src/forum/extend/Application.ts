@@ -93,7 +93,7 @@ export default function () {
       const bindIndexTyping = (channel: ReturnType<Pusher['subscribe']>): void => {
         channel.bind('index-typing', (data: { id?: number; source?: string; typing: boolean; tags?: number[] }) => {
           // Replies carry a discussion `id`; new-discussion compose typing has no id
-          // yet and carries only `tags` (+ a per-user `source` key). Only feed the
+          // yet and carries only `tags` (+ a `source` key). Only feed the
           // discussion-list dot when there's an id.
           if (data.id !== undefined) {
             RealtimeState.indexTyping.set(data.id, data.typing);
@@ -101,8 +101,8 @@ export default function () {
 
           // Light up the tag-list dots for the tags involved. The backend scopes
           // `tags` per channel, so we only ever receive tag IDs the subscriber is
-          // allowed to see. `source` (discussion id or per-user key) lets concurrent
-          // typers in one tag coexist without clearing each other's dot.
+          // allowed to see. `source` (discussion id or channel) lets signals for
+          // one tag coexist without clearing each other's dot.
           if (data.tags?.length) {
             RealtimeState.indexTagTyping.set(data.source ?? data.id ?? '', data.tags, data.typing);
           }

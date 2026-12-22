@@ -82,7 +82,7 @@ class IndexTypingPresence
 
     /**
      * Key => timestamp (ms) of the most recent rising-edge broadcast for that key
-     * (discussion id, or "{userId}:{tagId}" for compose typing). Used to re-announce
+     * (discussion id, or "{channel}:{tagId}" for compose typing). Used to re-announce
      * a still-active typer before the frontend's dot TTL elapses. See REFRESH_MS.
      */
     protected array $lastBroadcast = [];
@@ -95,12 +95,16 @@ class IndexTypingPresence
     protected array $routing = [];
 
     /**
-     * "{userId}:{tagId}" => timestamp (ms) of the most recent compose ping. Tracks
-     * users composing a *new* discussion in a tag — there's no discussion id yet, so
-     * the client tells us which tags it has selected and we key presence per
-     * (user, tag). Kept separate from {@link $lastSeen} (which is discussion-keyed).
+     * channel => tagId => timestamp (ms) of the most recent ping from anyone composing
+     * a *new* discussion in that tag — there's no discussion id yet, so the client tells
+     * us which tags it has selected. Not kept per user: a tag stays lit until its last
+     * composer stops, so nothing sent needs to tell composers apart.
+     *
+     * @var array<string, array<int, float>>
      */
     protected array $tagLastSeen = [];
+
+    protected ?bool $enabled = null;
 
     protected ?bool $restrictedEnabled = null;
 
@@ -153,32 +157,39 @@ class IndexTypingPresence
      * the IDs are client-supplied, so trusting them blindly would let a user light up
      * (and thus disclose activity in) a restricted tag they can't see.
      *
-     * Each (user, visible-tag) pair coalesces independently: a rising-edge signal is
-     * emitted only when that pair was idle, and the falling edge is emitted by
-     * {@link sweep} once the compose ping stops. Tags the actor can't see are dropped.
+     * Each tag coalesces independently per channel: a rising-edge signal is emitted
+     * only when nobody was composing in it, and the falling edge is emitted by {@link sweep}
+     * once everyone's pings stop. Tags the actor can't see are dropped, and the rest
+     * only go to channels whose whole audience could see a discussion in all of them.
      *
      * @param int[] $claimedTagIds
      */
     public function touchTags(int $userId, array $claimedTagIds): void
     {
-        if (! class_exists(\Flarum\Tags\Tag::class) || empty($claimedTagIds)) {
+        if (! $this->enabled() || ! class_exists(\Flarum\Tags\Tag::class) || empty($claimedTagIds)) {
             return;
         }
 
         $now = $this->now();
 
-        foreach ($this->visibleTags($userId, $claimedTagIds) as $tagId) {
-            $key = "$userId:$tagId";
-            $wasActive = $this->isTagActive($key, $now);
+        foreach ($this->composeChannels($this->visibleTags($userId, $claimedTagIds)) as $channelName => $tagIds) {
+            $due = [];
 
-            $this->tagLastSeen[$key] = $now;
+            foreach ($tagIds as $tagId) {
+                $key = "$channelName:$tagId";
+                $wasActive = $this->isTagActive($channelName, $tagId, $now);
 
-            // Rising edge, or a periodic refresh while compose typing continues, so
-            // the dot doesn't self-clear mid-typing (mirrors touch()).
-            if (! $wasActive || $this->needsRefresh($key, $now)) {
-                $this->lastBroadcast[$key] = $now;
-                $this->broadcastTagTyping($userId, $tagId, true);
+                $this->tagLastSeen[$channelName][$tagId] = $now;
+
+                // Rising edge, or a periodic refresh while compose typing continues, so
+                // the dot doesn't self-clear mid-typing (mirrors touch()).
+                if (! $wasActive || $this->needsRefresh($key, $now)) {
+                    $this->lastBroadcast[$key] = $now;
+                    $due[] = $tagId;
+                }
             }
+
+            $this->broadcastTagTyping($channelName, $due, true);
         }
     }
 
@@ -200,23 +211,48 @@ class IndexTypingPresence
             ->all();
     }
 
-    protected function isTagActive(string $key, float $now): bool
+    protected function isTagActive(string $channelName, int $tagId, float $now): bool
     {
-        return isset($this->tagLastSeen[$key])
-            && ($now - $this->tagLastSeen[$key]) < self::EXPIRY_MS;
+        return isset($this->tagLastSeen[$channelName][$tagId])
+            && ($now - $this->tagLastSeen[$channelName][$tagId]) < self::EXPIRY_MS;
     }
 
     /**
-     * Broadcast a compose-typing signal for a single (already-authorised) tag. Routes
-     * to the public channel if the tag is guest-visible, otherwise to its restricted
-     * channel — mirroring {@link resolveChannels}. Carries no discussion `id` (there
-     * isn't one yet); only the tag-list dot consumes this, keyed on `tags`.
+     * The channels whose whole audience could see a new discussion in these tags,
+     * mapped to those tags. The counterpart of {@link resolveChannels}.
+     *
+     * @param int[] $tagIds
+     * @return array<string, int[]>
      */
-    protected function broadcastTagTyping(int $userId, int $tagId, bool $typing): void
+    protected function composeChannels(array $tagIds): array
     {
-        $channelName = $this->tagIsGuestVisible($tagId)
-            ? self::PUBLIC_CHANNEL
-            : self::tagChannel($tagId);
+        if (! $tagIds) {
+            return [];
+        }
+
+        $guest = new Guest;
+
+        // Seeing the tags isn't enough: Tags refuses `viewForum`, and with it every
+        // discussion, to someone who sees fewer tags than a discussion must have.
+        if ($guest->can('viewForum')
+            && \Flarum\Tags\Tag::whereVisibleTo($guest)->whereIn('id', $tagIds)->count() === count($tagIds)) {
+            return [self::PUBLIC_CHANNEL => $tagIds];
+        }
+
+        return $this->restrictedEnabled() ? $this->restrictedTagChannels($tagIds) : [];
+    }
+
+    /**
+     * Broadcast a compose-typing signal for (already-authorised) tags. Must carry
+     * nothing about who is composing.
+     *
+     * @param int[] $tagIds
+     */
+    protected function broadcastTagTyping(string $channelName, array $tagIds, bool $typing): void
+    {
+        if (! $tagIds) {
+            return;
+        }
 
         $channel = $this->manager->find($channelName);
 
@@ -228,19 +264,13 @@ class IndexTypingPresence
             'event' => 'index-typing',
             'channel' => $channelName,
             'data' => [
-                // No discussion `id` yet — this is a new-discussion compose. `source`
-                // is a per-typer dedup key so concurrent composers in the same tag
-                // don't clear each other's dot (mirrors how `id` keys reply typing).
-                'source' => "u$userId",
+                // The client keeps a tag lit until every source has stopped, and can
+                // hear about the same tag on several channels.
+                'source' => $channelName,
                 'typing' => $typing,
-                'tags' => [$tagId],
+                'tags' => $tagIds,
             ],
         ]);
-    }
-
-    protected function tagIsGuestVisible(int $tagId): bool
-    {
-        return \Flarum\Tags\Tag::whereVisibleTo(new Guest)->where('id', $tagId)->exists();
     }
 
     /**
@@ -276,6 +306,10 @@ class IndexTypingPresence
      */
     protected function resolveChannels(int $discussionId): array
     {
+        if (! $this->enabled()) {
+            return [];
+        }
+
         if (Discussion::whereVisibleTo(new Guest)->where('id', $discussionId)->exists()) {
             $tagIds = class_exists(\Flarum\Tags\Tag::class)
                 ? $this->tagIdsFor($discussionId)
@@ -312,7 +346,18 @@ class IndexTypingPresence
             return [];
         }
 
-        $tagIds = $this->tagIdsFor($discussionId);
+        return $this->restrictedTagChannels($this->tagIdsFor($discussionId));
+    }
+
+    /**
+     * The channels of the restricted ones among these tags whose whole audience can
+     * see all of them.
+     *
+     * @param int[] $tagIds
+     * @return array<string, int[]>
+     */
+    protected function restrictedTagChannels(array $tagIds): array
+    {
         $tags = \Flarum\Tags\Tag::query()->with('parent')->whereIn('id', $tagIds)->get();
         $restricted = $tags->where('is_restricted', true);
 
@@ -408,6 +453,12 @@ class IndexTypingPresence
             ->all();
     }
 
+    protected function enabled(): bool
+    {
+        return $this->enabled ??= (bool) resolve(SettingsRepositoryInterface::class)
+            ->get('flarum-realtime.index-typing-indicator');
+    }
+
     protected function restrictedEnabled(): bool
     {
         if ($this->restrictedEnabled === null) {
@@ -433,13 +484,18 @@ class IndexTypingPresence
             }
         }
 
-        // Falling edge for new-discussion compose typing, keyed per (user, tag).
-        foreach ($this->tagLastSeen as $key => $lastSeen) {
-            if (! $this->isTagActive($key, $now)) {
-                unset($this->tagLastSeen[$key], $this->lastBroadcast[$key]);
-                [$userId, $tagId] = array_map('intval', explode(':', $key));
-                $this->broadcastTagTyping($userId, $tagId, false);
+        // Falling edge for new-discussion compose typing.
+        foreach ($this->tagLastSeen as $channelName => $tags) {
+            $expired = [];
+
+            foreach (array_keys($tags) as $tagId) {
+                if (! $this->isTagActive($channelName, $tagId, $now)) {
+                    unset($this->tagLastSeen[$channelName][$tagId], $this->lastBroadcast["$channelName:$tagId"]);
+                    $expired[] = $tagId;
+                }
             }
+
+            $this->broadcastTagTyping($channelName, $expired, false);
         }
 
         // Evict expired routing entries so the cache doesn't grow unbounded over
