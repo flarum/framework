@@ -9,6 +9,7 @@ import { createFocusTrap as _createFocusTrap } from 'focus-trap';
  * ```json
  * {
      escapeDeactivates: false,
+     tabbableOptions: { getShadowRoot: true },
  * }
  * ```
  * 
@@ -20,6 +21,8 @@ function createFocusTrap(...args: Parameters<typeof _createFocusTrap>): ReturnTy
   args[1] = {
     escapeDeactivates: false,
     ...args[1],
+    // Without this, the trap can't see controls inside web components.
+    tabbableOptions: { getShadowRoot: true, ...args[1]?.tabbableOptions },
   };
 
   return _createFocusTrap(...args);
