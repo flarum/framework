@@ -16,6 +16,7 @@ use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class UpdateTest extends TestCase
@@ -143,5 +144,29 @@ class UpdateTest extends TestCase
             Post::query()->where('discussion_id', 1)->where('type', 'discussionRenamed')->first(),
             'No discussionRenamed event post should be created when the title is unchanged'
         );
+    }
+
+    public static function blankTitles(): array
+    {
+        return [
+            'empty string' => [''],
+            'whitespace' => ['   '],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('blankTitles')]
+    public function a_discussion_cant_be_renamed_to_blank(string $title): void
+    {
+        $response = $this->send(
+            $this->request('PATCH', '/api/discussions/1', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['attributes' => ['title' => $title]]],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('Original title', Discussion::find(1)->title);
+        $this->assertFalse(Post::query()->where('type', 'discussionRenamed')->exists());
     }
 }

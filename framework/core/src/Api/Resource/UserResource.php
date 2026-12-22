@@ -234,6 +234,7 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('username')
                 ->description('Unique handle of 3 to 30 letters, digits, underscores or hyphens.')
                 ->requiredOnCreateWithout(['token'])
+                ->rule('filled', fn (Context $context) => $context->updating())
                 ->unique('users', 'username', true)
                 ->regex('/^(?![0-9]*$)[a-z0-9_-]+$/i')
                 ->validationMessages([
@@ -327,6 +328,7 @@ class UserResource extends AbstractDatabaseResource
                 ->validationMessages([
                     'password.required_without' => $translator->trans('validation.required', ['attribute' => $translator->trans('validation.attributes.password')])
                 ])
+                ->rule('filled')
                 ->minLength(8)
                 ->visible(false)
                 ->writable(function (User $user, Context $context) {
