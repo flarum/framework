@@ -417,10 +417,8 @@ jobs:
           key: ${{ steps.composer-cache.outputs.key }}-${{ steps.composer-cache.outputs.date }}
 
       # Without `inputs.monorepo_tests`, the repository is tested as one package. With it, each
-      # listed directory is set up and tested in turn, in a ::group:: of its own. With more than
-      # one of `inputs.monorepo_lanes`, the lanes run side by side, each against its own
-      # database, taking directories (or parts of one, for `directory:N`) off a shared queue.
-      # The output is printed once every lane has finished.
+      # listed directory is set up and tested in turn, or in `inputs.monorepo_lanes` side by
+      # side, in which case the output is printed once every lane has finished.
       - name: Run tests
         run: |
           if [ -z "${{ inputs.monorepo_tests }}" ]; then
@@ -443,6 +441,10 @@ jobs:
             for entry in ${{ inputs.monorepo_tests }}; do
               count=1
               [[ "$entry" == *:* ]] && count=${entry##*:}
+              if ! [[ "$count" =~ ^[1-9][0-9]*$ ]]; then
+                echo "::error::Invalid number of parts in monorepo_tests: $entry"
+                exit 1
+              fi
               for p in $(seq 1 "$count"); do
                 tests+=("${entry%%:*}") part+=("$p") parts+=("$count")
                 [ "$count" -gt 1 ] && label+=("${entry%%:*}, part $p of $count") || label+=("$entry")
@@ -475,8 +477,17 @@ jobs:
                 return
               fi
 
-              # Taken from the files on disk, so a new test always lands in one of the parts.
-              mapfile -t files < <(cd "$dir" && find tests/integration -path tests/integration/tmp -prune -o -name '*Test.php' -print | LC_ALL=C sort | awk -v n="$n" -v p="$p" 'NR % n == p % n')
+              # Parts of one directory run at the same time, so they cannot share a test site.
+              mkdir -p "$dir/tests/integration/tmp"
+              export FLARUM_TEST_TMP_DIR_LOCAL="tests/integration/tmp/part-$p"
+
+              composer test:setup --working-dir="$dir" || return 1
+
+              if [ "$p" -eq 1 ]; then
+                composer test:unit --working-dir="$dir" || return 1
+              fi
+
+              mapfile -t files < <(composer test:integration --working-dir="$dir" -- --list-test-files | sed -n 's/^ - //p' | LC_ALL=C sort | awk -v n="$n" -v p="$p" 'NR % n == p % n')
 
               # Without file arguments PHPUnit would run the whole suite.
               if [ "${#files[@]}" -eq 0 ]; then
@@ -484,15 +495,7 @@ jobs:
                 return 1
               fi
 
-              # Parts of one directory run at the same time, so they cannot share a test site.
-              mkdir -p "$dir/tests/integration/tmp"
-              export FLARUM_TEST_TMP_DIR_LOCAL="tests/integration/tmp/part-$p"
-
-              if [ "$p" -eq 1 ]; then
-                composer test:unit --working-dir="$dir" || return 1
-              fi
-
-              composer test:setup --working-dir="$dir" && composer test:integration --working-dir="$dir" -- "${files[@]}"
+              composer test:integration --working-dir="$dir" -- "${files[@]}"
             }
 
             # Runs in a subshell of its own, so its database only applies to this lane.
@@ -542,6 +545,9 @@ jobs:
               fi
               if grep -qs failed "$logs/$i.result"; then
                 echo "::error::Tests failed in ${label[$i]}"
+              elif [ ! -f "$logs/$i.result" ]; then
+                echo "::error::Tests did not run in ${label[$i]}"
+                failed=1
               fi
             done
 
