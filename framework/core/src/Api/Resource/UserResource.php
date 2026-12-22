@@ -555,7 +555,37 @@ class UserResource extends AbstractDatabaseResource
             new Saving($model, $context->getActor(), Arr::get($context->body(), 'data', []))
         );
 
+        if ($context->getParam('token') instanceof RegistrationToken) {
+            $this->assertHasUsername($model);
+        }
+
         return $model;
+    }
+
+    /**
+     * With a registration token, the provider or a listener may supply the
+     * username, so whether there is one is only known just before saving.
+     *
+     * @throws ValidationException
+     */
+    private function assertHasUsername(User $user): void
+    {
+        if (trim((string) $user->username) !== '') {
+            return;
+        }
+
+        // The provider's avatar is already stored, and nothing else would remove it.
+        if ($avatarPath = $user->getAttributes()['avatar_url'] ?? null) {
+            $this->avatarUploader->deleteAllVariants($avatarPath);
+        }
+
+        throw new ValidationException([
+            'username' => str_replace(
+                ':attribute',
+                $this->translator->trans('validation.attributes.username'),
+                $this->translator->trans('validation.required')
+            ),
+        ]);
     }
 
     private function applyToken(User $user, #[\SensitiveParameter] RegistrationToken $token): void

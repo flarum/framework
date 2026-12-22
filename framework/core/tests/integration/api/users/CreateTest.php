@@ -9,12 +9,18 @@
 
 namespace Flarum\Tests\integration\api\users;
 
+use Flarum\Extend;
 use Flarum\Locale\LocaleManager;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\AvatarUploader;
+use Flarum\User\Event\RegisteringFromProvider;
+use Flarum\User\Event\Saving;
 use Flarum\User\RegistrationToken;
 use Flarum\User\User;
+use Illuminate\Contracts\Filesystem\Factory;
+use Intervention\Image\ImageManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
@@ -506,6 +512,171 @@ class CreateTest extends TestCase
                 ]],
             ])->withAttribute('bypassCsrfToken', true)
         );
+    }
+
+    private function registerWithToken(array $userAttributes, array $attributes): ResponseInterface
+    {
+        $this->app();
+
+        $token = RegistrationToken::generate('flarum', '1', $userAttributes, []);
+        $token->saveOrFail();
+
+        return $this->send(
+            $this->request('POST', '/api/users', [
+                'json' => ['data' => [
+                    'type' => 'users',
+                    'attributes' => $attributes + ['token' => $token->token],
+                ]],
+            ])->withAttribute('bypassCsrfToken', true)
+        );
+    }
+
+    private function assertUsernameRequired(string $body): void
+    {
+        $this->assertEquals([[
+            'status' => '422',
+            'code' => 'validation_error',
+            'detail' => 'The username field is required.',
+            'source' => ['pointer' => '/data/attributes/username'],
+        ]], json_decode($body, true)['errors'] ?? null, $body);
+    }
+
+    public static function blankUsernameProvider(): array
+    {
+        return [
+            'empty' => [''],
+            'spaces' => ['   '],
+            'other whitespace' => ["\t\n "],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('blankUsernameProvider')]
+    public function cannot_register_with_a_token_and_a_blank_username(string $username)
+    {
+        $response = $this->registerWithToken(['email' => 'blank@machine.local'], ['username' => $username]);
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertUsernameRequired($body);
+        $this->assertNull(User::where('email', 'blank@machine.local')->first());
+    }
+
+    #[Test]
+    #[DataProvider('blankUsernameProvider')]
+    public function cannot_register_with_a_blank_username_from_the_provider(string $username)
+    {
+        $response = $this->registerWithToken(['username' => $username, 'email' => 'blank@machine.local'], []);
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertUsernameRequired($body);
+        $this->assertNull(User::where('email', 'blank@machine.local')->first());
+    }
+
+    public static function registrationEventProvider(): array
+    {
+        return [
+            'RegisteringFromProvider' => [RegisteringFromProvider::class],
+            'Saving' => [Saving::class],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('registrationEventProvider')]
+    public function a_listener_can_supply_the_username_when_registering_with_a_token(string $event)
+    {
+        $this->extend(
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+                $event->user->username = 'listener';
+            })
+        );
+
+        $response = $this->registerWithToken(['email' => 'listener@machine.local'], []);
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('listener', User::where('email', 'listener@machine.local')->firstOrFail()->username);
+    }
+
+    #[Test]
+    public function a_blank_username_leaves_no_avatar_files_behind()
+    {
+        // Stands in for the provider's avatar, which would need the network.
+        $path = null;
+
+        $this->extend(
+            (new Extend\Event)->listen(RegisteringFromProvider::class, function (RegisteringFromProvider $event) use (&$path) {
+                $container = $this->app()->getContainer();
+                $image = $container->make(ImageManager::class)->create(300, 300);
+
+                $container->make(AvatarUploader::class)->upload($event->user, $image);
+                $path = $event->user->getAttributes()['avatar_url'];
+
+                $this->assertTrue($container->make(Factory::class)->disk('flarum-avatars')->exists($path));
+            })
+        );
+
+        $response = $this->registerWithToken(['email' => 'blank@machine.local'], ['username' => '']);
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertNotNull($path);
+
+        $disk = $this->app()->getContainer()->make(Factory::class)->disk('flarum-avatars');
+
+        foreach (['', '@2x', '@3x'] as $suffix) {
+            $this->assertFalse($disk->exists(str_replace('.webp', "$suffix.webp", $path)));
+        }
+    }
+
+    #[Test]
+    public function a_visitor_can_correct_a_blank_username_with_the_same_token()
+    {
+        $this->app();
+
+        $token = RegistrationToken::generate('flarum', '1', ['email' => 'retry@machine.local'], []);
+        $token->saveOrFail();
+
+        foreach (['' => 422, 'retry' => 201] as $username => $status) {
+            $response = $this->send(
+                $this->request('POST', '/api/users', [
+                    'json' => ['data' => [
+                        'type' => 'users',
+                        'attributes' => ['username' => $username, 'token' => $token->token],
+                    ]],
+                ])->withAttribute('bypassCsrfToken', true)
+            );
+
+            $this->assertEquals($status, $response->getStatusCode(), (string) $response->getBody());
+        }
+
+        $this->assertEquals('retry', User::where('email', 'retry@machine.local')->firstOrFail()->username);
+    }
+
+    #[Test]
+    #[DataProvider('blankUsernameProvider')]
+    public function a_username_from_the_provider_is_used_over_a_blank_one(string $username)
+    {
+        $response = $this->registerWithToken(
+            ['username' => 'provided', 'email' => 'provided@machine.local'],
+            ['username' => $username]
+        );
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('provided', User::where('email', 'provided@machine.local')->firstOrFail()->username);
+    }
+
+    #[Test]
+    public function registering_with_a_token_needs_a_username_from_the_visitor_or_the_provider()
+    {
+        $response = $this->registerWithToken(['email' => 'missing@machine.local'], []);
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertUsernameRequired($body);
+        $this->assertNull(User::where('email', 'missing@machine.local')->first());
     }
 
     #[Test]
