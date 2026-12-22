@@ -235,7 +235,7 @@ class UserResource extends AbstractDatabaseResource
                 ->description('Unique handle of 3 to 30 letters, digits, underscores or hyphens.')
                 ->requiredOnCreateWithout(['token'])
                 ->unique('users', 'username', true)
-                ->regex('/^(?![0-9]*$)[a-z0-9_-]+$/i')
+                ->regex('/^(?![0-9]*$)[a-z0-9_-]+$/iD')
                 ->validationMessages([
                     'username.regex' => $translator->trans('core.api.invalid_username_message'),
                     'username.required_without' => $translator->trans('validation.required', ['attribute' => $translator->trans('validation.attributes.username')])
@@ -348,7 +348,8 @@ class UserResource extends AbstractDatabaseResource
                     return $context->creating();
                 })
                 ->set(function (User $user, ?string $value, Context $context) {
-                    if ($value) {
+                    // Not a truthiness check: `required_without` counts "0" as a token.
+                    if ($value !== null && $value !== '') {
                         /** @var RegistrationToken $token */
                         $token = RegistrationToken::validOrFail($value);
 

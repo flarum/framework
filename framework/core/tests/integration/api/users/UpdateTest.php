@@ -516,6 +516,20 @@ class UpdateTest extends TestCase
     }
 
     #[Test]
+    public function users_cant_be_renamed_to_a_username_ending_in_a_line_break()
+    {
+        $response = $this->send(
+            $this->request('PATCH', '/api/users/2', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'users', 'attributes' => ['username' => "renamed\n"]]],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('normal', User::findOrFail(2)->username);
+    }
+
+    #[Test]
     public function users_cant_update_admin_emails_with_permission()
     {
         $this->giveNormalUsersEditPerms();
