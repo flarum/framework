@@ -14,11 +14,15 @@ use Flarum\Realtime\Push\Jobs\TerminateConnectionsJob;
 use Flarum\Realtime\Push\Middleware\ContainInlineFailures;
 use Flarum\Realtime\Push\ServerReachability;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\TooManyRedirectsException;
 use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Contracts\Queue\Job as QueueJob;
 use Illuminate\Queue\Jobs\SyncJob;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -99,6 +103,32 @@ class ContainInlineFailuresTest extends TestCase
 
         $this->assertSame(2, $this->runs);
         $this->assertStringContainsString('status 400', $this->logged[0]);
+    }
+
+    /**
+     * @return array<string, array{\Throwable, bool}>
+     */
+    public static function failures(): array
+    {
+        $request = new Request('POST', 'http://127.0.0.1/');
+
+        return [
+            'wrapped by the SDK' => [new ApiErrorException('cURL error 7', 0, new ConnectException('cURL error 7', $request)), true],
+            'wrapped by an SDK before 7.3' => [new ApiErrorException('cURL error 7'), true],
+            'a proxy without a server behind it' => [new ApiErrorException('Bad Gateway', 502), true],
+            'reset after connecting' => [new RequestException('cURL error 56', $request), false],
+            'an endless redirect' => [new TooManyRedirectsException('Too many redirects', $request, new Response(302)), false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('failures')]
+    public function only_a_server_that_cannot_be_reached_is_left_alone(\Throwable $failure, bool $leftAlone): void
+    {
+        $this->runJob(SyncJob::class, $failure);
+        $this->runJob(SyncJob::class);
+
+        $this->assertSame($leftAlone ? 1 : 2, $this->runs);
     }
 
     #[Test]

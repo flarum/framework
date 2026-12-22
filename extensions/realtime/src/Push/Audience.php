@@ -76,8 +76,7 @@ class Audience
             return ['public' => true, 'users' => null];
         }
 
-        // Asked from inside the request, even with a queue worker.
-        $connected = resolve(ServerReachability::class)->isUnreachable() ? null : $this->connectedUserIds();
+        $connected = $this->connectedUserIds();
 
         if ($connected === null) {
             return null;

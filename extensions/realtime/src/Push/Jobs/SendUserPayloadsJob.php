@@ -70,10 +70,7 @@ class SendUserPayloadsJob extends Job
                     $pusher->trigger($chunk, $this->event, $group['payload']);
                 } catch (Throwable $e) {
                     // Without a queue worker this runs inside the request that raised the event.
-                    $server = resolve(ServerReachability::class);
-                    $server->report($e);
-
-                    if ($server->isUnreachable()) {
+                    if (resolve(ServerReachability::class)->report($e)) {
                         return;
                     }
                 }

@@ -29,9 +29,12 @@ abstract class Job extends AbstractJob
     protected array $subscriptionCounts = [];
 
     /**
-     * Subclasses with middleware of their own merge this in.
+     * Subclasses with middleware of their own merge this in. No return type:
+     * other extensions' jobs may declare theirs without one.
+     *
+     * @return array<class-string|object>
      */
-    public function middleware(): array
+    public function middleware()
     {
         return [ContainInlineFailures::class];
     }

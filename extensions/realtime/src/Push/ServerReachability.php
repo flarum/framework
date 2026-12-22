@@ -10,8 +10,6 @@
 namespace Flarum\Realtime\Push;
 
 use GuzzleHttp\Exception\ConnectException;
-use GuzzleHttp\Exception\RequestException;
-use GuzzleHttp\Exception\TransferException;
 use Illuminate\Contracts\Cache\Repository;
 use Psr\Log\LoggerInterface;
 use Pusher\ApiErrorException;
@@ -26,6 +24,9 @@ class ServerReachability
     protected const KEY = 'flarum-realtime.unreachable';
     protected const SECONDS = 10;
 
+    /** Trying again costs the full timeout, not a quick refusal. */
+    protected const SECONDS_AFTER_TIMEOUT = 30;
+
     public function __construct(
         protected Repository $cache,
         protected LoggerInterface $logger
@@ -38,42 +39,45 @@ class ServerReachability
     }
 
     /**
-     * Log a failed push, and pause if the server didn't answer at all.
+     * @return bool whether the server couldn't be reached, rather than failing this one push
      */
-    public function report(Throwable $e): void
+    public function report(Throwable $e): bool
     {
-        $transport = $this->transportFailure($e);
+        $connect = $this->connectException($e);
+        $curlError = $connect?->getHandlerContext()['errno'] ?? null;
+        $status = $e instanceof ApiErrorException ? $e->getCode() : null;
 
-        if ($transport) {
-            $this->cache->put(static::KEY, true, static::SECONDS);
+        // Before 7.3 the SDK drops the connection failure behind a POST, leaving status 0.
+        // The others are a proxy's answer for a server that is down.
+        $unreachable = $connect !== null || in_array($status, [0, 502, 503, 504], true);
+
+        if ($unreachable) {
+            $seconds = $curlError === CURLE_OPERATION_TIMEOUTED ? static::SECONDS_AFTER_TIMEOUT : static::SECONDS;
+            $this->cache->put(static::KEY, true, $seconds);
         }
 
         // Never the message: it can hold the signed request URL, which could be replayed.
         $this->logger->warning(sprintf('[realtime] Could not push to the websocket server: %s.', match (true) {
-            $transport !== null => 'no answer, cURL error '.($this->curlError($transport) ?? 'unknown'),
-            $e instanceof ApiErrorException => 'it answered with status '.$e->getCode(),
+            $curlError !== null => "cURL error $curlError",
+            (bool) $status => "status $status",
+            $unreachable => 'no connection',
             default => $e::class,
         }));
+
+        return $unreachable;
     }
 
     /**
-     * The SDK throws the client's own exception from a GET, and wraps it for a POST.
+     * The SDK throws it as it is from a GET, and wraps it for a POST.
      */
-    protected function transportFailure(Throwable $e): ?TransferException
+    protected function connectException(Throwable $e): ?ConnectException
     {
-        foreach ([$e, $e->getPrevious()] as $candidate) {
-            if ($candidate instanceof TransferException) {
-                return $candidate;
-            }
-        }
+        $previous = $e->getPrevious();
 
-        return null;
-    }
-
-    protected function curlError(TransferException $e): ?int
-    {
-        return $e instanceof ConnectException || $e instanceof RequestException
-            ? ($e->getHandlerContext()['errno'] ?? null)
-            : null;
+        return match (true) {
+            $e instanceof ConnectException => $e,
+            $previous instanceof ConnectException => $previous,
+            default => null,
+        };
     }
 }

@@ -12,7 +12,6 @@ namespace Flarum\Realtime\Tests\integration;
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
 use Flarum\Post\Post;
-use Flarum\Realtime\Push\Audience;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
@@ -47,7 +46,6 @@ class UnreachableServerTest extends TestCase
         $this->prepareDatabase([
             Discussion::class => [
                 ['id' => 1, 'title' => 'Public', 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 1, 'first_post_id' => 1, 'comment_count' => 1],
-                ['id' => 2, 'title' => 'Hidden', 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 1, 'first_post_id' => 2, 'comment_count' => 1, 'hidden_at' => Carbon::now()],
             ],
             User::class => [
                 $this->normalUser(), // id 2
@@ -109,7 +107,6 @@ class UnreachableServerTest extends TestCase
         $this->assertSame(201, $this->reply());
         $this->assertCount(1, $this->requests);
 
-        // The next one doesn't wait on it again.
         $this->assertSame(201, $this->reply());
         $this->assertCount(1, $this->requests);
     }
@@ -164,19 +161,17 @@ class UnreachableServerTest extends TestCase
         $this->assertSame(['POST events'], $afterLookup);
     }
 
-    /**
-     * Audience is asked from inside the request, whatever the queue.
-     */
     #[Test]
-    public function asking_who_is_connected_starts_and_respects_the_pause(): void
+    public function hiding_a_post_waits_on_the_server_once(): void
     {
         $this->serve($this->unreachable(...));
 
-        $audience = $this->app()->getContainer()->make(Audience::class);
-        $discussion = Discussion::query()->findOrFail(2);
+        $response = $this->send($this->request('PATCH', '/api/posts/1', [
+            'authenticatedAs' => 1,
+            'json' => ['data' => ['type' => 'posts', 'id' => '1', 'attributes' => ['isHidden' => true]]],
+        ]));
 
-        $this->assertNull($audience->snapshot($discussion));
-        $this->assertNull($audience->snapshot($discussion));
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
         $this->assertCount(1, $this->requests);
     }
 }

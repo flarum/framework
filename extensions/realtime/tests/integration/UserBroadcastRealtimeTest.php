@@ -14,6 +14,7 @@ use Flarum\Realtime\Push\Jobs\SendUserPayloadsJob;
 use Flarum\Realtime\Push\RealtimeRegistry;
 use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Pusher\ApiErrorException;
 use Pusher\Pusher;
 use RuntimeException;
 
@@ -160,6 +161,29 @@ class UserBroadcastRealtimeTest extends TestCase
         $this->deliver([2 => ['dialogId' => '5']], $this->pusher(failing: true), $this->audience([2]));
 
         $this->assertSame([], $this->triggered);
+    }
+
+    #[Test]
+    public function an_unreachable_server_is_not_tried_for_every_payload(): void
+    {
+        $attempts = 0;
+        $pusher = new class($attempts) extends Pusher {
+            public function __construct(private int &$attempts)
+            {
+                parent::__construct('key', 'secret', 'app');
+            }
+
+            public function trigger($channels, string $event, $data, array $params = [], bool $already_encoded = false): object
+            {
+                $this->attempts++;
+
+                throw new ApiErrorException('cURL error 7', 0);
+            }
+        };
+
+        $this->deliver([2 => ['a' => 1], 3 => ['a' => 2]], $pusher, $this->audience([2, 3]));
+
+        $this->assertSame(1, $attempts);
     }
 
     #[Test]
