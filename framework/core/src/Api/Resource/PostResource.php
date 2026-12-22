@@ -185,6 +185,7 @@ class PostResource extends AbstractDatabaseResource
             Schema\Str::make('content')
                 ->description('For comments, the source in the forum\'s input format (Markdown or BBCode, as enabled), shown only to those who can edit the post. For event posts, the event data.')
                 ->requiredOnCreate()
+                ->rule('filled', fn (Context $context) => $context->updating())
                 ->writable(function (Post $post, Context $context) {
                     return $context->creating() || (
                         $post instanceof CommentPost

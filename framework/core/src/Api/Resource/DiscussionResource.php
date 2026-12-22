@@ -150,6 +150,7 @@ class DiscussionResource extends AbstractDatabaseResource
         return [
             Schema\Str::make('title')
                 ->requiredOnCreate()
+                ->rule('filled', fn (Context $context) => $context->updating())
                 ->writable(function (Discussion $discussion, Context $context) {
                     return $context->creating()
                         || $context->getActor()->can('rename', $discussion);

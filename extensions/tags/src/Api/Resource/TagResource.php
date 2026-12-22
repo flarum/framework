@@ -115,6 +115,7 @@ class TagResource extends AbstractDatabaseResource
         return [
             Schema\Str::make('name')
                 ->requiredOnCreate()
+                ->rule('filled', fn (FlarumContext $context) => $context->updating())
                 ->writable(),
             Schema\Str::make('description')
                 ->writable()
@@ -123,6 +124,7 @@ class TagResource extends AbstractDatabaseResource
             Schema\Str::make('slug')
                 ->description('The slug used in the tag\'s URL, and the value the discussions tag filter takes.')
                 ->requiredOnCreate()
+                ->rule('filled', fn (FlarumContext $context) => $context->updating())
                 ->writable()
                 ->unique('tags', 'slug', true)
                 ->regex('/^[^\/\\ ]*$/i')
@@ -136,6 +138,8 @@ class TagResource extends AbstractDatabaseResource
                 ->description('Hex color code, or null.')
                 ->writable()
                 ->nullable()
+                // Validation skips blank strings.
+                ->deserialize(fn (mixed $value) => is_string($value) && trim($value) === '' ? null : $value)
                 ->rule('hex_color'),
             Schema\Str::make('icon')
                 ->description('Font Awesome icon classes, or null.')

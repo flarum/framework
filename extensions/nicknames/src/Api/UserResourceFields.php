@@ -47,6 +47,8 @@ class UserResourceFields
                     return $context->getActor()->can('editNickname', $user);
                 })
                 ->nullable()
+                // Validation, and so the minimum length, skips blank strings.
+                ->deserialize(fn (mixed $value) => is_string($value) && trim($value) === '' ? null : $value)
                 // Reject characters used in markdown/HTML link syntax that email clients
                 // may render as hyperlinks in notification emails.
                 ->rule('not_regex:/[\[\]()<>]/')

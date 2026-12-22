@@ -85,6 +85,60 @@ class CreateTest extends TestCase
         ], json_decode($body, true));
     }
 
+    public static function blankPasswords(): array
+    {
+        return [
+            'empty string' => [''],
+            'whitespace' => ['   '],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('blankPasswords')]
+    public function cannot_create_user_with_a_token_and_a_blank_password(string $password)
+    {
+        $this->app();
+
+        $token = RegistrationToken::generate('flarum', '1', ['email' => 'test@machine.local'], []);
+        $token->saveOrFail();
+
+        $response = $this->send(
+            $this->request('POST', '/api/users', [
+                'json' => ['data' => ['attributes' => [
+                    'username' => 'test',
+                    'password' => $password,
+                    'token' => $token->token,
+                ]]],
+            ])->withAttribute('bypassCsrfToken', true)
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertEquals(['/data/attributes/password'], array_column(array_column(json_decode($body, true)['errors'], 'source'), 'pointer'));
+        $this->assertNull(User::where('username', 'test')->first());
+    }
+
+    #[Test]
+    #[DataProvider('blankPasswords')]
+    public function a_blank_password_without_a_token_is_reported_as_required(string $password)
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/users', [
+                'json' => ['data' => ['attributes' => [
+                    'username' => 'test',
+                    'password' => $password,
+                    'email' => 'test@machine.local',
+                ]]],
+            ])->withAttribute('bypassCsrfToken', true)
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertEquals(['The password field is required.'], array_column(json_decode($body, true)['errors'], 'detail'));
+    }
+
     #[Test]
     public function can_create_user()
     {
