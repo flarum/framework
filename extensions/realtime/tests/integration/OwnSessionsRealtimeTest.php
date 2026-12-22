@@ -17,10 +17,12 @@ use Flarum\Realtime\Push\Jobs\SendOwnStateJob;
 use Flarum\Realtime\Push\Jobs\SendTriggerJob;
 use Flarum\Realtime\Push\OriginSocket;
 use Flarum\Realtime\Push\OwnStateSubscriber;
+use Flarum\Realtime\Push\ServerReachability;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
-use Illuminate\Contracts\Cache\Repository;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Queue\NullQueue;
 use PHPUnit\Framework\Attributes\Test;
@@ -166,7 +168,7 @@ class OwnSessionsRealtimeTest extends TestCase
     #[Test]
     public function an_unreachable_websocket_server_is_left_alone_for_a_while(): void
     {
-        $cache = $this->app()->getContainer()->make(Repository::class);
+        $server = $this->app()->getContainer()->make(ServerReachability::class);
         $attempts = 0;
 
         $pusher = new class($attempts) extends Pusher {
@@ -179,12 +181,12 @@ class OwnSessionsRealtimeTest extends TestCase
             {
                 $this->attempts++;
 
-                throw new \Pusher\ApiErrorException('Connection refused');
+                throw new \Pusher\ApiErrorException('Connection refused', 0, new ConnectException('Connection refused', new Request('POST', 'http://127.0.0.1/')));
             }
         };
 
-        (new SendOwnStateJob(2, OwnStateSubscriber::NOTIFICATIONS, ['newNotificationCount' => 0]))->handle($pusher, $cache);
-        (new SendOwnStateJob(2, OwnStateSubscriber::NOTIFICATIONS, ['newNotificationCount' => 0]))->handle($pusher, $cache);
+        (new SendOwnStateJob(2, OwnStateSubscriber::NOTIFICATIONS, ['newNotificationCount' => 0]))->handle($pusher, $server);
+        (new SendOwnStateJob(2, OwnStateSubscriber::NOTIFICATIONS, ['newNotificationCount' => 0]))->handle($pusher, $server);
 
         $this->assertSame(1, $attempts);
     }
@@ -268,7 +270,7 @@ class OwnSessionsRealtimeTest extends TestCase
 
                 return (object) [];
             }
-        }, $this->app()->getContainer()->make(Repository::class));
+        }, $this->app()->getContainer()->make(ServerReachability::class));
 
         return $triggered;
     }
