@@ -106,8 +106,8 @@ class DiscussionResourceFields
     }
 
     /**
-     * Swap tags whose text is their own source for what the post shows:
-     * mentions become their name, self-closing BBCodes are dropped.
+     * Swap tags whose text is their own source: user, post and group mentions
+     * become the name saved with the post, self-closing BBCodes are dropped.
      */
     protected function withoutTagSource(string $xml): string
     {
@@ -116,12 +116,11 @@ class DiscussionResourceFields
 
         foreach (iterator_to_array((new DOMXPath($dom))->query('//*[not(*)]')) as $node) {
             $name = $node->nodeName;
+            $mentioned = $node->getAttribute($name === 'GROUPMENTION' ? 'groupname' : 'displayname');
 
             $text = match ($name) {
-                'USERMENTION' => '@'.$node->getAttribute('displayname'),
-                'POSTMENTION' => $node->getAttribute('displayname'),
-                'GROUPMENTION' => '@'.$node->getAttribute('groupname'),
-                'TAGMENTION' => $node->getAttribute('tagname'),
+                'USERMENTION', 'GROUPMENTION' => $mentioned === '' ? null : '@'.$mentioned,
+                'POSTMENTION' => $mentioned === '' ? null : $mentioned,
                 default => $name === strtoupper($name) && str_starts_with(strtolower($node->textContent), '['.strtolower($name)) ? '' : null,
             };
 

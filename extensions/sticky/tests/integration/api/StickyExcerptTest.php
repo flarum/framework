@@ -107,14 +107,9 @@ class StickyExcerptTest extends TestCase
         $this->assertArrayNotHasKey('firstPostExcerpt', $byId['3']);
     }
 
-    #[Test]
-    public function mentions_and_self_closing_bbcodes_read_like_the_rendered_post(): void
+    protected function excerptFor(string $content): ?string
     {
-        // Both tags hold their own source as text, which stripping alone
-        // leaves behind.
-        $this->database()->table('posts')->where('id', 1)->update([
-            'content' => '<r><p>Hi <USERMENTION displayname="Karl" id="1">@"Karl"#1</USERMENTION>, welcome <UPL-IMAGE-PREVIEW url="https://example.com/a.png" uuid="abc">[upl-image-preview uuid=abc url=https://example.com/a.png]</UPL-IMAGE-PREVIEW></p></r>',
-        ]);
+        $this->database()->table('posts')->where('id', 1)->update(['content' => $content]);
 
         [$body] = $this->listDiscussions();
 
@@ -123,7 +118,45 @@ class StickyExcerptTest extends TestCase
             $byId[$discussion['id']] = $discussion['attributes'];
         }
 
-        $this->assertSame('Hi @Karl, welcome', $byId['1']['firstPostExcerpt'] ?? null);
+        return $byId['1']['firstPostExcerpt'] ?? null;
+    }
+
+    #[Test]
+    public function mentions_and_self_closing_bbcodes_read_like_the_rendered_post(): void
+    {
+        // Both tags hold their own source as text, which stripping alone
+        // leaves behind.
+        $this->assertSame(
+            'Hi @Karl, welcome',
+            $this->excerptFor('<r><p>Hi <USERMENTION displayname="Karl" id="1">@"Karl"#1</USERMENTION>, welcome <UPL-IMAGE-PREVIEW url="https://example.com/a.png" uuid="abc">[upl-image-preview uuid=abc url=https://example.com/a.png]</UPL-IMAGE-PREVIEW></p></r>')
+        );
+    }
+
+    #[Test]
+    public function post_and_group_mentions_read_as_their_saved_name(): void
+    {
+        $this->assertSame(
+            'Thanks admin and @Mods',
+            $this->excerptFor('<r><p>Thanks <POSTMENTION discussionid="1" displayname="admin" id="1" number="1">@"admin"#p1</POSTMENTION> and <GROUPMENTION groupname="Mods" id="4">@"Mods"#g4</GROUPMENTION></p></r>')
+        );
+    }
+
+    #[Test]
+    public function tag_mentions_keep_their_source(): void
+    {
+        $this->assertSame(
+            'See #support please',
+            $this->excerptFor('<r><p>See<TAGMENTION id="1" slug="support" tagname="Support"> #support</TAGMENTION> please</p></r>')
+        );
+    }
+
+    #[Test]
+    public function mentions_without_a_saved_name_keep_their_source(): void
+    {
+        $this->assertSame(
+            'Hi @toby and @toby#2',
+            $this->excerptFor('<r><p>Hi <USERMENTION id="1" username="toby">@toby</USERMENTION> and <POSTMENTION discussionid="1" id="2" number="2" username="toby">@toby#2</POSTMENTION></p></r>')
+        );
     }
 
     #[Test]
