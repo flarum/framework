@@ -18,12 +18,7 @@ if (! defined('LARAVEL_VERSION')) {
     define('LARAVEL_VERSION', ltrim(InstalledVersions::getPrettyVersion('illuminate/support') ?? '13.0', 'v'));
 }
 
-if (! function_exists('database_path')) {
-    function database_path($path = ''): string
-    {
-        return __DIR__."/../../$path";
-    }
-}
+require_once __DIR__.'/larastan-helpers.php';
 
 // Larastan needs a booted Flarum application, so the analysis boots a test site,
 // installing it first when it has to. Installing drops every table in the
