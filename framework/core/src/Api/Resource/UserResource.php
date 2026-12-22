@@ -557,7 +557,7 @@ class UserResource extends AbstractDatabaseResource
         );
 
         if ($context->getParam('token') instanceof RegistrationToken) {
-            $this->assertHasUsername($model);
+            $this->assertHasUsernameAndEmail($model);
         }
 
         return $model;
@@ -565,13 +565,26 @@ class UserResource extends AbstractDatabaseResource
 
     /**
      * With a registration token, the provider or a listener may supply the
-     * username, so whether there is one is only known just before saving.
+     * username and email, so whether there are any is only known just before
+     * saving.
      *
      * @throws ValidationException
      */
-    private function assertHasUsername(User $user): void
+    protected function assertHasUsernameAndEmail(User $user): void
     {
-        if (trim((string) $user->username) !== '') {
+        $errors = [];
+
+        foreach (['username', 'email'] as $attribute) {
+            if (trim((string) $user->$attribute) === '') {
+                $errors[$attribute] = str_replace(
+                    ':attribute',
+                    $this->translator->trans("validation.attributes.$attribute"),
+                    $this->translator->trans('validation.required')
+                );
+            }
+        }
+
+        if (! $errors) {
             return;
         }
 
@@ -580,13 +593,7 @@ class UserResource extends AbstractDatabaseResource
             $this->avatarUploader->deleteAllVariants($avatarPath);
         }
 
-        throw new ValidationException([
-            'username' => str_replace(
-                ':attribute',
-                $this->translator->trans('validation.attributes.username'),
-                $this->translator->trans('validation.required')
-            ),
-        ]);
+        throw new ValidationException($errors);
     }
 
     private function applyToken(User $user, #[\SensitiveParameter] RegistrationToken $token): void

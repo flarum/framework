@@ -586,17 +586,17 @@ class CreateTest extends TestCase
         );
     }
 
-    private function assertUsernameRequired(string $body): void
+    private function assertRequired(array $fields, string $body): void
     {
-        $this->assertEquals([[
+        $this->assertEquals(array_map(fn (string $field) => [
             'status' => '422',
             'code' => 'validation_error',
-            'detail' => 'The username field is required.',
-            'source' => ['pointer' => '/data/attributes/username'],
-        ]], json_decode($body, true)['errors'] ?? null, $body);
+            'detail' => "The $field field is required.",
+            'source' => ['pointer' => "/data/attributes/$field"],
+        ], $fields), json_decode($body, true)['errors'] ?? null, $body);
     }
 
-    public static function blankUsernameProvider(): array
+    public static function blankValueProvider(): array
     {
         return [
             'empty' => [''],
@@ -606,7 +606,7 @@ class CreateTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('blankUsernameProvider')]
+    #[DataProvider('blankValueProvider')]
     public function cannot_register_with_a_token_and_a_blank_username(string $username)
     {
         $response = $this->registerWithToken(['email' => 'blank@machine.local'], ['username' => $username]);
@@ -614,12 +614,12 @@ class CreateTest extends TestCase
         $body = (string) $response->getBody();
 
         $this->assertEquals(422, $response->getStatusCode(), $body);
-        $this->assertUsernameRequired($body);
+        $this->assertRequired(['username'], $body);
         $this->assertNull(User::where('email', 'blank@machine.local')->first());
     }
 
     #[Test]
-    #[DataProvider('blankUsernameProvider')]
+    #[DataProvider('blankValueProvider')]
     public function cannot_register_with_a_blank_username_from_the_provider(string $username)
     {
         $response = $this->registerWithToken(['username' => $username, 'email' => 'blank@machine.local'], []);
@@ -627,7 +627,7 @@ class CreateTest extends TestCase
         $body = (string) $response->getBody();
 
         $this->assertEquals(422, $response->getStatusCode(), $body);
-        $this->assertUsernameRequired($body);
+        $this->assertRequired(['username'], $body);
         $this->assertNull(User::where('email', 'blank@machine.local')->first());
     }
 
@@ -710,7 +710,7 @@ class CreateTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('blankUsernameProvider')]
+    #[DataProvider('blankValueProvider')]
     public function a_username_from_the_provider_is_used_over_a_blank_one(string $username)
     {
         $response = $this->registerWithToken(
@@ -730,8 +730,122 @@ class CreateTest extends TestCase
         $body = (string) $response->getBody();
 
         $this->assertEquals(422, $response->getStatusCode(), $body);
-        $this->assertUsernameRequired($body);
+        $this->assertRequired(['username'], $body);
         $this->assertNull(User::where('email', 'missing@machine.local')->first());
+    }
+
+    private function assertNobodyRegistered(): void
+    {
+        $this->assertNull(User::where('username', 'someone')->orWhere('email', '')->first());
+        $this->assertEquals(1, RegistrationToken::query()->count());
+    }
+
+    #[Test]
+    #[DataProvider('blankValueProvider')]
+    public function cannot_register_with_a_token_and_a_blank_email(string $email)
+    {
+        $response = $this->registerWithToken(['username' => 'someone'], ['email' => $email]);
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertRequired(['email'], $body);
+        $this->assertNobodyRegistered();
+    }
+
+    #[Test]
+    #[DataProvider('blankValueProvider')]
+    public function cannot_register_with_a_blank_email_from_the_provider(string $email)
+    {
+        $response = $this->registerWithToken(
+            ['username' => 'someone', 'email' => $email],
+            ['email' => 'someone@machine.local']
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertRequired(['email'], $body);
+        $this->assertNobodyRegistered();
+    }
+
+    #[Test]
+    public function registering_with_a_token_needs_an_email_from_the_visitor_or_the_provider()
+    {
+        $response = $this->registerWithToken(['username' => 'someone'], []);
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertRequired(['email'], $body);
+        $this->assertNobodyRegistered();
+    }
+
+    #[Test]
+    public function a_blank_username_and_email_are_reported_together()
+    {
+        $response = $this->registerWithToken([], ['username' => '', 'email' => '']);
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertRequired(['username', 'email'], $body);
+        $this->assertNobodyRegistered();
+    }
+
+    #[Test]
+    #[DataProvider('registrationEventProvider')]
+    public function a_listener_can_supply_the_email_when_registering_with_a_token(string $event)
+    {
+        $this->extend(
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+                $event->user->email = 'listener@machine.local';
+            })
+        );
+
+        $response = $this->registerWithToken(['username' => 'listener'], []);
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('listener@machine.local', User::where('username', 'listener')->firstOrFail()->email);
+    }
+
+    #[Test]
+    public function an_email_from_the_provider_is_used_over_a_blank_one()
+    {
+        $response = $this->registerWithToken(
+            ['username' => 'provided', 'email' => 'provided@machine.local'],
+            ['email' => '']
+        );
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('provided@machine.local', User::where('username', 'provided')->firstOrFail()->email);
+    }
+
+    #[Test]
+    public function a_visitor_can_correct_a_blank_email_with_the_same_token()
+    {
+        $this->app();
+
+        $token = RegistrationToken::generate('flarum', '1', ['username' => 'retry'], []);
+        $token->saveOrFail();
+
+        foreach (['' => 422, 'retry@machine.local' => 201] as $email => $status) {
+            $response = $this->send(
+                $this->request('POST', '/api/users', [
+                    'json' => ['data' => [
+                        'type' => 'users',
+                        'attributes' => ['email' => $email, 'token' => $token->token],
+                    ]],
+                ])->withAttribute('bypassCsrfToken', true)
+            );
+
+            $this->assertEquals($status, $response->getStatusCode(), (string) $response->getBody());
+        }
+
+        $user = User::where('email', 'retry@machine.local')->firstOrFail();
+
+        $this->assertEquals('retry', $user->username);
+        $this->assertFalse($user->is_email_confirmed);
     }
 
     #[Test]
