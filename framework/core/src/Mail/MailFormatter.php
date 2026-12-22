@@ -17,7 +17,7 @@ use Flarum\Formatter\Formatter;
  * Renders through the real formatter, then puts back the values
  * {@see MailTranslator} held out of the way, escaped. Content that never went
  * through the mail translator — a post's body via `formatContent()`, for
- * instance — is unaffected, since it carries no markers.
+ * instance — is unaffected, since it carries no signed markers.
  *
  * Not a subclass: email views only ever call `convert()`, and wrapping avoids
  * inheriting the parser and renderer state the real formatter manages.

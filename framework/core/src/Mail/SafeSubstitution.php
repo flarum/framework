@@ -23,11 +23,21 @@ namespace Flarum\Mail;
  * (letters and digits only) so that neither markdown parsing nor URL encoding
  * alters it, and it encodes the value inline rather than in shared state, so
  * that repeated or nested renders in one request cannot mix values up.
+ *
+ * Markers are signed because a finished message also holds text that users
+ * wrote, which may look like one.
  */
 abstract class SafeSubstitution
 {
     private const PREFIX = 'flarumsafevalue';
     private const SUFFIX = 'endflarumsafevalue';
+    private const SIGNATURE_LENGTH = 64;
+
+    /**
+     * Never leaves the process: a message is rendered and has its values put
+     * back within the same send, on a queue worker too.
+     */
+    private static ?string $key = null;
 
     /**
      * Replace each parameter value with a marker that survives rendering.
@@ -38,7 +48,11 @@ abstract class SafeSubstitution
     public static function mark(array $parameters): array
     {
         return array_map(
-            fn (mixed $value) => self::PREFIX.self::encode((string) $value).self::SUFFIX,
+            function (mixed $value) {
+                $encoded = self::encode((string) $value);
+
+                return self::PREFIX.self::sign($encoded).$encoded.self::SUFFIX;
+            },
             $parameters
         );
     }
@@ -54,9 +68,15 @@ abstract class SafeSubstitution
     public static function restore(string $rendered, bool $escape = true): string
     {
         return preg_replace_callback(
-            '/'.self::PREFIX.'([A-Za-z0-9]*)'.self::SUFFIX.'/',
+            '/'.self::PREFIX.'([0-9a-f]{'.self::SIGNATURE_LENGTH.'})([0-9a-f]*)'.self::SUFFIX.'/',
             function (array $matches) use ($escape) {
-                $value = self::decode($matches[1]);
+                [$marker, $signature, $encoded] = $matches;
+
+                if (! hash_equals(self::sign($encoded), $signature)) {
+                    return $marker;
+                }
+
+                $value = self::decode($encoded);
 
                 return $escape ? htmlspecialchars($value, ENT_QUOTES, 'UTF-8') : $value;
             },
@@ -72,6 +92,11 @@ abstract class SafeSubstitution
         return str_contains($rendered, self::PREFIX);
     }
 
+    private static function sign(string $encoded): string
+    {
+        return hash_hmac('sha256', $encoded, self::$key ??= random_bytes(32));
+    }
+
     /**
      * Base16, so the encoded form is letters and digits only: base64 uses
      * characters that markdown and URL encoding would alter.
@@ -83,12 +108,6 @@ abstract class SafeSubstitution
 
     private static function decode(string $encoded): string
     {
-        // An odd length can only mean the marker was mangled after all; return
-        // nothing rather than a broken byte sequence.
-        if ($encoded === '' || strlen($encoded) % 2 !== 0) {
-            return '';
-        }
-
-        return hex2bin($encoded) ?: '';
+        return (string) hex2bin($encoded);
     }
 }
