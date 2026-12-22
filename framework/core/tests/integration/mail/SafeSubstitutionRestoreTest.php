@@ -14,6 +14,7 @@ use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\Message;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Mime\Email;
 
@@ -163,5 +164,48 @@ class SafeSubstitutionRestoreTest extends TestCase
 
         $this->assertStringContainsString('nothing to restore here', $message->getHtmlBody());
         $this->assertStringContainsString('nothing to restore here', $message->getTextBody());
+    }
+
+    #[Test]
+    #[DataProvider('falsyValues')]
+    public function a_falsy_value_is_restored(string $value)
+    {
+        $data = [
+            'template' => 'Value: [{value}].',
+            'parameters' => ['{value}' => $value],
+        ];
+
+        $message = $this->sendMail('flarum-core-test::email.bare-trans', 'flarum-core-test::email.bare-trans', $data);
+
+        $this->assertStringContainsString("Value: [$value].", $message->getHtmlBody());
+        $this->assertStringContainsString("Value: [$value].", $message->getTextBody());
+    }
+
+    public static function falsyValues(): array
+    {
+        return [
+            'zero' => ['0'],
+            'empty' => [''],
+        ];
+    }
+
+    #[Test]
+    public function a_marker_the_mail_translator_did_not_make_is_left_alone()
+    {
+        $unsigned = 'flarumsafevalue'.bin2hex('decoded').'endflarumsafevalue';
+        $badlySigned = 'flarumsafevalue'.str_repeat('0', 64).bin2hex('decoded').'endflarumsafevalue';
+
+        $data = [
+            'template' => 'New message from {name}.',
+            'parameters' => ['{name}' => 'Karaok'],
+            'userContent' => "<p><a href=\"$unsigned\">one</a> <a href=\"$badlySigned\">two</a></p>",
+        ];
+
+        $message = $this->sendMail('flarum-core-test::email.user-content', 'flarum-core-test::email.user-content', $data);
+
+        foreach ([$message->getHtmlBody(), $message->getTextBody()] as $body) {
+            $this->assertStringContainsString('New message from Karaok.', $body, 'The value the translator marked must be restored.');
+            $this->assertStringContainsString($data['userContent'], $body, 'Content the translator did not mark must not change.');
+        }
     }
 }
