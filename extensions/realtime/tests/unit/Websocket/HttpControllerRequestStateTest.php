@@ -11,6 +11,7 @@ namespace Flarum\Realtime\Tests\unit\Websocket;
 
 use Flarum\Foundation\Config;
 use Flarum\Realtime\Websocket\Channel\Manager;
+use Flarum\Realtime\Websocket\Connection\SeenSignatures;
 use Flarum\Realtime\Websocket\Connection\TriggerEvent;
 use Flarum\Realtime\Websocket\Settings;
 use GuzzleHttp\Psr7\Message;
@@ -135,12 +136,64 @@ class HttpControllerRequestStateTest extends TestCase
     #[Test]
     public function a_body_longer_than_its_content_length_is_refused(): void
     {
+        [$request, $body] = $this->request('probe-a');
         $connection = $this->connection();
-        $this->controller->onOpen($connection, new Request('POST', '/apps/1/events', ['Content-Length' => '10'], 'abc'));
+        $this->controller->onOpen($connection, $this->withBody($request, substr($body, 0, 20)));
 
         $this->expectException(\InvalidArgumentException::class);
 
         $this->controller->onMessage($connection, str_repeat('A', 1024));
+    }
+
+    #[Test]
+    public function a_request_without_a_valid_signature_is_refused_before_its_body_arrives(): void
+    {
+        [$request, $body] = $this->request('probe-a', 'another-secret');
+
+        $this->expectExceptionMessage('Invalid auth signature provided.');
+
+        $this->controller->onOpen($this->connection(), $this->withBody($request, substr($body, 0, 20)));
+    }
+
+    #[Test]
+    public function a_body_other_than_the_signed_one_is_refused(): void
+    {
+        [$request, $body] = $this->request('probe-a');
+        $connection = $this->connection();
+        $this->controller->onOpen($connection, $this->withBody($request, substr($body, 0, 20)));
+
+        try {
+            $this->controller->onMessage($connection, str_repeat('A', strlen($body) - 20));
+            $this->fail('The body was accepted.');
+        } catch (\Exception $e) {
+            $this->assertSame('Invalid auth signature provided.', $e->getMessage());
+        }
+
+        $this->assertSame([], $connection->responses);
+    }
+
+    #[Test]
+    public function a_request_that_expires_before_its_body_arrives_is_refused(): void
+    {
+        [$request, $body] = $this->request('probe-a', timestamp: time() - SeenSignatures::WINDOW + 1);
+        $connection = $this->connection();
+        $this->controller->onOpen($connection, $this->withBody($request, substr($body, 0, 20)));
+        sleep(2);
+
+        $this->expectExceptionMessage('Expired auth timestamp.');
+
+        $this->controller->onMessage($connection, substr($body, 20));
+    }
+
+    #[Test]
+    public function a_body_nothing_was_signed_for_is_refused(): void
+    {
+        $body = '{"name":"probe-a","channels":[],"data":""}';
+        $request = new Request('POST', $this->signedUrl([]), ['Content-Length' => (string) strlen($body)]);
+
+        $this->expectExceptionMessage('Invalid auth signature provided.');
+
+        $this->controller->onOpen($this->connection(), $this->withBody($request, $body));
     }
 
     /**
@@ -149,26 +202,34 @@ class HttpControllerRequestStateTest extends TestCase
      *
      * @return array{0: Request, 1: string}
      */
-    private function request(string $name): array
+    private function request(string $name, string $secret = self::APP_SECRET, ?int $timestamp = null): array
     {
         $body = json_encode(['name' => $name, 'channels' => [], 'data' => str_repeat('x', 100)]);
-        $path = '/apps/'.self::APP_ID.'/events';
 
-        $params = [
-            'auth_key' => self::APP_KEY,
-            'auth_timestamp' => time(),
-            'auth_version' => '1.0',
-            'body_md5' => md5($body),
-        ];
-        ksort($params);
-        $params['auth_signature'] = hash_hmac('sha256', "POST\n$path\n".Pusher::array_implode('=', '&', $params), self::APP_SECRET);
-
-        $request = new Request('POST', "http://localhost$path?".http_build_query($params), [
+        $request = new Request('POST', $this->signedUrl(['body_md5' => md5($body), 'auth_timestamp' => $timestamp ?? time()], $secret), [
             'Content-Type' => 'application/json',
             'Content-Length' => (string) strlen($body),
         ]);
 
         return [$request, $body];
+    }
+
+    /**
+     * @param array<string, string|int> $params
+     */
+    private function signedUrl(array $params, string $secret = self::APP_SECRET): string
+    {
+        $path = '/apps/'.self::APP_ID.'/events';
+
+        $params += [
+            'auth_key' => self::APP_KEY,
+            'auth_timestamp' => time(),
+            'auth_version' => '1.0',
+        ];
+        ksort($params);
+        $params['auth_signature'] = hash_hmac('sha256', "POST\n$path\n".Pusher::array_implode('=', '&', $params), $secret);
+
+        return "http://localhost$path?".http_build_query($params);
     }
 
     /**

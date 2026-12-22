@@ -20,6 +20,8 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Ratchet\ConnectionInterface;
 use Ratchet\Http\HttpServerInterface;
+use React\EventLoop\Loop;
+use React\EventLoop\StreamSelectLoop;
 
 /**
  * Ratchet's IoServer catches only \Exception around a component, so an \Error
@@ -32,6 +34,9 @@ class HttpServerErrorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // React's own would run its timers when the test process ends.
+        Loop::set(new StreamSelectLoop());
 
         $container = new Container();
         $container->instance(LoggerInterface::class, new NullLogger());

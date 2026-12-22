@@ -10,6 +10,7 @@
 namespace Flarum\Realtime\Tests\unit\Websocket;
 
 use Flarum\Realtime\Websocket\Server\HttpServer;
+use Flarum\Realtime\Websocket\Server\WsServer;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Ratchet\ConnectionInterface;
@@ -17,7 +18,8 @@ use Ratchet\Http\Router;
 use Ratchet\RFC6455\Messaging\Frame;
 use Ratchet\RFC6455\Messaging\MessageInterface;
 use Ratchet\WebSocket\MessageComponentInterface;
-use Ratchet\WebSocket\WsServer;
+use React\EventLoop\Loop;
+use React\EventLoop\StreamSelectLoop;
 use Symfony\Component\Routing\Matcher\UrlMatcher;
 use Symfony\Component\Routing\RequestContext;
 use Symfony\Component\Routing\Route;
@@ -29,6 +31,14 @@ use Symfony\Component\Routing\RouteCollection;
  */
 class HandshakeTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // React's own would run its timers when the test process ends.
+        Loop::set(new StreamSelectLoop());
+    }
+
     #[Test]
     public function a_client_can_connect_and_send_a_message(): void
     {
@@ -73,7 +83,7 @@ class HandshakeTest extends TestCase
         };
 
         $routes = new RouteCollection();
-        $routes->add('app', new Route('/app/{appKey}', ['_controller' => new WsServer($component)], methods: ['GET']));
+        $routes->add('app', new Route('/app/{appKey}', ['_controller' => new WsServer($component, 1024)], methods: ['GET']));
 
         $server = new HttpServer(new Router(new UrlMatcher($routes, new RequestContext())));
 
@@ -97,5 +107,6 @@ class HandshakeTest extends TestCase
 
         $this->assertSame(['{"event":"pusher:ping"}'], $component->received);
         $this->assertFalse($connection->closed);
+        $this->assertNull($connection->httpRequest);
     }
 }
