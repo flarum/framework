@@ -10,35 +10,23 @@ export interface RunLogAttrs extends ComponentAttrs {
 }
 
 /**
- * The step-by-step log, for the curious: the phases and the bar above
- * already say what is happening (ClaudiusH, 2026-10-09). Open on a failure,
- * where it is the evidence.
- *
- * The box is shorter than a long update's log, so it follows the newest
- * line while the reader is at the bottom: a full box with new lines landing
- * out of sight looked like a stalled update (ClaudiusH, 2026-12-21).
- * Scrolling up to read stops the following; a fade and a "New lines below"
- * button then say there is more, and the button goes back down and follows
- * again.
+ * Follows the newest line until the reader scrolls up. Opens on a failure,
+ * where the log is the evidence.
  */
 export default class RunLog extends Component<RunLogAttrs> {
-  private box: HTMLElement | null = null;
-  private resized: ResizeObserver | null = null;
-  private following = true;
+  protected box: HTMLElement | null = null;
+  protected resized: ResizeObserver | null = null;
+  protected following = true;
   /** Lines in the log when the reader scrolled up. */
-  private seen = 0;
+  protected seen = 0;
   /** Whether lines are out of sight below, for the fade. */
-  private more = false;
+  protected more = false;
 
   oncreate(vnode: Mithril.VnodeDOM<RunLogAttrs, this>) {
     super.oncreate(vnode);
     this.box = vnode.dom.querySelector('ol');
 
-    /*
-     * A narrower box wraps lines and pushes the newest one out of sight; a
-     * wider one can fit them all. Neither fires a scroll, and a finished run
-     * has no poll left to redraw, so the layout change settles it.
-     */
+    // A resize wraps or unwraps lines without a scroll event, and a finished run has no poll left to redraw.
     if (this.box && typeof ResizeObserver !== 'undefined') {
       this.resized = new ResizeObserver(() => this.settle());
       this.resized.observe(this.box);
@@ -87,8 +75,7 @@ export default class RunLog extends Component<RunLogAttrs> {
     );
   }
 
-  /** A scroll redraws only when it changes what is shown. */
-  private scrolled(e: Event & { redraw?: boolean }) {
+  protected scrolled(e: Event & { redraw?: boolean }) {
     e.redraw = false;
     if (!this.box) return;
 
@@ -102,8 +89,8 @@ export default class RunLog extends Component<RunLogAttrs> {
     e.redraw = true;
   }
 
-  /** Back to the newest line. The button goes away, so focus moves to the log rather than dropping to the page. */
-  private follow() {
+  // The button goes away when pressed, so focus moves to the log rather than dropping to the page.
+  protected follow() {
     this.following = true;
     this.more = false;
     if (!this.box) return;
@@ -111,8 +98,7 @@ export default class RunLog extends Component<RunLogAttrs> {
     this.box.focus({ preventScroll: true });
   }
 
-  /** After a redraw, the box opening or its size changing: keep the newest line in view, or note what is below. */
-  private settle() {
+  protected settle() {
     const box = this.box;
     if (!box || !box.clientHeight) return;
 

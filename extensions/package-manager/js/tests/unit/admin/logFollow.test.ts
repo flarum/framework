@@ -6,7 +6,6 @@ describe('following the newest log line', () => {
     expect(atBottom({ scrollTop: 680 - NEAR_BOTTOM, scrollHeight: 1000, clientHeight: 320 })).toBe(true);
   });
 
-  /* Reading further up stops the log jumping back down under the reader. */
   it('does not count a reader scrolled up as at the bottom', () => {
     expect(atBottom({ scrollTop: 600, scrollHeight: 1000, clientHeight: 320 })).toBe(false);
   });

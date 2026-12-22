@@ -5,6 +5,7 @@ import jsYaml from 'js-yaml';
 import fs from 'fs';
 import path from 'path';
 import RunLog from '../../../src/admin/components/RunLog';
+import RunPanel from '../../../src/admin/components/RunPanel';
 
 /* jsdom has no layout: each test says how tall the log's box and its content are. */
 interface Geometry {
@@ -22,6 +23,9 @@ beforeAll(() => {
   const locale = path.resolve(process.cwd(), '../locale/en.yml');
   app.translator.addTranslations(flatten(jsYaml.load(fs.readFileSync(locale, 'utf8')) as object));
 
+  // A panel polls while a run is live; these tests only read what it draws.
+  (app as any).request = () => new Promise(() => {});
+
   (globalThis as any).ResizeObserver = class {
     entry: { callback: () => void; disconnected: boolean };
     constructor(callback: () => void) {
@@ -38,12 +42,12 @@ beforeAll(() => {
 let root: HTMLElement;
 let lines: string[];
 
-function mount(count: number) {
+function mount(count: number, open = true) {
   observers.length = 0;
   root = document.createElement('div');
   document.body.append(root);
   lines = Array.from({ length: count }, (_, i) => 'Line ' + (i + 1));
-  m.mount(root, { view: () => m(RunLog, { lines, open: true }) });
+  m.mount(root, { view: () => m(RunLog, { lines, open }) });
 }
 
 function log(): HTMLElement {
@@ -85,6 +89,76 @@ afterEach(() => {
 });
 
 describe('the update log', () => {
+  it('scrolls to the newest line when a line arrives while following', () => {
+    mount(12);
+    const g = layout({ scrollTop: 80, scrollHeight: 400, clientHeight: 320 });
+
+    g.scrollHeight = 426;
+    addLine();
+
+    expect(g.scrollTop).toBe(426);
+    expect(newLinesButton()).toBeNull();
+  });
+
+  it('opens on the newest line', () => {
+    mount(12, false);
+    const g = layout({ scrollTop: 0, scrollHeight: 400, clientHeight: 320 });
+    const details = root.querySelector('details') as HTMLDetailsElement;
+
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+
+    expect(g.scrollTop).toBe(400);
+  });
+
+  it('follows again for the next run after the last one was scrolled up', () => {
+    observers.length = 0;
+    root = document.createElement('div');
+    document.body.append(root);
+    const run = (id: string, count: number) => ({
+      id,
+      // Ended runs only: the test DOM can't parse a live run's progress bar style.
+      state: 'failed',
+      phase: 'finalise',
+      items: [],
+      index: 0,
+      log: Array.from({ length: count }, (_, i) => id + ' line ' + (i + 1)),
+      error: null,
+      errorStep: null,
+      packages: ['acme/widget'],
+      mode: 'update',
+      migrations: [],
+    });
+    let current = run('r1', 20);
+    const attrs = () => ({
+      run: current,
+      driver: null,
+      busy: false,
+      stale: false,
+      rollbackNote: null,
+      onprogress: () => {},
+      ondone: () => {},
+      onrollback: () => {},
+      ondismiss: () => {},
+    });
+    m.mount(root, { view: () => m(RunPanel, attrs()) });
+
+    const first = layout({ scrollTop: 180, scrollHeight: 500, clientHeight: 320 });
+    scrollTo(first, 0);
+    expect(root.querySelector('.ExtensionManager-logBox--more')).not.toBeNull();
+
+    current = run('r2', 21);
+    m.redraw.sync();
+    const next = layout({ scrollTop: 0, scrollHeight: 526, clientHeight: 320 });
+    current = { ...current, log: [...current.log, 'r2 line 22'] };
+    next.scrollHeight = 552;
+    m.redraw.sync();
+
+    expect(next.scrollTop).toBe(552);
+    expect(newLinesButton()).toBeNull();
+    expect(root.querySelector('.ExtensionManager-logBox--more')).toBeNull();
+  });
+
   /* Narrowing wraps lines: the newest one moves below the box, and a finished run has no poll left to bring it back. */
   it('keeps the newest line in view when the box gets narrower', () => {
     mount(12);
@@ -97,7 +171,6 @@ describe('the update log', () => {
     expect(newLinesButton()).toBeNull();
   });
 
-  /* Paused while reading, then widened until every line fits: there is nothing below to point at. */
   it('follows again once a wider box fits every line', () => {
     mount(8);
     const g = layout({ scrollTop: 480, scrollHeight: 800, clientHeight: 320 });
@@ -106,7 +179,7 @@ describe('the update log', () => {
     g.scrollHeight = 230;
     g.clientHeight = 230;
     resize();
-    m.redraw.sync(); // the redraw the log asked for
+    m.redraw.sync();
     expect(root.querySelector('.ExtensionManager-logBox--more')).toBeNull();
 
     g.scrollHeight = 256;
@@ -129,7 +202,6 @@ describe('the update log', () => {
     expect(newLinesButton()).not.toBeNull();
   });
 
-  /* The button goes away when pressed; focus moves to the log instead of dropping to the page. */
   it('moves focus to the log when "New lines below" is pressed', () => {
     mount(20);
     const g = layout({ scrollTop: 180, scrollHeight: 500, clientHeight: 320 });
