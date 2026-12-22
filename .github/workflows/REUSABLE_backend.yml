@@ -57,7 +57,7 @@ on:
           The list of directories to test in a monorepo. This should be a space-separated list of
           directories relative to the backend directory. With more than one of `monorepo_lanes`,
           `directory:N` splits the integration tests of a long suite into N parts that can run
-          side by side; list the longest first.
+          side by side, so they must not depend on tests in other files. List the longest first.
         type: string
         required: false
 
@@ -445,7 +445,7 @@ jobs:
                 echo "::error::Invalid number of parts in monorepo_tests: $entry"
                 exit 1
               fi
-              for p in $(seq 1 "$count"); do
+              for (( p = 1; p <= count; p++ )); do
                 tests+=("${entry%%:*}") part+=("$p") parts+=("$count")
                 [ "$count" -gt 1 ] && label+=("${entry%%:*}, part $p of $count") || label+=("$entry")
               done
@@ -470,7 +470,7 @@ jobs:
             }
 
             run_tests() {
-              local dir=${tests[$1]} p=${part[$1]} n=${parts[$1]} files
+              local dir=${tests[$1]} p=${part[$1]} n=${parts[$1]} list missing files
 
               if [ "$n" -eq 1 ]; then
                 composer test:setup --working-dir="$dir" && composer test --working-dir="$dir"
@@ -487,7 +487,20 @@ jobs:
                 composer test:unit --working-dir="$dir" || return 1
               fi
 
-              mapfile -t files < <(composer test:integration --working-dir="$dir" -- --list-test-files | sed -n 's/^ - //p' | LC_ALL=C sort | awk -v n="$n" -v p="$p" 'NR % n == p % n')
+              if ! list=$(composer test:integration --working-dir="$dir" -- --list-test-files); then
+                echo "$list"
+                return 1
+              fi
+              list=$(sed -n 's/^ - //p' <<< "$list" | LC_ALL=C sort)
+
+              # PHPUnit fails a full run over a file it finds no tests in, but only leaves it off the list.
+              missing=$(cd "$dir" && find "$(pwd -P)/tests/integration" -path '*/tests/integration/tmp' -prune -o -name '*Test.php' -print | grep -vxFf <(echo "$list"))
+              if [ -n "$missing" ]; then
+                printf 'PHPUnit finds no tests in:\n%s\n' "$missing"
+                return 1
+              fi
+
+              mapfile -t files < <(awk -v n="$n" -v p="$p" 'NF && NR % n == p % n' <<< "$list")
 
               # Without file arguments PHPUnit would run the whole suite.
               if [ "${#files[@]}" -eq 0 ]; then
