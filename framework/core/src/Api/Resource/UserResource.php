@@ -598,13 +598,12 @@ class UserResource extends AbstractDatabaseResource
         // A listener may set a name the field's other rules wouldn't allow.
         $isProvided = (string) $user->username === (string) ($token->user_attributes['username'] ?? '');
 
-        $errors = ['username' => $this->validationError('username', $user->username, $context, onlyUnique: ! $isProvided)];
+        $errors = array_filter([
+            'username' => $this->validationError('username', $user->username, $context, onlyUnique: ! $isProvided),
+            'email' => $this->validationError('email', $user->email, $context, onlyUnique: true),
+        ]);
 
-        if (filled($user->email)) {
-            $errors['email'] = $this->validationError('email', $user->email, $context, onlyUnique: true);
-        }
-
-        if (! $errors = array_filter($errors)) {
+        if (! $errors) {
             return;
         }
 
