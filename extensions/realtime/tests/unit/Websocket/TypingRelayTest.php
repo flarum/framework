@@ -245,6 +245,18 @@ class TypingRelayTest extends TestCase
     }
 
     #[Test]
+    public function identified_channels_do_not_relay_client_supplied_identities(): void
+    {
+        $sender = $this->connection('1.1');
+        $identified = $this->channel(self::IDENTIFIED, $sender, ['1.1', '5.5']);
+        $identified->expects($this->never())->method('broadcastToEveryoneExcept');
+        $payload = $this->typingPayload(['displayName' => 'Admin', 'discloseOnline' => false]);
+        $payload->channel = self::IDENTIFIED;
+
+        (new Message($payload, $sender, $this->manager([self::IDENTIFIED => $identified], 7)))->respond();
+    }
+
+    #[Test]
     public function leaves_typing_on_other_channels_untouched(): void
     {
         // A `client-typing` on some other private channel isn't discussion typing

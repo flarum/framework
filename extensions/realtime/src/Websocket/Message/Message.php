@@ -93,8 +93,8 @@ class Message
             return false;
         }
 
-        // This channel carries server-authenticated identities, never client payloads.
-        if (preg_match('/^private-privateMessageTypingIdentified=\d+$/', $channelName)) {
+        // These channels carry server-authenticated identities, never client payloads.
+        if (preg_match('/^private-(typing|privateMessageTyping)Identified=\d+$/', $channelName)) {
             return false;
         }
 
