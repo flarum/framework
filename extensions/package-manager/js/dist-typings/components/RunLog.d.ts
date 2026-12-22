@@ -14,8 +14,8 @@ export default class RunLog extends Component<RunLogAttrs> {
     protected following: boolean;
     /** Lines in the log when the reader scrolled up. */
     protected seen: number;
-    /** Whether lines are out of sight below, for the fade. */
-    protected more: boolean;
+    /** Where the log was last scrolled to. */
+    protected top: number;
     oncreate(vnode: Mithril.VnodeDOM<RunLogAttrs, this>): void;
     onupdate(vnode: Mithril.VnodeDOM<RunLogAttrs, this>): void;
     onremove(vnode: Mithril.VnodeDOM<RunLogAttrs, this>): void;
