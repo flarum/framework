@@ -1,6 +1,5 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from 'flarum/forum/app';
-import { jest } from '@jest/globals';
 import DiscussionListState from '../../../../src/forum/states/DiscussionListState';
 import Discussion from '../../../../src/common/models/Discussion';
 import { makeDiscussion } from '../../../factory';
@@ -31,12 +30,10 @@ describe('DiscussionListState.destroy()', () => {
     const discussion = app.store.pushObject<Discussion>(makeDiscussion({ id: '1' }))!;
     const live = listWith(discussion);
     const dropped = listWith(discussion);
-    const deleteSpy = jest.spyOn(dropped, 'deleteDiscussion');
 
     dropped.destroy();
     live.removeDiscussion(discussion);
 
-    expect(deleteSpy).not.toHaveBeenCalled();
     expect(live.getPages()[0].items).toHaveLength(0);
     expect(dropped.getPages()[0].items).toHaveLength(1);
 

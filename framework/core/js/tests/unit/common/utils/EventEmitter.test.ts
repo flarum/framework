@@ -20,4 +20,17 @@ describe('EventEmitter', () => {
 
     expect(() => emitter.off('event', () => {})).not.toThrow();
   });
+
+  test('event names found on Object.prototype work like any other', () => {
+    const emitter = new EventEmitter();
+    const listener = jest.fn();
+
+    expect(() => emitter.off('toString', listener)).not.toThrow();
+    expect(() => emitter.emit('toString')).not.toThrow();
+
+    emitter.on('toString', listener);
+    emitter.emit('toString', 'arg');
+
+    expect(listener).toHaveBeenCalledWith('arg');
+  });
 });

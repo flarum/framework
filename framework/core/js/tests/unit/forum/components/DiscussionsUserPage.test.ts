@@ -30,26 +30,27 @@ describe('DiscussionsUserPage releases the list states it drops', () => {
     return Object.create(DiscussionsUserPage.prototype);
   }
 
-  function user(): User {
-    return app.store.pushObject<User>(makeUser({ id: '1', attributes: { slug: 'alice' } }))!;
+  function user(id: string, slug: string): User {
+    return app.store.pushObject<User>(makeUser({ id, attributes: { slug } }))!;
   }
 
   test('showing another user destroys the previous state', () => {
     const page = makePage();
-    page.show(user());
+    page.show(user('1', 'alice'));
     const first = page.state;
     const destroy = jest.spyOn(first, 'destroy');
 
-    page.show(user());
+    page.show(user('2', 'bob'));
 
     expect(destroy).toHaveBeenCalledTimes(1);
     expect(page.state).not.toBe(first);
+    expect(page.state.getParams().filter?.author).toBe('bob');
   });
 
   test('removing the page destroys its state', () => {
     jest.spyOn(Page.prototype, 'onremove').mockImplementation(() => {});
     const page = makePage();
-    page.show(user());
+    page.show(user('1', 'alice'));
     const destroy = jest.spyOn(page.state, 'destroy');
 
     page.onremove({} as any);
