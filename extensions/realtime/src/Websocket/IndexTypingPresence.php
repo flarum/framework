@@ -10,6 +10,9 @@
 namespace Flarum\Realtime\Websocket;
 
 use Flarum\Discussion\Discussion;
+use Flarum\Group\Group;
+use Flarum\Group\Permission;
+use Flarum\Group\PermissionCache;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\Guest;
@@ -42,12 +45,8 @@ class IndexTypingPresence
     public const PUBLIC_CHANNEL = 'public-index-typing';
 
     /**
-     * Channel name for a restricted tag's typing presence. A discussion that isn't
-     * guest-visible is routed to the channels of its restricted tags; a user may
-     * only subscribe to one if they can see that tag (enforced in AuthController),
-     * so the audience matches Flarum's tag-scoped OR visibility semantics. Bounded
-     * by tag count, not user count — keeps the Phase 1 scale guarantee. Only used
-     * when the `index-typing-indicator-restricted` setting is on and tags is active.
+     * Channel name for a restricted tag's typing presence. Who may subscribe is
+     * decided in AuthController, which discussions are sent in {@link restrictedChannels}.
      */
     public static function tagChannel(int $tagId): string
     {
@@ -91,10 +90,7 @@ class IndexTypingPresence
     /**
      * discussionId => [array<string, int[]> $channels, float $cachedAt]. Maps each
      * channel a discussion's typing presence is broadcast to → the tag IDs that
-     * channel's audience may see lit up on the tag list. The public channel if it's
-     * guest-visible (carrying the discussion's guest-visible tags), otherwise its
-     * restricted-tag channels (when enabled, each carrying only its own tag), or an
-     * empty map if it can't be surfaced.
+     * channel's audience may see lit up on the tag list. Empty if it can't be surfaced.
      */
     protected array $routing = [];
 
@@ -117,11 +113,9 @@ class IndexTypingPresence
      * when the discussion was previously idle; repeat pings during an active burst
      * are coalesced (no broadcast).
      *
-     * The discussion is routed to the channels its audience can see: the public
-     * channel if guest-visible, otherwise its restricted-tag channels (when the
-     * restricted setting is on and tags is active). A discussion that can't be
-     * surfaced anywhere never emits a signal — surfacing a restricted discussion's
-     * ID/activity on a channel its audience can't see would leak it.
+     * A discussion that can't be surfaced anywhere (see {@link resolveChannels}) never
+     * emits a signal — surfacing its ID/activity on a channel whose audience can't see
+     * it would leak it.
      */
     public function touch(int $discussionId): void
     {
@@ -252,8 +246,7 @@ class IndexTypingPresence
     /**
      * The channels a discussion's typing presence should be broadcast to, each
      * mapped to the tag IDs that channel's audience may see lit up on the tag list.
-     * Cached briefly so a typing burst doesn't re-query. Mirrors the visibility
-     * scoping the rest of the realtime extension uses (see AuthController / Push\Jobs\Job).
+     * Cached briefly so a typing burst doesn't re-query.
      *
      * @return array<string, int[]>
      */
@@ -276,20 +269,16 @@ class IndexTypingPresence
      * Resolve the channel → visible-tag-IDs map for a discussion.
      *
      * The tag IDs are surfaced in the broadcast so the tag list can light up the
-     * tags a typing discussion belongs to. They're scoped per channel so a restricted
-     * tag is never disclosed to an audience that can't see it: the public channel
-     * carries the discussion's guest-visible tags, while each restricted-tag channel
-     * carries only its own tag (the one its subscribers are authorised for).
+     * tags a typing discussion belongs to. A channel only carries a discussion its
+     * whole audience can see, so they can see all of its tags too.
      *
      * @return array<string, int[]>
      */
     protected function resolveChannels(int $discussionId): array
     {
         if (Discussion::whereVisibleTo(new Guest)->where('id', $discussionId)->exists()) {
-            // A guest-visible discussion's tags are themselves guest-visible, so it's
-            // safe to surface all of them on the public channel.
             $tagIds = class_exists(\Flarum\Tags\Tag::class)
-                ? $this->tagIdsFor($discussionId, restrictedOnly: false)
+                ? $this->tagIdsFor($discussionId)
                 : [];
 
             return [self::PUBLIC_CHANNEL => $tagIds];
@@ -299,38 +288,124 @@ class IndexTypingPresence
             return [];
         }
 
-        // The discussion's restricted tags. A user who can see ANY of them can see
-        // the discussion (Flarum's OR semantics), so broadcasting to each restricted
-        // tag's channel reaches exactly the right audience. Each channel carries only
-        // its own tag ID — a subscriber is authorised for that tag but not necessarily
-        // for the discussion's other (restricted) tags.
+        return $this->restrictedChannels($discussionId);
+    }
+
+    /**
+     * The channels of the discussion's restricted tags whose whole audience can see
+     * the discussion. Nothing is checked per subscriber, which would take a query for
+     * each of them, so a discussion only some of them can see (hidden, private, empty,
+     * or also in a tag they may not have access to) isn't surfaced.
+     *
+     * @return array<string, int[]>
+     */
+    protected function restrictedChannels(int $discussionId): array
+    {
+        $listed = Discussion::query()
+            ->whereKey($discussionId)
+            ->whereNull('hidden_at')
+            ->where('is_private', false)
+            ->where('comment_count', '>', 0)
+            ->exists();
+
+        if (! $listed) {
+            return [];
+        }
+
+        $tagIds = $this->tagIdsFor($discussionId);
+        $tags = \Flarum\Tags\Tag::query()->with('parent')->whereIn('id', $tagIds)->get();
+        $restricted = $tags->where('is_restricted', true);
+
+        if ($restricted->isEmpty()) {
+            return [];
+        }
+
+        $needed = $tags->flatMap(fn (\Flarum\Tags\Tag $tag) => $this->permissionsToSee($tag))->unique();
         $channels = [];
 
-        foreach ($this->tagIdsFor($discussionId, restrictedOnly: true) as $tagId) {
-            $channels[self::tagChannel($tagId)] = [$tagId];
+        foreach ($restricted as $tag) {
+            if ($this->audienceHolds($tag, $needed->all())) {
+                $channels[self::tagChannel($tag->id)] = $tagIds;
+            }
         }
 
         return $channels;
     }
 
     /**
-     * The IDs of a discussion's tags, optionally limited to restricted tags. Queried
-     * via the pivot to avoid loading models in the hot path.
+     * Whether everyone who can see the restricted tag holds all these permissions.
      *
-     * @return int[]
+     * Other than admins, who hold them all, they have the tag's permission from one
+     * of the groups that grant it. Whoever is in a group is also a member, and
+     * everyone has what guests have.
+     *
+     * @param string[] $permissions
      */
-    protected function tagIdsFor(int $discussionId, bool $restrictedOnly): array
+    protected function audienceHolds(\Flarum\Tags\Tag $tag, array $permissions): bool
     {
-        $query = resolve(ConnectionInterface::class)
-            ->table('discussion_tag')
-            ->join('tags', 'tags.id', '=', 'discussion_tag.tag_id')
-            ->where('discussion_tag.discussion_id', $discussionId);
+        $granted = $this->viewPermissionsByGroup();
+        $guests = $granted[Group::GUEST_ID] ?? [];
+        $members = $granted[Group::MEMBER_ID] ?? [];
 
-        if ($restrictedOnly) {
-            $query->where('tags.is_restricted', true);
+        foreach ($granted as $groupId => $held) {
+            if (! in_array("tag$tag->id.viewForum", $held, true)) {
+                continue;
+            }
+
+            $held = [...$held, ...$guests, ...$this->permissionsToSee($tag)];
+
+            if ($groupId !== Group::GUEST_ID) {
+                $held = [...$held, ...$members];
+            }
+
+            if (array_diff($permissions, $held)) {
+                return false;
+            }
         }
 
-        return $query->pluck('tags.id')->map(fn ($id) => (int) $id)->all();
+        return true;
+    }
+
+    /**
+     * Seeing a tag takes permission for it and for its parent, as in the tags
+     * extension's Tag::scopeWhereHasPermission().
+     *
+     * @return string[]
+     */
+    protected function permissionsToSee(\Flarum\Tags\Tag $tag): array
+    {
+        return array_map(
+            fn (\Flarum\Tags\Tag $tag) => $tag->is_restricted ? "tag$tag->id.viewForum" : 'viewForum',
+            array_filter([$tag, $tag->parent])
+        );
+    }
+
+    /**
+     * @return array<int, string[]> Group ID => permissions to view the forum or a tag.
+     */
+    protected function viewPermissionsByGroup(): array
+    {
+        // The daemon flushes this cache every few seconds.
+        return resolve(PermissionCache::class)->remember([], 'flarum-realtime.view-permissions', fn () => Permission::query()
+            ->where('permission', 'like', '%viewForum')
+            ->get()
+            ->groupBy('group_id')
+            // The tags extension accepts either name.
+            ->map(fn ($permissions) => $permissions->map(fn (Permission $permission) => str_replace('discussion.', '', $permission->permission))->all())
+            ->all());
+    }
+
+    /**
+     * @return int[]
+     */
+    protected function tagIdsFor(int $discussionId): array
+    {
+        return resolve(ConnectionInterface::class)
+            ->table('discussion_tag')
+            ->where('discussion_id', $discussionId)
+            ->pluck('tag_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     protected function restrictedEnabled(): bool
