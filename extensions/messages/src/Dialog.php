@@ -81,6 +81,9 @@ class Dialog extends AbstractModel
         return $this->hasMany(DialogMessage::class);
     }
 
+    /**
+     * @return BelongsToMany<User, $this>
+     */
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'dialog_user')->wherePivot('is_recipient', true)->wherePivotNull('left_at');
@@ -101,6 +104,9 @@ class Dialog extends AbstractModel
                 ->where('dialogs.type', self::DIRECT));
     }
 
+    /**
+     * @return BelongsToMany<Group, $this>
+     */
     public function groups(): BelongsToMany
     {
         return $this->belongsToMany(Group::class, 'dialog_group');
