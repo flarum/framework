@@ -159,24 +159,22 @@ class DialogMessage extends AbstractModel implements Formattable
      * Messages sent to a dialog at the same moment queue for its row, as posts
      * do for their discussion's: see Post::insertAndSetId().
      */
-    protected function insertAndSetId(Builder $query, $attributes): void
+    protected function insertAndSetId(Builder $query, $attributes)
     {
         $db = $this->getConnection();
 
         if ($db->getDriverName() === 'sqlite' || ! ($attributes['number'] ?? null) instanceof Expression) {
-            parent::insertAndSetId($query, $attributes);
-
-            return;
+            return parent::insertAndSetId($query, $attributes);
         }
 
-        $db->transaction(function () use ($db, $query, $attributes) {
+        return $db->transaction(function () use ($db, $query, $attributes) {
             $firstMessageId = $db->table('dialogs')->where('id', $this->dialog_id)->lockForUpdate()->value('first_message_id');
 
             if (! $firstMessageId && $db->table('dialog_messages')->where('dialog_id', $this->dialog_id)->doesntExist()) {
                 $attributes['number'] = 1;
             }
 
-            parent::insertAndSetId($query, $attributes);
+            return parent::insertAndSetId($query, $attributes);
         });
     }
 
