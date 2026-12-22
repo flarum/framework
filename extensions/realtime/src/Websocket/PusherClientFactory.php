@@ -51,13 +51,14 @@ class PusherClientFactory
      * @param int $timeout seconds, from the extension's own settings
      * @param callable|null $handler transport to use instead of the default, for tests
      * @param callable|null $delay milliseconds to wait before attempt $n, for tests
+     * @param bool $retryTimeouts whether the caller can afford to wait out the timeout again
      */
-    public static function make(int $timeout, ?callable $handler = null, ?callable $delay = null): Client
+    public static function make(int $timeout, ?callable $handler = null, ?callable $delay = null, bool $retryTimeouts = true): Client
     {
         $stack = $handler ? HandlerStack::create($handler) : HandlerStack::create();
 
         $stack->push(Middleware::retry(
-            self::decider(),
+            self::decider($retryTimeouts),
             $delay ?? self::delay()
         ));
 
@@ -70,22 +71,21 @@ class PusherClientFactory
     /**
      * Retry only where the request never got an answer. A response — including a
      * rejection such as an auth signature that does not verify — is the server
-     * answering, and repeating it would be told the same thing again. A timeout
-     * isn't a restart either, and each attempt would wait it out in full.
+     * answering, and repeating it would be told the same thing again.
      */
-    private static function decider(): callable
+    private static function decider(bool $retryTimeouts): callable
     {
         return function (
             int $retries,
             RequestInterface $request,
             ?ResponseInterface $response = null,
             ?\Throwable $exception = null
-        ): bool {
+        ) use ($retryTimeouts): bool {
             if ($retries >= self::RETRIES) {
                 return false;
             }
 
-            return $response === null && $exception instanceof TransferException && ! self::timedOut($exception);
+            return $response === null && $exception instanceof TransferException && ($retryTimeouts || ! self::timedOut($exception));
         };
     }
 

@@ -44,12 +44,12 @@ class PusherClientRetryTest extends TestCase
      * @param mixed[] $queue responses and/or exceptions the transport will yield
      * @return array{0: \GuzzleHttp\Client, 1: MockHandler}
      */
-    private function client(array $queue): array
+    private function client(array $queue, bool $retryTimeouts = true): array
     {
         $mock = new MockHandler($queue);
 
         // No sleeping in tests: the factory's delay is exercised separately.
-        return [PusherClientFactory::make(3, $mock, fn () => 0), $mock];
+        return [PusherClientFactory::make(3, $mock, fn () => 0, $retryTimeouts), $mock];
     }
 
     /**
@@ -129,17 +129,26 @@ class PusherClientRetryTest extends TestCase
         $this->assertSame(1, $mock->count(), 'A rejected request must not be retried.');
     }
 
+    private function timeout(): ConnectException
+    {
+        return new ConnectException('cURL error 28: Connection timed out', $this->request(), null, ['errno' => CURLE_OPERATION_TIMEOUTED]);
+    }
+
+    #[Test]
+    public function a_worker_retries_a_timeout(): void
+    {
+        [$client] = $this->client([$this->timeout(), new Response(200, [], '{}')]);
+
+        $this->assertSame(200, $client->post('http://localhost:8443/apps/1/events')->getStatusCode());
+    }
+
     /**
-     * A restarting server refuses or resets connections; one that lets them time
-     * out is unreachable, and every further attempt waits out the timeout again.
+     * Each attempt would keep a visitor waiting for the full timeout again.
      */
     #[Test]
-    public function it_does_not_retry_a_timeout(): void
+    public function a_web_request_does_not_retry_a_timeout(): void
     {
-        [$client, $mock] = $this->client([
-            new ConnectException('cURL error 28: Connection timed out', $this->request(), null, ['errno' => CURLE_OPERATION_TIMEOUTED]),
-            new Response(200, [], '{}'),
-        ]);
+        [$client, $mock] = $this->client([$this->timeout(), new Response(200, [], '{}')], retryTimeouts: false);
 
         try {
             $client->post('http://localhost:8443/apps/1/events');

@@ -11,7 +11,7 @@ namespace Flarum\Realtime\Push\Jobs;
 
 use Flarum\Realtime\Push\Audience;
 use Flarum\Realtime\Push\RealtimeRegistry;
-use Psr\Log\LoggerInterface;
+use Flarum\Realtime\Push\ServerReachability;
 use Pusher\Pusher;
 use Throwable;
 
@@ -70,7 +70,12 @@ class SendUserPayloadsJob extends Job
                     $pusher->trigger($chunk, $this->event, $group['payload']);
                 } catch (Throwable $e) {
                     // Without a queue worker this runs inside the request that raised the event.
-                    resolve(LoggerInterface::class)->warning('[realtime] Could not send a user payload: '.$e->getMessage());
+                    $server = resolve(ServerReachability::class);
+                    $server->report($e);
+
+                    if ($server->isUnreachable()) {
+                        return;
+                    }
                 }
             }
         }

@@ -9,11 +9,9 @@
 
 namespace Flarum\Realtime\Push\Jobs;
 
-use Flarum\Realtime\Push\Middleware\ContainInlineFailures;
 use Flarum\Realtime\Push\OriginSocket;
+use Flarum\Realtime\Push\ServerReachability;
 use Flarum\User\User;
-use Illuminate\Contracts\Cache\Repository;
-use Psr\Log\LoggerInterface;
 use Pusher\Pusher;
 use Throwable;
 
@@ -33,12 +31,10 @@ class SendOwnStateJob extends Job
         $this->originSocket = $originSocket ?? OriginSocket::current();
     }
 
-    public const UNREACHABLE_KEY = ContainInlineFailures::UNREACHABLE_KEY;
-
-    public function handle(Pusher $pusher, Repository $cache): void
+    public function handle(Pusher $pusher, ServerReachability $server): void
     {
         // On a worker too: reading a discussion queues one of these on every scroll.
-        if ($cache->has(self::UNREACHABLE_KEY)) {
+        if ($server->isUnreachable()) {
             return;
         }
 
@@ -63,8 +59,7 @@ class SendOwnStateJob extends Job
             );
         } catch (Throwable $e) {
             // On the sync queue this runs inside the request: a push must not fail what the user did.
-            $cache->put(self::UNREACHABLE_KEY, true, ContainInlineFailures::UNREACHABLE_SECONDS);
-            resolve(LoggerInterface::class)->warning('[realtime] Could not send own state: '.$e->getMessage());
+            $server->report($e);
         }
     }
 }

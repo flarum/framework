@@ -11,11 +11,9 @@ namespace Flarum\Realtime\Push\Middleware;
 
 use Closure;
 use Flarum\Realtime\Push\Jobs\Job;
+use Flarum\Realtime\Push\ServerReachability;
 use GuzzleHttp\Exception\GuzzleException;
-use GuzzleHttp\Exception\TransferException;
-use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Queue\Jobs\SyncJob;
-use Psr\Log\LoggerInterface;
 use Pusher\PusherException;
 
 /**
@@ -25,17 +23,8 @@ use Pusher\PusherException;
  */
 class ContainInlineFailures
 {
-    /**
-     * While set, inline pushes are skipped rather than each waiting on a server
-     * that isn't there.
-     */
-    public const UNREACHABLE_KEY = 'flarum-realtime.unreachable';
-
-    public const UNREACHABLE_SECONDS = 10;
-
     public function __construct(
-        protected Repository $cache,
-        protected LoggerInterface $logger
+        protected ServerReachability $server
     ) {
     }
 
@@ -47,19 +36,14 @@ class ContainInlineFailures
             return;
         }
 
-        if ($this->cache->has(self::UNREACHABLE_KEY)) {
+        if ($this->server->isUnreachable()) {
             return;
         }
 
         try {
             $next($job);
         } catch (GuzzleException|PusherException $e) {
-            if ($e instanceof TransferException) {
-                $this->cache->put(self::UNREACHABLE_KEY, true, self::UNREACHABLE_SECONDS);
-            }
-
-            // Not the message: it can hold the signed request URL, which could be replayed.
-            $this->logger->warning(sprintf('[realtime] Could not push to the websocket server (%s).', $e::class));
+            $this->server->report($e);
         }
     }
 }

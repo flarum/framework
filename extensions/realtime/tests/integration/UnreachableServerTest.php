@@ -12,14 +12,19 @@ namespace Flarum\Realtime\Tests\integration;
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
 use Flarum\Post\Post;
+use Flarum\Realtime\Push\Audience;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\User;
+use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
-use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Queue\SyncQueue;
 use PHPUnit\Framework\Attributes\Test;
-use Pusher\ApiErrorException;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Pusher\Pusher;
 
 /**
@@ -30,7 +35,8 @@ class UnreachableServerTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private int $attempts = 0;
+    /** @var string[] */
+    private array $requests = [];
 
     protected function setUp(): void
     {
@@ -41,6 +47,10 @@ class UnreachableServerTest extends TestCase
         $this->prepareDatabase([
             Discussion::class => [
                 ['id' => 1, 'title' => 'Public', 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 1, 'first_post_id' => 1, 'comment_count' => 1],
+                ['id' => 2, 'title' => 'Hidden', 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 1, 'first_post_id' => 2, 'comment_count' => 1, 'hidden_at' => Carbon::now()],
+            ],
+            User::class => [
+                $this->normalUser(), // id 2
             ],
             Post::class => [
                 ['id' => 1, 'number' => 1, 'discussion_id' => 1, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>First</p></t>'],
@@ -48,7 +58,13 @@ class UnreachableServerTest extends TestCase
         ]);
     }
 
-    private function failWith(\Throwable $failure): void
+    /**
+     * The real SDK over a stand-in transport: it reports a failed GET and a
+     * failed POST differently.
+     *
+     * @param callable(RequestInterface): (ResponseInterface|\Throwable) $server
+     */
+    private function serve(callable $server): void
     {
         $container = $this->app()->getContainer();
 
@@ -57,26 +73,19 @@ class UnreachableServerTest extends TestCase
         $queue->setConnectionName('sync');
         $container->instance(Queue::class, $queue);
 
-        $container->instance(Pusher::class, new class($failure, $this->attempts) extends Pusher {
-            public function __construct(private \Throwable $failure, private int &$attempts)
-            {
-                parent::__construct('key', 'secret', 'app');
-            }
+        $client = new Client(['handler' => function (RequestInterface $request) use ($server) {
+            $this->requests[] = $request->getMethod().' '.basename($request->getUri()->getPath());
+            $answer = $server($request);
 
-            public function get(string $path, array $params = [], $associative = false)
-            {
-                $this->attempts++;
+            return $answer instanceof \Throwable ? Create::rejectionFor($answer) : Create::promiseFor($answer);
+        }]);
 
-                throw $this->failure;
-            }
+        $container->instance(Pusher::class, new Pusher('key', 'secret', '1', ['host' => '127.0.0.1', 'port' => 6001, 'scheme' => 'http'], $client));
+    }
 
-            public function trigger($channels, string $event, $data, array $params = [], bool $already_encoded = false): object
-            {
-                $this->attempts++;
-
-                throw $this->failure;
-            }
-        });
+    private function isOwnState(RequestInterface $request): bool
+    {
+        return str_contains((string) $request->getBody(), '"name":"own');
     }
 
     private function reply(): int
@@ -87,33 +96,28 @@ class UnreachableServerTest extends TestCase
         ]))->getStatusCode();
     }
 
-    private function unreachable(): ConnectException
+    private function unreachable(RequestInterface $request): ConnectException
     {
-        return new ConnectException('cURL error 7: Failed to connect', new Request('GET', 'http://127.0.0.1:6001/apps/1/channels?auth_signature=abc'));
+        return new ConnectException('cURL error 7: Failed to connect', $request, null, ['errno' => 7]);
     }
 
     #[Test]
     public function a_reply_succeeds_when_the_server_cannot_be_reached(): void
     {
-        $this->failWith($this->unreachable());
+        $this->serve($this->unreachable(...));
 
         $this->assertSame(201, $this->reply());
-        $this->assertGreaterThan(0, $this->attempts);
-    }
+        $this->assertCount(1, $this->requests);
 
-    #[Test]
-    public function a_reply_succeeds_when_the_server_rejects_the_push(): void
-    {
-        $this->failWith(new ApiErrorException('Invalid auth signature provided.', 400));
-
+        // The next one doesn't wait on it again.
         $this->assertSame(201, $this->reply());
-        $this->assertGreaterThan(0, $this->attempts);
+        $this->assertCount(1, $this->requests);
     }
 
     #[Test]
     public function a_discussion_can_be_started_when_the_server_cannot_be_reached(): void
     {
-        $this->failWith($this->unreachable());
+        $this->serve($this->unreachable(...));
 
         $response = $this->send($this->request('POST', '/api/discussions', [
             'authenticatedAs' => 1,
@@ -123,15 +127,56 @@ class UnreachableServerTest extends TestCase
         $this->assertSame(201, $response->getStatusCode(), (string) $response->getBody());
     }
 
+    /**
+     * Own state is pushed first and contains its own failures, so it has to
+     * succeed for the reply's broadcast to be the one that fails.
+     */
     #[Test]
-    public function an_unreachable_server_is_tried_once_rather_than_by_every_request(): void
+    public function a_reply_succeeds_when_finding_who_is_connected_fails(): void
     {
-        $this->failWith($this->unreachable());
+        $this->serve(fn (RequestInterface $request) => $this->isOwnState($request) ? new Response(200, [], '{}') : $this->unreachable($request));
 
         $this->assertSame(201, $this->reply());
-        $this->assertSame(1, $this->attempts);
+        $this->assertContains('GET channels', $this->requests);
+    }
+
+    #[Test]
+    public function a_reply_succeeds_when_the_server_rejects_the_push(): void
+    {
+        $this->serve(fn () => new Response(400, [], '{"error":"Invalid auth signature provided."}'));
 
         $this->assertSame(201, $this->reply());
-        $this->assertSame(1, $this->attempts);
+        $this->assertContains('GET channels', $this->requests);
+    }
+
+    #[Test]
+    public function a_server_lost_midway_is_not_waited_on_for_every_member(): void
+    {
+        $this->serve(fn (RequestInterface $request) => match (true) {
+            $this->isOwnState($request) => new Response(200, [], '{}'),
+            $request->getMethod() === 'GET' => new Response(200, [], '{"channels":{"private-user=1":{},"private-user=2":{}}}'),
+            default => $this->unreachable($request),
+        });
+
+        $this->assertSame(201, $this->reply());
+
+        $afterLookup = array_slice($this->requests, (int) array_search('GET channels', $this->requests) + 1);
+        $this->assertSame(['POST events'], $afterLookup);
+    }
+
+    /**
+     * Audience is asked from inside the request, whatever the queue.
+     */
+    #[Test]
+    public function asking_who_is_connected_starts_and_respects_the_pause(): void
+    {
+        $this->serve($this->unreachable(...));
+
+        $audience = $this->app()->getContainer()->make(Audience::class);
+        $discussion = Discussion::query()->findOrFail(2);
+
+        $this->assertNull($audience->snapshot($discussion));
+        $this->assertNull($audience->snapshot($discussion));
+        $this->assertCount(1, $this->requests);
     }
 }

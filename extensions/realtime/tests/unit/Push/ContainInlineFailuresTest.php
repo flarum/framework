@@ -12,6 +12,7 @@ namespace Flarum\Realtime\Tests\unit\Push;
 use Flarum\Realtime\Push\Jobs\BroadcastAssetsRevisionJob;
 use Flarum\Realtime\Push\Jobs\TerminateConnectionsJob;
 use Flarum\Realtime\Push\Middleware\ContainInlineFailures;
+use Flarum\Realtime\Push\ServerReachability;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use Illuminate\Cache\ArrayStore;
@@ -36,7 +37,7 @@ class ContainInlineFailuresTest extends TestCase
     {
         parent::setUp();
 
-        $this->middleware = new ContainInlineFailures(new Repository(new ArrayStore()), new class($this->logged) extends AbstractLogger {
+        $this->middleware = new ContainInlineFailures(new ServerReachability(new Repository(new ArrayStore()), new class($this->logged) extends AbstractLogger {
             /** @param string[] $logged */
             public function __construct(private array &$logged)
             {
@@ -46,7 +47,7 @@ class ContainInlineFailuresTest extends TestCase
             {
                 $this->logged[] = (string) $message;
             }
-        });
+        }));
     }
 
     /**
@@ -68,7 +69,7 @@ class ContainInlineFailuresTest extends TestCase
 
     private function unreachable(): ConnectException
     {
-        return new ConnectException('cURL error 7 for http://127.0.0.1/apps/1/channels?auth_signature=abc', new Request('GET', 'http://127.0.0.1/'));
+        return new ConnectException('cURL error 7 for http://127.0.0.1/apps/1/channels?auth_signature=abc', new Request('GET', 'http://127.0.0.1/'), null, ['errno' => 7]);
     }
 
     #[Test]
@@ -77,6 +78,7 @@ class ContainInlineFailuresTest extends TestCase
         $this->runJob(SyncJob::class, $this->unreachable());
 
         $this->assertCount(1, $this->logged);
+        $this->assertStringContainsString('cURL error 7', $this->logged[0]);
         $this->assertStringNotContainsString('auth_signature', $this->logged[0]);
     }
 
@@ -96,6 +98,7 @@ class ContainInlineFailuresTest extends TestCase
         $this->runJob(SyncJob::class);
 
         $this->assertSame(2, $this->runs);
+        $this->assertStringContainsString('status 400', $this->logged[0]);
     }
 
     #[Test]

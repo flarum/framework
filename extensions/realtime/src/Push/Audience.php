@@ -38,7 +38,9 @@ class Audience
     {
         try {
             $response = $this->pusher->getChannels(['filter_by_prefix' => 'private-user=']);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            resolve(ServerReachability::class)->report($e);
+
             return null;
         }
 
@@ -74,7 +76,8 @@ class Audience
             return ['public' => true, 'users' => null];
         }
 
-        $connected = $this->connectedUserIds();
+        // Asked from inside the request, even with a queue worker.
+        $connected = resolve(ServerReachability::class)->isUnreachable() ? null : $this->connectedUserIds();
 
         if ($connected === null) {
             return null;
