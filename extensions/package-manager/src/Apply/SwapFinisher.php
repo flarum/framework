@@ -206,10 +206,9 @@ class SwapFinisher
         // again would only withdraw the autoload.files entries the rebuild wrote.
         if (! $registered) {
             $this->withdraw($plan);
+            $this->stayOnLoadedVersions();
             $result = $this->swapper->swapAll($plan);
-            $here = $this->registrar->inProcess();
-            $here && $this->storagePath !== '' && Unfinished::reachMoved($this->vendorDir, (array) Swapping::read($this->vendorDir));
-            $this->swapper->admit($plan, $here);
+            $this->swapper->admit($plan, $this->registrar->inProcess());
             $this->registrar->register();
         }
 
@@ -239,6 +238,7 @@ class SwapFinisher
         // Left by an earlier undo of this run: from here it would say this one is complete.
         @unlink($this->workDir.'/'.self::PUT_BACK);
         $this->withdraw($this->rollback->changes());
+        $this->stayOnLoadedVersions();
         $undone = $this->rollback->run();
         $error = null;
         $this->swapper->admit($this->rollback->changes());
@@ -299,6 +299,13 @@ class SwapFinisher
         if (! $this->goingBack()) {
             $this->rollback->refuseUnlessPossible($this->registrar->isRegistered());
         }
+    }
+
+    /** Before anything moves: only then can it tell which versions this process started on. */
+    protected function stayOnLoadedVersions(): void
+    {
+        $marker = $this->storagePath === '' ? null : Swapping::read($this->vendorDir);
+        $marker === null || Unfinished::reachMoved($this->vendorDir, $marker, true);
     }
 
     /**

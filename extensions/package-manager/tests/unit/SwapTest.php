@@ -15,6 +15,7 @@ use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Apply\Swapper;
 use Flarum\ExtensionManager\Apply\Swapping;
+use Flarum\ExtensionManager\Apply\Tree;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Host\UpdaterToken;
 use Flarum\ExtensionManager\Plan\Change;
@@ -639,6 +640,68 @@ class SwapTest extends TestCase
         exec('php '.escapeshellarg(__DIR__.'/../fixtures/reach-class-map.php').' '.escapeshellarg($this->site('vendor')).' 2>&1', $out);
 
         $this->assertSame('found', implode("\n", $out));
+    }
+
+    public static function processesThatSwap(): array
+    {
+        return [
+            'the request that started on the old packages' => ['finish', 'old old added:new old old old old old old'],
+            'the same, when the swap is put back' => ['fail', 'old old added:new old old old old old old'],
+            'recovery, which has loaded none of them' => ['recover', 'new new added:new new new new new new old'],
+            'the request that undoes it later' => ['undo', 'new new new new new new old'],
+            'recovery that puts a half-done swap back' => ['recover-back', 'new new new new new new old'],
+            'recovery, with the old package half copied out to another filesystem' => ['recover', 'new new added:new new new new new new old', true],
+        ];
+    }
+
+    /** Guzzle 7 fails on half of Guzzle 8, Symfony Console 7 on half of 8. */
+    #[DataProvider('processesThatSwap')]
+    public function test_a_process_that_swaps_never_mixes_the_old_packages_with_the_new(string $mode, string $expected, bool $halfStashed = false): void
+    {
+        $class = function (string $dir, string $namespace, string $name, string $version): void {
+            @mkdir($dir, 0775, true);
+            file_put_contents("$dir/$name.php", "<?php\n\nnamespace Acme\\$namespace;\n\nclass $name\n{\n    public const VERSION = '$version';\n}\n");
+        };
+
+        foreach (['old' => $this->site('vendor/acme/'), 'new' => $this->work('staging/acme/')] as $version => $packages) {
+            foreach (['Before', 'Composer', 'Bridge'] as $name) {
+                $class($packages.'used/src', 'Used', $name, $version);
+            }
+
+            // Between two folders of a package, two packages of a prefix, Composer's class map and a prefix.
+            $class($packages.'used/'.($version === 'old' ? 'legacy' : 'src'), 'Used', 'Moved', $version);
+            $class($packages.($version === 'old' ? 'unused' : 'used').'/shared', 'Shared', 'Moved', $version);
+            $class($packages.'used/'.($version === 'old' ? 'classes' : 'src'), 'Used', 'Mapped', $version);
+            $class($packages.'unused/src', 'Unused', 'After', $version);
+            mkdir($packages.'unused/lib/Acme/Zero', 0775, true);
+            file_put_contents($packages.'unused/lib/Acme/Zero/Thing.php', "<?php\n\nclass Acme_Zero_Thing\n{\n    public const VERSION = '$version';\n}\n");
+            file_put_contents($packages.'used/composer.json', '{"autoload":{"psr-4":{"Acme\\\\Used\\\\":["src/","legacy/"],"Acme\\\\Shared\\\\":"shared/"}}}');
+            file_put_contents($packages.'unused/composer.json', '{"autoload":{"psr-4":{"Acme\\\\Unused\\\\":"src/","Acme\\\\Shared\\\\":"shared/"},"psr-0":{"Acme_Zero_":"lib/"}}}');
+        }
+
+        $class($this->work('staging/acme/added/src'), 'Added', 'Bridge', 'new');
+        $class($this->site('vendor/acme/removed/src'), 'Removed', 'After', 'old');
+        file_put_contents($this->site('vendor/acme/removed/composer.json'), '{"autoload":{"psr-4":{"Acme\\\\Removed\\\\":"src/"}}}');
+        file_put_contents($this->work('staging/acme/added/composer.json'), '{"autoload":{"psr-4":{"Acme\\\\Added\\\\":"src/"}}}');
+        $this->writePlan($plan = [new Change(Change::REPLACE, 'acme/used', '1.0.0', '2.0.0'), new Change(Change::REPLACE, 'acme/unused', '1.0.0', '2.0.0'), new Change(Change::ADD, 'acme/added', null, '1.0.0'), new Change(Change::REMOVE, 'acme/removed', '1.0.0', null)]);
+
+        if ($mode === 'undo') {
+            $this->finisher()->finish($plan);
+        } elseif ($mode === 'recover-back') {
+            $this->swapKilledAt('stashed', 'acme/unused');
+        }
+
+        if ($halfStashed) {
+            $trash = $this->site('storage/extension-manager/trash/acme+used@1.0.0');
+            exec('mkdir -p '.escapeshellarg(dirname($trash)).' && cp -R '.escapeshellarg($this->site('vendor/acme/used')).' '.escapeshellarg($trash));
+            file_put_contents($trash.'/'.Tree::COPIED, Tree::source($this->site('vendor/acme/used')));
+            unlink($this->site('vendor/acme/used/composer.json'));
+        }
+
+        exec(implode(' ', array_map('escapeshellarg', ['php', __DIR__.'/../fixtures/swap-in-use.php', $this->site('vendor'), $this->site('storage'), self::RUN, $mode])).' 2>&1', $out);
+
+        $this->assertSame($expected, implode("\n", $out));
+        $this->assertSame(in_array($mode, ['finish', 'recover'], true), is_dir($this->site('vendor/acme/added')));
     }
 
     public function test_an_undo_is_refused_when_an_old_copy_is_gone(): void
