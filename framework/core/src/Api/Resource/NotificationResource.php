@@ -87,7 +87,7 @@ class NotificationResource extends AbstractDatabaseResource
                     $this->cache->forget("user.{$actor->id}.new_notification_count");
                 })
                 ->defaultInclude($defaultInclude)
-                ->eagerLoad('fromUser')
+                ->eagerLoad('fromUser.groups')
                 ->eagerLoadWhere('subject', $this->eagerLoadSubject(...))
                 ->paginate(),
         ];
