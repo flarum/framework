@@ -108,6 +108,25 @@ class StickyExcerptTest extends TestCase
     }
 
     #[Test]
+    public function mentions_and_self_closing_bbcodes_read_like_the_rendered_post(): void
+    {
+        // Both tags hold their own source as text, which stripping alone
+        // leaves behind.
+        $this->database()->table('posts')->where('id', 1)->update([
+            'content' => '<r><p>Hi <USERMENTION displayname="Karl" id="1">@"Karl"#1</USERMENTION>, welcome <UPL-IMAGE-PREVIEW url="https://example.com/a.png" uuid="abc">[upl-image-preview uuid=abc url=https://example.com/a.png]</UPL-IMAGE-PREVIEW></p></r>',
+        ]);
+
+        [$body] = $this->listDiscussions();
+
+        $byId = [];
+        foreach ($body['data'] as $discussion) {
+            $byId[$discussion['id']] = $discussion['attributes'];
+        }
+
+        $this->assertSame('Hi @Karl, welcome', $byId['1']['firstPostExcerpt'] ?? null);
+    }
+
+    #[Test]
     public function the_excerpt_costs_one_constrained_posts_query(): void
     {
         [, $postsQueries] = $this->listDiscussions();
