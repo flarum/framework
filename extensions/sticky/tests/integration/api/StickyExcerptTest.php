@@ -127,13 +127,22 @@ class StickyExcerptTest extends TestCase
         // Both tags hold their own source as text, which stripping alone
         // leaves behind.
         $this->assertSame(
-            'Hi @Karl, welcome',
+            'Hi @admin, welcome',
             $this->excerptFor('<r><p>Hi <USERMENTION displayname="Karl" id="1">@"Karl"#1</USERMENTION>, welcome <UPL-IMAGE-PREVIEW url="https://example.com/a.png" uuid="abc">[upl-image-preview uuid=abc url=https://example.com/a.png]</UPL-IMAGE-PREVIEW></p></r>')
         );
     }
 
     #[Test]
-    public function post_and_group_mentions_read_as_their_saved_name(): void
+    public function formatted_text_that_looks_like_a_bbcode_is_kept(): void
+    {
+        $this->assertSame(
+            '[b] is for bold',
+            $this->excerptFor('<r><p><B><s>**</s>[b] is for bold<e>**</e></B></p></r>')
+        );
+    }
+
+    #[Test]
+    public function post_and_group_mentions_read_as_their_name(): void
     {
         $this->assertSame(
             'Thanks admin and @Mods',
@@ -151,10 +160,10 @@ class StickyExcerptTest extends TestCase
     }
 
     #[Test]
-    public function mentions_without_a_saved_name_keep_their_source(): void
+    public function mentions_without_a_saved_name_read_as_their_name(): void
     {
         $this->assertSame(
-            'Hi @toby and @toby#2',
+            'Hi @admin and admin',
             $this->excerptFor('<r><p>Hi <USERMENTION id="1" username="toby">@toby</USERMENTION> and <POSTMENTION discussionid="1" id="2" number="2" username="toby">@toby#2</POSTMENTION></p></r>')
         );
     }
