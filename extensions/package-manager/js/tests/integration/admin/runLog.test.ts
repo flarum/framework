@@ -14,7 +14,13 @@ interface Geometry {
   clientHeight: number;
 }
 
-const observers: { callback: () => void; disconnected: boolean }[] = [];
+interface Observer {
+  callback: () => void;
+  target: Element | null;
+  disconnected: boolean;
+}
+
+const observers: Observer[] = [];
 
 beforeAll(() => {
   bootstrapAdmin();
@@ -27,12 +33,14 @@ beforeAll(() => {
   (app as any).request = () => new Promise(() => {});
 
   (globalThis as any).ResizeObserver = class {
-    entry: { callback: () => void; disconnected: boolean };
+    entry: Observer;
     constructor(callback: () => void) {
-      this.entry = { callback, disconnected: false };
+      this.entry = { callback, target: null, disconnected: false };
       observers.push(this.entry);
     }
-    observe() {}
+    observe(target: Element) {
+      this.entry.target = target;
+    }
     disconnect() {
       this.entry.disconnected = true;
     }
@@ -62,20 +70,25 @@ function layout(g: Geometry): Geometry {
   const box = log();
   Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => g.scrollHeight });
   Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => g.clientHeight });
-  Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => g.scrollTop, set: (v: number) => (g.scrollTop = v) });
+  Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => g.scrollTop, set: (v: number) => (g.scrollTop = Math.min(v, g.scrollHeight - g.clientHeight)) });
 
   return g;
 }
 
 /* A resize fires the observer and nothing else: no scroll event, and no redraw unless the log asks for one. */
 function resize() {
-  observers.forEach((o) => o.callback());
+  observers.filter((o) => o.target === log() && !o.disconnected).forEach((o) => o.callback());
 }
 
-function scrollTo(g: Geometry, top: number) {
+/* Returns whether the scroll asked for a redraw: the forced one below would hide a missing request. */
+function scrollTo(g: Geometry, top: number): boolean {
+  const event: Event & { redraw?: boolean } = new Event('scroll');
+  m.redraw.sync(); // a real log has settled before anyone can scroll it
   g.scrollTop = top;
-  log().dispatchEvent(new Event('scroll'));
+  log().dispatchEvent(event);
   m.redraw.sync();
+
+  return event.redraw !== false;
 }
 
 function addLine() {
@@ -96,7 +109,7 @@ describe('the update log', () => {
     g.scrollHeight = 426;
     addLine();
 
-    expect(g.scrollTop).toBe(426);
+    expect(g.scrollTop).toBe(106);
     expect(newLinesButton()).toBeNull();
   });
 
@@ -108,7 +121,7 @@ describe('the update log', () => {
     details.open = true;
     details.dispatchEvent(new Event('toggle'));
 
-    expect(g.scrollTop).toBe(400);
+    expect(g.scrollTop).toBe(80);
   });
 
   it('follows again for the next run after the last one was scrolled up', () => {
@@ -117,7 +130,6 @@ describe('the update log', () => {
     document.body.append(root);
     const run = (id: string, count: number) => ({
       id,
-      // Ended runs only: the test DOM can't parse a live run's progress bar style.
       state: 'failed',
       phase: 'finalise',
       items: [],
@@ -154,7 +166,7 @@ describe('the update log', () => {
     next.scrollHeight = 552;
     m.redraw.sync();
 
-    expect(next.scrollTop).toBe(552);
+    expect(next.scrollTop).toBe(232);
     expect(newLinesButton()).toBeNull();
     expect(root.querySelector('.ExtensionManager-logBox--more')).toBeNull();
   });
@@ -167,8 +179,23 @@ describe('the update log', () => {
     g.scrollHeight = 800;
     resize();
 
-    expect(g.scrollTop).toBe(800);
+    expect(g.scrollTop).toBe(480);
     expect(newLinesButton()).toBeNull();
+  });
+
+  /* The scroll event for the log's own move to the bottom can arrive after the box has narrowed again. */
+  it('does not take a late scroll event after narrowing for the reader scrolling up', () => {
+    mount(12);
+    const g = layout({ scrollTop: 80, scrollHeight: 400, clientHeight: 320 });
+    m.redraw.sync();
+
+    g.scrollHeight = 800;
+    log().dispatchEvent(new Event('scroll'));
+    resize();
+    m.redraw.sync();
+
+    expect(g.scrollTop).toBe(480);
+    expect(root.querySelector('.ExtensionManager-logBox--more')).toBeNull();
   });
 
   it('follows again once a wider box fits every line', () => {
@@ -202,6 +229,24 @@ describe('the update log', () => {
     expect(newLinesButton()).not.toBeNull();
   });
 
+  it('follows again once the reader scrolls back down', () => {
+    mount(20);
+    const g = layout({ scrollTop: 180, scrollHeight: 500, clientHeight: 320 });
+    expect(scrollTo(g, 0)).toBe(true);
+    expect(scrollTo(g, 50)).toBe(false);
+    g.scrollHeight = 526;
+    addLine();
+    expect(newLinesButton()).not.toBeNull();
+
+    expect(scrollTo(g, 206)).toBe(true);
+    expect(root.querySelector('.ExtensionManager-logBox--more')).toBeNull();
+    expect(newLinesButton()).toBeNull();
+
+    g.scrollHeight = 552;
+    addLine();
+    expect(g.scrollTop).toBe(232);
+  });
+
   it('moves focus to the log when "New lines below" is pressed', () => {
     mount(20);
     const g = layout({ scrollTop: 180, scrollHeight: 500, clientHeight: 320 });
@@ -212,7 +257,7 @@ describe('the update log', () => {
     newLinesButton()!.click();
     m.redraw.sync();
 
-    expect(g.scrollTop).toBe(526);
+    expect(g.scrollTop).toBe(206);
     expect(newLinesButton()).toBeNull();
     expect(document.activeElement).toBe(log());
     expect(log().getAttribute('tabindex')).toBe('0');
