@@ -310,6 +310,7 @@ class ReportTest extends TestCase
     public function deleting_the_message_for_good_resolves_its_reports(): void
     {
         $this->report(307, 3);
+        $this->assertEquals(1, DialogMessageFlag::query()->count());
 
         DialogMessage::query()->findOrFail(307)->delete();
 

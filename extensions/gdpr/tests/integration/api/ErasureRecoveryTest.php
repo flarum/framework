@@ -276,8 +276,9 @@ class ErasureRecoveryTest extends TestCase
     #[Test]
     public function a_decision_survives_the_deletion_of_the_moderators_account()
     {
-        // What the foreign key does, but SQLite doesn't enforce it in tests.
-        $this->moderatorChoseAnonymization(['processed_by' => null]);
+        $this->moderatorChoseAnonymization();
+        User::findOrFail(3)->delete();
+        $this->assertNull(ErasureRequest::findOrFail(1)->processed_by);
 
         $this->runCommand();
         FailingType::$failing = false;

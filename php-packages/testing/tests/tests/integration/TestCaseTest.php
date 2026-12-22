@@ -321,10 +321,15 @@ class TestCaseTest extends TestCase
             ],
         ]);
 
-        $this->expectException(QueryException::class);
+        // Seeds the fixtures, which must not be what throws.
+        $this->app();
 
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessageMatches('/foreign key constraint/i');
+
+        // MySQL 9.7 skips the check when any column of the index behind the key is null, here (discussion_id, number).
         $this->database()->table('posts')->insert(
-            $this->throughFactory(Post::class, ['id' => 1, 'discussion_id' => 2, 'user_id' => 1])
+            $this->throughFactory(Post::class, ['id' => 1, 'discussion_id' => 2, 'number' => 1, 'user_id' => 1])
         );
     }
 }
