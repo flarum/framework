@@ -39,7 +39,6 @@ class User implements ExtenderInterface
      *
      * @param string $identifier: Identifier for avatar driver. E.g. 'gravatar' for GravatarDriver
      * @param class-string<\Flarum\User\Avatar\DriverInterface> $driver: ::class attribute of driver class, which must implement Flarum\User\Avatar\DriverInterface
-     * @return self
      */
     public function avatarDriver(string $identifier, string $driver): self
     {

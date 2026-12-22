@@ -54,7 +54,6 @@ class SendDialogMessageJob extends Job
     }
 
     /**
-     * @param Dialog $dialog
      * @return Collection&iterable<User>
      * @throws \Pusher\PusherException
      */
