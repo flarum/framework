@@ -645,12 +645,13 @@ class SwapTest extends TestCase
     public static function processesThatSwap(): array
     {
         return [
-            'the request that started on the old packages' => ['finish', 'old old added:new old old old old old old'],
-            'the same, when the swap is put back' => ['fail', 'old old added:new old old old old old old'],
-            'recovery, which has loaded none of them' => ['recover', 'new new added:new new new new new new old'],
-            'the request that undoes it later' => ['undo', 'new new new new new new old'],
-            'recovery that puts a half-done swap back' => ['recover-back', 'new new new new new new old'],
-            'recovery, with the old package half copied out to another filesystem' => ['recover', 'new new added:new new new new new new old', true],
+            'the request that started on the old packages' => ['finish', 'old old added:new old old old old old old old'],
+            'the same, when the swap is put back' => ['fail', 'old old added:new old old old old old old old'],
+            'recovery, which has loaded none of them' => ['recover', 'new new added:new new new new new new old new'],
+            'the request that undoes it later' => ['undo', 'new new new new new new old new'],
+            'recovery that puts a half-done swap back' => ['recover-back', 'new new new new new new old new'],
+            'recovery that puts it back, with the old package half copied out' => ['recover-back', 'new new new new new new old new', true],
+            'recovery, with the old package half copied out to another filesystem' => ['recover', 'new new added:new new new new new new old new', true],
         ];
     }
 
@@ -681,14 +682,17 @@ class SwapTest extends TestCase
 
         $class($this->work('staging/acme/added/src'), 'Added', 'Bridge', 'new');
         $class($this->site('vendor/acme/removed/src'), 'Removed', 'After', 'old');
-        file_put_contents($this->site('vendor/acme/removed/composer.json'), '{"autoload":{"psr-4":{"Acme\\\\Removed\\\\":"src/"}}}');
-        file_put_contents($this->work('staging/acme/added/composer.json'), '{"autoload":{"psr-4":{"Acme\\\\Added\\\\":"src/"}}}');
+        // From the package that goes to the one that comes.
+        $class($this->site('vendor/acme/removed/shared'), 'Shared', 'Split', 'old');
+        $class($this->work('staging/acme/added/shared'), 'Shared', 'Split', 'new');
+        file_put_contents($this->site('vendor/acme/removed/composer.json'), '{"autoload":{"psr-4":{"Acme\\\\Removed\\\\":"src/","Acme\\\\Shared\\\\":"shared/"}}}');
+        file_put_contents($this->work('staging/acme/added/composer.json'), '{"autoload":{"psr-4":{"Acme\\\\Added\\\\":"src/","Acme\\\\Shared\\\\":"shared/"}}}');
         $this->writePlan($plan = [new Change(Change::REPLACE, 'acme/used', '1.0.0', '2.0.0'), new Change(Change::REPLACE, 'acme/unused', '1.0.0', '2.0.0'), new Change(Change::ADD, 'acme/added', null, '1.0.0'), new Change(Change::REMOVE, 'acme/removed', '1.0.0', null)]);
 
         if ($mode === 'undo') {
             $this->finisher()->finish($plan);
         } elseif ($mode === 'recover-back') {
-            $this->swapKilledAt('stashed', 'acme/unused');
+            $halfStashed ? $this->swapKilledAt('journalled', 'acme/used') : $this->swapKilledAt('stashed', 'acme/unused');
         }
 
         if ($halfStashed) {
@@ -701,6 +705,7 @@ class SwapTest extends TestCase
         exec(implode(' ', array_map('escapeshellarg', ['php', __DIR__.'/../fixtures/swap-in-use.php', $this->site('vendor'), $this->site('storage'), self::RUN, $mode])).' 2>&1', $out);
 
         $this->assertSame($expected, implode("\n", $out));
+        $this->assertFileDoesNotExist($this->site('vendor/acme/used/').Tree::COPIED);
         $this->assertSame(in_array($mode, ['finish', 'recover'], true), is_dir($this->site('vendor/acme/added')));
     }
 

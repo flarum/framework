@@ -244,6 +244,8 @@ class Rollback
         }
 
         $this->ensureDir(dirname($live));
+        // From a stash killed half way; its source has just been moved aside.
+        @unlink($stash.'/'.Tree::COPIED);
 
         if (! Tree::move($stash, $live)) {
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.rollback.restore_failed', ['from' => $stash, 'to' => $live]));

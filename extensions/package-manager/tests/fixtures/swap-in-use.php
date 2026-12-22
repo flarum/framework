@@ -24,7 +24,7 @@ use Flarum\ExtensionManager\Work\ComposerRunner;
 [, $vendor, $storage, $run, $mode] = $argv;
 $loader->setPsr4('Acme\\Used\\', [$vendor.'/acme/used/src', $vendor.'/acme/used/legacy']);
 $loader->setPsr4('Acme\\Unused\\', [$vendor.'/acme/unused/src']);
-$loader->setPsr4('Acme\\Shared\\', [$vendor.'/acme/used/shared', $vendor.'/acme/unused/shared']);
+$loader->setPsr4('Acme\\Shared\\', [$vendor.'/acme/used/shared', $vendor.'/acme/unused/shared', $vendor.'/acme/removed/shared', $vendor.'/acme/added/shared']);
 $loader->addClassMap(['Acme\\Used\\Mapped' => $vendor.'/composer/../acme/used/'.($mode === 'undo' ? 'src' : 'classes').'/Mapped.php']);
 $loader->set('Acme_Zero_', [$vendor.'/acme/unused/lib']);
 $GLOBALS['seen'] = [];
@@ -62,4 +62,4 @@ try {
 } catch (Reverted) {
 }
 
-echo implode(' ', [...$GLOBALS['seen'], Acme\Used\Moved::VERSION, Acme\Unused\After::VERSION, Acme\Shared\Moved::VERSION, Acme\Used\Mapped::VERSION, Acme_Zero_Thing::VERSION, Acme\Removed\After::VERSION]);
+echo implode(' ', [...$GLOBALS['seen'], Acme\Used\Moved::VERSION, Acme\Unused\After::VERSION, Acme\Shared\Moved::VERSION, Acme\Used\Mapped::VERSION, Acme_Zero_Thing::VERSION, Acme\Removed\After::VERSION, Acme\Shared\Split::VERSION]);

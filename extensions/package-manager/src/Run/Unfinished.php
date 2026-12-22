@@ -12,7 +12,6 @@ namespace Flarum\ExtensionManager\Run;
 use Composer\Autoload\ClassLoader;
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Apply\Swapping;
-use Flarum\ExtensionManager\Apply\Tree;
 use Flarum\ExtensionManager\Host\EarlyTranslator;
 use Flarum\ExtensionManager\Host\FlarumUpdater;
 use Flarum\ExtensionManager\Host\Opcache;
@@ -54,8 +53,8 @@ class Unfinished
 
     public const AGAIN = 'again';
 
-    /** @var array<string,true> the packages reachMoved() has settled a version of, for this process */
-    protected static array $reached = [];
+    /** @var array<string,MovedPackage> by path in vendor/, for the life of this process */
+    protected static array $moved = [];
 
     /** How many requests have started settling the run, in its folder. */
     protected const ATTEMPTS = 'settle.attempts';
@@ -151,22 +150,21 @@ class Unfinished
      * Classes of the packages this run moves, from this run's own copies: what
      * recovery loads (the translator alone needs core, symfony and illuminate)
      * may be in a package that is away, or half deleted by a move between
-     * filesystems. A package just added is in no map this process has.
+     * filesystems.
      *
-     * One set of versions throughout, wherever the moves take it: Guzzle 7 fails
-     * on half of Guzzle 8. Recovery has loaded none of them and takes the set the
-     * swap is heading for. This package's own classes are excluded: the early
-     * bootstrap has found a whole copy of them.
+     * One set of versions for the life of the process: Guzzle 7 fails on half of
+     * Guzzle 8. This package's own classes are excluded: the early bootstrap has
+     * found a whole copy of them.
      *
      * @param array{run:string, storage:string, direction:string} $marker
-     * @param bool $running this process is about to move them itself, and stays on what is in vendor/ now
+     * @param bool $running keep the versions this process started on, rather than take the ones the run is heading for
      */
     public static function reachMoved(string $vendorDir, array $marker, bool $running = false): void
     {
         $storage = StorageDir::of($marker['storage']);
         $root = $storage.'/runs/'.$marker['run'];
         $plan = json_decode((string) @file_get_contents($root.'/plan.json'), true);
-        $packages = [];
+        $first = self::$moved === [];
 
         foreach ((array) ($plan['changes'] ?? []) as $row) {
             if (! is_array($row) || ! is_string($row['package'] ?? null) || $row['package'] === 'flarum/extension-manager') {
@@ -180,145 +178,55 @@ class Unfinished
             }
 
             $vendor = $vendorDir.'/'.$change->relativePath();
-            $added = $change->op === Change::ADD;
+            $known = self::$moved[$vendor] ?? null;
 
-            // A later call must not move this process to another version.
-            if (isset(self::$reached[$vendor])) {
+            // One an earlier run added has no old version to stay on.
+            if ($known !== null && ($known->change->op !== Change::ADD || $known->run === $marker['run'])) {
                 continue;
             }
 
-            if (! $added) {
-                self::$reached[$vendor] = true;
-            }
-
-            $trash = $storage.'/trash/'.$change->trashName();
-            $places = ['vendor' => $vendor, 'staged' => $root.'/staging/'.$change->relativePath(), 'trash' => $trash, 'aside' => $trash.'.rolledback'];
-            $old = $running ? isset(self::whole($places)['staged']) && ! is_file($vendor.'/'.Tree::COPIED) : $marker['direction'] === Swapping::BACK;
-            $packages[$vendor.'/'] = [$places, $old && ! $added, $added, self::folders($places)];
+            self::$moved[$vendor] = new MovedPackage(
+                $change,
+                $marker['run'],
+                $vendor,
+                $root.'/staging/'.$change->relativePath(),
+                $storage.'/trash/'.$change->trashName(),
+                $running ? null : $marker['direction'] === Swapping::BACK,
+            );
         }
 
-        if ($packages === []) {
+        if ($first && self::$moved !== []) {
+            spl_autoload_register(self::load(...), true, true);
+        }
+    }
+
+    protected static function load(string $class): void
+    {
+        if (str_starts_with($class, 'Flarum\\ExtensionManager\\')) {
             return;
         }
 
-        spl_autoload_register(static function (string $class) use ($packages): void {
-            if (str_starts_with($class, 'Flarum\\ExtensionManager\\')) {
+        // The map spells vendor/ its own way ("vendor/composer/../symfony/…").
+        $mapped = array_values(array_map(
+            fn (ClassLoader $loader) => (string) preg_replace('#/[^/]+/\.\.(?=/)#', '', $loader->getClassMap()[$class] ?? ''),
+            ClassLoader::getRegisteredLoaders()
+        ));
+        $inUse = $other = [];
+
+        foreach (self::$moved as $package) {
+            [$own, $rest] = $package->filesFor($class, $mapped);
+            array_push($inUse, ...$own);
+            array_push($other, ...$rest);
+        }
+
+        // Every package's version in use before any other: a class can move from one package to another.
+        foreach ([...$inUse, ...$other] as $file) {
+            if (is_file($file)) {
+                require $file;
+
                 return;
             }
-
-            // The map spells vendor/ its own way ("vendor/composer/../symfony/…").
-            $mapped = array_map(
-                fn (ClassLoader $loader) => (string) preg_replace('#/[^/]+/\.\.(?=/)#', '', $loader->getClassMap()[$class] ?? ''),
-                ClassLoader::getRegisteredLoaders()
-            );
-            $candidates = [];
-
-            foreach ($packages as $vendor => [$places, $old, $added, $folders]) {
-                $files = [];
-
-                foreach ($mapped as $file) {
-                    str_starts_with($file, $vendor) && $files[] = substr($file, strlen($vendor));
-                }
-
-                foreach ($folders as [$prefix, $folder, $psr0]) {
-                    str_starts_with($class, $prefix) && $files[] = $folder.self::fileOf($class, $prefix, $psr0);
-                }
-
-                foreach ($files === [] ? [] : self::copies($places, $old, $added) as $rank => $copy) {
-                    foreach ($files as $file) {
-                        $candidates[$rank][] = $copy.'/'.$file;
-                    }
-                }
-            }
-
-            // Every package's own copy before any package's other ones: packages share prefixes.
-            ksort($candidates);
-
-            foreach (array_merge(...$candidates) as $file) {
-                if (is_file($file)) {
-                    require $file;
-
-                    return;
-                }
-            }
-        }, true, true);
-    }
-
-    /**
-     * Where a package's classes are, in any of its copies. The few outside these
-     * folders, e.g. the stubs of symfony's polyfills, are in Composer's class map.
-     *
-     * @param array<string,string> $places
-     * @return list<array{string, string, bool}> prefix, folder, whether it is PSR-0
-     */
-    protected static function folders(array $places): array
-    {
-        $folders = [];
-
-        foreach ($places as $copy) {
-            $manifest = json_decode((string) @file_get_contents($copy.'/composer.json'), true);
-
-            foreach (['psr-4', 'psr-0'] as $standard) {
-                foreach ((array) ($manifest['autoload'][$standard] ?? []) as $prefix => $dirs) {
-                    foreach ($prefix === '' ? [] : (array) $dirs as $dir) {
-                        $folders[] = [(string) $prefix, ltrim(rtrim($dir, '/').'/', '/'), $standard === 'psr-0'];
-                    }
-                }
-            }
         }
-
-        return array_values(array_unique($folders, SORT_REGULAR));
-    }
-
-    protected static function fileOf(string $class, string $prefix, bool $psr0): string
-    {
-        if (! $psr0) {
-            return str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
-        }
-
-        $name = (int) strrpos('\\'.$class, '\\');
-
-        return str_replace('\\', '/', substr($class, 0, $name)).str_replace('_', '/', substr($class, $name)).'.php';
-    }
-
-    /**
-     * A package's copies, the wanted version's first. The old one is in vendor/
-     * except while it is in the trash; a put-back leaves the new one aside.
-     *
-     * @param array{vendor:string, staged:string, trash:string, aside:string} $places
-     * @return list<string>
-     */
-    protected static function copies(array $places, bool $old, bool $added): array
-    {
-        $whole = self::whole($places);
-
-        $first = match (true) {
-            $old => isset($whole['trash']) ? 'trash' : 'vendor',
-            isset($whole['staged']) => 'staged',
-            isset($whole['vendor']) && ($added || isset($whole['trash'])) => 'vendor',
-            default => 'aside',
-        };
-
-        return array_values(array_unique([$places[$first], ...array_values($places)]));
-    }
-
-    /**
-     * The copies there are, without one that a move between filesystems is still
-     * deleting: see Tree::copyMove().
-     *
-     * @param array<string,string> $places
-     * @return array<string,string>
-     */
-    protected static function whole(array $places): array
-    {
-        $whole = array_filter($places, is_dir(...));
-
-        foreach ($whole as $copy) {
-            $from = is_file($copy.'/'.Tree::COPIED) ? (string) @file_get_contents($copy.'/'.Tree::COPIED) : '';
-            $whole = $from === '' ? $whole : array_filter($whole, fn (string $other): bool => Tree::source($other) !== $from);
-        }
-
-        return $whole;
     }
 
     /**
