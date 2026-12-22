@@ -405,14 +405,76 @@ class IndexTypingPresenceRoutingTest extends TestCase
         $this->assertSame(IndexTypingPresence::PUBLIC_CHANNEL, $broadcasts[0]->channel);
         $this->assertSame([1], $broadcasts[0]->data['tags']);
         $this->assertTrue($broadcasts[0]->data['typing']);
-        // No discussion id yet, but a per-user source key for dedup.
-        $this->assertArrayNotHasKey('id', $broadcasts[0]->data);
-        $this->assertSame('u2', $broadcasts[0]->data['source']);
+        // Anyone may listen, so nothing may say who is typing.
+        $this->assertEqualsCanonicalizing(['source', 'typing', 'tags'], array_keys($broadcasts[0]->data));
+        $this->assertSame(IndexTypingPresence::PUBLIC_CHANNEL, $broadcasts[0]->data['source']);
+    }
+
+    #[Test]
+    public function compose_typing_by_different_users_is_indistinguishable(): void
+    {
+        [$presence, $broadcasts, $clock] = $this->presenceWithControllableClock();
+
+        $presence->touchTags(1, [1]);
+        $clock->now += 10000;
+        $presence->sweep();
+        $presence->touchTags(2, [1]);
+
+        $this->assertCount(3, $broadcasts);
+        $this->assertEquals($broadcasts[0], $broadcasts[2]);
+    }
+
+    #[Test]
+    public function compose_typing_stays_on_until_the_last_user_in_the_tag_stops(): void
+    {
+        [$presence, $broadcasts, $clock] = $this->presenceWithControllableClock();
+
+        $presence->touchTags(1, [1]);
+        $clock->now += 2000;
+        $presence->touchTags(2, [1]);
+        $clock->now += 5000;
+        // User 1 has been idle for longer than the expiry, user 2 hasn't.
+        $presence->sweep();
+
+        $this->assertNotContains(false, array_map(fn ($payload) => $payload->data['typing'], $broadcasts->getArrayCopy()));
+
+        $clock->now += 2000;
+        $presence->sweep();
+
+        $this->assertFalse($broadcasts[count($broadcasts) - 1]->data['typing']);
+        $this->assertSame([1], $broadcasts[count($broadcasts) - 1]->data['tags']);
+    }
+
+    #[Test]
+    public function compose_typing_in_a_restricted_tag_is_not_surfaced_when_the_setting_is_off(): void
+    {
+        [$presence, $broadcasts] = $this->presenceCapturingBroadcasts();
+
+        $presence->touchTags(2, [3]);
+
+        $this->assertCount(0, $broadcasts);
+    }
+
+    #[Test]
+    public function nothing_is_surfaced_when_the_typing_dots_are_off(): void
+    {
+        $this->setting('flarum-realtime.index-typing-indicator', '0');
+        $this->setting('flarum-realtime.index-typing-indicator-restricted', '1');
+
+        [$presence, $broadcasts] = $this->presenceCapturingBroadcasts();
+
+        $presence->touch(1);
+        $presence->touch(2);
+        $presence->touchTags(2, [1, 3]);
+
+        $this->assertCount(0, $broadcasts);
     }
 
     #[Test]
     public function compose_typing_routes_a_visible_restricted_tag_to_its_channel(): void
     {
+        $this->setting('flarum-realtime.index-typing-indicator-restricted', '1');
+
         [$presence, $broadcasts] = $this->presenceCapturingBroadcasts();
 
         // Tag 3 is restricted but user 2 can view it.
@@ -426,6 +488,8 @@ class IndexTypingPresenceRoutingTest extends TestCase
     #[Test]
     public function compose_typing_drops_a_restricted_tag_the_actor_cannot_see(): void
     {
+        $this->setting('flarum-realtime.index-typing-indicator-restricted', '1');
+
         [$presence, $broadcasts] = $this->presenceCapturingBroadcasts();
 
         // Tag 4 is restricted and user 2 CANNOT see it: claiming it must be ignored,
@@ -436,23 +500,62 @@ class IndexTypingPresenceRoutingTest extends TestCase
         $this->assertCount(0, $broadcasts);
     }
 
+    /**
+     * @param int[] $selected
+     * @param int[] $sent
+     */
     #[Test]
-    public function compose_typing_drops_hidden_tags_but_keeps_visible_ones(): void
+    #[TestWith([1, [1, 2], 'public-index-typing', [1, 2]], 'open tags')]
+    #[TestWith([2, [1, 3], 'private-index-typing-tag=3', [1, 3]], 'open and restricted')]
+    #[TestWith([1, [3, 4], 'private-index-typing-tag=4', [3, 4]], 'second tag only admins can see')]
+    #[TestWith([2, [1, 3, 4], 'private-index-typing-tag=3', [1, 3]], 'a claimed tag the actor cannot see')]
+    public function compose_typing_only_reaches_those_who_could_see_the_discussion(int $userId, array $selected, string $channel, array $sent): void
+    {
+        $this->setting('flarum-realtime.index-typing-indicator-restricted', '1');
+
+        [$presence, $broadcasts, $clock] = $this->presenceWithControllableClock();
+
+        $presence->touchTags($userId, $selected);
+        $clock->now += 10000;
+        $presence->sweep();
+
+        // One message per channel for each edge, however many tags are selected.
+        $this->assertCount(2, $broadcasts);
+
+        foreach ($broadcasts as $i => $payload) {
+            $this->assertSame($channel, $payload->channel);
+            // Clients clear dots by source, and the same tag can be lit from another channel.
+            $this->assertSame($channel, $payload->data['source']);
+            $this->assertSame($i === 0, $payload->data['typing']);
+            $this->assertEqualsCanonicalizing($sent, $payload->data['tags']);
+        }
+    }
+
+    #[Test]
+    public function compose_typing_is_not_public_when_guests_cannot_view_discussions(): void
+    {
+        // Guests see no restricted secondary tag, so they fall short of the minimum.
+        $this->setting('flarum-tags.min_secondary_tags', '1');
+
+        [$presence, $broadcasts] = $this->presenceCapturingBroadcasts();
+
+        \Flarum\Tags\Tag::query()->whereNull('position')->update(['is_restricted' => true]);
+        \Flarum\Tags\Tag::query()->whereKey(1)->update(['is_restricted' => false, 'position' => 0]);
+
+        $this->assertFalse((new \Flarum\User\Guest)->can('viewForum'));
+
+        $presence->touchTags(1, [1]);
+
+        $this->assertCount(0, $broadcasts);
+    }
+
+    #[Test]
+    public function compose_typing_in_an_open_and_a_restricted_tag_is_not_shown_to_guests(): void
     {
         [$presence, $broadcasts] = $this->presenceCapturingBroadcasts();
 
-        // Mixed claim: visible public 1, visible restricted 3, hidden restricted 4.
-        $presence->touchTags(2, [1, 3, 4]);
+        $presence->touchTags(2, [1, 3]);
 
-        $channels = [];
-        foreach ($broadcasts as $payload) {
-            $channels[] = $payload->channel;
-        }
-
-        // Tag 4 is dropped; only the two the actor can see are surfaced.
-        $this->assertCount(2, $broadcasts);
-        $this->assertContains(IndexTypingPresence::PUBLIC_CHANNEL, $channels);
-        $this->assertContains(IndexTypingPresence::tagChannel(3), $channels);
-        $this->assertNotContains(IndexTypingPresence::tagChannel(4), $channels);
+        $this->assertCount(0, $broadcasts);
     }
 }
