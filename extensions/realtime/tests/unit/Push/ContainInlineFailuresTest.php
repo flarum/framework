@@ -1,0 +1,127 @@
+<?php
+
+/*
+ * This file is part of Flarum.
+ *
+ * For detailed copyright and license information, please view the
+ * LICENSE file that was distributed with this source code.
+ */
+
+namespace Flarum\Realtime\Tests\unit\Push;
+
+use Flarum\Realtime\Push\Jobs\BroadcastAssetsRevisionJob;
+use Flarum\Realtime\Push\Jobs\TerminateConnectionsJob;
+use Flarum\Realtime\Push\Middleware\ContainInlineFailures;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Queue\Job as QueueJob;
+use Illuminate\Queue\Jobs\SyncJob;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Pusher\ApiErrorException;
+
+class ContainInlineFailuresTest extends TestCase
+{
+    /** @var string[] */
+    private array $logged = [];
+
+    private int $runs = 0;
+
+    private ContainInlineFailures $middleware;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->middleware = new ContainInlineFailures(new Repository(new ArrayStore()), new class($this->logged) extends AbstractLogger {
+            /** @param string[] $logged */
+            public function __construct(private array &$logged)
+            {
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->logged[] = (string) $message;
+            }
+        });
+    }
+
+    /**
+     * @param class-string<QueueJob> $queueJob
+     */
+    private function runJob(string $queueJob, ?\Throwable $failure = null): void
+    {
+        $job = new BroadcastAssetsRevisionJob();
+        $job->setJob($this->createStub($queueJob));
+
+        $this->middleware->handle($job, function () use ($failure) {
+            $this->runs++;
+
+            if ($failure) {
+                throw $failure;
+            }
+        });
+    }
+
+    private function unreachable(): ConnectException
+    {
+        return new ConnectException('cURL error 7 for http://127.0.0.1/apps/1/channels?auth_signature=abc', new Request('GET', 'http://127.0.0.1/'));
+    }
+
+    #[Test]
+    public function on_the_sync_queue_a_failure_is_logged_without_the_signed_url(): void
+    {
+        $this->runJob(SyncJob::class, $this->unreachable());
+
+        $this->assertCount(1, $this->logged);
+        $this->assertStringNotContainsString('auth_signature', $this->logged[0]);
+    }
+
+    #[Test]
+    public function on_the_sync_queue_an_unreachable_server_is_then_left_alone(): void
+    {
+        $this->runJob(SyncJob::class, $this->unreachable());
+        $this->runJob(SyncJob::class);
+
+        $this->assertSame(1, $this->runs);
+    }
+
+    #[Test]
+    public function a_server_that_rejects_a_push_is_still_there(): void
+    {
+        $this->runJob(SyncJob::class, new ApiErrorException('Rejected', 400));
+        $this->runJob(SyncJob::class);
+
+        $this->assertSame(2, $this->runs);
+    }
+
+    #[Test]
+    public function on_a_worker_a_failure_is_left_to_the_queue(): void
+    {
+        $this->runJob(SyncJob::class, $this->unreachable());
+
+        $this->expectException(ConnectException::class);
+
+        $this->runJob(QueueJob::class, $this->unreachable());
+    }
+
+    #[Test]
+    public function a_failure_that_is_not_the_servers_is_not_hidden(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        $this->runJob(SyncJob::class, new \LogicException('A bug'));
+    }
+
+    /**
+     * Skipping one would leave a revoked session receiving pushes.
+     */
+    #[Test]
+    public function terminating_connections_is_never_skipped(): void
+    {
+        $this->assertNotContains(ContainInlineFailures::class, TerminateConnectionsJob::forUser(2)->middleware());
+    }
+}

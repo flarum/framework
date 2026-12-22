@@ -130,6 +130,26 @@ class PusherClientRetryTest extends TestCase
     }
 
     /**
+     * A restarting server refuses or resets connections; one that lets them time
+     * out is unreachable, and every further attempt waits out the timeout again.
+     */
+    #[Test]
+    public function it_does_not_retry_a_timeout(): void
+    {
+        [$client, $mock] = $this->client([
+            new ConnectException('cURL error 28: Connection timed out', $this->request(), null, ['errno' => CURLE_OPERATION_TIMEOUTED]),
+            new Response(200, [], '{}'),
+        ]);
+
+        try {
+            $client->post('http://localhost:8443/apps/1/events');
+            $this->fail('The timeout must surface.');
+        } catch (ConnectException) {
+            $this->assertSame(1, $mock->count(), 'A timed out request must not be retried.');
+        }
+    }
+
+    /**
      * A successful push costs no extra attempts.
      */
     #[Test]

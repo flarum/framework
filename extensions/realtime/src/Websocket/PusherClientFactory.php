@@ -10,6 +10,8 @@
 namespace Flarum\Realtime\Websocket;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
@@ -68,7 +70,8 @@ class PusherClientFactory
     /**
      * Retry only where the request never got an answer. A response — including a
      * rejection such as an auth signature that does not verify — is the server
-     * answering, and repeating it would be told the same thing again.
+     * answering, and repeating it would be told the same thing again. A timeout
+     * isn't a restart either, and each attempt would wait it out in full.
      */
     private static function decider(): callable
     {
@@ -82,8 +85,14 @@ class PusherClientFactory
                 return false;
             }
 
-            return $response === null && $exception instanceof TransferException;
+            return $response === null && $exception instanceof TransferException && ! self::timedOut($exception);
         };
+    }
+
+    private static function timedOut(TransferException $exception): bool
+    {
+        return ($exception instanceof ConnectException || $exception instanceof RequestException)
+            && ($exception->getHandlerContext()['errno'] ?? null) === CURLE_OPERATION_TIMEOUTED;
     }
 
     /**

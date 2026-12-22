@@ -90,7 +90,8 @@ class SendDialogMessageJob extends Job
         ).($this->dispatch ? ':'.$this->dispatch : '');
 
         return [
-            (new WithoutOverlapping($key))->dontRelease()
+            (new WithoutOverlapping($key))->dontRelease(),
+            ...parent::middleware(),
         ];
     }
 }
