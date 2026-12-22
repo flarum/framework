@@ -24,7 +24,7 @@
     },
     "require": {
         "flarum/core": "^2.1.0",
-        "composer/composer": "^2.7"
+        "composer/composer": "^2.11.4"
     },
     "require-dev": {
         "flarum/testing": "^2.1.0"
