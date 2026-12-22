@@ -33,6 +33,14 @@ class ScopeDiscussionVisibilityForAbility
             return;
         }
 
+        // Admins have every permission in every tag. Not left empty: Laravel
+        // drops an empty nested where, which a caller's `1 = 0 or (...)` needs.
+        if ($ability !== 'view' && $actor->isAdmin()) {
+            $query->whereRaw('1 = 1');
+
+            return;
+        }
+
         // `view` is a special case where the permission string is represented by `viewForum`.
         $permission = $ability === 'view' ? 'viewForum' : $ability;
 
