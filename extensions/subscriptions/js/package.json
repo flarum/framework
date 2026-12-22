@@ -2,11 +2,12 @@
     "private": true,
     "name": "@flarum/subscriptions",
     "version": "0.0.0",
+    "type": "module",
     "prettier": "@flarum/prettier-config",
     "devDependencies": {
         "@flarum/prettier-config": "^1.0.0",
         "flarum-tsconfig": "^2.0.0",
-        "flarum-webpack-config": "^3.1.0",
+        "flarum-webpack-config": "^3.1.1",
         "prettier": "^3.9.10",
         "typescript": "^5.9.3",
         "typescript-coverage-report": "^0.6.4",

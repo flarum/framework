@@ -40,6 +40,7 @@
     "prettier": "^3.9.10"
   },
   "scripts": {
+    "test": "yarn node --experimental-vm-modules $(yarn bin jest)",
     "dev": "echo 'skipping..'",
     "build": "echo 'skipping..'",
     "analyze": "echo 'skipping..'",
