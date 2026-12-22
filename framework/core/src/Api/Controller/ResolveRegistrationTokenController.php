@@ -9,6 +9,8 @@
 
 namespace Flarum\Api\Controller;
 
+use Flarum\Api\JsonApi;
+use Flarum\Api\Resource\UserResource;
 use Flarum\User\Exception\InvalidConfirmationTokenException;
 use Flarum\User\RegistrationToken;
 use Illuminate\Support\Arr;
@@ -24,7 +26,8 @@ use Psr\Http\Server\RequestHandlerInterface;
  * The token is accepted in the body (not the URL) so it never appears in
  * server access logs, browser history, or Referer headers.
  *
- * Only username, email, and the list of pre-filled field names are returned.
+ * Only username, email, and the names of the fields the visitor can't change
+ * are returned. A username that can't be registered as it is isn't one of them.
  * Provider name, identifier, and payload internals are NOT exposed.
  *
  * No authentication is required — possession of the short-lived token is
@@ -32,6 +35,11 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 class ResolveRegistrationTokenController implements RequestHandlerInterface
 {
+    public function __construct(
+        protected JsonApi $api
+    ) {
+    }
+
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
         $tokenValue = Arr::get($request->getParsedBody(), 'token');
@@ -43,6 +51,13 @@ class ResolveRegistrationTokenController implements RequestHandlerInterface
         }
 
         $provided = array_keys($token->user_attributes ?? []);
+
+        /** @var UserResource $users */
+        $users = $this->api->getResource(UserResource::class);
+
+        if (in_array('username', $provided, true) && ! $users->canUseProvidedUsername($token->user_attributes['username'] ?? null, $request)) {
+            $provided = array_values(array_diff($provided, ['username']));
+        }
 
         return new JsonResponse([
             'username' => $token->user_attributes['username'] ?? ($token->payload['suggested']['username'] ?? null),

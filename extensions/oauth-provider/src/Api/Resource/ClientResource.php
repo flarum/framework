@@ -136,6 +136,7 @@ class ClientResource extends Resource\AbstractDatabaseResource
             Schema\Str::make('name')
                 ->writable()
                 ->requiredOnCreate()
+                ->rule('filled', fn (Context $context) => $context->updating())
                 ->maxLength(255),
             Schema\Arr::make('redirectUris')
                 ->writable()

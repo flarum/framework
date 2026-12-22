@@ -43,8 +43,10 @@ use GuzzleHttp\Psr7\Utils;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Unique;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
+use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -234,6 +236,7 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('username')
                 ->description('Unique handle of 3 to 30 letters, digits, underscores or hyphens.')
                 ->requiredOnCreateWithout(['token'])
+                ->rule('filled', fn (Context $context) => $context->updating())
                 ->unique('users', 'username', true)
                 ->regex('/^(?![0-9]*$)[a-z0-9_-]+$/iD')
                 ->validationMessages([
@@ -327,6 +330,7 @@ class UserResource extends AbstractDatabaseResource
                 ->validationMessages([
                     'password.required_without' => $translator->trans('validation.required', ['attribute' => $translator->trans('validation.attributes.password')])
                 ])
+                ->rule('filled')
                 ->minLength(8)
                 ->visible(false)
                 ->writable(function (User $user, Context $context) {
@@ -356,7 +360,7 @@ class UserResource extends AbstractDatabaseResource
                         $context->setParam('token', $token);
                         $user->password ??= Str::random(20);
 
-                        $this->applyToken($user, $token);
+                        $this->applyToken($user, $token, $context);
                     }
                 })
                 ->save(fn () => null),
@@ -556,33 +560,48 @@ class UserResource extends AbstractDatabaseResource
             new Saving($model, $context->getActor(), Arr::get($context->body(), 'data', []))
         );
 
-        if ($context->getParam('token') instanceof RegistrationToken) {
-            $this->assertHasUsernameAndEmail($model);
+        if (($token = $context->getParam('token')) instanceof RegistrationToken) {
+            $this->assertCanRegister($model, $token, $context);
         }
 
         return $model;
     }
 
     /**
+     * Whether a username from a login provider could be registered as it is.
+     * Not answered while sign-up is closed, as it would reveal who has an account.
+     *
+     * @internal
+     */
+    public function canUseProvidedUsername(mixed $username, ServerRequestInterface $request): bool
+    {
+        /** @var Endpoint\Create $endpoint */
+        $endpoint = Arr::first($this->resolveEndpoints(), fn ($endpoint) => $endpoint instanceof Endpoint\Create);
+
+        $context = (new Context($this->api, $request))
+            ->withCollection($this)
+            ->withResource($this)
+            ->withEndpoint($endpoint);
+
+        return ! $endpoint->isVisible($context)
+            || $this->validationError('username', $username, $context->withModel(new User)) === null;
+    }
+
+    /**
      * With a registration token, the provider or a listener may supply the
-     * username and email, so whether there are any is only known just before
-     * saving.
+     * username and email, so they are only known just before saving.
      *
      * @throws ValidationException
      */
-    protected function assertHasUsernameAndEmail(User $user): void
+    private function assertCanRegister(User $user, #[\SensitiveParameter] RegistrationToken $token, Context $context): void
     {
-        $errors = [];
+        // A listener may set a name the field's other rules wouldn't allow.
+        $isProvided = (string) $user->username === (string) ($token->user_attributes['username'] ?? '');
 
-        foreach (['username', 'email'] as $attribute) {
-            if (trim((string) $user->$attribute) === '') {
-                $errors[$attribute] = str_replace(
-                    ':attribute',
-                    $this->translator->trans("validation.attributes.$attribute"),
-                    $this->translator->trans('validation.required')
-                );
-            }
-        }
+        $errors = array_filter([
+            'username' => $this->validationError('username', $user->username, $context, onlyUnique: ! $isProvided),
+            'email' => $this->validationError('email', $user->email, $context, onlyUnique: true),
+        ]);
 
         if (! $errors) {
             return;
@@ -596,7 +615,31 @@ class UserResource extends AbstractDatabaseResource
         throw new ValidationException($errors);
     }
 
-    private function applyToken(User $user, #[\SensitiveParameter] RegistrationToken $token): void
+    /**
+     * Check a value against the field's own rules, which extensions may change.
+     * A blank one is refused even if those rules don't.
+     */
+    private function validationError(string $name, mixed $value, Context $context, bool $onlyUnique = false): ?string
+    {
+        /** @var Schema\Str $field */
+        $field = $context->fields($this)[$name];
+        $rules = $field->getValidationRules($context)[$name];
+
+        if ($onlyUnique) {
+            $rules = array_filter($rules, fn ($rule) => $rule instanceof Unique || (is_string($rule) && str_starts_with($rule, 'unique:')));
+        }
+
+        $validator = $this->validationFactory()->make(
+            [$name => $value],
+            [$name => ['required', ...$rules]],
+            $field->getValidationMessages($context),
+            $field->getValidationAttributes($context) + [$name => $this->translator->trans("validation.attributes.$name")]
+        );
+
+        return $validator->fails() ? implode(' ', $validator->errors()->get($name)) : null;
+    }
+
+    private function applyToken(User $user, #[\SensitiveParameter] RegistrationToken $token, Context $context): void
     {
         $attributes = $token->user_attributes;
 
@@ -610,6 +653,11 @@ class UserResource extends AbstractDatabaseResource
 
             // These are handled above alongside avatar_url.
             if ($k === 'avatar_url_2x' || $k === 'avatar_url_3x') {
+                continue;
+            }
+
+            // The visitor's own choice stands in for a provided name that can't be used.
+            if ($k === 'username' && $user->username !== null && $this->validationError('username', $v, $context) !== null) {
                 continue;
             }
 

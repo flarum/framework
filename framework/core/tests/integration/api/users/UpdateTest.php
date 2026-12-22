@@ -210,6 +210,52 @@ class UpdateTest extends TestCase
         $this->assertEquals('normal@machine.local', User::find(2)->email);
     }
 
+    public static function blankCredentials(): array
+    {
+        return [
+            'empty username' => ['username', ''],
+            'whitespace username' => ['username', '   '],
+            'empty password' => ['password', ''],
+            'whitespace password' => ['password', '   '],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('blankCredentials')]
+    public function users_cant_update_others_credentials_to_blank_with_permission(string $attribute, string $value)
+    {
+        $this->giveNormalUsersEditPerms();
+
+        $response = $this->send(
+            $this->request('PATCH', '/api/users/2', [
+                'authenticatedAs' => 3,
+                'json' => [
+                    'data' => [
+                        'type' => 'users',
+                        'attributes' => [
+                            $attribute => $value,
+                        ]
+                    ]
+                ],
+            ])
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertEquals([[
+            'status' => '422',
+            'code' => 'validation_error',
+            'detail' => "The $attribute field must have a value.",
+            'source' => ['pointer' => "/data/attributes/$attribute"],
+        ]], json_decode($body, true)['errors']);
+
+        $user = User::find(2);
+
+        $this->assertEquals('normal', $user->username);
+        $this->assertTrue($user->checkPassword('too-obscure'));
+    }
+
     #[Test]
     public function users_can_request_email_change_in_moderate_intervals()
     {
