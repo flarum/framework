@@ -5,6 +5,26 @@
     margin-bottom: 40px;
   }
 }
+.Checkbox.AppearancePage-availableColorScheme {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-weight: normal;
+
+  &.disabled {
+    color: var(--muted-color);
+
+    input[type="checkbox"] {
+      cursor: not-allowed;
+    }
+  }
+
+  .Checkbox-display {
+    flex: 0 0 20px;
+    text-align: center;
+  }
+}
 .AppearancePage-splashScreen {
   display: flex;
   flex-direction: column;

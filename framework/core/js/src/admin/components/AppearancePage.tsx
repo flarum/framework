@@ -9,7 +9,8 @@ import ItemList from '../../common/utils/ItemList';
 import type Mithril from 'mithril';
 import Form from '../../common/components/Form';
 import SettingsSection from './SettingsSection';
-import ThemeMode from '../../common/components/ThemeMode';
+import ThemeMode, { ColorScheme, type ColorSchemeData } from '../../common/components/ThemeMode';
+import Checkbox from '../../common/components/Checkbox';
 import AppIconPreview from './AppIconPreview';
 import FaviconPreview from './FaviconPreview';
 import SplashScreenPreview from './SplashScreenPreview';
@@ -308,11 +309,9 @@ export default class AppearancePage extends AdminPage {
               {ThemeMode.colorSchemes.map((mode) => (
                 <ThemeMode
                   mode={mode.id}
-                  label={mode.label || app.translator.trans('core.admin.appearance.color_schemes.' + mode.id.replace('-', '_') + '_mode_label')}
+                  label={this.colorSchemeLabel(mode)}
                   onclick={() => {
                     this.setting('color_scheme')(mode.id);
-
-                    this.setting('allow_user_color_scheme')(mode.id === 'auto' ? '1' : '0');
 
                     app.setColorScheme(mode.id);
                   }}
@@ -326,7 +325,20 @@ export default class AppearancePage extends AdminPage {
       60
     );
 
-    if (this.setting('color_scheme')() === 'auto') {
+    items.add(
+      'allow-user-color-scheme',
+      this.buildSettingComponent({
+        type: 'switch',
+        setting: 'allow_user_color_scheme',
+        label: app.translator.trans('core.admin.appearance.allow_user_color_scheme_label'),
+        help: app.translator.trans('core.admin.appearance.allow_user_color_scheme_help'),
+      }),
+      58
+    );
+
+    if (this.usersCanChooseColorScheme()) {
+      items.add('available-color-schemes', this.availableColorSchemes(), 56);
+
       items.add(
         'show-theme-selector',
         this.buildSettingComponent({
@@ -358,6 +370,85 @@ export default class AppearancePage extends AdminPage {
     return items;
   }
 
+  usersCanChooseColorScheme(): boolean {
+    const value: unknown = this.setting('allow_user_color_scheme')();
+
+    return !!value && value !== '0';
+  }
+
+  availableColorSchemes(): Mithril.Children {
+    return (
+      <div className="Form-group" role="group" aria-labelledby="available-color-schemes-label" aria-describedby="available-color-schemes-help">
+        <label id="available-color-schemes-label">{app.translator.trans('core.admin.appearance.available_color_schemes_label')}</label>
+        <div id="available-color-schemes-help" className="helpText">
+          {app.translator.trans('core.admin.appearance.available_color_schemes_help')}
+        </div>
+        {this.availableColorSchemeItems().toArray()}
+      </div>
+    );
+  }
+
+  availableColorSchemeItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    ThemeMode.colorSchemes.forEach((scheme, index) => {
+      const fixed = this.fixedColorSchemeAvailability(scheme.id);
+
+      items.add(
+        scheme.id,
+        <Checkbox
+          className="AppearancePage-availableColorScheme"
+          state={fixed ?? !this.disabledColorSchemes().includes(scheme.id)}
+          disabled={fixed !== null}
+          onchange={(available: boolean) => this.setColorSchemeAvailable(scheme.id, available)}
+        >
+          {this.colorSchemeLabel(scheme)}
+        </Checkbox>,
+        ThemeMode.colorSchemes.length - index
+      );
+    });
+
+    return items;
+  }
+
+  /**
+   * Whether a scheme has to be available, or can't be, because of the other
+   * choices on this page. `null` when it is up to the admin. The server applies
+   * the same rules in `Flarum\Frontend\ColorSchemes::disabled()`.
+   */
+  fixedColorSchemeAvailability(scheme: string): boolean | null {
+    const forumDefault = this.setting('color_scheme')();
+    const followsSystem: string[] = [ColorScheme.Light, ColorScheme.Dark];
+
+    if (scheme === forumDefault) return true;
+
+    if (forumDefault === ColorScheme.Auto) return followsSystem.includes(scheme) ? true : null;
+
+    if (scheme === ColorScheme.Auto && followsSystem.some((id) => id !== forumDefault && this.disabledColorSchemes().includes(id))) return false;
+
+    return null;
+  }
+
+  disabledColorSchemes(): string[] {
+    try {
+      const schemes = JSON.parse(this.setting('disabled_color_schemes')() || '[]');
+
+      return Array.isArray(schemes) ? schemes : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  setColorSchemeAvailable(scheme: string, available: boolean): void {
+    const others = this.disabledColorSchemes().filter((id) => id !== scheme);
+
+    this.setting('disabled_color_schemes')(JSON.stringify(available ? others : [...others, scheme].sort()));
+  }
+
+  colorSchemeLabel(scheme: ColorSchemeData): Mithril.Children {
+    return scheme.label || app.translator.trans('core.admin.appearance.color_schemes.' + scheme.id.replace('-', '_') + '_mode_label');
+  }
+
   onsaved() {
     window.location.reload();
   }
@@ -380,6 +471,17 @@ export default class AppearancePage extends AdminPage {
       {
         id: 'color_scheme',
         label: app.translator.trans('core.admin.appearance.color_scheme_label', {}, true),
+      },
+      {
+        id: 'allow_user_color_scheme',
+        label: app.translator.trans('core.admin.appearance.allow_user_color_scheme_label', {}, true),
+        help: app.translator.trans('core.admin.appearance.allow_user_color_scheme_help', {}, true),
+      },
+      {
+        id: 'available_color_schemes',
+        label: app.translator.trans('core.admin.appearance.available_color_schemes_label', {}, true),
+        help: app.translator.trans('core.admin.appearance.available_color_schemes_help', {}, true),
+        visible: () => !!Number(app.data.settings.allow_user_color_scheme),
       },
       {
         id: 'colored_header',

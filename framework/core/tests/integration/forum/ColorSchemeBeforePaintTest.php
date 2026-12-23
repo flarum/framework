@@ -48,8 +48,8 @@ class ColorSchemeBeforePaintTest extends TestCase
     {
         $html = $this->page();
 
-        $script = strpos($html, 'function applyColorScheme(forumScheme)');
-        $call = strpos($html, 'applyColorScheme("auto")');
+        $script = strpos($html, 'function applyColorScheme(forumScheme, usersCanChoose, disabledSchemes)');
+        $call = strpos($html, 'applyColorScheme("auto",true,[])');
         $stylesheet = strpos($html, 'rel="stylesheet"');
 
         $this->assertNotFalse($script);
@@ -62,7 +62,7 @@ class ColorSchemeBeforePaintTest extends TestCase
     {
         $this->setting('color_scheme', 'dark-hc');
 
-        $this->assertStringContainsString('applyColorScheme("dark-hc")', $this->page());
+        $this->assertStringContainsString('applyColorScheme("dark-hc",true,[])', $this->page());
     }
 
     #[Test]
@@ -77,5 +77,41 @@ class ColorSchemeBeforePaintTest extends TestCase
     public function a_guest_page_starts_from_auto()
     {
         $this->assertMatchesRegularExpression('/<html[^>]*class="guest-user"[^>]*data-theme="auto"/', $this->page());
+    }
+
+    #[Test]
+    public function the_script_is_told_what_users_cannot_choose()
+    {
+        $this->setting('color_scheme', 'light');
+        $this->setting('disabled_color_schemes', '["dark-hc"]');
+
+        $this->assertStringContainsString('applyColorScheme("light",true,["dark-hc"])', $this->page());
+    }
+
+    #[Test]
+    public function a_scheme_name_cannot_close_the_script()
+    {
+        $this->setting('color_scheme', '</script><b>');
+
+        $this->assertStringNotContainsString('applyColorScheme("<', $this->page());
+    }
+
+    #[Test]
+    public function a_users_own_scheme_wins_over_the_default()
+    {
+        $this->setting('color_scheme', 'dark');
+
+        $this->assertMatchesRegularExpression('/<html[^>]*data-theme="light"/', $this->page(['authenticatedAs' => 2]));
+        $this->assertMatchesRegularExpression('/<html[^>]*data-theme="dark"/', $this->page());
+    }
+
+    #[Test]
+    public function everyone_gets_the_default_when_users_cannot_choose()
+    {
+        $this->setting('color_scheme', 'dark');
+        $this->setting('allow_user_color_scheme', '0');
+
+        $this->assertMatchesRegularExpression('/<html[^>]*data-theme="dark"/', $this->page(['authenticatedAs' => 2]));
+        $this->assertStringContainsString('applyColorScheme("dark",false,[])', $this->page());
     }
 }

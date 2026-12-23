@@ -23,6 +23,7 @@ describe('SignUpModal', () => {
   beforeEach(() => {
     app.allowUserColorScheme = true;
     app.colorScheme = ColorScheme.Auto;
+    app.forum.pushAttributes({ colorScheme: ColorScheme.Auto });
   });
 
   test('carries the colour scheme a guest chose into the new account', () => {
@@ -36,8 +37,21 @@ describe('SignUpModal', () => {
     });
   });
 
-  test('sends no colour scheme when the guest follows the system', () => {
+  test('sends no colour scheme when the guest is on the default', () => {
     expect(submitData()).not.toHaveProperty('colorScheme');
+  });
+
+  test('sends no colour scheme when the guest is on a default other than the system', () => {
+    app.forum.pushAttributes({ colorScheme: ColorScheme.Light });
+    app.colorScheme = ColorScheme.Light;
+
+    expect(submitData()).not.toHaveProperty('colorScheme');
+  });
+
+  test('tells a choice to follow the system apart from no choice', () => {
+    app.forum.pushAttributes({ colorScheme: ColorScheme.Light });
+
+    expect(submitData()).toHaveProperty('colorScheme', 'system');
   });
 
   test('sends no colour scheme when the forum does not let users choose', () => {

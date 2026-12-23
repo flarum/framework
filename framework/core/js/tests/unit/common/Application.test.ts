@@ -350,7 +350,7 @@ describe('Application restores a guest colour scheme for the tab session', () =>
     setColorScheme.mockClear();
     sessionStorage.clear();
     app.session.user = undefined as any;
-    app.forum.pushAttributes({ colorScheme: 'auto' });
+    app.forum.pushAttributes({ colorScheme: 'auto', allowUserColorScheme: true, disabledColorSchemes: [] });
   });
 
   test('a scheme stored this session is applied on boot', () => {
@@ -367,12 +367,104 @@ describe('Application restores a guest colour scheme for the tab session', () =>
     expect(setColorScheme).toHaveBeenCalledWith('auto');
   });
 
-  test('a forum-forced scheme ignores any stored guest choice', () => {
+  test('a stored choice is ignored when users cannot choose', () => {
+    sessionStorage.setItem('colorScheme', 'dark');
+    app.forum.pushAttributes({ colorScheme: 'light', allowUserColorScheme: false });
+
+    (app as any).initColorScheme();
+
+    expect(app.allowUserColorScheme).toBe(false);
+    expect(app.availableColorSchemes().map(({ id }) => id)).toEqual(['light']);
+    expect(setColorScheme).toHaveBeenCalledWith('light');
+  });
+
+  test('a stored choice wins over a default other than the system', () => {
     sessionStorage.setItem('colorScheme', 'dark');
     app.forum.pushAttributes({ colorScheme: 'light' });
 
     (app as any).initColorScheme();
 
+    expect(app.allowUserColorScheme).toBe(true);
+    expect(setColorScheme).toHaveBeenCalledWith('dark');
+  });
+
+  test('a stored choice that is no longer available gives way to the default', () => {
+    sessionStorage.setItem('colorScheme', 'dark');
+    app.forum.pushAttributes({ colorScheme: 'light', disabledColorSchemes: ['dark', 'auto'] });
+
+    (app as any).initColorScheme();
+
     expect(setColorScheme).toHaveBeenCalledWith('light');
+    expect(app.availableColorSchemes().map(({ id }) => id)).toEqual(['light', 'light-hc', 'dark-hc']);
+  });
+
+  test('there is nothing to choose with a single scheme available', () => {
+    app.forum.pushAttributes({ colorScheme: 'light', disabledColorSchemes: ['auto', 'dark', 'light-hc', 'dark-hc'] });
+
+    (app as any).initColorScheme();
+
+    expect(app.allowUserColorScheme).toBe(false);
+  });
+
+  test.each([
+    ['auto', 'light'],
+    ['system', 'auto'],
+    ['dark', 'dark'],
+  ])('a signed-in user with the preference %s gets %s when the default is light', (preference, expected) => {
+    app.session.user = { preferences: () => ({ colorScheme: preference }) } as any;
+    app.forum.pushAttributes({ colorScheme: 'light' });
+
+    (app as any).initColorScheme();
+
+    expect(setColorScheme).toHaveBeenCalledWith(expected);
+  });
+});
+
+describe('Application follows the system colour scheme', () => {
+  const matchMedia = window.matchMedia;
+  const originalScheme = app.colorScheme;
+  let systemDark: boolean;
+  let listeners: (() => void)[];
+
+  beforeEach(() => {
+    jest.restoreAllMocks();
+    systemDark = false;
+    listeners = [];
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('dark') && systemDark,
+      addEventListener: (_: string, callback: () => void) => listeners.push(callback),
+    })) as any;
+    sessionStorage.clear();
+    app.session.user = undefined as any;
+  });
+
+  afterAll(() => {
+    window.matchMedia = matchMedia;
+    app.colorScheme = originalScheme;
+  });
+
+  const systemTurnsDark = () => {
+    systemDark = true;
+    listeners.forEach((listener) => listener());
+  };
+
+  test('when users cannot choose', () => {
+    app.forum.pushAttributes({ colorScheme: 'auto', allowUserColorScheme: false, disabledColorSchemes: [] });
+    (app as any).initColorScheme();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    systemTurnsDark();
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(listeners).toHaveLength(2);
+  });
+
+  test('unless another scheme is in use', () => {
+    app.forum.pushAttributes({ colorScheme: 'light', allowUserColorScheme: true, disabledColorSchemes: [] });
+    (app as any).initColorScheme();
+
+    systemTurnsDark();
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 });

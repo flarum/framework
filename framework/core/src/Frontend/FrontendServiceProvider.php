@@ -182,11 +182,11 @@ class FrontendServiceProvider extends AbstractServiceProvider
                     /** @var SettingsRepositoryInterface $settings */
                     $settings = $container->make(SettingsRepositoryInterface::class);
 
+                    $colorSchemes = $container->make(ColorSchemes::class);
+
                     // Add document classes/attributes for design use cases.
-                    $document->extraAttributes['data-theme'] = function (ServerRequestInterface $request) use ($settings) {
-                        return $settings->get('color_scheme') === 'auto'
-                            ? RequestUtil::getActor($request)->getPreference('colorScheme')
-                            : $settings->get('color_scheme');
+                    $document->extraAttributes['data-theme'] = function (ServerRequestInterface $request) use ($colorSchemes) {
+                        return $colorSchemes->for(RequestUtil::getActor($request));
                     };
 
                     // Inline script that settles data-theme on <html> before first paint so that
@@ -194,10 +194,13 @@ class FrontendServiceProvider extends AbstractServiceProvider
                     // flash. Goes into $preHead so it executes before the main stylesheet link
                     // is processed. It starts from the data-theme above, so a user's own scheme
                     // holds from the first paint rather than once the app has booted.
-                    $forumColorScheme = $settings->get('color_scheme') ?? 'auto';
                     $document->preHead['color-scheme'] = '<script>(function(){'
                         .file_get_contents(__DIR__.'/../../js/preboot/colorScheme.js')
-                        .'applyColorScheme('.json_encode($forumColorScheme).')})()</script>';
+                        .'applyColorScheme('.implode(',', array_map(
+                            // The schemes are free text from the settings, inside a <script>.
+                            fn (mixed $argument) => json_encode($argument, JSON_HEX_TAG),
+                            [$colorSchemes->default(), $colorSchemes->usersCanChoose(), $colorSchemes->disabled()]
+                        )).')})()</script>';
 
                     // Build critical CSS with the theme-accurate dark body background.
                     // Formula mirrors the LESS: hsl(@secondary-hue, min(20%, @secondary-sat), 10%).

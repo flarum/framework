@@ -139,7 +139,10 @@ core:
 
     # These translations are used in the Appearance page.
     appearance:
+      allow_user_color_scheme_help: "When this is off, everyone gets the default above, including people who need a high contrast scheme to read your forum."
       allow_user_color_scheme_label: Allow users to choose their own color scheme
+      available_color_schemes_help: "The default is always available, and following the system needs both Light Mode and Dark Mode. Some people need a high contrast scheme to read your forum, so think twice before turning those off."
+      available_color_schemes_label: Color schemes users can choose
       colored_header_label: Colored Header
       colors_heading: Colors
       colors_primary_label: Primary Color
@@ -184,14 +187,14 @@ core:
         logos:
           description: The images that identify your forum in the header, browser tabs, emails and home screens.
           label: Logos & Icons
-      show_theme_selector_help: Let users switch between the available color schemes from a control in the header.
+      show_theme_selector_help: Let users switch between the available color schemes from a control in the header. Members can always do so in their settings.
       show_theme_selector_label: Show theme selector
       splash_screen_background_help: "Fills the screen around the app icon, the same on iPhones, iPads and Android. Leave it empty to use the colour behind the app icon."
       splash_screen_background_label: Splash Screen Background
       title: Appearance
-      color_scheme_label: Color Scheme (default)
+      color_scheme_label: Default Color Scheme
       color_schemes:
-        auto_mode_label: User system or configured preference
+        auto_mode_label: System preference
         dark_hc_mode_label: => core.ref.dark_hc_mode_label
         dark_mode_label: => core.ref.dark_mode_label
         light_hc_mode_label: => core.ref.light_hc_mode_label
