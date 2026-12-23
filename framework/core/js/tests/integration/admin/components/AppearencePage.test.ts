@@ -99,6 +99,16 @@ describe('AppearancePage', () => {
       expect(schemes['dark-hc'].disabled).toBe(false);
     });
 
+    test('a scheme that cannot be changed says why', () => {
+      configure({ color_scheme: 'light', disabled_color_schemes: '["dark"]' });
+      const page = mq(AppearancePage);
+      const reasons = Array.from(page.rootEl.querySelectorAll('.AppearancePage-availableColorScheme')).map(
+        (row: any) => !!row.querySelector('.AppearancePage-availableColorScheme-reason')
+      );
+
+      expect(reasons).toEqual([true, true, false, false, false]);
+    });
+
     test('following the system is not on offer without both light and dark', () => {
       configure({ color_scheme: 'light', disabled_color_schemes: '["dark"]' });
       const { auto, dark } = ids(mq(AppearancePage));

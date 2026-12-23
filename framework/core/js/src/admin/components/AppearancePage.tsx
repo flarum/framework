@@ -10,7 +10,7 @@ import type Mithril from 'mithril';
 import Form from '../../common/components/Form';
 import SettingsSection from './SettingsSection';
 import ThemeMode, { ColorScheme, type ColorSchemeData } from '../../common/components/ThemeMode';
-import Checkbox from '../../common/components/Checkbox';
+import Switch from '../../common/components/Switch';
 import AppIconPreview from './AppIconPreview';
 import FaviconPreview from './FaviconPreview';
 import SplashScreenPreview from './SplashScreenPreview';
@@ -379,9 +379,9 @@ export default class AppearancePage extends AdminPage {
   availableColorSchemes(): Mithril.Children {
     return (
       <div className="Form-group" role="group" aria-labelledby="available-color-schemes-label" aria-describedby="available-color-schemes-help">
-        <label id="available-color-schemes-label">{app.translator.trans('core.admin.appearance.available_color_schemes_label')}</label>
+        <label id="available-color-schemes-label">{app.translator.trans('core.admin.appearance.available_color_schemes.label')}</label>
         <div id="available-color-schemes-help" className="helpText">
-          {app.translator.trans('core.admin.appearance.available_color_schemes_help')}
+          {app.translator.trans('core.admin.appearance.available_color_schemes.help')}
         </div>
         {this.availableColorSchemeItems().toArray()}
       </div>
@@ -396,14 +396,15 @@ export default class AppearancePage extends AdminPage {
 
       items.add(
         scheme.id,
-        <Checkbox
+        <Switch
           className="AppearancePage-availableColorScheme"
-          state={fixed ?? !this.disabledColorSchemes().includes(scheme.id)}
-          disabled={fixed !== null}
+          state={fixed?.available ?? !this.disabledColorSchemes().includes(scheme.id)}
+          disabled={!!fixed}
           onchange={(available: boolean) => this.setColorSchemeAvailable(scheme.id, available)}
         >
           {this.colorSchemeLabel(scheme)}
-        </Checkbox>,
+          {fixed && <span className="AppearancePage-availableColorScheme-reason"> — {fixed.reason}</span>}
+        </Switch>,
         ThemeMode.colorSchemes.length - index
       );
     });
@@ -413,18 +414,24 @@ export default class AppearancePage extends AdminPage {
 
   /**
    * Whether a scheme has to be available, or can't be, because of the other
-   * choices on this page. `null` when it is up to the admin. The server applies
+   * choices on this page, and why. `null` when it is up to the admin. The server applies
    * the same rules in `Flarum\Frontend\ColorSchemes::disabled()`.
    */
-  fixedColorSchemeAvailability(scheme: string): boolean | null {
+  fixedColorSchemeAvailability(scheme: string): { available: boolean; reason: Mithril.Children } | null {
     const forumDefault = this.setting('color_scheme')();
     const followsSystem: string[] = [ColorScheme.Light, ColorScheme.Dark];
 
-    if (scheme === forumDefault) return true;
+    if (scheme === forumDefault) {
+      return { available: true, reason: app.translator.trans('core.admin.appearance.available_color_schemes.default_text') };
+    }
 
-    if (forumDefault === ColorScheme.Auto) return followsSystem.includes(scheme) ? true : null;
+    if (forumDefault === ColorScheme.Auto && followsSystem.includes(scheme)) {
+      return { available: true, reason: app.translator.trans('core.admin.appearance.available_color_schemes.needed_by_default_text') };
+    }
 
-    if (scheme === ColorScheme.Auto && followsSystem.some((id) => id !== forumDefault && this.disabledColorSchemes().includes(id))) return false;
+    if (scheme === ColorScheme.Auto && followsSystem.some((id) => id !== forumDefault && this.disabledColorSchemes().includes(id))) {
+      return { available: false, reason: app.translator.trans('core.admin.appearance.available_color_schemes.needs_light_and_dark_text') };
+    }
 
     return null;
   }
@@ -479,8 +486,8 @@ export default class AppearancePage extends AdminPage {
       },
       {
         id: 'available_color_schemes',
-        label: app.translator.trans('core.admin.appearance.available_color_schemes_label', {}, true),
-        help: app.translator.trans('core.admin.appearance.available_color_schemes_help', {}, true),
+        label: app.translator.trans('core.admin.appearance.available_color_schemes.label', {}, true),
+        help: app.translator.trans('core.admin.appearance.available_color_schemes.help', {}, true),
         visible: () => !!Number(app.data.settings.allow_user_color_scheme),
       },
       {

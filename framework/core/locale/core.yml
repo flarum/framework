@@ -139,10 +139,14 @@ core:
 
     # These translations are used in the Appearance page.
     appearance:
-      allow_user_color_scheme_help: "When this is off, everyone gets the default above, including people who need a high contrast scheme to read your forum."
+      allow_user_color_scheme_help: When this is off, everyone gets the default color scheme.
       allow_user_color_scheme_label: Allow users to choose their own color scheme
-      available_color_schemes_help: "The default is always available, and following the system needs both Light Mode and Dark Mode. Some people need a high contrast scheme to read your forum, so think twice before turning those off."
-      available_color_schemes_label: Color schemes users can choose
+      available_color_schemes:
+        default_text: the default, always available
+        help: "Turn on every scheme you want to offer. Keep a high contrast scheme on if you can: some people need one to read your forum."
+        label: Color schemes users can choose
+        needed_by_default_text: needed by the default
+        needs_light_and_dark_text: needs both Light Mode and Dark Mode
       colored_header_label: Colored Header
       colors_heading: Colors
       colors_primary_label: Primary Color

@@ -5,25 +5,29 @@
     margin-bottom: 40px;
   }
 }
-.Checkbox.AppearancePage-availableColorScheme {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
+.Checkbox--switch.AppearancePage-availableColorScheme {
+  margin: 0 0 18px;
   font-weight: normal;
 
+  .helpText + & {
+    margin-top: 14px;
+  }
+
+  // Only the switch is faded, so the reason it can't be changed stays readable.
   &.disabled {
-    color: var(--muted-color);
+    opacity: 1;
+
+    .Checkbox-display {
+      opacity: 0.6;
+    }
 
     input[type="checkbox"] {
       cursor: not-allowed;
     }
   }
-
-  .Checkbox-display {
-    flex: 0 0 20px;
-    text-align: center;
-  }
+}
+.AppearancePage-availableColorScheme-reason {
+  color: var(--muted-color);
 }
 .AppearancePage-splashScreen {
   display: flex;
