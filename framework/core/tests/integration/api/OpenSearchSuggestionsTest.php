@@ -125,7 +125,7 @@ class OpenSearchSuggestionsTest extends TestCase
     #[Test]
     public function a_very_long_query_is_answered_from_its_first_words(): void
     {
-        $words = array_map(fn (int $i) => "filler$i", range(1, 1500));
+        $words = array_map(fn (int $i): string => "filler$i", range(1, 1500));
 
         // The first eight words match; the 1500 after them are ignored.
         [$query, $titles] = $this->suggest('lightsail tun'.str_repeat(' lightsail', 6).' '.implode(' ', $words));

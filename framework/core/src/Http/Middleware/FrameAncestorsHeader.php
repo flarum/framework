@@ -70,7 +70,7 @@ class FrameAncestorsHeader implements Middleware
 
         $sources = array_filter(
             is_array($value) ? $value : [],
-            fn ($source) => is_string($source) && preg_match(static::SOURCE_PATTERN, $source)
+            fn ($source): bool => is_string($source) && preg_match(static::SOURCE_PATTERN, $source)
         );
 
         return implode(' ', array_unique(["'self'", ...$sources]));

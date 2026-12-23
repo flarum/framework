@@ -216,7 +216,7 @@ class EditTest extends TestCase
         $body = $response->getBody()->getContents();
         $this->assertEquals(200, $response->getStatusCode(), $body);
 
-        $included = array_values(array_filter(json_decode($body, true)['included'], fn ($item) => $item['type'] === 'dialog-messages'));
+        $included = array_values(array_filter(json_decode($body, true)['included'], fn ($item): bool => $item['type'] === 'dialog-messages'));
         $this->assertCount(3, $included);
         $this->assertTrue($included[0]['attributes']['canEdit']);
 
@@ -240,10 +240,10 @@ class EditTest extends TestCase
         );
 
         $body = json_decode($response->getBody()->getContents(), true);
-        $message = array_values(array_filter($body['data'], fn ($item) => $item['id'] === '103'))[0];
+        $message = array_values(array_filter($body['data'], fn ($item): bool => $item['id'] === '103'))[0];
 
         $this->assertSame('3', $message['relationships']['editedUser']['data']['id']);
-        $this->assertContains('3', array_column(array_filter($body['included'], fn ($item) => $item['type'] === 'users'), 'id'));
+        $this->assertContains('3', array_column(array_filter($body['included'], fn ($item): bool => $item['type'] === 'users'), 'id'));
     }
 
     /**

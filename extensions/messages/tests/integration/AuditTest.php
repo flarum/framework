@@ -194,7 +194,7 @@ class AuditTest extends TestCase
 
         foreach (['dialog.message_edited', 'dialog.message_hidden', 'dialog.message_restored', 'dialog.message_deleted'] as $action) {
             $this->assertSame([['dialog_id' => 102, 'message_id' => 102, 'user_id' => 3]], array_map(
-                fn (array $payload) => ['dialog_id' => $payload['dialog_id'], 'message_id' => $payload['message_id'], 'user_id' => $payload['user_id']],
+                fn (array $payload): array => ['dialog_id' => $payload['dialog_id'], 'message_id' => $payload['message_id'], 'user_id' => $payload['user_id']],
                 $this->payloads($action)
             ), $action);
         }

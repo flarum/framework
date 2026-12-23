@@ -139,7 +139,7 @@ class AbandonedExtensionsFullMapTest extends TestCase
         mkdir($dir, 0555);
 
         // FileStore warns when it cannot write; the warnings are expected here.
-        set_error_handler(fn () => true, E_WARNING);
+        set_error_handler(fn (): bool => true, E_WARNING);
 
         try {
             $this->cache = new Repository(new FileStore(new Filesystem(), $dir.'/store'));

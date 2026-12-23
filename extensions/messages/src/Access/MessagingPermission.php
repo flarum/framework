@@ -59,7 +59,7 @@ class MessagingPermission
 
         // Never to a member nobody may write to, such as one anonymised by
         // flarum/gdpr, however open the dialog is.
-        if ($dialog->directMembers->contains(fn (User $member) => ! $member->is($actor) && $actor->cannot('message', $member))) {
+        if ($dialog->directMembers->contains(fn (User $member): bool => ! $member->is($actor) && $actor->cannot('message', $member))) {
             return false;
         }
 
@@ -73,7 +73,7 @@ class MessagingPermission
 
         // Not to a member who can't reply, in a dialog nobody has opened up.
         return $dialog->directMembers->every(
-            fn (User $member) => $member->is($actor) || self::canReply($member)
+            fn (User $member): bool => $member->is($actor) || self::canReply($member)
         );
     }
 

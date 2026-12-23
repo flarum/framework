@@ -114,7 +114,7 @@ class ErrorsTest extends TestCase
     #[Test]
     public function an_update_already_undone_is_not_undone_again(): void
     {
-        $response = $this->undo(fn (Run $run) => $run->rolledBack(time(), 'undone'), 'r1');
+        $response = $this->undo(fn (Run $run): Run => $run->rolledBack(time(), 'undone'), 'r1');
 
         $this->assertEquals(409, $response->getStatusCode());
         $this->assertSame('nothing_to_roll_back', json_decode((string) $response->getBody(), true)['errors'][0]['code']);
@@ -124,7 +124,7 @@ class ErrorsTest extends TestCase
     #[Test]
     public function an_undo_confirmed_for_another_update_is_refused(): void
     {
-        $response = $this->undo(fn (Run $run) => $run->finished(time(), 'done'), 'r0');
+        $response = $this->undo(fn (Run $run): Run => $run->finished(time(), 'done'), 'r0');
 
         $this->assertEquals(409, $response->getStatusCode());
         $this->assertSame('newer_run', json_decode((string) $response->getBody(), true)['errors'][0]['code']);

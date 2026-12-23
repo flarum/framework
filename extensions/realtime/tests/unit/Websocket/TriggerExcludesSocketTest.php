@@ -30,7 +30,7 @@ class TriggerExcludesSocketTest extends TestCase
         parent::setUp();
 
         $settings = $this->createStub(Settings::class);
-        $settings->method('__get')->willReturnCallback(fn (string $name) => match ($name) {
+        $settings->method('__get')->willReturnCallback(fn (string $name): ?int => match ($name) {
             'maxConnections' => 1000,
             'maxChannelsPerConnection' => 100,
             'maxClientEventsPerSecond' => 10,
@@ -69,7 +69,7 @@ class TriggerExcludesSocketTest extends TestCase
         $controller = new TriggerEvent($this->manager, new Pusher('key', 'secret', '1'));
         $controller((new ServerRequest())->withParsedBody(['name' => 'ownDiscussionRead', 'channels' => ['private-user=2'], 'data' => '{}'] + $body));
 
-        return array_map(fn ($tab) => count($tab->sent), $tabs);
+        return array_map(fn ($tab): int => count($tab->sent), $tabs);
     }
 
     #[Test]

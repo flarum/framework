@@ -24,7 +24,7 @@ class SharedConditionTest extends TestCase
     {
         $condition = Condition::extensionEnabled('flarum-tags');
         $this->extension('flarum-tags');
-        $this->extend((new Extend\Conditional())->when($condition, fn () => [
+        $this->extend((new Extend\Conditional())->when($condition, fn (): array => [
             new class implements Extend\ExtenderInterface {
                 public function extend(Container $container, ?\Flarum\Extension\Extension $extension = null): void
                 {

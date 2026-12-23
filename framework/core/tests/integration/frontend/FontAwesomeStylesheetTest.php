@@ -129,7 +129,7 @@ class FontAwesomeStylesheetTest extends TestCase
      */
     public static function sourcesAlone(): array
     {
-        return array_map(fn (array $case) => [$case[0], $case[1]], self::sources());
+        return array_map(fn (array $case): array => [$case[0], $case[1]], self::sources());
     }
 
     /**

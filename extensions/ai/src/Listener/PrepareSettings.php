@@ -116,7 +116,7 @@ class PrepareSettings
                 'daily_tokens' => $this->connections->tokens($settings['daily_tokens'] ?? null, $key, FeatureSettings::SETTING),
                 'temperature' => $this->temperature($settings['temperature'] ?? null, $key),
                 'max_tokens' => $this->connections->tokens($settings['max_tokens'] ?? null, $key, FeatureSettings::SETTING, 'max_tokens_invalid_message'),
-            ], fn ($value) => $value !== null && $value !== '');
+            ], fn ($value): bool => $value !== null && $value !== '');
         }
 
         return json_encode((object) $prepared, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);

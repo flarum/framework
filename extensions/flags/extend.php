@@ -79,7 +79,7 @@ return [
     new Extend\Locales(__DIR__.'/locale'),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-realtime', fn () => [
+        ->whenExtensionEnabled('flarum-realtime', fn (): array => [
             (new RealtimeExtend())
                 // Cleared, not Deleting: it comes once per post, after the
                 // flags are gone, so moderators are sent what's left.
@@ -89,7 +89,7 @@ return [
                     'flagged'
                 ),
         ])
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new \Flarum\Audit\Extend\Audit())
                 ->group('flarum-flags')
                 ->using(new AuditIntegration()),

@@ -26,7 +26,7 @@ trait PrintsKeysForConfig
 
         $this->line("'oauth_provider' => [");
 
-        foreach (array_filter($config, fn ($value) => $value !== []) as $name => $value) {
+        foreach (array_filter($config, fn ($value): bool => $value !== []) as $name => $value) {
             $value = is_array($value) ? '['.implode(', ', array_map(fn ($key) => var_export($key, true), $value)).']' : var_export($value, true);
 
             $this->line("    '$name' => $value,");

@@ -121,7 +121,7 @@ class ConvertLegacyUsernamesCommand extends Command
     protected function chunkLegacyUsers(callable $callback): void
     {
         $this->withNickname()->select(['id', 'username'])->chunkById(self::CHUNK_SIZE, function (Collection $users) use ($callback): void {
-            $ids = $users->filter(fn (User $user) => $this->isLegacy($user->username))->pluck('id');
+            $ids = $users->filter(fn (User $user): bool => $this->isLegacy($user->username))->pluck('id');
 
             if ($ids->isNotEmpty()) {
                 $callback($ids);

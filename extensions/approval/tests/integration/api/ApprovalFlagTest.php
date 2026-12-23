@@ -197,7 +197,7 @@ class ApprovalFlagTest extends TestCase
 
         $approved = false;
         $dispatcher = $this->app()->getContainer()->make(Dispatcher::class);
-        $dispatcher->listen(Saving::class, fn (Saving $event) => $event->post->is_approved = false);
+        $dispatcher->listen(Saving::class, fn (Saving $event): bool => $event->post->is_approved = false);
         $dispatcher->listen(PostWasApproved::class, function () use (&$approved): void {
             $approved = true;
         });

@@ -73,7 +73,7 @@ class SearchText
         // Punctuation between phrases isn't something to search for.
         $this->segments = $phrases ? array_values(array_filter(
             array_map($this->collapseSpaces(...), explode("\0", (string) $outside)),
-            fn (string $segment) => preg_match('/[\p{L}\p{N}]/u', $segment) === 1
+            fn (string $segment): bool => preg_match('/[\p{L}\p{N}]/u', $segment) === 1
         )) : [$text];
 
         $this->words = implode(' ', $this->segments);

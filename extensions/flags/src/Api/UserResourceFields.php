@@ -20,7 +20,7 @@ class UserResourceFields
     {
         return [
             Schema\Integer::make('newFlagCount')
-                ->visible(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
+                ->visible(fn (User $user, Context $context): bool => $context->getActor()->id === $user->id)
                 ->get(function (User $user, Context $context) {
                     $actor = $context->getActor();
                     $query = Flag::whereVisibleTo($actor);

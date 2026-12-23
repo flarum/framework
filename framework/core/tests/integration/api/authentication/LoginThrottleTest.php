@@ -183,7 +183,7 @@ class LoginThrottleTest extends TestCase
         $this->extend(
             (new Extend\Routes('api'))
                 ->remove('token')
-                ->post('/token', 'token', fn () => new class implements RequestHandlerInterface {
+                ->post('/token', 'token', fn (): object => new class implements RequestHandlerInterface {
                     public function handle(ServerRequestInterface $request): ResponseInterface
                     {
                         throw new NotAuthenticatedException();
@@ -209,7 +209,7 @@ class LoginThrottleTest extends TestCase
         $this->extend(
             (new Extend\Routes('api'))
                 ->remove('token')
-                ->post('/token', 'token', fn () => new class implements RequestHandlerInterface {
+                ->post('/token', 'token', fn (): object => new class implements RequestHandlerInterface {
                     public function handle(ServerRequestInterface $request): ResponseInterface
                     {
                         throw new ValidationException(['twoFactorToken' => 'two_factor_required']);

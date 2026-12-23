@@ -146,7 +146,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
                     $this->events->dispatch(new ErasureCancelled($context->getActor(), $request));
                 })
-                ->response(fn () => new EmptyResponse(204)),
+                ->response(fn (): EmptyResponse => new EmptyResponse(204)),
             Endpoint\Index::make()
                 ->can('processErasure')
                 ->defaultInclude(['user', 'processedBy'])

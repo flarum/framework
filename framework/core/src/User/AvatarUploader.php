@@ -226,7 +226,7 @@ class AvatarUploader
     protected function variantPaths(string $basePath): array
     {
         return array_map(
-            fn (string $suffix) => $this->variantPath($basePath, $suffix),
+            fn (string $suffix): string => $this->variantPath($basePath, $suffix),
             array_keys(self::SIZES)
         );
     }

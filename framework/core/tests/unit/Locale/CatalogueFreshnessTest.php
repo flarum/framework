@@ -51,7 +51,7 @@ class CatalogueFreshnessTest extends TestCase
     {
         $translator = new Translator('en', null, $this->root.'/cache', $debug);
         $translator->addLoader('prefixed_yaml', new PrefixedYamlFileLoader());
-        $translator->setConfigCacheFactory(new CatalogueCacheFactory(fn () => 'same-revision', $debug));
+        $translator->setConfigCacheFactory(new CatalogueCacheFactory(fn (): string => 'same-revision', $debug));
         $translator->addResource('prefixed_yaml', ['file' => $this->root.'/en.yml', 'prefix' => null], 'en', 'messages+intl-icu');
 
         return $translator->trans('greeting');

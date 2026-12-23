@@ -72,7 +72,7 @@ class EditHiddenGroupsTest extends TestCase
                     'data' => [
                         'relationships' => [
                             'groups' => [
-                                'data' => array_map(fn (int $id) => ['id' => (string) $id, 'type' => 'groups'], $groupIds),
+                                'data' => array_map(fn (int $id): array => ['id' => (string) $id, 'type' => 'groups'], $groupIds),
                             ],
                         ],
                     ],
@@ -83,7 +83,7 @@ class EditHiddenGroupsTest extends TestCase
 
     private function groupIdsOf(int $userId): array
     {
-        $ids = User::query()->findOrFail($userId)->groups()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $ids = User::query()->findOrFail($userId)->groups()->pluck('id')->map(fn ($id): int => (int) $id)->all();
         sort($ids);
 
         return $ids;

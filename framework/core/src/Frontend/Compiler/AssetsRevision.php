@@ -51,7 +51,7 @@ class AssetsRevision
     {
         $revisions = array_filter(
             $revisions,
-            fn (string $key) => ! self::isAdminAsset($key),
+            fn (string $key): bool => ! self::isAdminAsset($key),
             ARRAY_FILTER_USE_KEY
         );
 

@@ -65,7 +65,7 @@ class DiscussionResourceFields
                     );
                 }),
             Schema\Boolean::make('canSticky')
-                ->get(fn (Discussion $discussion, Context $context) => $context->getActor()->can('sticky', $discussion)),
+                ->get(fn (Discussion $discussion, Context $context): bool => $context->getActor()->can('sticky', $discussion)),
             Schema\Str::make('firstPostExcerpt')
                 ->description('Plain-text start of the first post. Only on sticky discussions, when the forum shows excerpts.')
                 ->nullable()
@@ -106,7 +106,7 @@ class DiscussionResourceFields
                             $resource = $context->api->getResource('discussions');
 
                             /** @var Schema\Relationship\ToOne|null $relationship */
-                            $relationship = collect($context->fields($resource))->first(fn ($field) => $field->name === 'firstPost');
+                            $relationship = collect($context->fields($resource))->first(fn ($field): bool => $field->name === 'firstPost');
 
                             EloquentBuffer::load($discussion, 'firstPost', $relationship, $context);
                         }

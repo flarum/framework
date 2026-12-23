@@ -146,7 +146,7 @@ class HighContrastFormControlTest extends TestCase
         $local = [];
 
         foreach ($rules as $rule) {
-            $local = array_merge($local, array_filter($colours->declarations($rule), fn (string $name) => str_starts_with($name, '--'), ARRAY_FILTER_USE_KEY));
+            $local = array_merge($local, array_filter($colours->declarations($rule), fn (string $name): bool => str_starts_with($name, '--'), ARRAY_FILTER_USE_KEY));
         }
 
         return [$colours, $local, $around];

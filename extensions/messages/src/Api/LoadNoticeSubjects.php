@@ -93,9 +93,9 @@ class LoadNoticeSubjects
             return;
         }
 
-        $dialogs = new Collection(array_filter(is_array($data) ? [...($data['models'] ?? [])] : [$data], fn ($dialog) => $dialog instanceof Dialog));
+        $dialogs = new Collection(array_filter(is_array($data) ? [...($data['models'] ?? [])] : [$data], fn ($dialog): bool => $dialog instanceof Dialog));
         $dialogs->loadMissing('lastMessage');
 
-        self::load($dialogs->pluck('lastMessage')->filter(fn ($message) => $message instanceof DialogMessage && ! $message->isComment())->all(), $context->getActor());
+        self::load($dialogs->pluck('lastMessage')->filter(fn ($message): bool => $message instanceof DialogMessage && ! $message->isComment())->all(), $context->getActor());
     }
 }

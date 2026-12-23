@@ -64,9 +64,9 @@ class SwapTest extends TestCase
         @mkdir($this->site('vendor/composer'), 0775, true);
         file_put_contents($this->site('vendor/composer/installed.json'), json_encode(['packages' => []]));
         file_put_contents($this->site('composer.json'), '{"require":{}}');
-        file_put_contents($this->site('composer.lock'), json_encode(['packages' => array_map(fn ($n) => ['name' => $n, 'version' => '2.0.0'], $this->names())]));
+        file_put_contents($this->site('composer.lock'), json_encode(['packages' => array_map(fn ($n): array => ['name' => $n, 'version' => '2.0.0'], $this->names())]));
         file_put_contents($this->work('composer.json.before'), '{"require":{}}');
-        file_put_contents($this->work('composer.lock.before'), json_encode(['packages' => array_map(fn ($n) => ['name' => $n, 'version' => '1.0.0'], $this->names())]));
+        file_put_contents($this->work('composer.lock.before'), json_encode(['packages' => array_map(fn ($n): array => ['name' => $n, 'version' => '1.0.0'], $this->names())]));
         $this->writePlan($this->plan());
 
         $store = new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs'));
@@ -131,7 +131,7 @@ class SwapTest extends TestCase
     public function test_a_failure_after_the_core_bridge_started_never_puts_files_back(): void
     {
         $this->withCore();
-        $plan = array_map(fn ($r) => Change::fromArray($r), json_decode((string) file_get_contents($this->work('plan.json')), true)['changes']);
+        $plan = array_map(fn ($r): Change => Change::fromArray($r), json_decode((string) file_get_contents($this->work('plan.json')), true)['changes']);
 
         try {
             $this->finisher()->finishOrPutBack($plan, function (): string {
@@ -775,7 +775,7 @@ class SwapTest extends TestCase
         $this->swapKilledAt('completed', 'acme/p20');
         file_put_contents($this->work('settle.attempts'), '2');
 
-        $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
+        $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn (): Unfinished => $this->unfinished()));
 
         $this->assertSame([], self::$composerCalls, 'Composer was started again');
         $this->assertSame($before, $this->snapshot());
@@ -790,7 +790,7 @@ class SwapTest extends TestCase
         $tree = $this->snapshot();
         (new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs')))->save(Run::start('later', time() + 60));
 
-        $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
+        $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn (): Unfinished => $this->unfinished()));
 
         $this->assertSame($tree, $this->snapshot());
         $this->assertFalse(Swapping::present($this->site('vendor')));
@@ -815,7 +815,7 @@ class SwapTest extends TestCase
     {
         unlink($this->work('plan.json'));
 
-        $this->assertSame(Unfinished::STUCK, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
+        $this->assertSame(Unfinished::STUCK, Unfinished::respond($this->site('vendor'), [], fn (): Unfinished => $this->unfinished()));
         $this->assertNotNull(Swapping::read($this->site('vendor')));
     }
 
@@ -826,7 +826,7 @@ class SwapTest extends TestCase
         exec('php -r '.escapeshellarg('$h = fopen("'.$lock.'", "c"); flock($h, LOCK_EX); sleep(3);').' > /dev/null 2>&1 &');
         usleep(500_000);
 
-        $this->assertSame(Unfinished::UPDATING, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
+        $this->assertSame(Unfinished::UPDATING, Unfinished::respond($this->site('vendor'), [], fn (): Unfinished => $this->unfinished()));
         $this->assertSame([], self::$composerCalls);
     }
 
@@ -836,8 +836,8 @@ class SwapTest extends TestCase
         $token = UpdaterToken::issue($this->site('storage'));
         $post = ['REQUEST_METHOD' => 'POST', UpdaterToken::SERVER_KEY => $token];
 
-        $this->assertSame(Unfinished::PASS, Unfinished::respond($this->site('vendor'), $post, fn () => $this->unfinished()));
-        $this->assertNotSame(Unfinished::PASS, Unfinished::respond($this->site('vendor'), [UpdaterToken::SERVER_KEY => 'guessed'] + $post, fn () => $this->unfinished()));
+        $this->assertSame(Unfinished::PASS, Unfinished::respond($this->site('vendor'), $post, fn (): Unfinished => $this->unfinished()));
+        $this->assertNotSame(Unfinished::PASS, Unfinished::respond($this->site('vendor'), [UpdaterToken::SERVER_KEY => 'guessed'] + $post, fn (): Unfinished => $this->unfinished()));
     }
 
     public function test_the_page_asked_for_again_is_never_another_origin(): void
@@ -897,7 +897,7 @@ class SwapTest extends TestCase
     {
         Swapping::end(EnglishTranslator::make(), $this->site('vendor'));
 
-        $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn () => $this->unfinished()));
+        $this->assertSame(Unfinished::AGAIN, Unfinished::respond($this->site('vendor'), [], fn (): Unfinished => $this->unfinished()));
         $this->assertSame('old acme/p1', $this->content('vendor/acme/p1'));
     }
 
@@ -909,7 +909,7 @@ class SwapTest extends TestCase
     public function test_the_next_request_after_a_refused_restore_keeps_the_new_core(): void
     {
         $this->withCore();
-        $plan = array_map(fn ($r) => Change::fromArray($r), json_decode((string) file_get_contents($this->work('plan.json')), true)['changes']);
+        $plan = array_map(fn ($r): Change => Change::fromArray($r), json_decode((string) file_get_contents($this->work('plan.json')), true)['changes']);
         Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN);
 
         try {
@@ -924,7 +924,7 @@ class SwapTest extends TestCase
         $this->assertSame(Swapping::FORWARD, Swapping::read($this->site('vendor'))['direction'] ?? null, 'the guard must stay up, pointing forwards');
 
         // The next web request (bootstrap/web-reset.php -> Unfinished::honour -> respond).
-        Unfinished::respond($this->site('vendor'), ['REQUEST_METHOD' => 'GET'], fn () => $this->unfinished());
+        Unfinished::respond($this->site('vendor'), ['REQUEST_METHOD' => 'GET'], fn (): Unfinished => $this->unfinished());
 
         $this->assertSame('new flarum/core', $this->content('vendor/flarum/core'), 'the next request put the old core back over the migrated database');
     }
@@ -939,7 +939,7 @@ class SwapTest extends TestCase
 
         // A new update starts within the minute; its step is not running (no lock held).
         Swapping::begin(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN);
-        $answer = Unfinished::respond($this->site('vendor'), ['REQUEST_METHOD' => 'GET'], fn () => $this->unfinished());
+        $answer = Unfinished::respond($this->site('vendor'), ['REQUEST_METHOD' => 'GET'], fn (): Unfinished => $this->unfinished());
 
         $this->assertNotSame(Unfinished::STUCK, $answer, 'the new swap is reported stuck because of the previous one');
     }
@@ -983,19 +983,19 @@ class SwapTest extends TestCase
     /** @return list<string> */
     private function names(): array
     {
-        return array_map(fn (int $i) => "acme/p$i", range(1, self::COUNT));
+        return array_map(fn (int $i): string => "acme/p$i", range(1, self::COUNT));
     }
 
     /** @return list<Change> */
     private function plan(): array
     {
-        return array_map(fn (string $n) => new Change(Change::REPLACE, $n, '1.0.0', '2.0.0'), $this->names());
+        return array_map(fn (string $n): Change => new Change(Change::REPLACE, $n, '1.0.0', '2.0.0'), $this->names());
     }
 
     /** @param list<Change> $plan */
     private function writePlan(array $plan): void
     {
-        file_put_contents($this->work('plan.json'), json_encode(['changes' => array_map(fn (Change $c) => $c->toArray(), $plan)]));
+        file_put_contents($this->work('plan.json'), json_encode(['changes' => array_map(fn (Change $c): array => $c->toArray(), $plan)]));
     }
 
     /** The plan moves flarum/core too (staged and installed like the others). */
@@ -1016,7 +1016,7 @@ class SwapTest extends TestCase
             escapeshellarg($this->work('staging')),
             escapeshellarg($this->site('storage/extension-manager/trash')),
             escapeshellarg($this->work('journal.jsonl')),
-            escapeshellarg((string) json_encode(array_map(fn (Change $c) => $c->toArray(), Swapper::order(array_map(fn ($r) => Change::fromArray($r), $plan))))),
+            escapeshellarg((string) json_encode(array_map(fn (Change $c): array => $c->toArray(), Swapper::order(array_map(fn ($r): Change => Change::fromArray($r), $plan))))),
             escapeshellarg($killAt),
             escapeshellarg($package)
         );
@@ -1081,7 +1081,7 @@ class SwapTest extends TestCase
             }
         };
 
-        return SwapFinisher::for(EnglishTranslator::make(), $this->site(''), $this->site('vendor'), $this->site('storage'), self::RUN, $composer, fn () => null);
+        return SwapFinisher::for(EnglishTranslator::make(), $this->site(''), $this->site('vendor'), $this->site('storage'), self::RUN, $composer, fn (): null => null);
     }
 
     private function storedRun(): ?Run

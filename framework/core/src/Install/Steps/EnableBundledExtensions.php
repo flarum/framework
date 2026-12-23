@@ -139,7 +139,7 @@ class EnableBundledExtensions implements Step
     private function getMigrator(array $extensions): Migrator
     {
         $container = new Container();
-        $enabledExtensions = array_map(fn (Extension $extension) => $extension->getId(), $extensions);
+        $enabledExtensions = array_map(fn (Extension $extension): string => $extension->getId(), $extensions);
         /** @var Builder $schema */
         $schema = $this->database->getSchemaBuilder();
         $container->instance(ContainerContract::class, $container);

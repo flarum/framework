@@ -140,7 +140,7 @@ class Generator
             $decodedContents['included'] = array_values(
                 collect($fromPost)
                     ->merge($decodedContents['included'] ?? [])
-                    ->unique(fn (array $record) => $record['type'].':'.$record['id'])
+                    ->unique(fn (array $record): string => $record['type'].':'.$record['id'])
                     ->all()
             );
         }

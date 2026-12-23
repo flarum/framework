@@ -379,7 +379,7 @@ class AnnouncementsFetcherTest extends TestCase
 
     public function test_results_sliced_to_limit(): void
     {
-        $discussions = array_map(fn ($i) => $this->makeDiscussion([
+        $discussions = array_map(fn ($i): array => $this->makeDiscussion([
             'id' => (string) $i,
             'title' => "Discussion $i",
             'slug' => "discussion-$i",

@@ -172,7 +172,7 @@ class GroupAndTagMentionVisibilityTest extends TestCase
 
         $this->copyPost101();
 
-        $queries = $this->queriesDuring(fn () => $this->contentHtmlOfPost101('/api/posts', ['filter' => ['discussion' => 2]], 2));
+        $queries = $this->queriesDuring(fn (): string => $this->contentHtmlOfPost101('/api/posts', ['filter' => ['discussion' => 2]], 2));
 
         foreach (['groups', 'tags'] as $table) {
             $lookups = $this->visibilityLookups($queries, $table);

@@ -65,7 +65,7 @@ class InternalLinksTest extends TestCase
         $db->flushQueryLog();
         $html = $formatter->render($xml);
         $table = $db->getQueryGrammar()->wrapTable('discussions');
-        $lookups = array_filter($db->getQueryLog(), fn (array $query) => str_contains($query['query'], 'from '.$table));
+        $lookups = array_filter($db->getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'from '.$table));
 
         $this->assertCount(1, $lookups);
         $this->assertStringContainsString('>First discussion</span>', $html);

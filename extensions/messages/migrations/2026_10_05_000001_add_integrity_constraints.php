@@ -98,7 +98,7 @@ return [
                 return;
             }
 
-            $missing = array_filter($columns, fn (string $column) => ! $schema->hasIndex($tableName, [$column]));
+            $missing = array_filter($columns, fn (string $column): bool => ! $schema->hasIndex($tableName, [$column]));
 
             $schema->table($tableName, function (Blueprint $table) use ($missing) {
                 foreach ($missing as $column) {

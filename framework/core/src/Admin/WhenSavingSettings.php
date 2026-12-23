@@ -44,7 +44,7 @@ class WhenSavingSettings
                     return in_array($extension->getId(), $safeModeExtensions);
                 });
 
-                $sorted = array_map(fn (Extension $e) => $e->getId(), $this->extensions->sortDependencies($extensions->all()));
+                $sorted = array_map(fn (Extension $e): string => $e->getId(), $this->extensions->sortDependencies($extensions->all()));
                 $sorted = array_values($sorted);
             }
 

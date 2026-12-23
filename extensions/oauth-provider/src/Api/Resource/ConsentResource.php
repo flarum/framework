@@ -99,7 +99,7 @@ class ConsentResource extends Resource\AbstractDatabaseResource
                         $this->events->dispatch(new DisconnectedAll($actor, DisconnectedAll::SETTINGS));
                     }
                 })
-                ->response(fn () => new EmptyResponse(204)),
+                ->response(fn (): EmptyResponse => new EmptyResponse(204)),
         ];
     }
 
@@ -119,7 +119,7 @@ class ConsentResource extends Resource\AbstractDatabaseResource
                 ->nullable()
                 ->get(fn (Consent $consent) => $consent->client?->sourceHost()),
             Schema\Arr::make('scopes')
-                ->get(fn (Consent $consent) => array_values($consent->scopes ?? [])),
+                ->get(fn (Consent $consent): array => array_values($consent->scopes ?? [])),
             Schema\DateTime::make('createdAt'),
             Schema\DateTime::make('lastUsedAt')
                 ->nullable()

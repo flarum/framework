@@ -30,9 +30,9 @@ class ResourceHandler implements ResourceHandlerInterface
     public function read(string $uri, ClientGateway $gateway): mixed
     {
         $result = $this->invoker->run(
-            fn () => $this->resource->read($this->context),
+            fn (): mixed => $this->resource->read($this->context),
             // The SDK answers this with -32602 (-32002 before 2026-07-28); it has no other invalid-params path for reads.
-            fn (string $message) => new ResourceNotFoundException($uri),
+            fn (string $message): ResourceNotFoundException => new ResourceNotFoundException($uri),
         );
 
         return ResourceContents::make($uri, $this->resource->mimeType(), $result);

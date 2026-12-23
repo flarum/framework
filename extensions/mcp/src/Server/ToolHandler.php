@@ -35,8 +35,8 @@ class ToolHandler implements ToolHandlerInterface
         $arguments = array_map($this->normalizeArgument(...), $arguments);
 
         $result = $this->invoker->run(
-            fn () => $this->tool->handle($arguments, $this->context),
-            fn (string $message) => new ToolCallException($message),
+            fn (): mixed => $this->tool->handle($arguments, $this->context),
+            fn (string $message): ToolCallException => new ToolCallException($message),
         );
 
         // The SDK extracts and validates structured content for the negotiated

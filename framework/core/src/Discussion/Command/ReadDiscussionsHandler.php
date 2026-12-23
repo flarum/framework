@@ -92,7 +92,7 @@ class ReadDiscussionsHandler
 
             /** @var \Illuminate\Database\Eloquent\Collection<int, Discussion> $discussions */
             $discussions = $results->getResults();
-            $page = $discussions->mapWithKeys(fn (Discussion $discussion) => [$discussion->id => $discussion->last_post_number])->all();
+            $page = $discussions->mapWithKeys(fn (Discussion $discussion): array => [$discussion->id => $discussion->last_post_number])->all();
             ksort($page);
 
             // A custom search driver may not honour the unread filter. Do not

@@ -66,6 +66,6 @@ class MailWebhooks
         $password = (string) $this->settings->get('mail_webhook_password');
         $credentials = rawurlencode($username).($password !== '' ? ':'.rawurlencode($password) : '');
 
-        return preg_replace_callback('#^([a-z][a-z0-9+.-]*://)#i', fn ($match) => $match[1].$credentials.'@', $url, 1);
+        return preg_replace_callback('#^([a-z][a-z0-9+.-]*://)#i', fn ($match): string => $match[1].$credentials.'@', $url, 1);
     }
 }

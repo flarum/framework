@@ -179,7 +179,7 @@ class RevisitedDiscussionStateQueryCountTest extends TestCase
 
     private function describeGrowth(array $few, array $many): string
     {
-        $shapes = fn (array $queries) => array_count_values(array_map(
+        $shapes = fn (array $queries): array => array_count_values(array_map(
             fn (array $query) => RepeatedQueryDetector::normalise($query['query']),
             $queries
         ));

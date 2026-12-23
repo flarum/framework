@@ -137,7 +137,7 @@ class ListWithIncludedPostsQueryCountTest extends TestCase
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        $includedPosts = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'posts');
+        $includedPosts = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'posts');
 
         $this->assertCount(self::DISCUSSION_COUNT, $includedPosts);
 

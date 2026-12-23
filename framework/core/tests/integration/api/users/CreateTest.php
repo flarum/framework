@@ -822,7 +822,7 @@ class CreateTest extends TestCase
 
     public static function replaceableProviderUsernameProvider(): array
     {
-        return array_map(fn (array $case) => [$case[0]], self::unusableProviderUsernameProvider());
+        return array_map(fn (array $case): array => [$case[0]], self::unusableProviderUsernameProvider());
     }
 
     #[Test]

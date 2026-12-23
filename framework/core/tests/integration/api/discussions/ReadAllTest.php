@@ -172,7 +172,7 @@ class ReadAllTest extends TestCase
     public function a_search_driver_that_repeats_a_written_page_does_not_loop()
     {
         $this->app();
-        $results = new SearchResults(Discussion::whereIn('id', [1, 2])->get(), true, fn () => 1000);
+        $results = new SearchResults(Discussion::whereIn('id', [1, 2])->get(), true, fn (): int => 1000);
         $search = $this->createMock(SearchManager::class);
         $search->expects($this->exactly(2))->method('query')->willReturn($results);
         $this->app()->getContainer()->instance(SearchManager::class, $search);

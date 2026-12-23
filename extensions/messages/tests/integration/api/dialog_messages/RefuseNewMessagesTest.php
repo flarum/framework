@@ -67,7 +67,7 @@ class RefuseNewMessagesTest extends TestCase
         if ($dialogId) {
             $data['relationships'] = ['dialog' => ['data' => ['type' => 'dialogs', 'id' => (string) $dialogId]]];
         } else {
-            $data['attributes']['users'] = array_map(fn (int $id) => ['id' => $id], $to);
+            $data['attributes']['users'] = array_map(fn (int $id): array => ['id' => $id], $to);
         }
 
         $response = $this->send($this->request('POST', '/api/dialog-messages', ['authenticatedAs' => $from, 'json' => ['data' => $data]]));

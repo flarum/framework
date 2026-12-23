@@ -265,7 +265,7 @@ class Dialog extends AbstractModel
 
     public function recipient(?User $actor): ?User
     {
-        return $this->users->first(fn (User $user) => $user->id !== $actor?->id);
+        return $this->users->first(fn (User $user): bool => $user->id !== $actor?->id);
     }
 
     public static function setStateUser(?User $user): void

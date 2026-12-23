@@ -29,7 +29,7 @@ class SearchManager
 
     public function driver(?string $name): AbstractDriver
     {
-        $driver = Arr::first($this->drivers, fn ($driver) => $driver::name() === $name);
+        $driver = Arr::first($this->drivers, fn ($driver): bool => $driver::name() === $name);
 
         if (! $driver) {
             return $this->driver(DatabaseSearchDriver::name());

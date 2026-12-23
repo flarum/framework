@@ -36,7 +36,7 @@ class AuthorizationServerMetadata
      */
     public function oauth(): array
     {
-        $route = fn (string $name) => $this->url->to('forum')->route($name);
+        $route = fn (string $name): string => $this->url->to('forum')->route($name);
         $authMethods = ['client_secret_basic', 'client_secret_post', 'none'];
 
         return array_filter([
@@ -55,7 +55,7 @@ class AuthorizationServerMetadata
             'code_challenge_methods_supported' => ['S256'],
             'authorization_response_iss_parameter_supported' => true,
             'client_id_metadata_document_supported' => $this->allowed->selfRegistered() ?: null,
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 
     /**

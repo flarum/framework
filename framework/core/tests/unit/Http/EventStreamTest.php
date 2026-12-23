@@ -57,7 +57,7 @@ class EventStreamTest extends TestCase
 
         $this->assertStringEndsWith("\n", $written);
 
-        return array_map(fn (string $line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR), explode("\n", trim($written)));
+        return array_map(fn (string $line): mixed => json_decode($line, true, flags: JSON_THROW_ON_ERROR), explode("\n", trim($written)));
     }
 
     /**
@@ -66,7 +66,7 @@ class EventStreamTest extends TestCase
     #[Test]
     public function the_response_is_streamed_and_not_held_back_downstream()
     {
-        $response = $this->events()->response(fn () => null);
+        $response = $this->events()->response(fn (): null => null);
 
         $this->assertInstanceOf(CallbackStream::class, $response->getBody());
         $this->assertStringStartsWith('application/x-ndjson', $response->getHeaderLine('Content-Type'));

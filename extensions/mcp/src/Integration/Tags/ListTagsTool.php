@@ -104,7 +104,7 @@ class ListTagsTool extends Tool
             'discussionCount' => (int) Document::attribute($resource, 'discussionCount'),
             'lastPostedAt' => Document::attribute($resource, 'lastPostedAt'),
             'canStartDiscussion' => (bool) Document::attribute($resource, 'canStartDiscussion'),
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 
     /**

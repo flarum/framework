@@ -83,7 +83,7 @@ class Audience
         }
 
         $users = User::query()->whereIn('id', $connected)->get()
-            ->filter(fn (User $user) => $this->canSeeDiscussion($discussion->id, $user))
+            ->filter(fn (User $user): bool => $this->canSeeDiscussion($discussion->id, $user))
             ->map(fn (User $user) => $user->id)
             ->values()
             ->all();

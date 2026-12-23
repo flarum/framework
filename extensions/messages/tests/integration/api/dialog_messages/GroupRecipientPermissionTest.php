@@ -59,7 +59,7 @@ class GroupRecipientPermissionTest extends TestCase
                         'type' => 'dialog-messages',
                         'attributes' => [
                             'content' => 'Hello, everyone!',
-                            'users' => array_map(fn (int $id) => ['id' => $id], $recipients),
+                            'users' => array_map(fn (int $id): array => ['id' => $id], $recipients),
                         ],
                     ],
                 ],

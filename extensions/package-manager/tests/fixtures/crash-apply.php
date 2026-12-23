@@ -33,7 +33,7 @@ $killOnPackage = $argv[7] ?? '';
 $mode = $argv[8] ?? 'apply';
 
 $changes = array_map(
-    fn (array $row) => Change::fromArray($row),
+    fn (array $row): Change => Change::fromArray($row),
     json_decode($changesJson, true, 512, JSON_THROW_ON_ERROR)
 );
 

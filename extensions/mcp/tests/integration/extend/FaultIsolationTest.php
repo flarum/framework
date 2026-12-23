@@ -40,7 +40,7 @@ class FaultIsolationTest extends McpTestCase
                 ->tool(ThrowingTool::class)
                 ->resource(ThrowingResource::class)
                 ->prompt(ThrowingPrompt::class)
-                ->instructions(fn () => throw new \RuntimeException('Instructions broke.'))
+                ->instructions(fn (): never => throw new \RuntimeException('Instructions broke.'))
                 ->instructions('Still here.')
         );
 
@@ -66,7 +66,7 @@ class FaultIsolationTest extends McpTestCase
     {
         return array_combine(
             $methods = ['name', 'title', 'description', 'inputSchema', 'outputSchema', 'readOnly'],
-            array_map(fn ($method) => [$method], $methods),
+            array_map(fn ($method): array => [$method], $methods),
         );
     }
 
@@ -108,8 +108,8 @@ class FaultIsolationTest extends McpTestCase
         $this->extend(
             (new Mcp())->extendTool(
                 'echo',
-                schema: fn (array $schema) => throw new \RuntimeException('Schema extender broke.'),
-                handler: fn (array $arguments, array $query) => throw new \LogicException('Never called.'),
+                schema: fn (array $schema): never => throw new \RuntimeException('Schema extender broke.'),
+                handler: fn (array $arguments, array $query): never => throw new \LogicException('Never called.'),
             )
         );
 

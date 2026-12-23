@@ -74,7 +74,7 @@ class MessageSendingListenersTest extends TestCase
     public function an_extension_listener_can_stop_a_message_from_being_sent()
     {
         $this->extend(
-            (new Extend\Event())->listen(MessageSending::class, fn () => false)
+            (new Extend\Event())->listen(MessageSending::class, fn (): bool => false)
         );
 
         $this->sendMail();

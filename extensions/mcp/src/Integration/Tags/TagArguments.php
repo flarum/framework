@@ -73,8 +73,8 @@ class TagArguments
     public static function startHandler(array $arguments, array $body, McpContext $context): array
     {
         $slugs = array_values(array_unique(array_filter(
-            array_map(fn ($slug) => trim((string) $slug), (array) ($arguments['tags'] ?? [])),
-            fn (string $slug) => $slug !== ''
+            array_map(fn ($slug): string => trim((string) $slug), (array) ($arguments['tags'] ?? [])),
+            fn (string $slug): bool => $slug !== ''
         )));
 
         if (! $slugs) {
@@ -93,7 +93,7 @@ class TagArguments
         }
 
         $body['relationships']['tags'] = [
-            'data' => array_map(fn (string $slug) => ['type' => 'tags', 'id' => $ids[$slug]], $slugs),
+            'data' => array_map(fn (string $slug): array => ['type' => 'tags', 'id' => $ids[$slug]], $slugs),
         ];
 
         return $body;

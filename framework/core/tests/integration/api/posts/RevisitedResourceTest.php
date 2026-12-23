@@ -93,7 +93,7 @@ class RevisitedResourceTest extends TestCase
         // A field that is always hidden, recording each time its visibility is checked.
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('visibilityProbe')
                         ->visible(function (Discussion $discussion): bool {
                             self::$checks[$discussion->id][] = spl_object_id($discussion);
@@ -210,11 +210,11 @@ class RevisitedResourceTest extends TestCase
 
         $included = collect(json_decode($body, true)['included'] ?? []);
 
-        $user = $included->first(fn (array $resource) => $resource['type'] === 'users' && $resource['id'] === '2');
+        $user = $included->first(fn (array $resource): bool => $resource['type'] === 'users' && $resource['id'] === '2');
 
         $this->assertNotNull($user, 'The author is included.');
         $this->assertSame([['type' => 'groups', 'id' => '4']], $user['relationships']['groups']['data'] ?? null, 'The author lost the groups this request includes.');
-        $this->assertNotNull($included->first(fn (array $resource) => $resource['type'] === 'groups' && $resource['id'] === '4'), 'The author\'s group is included.');
+        $this->assertNotNull($included->first(fn (array $resource): bool => $resource['type'] === 'groups' && $resource['id'] === '4'), 'The author\'s group is included.');
     }
 
     #[Test]
@@ -225,12 +225,12 @@ class RevisitedResourceTest extends TestCase
         // so the author is reached once per reply.
         $this->extend(
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('deferredProbe')
                         ->get(function (User $user): Closure {
                             self::$valueRequests[$user->id] = (self::$valueRequests[$user->id] ?? 0) + 1;
 
-                            return fn () => 'resolved';
+                            return fn (): string => 'resolved';
                         }),
                 ])
         );
@@ -251,7 +251,7 @@ class RevisitedResourceTest extends TestCase
 
         $this->assertCount(self::DISCUSSIONS, $document['data']);
 
-        $author = collect($document['included'] ?? [])->first(fn (array $resource) => $resource['type'] === 'users' && $resource['id'] === '2');
+        $author = collect($document['included'] ?? [])->first(fn (array $resource): bool => $resource['type'] === 'users' && $resource['id'] === '2');
 
         $this->assertSame('resolved', $author['attributes']['deferredProbe'] ?? null);
         $this->assertSame([2 => 1], self::$valueRequests, 'The author\'s pending value was asked for again each time a reply reached it.');

@@ -100,8 +100,8 @@ class NeedsGit
      */
     public function explain(array $blockers): string
     {
-        $tokens = array_column(array_filter($blockers, fn ($b) => $b['why'] === self::WHY_TOKEN), 'url');
-        $git = array_column(array_filter($blockers, fn ($b) => $b['why'] === self::WHY_GIT), 'url');
+        $tokens = array_column(array_filter($blockers, fn ($b): bool => $b['why'] === self::WHY_TOKEN), 'url');
+        $git = array_column(array_filter($blockers, fn ($b): bool => $b['why'] === self::WHY_GIT), 'url');
 
         $out = $this->translator->trans('flarum-extension-manager.api.git.blocked');
 

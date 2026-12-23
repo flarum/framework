@@ -94,15 +94,15 @@ class ReadReceipts
             ->where('user_id', '!=', $actor->id)
             ->where('last_read_message_id', '>=', $first)
             ->pluck('last_read_message_id', 'user_id')
-            ->map(fn ($position) => (int) $position);
+            ->map(fn ($position): int => (int) $position);
 
         if ($positions->isEmpty()) {
             return $receipts;
         }
 
-        $readers = $this->visibleMembers($dialog, $actor, $positions->keys()->map(fn ($id) => (int) $id)->all())
+        $readers = $this->visibleMembers($dialog, $actor, $positions->keys()->map(fn ($id): int => (int) $id)->all())
             ->get(['users.id', 'users.preferences'])
-            ->filter(fn (User $member) => self::shares($member));
+            ->filter(fn (User $member): bool => self::shares($member));
 
         $latest = $this->latestUpTo($dialog, $actor, $after, $readers
             ->map(fn (User $member) => $positions[$member->id])
@@ -160,7 +160,7 @@ class ReadReceipts
         $authors = DialogAudience::users($state->dialog, userIds: array_keys($latest))
             ->with('groups')
             ->get()
-            ->filter(fn (User $author) => self::shares($author));
+            ->filter(fn (User $author): bool => self::shares($author));
 
         // The reader may have left, or lost the Group they were in it through, while queued.
         if (! DialogAudience::users($state->dialog, userIds: [$reader->id])->exists()) {

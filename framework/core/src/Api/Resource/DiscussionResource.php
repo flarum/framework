@@ -141,7 +141,7 @@ class DiscussionResource extends AbstractDatabaseResource
                         )
                     );
                 })
-                ->response(fn () => new EmptyResponse(204)),
+                ->response(fn (): EmptyResponse => new EmptyResponse(204)),
         ];
     }
 
@@ -150,7 +150,7 @@ class DiscussionResource extends AbstractDatabaseResource
         return [
             Schema\Str::make('title')
                 ->requiredOnCreate()
-                ->rule('filled', fn (Context $context) => $context->updating())
+                ->rule('filled', fn (Context $context): bool => $context->updating())
                 ->writable(function (Discussion $discussion, Context $context): bool {
                     return $context->creating()
                         || $context->getActor()->can('rename', $discussion);
@@ -175,7 +175,7 @@ class DiscussionResource extends AbstractDatabaseResource
                 ->visible(false)
                 ->maxLength(63000)
                 // set nothing...
-                ->set(fn () => null),
+                ->set(fn (): null => null),
             Schema\Str::make('slug')
                 ->description('The slug used in the discussion\'s forum URL.')
                 ->get(function (Discussion $discussion): string {
@@ -208,7 +208,7 @@ class DiscussionResource extends AbstractDatabaseResource
                 }),
             Schema\Boolean::make('isHidden')
                 ->description('Whether the discussion is hidden (soft-deleted). Set to true to hide it, false to restore it.')
-                ->visible(fn (Discussion $discussion) => $discussion->hidden_at !== null)
+                ->visible(fn (Discussion $discussion): bool => $discussion->hidden_at !== null)
                 ->writable(function (Discussion $discussion, Context $context): bool {
                     return $context->updating()
                         && $context->getActor()->can('hide', $discussion);
@@ -221,16 +221,16 @@ class DiscussionResource extends AbstractDatabaseResource
                     }
                 }),
             Schema\DateTime::make('hiddenAt')
-                ->visible(fn (Discussion $discussion) => $discussion->hidden_at !== null),
+                ->visible(fn (Discussion $discussion): bool => $discussion->hidden_at !== null),
             Schema\DateTime::make('lastReadAt')
                 ->description('When you last read the discussion. Only present for signed-in users.')
-                ->visible(fn (Discussion $discussion) => $discussion->state !== null)
+                ->visible(fn (Discussion $discussion): bool => $discussion->state !== null)
                 ->get(function (Discussion $discussion) {
                     return $discussion->state->last_read_at;
                 }),
             Schema\Integer::make('lastReadPostNumber')
                 ->description('Number of the last post you have read. Set it to mark the discussion as read up to that post.')
-                ->visible(fn (Discussion $discussion) => $discussion->state !== null)
+                ->visible(fn (Discussion $discussion): bool => $discussion->state !== null)
                 ->get(function (Discussion $discussion) {
                     return $discussion->state?->last_read_post_number;
                 })
@@ -302,7 +302,7 @@ class DiscussionResource extends AbstractDatabaseResource
                 }),
             Schema\Relationship\ToOne::make('mostRelevantPost')
                 ->description('The post that best matches the search query. Only present when listing.')
-                ->visible(fn (Discussion $model, Context $context) => $context->listing())
+                ->visible(fn (Discussion $model, Context $context): bool => $context->listing())
                 ->includable()
                 ->inverse('discussion')
                 ->type('posts'),

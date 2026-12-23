@@ -119,7 +119,7 @@ class ListWithoutTotalTest extends TestCase
 
         $counts = array_values(array_filter(
             $queries,
-            fn (string $sql) => preg_match("/count\(\*\) as aggregate from $posts\b/i", str_replace(['`', '"'], '', $sql)) === 1
+            fn (string $sql): bool => preg_match("/count\(\*\) as aggregate from $posts\b/i", str_replace(['`', '"'], '', $sql)) === 1
         ));
 
         return [json_decode($body, true), $counts];

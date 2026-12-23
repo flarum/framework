@@ -200,7 +200,7 @@ class JsonApi extends BaseJsonApi
 
     public function typesForModels(array $modelClasses): array
     {
-        return array_values(array_unique(array_map(fn ($modelClass) => $this->typeForModel($modelClass), $modelClasses)));
+        return array_values(array_unique(array_map(fn ($modelClass): ?string => $this->typeForModel($modelClass), $modelClasses)));
     }
 
     public function container(Container $container): static

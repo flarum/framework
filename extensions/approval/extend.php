@@ -40,7 +40,7 @@ return [
         ->cast('is_approved_silently', 'bool'),
 
     (new Extend\ApiResource(Resource\DiscussionResource::class))
-        ->fields(fn () => [
+        ->fields(fn (): array => [
             Schema\Boolean::make('isApproved')
                 ->description('Whether the discussion has been approved. Unapproved discussions are only visible to their author and moderators.'),
         ]),
@@ -75,22 +75,22 @@ return [
     // pending approval (and therefore private). Kept optional/conditional here
     // so flarum/tags stays unaware of approval.
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-tags', fn () => [
+        ->whenExtensionEnabled('flarum-tags', fn (): array => [
             (new Extend\Event())
                 ->listen(PostWasApproved::class, Listener\UpdateTagMetadataAfterApproval::class),
         ]),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new \Flarum\Audit\Extend\Audit())
                 ->group('flarum-approval')
-                ->listen(PostWasApproved::class, 'post.approved', fn ($e) => [
+                ->listen(PostWasApproved::class, 'post.approved', fn ($e): array => [
                     'discussion_id' => $e->post->discussion_id,
                     'post_id' => $e->post->id,
                 ])
                 // Approving the first post approves its discussion (see
                 // UpdateDiscussionAfterPostApproval); record that as its own action.
-                ->listen(PostWasApproved::class, 'discussion.approved', fn ($e) => $e->post->number == 1 ? [
+                ->listen(PostWasApproved::class, 'discussion.approved', fn ($e): ?array => $e->post->number == 1 ? [
                     'discussion_id' => $e->post->discussion_id,
                 ] : null),
         ]),

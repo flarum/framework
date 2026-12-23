@@ -36,7 +36,7 @@ class StickyWithCustomDefaultSortTest extends TestCase
 
         $this->extension('flarum-tags', 'flarum-sticky');
 
-        $discussion = fn (int $id, int $comments, bool $sticky) => [
+        $discussion = fn (int $id, int $comments, bool $sticky): array => [
             'id' => $id, 'title' => "Discussion $id", 'created_at' => Carbon::now()->addMinutes($id), 'last_posted_at' => Carbon::now()->addMinutes($id),
             'user_id' => 1, 'first_post_id' => 1, 'comment_count' => $comments, 'is_sticky' => $sticky, 'last_post_number' => 1,
         ];
@@ -55,7 +55,7 @@ class StickyWithCustomDefaultSortTest extends TestCase
             ],
             // Positions order the discussions with the same IDs like their comment counts do.
             Tag::class => array_map(
-                fn (int $id, int $position) => ['id' => $id, 'name' => "Tag $id", 'slug' => "tag-$id", 'position' => $position, 'last_posted_at' => Carbon::now()],
+                fn (int $id, int $position): array => ['id' => $id, 'name' => "Tag $id", 'slug' => "tag-$id", 'position' => $position, 'last_posted_at' => Carbon::now()],
                 [1, 2, 3, 4, 5],
                 [5, 1, 9, 7, 3]
             ),
@@ -66,7 +66,7 @@ class StickyWithCustomDefaultSortTest extends TestCase
 
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [
+                ->sorts(fn (): array => [
                     SortColumn::make('plain')->column('comment_count'),
                     SortColumn::make('qualified')->column('discussions.comment_count'),
                     new CallbackSort('raw', function ($query, $direction) {
@@ -98,7 +98,7 @@ class StickyWithCustomDefaultSortTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->endpoint(Index::class, fn (Index $endpoint) => $endpoint->defaultSort("-$sort"))
+                ->endpoint(Index::class, fn (Index $endpoint): Index => $endpoint->defaultSort("-$sort"))
         );
 
         $this->database()->enableQueryLog();
@@ -116,7 +116,7 @@ class StickyWithCustomDefaultSortTest extends TestCase
         // The log starts over with each request.
         $listings = array_values(array_filter(
             array_column($this->database()->getQueryLog(), 'query'),
-            fn (string $sql) => str_contains($sql, 'is_unread_sticky')
+            fn (string $sql): bool => str_contains($sql, 'is_unread_sticky')
         ));
 
         $this->assertCount(1, $listings);

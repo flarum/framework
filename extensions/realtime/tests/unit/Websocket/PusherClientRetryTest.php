@@ -49,7 +49,7 @@ class PusherClientRetryTest extends TestCase
         $mock = new MockHandler($queue);
 
         // No sleeping in tests: the factory's delay is exercised separately.
-        return [PusherClientFactory::make(3, $mock, fn () => 0, $retryTimeouts), $mock];
+        return [PusherClientFactory::make(3, $mock, fn (): int => 0, $retryTimeouts), $mock];
     }
 
     /**

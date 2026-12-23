@@ -235,7 +235,7 @@ class DiscoverBrowseTest extends TestCase
          * screen and mean opposite things: the first ends a search, the second
          * means try again in a minute.
          */
-        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn () => null), new AbandonedList());
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn (): null => null), new AbandonedList());
         $found = $p->search('');
 
         $this->assertSame([], $found['results']);

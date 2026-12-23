@@ -145,7 +145,7 @@ class Journal
     {
         return array_values(array_filter(
             $this->entries(),
-            fn (array $e) => ($e['state'] ?? null) !== self::STATE_DONE
+            fn (array $e): bool => ($e['state'] ?? null) !== self::STATE_DONE
         ));
     }
 

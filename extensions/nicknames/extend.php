@@ -56,7 +56,7 @@ return [
         ->command(Console\ConvertLegacyUsernamesCommand::class),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new \Flarum\Audit\Extend\Audit())
                 ->group('flarum-nicknames')
                 ->using(new AuditIntegration()),

@@ -65,7 +65,7 @@ class UserResourceFields
                     $user->nickname = $user->username === $nickname ? null : $nickname;
                 }),
             Schema\Boolean::make('canEditNickname')
-                ->get(fn (User $user, Context $context) => $context->getActor()->can('editNickname', $user)),
+                ->get(fn (User $user, Context $context): bool => $context->getActor()->can('editNickname', $user)),
         ];
     }
 

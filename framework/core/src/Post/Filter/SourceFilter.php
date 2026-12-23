@@ -44,8 +44,8 @@ class SourceFilter implements FilterInterface
 
         // Keys are lowercase; lowering the input keeps matching the same on every database.
         $sources = array_values(array_filter(
-            array_map(fn (string $source) => strtolower(trim($source)), $this->asStringArray($value)),
-            fn (string $source) => $source !== ''
+            array_map(fn (string $source): string => strtolower(trim($source)), $this->asStringArray($value)),
+            fn (string $source): bool => $source !== ''
         ));
 
         if (! $negate) {

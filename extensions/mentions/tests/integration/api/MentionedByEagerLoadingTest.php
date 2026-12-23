@@ -129,9 +129,9 @@ class MentionedByEagerLoadingTest extends TestCase
     private function countMatching(array $queries, string $needle): int
     {
         // Identifier quoting differs between drivers, so compare loosely.
-        $normalise = fn (string $sql) => str_replace(['`', '"', '[', ']'], '"', $sql);
+        $normalise = fn (string $sql): string => str_replace(['`', '"', '[', ']'], '"', $sql);
         $needle = $normalise($needle);
 
-        return count(array_filter($queries, fn (string $sql) => str_contains($normalise($sql), $needle)));
+        return count(array_filter($queries, fn (string $sql): bool => str_contains($normalise($sql), $needle)));
     }
 }

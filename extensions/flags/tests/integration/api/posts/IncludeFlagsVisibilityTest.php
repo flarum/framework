@@ -130,7 +130,7 @@ class IncludeFlagsVisibilityTest extends TestCase
         $this->assertEqualsCanonicalizing(
             $expectedIncludes,
             collect($responseBody['included'] ?? [])
-            ->filter(fn ($include) => $include['type'] === 'flags')
+            ->filter(fn ($include): bool => $include['type'] === 'flags')
             ->pluck('id')
             ->map(strval(...))
             ->all()

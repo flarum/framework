@@ -171,7 +171,7 @@ class ApiClient
         // exist; a name with any other character is implementation-specific.
         $reserved = array_filter(
             array_keys($query),
-            fn ($key) => ! preg_match('/[^a-z]/', (string) $key) && ! in_array($key, static::QUERY_KEYS, true)
+            fn ($key): bool => ! preg_match('/[^a-z]/', (string) $key) && ! in_array($key, static::QUERY_KEYS, true)
         );
 
         if ($reserved) {
@@ -244,7 +244,7 @@ class ApiClient
                 $this->container,
                 array_values(array_filter(
                     $this->container->make('flarum.api.middleware'),
-                    fn ($middleware) => ! in_array($middleware, $exclude, true)
+                    fn ($middleware): bool => ! in_array($middleware, $exclude, true)
                 ))
             ))->errorHandling(false);
         }

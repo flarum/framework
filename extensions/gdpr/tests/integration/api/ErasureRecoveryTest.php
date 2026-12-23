@@ -318,7 +318,7 @@ class ErasureRecoveryTest extends TestCase
 
         $request = Arr::first(
             json_decode($response->getBody()->getContents(), true)['included'],
-            fn (array $resource) => $resource['type'] === 'user-erasure-requests'
+            fn (array $resource): bool => $resource['type'] === 'user-erasure-requests'
         );
 
         $this->assertNotNull($request);
@@ -341,13 +341,13 @@ class ErasureRecoveryTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
 
         $json = json_decode($response->getBody()->getContents(), true);
-        $request = Arr::first($json['data'], fn (array $resource) => $resource['id'] === '1');
+        $request = Arr::first($json['data'], fn (array $resource): bool => $resource['id'] === '1');
 
         $this->assertSame($chosen, $request['attributes']['modeChosen']);
         $this->assertSame('3', $request['relationships']['processedBy']['data']['id']);
         $this->assertNotNull(Arr::first(
             $json['included'],
-            fn (array $resource) => $resource['type'] === 'users' && $resource['id'] === '3'
+            fn (array $resource): bool => $resource['type'] === 'users' && $resource['id'] === '3'
         ));
     }
 
@@ -364,7 +364,7 @@ class ErasureRecoveryTest extends TestCase
 
         $moderator = Arr::first(
             json_decode($response->getBody()->getContents(), true)['included'],
-            fn (array $resource) => $resource['type'] === 'users' && $resource['id'] === '3'
+            fn (array $resource): bool => $resource['type'] === 'users' && $resource['id'] === '3'
         );
 
         $this->assertNotNull($moderator);

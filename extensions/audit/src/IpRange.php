@@ -115,7 +115,7 @@ class IpRange
             return null;
         }
 
-        $octets = array_values(array_filter(explode('.', $input), fn (string $part) => $part !== '' && $part !== '*'));
+        $octets = array_values(array_filter(explode('.', $input), fn (string $part): bool => $part !== '' && $part !== '*'));
 
         foreach ($octets as $octet) {
             if ((int) $octet > 255) {
@@ -137,7 +137,7 @@ class IpRange
             return null;
         }
 
-        $groups = array_values(array_filter(explode(':', $input), fn (string $part) => $part !== '' && $part !== '*'));
+        $groups = array_values(array_filter(explode(':', $input), fn (string $part): bool => $part !== '' && $part !== '*'));
 
         $address = implode(':', array_pad($groups, 8, '0'));
 

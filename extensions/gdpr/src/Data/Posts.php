@@ -100,7 +100,7 @@ class Posts extends Type
         $posts = fn () => Post::query()->whereColumn('posts.discussion_id', 'discussions.id')->where('type', 'comment');
         $comments = fn () => $posts()->where('is_private', false)->whereNull('hidden_at');
         $lastComment = fn (string $column) => $comments()->latest()->latest('id')->limit(1)->select($column)->toBase();
-        $post = fn (string $column) => fn (Builder $query) => $query->select('id')->from('posts')->whereColumn('posts.id', "discussions.$column");
+        $post = fn (string $column): \Closure => fn (Builder $query) => $query->select('id')->from('posts')->whereColumn('posts.id', "discussions.$column");
 
         $discussions()->update([
             'comment_count' => $comments()->selectRaw('count(*)')->toBase(),

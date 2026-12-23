@@ -110,13 +110,13 @@ class ClientMetadata
             throw new ClientMetadataException('scope must be a space-separated string.');
         }
 
-        $scopes = array_values(array_unique(array_filter(explode(' ', $value), fn (string $scope) => $scope !== '')));
+        $scopes = array_values(array_unique(array_filter(explode(' ', $value), fn (string $scope): bool => $scope !== '')));
 
         if ($scopes === []) {
             return null;
         }
 
-        $unknown = array_values(array_filter($scopes, fn (string $scope) => ! $registry->has($scope)));
+        $unknown = array_values(array_filter($scopes, fn (string $scope): bool => ! $registry->has($scope)));
 
         if ($unknown !== []) {
             throw new ClientMetadataException('Unknown scope: '.implode(' ', $unknown).'.');

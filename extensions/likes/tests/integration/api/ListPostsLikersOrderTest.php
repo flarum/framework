@@ -67,7 +67,7 @@ class ListPostsLikersOrderTest extends TestCase
         $body = json_decode((string) $response->getBody(), true);
 
         return array_map(
-            fn (array $liker) => (int) $liker['id'],
+            fn (array $liker): int => (int) $liker['id'],
             $body['data']['relationships']['likes']['data']
         );
     }

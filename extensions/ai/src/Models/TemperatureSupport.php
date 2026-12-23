@@ -51,7 +51,7 @@ class TemperatureSupport
     {
         $models = $this->cache->get(self::CACHE_KEY);
 
-        return is_array($models) ? array_values(array_filter($models, fn ($entry) => is_array($entry) && isset($entry['feature'], $entry['connection'], $entry['model']))) : [];
+        return is_array($models) ? array_values(array_filter($models, fn ($entry): bool => is_array($entry) && isset($entry['feature'], $entry['connection'], $entry['model']))) : [];
     }
 
     /**

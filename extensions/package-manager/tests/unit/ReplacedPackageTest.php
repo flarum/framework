@@ -160,7 +160,7 @@ class ReplacedPackageTest extends TestCase
 
     public function test_a_chain_of_replacements_is_followed_to_the_end(): void
     {
-        $p = fn (string $n, array $extra) => json_encode(['packages' => [$n => [['version' => '1.0.0', 'require' => ['flarum/core' => '^2.0']] + $extra]]]);
+        $p = fn (string $n, array $extra): string|false => json_encode(['packages' => [$n => [['version' => '1.0.0', 'require' => ['flarum/core' => '^2.0']] + $extra]]]);
 
         $v = $this->packagist([
             'https://repo.packagist.org/p2/a/one.json' => $p('a/one', ['abandoned' => 'a/two']),
@@ -173,7 +173,7 @@ class ReplacedPackageTest extends TestCase
 
     public function test_a_circle_of_replacements_stops(): void
     {
-        $p = fn (string $n, string $to) => json_encode(['packages' => [$n => [['version' => '1.0.0', 'require' => ['flarum/core' => '^2.0'], 'abandoned' => $to]]]]);
+        $p = fn (string $n, string $to): string|false => json_encode(['packages' => [$n => [['version' => '1.0.0', 'require' => ['flarum/core' => '^2.0'], 'abandoned' => $to]]]]);
         $asked = [];
 
         $v = $this->packagist([
@@ -285,7 +285,7 @@ class ReplacedPackageTest extends TestCase
         $this->expectException(RefusedException::class);
         $this->expectExceptionMessage('acme/p6 is abandoned and no longer maintained, so it was not installed. Install acme/new instead.');
 
-        $this->answering($responses)->refuseReplaced(array_map(fn ($i) => "acme/p$i", range(1, 6)), new Compatibility('2.0.0'));
+        $this->answering($responses)->refuseReplaced(array_map(fn ($i): string => "acme/p$i", range(1, 6)), new Compatibility('2.0.0'));
     }
 
     public function test_the_install_guard_lets_ordinary_and_unknown_packages_through(): void
@@ -319,7 +319,7 @@ class ReplacedPackageTest extends TestCase
 
         $this->expectException(RefusedException::class);
 
-        (new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn () => null), new AbandonedList()))
+        (new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn (): null => null), new AbandonedList()))
             ->refuseReplaced(['acme/w'], new Compatibility('2.0.0'));
     }
 

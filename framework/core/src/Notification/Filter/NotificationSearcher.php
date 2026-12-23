@@ -117,7 +117,7 @@ class NotificationSearcher extends AbstractSearcher
                     ->whereSubjectVisibleTo($actor)
                     ->toBase()
                     ->pluck('id')
-                    ->map(fn ($id) => (int) $id)
+                    ->map(fn ($id): int => (int) $id)
                     ->all()
             );
 
@@ -169,7 +169,7 @@ class NotificationSearcher extends AbstractSearcher
         }
 
         $orders = array_map(
-            fn (array $order) => [$order['column'] ?? null, strtolower($order['direction'] ?? '')],
+            fn (array $order): array => [$order['column'] ?? null, strtolower($order['direction'] ?? '')],
             $base->orders ?? []
         );
 

@@ -53,7 +53,7 @@ class MessageFlagCounts
             ->whereHas('groups', fn ($query) => $query->whereIn('groups.id', $groupIds))
             ->with('groups')
             ->get()
-            ->filter(fn (User $user) => $user->hasPermission(DialogMessageFlag::VIEW_PERMISSION));
+            ->filter(fn (User $user): bool => $user->hasPermission(DialogMessageFlag::VIEW_PERMISSION));
 
         if ($readers->isEmpty()) {
             return [];
@@ -65,7 +65,7 @@ class MessageFlagCounts
             ->pluck('last_reported')
             ->map(fn ($time) => Carbon::parse($time));
 
-        return $readers->mapWithKeys(fn (User $user) => [$user->id => [
+        return $readers->mapWithKeys(fn (User $user): array => [$user->id => [
             'messageFlagCount' => $lastReported->count(),
             'newMessageFlagCount' => $user->read_flags_at
                 ? $lastReported->filter(fn (Carbon $time) => $time->gt($user->read_flags_at))->count()

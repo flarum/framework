@@ -53,7 +53,7 @@ class ErrorTranslator
             $e instanceof ResourceNotFoundException,
             $e instanceof RouteNotFoundException => $this->trans('not_found'),
             $e instanceof ValidationException => $this->fieldMessages([...$e->getAttributes(), ...$e->getRelationships()]),
-            $e instanceof IlluminateValidationException => $this->fieldMessages(array_map(fn (array $messages) => implode(' ', $messages), $e->errors())),
+            $e instanceof IlluminateValidationException => $this->fieldMessages(array_map(fn (array $messages): string => implode(' ', $messages), $e->errors())),
             $e instanceof ErrorProvider => $this->jsonApiMessages($e),
             $e instanceof KnownError => $this->knownError($e),
             default => null,

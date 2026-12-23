@@ -67,7 +67,7 @@ class MailSettingResource extends AbstractResource implements Findable
         return [
             Schema\Arr::make('fields')
                 ->get(function (): array {
-                    return array_map(fn (DriverInterface $driver) => $driver->availableSettings(), array_map(function ($driver) {
+                    return array_map(fn (DriverInterface $driver): array => $driver->availableSettings(), array_map(function ($driver) {
                         return $this->container->make($driver);
                     }, $this->container->make('mail.supported_drivers')));
                 }),
@@ -86,12 +86,12 @@ class MailSettingResource extends AbstractResource implements Findable
                     return $configured->validate($this->settings, $this->validator);
                 }),
             Schema\Boolean::make('canReceiveWebhooks')
-                ->get(fn () => $this->webhooks->driver() !== null),
+                ->get(fn (): bool => $this->webhooks->driver() !== null),
             Schema\Boolean::make('canProvisionWebhooks')
-                ->get(fn () => $this->webhooks->provisioner() !== null),
+                ->get(fn (): bool => $this->webhooks->provisioner() !== null),
             Schema\Str::make('webhookUrl')
                 ->nullable()
-                ->get(fn () => $this->webhooks->driver() ? $this->webhooks->url() : null),
+                ->get(fn (): ?string => $this->webhooks->driver() ? $this->webhooks->url() : null),
         ];
     }
 }

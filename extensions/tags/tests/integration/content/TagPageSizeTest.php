@@ -88,7 +88,7 @@ class TagPageSizeTest extends TestCase
         return [
             'titles' => array_values(array_map(
                 fn (array $d) => $d['attributes']['title'],
-                array_filter($document['data'] ?? [], fn (array $d) => $d['type'] === 'discussions')
+                array_filter($document['data'] ?? [], fn (array $d): bool => $d['type'] === 'discussions')
             )),
             'limit' => $document['meta']['page']['limit'],
             'offset' => $document['meta']['page']['offset'],

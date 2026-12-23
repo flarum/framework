@@ -89,7 +89,7 @@ class FactoryRoutingTest extends TestCase
             ->getMock();
 
         $channel->method('hasConnection')
-            ->willReturnCallback(fn (ConnectionInterface $c) => $senderSubscribed && $c === $sender);
+            ->willReturnCallback(fn (ConnectionInterface $c): bool => $senderSubscribed && $c === $sender);
 
         $manager = $this->createStub(Manager::class);
         $manager->method('find')

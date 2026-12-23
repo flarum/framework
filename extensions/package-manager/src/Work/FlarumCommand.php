@@ -73,8 +73,8 @@ class FlarumCommand
     public static function excerpt(string $output, int $head = 4, int $tail = 8): string
     {
         $lines = array_map(
-            fn (string $line) => mb_strimwidth(rtrim($line), 0, 300, '…'),
-            array_values(array_filter(explode("\n", $output), fn (string $line) => trim($line) !== ''))
+            fn (string $line): string => mb_strimwidth(rtrim($line), 0, 300, '…'),
+            array_values(array_filter(explode("\n", $output), fn (string $line): bool => trim($line) !== ''))
         );
 
         if (count($lines) > $head + $tail) {

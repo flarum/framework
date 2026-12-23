@@ -49,7 +49,7 @@ class ScopeRepository implements ScopeRepositoryInterface
 
         return array_values(array_filter(
             $scopes,
-            fn (ScopeEntityInterface $scope) => in_array($scope->getIdentifier(), $registered, true)
+            fn (ScopeEntityInterface $scope): bool => in_array($scope->getIdentifier(), $registered, true)
         ));
     }
 }

@@ -215,7 +215,7 @@ class UserBroadcastRealtimeTest extends TestCase
     {
         // Extensions toggled while the job waited: index 0 is now another event's.
         $registry = new RealtimeRegistry();
-        $registry->addUserBroadcast(['SomethingElse'], fn () => [2 => ['a' => 1]]);
+        $registry->addUserBroadcast(['SomethingElse'], fn (): array => [2 => ['a' => 1]]);
 
         (new SendUserPayloadsJob('UserRead', (object) [], 0))->handle($this->pusher(), $this->audience([2]), $registry);
 

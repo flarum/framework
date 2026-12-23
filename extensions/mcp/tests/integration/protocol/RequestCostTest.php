@@ -92,7 +92,7 @@ class RequestCostTest extends McpTestCase
 
         $this->rpcResult($this->modern('server/discover', [], $auth));
 
-        $exposures = array_filter(static::$calls, fn ($call) => str_starts_with($call, 'operations:'));
+        $exposures = array_filter(static::$calls, fn ($call): bool => str_starts_with($call, 'operations:'));
         $this->assertNotEmpty($exposures);
         $this->assertSame(1, max(array_count_values($exposures)), 'Each type is exposed once per actor.');
         $this->assertSame(1, $this->callCount('namespaces'));
@@ -101,7 +101,7 @@ class RequestCostTest extends McpTestCase
         $this->rpcResult($this->modern('server/discover', [], $auth));
 
         // A new request has a new actor, so exposure is worked out again.
-        $this->assertSame(1, max(array_count_values(array_filter(static::$calls, fn ($call) => str_starts_with($call, 'operations:')))));
+        $this->assertSame(1, max(array_count_values(array_filter(static::$calls, fn ($call): bool => str_starts_with($call, 'operations:')))));
     }
 
     #[Test]

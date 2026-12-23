@@ -79,9 +79,9 @@ class ReleaseNotesTest extends TestCase
 
     public function test_a_failed_request_is_not_cached(): void
     {
-        $this->assertSame([], $this->notes()->between($this->update(), fn () => '{"message":"API rate limit exceeded"}')['releases']);
+        $this->assertSame([], $this->notes()->between($this->update(), fn (): string => '{"message":"API rate limit exceeded"}')['releases']);
 
-        $result = $this->notes()->between($this->update(), fn () => json_encode([['tag_name' => 'v1.5.0', 'body_html' => '<p>ok</p>']]));
+        $result = $this->notes()->between($this->update(), fn (): string|false => json_encode([['tag_name' => 'v1.5.0', 'body_html' => '<p>ok</p>']]));
         $this->assertCount(1, $result['releases']);
     }
 
@@ -182,7 +182,7 @@ class ReleaseNotesTest extends TestCase
 
     public function test_a_release_link_that_is_not_github_falls_back_to_the_checked_page(): void
     {
-        $result = $this->notes()->between($this->update(), fn () => json_encode([
+        $result = $this->notes()->between($this->update(), fn (): string|false => json_encode([
             ['tag_name' => 'v1.5.0', 'body_html' => '', 'html_url' => 'javascript:alert(1)'],
             ['tag_name' => 'v1.4.0', 'body_html' => '', 'html_url' => 'https://evil.test/'],
         ]));
@@ -195,6 +195,6 @@ class ReleaseNotesTest extends TestCase
     {
         preg_match_all('/href="([^"]*)"/', $html, $m);
 
-        return array_map(fn ($h) => html_entity_decode($h, ENT_QUOTES | ENT_HTML5), $m[1]);
+        return array_map(fn ($h): string => html_entity_decode($h, ENT_QUOTES | ENT_HTML5), $m[1]);
     }
 }

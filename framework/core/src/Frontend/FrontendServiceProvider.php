@@ -198,7 +198,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
                         .file_get_contents(__DIR__.'/../../js/preboot/colorScheme.js')
                         .'applyColorScheme('.implode(',', array_map(
                             // The schemes are free text from the settings, inside a <script>.
-                            fn (mixed $argument) => json_encode($argument, JSON_HEX_TAG),
+                            fn (mixed $argument): string|false => json_encode($argument, JSON_HEX_TAG),
                             [$colorSchemes->default(), $colorSchemes->usersCanChoose(), $colorSchemes->disabled()]
                         )).')})()</script>';
 

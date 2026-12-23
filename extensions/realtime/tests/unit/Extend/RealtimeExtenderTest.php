@@ -110,7 +110,7 @@ class RealtimeExtenderTest extends TestCase
     #[Test]
     public function broadcast_dialog_removal_registers_with_registry(): void
     {
-        $getRemoval = fn ($e) => ['id' => 1, 'dialogId' => 2, 'dialogDeleted' => false, 'userIds' => [3]];
+        $getRemoval = fn ($e): array => ['id' => 1, 'dialogId' => 2, 'dialogDeleted' => false, 'userIds' => [3]];
 
         $extender = (new RealtimeExtender())
             ->broadcastDialogRemoval('DialogRemoval', $getRemoval);
@@ -127,7 +127,7 @@ class RealtimeExtenderTest extends TestCase
     #[Test]
     public function broadcast_to_users_registers_with_registry(): void
     {
-        $getPayloads = fn ($e) => [3 => ['dialogId' => '2']];
+        $getPayloads = fn ($e): array => [3 => ['dialogId' => '2']];
 
         $extender = (new RealtimeExtender())
             ->broadcastToUsers(['UserRead', 'UserReadAgain'], $getPayloads);

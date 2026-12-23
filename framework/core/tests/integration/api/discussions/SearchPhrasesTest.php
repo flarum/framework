@@ -147,7 +147,7 @@ class SearchPhrasesTest extends TestCase
     #[Test]
     public function only_so_many_phrases_are_compared()
     {
-        $phrases = implode(' ', array_map(fn (int $i) => "\"phrase $i\"", range(1, 500)));
+        $phrases = implode(' ', array_map(fn (int $i): string => "\"phrase $i\"", range(1, 500)));
 
         $this->assertEquals([], $this->search($phrases)['ids']);
     }
@@ -155,7 +155,7 @@ class SearchPhrasesTest extends TestCase
     #[Test]
     public function a_phrase_longer_than_the_database_accepts_is_not_an_error()
     {
-        $this->assertEquals([], $this->search('"'.implode(' ', array_map(fn (int $i) => "word$i", range(1, 200))).'"')['ids']);
+        $this->assertEquals([], $this->search('"'.implode(' ', array_map(fn (int $i): string => "word$i", range(1, 200))).'"')['ids']);
     }
 
     #[Test]

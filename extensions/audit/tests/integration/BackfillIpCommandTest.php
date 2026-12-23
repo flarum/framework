@@ -36,7 +36,7 @@ class BackfillIpCommandTest extends ConsoleTestCase
         $this->setUpAuditLog();
         $this->extension('flarum-audit');
 
-        $row = fn (int $id, ?string $ip, ?string $hex = null) => [
+        $row = fn (int $id, ?string $ip, ?string $hex = null): array => [
             'id' => $id,
             'actor_id' => 1,
             'client' => 'session',

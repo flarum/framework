@@ -298,7 +298,7 @@ class RelatedResourceScopeTest extends TestCase
             (new Extend\Model(Discussion::class))->belongsTo('linked', Discussion::class, 'last_post_number'),
             (new Extend\Model(Post::class))->hasMany('siblings', Post::class, 'discussion_id', 'discussion_id'),
             (new Extend\ApiResource(FirstCommentResource::class))
-                ->fields(fn () => [ToMany::make('siblings')->type('posts')->includable()]),
+                ->fields(fn (): array => [ToMany::make('siblings')->type('posts')->includable()]),
             (new Extend\ApiResource(DiscussionResource::class))
                 ->endpoint(Endpoint\Show::class, fn (Endpoint\Show $endpoint) => $endpoint->eagerLoad('linked.replies.siblings'))
         );
@@ -374,7 +374,7 @@ class RelatedResourceScopeTest extends TestCase
         $this->app();
         Discussion::query()->where('id', 1)->update(['last_post_number' => 2]);
         // Posting updates the column that stands in for the subject's ID.
-        Discussion::saving(fn (Discussion $discussion) => $discussion->last_post_number = 2);
+        Discussion::saving(fn (Discussion $discussion): int => $discussion->last_post_number = 2);
 
         $response = $this->send(
             $this->request('POST', '/api/posts', [
@@ -410,7 +410,7 @@ class RelatedResourceScopeTest extends TestCase
 
     private function field(ToOne|ToMany $field, bool $eager = false): void
     {
-        $extender = (new Extend\ApiResource(DiscussionResource::class))->fields(fn () => [$field->includable()]);
+        $extender = (new Extend\ApiResource(DiscussionResource::class))->fields(fn (): array => [$field->includable()]);
 
         if ($eager) {
             $extender->endpoint(Endpoint\Index::class, fn (Endpoint\Index $endpoint) => $endpoint->eagerLoad($field->name));
@@ -441,7 +441,7 @@ class RelatedResourceScopeTest extends TestCase
 
     private function identifiers(array $resources): array
     {
-        return array_map(fn (array $resource) => $resource['type'].':'.$resource['id'], $resources);
+        return array_map(fn (array $resource): string => $resource['type'].':'.$resource['id'], $resources);
     }
 }
 

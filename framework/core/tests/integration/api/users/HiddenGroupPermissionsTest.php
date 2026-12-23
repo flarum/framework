@@ -49,12 +49,12 @@ class HiddenGroupPermissionsTest extends TestCase
 
         $this->extend(
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     // Like the flags extensions serialize about a user, such as
                     // canMentionGroups and canSendAnyMessage: a permission of the
                     // user being serialized, not of the actor.
                     Schema\Boolean::make('hasInsiderPermission')
-                        ->get(fn (User $user) => $user->hasPermission('insiderThing')),
+                        ->get(fn (User $user): bool => $user->hasPermission('insiderThing')),
                 ])
         );
 
@@ -207,7 +207,7 @@ class HiddenGroupPermissionsTest extends TestCase
             foreach ($requests as $request => [$path, $query]) {
                 $body = $this->get($actor, $path, $query);
 
-                $included = array_column(array_filter($body['included'] ?? [], fn (array $resource) => $resource['type'] === 'groups'), 'id');
+                $included = array_column(array_filter($body['included'] ?? [], fn (array $resource): bool => $resource['type'] === 'groups'), 'id');
 
                 $this->assertEmpty(array_intersect($hidden, $included), "$request included a hidden group for user $actor.");
 

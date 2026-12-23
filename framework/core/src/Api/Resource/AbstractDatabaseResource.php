@@ -94,7 +94,7 @@ abstract class AbstractDatabaseResource extends AbstractResource implements
             }
 
             /** @var Relationship|null $relationship */
-            $relationship = collect($context->fields($this))->first(fn ($f) => $f->name === $relationName);
+            $relationship = collect($context->fields($this))->first(fn ($f): bool => $f->name === $relationName);
 
             // A model that already has the value has nothing to load, so it
             // must not be queued: only load() empties the queue.

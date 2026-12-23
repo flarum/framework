@@ -58,7 +58,7 @@ class AuditLog extends AbstractModel
      */
     protected function ipAddress(): Attribute
     {
-        return Attribute::set(fn (?string $value) => [
+        return Attribute::set(fn (?string $value): array => [
             'ip_address' => $value,
             'ip_hex' => IpRange::normalise($value),
         ]);
@@ -94,17 +94,17 @@ class AuditLog extends AbstractModel
 
     protected function discussionId(): Attribute
     {
-        return Attribute::get(fn () => $this->fromPayload('discussion_id'));
+        return Attribute::get(fn (): mixed => $this->fromPayload('discussion_id'));
     }
 
     protected function newDiscussionId(): Attribute
     {
-        return Attribute::get(fn () => $this->fromPayload('new_discussion_id'));
+        return Attribute::get(fn (): mixed => $this->fromPayload('new_discussion_id'));
     }
 
     protected function postId(): Attribute
     {
-        return Attribute::get(fn () => $this->fromPayload('post_id'));
+        return Attribute::get(fn (): mixed => $this->fromPayload('post_id'));
     }
 
     /**
@@ -112,12 +112,12 @@ class AuditLog extends AbstractModel
      */
     protected function tagId(): Attribute
     {
-        return Attribute::get(fn () => $this->fromPayload('tag_id'));
+        return Attribute::get(fn (): mixed => $this->fromPayload('tag_id'));
     }
 
     protected function userId(): Attribute
     {
-        return Attribute::get(fn () => $this->fromPayload('user_id'));
+        return Attribute::get(fn (): mixed => $this->fromPayload('user_id'));
     }
 
     private function fromPayload(string $key): mixed

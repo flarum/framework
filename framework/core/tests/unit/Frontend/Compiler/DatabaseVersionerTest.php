@@ -287,7 +287,7 @@ class DatabaseVersionerTest extends TestCase
 
         $versioner->flushWrites();
 
-        $writes = array_values(array_filter($queries, fn (string $sql) => ! str_starts_with($sql, 'select')));
+        $writes = array_values(array_filter($queries, fn (string $sql): bool => ! str_starts_with($sql, 'select')));
 
         $this->assertCount(1, $writes, 'eighteen revisions must be stored together');
         $this->assertSame(18, $this->rowCount());
@@ -316,7 +316,7 @@ class DatabaseVersionerTest extends TestCase
         }
         $versioner->flushWrites();
 
-        $deletes = array_values(array_filter($queries, fn (string $sql) => str_starts_with($sql, 'delete')));
+        $deletes = array_values(array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'delete')));
 
         $this->assertCount(1, $deletes, 'stale chunks must be pruned together');
         $this->assertSame(0, $this->rowCount());
@@ -356,7 +356,7 @@ class DatabaseVersionerTest extends TestCase
         $this->assertSame('abc12345', $versioner->getRevision('forum.js'), 'a read must see the pending write');
         $versioner->allRevisions();
 
-        $writes = array_filter($queries, fn (string $sql) => ! str_starts_with($sql, 'select'));
+        $writes = array_filter($queries, fn (string $sql): bool => ! str_starts_with($sql, 'select'));
 
         $this->assertSame([], array_values($writes), 'a read must not drain the batch');
     }
@@ -422,7 +422,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner->putRevision('forum.js', 'abc12345');
         $versioner->flushWrites();
 
-        $writes = array_filter($queries, fn (string $sql) => ! str_starts_with($sql, 'select'));
+        $writes = array_filter($queries, fn (string $sql): bool => ! str_starts_with($sql, 'select'));
 
         $this->assertSame([], array_values($writes), 'an unchanged revision must not be stored');
     }

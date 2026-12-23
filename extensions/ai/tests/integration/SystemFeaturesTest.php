@@ -94,7 +94,7 @@ class SystemFeaturesTest extends TestCase
         $ai->feature(self::SYSTEM)->asSystem()->prompt(agent('Be brief'), 'Hello');
         $ai->feature(self::SYSTEM)->asSystem()->queue(agent('Be brief'), 'Hello');
 
-        $usage = $this->database()->table('ai_usage')->get(['feature', 'actor', 'user_id'])->map(fn ($row) => (array) $row)->all();
+        $usage = $this->database()->table('ai_usage')->get(['feature', 'actor', 'user_id'])->map(fn ($row): array => (array) $row)->all();
 
         $this->assertSame(array_fill(0, 2, ['feature' => self::SYSTEM, 'actor' => 'system', 'user_id' => null]), $usage);
     }

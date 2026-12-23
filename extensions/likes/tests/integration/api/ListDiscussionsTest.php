@@ -97,7 +97,7 @@ class ListDiscussionsTest extends TestCase
         $this->assertContains('posts', $this->includedTypes($body));
 
         // The requested firstPost should carry its likes relationship.
-        $firstPost = collect($decoded['included'])->firstWhere(fn ($r) => $r['type'] === 'posts' && $r['id'] === '101');
+        $firstPost = collect($decoded['included'])->firstWhere(fn ($r): bool => $r['type'] === 'posts' && $r['id'] === '101');
         $this->assertNotNull($firstPost);
         $this->assertArrayHasKey('likes', $firstPost['relationships']);
     }

@@ -41,7 +41,7 @@ class LikesTest extends McpTestCase
 
         $liked = $this->toolOutput($this->callTool('like_post', ['postId' => '1'], $auth));
         $this->assertSame(['postId' => '1', 'liked' => true, 'likesCount' => 1], $liked);
-        $this->assertSame([2], $this->database()->table('post_likes')->where('post_id', 1)->pluck('user_id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame([2], $this->database()->table('post_likes')->where('post_id', 1)->pluck('user_id')->map(fn ($id): int => (int) $id)->all());
 
         $unliked = $this->toolOutput($this->callTool('unlike_post', ['postId' => 1], $auth));
         $this->assertFalse($unliked['liked']);

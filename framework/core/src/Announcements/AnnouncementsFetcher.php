@@ -141,7 +141,7 @@ class AnnouncementsFetcher
             ];
         }
 
-        usort($items, fn (array $a, array $b) => $b['isSticky'] <=> $a['isSticky']);
+        usort($items, fn (array $a, array $b): int => $b['isSticky'] <=> $a['isSticky']);
 
         return array_slice($items, 0, self::LIMIT);
     }

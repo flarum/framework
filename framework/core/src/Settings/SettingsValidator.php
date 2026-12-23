@@ -42,7 +42,7 @@ class SettingsValidator extends AbstractValidator
 
     protected function makeValidator(array $attributes): Validator
     {
-        $rules = array_map(fn () => [...$this->globalRules, new MaxSettingLength($this->translator)], $attributes);
+        $rules = array_map(fn (): array => [...$this->globalRules, new MaxSettingLength($this->translator)], $attributes);
 
         // Apply attribute specific rules.
         foreach ($rules as $key => $value) {

@@ -83,7 +83,7 @@ class MarkAllReadTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
 
         return collect(json_decode((string) $response->getBody(), true)['data'])
-            ->mapWithKeys(fn (array $dialog) => [$dialog['id'] => $dialog['attributes']['unreadCount']])
+            ->mapWithKeys(fn (array $dialog): array => [$dialog['id'] => $dialog['attributes']['unreadCount']])
             ->sortKeys()
             ->all();
     }

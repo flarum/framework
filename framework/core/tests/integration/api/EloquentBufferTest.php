@@ -147,7 +147,7 @@ class EloquentBufferTest extends TestCase
         $this->assertCount(1, $queries);
         $this->assertStringNotContainsStringIgnoringCase('order by', $queries[0]);
 
-        $counts = $discussions->mapWithKeys(fn (Discussion $discussion) => [
+        $counts = $discussions->mapWithKeys(fn (Discussion $discussion): array => [
             $discussion->id => (int) $discussion->getAttribute('ordered_post_count'),
         ])->all();
 

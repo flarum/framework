@@ -23,7 +23,7 @@ class OverviewShortListTest extends TestCase
     {
         $builder = (new ReflectionClass(OverviewBuilder::class))->newInstanceWithoutConstructor();
 
-        return (fn () => $this->shortList($titles, $room))->call($builder);
+        return (fn (): string => $this->shortList($titles, $room))->call($builder);
     }
 
     #[Test]

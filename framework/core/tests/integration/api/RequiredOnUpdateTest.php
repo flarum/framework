@@ -50,10 +50,10 @@ class RequiredOnUpdateTest extends TestCase
 
         $this->extend(
             (new Extend\ApiResource(GroupResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('reason')
-                        ->get(fn () => null)
-                        ->set(fn () => null)
+                        ->get(fn (): null => null)
+                        ->set(fn (): null => null)
                         ->writable()
                         ->$name(...$rule),
                 ])

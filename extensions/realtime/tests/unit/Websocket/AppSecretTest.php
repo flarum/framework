@@ -45,7 +45,7 @@ class AppSecretTest extends TestCase
     {
         $repository = $this->createStub(SettingsRepositoryInterface::class);
         $repository->method('get')->willReturnCallback(
-            fn (string $key) => $key === 'flarum-realtime.app-secret' ? $storedSecret : null
+            fn (string $key): ?string => $key === 'flarum-realtime.app-secret' ? $storedSecret : null
         );
 
         // A stored or configured secret must not touch the database directly.

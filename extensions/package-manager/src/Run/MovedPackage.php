@@ -83,7 +83,7 @@ class MovedPackage
 
         $copy = $files === [] ? null : $this->locate($old);
 
-        return $copy === null ? [] : array_map(fn (string $file) => $copy.'/'.$file, $files);
+        return $copy === null ? [] : array_map(fn (string $file): string => $copy.'/'.$file, $files);
     }
 
     /** The old version is in vendor/ except while it is in the trash; a put-back leaves the new one aside. */

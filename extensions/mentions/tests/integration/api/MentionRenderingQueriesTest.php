@@ -98,7 +98,7 @@ class MentionRenderingQueriesTest extends TestCase
         $this->assertLessThanOrEqual(1, $this->countMatching($queries, 'from "discussions" where "discussions"."id" = '), 'Discussions of mentioned posts were fetched one at a time.');
 
         $body = json_decode($response->getBody()->getContents(), true);
-        $reply = collect($body['included'])->first(fn ($resource) => $resource['type'] === 'posts' && $resource['id'] === '7');
+        $reply = collect($body['included'])->first(fn ($resource): bool => $resource['type'] === 'posts' && $resource['id'] === '7');
 
         $this->assertNotNull($reply, 'The mentioning post should be included.');
         $this->assertStringContainsString('admin', $reply['attributes']['contentHtml']);
@@ -196,9 +196,9 @@ class MentionRenderingQueriesTest extends TestCase
     private function countMatching(array $queries, string $needle): int
     {
         // Identifier quoting differs between drivers, so compare loosely.
-        $normalise = fn (string $sql) => str_replace(['`', '"', '[', ']'], '"', $sql);
+        $normalise = fn (string $sql): string => str_replace(['`', '"', '[', ']'], '"', $sql);
         $needle = $normalise($needle);
 
-        return count(array_filter($queries, fn (string $sql) => str_contains($normalise($sql), $needle)));
+        return count(array_filter($queries, fn (string $sql): bool => str_contains($normalise($sql), $needle)));
     }
 }
