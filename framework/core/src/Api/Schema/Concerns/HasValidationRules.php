@@ -32,7 +32,8 @@ trait HasValidationRules
     protected array $rules = [];
 
     /**
-     * Removals (without a replacement) and replacements that rules refer to by index in `amendments`.
+     * An amendment without a `replacement` removes the rule. `$rules` entries refer to these by
+     * index in `amendments`.
      *
      * @var list<array{search: string, replacement: string|callable|null, condition: bool|callable}>
      */
@@ -93,14 +94,15 @@ trait HasValidationRules
      *   also matches `required_without:token,nickname`, and `unique:users,id` matches a unique
      *   rule on another column, as that carries its ID column (`unique:users,email,NULL,id`).
      * - by the class of a rule object that a closure returns or that was set through `rules()`:
-     *   `Password::class`. `in()` and `notIn()` store their rule as a string, as does `rule()`
-     *   when given an object that can be cast to one, such as `Rule::exists()`, so match those
-     *   by name.
+     *   `Password::class`. Objects without a string form (`Rule::email()`, `Rule::file()`, …) and
+     *   `Rule::enum()` match this way only. `in()` and `notIn()` store their rule as a string, as
+     *   does `rule()` when given an object that can be cast to one, such as `Rule::exists()`, so
+     *   match those by name.
      *
      * Fluent rules (`Rule::array()`, `Rule::date()`, `Rule::numeric()`, `Rule::string()`) and
-     * conditional ones (`Rule::when()`) hold several constraints in one object. As an object they
-     * match by class only: neither `numeric` nor `max` matches `Rule::numeric()->max(3)`, and
-     * removing it drops both.
+     * conditional ones (`Rule::when()`) can hold several constraints. As an object they match by
+     * class only: neither `numeric` nor `max` matches `Rule::numeric()->max(3)`, and removing it
+     * drops both.
      *
      * Every matching rule registered so far is affected. If none matches, nothing happens.
      * A closure validation rule has no name, so it can't be singled out.
@@ -123,6 +125,9 @@ trait HasValidationRules
      * If no rule matches, the replacement is not applied either. For a limit your extension
      * depends on, use `removeRule()` and `rule()`.
      *
+     * Return a fluent rule from a closure (`fn () => Rule::numeric()->max(200)`): passed directly,
+     * it is cast to one string that Laravel doesn't split into its constraints.
+     *
      * @see self::removeRule() for how rules are matched.
      */
     public function replaceRule(string $rule, string|callable $replacement, bool|callable $condition = true): static
@@ -131,9 +136,9 @@ trait HasValidationRules
     }
 
     /**
-     * The registered rules. One whose removal or replacement is only decided when validating is
-     * listed with its original rule and condition. Adding these entries again from their `rule` and
-     * `condition` loses such a pending removal or replacement.
+     * A rule whose removal or replacement is only decided when validating is listed with its
+     * original rule and condition. Adding these entries again from their `rule` and `condition`
+     * loses such a pending removal or replacement.
      */
     public function getRules(): array
     {
@@ -304,7 +309,7 @@ trait HasValidationRules
             return true;
         }
 
-        // Laravel expands these into several rules, so no single name stands for them.
+        // These can hold several constraints, so matching one by name could drop the others.
         if ($rule instanceof ArrayRule || $rule instanceof Date || $rule instanceof Numeric || $rule instanceof StringRule) {
             return false;
         }
