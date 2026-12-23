@@ -102,7 +102,7 @@ class Discussion
         $hasNextPage = $page < $lastPage;
 
         $document->title = $apiDocument->data->attributes->title;
-        $document->content = $this->view->make('flarum.forum::frontend.content.discussion', compact('apiDocument', 'page', 'hasPrevPage', 'hasNextPage', 'getResource', 'posts', 'url'));
+        $document->content = $this->view->make('flarum.forum::frontend.content.discussion', ['apiDocument' => $apiDocument, 'page' => $page, 'hasPrevPage' => $hasPrevPage, 'hasNextPage' => $hasNextPage, 'getResource' => $getResource, 'posts' => $posts, 'url' => $url]);
 
         $apiDocument->included = $this->mergePosts($apiDocument->included, $postsApiDocument);
         $apiDocument->included = array_values(array_filter($apiDocument->included, function ($value) use ($apiDocument) {

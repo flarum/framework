@@ -143,7 +143,7 @@ class LocaleManager
         // Recorded so revision() can tell what this instance was given.
         $this->registered[] = $locale.'|'.$prefix.'|'.$file;
 
-        $this->translator->addResource('prefixed_yaml', compact('file', 'prefix'), $locale, $domain);
+        $this->translator->addResource('prefixed_yaml', ['file' => $file, 'prefix' => $prefix], $locale, $domain);
     }
 
     public function addJsFile(string $locale, string $js): void

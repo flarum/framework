@@ -813,7 +813,7 @@ class User extends AbstractModel
      */
     public static function registerPreference(string $key, ?callable $transformer = null, mixed $default = null): void
     {
-        static::$preferences[$key] = compact('transformer', 'default');
+        static::$preferences[$key] = ['transformer' => $transformer, 'default' => $default];
     }
 
     /**

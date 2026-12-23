@@ -50,7 +50,7 @@ class Console implements ExtenderInterface
      */
     public function schedule(string $command, callable|string $callback, array $args = []): self
     {
-        $this->scheduled[] = compact('args', 'callback', 'command');
+        $this->scheduled[] = ['args' => $args, 'callback' => $callback, 'command' => $command];
 
         return $this;
     }

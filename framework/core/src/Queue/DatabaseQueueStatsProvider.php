@@ -30,7 +30,7 @@ class DatabaseQueueStatsProvider implements QueueStatsProvider
         $reserved = (int) $this->db->table('queue_jobs')->whereNotNull('reserved_at')->count();
         $failed = (int) $this->db->table('queue_failed_jobs')->count();
 
-        return compact('pending', 'reserved', 'failed');
+        return ['pending' => $pending, 'reserved' => $reserved, 'failed' => $failed];
     }
 
     public function queues(): array

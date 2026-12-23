@@ -37,7 +37,7 @@ class Theme implements ExtenderInterface
      */
     public function overrideLessImport(string $file, string $newFilePath, ?string $extensionId = null): self
     {
-        $this->lessImportOverrides[] = compact('file', 'newFilePath', 'extensionId');
+        $this->lessImportOverrides[] = ['file' => $file, 'newFilePath' => $newFilePath, 'extensionId' => $extensionId];
 
         return $this;
     }
@@ -53,7 +53,7 @@ class Theme implements ExtenderInterface
      */
     public function overrideFileSource(string $file, string $newFilePath, ?string $extensionId = null): self
     {
-        $this->fileSourceOverrides[] = compact('file', 'newFilePath', 'extensionId');
+        $this->fileSourceOverrides[] = ['file' => $file, 'newFilePath' => $newFilePath, 'extensionId' => $extensionId];
 
         return $this;
     }
@@ -158,7 +158,7 @@ class Theme implements ExtenderInterface
      */
     public function logoSize(?int $height = null, ?int $quality = null): self
     {
-        $this->logoSize = array_merge($this->logoSize, array_filter(compact('height', 'quality'), fn (?int $value) => $value !== null));
+        $this->logoSize = array_merge($this->logoSize, array_filter(['height' => $height, 'quality' => $quality], fn (?int $value) => $value !== null));
 
         return $this;
     }

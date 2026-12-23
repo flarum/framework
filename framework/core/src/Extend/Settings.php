@@ -43,7 +43,7 @@ class Settings implements ExtenderInterface
      */
     public function serializeToForum(string $attributeName, string $key, callable|string|null $callback = null): self
     {
-        $this->settings[$key] = compact('attributeName', 'callback');
+        $this->settings[$key] = ['attributeName' => $attributeName, 'callback' => $callback];
 
         return $this;
     }
@@ -91,7 +91,7 @@ class Settings implements ExtenderInterface
      */
     public function registerLessConfigVar(string $configName, string $key, callable|string|null $callback = null): self
     {
-        $this->lessConfigs[$configName] = compact('key', 'callback');
+        $this->lessConfigs[$configName] = ['key' => $key, 'callback' => $callback];
 
         return $this;
     }

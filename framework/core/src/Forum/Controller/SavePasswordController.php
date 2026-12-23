@@ -49,7 +49,7 @@ class SavePasswordController implements RequestHandlerInterface
         try {
             // todo: probably shouldn't use the user validator for this,
             // passwords should be validated separately
-            $this->validator->assertValid(compact('password'));
+            $this->validator->assertValid(['password' => $password]);
 
             $validator = $this->validatorFactory->make($input, ['password' => 'required|confirmed']);
 

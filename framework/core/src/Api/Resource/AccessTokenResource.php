@@ -127,7 +127,7 @@ class AccessTokenResource extends AbstractDatabaseResource
         }
 
         if ($browser && $os) {
-            return $this->translator->trans('core.forum.security.browser_on_operating_system', compact('browser', 'os'));
+            return $this->translator->trans('core.forum.security.browser_on_operating_system', ['browser' => $browser, 'os' => $os]);
         }
 
         return $browser ?: $os ?: $userAgent;

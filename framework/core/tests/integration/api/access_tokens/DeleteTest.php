@@ -67,7 +67,7 @@ class DeleteTest extends TestCase
     {
         foreach ($canDeleteIds as $id) {
             $response = $this->send(
-                $this->request('DELETE', "/api/access-tokens/$id", compact('authenticatedAs'))
+                $this->request('DELETE', "/api/access-tokens/$id", ['authenticatedAs' => $authenticatedAs])
             );
 
             $this->assertEquals(204, $response->getStatusCode());
@@ -80,7 +80,7 @@ class DeleteTest extends TestCase
     {
         foreach ($canDeleteIds as $id) {
             $response = $this->send(
-                $this->request('DELETE', "/api/access-tokens/$id", compact('authenticatedAs'))
+                $this->request('DELETE', "/api/access-tokens/$id", ['authenticatedAs' => $authenticatedAs])
             );
 
             $this->assertEquals(404, $response->getStatusCode());

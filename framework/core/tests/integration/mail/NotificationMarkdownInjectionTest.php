@@ -46,7 +46,7 @@ class NotificationMarkdownInjectionTest extends TestCase
         $views = $this->app()->getContainer()->make(Factory::class);
         $views->addNamespace('flarum-core-test', __DIR__.'/../../fixtures/views');
 
-        return $views->make('flarum-core-test::email-body', compact('template', 'parameters'))->render();
+        return $views->make('flarum-core-test::email-body', ['template' => $template, 'parameters' => $parameters])->render();
     }
 
     /**

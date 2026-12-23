@@ -244,8 +244,8 @@ class AbandonedExtensionsFetcher
                     $replacement = $map[$package]['replacement'] ?? null;
 
                     return $replacement
-                        ? $this->translator->trans('core.email.abandoned_extensions.line_with_replacement', compact('package', 'replacement'))
-                        : $this->translator->trans('core.email.abandoned_extensions.line_no_replacement', compact('package'));
+                        ? $this->translator->trans('core.email.abandoned_extensions.line_with_replacement', ['package' => $package, 'replacement' => $replacement])
+                        : $this->translator->trans('core.email.abandoned_extensions.line_no_replacement', ['package' => $package]);
                 }, $newPackages);
 
                 $subject = $this->translator->trans('core.email.abandoned_extensions.subject');

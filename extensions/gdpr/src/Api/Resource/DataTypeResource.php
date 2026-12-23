@@ -56,7 +56,7 @@ class DataTypeResource extends Resource\AbstractResource implements Resource\Con
                     ];
                 })
                 ->response(function (OriginalContext $context, array $data) {
-                    return new JsonResponse(compact('data'));
+                    return new JsonResponse(['data' => $data]);
                 }),
         ];
     }

@@ -33,7 +33,7 @@ readonly class JsonApiFormatter implements HttpFormatter
             $errors = $this->default($error);
         }
 
-        return new JsonApiResponse(compact('errors'), $error->getStatusCode());
+        return new JsonApiResponse(['errors' => $errors], $error->getStatusCode());
     }
 
     private function default(HandledError $error): array

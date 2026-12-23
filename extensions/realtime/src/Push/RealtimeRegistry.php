@@ -100,7 +100,7 @@ class RealtimeRegistry
      */
     public function addModelEvent(array $events, callable $getModel, ?callable $getActor = null, ?string $eventName = null): void
     {
-        $this->modelEvents[] = compact('events', 'getModel', 'getActor', 'eventName');
+        $this->modelEvents[] = ['events' => $events, 'getModel' => $getModel, 'getActor' => $getActor, 'eventName' => $eventName];
     }
 
     /**
@@ -111,7 +111,7 @@ class RealtimeRegistry
      */
     public function addDialogEvent(array $events, callable $getMessage): void
     {
-        $this->dialogEvents[] = compact('events', 'getMessage');
+        $this->dialogEvents[] = ['events' => $events, 'getMessage' => $getMessage];
     }
 
     /**
@@ -122,7 +122,7 @@ class RealtimeRegistry
      */
     public function addDialogRemoval(array $events, callable $getRemoval): void
     {
-        $this->dialogRemovals[] = compact('events', 'getRemoval');
+        $this->dialogRemovals[] = ['events' => $events, 'getRemoval' => $getRemoval];
     }
 
     /**
@@ -133,7 +133,7 @@ class RealtimeRegistry
      */
     public function addUserBroadcast(array $events, callable $getPayloads): void
     {
-        $this->userBroadcasts[] = compact('events', 'getPayloads');
+        $this->userBroadcasts[] = ['events' => $events, 'getPayloads' => $getPayloads];
     }
 
     /**
@@ -144,7 +144,7 @@ class RealtimeRegistry
      */
     public function addFlagEvent(array $events, callable $getDiscussion, string $eventName): void
     {
-        $this->flagEvents[] = compact('events', 'getDiscussion', 'eventName');
+        $this->flagEvents[] = ['events' => $events, 'getDiscussion' => $getDiscussion, 'eventName' => $eventName];
     }
 
     /**
