@@ -79,7 +79,7 @@ class ParentTest extends TestCase
             'relationships' => ['parent' => ['data' => $parentId === null ? null : ['type' => 'tags', 'id' => $parentId]]],
         ];
 
-        if ($attributes) {
+        if ($attributes !== []) {
             $data['attributes'] = $attributes;
         }
 

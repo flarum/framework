@@ -140,6 +140,6 @@ class SearchDiscussionsTool extends Tool
             'next' => isset($result->links()['next']) ? ['offset' => $offset + count($discussions)] : null,
         ], fn ($value) => $value !== null);
 
-        return ApiResult::fit(['data' => $discussions] + ($meta ? ['meta' => $meta] : []), $offset);
+        return ApiResult::fit(['data' => $discussions] + ($meta !== [] ? ['meta' => $meta] : []), $offset);
     }
 }

@@ -91,6 +91,6 @@ class FormatPostMentions
     {
         $missing = array_diff(Utils::getAttributeValues($xml, 'POSTMENTION', 'id'), $posts->modelKeys());
 
-        return $missing ? Post::query()->whereIn('id', array_unique($missing))->pluck('discussion_id', 'id')->all() : [];
+        return $missing !== [] ? Post::query()->whereIn('id', array_unique($missing))->pluck('discussion_id', 'id')->all() : [];
     }
 }

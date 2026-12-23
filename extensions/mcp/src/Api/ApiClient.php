@@ -174,7 +174,7 @@ class ApiClient
             fn ($key) => ! preg_match('/[^a-z]/', (string) $key) && ! in_array($key, static::QUERY_KEYS, true)
         );
 
-        if ($reserved) {
+        if ($reserved !== []) {
             throw new InvalidArgumentException('Unsupported JSON:API query parameter(s): '.implode(', ', $reserved));
         }
 
@@ -303,11 +303,11 @@ class ApiClient
             $data['id'] = $id;
         }
 
-        if ($attributes) {
+        if ($attributes !== []) {
             $data['attributes'] = $attributes;
         }
 
-        if ($relationships) {
+        if ($relationships !== []) {
             $data['relationships'] = $relationships;
         }
 

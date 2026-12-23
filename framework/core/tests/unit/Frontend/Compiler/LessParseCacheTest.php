@@ -79,7 +79,7 @@ class LessParseCacheTest extends TestCase
         file_put_contents($imported, '.imported { color: red; }');
 
         $source = $this->tmpDir.'/forum.less';
-        file_put_contents($source, "@import 'Imported';\n.dummy { color: yellow; }".($customFunctions ? "\n.probe { width: probe(); }" : ''));
+        file_put_contents($source, "@import 'Imported';\n.dummy { color: yellow; }".($customFunctions !== [] ? "\n.probe { width: probe(); }" : ''));
 
         $compiler = new LessCompiler(
             $this->assetsDir(),

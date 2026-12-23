@@ -89,7 +89,7 @@ class ListResourcesTool extends GenericTool
             // throws on any; describe_api lists what each type takes.
             $unknown = array_diff(array_map(fn ($key) => ltrim((string) $key, '-'), array_keys($filter)), $this->describer->filters($resource));
 
-            if ($unknown) {
+            if ($unknown !== []) {
                 throw new ToolError($this->translator->trans('flarum-mcp.api.unknown_filters', [
                     'filters' => implode(', ', $unknown),
                     'type' => $type,

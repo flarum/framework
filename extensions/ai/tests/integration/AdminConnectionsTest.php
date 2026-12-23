@@ -52,7 +52,7 @@ class AdminConnectionsTest extends TestCase
             $this->setting('flarum-ai.default_connection', $default);
         }
 
-        if ($keys) {
+        if ($keys !== []) {
             $this->prepareDatabase(['ai_connection_keys' => array_map(
                 fn ($name, $key) => ['connection' => $name, 'key' => $key, 'updated_at' => date('Y-m-d H:i:s')],
                 array_keys($keys),

@@ -78,7 +78,7 @@ class AllDiscussionsCheckTest extends TestCase
     {
         $response = $this->send(
             $this->request('GET', '/api/discussions', ['authenticatedAs' => 2])
-                ->withQueryParams($filter ? ['filter' => $filter] : [])
+                ->withQueryParams($filter !== [] ? ['filter' => $filter] : [])
         );
 
         $body = (string) $response->getBody();

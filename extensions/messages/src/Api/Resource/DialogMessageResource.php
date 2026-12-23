@@ -454,7 +454,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
         $members = $dialog->users()->pluck('users.id')->all();
         $joining = array_diff([...$users, $actor->id], $members);
 
-        if ($joining) {
+        if ($joining !== []) {
             $dialog->users()->attach(array_fill_keys($joining, ['joined_at' => Carbon::now()]));
         }
 

@@ -195,7 +195,7 @@ abstract class EloquentBuffer
         // but the endpoint's nested eager loads are.
         $ids = array_unique(array_merge(...array_values($idsByParent) ?: [[]]));
 
-        $rows = $ids
+        $rows = $ids !== []
             ? $related->newQuery()->setEagerLoads($eagerLoads)->whereIn($related->getQualifiedKeyName(), $ids)->get()->keyBy($relatedKeyName)
             : collect();
 

@@ -34,7 +34,7 @@ trait LooksUpMentionedModels
 
         $ids = array_unique(Utils::getAttributeValues($xml, $tagName, 'id'));
 
-        if (! $ids) {
+        if ($ids === []) {
             return new Collection();
         }
 

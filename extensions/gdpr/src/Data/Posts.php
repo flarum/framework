@@ -138,7 +138,7 @@ class Posts extends Type
 
             $this->updateSearchIndex(array_diff($discussionIds, $emptyIds));
 
-            if ($emptyIds) {
+            if ($emptyIds !== []) {
                 $this->push(resolve(Queue::class), new DeleteEmptyDiscussionsJob($emptyIds, $this->erasureRequest?->processed_by));
             }
         } catch (Throwable $e) {
