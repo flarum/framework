@@ -78,13 +78,13 @@ class ClientMetadataTest extends TestCase
     #[Test]
     public function at_most_ten_redirect_uris_of_2000_characters_are_accepted(): void
     {
-        $this->assertCount(10, ClientMetadata::redirectUris(array_map(fn ($i): string => "https://app.example.com/cb$i", range(1, 10))));
+        $this->assertCount(10, ClientMetadata::redirectUris(array_map(fn (int $i): string => "https://app.example.com/cb$i", range(1, 10))));
         $this->assertTrue(ClientMetadata::isAllowedRedirectUri('https://app.example.com/'.str_repeat('a', 2000 - 24)));
         $this->assertFalse(ClientMetadata::isAllowedRedirectUri('https://app.example.com/'.str_repeat('a', 2001 - 24)));
 
         $this->expectException(ClientMetadataException::class);
 
-        ClientMetadata::redirectUris(array_map(fn ($i): string => "https://app.example.com/cb$i", range(1, 11)));
+        ClientMetadata::redirectUris(array_map(fn (int $i): string => "https://app.example.com/cb$i", range(1, 11)));
     }
 
     #[Test]

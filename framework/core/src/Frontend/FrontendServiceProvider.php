@@ -369,7 +369,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
 
             $settings = $this->container->make(SettingsRepositoryInterface::class);
 
-            $customLess = array_reduce(array_keys($vars), function ($string, $name) use ($vars, $settings): string {
+            $customLess = array_reduce(array_keys($vars), function (string $string, int|string $name) use ($vars, $settings): string {
                 $var = $vars[$name];
                 $value = $settings->get($var['key'], $var['default'] ?? null);
 

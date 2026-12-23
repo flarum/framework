@@ -285,7 +285,7 @@ class ReplacedPackageTest extends TestCase
         $this->expectException(RefusedException::class);
         $this->expectExceptionMessage('acme/p6 is abandoned and no longer maintained, so it was not installed. Install acme/new instead.');
 
-        $this->answering($responses)->refuseReplaced(array_map(fn ($i): string => "acme/p$i", range(1, 6)), new Compatibility('2.0.0'));
+        $this->answering($responses)->refuseReplaced(array_map(fn (int $i): string => "acme/p$i", range(1, 6)), new Compatibility('2.0.0'));
     }
 
     public function test_the_install_guard_lets_ordinary_and_unknown_packages_through(): void

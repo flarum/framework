@@ -64,9 +64,9 @@ class SwapTest extends TestCase
         @mkdir($this->site('vendor/composer'), 0775, true);
         file_put_contents($this->site('vendor/composer/installed.json'), json_encode(['packages' => []]));
         file_put_contents($this->site('composer.json'), '{"require":{}}');
-        file_put_contents($this->site('composer.lock'), json_encode(['packages' => array_map(fn ($n): array => ['name' => $n, 'version' => '2.0.0'], $this->names())]));
+        file_put_contents($this->site('composer.lock'), json_encode(['packages' => array_map(fn (string $n): array => ['name' => $n, 'version' => '2.0.0'], $this->names())]));
         file_put_contents($this->work('composer.json.before'), '{"require":{}}');
-        file_put_contents($this->work('composer.lock.before'), json_encode(['packages' => array_map(fn ($n): array => ['name' => $n, 'version' => '1.0.0'], $this->names())]));
+        file_put_contents($this->work('composer.lock.before'), json_encode(['packages' => array_map(fn (string $n): array => ['name' => $n, 'version' => '1.0.0'], $this->names())]));
         $this->writePlan($this->plan());
 
         $store = new RunStore(EnglishTranslator::make(), $this->site('storage/extension-manager/runs'));

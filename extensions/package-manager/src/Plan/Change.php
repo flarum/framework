@@ -131,7 +131,7 @@ class Change
             'to' => $this->to,
             'fromRef' => $this->fromRef,
             'toRef' => $this->toRef,
-        ], fn ($v): bool => $v !== null);
+        ], fn (?string $v): bool => $v !== null);
     }
 
     /** @param array<string,mixed> $row */

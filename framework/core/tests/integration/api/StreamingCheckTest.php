@@ -40,7 +40,7 @@ class StreamingCheckTest extends TestCase
         // Reading the body runs the check, as sending the response would.
         ob_start();
         $response->getBody()->getContents();
-        $events = array_map(fn ($line): mixed => json_decode($line, true), explode("\n", trim((string) ob_get_clean())));
+        $events = array_map(fn (string $line): mixed => json_decode($line, true), explode("\n", trim((string) ob_get_clean())));
 
         $this->assertSame(['start', 'tick', 'tick', 'tick', 'tick', 'done'], array_column($events, 'type'));
 

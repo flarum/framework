@@ -73,7 +73,7 @@ class UpdateCheck
         $data = is_file($composerJson) ? json_decode((string) file_get_contents($composerJson), true) : null;
         $names = array_keys((array) (is_array($data) ? ($data['require'] ?? []) : []));
 
-        return array_values(array_filter($names, fn ($name): bool => is_string($name) && str_contains($name, '/')));
+        return array_values(array_filter($names, fn (int|string $name): bool => is_string($name) && str_contains($name, '/')));
     }
 
     /**
