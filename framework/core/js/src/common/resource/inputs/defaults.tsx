@@ -7,13 +7,9 @@ import extractText from '../../utils/extractText';
 import type Stream from '../../utils/Stream';
 import type Mithril from 'mithril';
 import type { InputContext, InputRenderer } from '../types';
+import { relatedModel, TEXT_FILTER_TYPES } from './filterValues';
 import { errorAttrs, formGroup, inputId } from './formGroup';
 import RelationInput from './RelationInput';
-
-/**
- * Filter types typed into rather than picked; the filter bar commits them debounced.
- */
-export const TEXT_FILTER_TYPES = ['text', 'search', 'number', 'email', 'url'];
 
 const any = () => app.translator.trans('core.lib.resource.filter.any', {}, true);
 
@@ -96,27 +92,6 @@ export function defaultFormInputs(): ItemList<InputRenderer> {
   );
 
   return inputs;
-}
-
-/** `type:id` keys of filter values being fetched, so each is requested once. */
-const fetching = new Set<string>();
-
-/**
- * The model behind a filter's id. A value from the URL (deep link, reload) may not be in the
- * store yet: fetch it once, so the picker can show the active filter.
- */
-export function relatedModel(type: string, id: string): Model | null {
-  const model = app.store.getById(type, id);
-
-  if (model || fetching.has(`${type}:${id}`)) return model ?? null;
-
-  fetching.add(`${type}:${id}`);
-  app.store.find(type, id).then(
-    () => m.redraw(),
-    () => {} // An unknown or hidden id stays "Any"; the list still filters by it.
-  );
-
-  return null;
 }
 
 /**

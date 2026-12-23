@@ -33,7 +33,6 @@ const FORMS = [
 
 const restores: (() => void)[] = [];
 
-/** Undo `extend()` on the method after the test. */
 function restoreAfterTest(prototype: any, method: string): void {
   const original = prototype[method];
 
@@ -115,7 +114,7 @@ test('an extension extends the lazy RelationInput by its module path at boot', a
   expect(out.first('.ResourceForm-field--category .CategoryHint').textContent).toBe('categories');
 });
 
-test("a definition loads an extension's RelationInput subclass after the core inputs and renders with it", async () => {
+test("a definition loads an extension's RelationInput subclass and renders with it", async () => {
   class ThingDefinition extends ResourceDefinition<Thing> {
     protected Picker!: typeof PickerWithCount;
 

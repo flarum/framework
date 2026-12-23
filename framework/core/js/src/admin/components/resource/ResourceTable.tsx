@@ -143,7 +143,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
         return this.list.load();
       })
       .catch((error) => {
-        // A rejected descriptor request, or a bug in a resolver or an extend() callback.
+        // The definition failed to load (its descriptor or the inputs), or a bug in a resolver or an extend() callback.
         console.error(`ResourceTable(${definition.type}):`, error);
         this.loadError = true;
       })

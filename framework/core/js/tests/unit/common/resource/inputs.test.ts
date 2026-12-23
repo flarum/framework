@@ -10,7 +10,7 @@ import InputFactory from '../../../../src/common/resource/inputs/InputFactory';
 import RelationInput from '../../../../src/common/resource/inputs/RelationInput';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import ResourceForm from '../../../../src/common/resource/ResourceForm';
-import { rangeLabel } from '../../../../src/common/resource/rangeFilterInput';
+import { rangeLabel } from '../../../../src/common/resource/inputs/filterValues';
 import {
   defaultFilterResolvers,
   defaultInputResolvers,

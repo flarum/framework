@@ -31,8 +31,8 @@ export default class ResourceRegistry {
 
   /**
    * A new definition of `type`, of the registered class else `fallback`. Each call builds a fresh
-   * instance, so a page owns its definition; `await definition.load()` before reading its
-   * descriptor, fields or filters.
+   * instance, so a page owns its definition; `await definition.load()` before using its
+   * descriptor, fields, filters or input factories.
    */
   get<M extends Model = Model>(type: string): ResourceDefinition<M> {
     const Definition = (this.definitionClass<M>(type) ?? this.fallback) as ResourceDefinitionClass<M>;

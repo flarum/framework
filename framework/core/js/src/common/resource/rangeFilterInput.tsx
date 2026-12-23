@@ -38,15 +38,3 @@ export function rangeFilterInput(spec: InputSpec, ctx: InputContext<string>): Mi
     </span>
   );
 }
-
-/**
- * How a range value reads on a filter's button and chip: "2024-01-01 – …".
- */
-export function rangeLabel(value: string): string {
-  const [from, to] = parseRange(value);
-  const open = app.translator.trans('core.lib.resource.filter.range_open', {}, true);
-
-  if (from === to) return from;
-
-  return app.translator.trans('core.lib.resource.filter.range_value', { from: from || open, to: to || open }, true);
-}

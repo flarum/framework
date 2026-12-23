@@ -14,7 +14,7 @@ import type { Field, FieldContext } from '../../../common/resource/types';
 import type Mithril from 'mithril';
 
 export interface ResourceActionModalAttrs<M extends Model = Model> extends IFormModalAttrs {
-  /** Must be loaded (`await definition.load()`) before the modal opens. */
+  /** Must be loaded (`await definition.load()`) when the action has `fields()`. */
   definition: ResourceDefinition<M>;
   action: ResourceAction<M>;
   /** The records to run for; the ones the action does not apply to are reported as skipped. */
@@ -39,8 +39,8 @@ export default class ResourceActionModal<
   fields: ItemList<Field<M>> = new ItemList<Field<M>>();
   streams: Record<string, Stream<unknown>> = {};
   progress: { done: number; total: number } | null = null;
-  /** The definition's form inputs, built once. */
-  inputs!: InputFactory;
+  /** The definition's form inputs, built once; null when the action has no `fields()`. */
+  inputs: InputFactory | null = null;
   protected settled = false;
 
   oninit(vnode: Mithril.Vnode<Attrs, this>) {
@@ -50,8 +50,11 @@ export default class ResourceActionModal<
 
     this.applicable = applicable;
     this.skipped = skipped;
-    this.fields = this.attrs.action.fields?.() ?? new ItemList<Field<M>>();
-    this.inputs = this.attrs.definition.formInputs();
+
+    if (this.attrs.action.fields) {
+      this.fields = this.attrs.action.fields();
+      this.inputs = this.attrs.definition.formInputs();
+    }
 
     Object.entries(this.fields.toObject()).forEach(([key, item]) => {
       this.streams[key] = Stream((item.content as Field<M>).value?.(null));
@@ -139,7 +142,7 @@ export default class ResourceActionModal<
 
     return (
       <div className={classList('ResourceActionModal-field', `ResourceActionModal-field--${key}`)}>
-        {this.inputs.render(input, { name: key, stream, label: field.label, help: input.help, descriptor: field.descriptor })}
+        {this.inputs!.render(input, { name: key, stream, label: field.label, help: input.help, descriptor: field.descriptor })}
       </div>
     );
   }

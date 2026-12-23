@@ -13,7 +13,7 @@ import ItemList from '../../../../src/common/utils/ItemList';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
-import type { BulkRunner, BulkSummary } from '../../../../src/common/resource/BulkRunner';
+import { ConcurrentBulkRunner, type BulkRunner, type BulkSummary } from '../../../../src/common/resource/BulkRunner';
 import ResourceListState from '../../../../src/common/resource/ResourceListState';
 import { BulkDeleteDefinition, bootAdmin, descriptor, fd, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
 
@@ -856,6 +856,27 @@ describe('ResourceTable', () => {
       out.redraw();
 
       expect(out).not.toHaveElement('tr[data-id="1"] .ResourceTable-ping.loading');
+    });
+
+    test('ResourceActionModal confirms and runs an action without fields on an unloaded definition', async () => {
+      const run = jest.fn(() => Promise.resolve());
+      const model = thing('1');
+      const dialog = mq(ResourceActionModal, {
+        state: {},
+        animateShow: () => {},
+        animateHide: jest.fn(),
+        definition: new ResourceDefinition<Thing>('things'),
+        action: { key: 'ping', label: 'Ping', confirm: 'Ping it?', run },
+        models: [model],
+        context: { list: { gotoAfterRemoval: () => Promise.resolve() }, runner: new ConcurrentBulkRunner(), showResult: () => {} },
+      });
+
+      expect(dialog).toContainRaw('Ping it?');
+
+      dialog.trigger('form', 'submit', {} as Event);
+      await flush();
+
+      expect(run).toHaveBeenCalledWith(model, {});
     });
 
     test('ResourceActionModal builds the form inputs once, not per redraw', async () => {
