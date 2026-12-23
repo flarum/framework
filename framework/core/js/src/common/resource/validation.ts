@@ -1,6 +1,6 @@
 import app from '../app';
 import fireDebugWarning from '../helpers/fireDebugWarning';
-import { constraintsFor, isAbsent, isRequired } from './descriptor';
+import { constraintsFor, isAbsent, isRequired } from './constraints';
 import { snapshot } from './field';
 import type { FieldConstraints, FieldDescriptor, FormMode } from './types';
 

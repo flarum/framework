@@ -22,9 +22,8 @@ import {
   needsConfirmation,
   executeAction,
   partitionByAction,
-  type ResourceAction,
-  type ResourceActionContext,
-} from '../../../common/resource/actions';
+} from '../../../common/resource/runAction';
+import type { ResourceAction, ResourceActionContext } from '../../../common/resource/actions';
 import { ConcurrentBulkRunner, type BulkActionContext, type BulkRunner, type BulkSummary } from '../../../common/resource/BulkRunner';
 import ColumnPreferences from '../../../common/resource/ColumnPreferences';
 import { renderColumn } from '../../../common/resource/field';

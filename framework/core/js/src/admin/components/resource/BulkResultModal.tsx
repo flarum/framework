@@ -4,7 +4,8 @@ import Modal, { type IInternalModalAttrs } from '../../../common/components/Moda
 import type Model from '../../../common/Model';
 import ItemList from '../../../common/utils/ItemList';
 import RequestError from '../../../common/utils/RequestError';
-import { actionLabel, type ResourceAction } from '../../../common/resource/actions';
+import type { ResourceAction } from '../../../common/resource/actions';
+import { actionLabel } from '../../../common/resource/runAction';
 import type { BulkSummary } from '../../../common/resource/BulkRunner';
 import type Mithril from 'mithril';
 import type ResourceDefinition from '../../../common/resource/ResourceDefinition';

@@ -12,7 +12,8 @@ import ResourceDefinition from '../../../../src/common/resource/ResourceDefiniti
 import ResourceListState from '../../../../src/common/resource/ResourceListState';
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
 import ViewPreferences from '../../../../src/common/resource/ViewPreferences';
-import { deleteAction, executeAction } from '../../../../src/common/resource/actions';
+import { deleteAction } from '../../../../src/common/resource/actions';
+import { executeAction } from '../../../../src/common/resource/runAction';
 import { bootAdmin, descriptor, fd, modalAttrs, schemaDocument } from '../../../unit/common/resource/fixtures';
 
 class Thing extends Model {}

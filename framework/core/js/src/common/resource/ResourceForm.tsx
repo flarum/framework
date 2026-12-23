@@ -8,7 +8,7 @@ import ItemList from '../utils/ItemList';
 import classList from '../utils/classList';
 import RequestError from '../utils/RequestError';
 import type Mithril from 'mithril';
-import { constraintsFor } from './descriptor';
+import { constraintsFor } from './constraints';
 import type InputFactory from './inputs/InputFactory';
 import type ResourceDefinition from './ResourceDefinition';
 import ResourceFormState from './ResourceFormState';
