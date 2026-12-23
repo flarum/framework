@@ -18,6 +18,7 @@ use Flarum\Forum\Branding\SplashScreen;
 use Flarum\Forum\ServiceWorker;
 use Flarum\Foundation\Application;
 use Flarum\Foundation\Config;
+use Flarum\Frontend\ColorSchemes;
 use Flarum\Group\Group;
 use Flarum\Http\UrlGenerator;
 use Flarum\Mail\MailWebhooks;
@@ -43,6 +44,8 @@ class ForumResource extends AbstractResource implements Findable
 
     protected MailWebhooks $webhooks;
 
+    protected ColorSchemes $colorSchemes;
+
     public function __construct(
         protected UrlGenerator $url,
         protected SettingsRepositoryInterface $settings,
@@ -50,12 +53,14 @@ class ForumResource extends AbstractResource implements Findable
         Factory $filesystemFactory,
         ?Branding $branding = null,
         ?SplashScreen $splashScreen = null,
-        ?MailWebhooks $webhooks = null
+        ?MailWebhooks $webhooks = null,
+        ?ColorSchemes $colorSchemes = null
     ) {
         $this->assetsFilesystem = $filesystemFactory->disk('flarum-assets');
         $this->branding = $branding ?? resolve(Branding::class);
         $this->splashScreen = $splashScreen ?? resolve(SplashScreen::class);
         $this->webhooks = $webhooks ?? resolve(MailWebhooks::class);
+        $this->colorSchemes = $colorSchemes ?? resolve(ColorSchemes::class);
     }
 
     public function type(): string
@@ -128,7 +133,13 @@ class ForumResource extends AbstractResource implements Findable
                 ->get(fn () => $this->settings->get('theme_secondary_color')),
             Schema\Str::make('colorScheme')
                 ->description('The default color scheme, such as auto, light or dark.')
-                ->get(fn () => $this->settings->get('color_scheme')),
+                ->get(fn () => $this->colorSchemes->default()),
+            Schema\Boolean::make('allowUserColorScheme')
+                ->description('Whether users can choose a color scheme other than the default.')
+                ->get(fn () => $this->colorSchemes->usersCanChoose()),
+            Schema\Arr::make('disabledColorSchemes')
+                ->description('The color schemes users cannot choose.')
+                ->get(fn () => $this->colorSchemes->disabled()),
             Schema\Str::make('fontAwesomeForcedStyle')
                 ->get(fn () => $this->settings->get('fontawesome_forced_style'))
                 // Only ship the attribute when the feature is actually on.

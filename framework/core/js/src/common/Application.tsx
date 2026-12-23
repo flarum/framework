@@ -39,7 +39,8 @@ import IHistory from './IHistory';
 import IExtender from './extenders/IExtender';
 import AccessToken from './models/AccessToken';
 import SearchManager from './SearchManager';
-import { ColorScheme } from './components/ThemeMode';
+import ThemeMode, { ColorScheme, type ColorSchemeData } from './components/ThemeMode';
+import { fromColorSchemePreference } from './utils/colorSchemePreference';
 import { prepareSkipLinks } from './utils/a11y';
 
 export type FlarumScreens = 'phone' | 'tablet' | 'desktop' | 'desktop-hd';
@@ -505,41 +506,59 @@ export default class Application {
     prepareSkipLinks();
   }
 
-  private initColorScheme(forumDefault: string | null = null): void {
-    forumDefault ??= app.forum.attribute('colorScheme') ?? 'auto';
-    this.allowUserColorScheme = forumDefault === 'auto';
-    const userConfiguredPreference = this.session.user?.preferences()?.colorScheme;
+  private initColorScheme(): void {
+    this.allowUserColorScheme = this.availableColorSchemes().length > 1;
 
-    let scheme;
+    this.setColorScheme(this.chosenColorScheme() ?? this.defaultColorScheme());
 
-    if (this.allowUserColorScheme) {
-      scheme = userConfiguredPreference;
+    this.watchSystemColorSchemePreference(() => {
+      if (this.colorScheme === ColorScheme.Auto) this.setColorScheme(ColorScheme.Auto);
+    });
+  }
 
-      if (!this.session.user) {
-        try {
-          scheme ??= sessionStorage.getItem('colorScheme') ?? undefined;
-        } catch (e) {
-          // The browser blocks storage.
-        }
+  defaultColorScheme(): ColorScheme | string {
+    return this.forum.attribute<string | undefined>('colorScheme') || ColorScheme.Auto;
+  }
+
+  /**
+   * The schemes on offer: only the default when users can't choose.
+   */
+  availableColorSchemes(): ColorSchemeData[] {
+    const usersCanChoose = this.forum.attribute<boolean | undefined>('allowUserColorScheme') ?? true;
+
+    return ThemeMode.colorSchemes.filter(({ id }) => (usersCanChoose ? !this.isColorSchemeDisabled(id) : id === this.defaultColorScheme()));
+  }
+
+  protected isColorSchemeDisabled(scheme: ColorScheme | string): boolean {
+    return (this.forum.attribute<string[] | undefined>('disabledColorSchemes') ?? []).includes(scheme);
+  }
+
+  /**
+   * The scheme this visitor chose, or `null` when they have no choice, never
+   * made one, or made one the forum has turned off.
+   */
+  protected chosenColorScheme(): ColorScheme | string | null {
+    if (!this.allowUserColorScheme) return null;
+
+    let scheme: string | null = null;
+
+    if (this.session.user) {
+      scheme = fromColorSchemePreference(this.session.user.preferences()?.colorScheme);
+    } else {
+      try {
+        scheme = sessionStorage.getItem('colorScheme');
+      } catch (e) {
+        // The browser blocks storage.
       }
     }
 
-    scheme ||= forumDefault;
-
-    this.setColorScheme(scheme);
-
-    // Listen for browser color scheme changes and update the theme accordingly
-    if (this.allowUserColorScheme) {
-      this.watchSystemColorSchemePreference(() => {
-        this.initColorScheme(forumDefault);
-      });
-    }
+    return scheme && !this.isColorSchemeDisabled(scheme) ? scheme : null;
   }
 
   getSystemColorSchemePreference(): ColorScheme | string {
     let colorScheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 
-    if (window.matchMedia('(prefers-contrast: more)').matches) {
+    if (window.matchMedia('(prefers-contrast: more)').matches && !this.isColorSchemeDisabled(`${colorScheme}-hc`)) {
       colorScheme += '-hc';
     }
 

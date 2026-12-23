@@ -5,6 +5,30 @@
     margin-bottom: 40px;
   }
 }
+.Checkbox--switch.AppearancePage-availableColorScheme {
+  margin: 0 0 18px;
+  font-weight: normal;
+
+  .helpText + & {
+    margin-top: 14px;
+  }
+
+  // Only the switch is faded, so the reason it can't be changed stays readable.
+  &.disabled {
+    opacity: 1;
+
+    .Checkbox-display {
+      opacity: 0.6;
+    }
+
+    input[type="checkbox"] {
+      cursor: not-allowed;
+    }
+  }
+}
+.AppearancePage-availableColorScheme-reason {
+  color: var(--muted-color);
+}
 .AppearancePage-splashScreen {
   display: flex;
   flex-direction: column;
