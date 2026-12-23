@@ -166,7 +166,7 @@ class ValidateCustomLess
 
     protected function hasDirtyCustomLessSettings(Saved|Saving $event): bool
     {
-        if (empty($this->customLessSettings)) {
+        if ($this->customLessSettings === []) {
             return false;
         }
 
@@ -177,6 +177,6 @@ class ValidateCustomLess
             }, $this->customLessSettings)
         );
 
-        return ! empty($dirtySettings);
+        return $dirtySettings !== [];
     }
 }

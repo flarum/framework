@@ -75,7 +75,7 @@ class Collection extends BaseCollection
         // @phpstan-ignore-next-line
         $models->filter(fn ($model) => ! is_null($model) && ! $model->relationLoaded($name))->load($relation);
 
-        if (empty($path)) {
+        if ($path === []) {
             return;
         }
 

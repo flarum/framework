@@ -34,7 +34,7 @@ class IndexJob extends AbstractJob
 
     public function handle(Container $container): void
     {
-        if (empty($this->models)) {
+        if ($this->models === []) {
             return;
         }
 

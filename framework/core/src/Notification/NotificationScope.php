@@ -90,7 +90,7 @@ class NotificationScope
     {
         $userIds = array_values(array_unique($userIds));
 
-        if (empty($userIds)) {
+        if ($userIds === []) {
             return [];
         }
 

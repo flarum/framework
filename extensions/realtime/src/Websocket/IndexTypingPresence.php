@@ -166,7 +166,7 @@ class IndexTypingPresence
      */
     public function touchTags(int $userId, array $claimedTagIds): void
     {
-        if (! $this->enabled() || ! class_exists(\Flarum\Tags\Tag::class) || empty($claimedTagIds)) {
+        if (! $this->enabled() || ! class_exists(\Flarum\Tags\Tag::class) || $claimedTagIds === []) {
             return;
         }
 

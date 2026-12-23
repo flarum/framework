@@ -29,7 +29,7 @@ class JsCompiler extends RevisionCompiler
      */
     protected function renderOutput(array $sources): ?string
     {
-        if (empty($sources)) {
+        if ($sources === []) {
             return null;
         }
 

@@ -95,7 +95,7 @@ class RouteCollection
 
     public function getRouteData(): array
     {
-        if (! empty($this->pendingRoutes)) {
+        if ($this->pendingRoutes !== []) {
             $this->applyRoutes();
         }
 
@@ -117,7 +117,7 @@ class RouteCollection
 
     public function getPath(string $name, array $parameters = []): string
     {
-        if (! empty($this->pendingRoutes)) {
+        if ($this->pendingRoutes !== []) {
             $this->applyRoutes();
         }
 

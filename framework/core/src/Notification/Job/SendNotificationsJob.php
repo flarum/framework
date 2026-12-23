@@ -45,7 +45,7 @@ class SendNotificationsJob extends AbstractJob
             fn (User $user) => ! in_array($user->id, $alreadyInserted, true)
         );
 
-        if (empty($newRecipients)) {
+        if ($newRecipients === []) {
             return;
         }
 
