@@ -28,7 +28,7 @@ use Ratchet\ConnectionInterface;
  * arrive after its headers. A request that starts while another one's body is
  * still coming in must not take that request's place.
  */
-class HttpControllerRequestStateTest extends TestCase
+final class HttpControllerRequestStateTest extends TestCase
 {
     private const APP_ID = '1';
     private const APP_KEY = 'test-app-key';

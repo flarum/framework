@@ -23,7 +23,7 @@ use s9e\TextFormatter\Parser;
  * Importing or saving many posts parses each one, and every parse fetched and
  * unserialized the whole cached formatter again, for a parser it already had.
  */
-class FormatterParserTest extends TestCase
+final class FormatterParserTest extends TestCase
 {
     private Repository $cache;
 

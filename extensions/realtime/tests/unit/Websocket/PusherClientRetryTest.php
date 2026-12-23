@@ -33,7 +33,7 @@ use PHPUnit\Framework\TestCase;
  * are siblings under `TransferException`, not parent and child. So a reset
  * escaped the SDK's own handling entirely.
  */
-class PusherClientRetryTest extends TestCase
+final class PusherClientRetryTest extends TestCase
 {
     private function request(): Request
     {

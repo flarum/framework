@@ -21,7 +21,7 @@ use PHPUnit\Framework\TestCase;
  *
  * These start several real processes against one run at the same time.
  */
-class ConcurrencyTest extends TestCase
+final class ConcurrencyTest extends TestCase
 {
     private string $dir;
     private string $log;

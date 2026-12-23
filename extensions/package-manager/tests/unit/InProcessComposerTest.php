@@ -37,7 +37,7 @@ use RuntimeException;
  * exactly as it was found, and nothing it does can leave a half-written state —
  * not even when the host kills the request part-way.
  */
-class InProcessComposerTest extends TestCase
+final class InProcessComposerTest extends TestCase
 {
     private string $dir;
 

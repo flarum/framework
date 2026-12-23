@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Undo is never offered across a core version change.
  */
-class UndoAcrossCoreChangeTest extends TestCase
+final class UndoAcrossCoreChangeTest extends TestCase
 {
     private string $dir;
 

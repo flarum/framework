@@ -12,7 +12,7 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use PHPUnit\Framework\TestCase;
 
-class AbandonedListTest extends TestCase
+final class AbandonedListTest extends TestCase
 {
     public function test_every_shape_of_entry_is_read_and_junk_is_skipped(): void
     {

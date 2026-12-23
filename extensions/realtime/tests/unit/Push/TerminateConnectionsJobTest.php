@@ -25,7 +25,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Pusher\Pusher;
 
-class TerminateConnectionsJobTest extends TestCase
+final class TerminateConnectionsJobTest extends TestCase
 {
     /** @var string[] */
     private array $logged = [];

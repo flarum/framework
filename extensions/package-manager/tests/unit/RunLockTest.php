@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
  * plainly rather than passed off as "busy" or quietly skipped.
  * flarum/framework#5357.
  */
-class RunLockTest extends TestCase
+final class RunLockTest extends TestCase
 {
     private string $dir;
 

@@ -16,7 +16,7 @@ use Flarum\ExtensionManager\Work\ReleaseNotes;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-class ReleaseNotesTest extends TestCase
+final class ReleaseNotesTest extends TestCase
 {
     private string $dir;
 

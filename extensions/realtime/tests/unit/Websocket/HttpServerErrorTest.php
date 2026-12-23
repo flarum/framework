@@ -27,7 +27,7 @@ use React\EventLoop\StreamSelectLoop;
  * Ratchet's IoServer catches only \Exception around a component, so an \Error
  * raised while handling client input would end the daemon for every user.
  */
-class HttpServerErrorTest extends TestCase
+final class HttpServerErrorTest extends TestCase
 {
     private const REQUEST = "GET /app/key HTTP/1.1\r\nHost: localhost\r\n\r\n";
 

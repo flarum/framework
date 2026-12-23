@@ -18,7 +18,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ConditionalMigrationTest extends TestCase
+final class ConditionalMigrationTest extends TestCase
 {
     protected string $path;
     protected ConnectionInterface $db;

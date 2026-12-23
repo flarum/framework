@@ -37,7 +37,7 @@ use RuntimeException;
  * ctime to now and nothing can set it back, so "two days later" is the clock
  * moving forward, which is also what really happens.
  */
-class PruneTest extends TestCase
+final class PruneTest extends TestCase
 {
     private const DAY = 86400;
 

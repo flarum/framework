@@ -15,7 +15,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-class ChangeTest extends TestCase
+final class ChangeTest extends TestCase
 {
     /**
      * A package name is the one piece of plan data that reaches the

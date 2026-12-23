@@ -13,7 +13,7 @@ use Flarum\Ai\Drivers;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class DriversTest extends TestCase
+final class DriversTest extends TestCase
 {
     #[Test]
     public function bedrock_is_offered_only_with_the_aws_sdk(): void

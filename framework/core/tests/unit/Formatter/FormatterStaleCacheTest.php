@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
 use s9e\TextFormatter\Configurator;
 use s9e\TextFormatter\Renderer;
 
-class FormatterStaleCacheTest extends TestCase
+final class FormatterStaleCacheTest extends TestCase
 {
     private string $cacheDir;
 

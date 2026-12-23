@@ -17,7 +17,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\StreamInterface;
 
-class JsonRpcMessagesTest extends TestCase
+final class JsonRpcMessagesTest extends TestCase
 {
     #[Test]
     public function a_body_of_unknown_size_is_read_up_to_the_limit_only(): void

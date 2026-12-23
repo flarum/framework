@@ -26,7 +26,7 @@ use Symfony\Component\Yaml\Yaml;
  * The host is simulated: open_basedir, the candidate list, PHP_BINARY and the
  * process runner are all injected, so a Plesk box can be asserted on a Mac.
  */
-class PhpBinaryDiagnosisTest extends TestCase
+final class PhpBinaryDiagnosisTest extends TestCase
 {
     private const PLESK_FPM = '/opt/plesk/php/8.5/sbin/php-fpm';
     private const PLESK_CLI = '/opt/plesk/php/8.5/bin/php';

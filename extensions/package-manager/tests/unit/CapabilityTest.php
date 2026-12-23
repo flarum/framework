@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
  * worse than having no panel at all: a host told it can update Flarum, that
  * cannot, fails halfway through instead of before starting.
  */
-class CapabilityTest extends TestCase
+final class CapabilityTest extends TestCase
 {
     private function withMemory(string $limit, callable $fn): mixed
     {

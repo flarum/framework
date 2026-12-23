@@ -31,7 +31,7 @@ use stdClass;
  * Laravel releases, and a stub that has to be chased every time tests less than
  * it costs.
  */
-class DriversTest extends TestCase
+final class DriversTest extends TestCase
 {
     private function queue(mixed $connection): QueueFactory
     {

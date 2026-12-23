@@ -21,7 +21,7 @@ use PHPUnit\Framework\TestCase;
  * caches. On the live box (2026-10-13) such a run went through every finalise
  * step and looked exactly like an update that happened.
  */
-class NothingMovedTest extends TestCase
+final class NothingMovedTest extends TestCase
 {
     private string $dir;
 

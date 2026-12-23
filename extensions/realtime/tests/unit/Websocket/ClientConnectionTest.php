@@ -25,7 +25,7 @@ use React\Socket\ServerInterface;
 /**
  * Over a real pair of sockets: how much a client leaves unread shows only there.
  */
-class ClientConnectionTest extends TestCase
+final class ClientConnectionTest extends TestCase
 {
     private LoopInterface $loop;
 

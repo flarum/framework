@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
  * (2.0.0-rc.8 → 2.0.0) found an old timestamp, skipped the wait, and was
  * judged while php-fpm still ran the old code (wowcraft, 2026-10-09).
  */
-class CodeLiveAtTest extends TestCase
+final class CodeLiveAtTest extends TestCase
 {
     private string $dir;
 

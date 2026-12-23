@@ -29,7 +29,7 @@ use PHPUnit\Framework\TestCase;
  * A PHP test guarding TypeScript is odd, but this suite is what runs on every
  * commit, and a rule nothing checks is a rule that lasts until the next time.
  */
-class JsxKeysTest extends TestCase
+final class JsxKeysTest extends TestCase
 {
     public function test_no_static_keys_in_any_component(): void
     {

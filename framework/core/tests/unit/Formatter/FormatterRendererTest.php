@@ -23,7 +23,7 @@ use s9e\TextFormatter\Renderer;
  * parser and the JavaScript as well as the renderer: each render fetched and
  * unserialized all of it again, for a renderer it already had.
  */
-class FormatterRendererTest extends TestCase
+final class FormatterRendererTest extends TestCase
 {
     private string $cacheDir;
 

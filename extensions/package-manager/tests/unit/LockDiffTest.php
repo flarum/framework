@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
  * exactly right, and it is also the screen somebody approves before their site
  * changes. A wrong diff is a lie they acted on.
  */
-class LockDiffTest extends TestCase
+final class LockDiffTest extends TestCase
 {
     private function lock(array $packages, array $dev = []): array
     {

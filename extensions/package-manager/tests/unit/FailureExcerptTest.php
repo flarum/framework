@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * What a failed `php flarum …` shows the person reading it.
  */
-class FailureExcerptTest extends TestCase
+final class FailureExcerptTest extends TestCase
 {
     /**
      * The customer case: an Xdebug trace prints the error first and then a

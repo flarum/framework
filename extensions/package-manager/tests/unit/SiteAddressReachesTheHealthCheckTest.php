@@ -31,7 +31,7 @@ use ReflectionParameter;
  * from one that is not needed, which is exactly why this is now required and
  * why that is asserted rather than assumed.
  */
-class SiteAddressReachesTheHealthCheckTest extends TestCase
+final class SiteAddressReachesTheHealthCheckTest extends TestCase
 {
     public function test_config_is_a_required_constructor_dependency(): void
     {

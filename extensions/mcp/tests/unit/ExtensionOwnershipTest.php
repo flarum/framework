@@ -17,7 +17,7 @@ use Flarum\Mcp\Tests\unit\Fixtures\ReplacedPostResource;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ExtensionOwnershipTest extends TestCase
+final class ExtensionOwnershipTest extends TestCase
 {
     protected function ownership(): ExtensionOwnership
     {

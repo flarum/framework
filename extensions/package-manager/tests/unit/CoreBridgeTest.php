@@ -43,7 +43,7 @@ use RuntimeException;
  * there is nothing to bridge. The bridge used to demand that migrate change
  * the recorded version, and undid every such update as a failure.
  */
-class CoreBridgeTest extends TestCase
+final class CoreBridgeTest extends TestCase
 {
     private string $dir;
 

@@ -20,7 +20,7 @@ use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory as ValidationFactory;
 use PHPUnit\Framework\TestCase;
 
-class AppSecretTest extends TestCase
+final class AppSecretTest extends TestCase
 {
     protected function setUp(): void
     {
