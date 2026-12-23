@@ -7,7 +7,10 @@ import UploadImageButton from '../../common/components/UploadImageButton';
 import AdminPage from './AdminPage';
 import ItemList from '../../common/utils/ItemList';
 import type Mithril from 'mithril';
-import Form from '../../common/components/Form';
+import type { IPageAttrs } from '../../common/components/Page';
+import indexOnTab from '../utils/indexOnTab';
+import type { GeneralIndexItem } from '../states/GeneralSearchIndex';
+import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import ThemeMode, { ColorScheme, type ColorSchemeData } from '../../common/components/ThemeMode';
 import Switch from '../../common/components/Switch';
 import AppIconPreview from './AppIconPreview';
@@ -26,59 +29,82 @@ export default class AppearancePage extends AdminPage {
     };
   }
 
-  content() {
-    return this.contentItems().toArray();
+  content(vnode: Mithril.Vnode<IPageAttrs, this>) {
+    return [this.pageTabs(vnode)];
+  }
+
+  settingsTabs(): SettingsTabConfig[] {
+    return [
+      {
+        id: 'colors',
+        icon: 'fas fa-palette',
+        label: app.translator.trans('core.admin.appearance.colors_heading'),
+        items: ['colors'],
+      },
+      {
+        id: 'color-schemes',
+        icon: 'fas fa-circle-half-stroke',
+        label: app.translator.trans('core.admin.appearance.sections.color_schemes.label'),
+        items: ['color-schemes'],
+      },
+      {
+        id: 'logos',
+        icon: 'fas fa-image',
+        label: app.translator.trans('core.admin.appearance.sections.logos.label'),
+        items: ['branding'],
+      },
+      {
+        id: 'custom-code',
+        icon: 'fas fa-code',
+        label: app.translator.trans('core.admin.appearance.sections.custom_code.label'),
+        items: ['custom-code'],
+      },
+    ];
+  }
+
+  pageItems() {
+    return this.contentItems();
   }
 
   contentItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
-    items.add(
-      'colors',
-      <Form className="AdminPage-settingsForm--sectioned">
-        {this.itemSections(this.colorItems(), [
-          {
-            id: 'appearance-colors',
-            icon: 'fas fa-palette',
-            label: app.translator.trans('core.admin.appearance.colors_heading'),
-            description: app.translator.trans('core.admin.appearance.colors_text'),
-            items: ['theme-colors', 'colored-header'],
-          },
-          {
-            id: 'appearance-color-schemes',
-            icon: 'fas fa-circle-half-stroke',
-            label: app.translator.trans('core.admin.appearance.sections.color_schemes.label'),
-            description: app.translator.trans('core.admin.appearance.sections.color_schemes.description'),
-            items: ['theme-modes', 'allow-user-color-scheme', 'show-theme-selector'],
-          },
-        ]).toArray()}
-      </Form>,
-      100
-    );
+    const colors = this.itemSections(this.colorItems(), [
+      {
+        id: 'appearance-colors',
+        description: app.translator.trans('core.admin.appearance.colors_text'),
+        items: ['theme-colors', 'colored-header'],
+      },
+      {
+        id: 'appearance-color-schemes',
+        description: app.translator.trans('core.admin.appearance.sections.color_schemes.description'),
+        items: ['theme-modes', 'allow-user-color-scheme', 'show-theme-selector'],
+      },
+    ]);
 
-    items.add(
-      'branding',
-      <Form className="AdminPage-settingsForm--sectioned">
-        {this.itemSections(this.brandingItems(), [
-          {
-            id: 'appearance-logos',
-            icon: 'fas fa-image',
-            label: app.translator.trans('core.admin.appearance.sections.logos.label'),
-            description: app.translator.trans('core.admin.appearance.sections.logos.description'),
-            items: ['logo', 'logo-dark-mode', 'email-logo', 'favicon', 'app-icon', 'app-icon-background', 'splash-screen'],
-            footer: <div className="Form-group">{this.submitButton()}</div>,
-          },
-          {
-            id: 'appearance-custom-code',
-            icon: 'fas fa-code',
-            label: app.translator.trans('core.admin.appearance.sections.custom_code.label'),
-            description: app.translator.trans('core.admin.appearance.sections.custom_code.description'),
-            items: ['custom-header', 'custom-footer', 'custom-css'],
-          },
-        ]).toArray()}
-      </Form>,
-      90
-    );
+    const branding = this.itemSections(this.brandingItems(), [
+      {
+        id: 'appearance-logos',
+        description: app.translator.trans('core.admin.appearance.sections.logos.description'),
+        items: ['logo', 'logo-dark-mode', 'email-logo', 'favicon', 'app-icon', 'app-icon-background', 'splash-screen'],
+      },
+      {
+        id: 'appearance-custom-code',
+        description: app.translator.trans('core.admin.appearance.sections.custom_code.description'),
+        items: ['custom-header', 'custom-footer', 'custom-css'],
+      },
+    ]);
+
+    const add = (key: string, sections: ItemList<Mithril.Children>, ids: string[], priority: number) => {
+      const content = ids.filter((id) => sections.has(id)).map((id) => sections.get(id));
+
+      if (content.length) items.add(key, content, priority);
+    };
+
+    add('colors', colors, ['ungrouped', 'appearance-colors'], 100);
+    add('color-schemes', colors, ['appearance-color-schemes'], 95);
+    add('branding', branding, ['ungrouped', 'appearance-logos'], 90);
+    add('custom-code', branding, ['appearance-custom-code'], 80);
 
     return items;
   }
@@ -345,8 +371,6 @@ export default class AppearancePage extends AdminPage {
       );
     }
 
-    items.add('submit', <div className="Form-group">{this.submitButton()}</div>, 0);
-
     return items;
   }
 
@@ -484,12 +508,22 @@ export default class AppearancePage extends AdminPage {
       link: app.route('appearance'),
     });
 
-    app.generalIndex.for('core-appearance').add('settings', [
+    const index = (tab: string, label: string, items: GeneralIndexItem[]) =>
+      app.generalIndex.for('core-appearance').add('settings', indexOnTab('appearance', tab, label, items));
+
+    index('colors', app.translator.trans('core.admin.appearance.colors_heading', {}, true), [
       {
         id: 'colors_heading',
         label: app.translator.trans('core.admin.appearance.colors_heading', {}, true),
         help: app.translator.trans('core.admin.appearance.colors_text', {}, true),
       },
+      {
+        id: 'colored_header',
+        label: app.translator.trans('core.admin.appearance.colored_header_label', {}, true),
+      },
+    ]);
+
+    index('color-schemes', app.translator.trans('core.admin.appearance.sections.color_schemes.label', {}, true), [
       {
         id: 'color_scheme',
         label: app.translator.trans('core.admin.appearance.color_scheme_label', {}, true),
@@ -511,10 +545,9 @@ export default class AppearancePage extends AdminPage {
         help: app.translator.trans('core.admin.appearance.show_theme_selector_help', {}, true),
         visible: () => !!Number(app.data.settings.allow_user_color_scheme),
       },
-      {
-        id: 'colored_header',
-        label: app.translator.trans('core.admin.appearance.colored_header_label', {}, true),
-      },
+    ]);
+
+    index('logos', app.translator.trans('core.admin.appearance.sections.logos.label', {}, true), [
       {
         id: 'logo_heading',
         label: app.translator.trans('core.admin.appearance.logo_heading', {}, true),
@@ -545,6 +578,9 @@ export default class AppearancePage extends AdminPage {
         label: app.translator.trans('core.admin.appearance.app_start_page_label', {}, true),
         help: app.translator.trans('core.admin.appearance.app_start_page_help', {}, true),
       },
+    ]);
+
+    index('custom-code', app.translator.trans('core.admin.appearance.sections.custom_code.label', {}, true), [
       {
         id: 'custom_header_heading',
         label: app.translator.trans('core.admin.appearance.custom_header_heading', {}, true),

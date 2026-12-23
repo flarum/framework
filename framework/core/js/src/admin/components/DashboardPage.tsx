@@ -48,7 +48,7 @@ export default class DashboardPage extends AdminPage {
             type: 'error',
             dismissible: false,
             controls: [
-              <Link className="Button Button--link" href={app.route('advanced', { modal: 'extension-bisect' })}>
+              <Link className="Button Button--link" href={app.route('advanced', { modal: 'extension-bisect', tab: 'maintenance' })}>
                 {app.translator.trans('core.lib.notices.bisecting_continue')}
               </Link>,
             ],
@@ -68,7 +68,7 @@ export default class DashboardPage extends AdminPage {
             type: 'warning',
             dismissible: false,
             controls: [
-              <Link className="Button Button--link" href={app.route('advanced')}>
+              <Link className="Button Button--link" href={app.route('advanced', { tab: 'queue' })}>
                 {app.translator.trans('core.admin.dashboard.queue_paused_manage')}
               </Link>,
             ],

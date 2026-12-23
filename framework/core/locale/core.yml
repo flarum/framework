@@ -92,7 +92,7 @@ core:
         backoff_label: Backoff (seconds)
         backoff_help: Time to wait before retrying a failed job. Default is 0 seconds.
       search:
-        section_label: Search Drivers
+        section_label: Search
         driver_heading: "Search Driver: {model}"
         driver_text: Select a driver to be used for searching this model.
         driver_options:
@@ -495,7 +495,7 @@ core:
       send_test_mail_button: Send
       send_test_mail_heading: Send Test Mail
       send_test_mail_success: "Test mail sent successfully!"
-      send_test_mail_text: "This will send an email using the above configuration to your email, {email}."
+      send_test_mail_text: "This will send an email using your saved configuration to your email, {email}."
       smtp_heading: SMTP Settings
       smtp_description: "Configure SMTP connection settings. Common configurations: Port 587 with TLS, or Port 465 with SSL."
       suppress_bounced_label: Stop emailing bounced addresses
