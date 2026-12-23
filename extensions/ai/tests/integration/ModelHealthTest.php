@@ -454,7 +454,7 @@ class ModelHealthTest extends ConsoleTestCase
         $stored = json_decode((string) $this->database()->table('settings')->where('key', 'flarum-ai.model_issues')->value('value'), true);
         $this->assertSame('failed', $stored['azure']['azure-x']['status'] ?? null);
         // And the admin is shown it straight away.
-        $this->assertSame(['azure/azure-x'], array_map(fn ($issue): string => $issue['connection'].'/'.$issue['model'], $result['issues']));
+        $this->assertSame(['azure/azure-x'], array_map(fn (array $issue): string => $issue['connection'].'/'.$issue['model'], $result['issues']));
     }
 
     #[Test]

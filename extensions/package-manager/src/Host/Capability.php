@@ -280,8 +280,8 @@ class Capability
             return [];
         }
 
-        $tokens = array_column(array_filter($blockers, fn ($b): bool => $b['why'] === 'token'), 'url');
-        $git = array_column(array_filter($blockers, fn ($b): bool => $b['why'] === 'git'), 'url');
+        $tokens = array_column(array_filter($blockers, fn (array $b): bool => $b['why'] === 'token'), 'url');
+        $git = array_column(array_filter($blockers, fn (array $b): bool => $b['why'] === 'git'), 'url');
 
         return [[
             'id' => 'git',

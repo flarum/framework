@@ -89,7 +89,7 @@ class ListWithFulltextSearchTest extends TestCase
 
         $this->assertEquals(200, $response->getStatusCode(), $body);
 
-        $ids = array_map(function ($row) {
+        $ids = array_map(function (array $row) {
             return $row['id'];
         }, $data['data']);
 
@@ -112,7 +112,7 @@ class ListWithFulltextSearchTest extends TestCase
         );
 
         $data = json_decode($response->getBody()->getContents(), true);
-        $ids = array_map(function ($row) {
+        $ids = array_map(function (array $row) {
             return $row['id'];
         }, $data['data']);
 
@@ -135,7 +135,7 @@ class ListWithFulltextSearchTest extends TestCase
         );
 
         $data = json_decode($response->getBody()->getContents(), true);
-        $ids = array_map(function ($row) {
+        $ids = array_map(function (array $row) {
             return $row['id'];
         }, $data['data']);
 
@@ -159,7 +159,7 @@ class ListWithFulltextSearchTest extends TestCase
         );
 
         $data = json_decode($response->getBody()->getContents(), true);
-        $ids = array_map(function ($row) {
+        $ids = array_map(function (array $row) {
             return $row['id'];
         }, $data['data']);
 

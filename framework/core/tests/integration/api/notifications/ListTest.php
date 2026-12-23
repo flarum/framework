@@ -158,7 +158,7 @@ class ListTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
 
         $body = json_decode((string) $response->getBody(), true);
-        $included = array_map(fn ($resource): string => $resource['type'].':'.$resource['id'], $body['included'] ?? []);
+        $included = array_map(fn (array $resource): string => $resource['type'].':'.$resource['id'], $body['included'] ?? []);
 
         $this->assertContains('discussions:1', $included, 'The post subject\'s discussion should be eager-loaded.');
     }

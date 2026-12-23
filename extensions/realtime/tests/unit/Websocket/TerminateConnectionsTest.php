@@ -395,7 +395,7 @@ class TerminateConnectionsTest extends TestCase
 
         $errors = array_values(array_filter(
             array_map(fn (string $frame): mixed => json_decode($frame, true), preg_split('/(?<=\})(?=\{"event")/', $declined->received)),
-            fn ($frame): bool => ($frame['event'] ?? null) === 'pusher:subscription_error'
+            fn (array $frame): bool => ($frame['event'] ?? null) === 'pusher:subscription_error'
         ));
         $this->assertEqualsCanonicalizing(['private-user=2', 'private-typing=5'], array_column($errors, 'channel'));
         $this->assertSame(403, json_decode($errors[0]['data'], true)['status']);

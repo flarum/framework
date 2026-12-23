@@ -156,7 +156,7 @@ class StateController implements RequestHandlerInterface
             ];
         }
 
-        usort($out, fn ($a, $b): int => strcasecmp($a['name'], $b['name']));
+        usort($out, fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
 
         return $out;
     }

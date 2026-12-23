@@ -115,7 +115,7 @@ class ReadReceiptsTest extends TestCase
         $receipts = $dialog['attributes']['readReceipts'];
 
         if (is_array($receipts)) {
-            usort($receipts['readers'], fn ($a, $b): int => $a['userId'] <=> $b['userId']);
+            usort($receipts['readers'], fn (array $a, array $b): int => $a['userId'] <=> $b['userId']);
         }
 
         return $receipts;
@@ -305,7 +305,7 @@ class ReadReceiptsTest extends TestCase
 
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
         $this->assertSame([['type' => 'users', 'id' => '6']], $body['data']['relationships']['readers']['data']);
-        $this->assertContains('6', array_column(array_filter($body['included'], fn ($item): bool => $item['type'] === 'users'), 'id'));
+        $this->assertContains('6', array_column(array_filter($body['included'], fn (array $item): bool => $item['type'] === 'users'), 'id'));
 
         // Not worked out unless asked for.
         $response = $this->send($this->request('GET', '/api/dialogs/103', ['authenticatedAs' => 3]));

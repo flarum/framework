@@ -42,7 +42,7 @@ class SelfDemotionGuard
             return;
         }
 
-        $adminGroups = array_filter($groups, function ($group): bool {
+        $adminGroups = array_filter($groups, function (array $group): bool {
             return $group['id'] == Group::ADMINISTRATOR_ID;
         });
 
