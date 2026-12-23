@@ -607,7 +607,7 @@ class UserResource extends AbstractDatabaseResource
             'email' => $this->validationError('email', $user->email, $context, onlyUnique: true),
         ]);
 
-        if (! $errors) {
+        if ($errors === []) {
             return;
         }
 

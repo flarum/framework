@@ -102,7 +102,7 @@ class TagFilter implements FilterInterface
         /** @var Collection<string, int> $map */
         $map = new Collection();
 
-        if (! $slugs) {
+        if ($slugs === []) {
             return $map;
         }
 

@@ -243,7 +243,7 @@ trait HasEagerLoading
      */
     private function fieldForRelation(Relation $relation, array $fields, array $parents, FlarumContext $context): ToOne|ToMany|null
     {
-        if (! $parents) {
+        if ($parents === []) {
             return reset($fields) ?: null;
         }
 

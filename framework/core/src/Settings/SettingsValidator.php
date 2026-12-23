@@ -75,7 +75,7 @@ class SettingsValidator extends AbstractValidator
             $callable($this, $validator);
         }
 
-        if ($dottedRules) {
+        if ($dottedRules !== []) {
             // Not `appendRules()`: its `array_merge_recursive()` renumbers numeric setting keys.
             $merged = $validator->getRulesWithoutPlaceholders();
 

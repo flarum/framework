@@ -128,7 +128,7 @@ class StickyWithCustomDefaultSortTest extends TestCase
     {
         $response = $this->send(
             $this->request('GET', '/api/discussions', ['authenticatedAs' => $actor])
-                ->withQueryParams($page ? ['page' => $page] : [])
+                ->withQueryParams($page !== [] ? ['page' => $page] : [])
         );
 
         $body = $response->getBody()->getContents();

@@ -94,12 +94,12 @@ class ApiResult
             }
         }
 
-        if ($included) {
+        if ($included !== []) {
             $payload['included'] = array_values($included);
         }
 
         $meta = $this->meta();
-        if ($meta) {
+        if ($meta !== []) {
             $payload['meta'] = $meta;
         }
 
@@ -138,7 +138,7 @@ class ApiResult
             };
         }
 
-        if ($relationships) {
+        if ($relationships !== []) {
             $simple['relationships'] = $relationships;
         }
 

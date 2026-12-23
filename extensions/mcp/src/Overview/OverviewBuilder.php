@@ -174,10 +174,10 @@ class OverviewBuilder
             $notes[] = $more;
         }
 
-        $body = $notes ? "\nNotes:\n".implode("\n", $notes)."\n" : '';
+        $body = $notes !== [] ? "\nNotes:\n".implode("\n", $notes)."\n" : '';
         $room = static::INSTRUCTIONS_LENGTH - mb_strlen($head) - mb_strlen($tail) - mb_strlen($body);
 
-        if ($lines) {
+        if ($lines !== []) {
             $list = "\nEnabled extensions:\n".implode("\n", $lines)."\n";
 
             if (mb_strlen($list) > $room) {
@@ -220,7 +220,7 @@ class OverviewBuilder
 
         $more = count($titles) - count($shown);
 
-        return "\nEnabled extensions: ".implode(', ', $shown).($more ? ($shown ? ', and ' : '')."$more more (see flarum://forum)" : '').".\n";
+        return "\nEnabled extensions: ".implode(', ', $shown).($more ? ($shown !== [] ? ', and ' : '')."$more more (see flarum://forum)" : '').".\n";
     }
 
     /**
