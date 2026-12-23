@@ -149,14 +149,12 @@ class Settings implements ExtenderInterface
             });
         }
 
-        if (! empty($this->resetWhen)) {
-            foreach ($this->resetWhen as $key => $callback) {
-                Arr::set(
-                    SetSettingsController::$resetWhen,
-                    $key,
-                    ContainerUtil::wrapCallback($callback, $container)
-                );
-            }
+        foreach ($this->resetWhen as $key => $callback) {
+            Arr::set(
+                SetSettingsController::$resetWhen,
+                $key,
+                ContainerUtil::wrapCallback($callback, $container)
+            );
         }
 
         if (! empty($this->settings)) {
