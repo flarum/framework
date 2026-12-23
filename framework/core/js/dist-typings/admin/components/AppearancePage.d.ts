@@ -1,6 +1,7 @@
 import AdminPage from './AdminPage';
 import ItemList from '../../common/utils/ItemList';
 import type Mithril from 'mithril';
+import { type ColorSchemeData } from '../../common/components/ThemeMode';
 export default class AppearancePage extends AdminPage {
     headerInfo(): {
         className: string;
@@ -27,6 +28,21 @@ export default class AppearancePage extends AdminPage {
      */
     startPageOptions(): Record<string, string>;
     colorItems(): ItemList<Mithril.Children>;
+    usersCanChooseColorScheme(): boolean;
+    availableColorSchemes(): Mithril.Children;
+    availableColorSchemeItems(): ItemList<Mithril.Children>;
+    /**
+     * Whether a scheme has to be available, or can't be, because of the other
+     * choices on this page, and why. `null` when it is up to the admin. The server applies
+     * the same rules in `Flarum\Frontend\ColorSchemes::disabled()`.
+     */
+    fixedColorSchemeAvailability(scheme: string): {
+        available: boolean;
+        reason: Mithril.Children;
+    } | null;
+    disabledColorSchemes(): string[];
+    setColorSchemeAvailable(scheme: string, available: boolean): void;
+    colorSchemeLabel(scheme: ColorSchemeData): Mithril.Children;
     onsaved(): void;
     static register(): void;
 }

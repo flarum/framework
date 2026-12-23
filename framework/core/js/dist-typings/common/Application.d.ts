@@ -17,7 +17,7 @@ import Model, { SavedModelData } from './Model';
 import IHistory from './IHistory';
 import IExtender from './extenders/IExtender';
 import SearchManager from './SearchManager';
-import { ColorScheme } from './components/ThemeMode';
+import { ColorScheme, type ColorSchemeData } from './components/ThemeMode';
 export type FlarumScreens = 'phone' | 'tablet' | 'desktop' | 'desktop-hd';
 export type FlarumGenericRoute = RouteItem<any, any, any>;
 export interface FlarumRequestOptions<ResponseType> extends Omit<Mithril.RequestOptions<ResponseType>, 'extract'> {
@@ -283,6 +283,17 @@ export default class Application {
     }>): void;
     protected mount(basePath?: string): void;
     private initColorScheme;
+    defaultColorScheme(): ColorScheme | string;
+    /**
+     * The schemes on offer: only the default when users can't choose.
+     */
+    availableColorSchemes(): ColorSchemeData[];
+    protected isColorSchemeDisabled(scheme: ColorScheme | string): boolean;
+    /**
+     * The scheme this visitor chose, or `null` when they have no choice, never
+     * made one, or made one the forum has turned off.
+     */
+    protected chosenColorScheme(): ColorScheme | string | null;
     getSystemColorSchemePreference(): ColorScheme | string;
     watchSystemColorSchemePreference(callback: () => void): void;
     setColorScheme(scheme: ColorScheme | string): void;
