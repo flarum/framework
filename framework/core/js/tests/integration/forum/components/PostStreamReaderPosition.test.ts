@@ -166,6 +166,58 @@ test('a failed jump deep in the discussion leaves no placeholders behind', async
   expect(stream.posts()).not.toContain(null);
 });
 
+describe('a jump replaced by a later one', () => {
+  // Posts 61-80 loaded, and jumps whose requests wait for the test.
+  function jumping() {
+    const { discussion, push } = discussionWith([0, 0]);
+    const stream = new PostStreamState(discussion, push(60, 80));
+    const requests = [];
+    jest.spyOn(app.store, 'find').mockImplementation(() => new Promise((resolve, reject) => requests.push({ resolve, reject })));
+    jest.spyOn(m, 'redraw').mockImplementation(() => {});
+
+    return { stream, push, requests };
+  }
+
+  test('to a number leaves the window alone when its posts arrive', async () => {
+    const { stream, push, requests } = jumping();
+
+    const replaced = stream.goToNumber(110);
+    await stream.goToNumber(72);
+    m.redraw.mockClear();
+    requests[0].resolve(push(100, 120));
+    await replaced;
+
+    expect([stream.visibleStart, stream.visibleEnd]).toEqual([60, 80]);
+    // A redraw would use up the scroll of a later jump still waiting for its posts.
+    expect(m.redraw).not.toHaveBeenCalled();
+  });
+
+  test('to an index leaves the window alone when its posts arrive', async () => {
+    const { stream, push, requests } = jumping();
+
+    const replaced = stream.goToIndex(110);
+    const latest = stream.goToNumber(30);
+    requests[1].resolve(push(20, 40));
+    await latest;
+    requests[0].resolve(push(100, 120));
+    await replaced;
+
+    expect([stream.visibleStart, stream.visibleEnd]).toEqual([20, 40]);
+  });
+
+  test('leaves the later jump waiting when it fails', async () => {
+    const { stream, requests } = jumping();
+
+    const replaced = stream.goToNumber(110);
+    stream.goToNumber(30);
+    requests[0].reject(new Error('offline'));
+    await replaced;
+
+    expect(stream.needsScroll).toBe(true);
+    expect(stream.paused).toBe(true);
+  });
+});
+
 test('keeps loading pages after a request fails', async () => {
   const { stream, requests } = await streamLoadingAPage();
 
@@ -291,6 +343,21 @@ describe('PostStream keeps the reader in place', () => {
     expect(onScreen()).toBe('30');
     expect(window.scrollY).toBe(30 * postHeight);
     expect(stream.scrollAdjustment).toBe(20 * (postHeight - placeholderHeight));
+  });
+
+  // A link to a deleted post.
+  test('keeps the post on screen in place while a jump whose post does not exist settles', async () => {
+    const { stream, push, component } = mount([20, 60]);
+    window.scrollY = 20 * placeholderHeight + 10 * postHeight;
+    component.settling = true;
+    component.settlingTarget = { number: 999 };
+
+    push(0, 20);
+    stream.keepReaderInPlace = true;
+    m.redraw.sync();
+    await flush();
+
+    expect(onScreen()).toBe('30');
   });
 
   test('keeps what the browser scrolled during the redraw', async () => {
@@ -423,6 +490,28 @@ describe('PostStream keeps the reader in place', () => {
     expect(stream.visibleStart).toBe(41);
     expect(space()).toBeNull();
     expect(stream.keptSpace).toBe(0);
+  });
+
+  test('draws kept posts with a time gap in place, without a scroll write', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const { stream, push, component } = mount([0, 0], 60);
+    push(0, 120, (index) => new Date(Date.UTC(2026, 0, 1) + (index >= 21 ? 10 * day : 0)));
+    m.redraw.sync();
+    await flush();
+    jest.spyOn(app.store, 'find').mockImplementation(() => new Promise(() => {}));
+    window.scrollY = 45 * postHeight + timeGapHeight;
+    stream._loadNext();
+    Object.values(stream.loadPageTimeouts).forEach(clearTimeout);
+    stream.pagesLoading = 0;
+    await flush();
+    // 100 px into post 21, below its time gap.
+    window.scrollY = 21 * postHeight + timeGapHeight + 100;
+
+    component.onscroll();
+    await flush();
+
+    expect(onScreen()).toBe('21');
+    expect(writes).toBe(0);
   });
 
   test('a jump drops the kept space', async () => {
@@ -613,6 +702,34 @@ describe('PostStream keeps the reader in place', () => {
     // As in a browser: the test setup's runs at once, which ScrollListener isn't made for.
     jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => setTimeout(callback, 16));
   }
+
+  test('draws kept posts without unloading posts on screen in a window taller than two pages of posts', async () => {
+    const { stream, component } = await readingOnPastUnloadedPosts();
+    windowOf(() => 50 * postHeight);
+    window.scrollY = 41 * postHeight - 50;
+
+    component.onscroll();
+    await flush();
+
+    expect(stream.visibleStart).toBe(30);
+    expect(stream.visibleEnd).toBe(80);
+  });
+
+  // loadNext() ignores a call within 300 ms of the last, and at the end of the page no scroll event follows it.
+  test.each([
+    ['loads the next page for a reader at the end of the page', 0, 1],
+    ['loads nothing for a reader further up', 2000, 0],
+  ])('once a page has arrived, %s', async (_, distance, calls) => {
+    const { stream } = mount([0, 60]);
+    windowOf(() => 800);
+    window.scrollY = pageHeight() - 800 - distance;
+
+    stream.pageArrived = true;
+    m.redraw.sync();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(stream.loadNext).toHaveBeenCalledTimes(calls);
+  });
 
   // flarum/embed sizes its iframe to the page, so the end of the page is always near.
   test('does not load page after page by itself in a window as tall as its page', async () => {

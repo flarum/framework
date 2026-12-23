@@ -54,7 +54,7 @@ export default class PostStreamState {
 
   /**
    * A page of posts has arrived, or a jump has failed. PostStream ignores
-   * scrolling until then, so it checks once for a reader at the top of the page.
+   * scrolling until then, so it checks once for a reader at either end of the page.
    */
   pageArrived = false;
 
@@ -102,6 +102,12 @@ export default class PostStreamState {
   forceUpdateScrubber = false;
 
   loadPromise: Promise<void> | null = null;
+
+  /**
+   * Counts the jumps, so that one replaced by a later jump leaves the stream
+   * alone when its posts arrive or fail to load.
+   */
+  protected jumps = 0;
 
   loadNext: () => void;
   loadPrevious: () => void;
@@ -176,8 +182,9 @@ export default class PostStreamState {
     }
 
     this.paused = true;
+    const jump = ++this.jumps;
 
-    this.loadPromise = this.loadNearNumber(number).catch(() => this.loadFailed());
+    this.loadPromise = this.loadNearNumber(number).catch(() => this.loadFailed(jump));
 
     this.needsScroll = true;
     this.targetPost = { number };
@@ -189,7 +196,9 @@ export default class PostStreamState {
     // start scrolling to items. Calling redraw early causes issues.
     // Since this is only used for external navigation to the post stream, the delay
     // before the stream is moved is not an issue.
-    return this.loadPromise.then(() => m.redraw());
+    return this.loadPromise.then(() => {
+      if (jump === this.jumps) m.redraw();
+    });
   }
 
   /**
@@ -197,8 +206,9 @@ export default class PostStreamState {
    */
   goToIndex(index: number, noAnimation = false): Promise<void> {
     this.paused = true;
+    const jump = ++this.jumps;
 
-    this.loadPromise = this.loadNearIndex(index).catch(() => this.loadFailed());
+    this.loadPromise = this.loadNearIndex(index).catch(() => this.loadFailed(jump));
 
     this.needsScroll = true;
     this.targetPost = { index };
@@ -215,7 +225,9 @@ export default class PostStreamState {
    * the stream stops waiting for the jump, so the reader can scroll and the
    * page that asked for it (such as a discussion still loading) can carry on.
    */
-  protected loadFailed(): void {
+  protected loadFailed(jump: number): void {
+    if (jump !== this.jumps) return;
+
     this.paused = false;
     this.needsScroll = false;
     this.pageArrived = true;
@@ -235,12 +247,16 @@ export default class PostStreamState {
     // the jump's arrive, also when the request fails.
     if (!this.visibleEnd) this.reset();
 
+    const jump = this.jumps;
+
     return app.store
       .find<Post[]>('posts', {
         filter: { discussion: this.discussion.id() as string },
         page: { near: number },
       })
       .then((posts) => {
+        if (jump !== this.jumps) return;
+
         this.reset();
         this.show(posts);
       });
@@ -261,7 +277,11 @@ export default class PostStreamState {
 
     this.reset(start, end);
 
-    return this.loadRange(start, end).then(this.show.bind(this));
+    const jump = this.jumps;
+
+    return this.loadRange(start, end).then((posts) => {
+      if (jump === this.jumps) this.show(posts);
+    });
   }
 
   /**

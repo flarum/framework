@@ -251,8 +251,9 @@ export default class PostStream extends Component {
     // A jump starts a new window; reset() dropped its kept space.
     if (!this.stream.paused) this.keepSpaceOfUnloadedPosts(ids, drawn);
 
-    // A jump moves the reader on purpose, and settling keeps its target in place.
-    this.readerAnchor = this.stream.keepReaderInPlace && !this.stream.paused && !this.settling ? this.itemOnScreen(ids, drawn) : null;
+    // A jump moves the reader on purpose, and settling keeps its target in place, unless that post doesn't exist.
+    const settlingInPlace = this.settling && this.$settlingTargetItem()?.length;
+    this.readerAnchor = this.stream.keepReaderInPlace && !this.stream.paused && !settlingInPlace ? this.itemOnScreen(ids, drawn) : null;
     this.stream.keepReaderInPlace = false;
 
     // Once the whole redraw is done, after the posts' own hooks (Mithril runs ours before theirs), before the
@@ -269,8 +270,8 @@ export default class PostStream extends Component {
     if (this.stream.pageArrived) {
       this.stream.pageArrived = false;
       clearTimeout(this.pageArrivedTimeout);
-      // After loadPrevious()'s throttle.
-      this.pageArrivedTimeout = setTimeout(() => this.loadAboveTheTop(), 300);
+      // After the throttle of loadNext() and loadPrevious().
+      this.pageArrivedTimeout = setTimeout(() => this.loadPastPageEnds(), 300);
     }
   }
 
@@ -336,14 +337,21 @@ export default class PostStream extends Component {
   }
 
   /**
-   * A reader at the top of the page can't scroll up, so no scroll event loads
-   * the posts above. Only there: a window as tall as its page, such as an
-   * embed's, is always near its end and would load page after page.
+   * A reader at the top or the end of the page can't scroll on, so no scroll
+   * event loads the posts past it. Not in a window as tall as its page, such as
+   * an embed's: always at both ends, it would load page after page.
    */
-  loadAboveTheTop() {
-    const scrolls = $(document).height() > $(window).height();
+  loadPastPageEnds() {
+    const { stream } = this;
+    const top = $(window).scrollTop();
+    const below = $(document).height() - $(window).height() - top;
 
-    if (scrolls && this.stream.visibleStart > 0 && $(window).scrollTop() <= 0) this.scrollListener.loop();
+    if (top <= 0) {
+      if (below > 0 && stream.visibleStart > 0) this.scrollListener.loop();
+    } else if (below < 300 && stream.visibleEnd < stream.count() && !stream.paused && !stream.pagesLoading) {
+      // Only the next page: near both edges of the window, the listener would load and unload forever.
+      requestAnimationFrame(() => stream.loadNext());
+    }
   }
 
   /**
@@ -378,7 +386,11 @@ export default class PostStream extends Component {
 
     let start = index;
     while (start > index - loadCount / 2 && stream.keptHeights.has(ids[start - 1])) start--;
-    const end = stream.sanitizeIndex(start + loadCount * 2);
+    // Posts still on screen stay, as in a window taller than two pages of posts.
+    const onScreen = Array.from(this.element.querySelectorAll('.PostStream-item[data-index]')).filter(
+      (item) => item.getBoundingClientRect().top < $(window).height()
+    ).length;
+    const end = stream.sanitizeIndex(Math.max(start + loadCount * 2, onScreen && stream.visibleStart + onScreen));
 
     // Kept posts after the new window end up below the reader, where no space is kept.
     for (const id of ids.slice(end, stream.visibleStart)) {
@@ -391,8 +403,9 @@ export default class PostStream extends Component {
     const scrollY = $(window).scrollTop();
     m.redraw.sync();
 
-    // Their height can have changed since, as after a rotation.
-    this.readerAnchor = { item: {}, id: ids[index], edge: 'top', at: this.getMarginTop() + distance, scrollY };
+    // Their height can have changed since, as after a rotation. A post's own time gap is in the space of the post above it.
+    const item = this.element.querySelector(`.PostStream-item[data-id="${ids[index]}"]`);
+    if (item) this.readerAnchor = { item, id: ids[index], edge: 'top', at: this.getMarginTop() + distance - timeGapHeight(item), scrollY };
     this.restoreReaderPosition();
 
     // Kept posts were drawn, so the store has them, unless a request failed or something removed them.
