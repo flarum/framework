@@ -9,6 +9,8 @@
 
 namespace Flarum\Realtime\Tests\unit\Extend;
 
+use Flarum\Messages\Dialog;
+use Flarum\Messages\DialogMessage;
 use Flarum\Realtime\Extend\Realtime as RealtimeExtender;
 use Flarum\Realtime\Push\RealtimeRegistry;
 use Flarum\Realtime\Websocket\Settings;
@@ -163,15 +165,15 @@ class RealtimeExtenderTest extends TestCase
     public function register_model_endpoint_registers_with_registry(): void
     {
         $extender = (new RealtimeExtender())
-            ->registerModelEndpoint('Flarum\\Messages\\Dialog', 'dialogs')
-            ->registerModelEndpoint('Flarum\\Messages\\DialogMessage', 'dialog-messages');
+            ->registerModelEndpoint(Dialog::class, 'dialogs')
+            ->registerModelEndpoint(DialogMessage::class, 'dialog-messages');
 
         $this->runExtender($extender);
 
         $endpoints = $this->registry->getModelEndpoints();
 
-        $this->assertSame('dialogs', $endpoints['Flarum\\Messages\\Dialog']);
-        $this->assertSame('dialog-messages', $endpoints['Flarum\\Messages\\DialogMessage']);
+        $this->assertSame('dialogs', $endpoints[Dialog::class]);
+        $this->assertSame('dialog-messages', $endpoints[DialogMessage::class]);
     }
 
     #[Test]
