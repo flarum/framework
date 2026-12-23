@@ -103,8 +103,10 @@ export default class PostStreamState {
   constructor(discussion: Discussion, includedPosts: Post[] = []) {
     this.discussion = discussion;
 
-    this.loadNext = throttle(300, this._loadNext);
-    this.loadPrevious = throttle(300, this._loadPrevious);
+    // No trailing call: it would run from a timer, and during momentum iOS drops scroll writes made outside a frame.
+    // While the reader scrolls, the scroll listener calls again in its next frame.
+    this.loadNext = throttle(300, true, this._loadNext);
+    this.loadPrevious = throttle(300, true, this._loadPrevious);
 
     this.show(includedPosts);
   }

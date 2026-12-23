@@ -329,6 +329,36 @@ describe('PostStreamState page unloading', () => {
     expect(stream.endAfterLoadingPrevious()).toBe(40);
   });
 
+  // A trailing call would run from a timer, and iOS drops scroll writes made outside a frame during momentum.
+  it.each(['loadNext', 'loadPrevious'] as const)('%s only loads when it is called, never from a timer', (method) => {
+    jest.useFakeTimers();
+    const stream = streamOver(40, 80);
+    const loadPage = jest.fn();
+    stream.loadPage = loadPage;
+
+    stream[method]();
+    stream[method]();
+    jest.advanceTimersByTime(1000);
+    jest.useRealTimers();
+
+    expect(loadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['loadNext', 'loadPrevious'] as const)('%s keeps loading every 300 ms while the reader keeps scrolling', (method) => {
+    jest.useFakeTimers();
+    const stream = streamOver(40, 80);
+    const loadPage = jest.fn();
+    stream.loadPage = loadPage;
+
+    for (let elapsed = 0; elapsed <= 700; elapsed += 100) {
+      stream[method]();
+      jest.advanceTimersByTime(100);
+    }
+    jest.useRealTimers();
+
+    expect(loadPage.mock.calls.length).toBeGreaterThan(1);
+  });
+
   it('unloads no post that is still on screen', () => {
     const stream = streamOver(0, 60);
     // The scrubber measured post 31 (index 30) at the top of the viewport.
