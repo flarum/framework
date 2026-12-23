@@ -360,13 +360,22 @@ export default class AppearancePage extends AdminPage {
     const usersCanChoose = this.usersCanChooseColorScheme();
 
     return (
-      <div className="Form-group">
-        <label>
+      <div
+        className="Form-group"
+        role="group"
+        aria-labelledby="color-schemes-label"
+        aria-describedby={usersCanChoose ? 'color-schemes-help' : undefined}
+      >
+        <label id="color-schemes-label">
           {usersCanChoose
             ? app.translator.trans('core.admin.appearance.offered_color_schemes.label')
             : app.translator.trans('core.admin.appearance.color_scheme_label')}
         </label>
-        {usersCanChoose && <div className="helpText">{app.translator.trans('core.admin.appearance.offered_color_schemes.help')}</div>}
+        {usersCanChoose && (
+          <div id="color-schemes-help" className="helpText">
+            {app.translator.trans('core.admin.appearance.offered_color_schemes.help')}
+          </div>
+        )}
         <div className="ThemeMode-list AppearancePage-colorSchemes">{this.colorSchemeItems().toArray()}</div>
       </div>
     );
@@ -398,9 +407,6 @@ export default class AppearancePage extends AdminPage {
     return items;
   }
 
-  /**
-   * The switch that offers a scheme to users, or why there is nothing to switch.
-   */
   colorSchemeOffer(scheme: ColorSchemeData): Mithril.Children {
     const note = this.fixedColorSchemeNote(scheme.id);
 
@@ -492,6 +498,12 @@ export default class AppearancePage extends AdminPage {
         id: 'allow_user_color_scheme',
         label: app.translator.trans('core.admin.appearance.allow_user_color_scheme_label', {}, true),
         help: app.translator.trans('core.admin.appearance.allow_user_color_scheme_help', {}, true),
+      },
+      {
+        id: 'offered_color_schemes',
+        label: app.translator.trans('core.admin.appearance.offered_color_schemes.label', {}, true),
+        help: app.translator.trans('core.admin.appearance.offered_color_schemes.help', {}, true),
+        visible: () => !!Number(app.data.settings.allow_user_color_scheme),
       },
       {
         id: 'show_theme_selector',

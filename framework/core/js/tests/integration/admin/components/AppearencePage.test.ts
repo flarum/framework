@@ -67,7 +67,17 @@ describe('AppearancePage', () => {
       configure({ color_scheme: 'light' });
       const page = mq(AppearancePage);
 
-      expect(page.rootEl.querySelector('.ThemeMode--dark-hc + .Checkbox input').getAttribute('aria-label')).toMatch(/^Offer .+/);
+      const name = (id: string) => page.rootEl.querySelector(`.ThemeMode--${id} + .Checkbox input`).getAttribute('aria-label');
+
+      expect(name('auto')).toBe('Offer System preference');
+    });
+
+    test('screen readers get the help with the schemes, when there is any', () => {
+      configure({});
+      expect(mq(AppearancePage)).toHaveElement('[role="group"][aria-describedby="color-schemes-help"] #color-schemes-help');
+
+      configure({ allow_user_color_scheme: '0' });
+      expect(mq(AppearancePage)).not.toHaveElement('[aria-describedby="color-schemes-help"]');
     });
 
     test('hides the theme selector and the schemes when users cannot choose', () => {
