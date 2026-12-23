@@ -355,7 +355,7 @@ class AvatarUploaderTest extends TestCase
         $this->filesystem->shouldNotReceive('delete');
 
         try {
-            $db->transaction(function () use ($uploader) {
+            $db->transaction(function () use ($uploader): never {
                 $uploader->deleteAllVariants('rollback.webp');
 
                 throw new RuntimeException('Force rollback');

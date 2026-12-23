@@ -98,7 +98,7 @@ class EventStreamTest extends TestCase
     #[Test]
     public function an_uncaught_exception_is_reported_and_sent_as_an_error()
     {
-        $response = $this->events()->response(function (Closure $send) {
+        $response = $this->events()->response(function (Closure $send): never {
             $send('start');
 
             throw new RuntimeException('Broken');

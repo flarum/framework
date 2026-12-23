@@ -249,7 +249,7 @@ class ApiResourceTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(AbstractDatabaseResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->before(function () {
+                    return $endpoint->before(function (): never {
                         throw new ValidationException(['field' => 'error on purpose']);
                     });
                 })
@@ -273,13 +273,13 @@ class ApiResourceTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->before(function () {
+                    return $endpoint->before(function (): never {
                         throw new ValidationException(['field' => 'error on purpose from exact resource']);
                     });
                 }),
             (new Extend\ApiResource(AbstractDatabaseResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->before(function () {
+                    return $endpoint->before(function (): never {
                         throw new ValidationException(['field' => 'error on purpose from abstract resource']);
                     });
                 })
