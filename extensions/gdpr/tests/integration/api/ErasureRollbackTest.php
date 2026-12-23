@@ -602,7 +602,7 @@ class ErasureRollbackTest extends TestCase
         };
         $container->instance(LoggerInterface::class, $logger);
 
-        $container->make('events')->listen(Erased::class, function () {
+        $container->make('events')->listen(Erased::class, function (): never {
             throw new RuntimeException('Audit listener failed.');
         });
 

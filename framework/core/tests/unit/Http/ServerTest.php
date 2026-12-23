@@ -41,7 +41,7 @@ class ServerTest extends TestCase
     {
         $container = new Container;
         $container->instance(ContainerContract::class, $container);
-        $container->bind(LoggerInterface::class, function () {
+        $container->bind(LoggerInterface::class, function (): never {
             throw new RuntimeException('Logger failed');
         });
         Container::setInstance($container);

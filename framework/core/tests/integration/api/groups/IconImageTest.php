@@ -381,7 +381,7 @@ class IconImageTest extends TestCase
     public function a_saving_listener_can_stop_the_change(): void
     {
         $this->extend(
-            (new Extend\Event())->listen(IconImageSaving::class, function (IconImageSaving $event) {
+            (new Extend\Event())->listen(IconImageSaving::class, function (IconImageSaving $event): never {
                 throw new PermissionDeniedException();
             })
         );
@@ -415,7 +415,7 @@ class IconImageTest extends TestCase
     {
         $this->app();
 
-        Group::saving(function () {
+        Group::saving(function (): never {
             throw new RuntimeException('Saving failed.');
         });
 
@@ -480,7 +480,7 @@ class IconImageTest extends TestCase
         $this->upload($this->pngFile(400, 400));
         $previousPath = $this->storedPath();
 
-        Group::saved(function () {
+        Group::saved(function (): never {
             throw new RuntimeException('A listener failed.');
         });
 
@@ -499,7 +499,7 @@ class IconImageTest extends TestCase
         $this->upload($this->pngFile(400, 400));
         $previousPath = $this->storedPath();
 
-        $this->useFailingDisk(fn () => null, function () {
+        $this->useFailingDisk(fn () => null, function (): never {
             throw new RuntimeException('The disk is unavailable.');
         });
 

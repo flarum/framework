@@ -158,7 +158,7 @@ class InProcessComposerTest extends TestCase
         $cwd = getcwd();
 
         try {
-            InProcess::isolate([], function () {
+            InProcess::isolate([], function (): never {
                 set_error_handler(static fn () => true);
                 chdir(sys_get_temp_dir());
 

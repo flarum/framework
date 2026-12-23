@@ -40,7 +40,7 @@ class MentionsWithoutTagsTest extends TestCase
     public function parsing_does_not_resolve_the_tag_repository_when_tags_is_disabled()
     {
         // Stands in for flarum/tags not being installed: building it fails.
-        $this->app()->getContainer()->bind(TagRepository::class, function () {
+        $this->app()->getContainer()->bind(TagRepository::class, function (): never {
             throw new RuntimeException('TagRepository should not be resolved.');
         });
 

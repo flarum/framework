@@ -73,7 +73,7 @@ class ErrorPageTest extends TestCase
     #[Test]
     public function not_found_page_survives_a_failure_building_recovery_links(): void
     {
-        $this->app()->getContainer()->bind(OpenSearchDescription::class, function () {
+        $this->app()->getContainer()->bind(OpenSearchDescription::class, function (): never {
             throw new \RuntimeException('Recovery URL dependency unavailable');
         });
 
