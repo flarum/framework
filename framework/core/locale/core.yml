@@ -141,12 +141,6 @@ core:
     appearance:
       allow_user_color_scheme_help: When this is off, everyone gets the default color scheme.
       allow_user_color_scheme_label: Allow users to choose their own color scheme
-      available_color_schemes:
-        default_text: the default, always available
-        help: "Turn on every scheme you want to offer. Keep a high contrast scheme on if you can: some people need one to read your forum."
-        label: Color schemes users can choose
-        needed_by_default_text: needed by the default
-        needs_light_and_dark_text: needs both Light Mode and Dark Mode
       colored_header_label: Colored Header
       colors_heading: Colors
       colors_primary_label: Primary Color
@@ -182,17 +176,28 @@ core:
       logo_text: Upload an image to be displayed in place of the forum title.
       logo_dark_mode_heading: Dark mode logo
       logo_dark_mode_text: Upload an alternate logo to be displayed when dark mode is enabled.
+      offered_color_schemes:
+        default_text: Default
+        help: "Select a preview to make it the default. Use the switches to choose which ones to offer your users. Keep a high contrast scheme on if you can: some people need one to read your forum."
+        label: Color Schemes
+        needed_by_default_text: Needed by the default
+        needs_light_and_dark_text: Needs Light Mode and Dark Mode
+        offer_label: Offer
+        offer_scheme_label: "Offer {scheme}"
       open_as_app_help: "Phones open the forum from their home screen in a window of its own, without the browser's toolbar, and show a splash screen while it loads: the app icon on the splash screen background, the same on iPhones, iPads and Android. It needs an app icon."
       open_as_app_label: Open as an app from the home screen
       sections:
+        color_schemes:
+          description: "How your forum looks in light and dark, and what your users can change."
+          label: Color Schemes
         custom_code:
           description: Add your own HTML and CSS to every page of the forum.
           label: Custom Code
         logos:
           description: The images that identify your forum in the header, browser tabs, emails and home screens.
           label: Logos & Icons
-      show_theme_selector_help: Let users switch between the available color schemes from a control in the header. Members can always do so in their settings.
-      show_theme_selector_label: Show theme selector
+      show_theme_selector_help: Guests can only switch from here. Members can also switch in their settings.
+      show_theme_selector_label: Show color scheme selector in the header
       splash_screen_background_help: "Fills the screen around the app icon, the same on iPhones, iPads and Android. Leave it empty to use the colour behind the app icon."
       splash_screen_background_label: Splash Screen Background
       title: Appearance
