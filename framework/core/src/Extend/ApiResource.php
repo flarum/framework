@@ -232,7 +232,7 @@ class ApiResource implements ExtenderInterface
     public function extend(Container $container, ?Extension $extension = null): void
     {
         if (! (new ReflectionClass($this->resourceClass))->isAbstract()) {
-            $container->extend('flarum.api.resources', function (array $resources) {
+            $container->extend('flarum.api.resources', function (array $resources): array {
                 if (! in_array($this->resourceClass, $resources, true)) {
                     $resources[] = $this->resourceClass;
                 }

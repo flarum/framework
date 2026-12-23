@@ -14,6 +14,7 @@ use Flarum\Discussion\IdWithTransliteratedSlugDriver;
 use Flarum\Discussion\Utf8SlugDriver;
 use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\Http\Access\ScopeAccessTokenVisibility;
+use Flarum\Http\Middleware\CheckCsrfToken;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\IdSlugDriver;
 use Flarum\User\IdWithDisplayNameSlugDriver;
@@ -26,17 +27,17 @@ class HttpServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.http.csrfExemptPaths', function () {
+        $this->container->singleton('flarum.http.csrfExemptPaths', function (): array {
             // 'mailWebhook' is authenticated by the provider's request signature,
             // not a session, so it cannot supply a CSRF token.
             return ['token', 'registration-token', 'mailWebhook'];
         });
 
-        $this->container->bind(Middleware\CheckCsrfToken::class, function (Container $container) {
+        $this->container->bind(Middleware\CheckCsrfToken::class, function (Container $container): CheckCsrfToken {
             return new Middleware\CheckCsrfToken($container->make('flarum.http.csrfExemptPaths'));
         });
 
-        $this->container->singleton('flarum.http.slugDrivers', function () {
+        $this->container->singleton('flarum.http.slugDrivers', function (): array {
             return [
                 Discussion::class => [
                     'default' => IdWithTransliteratedSlugDriver::class,
@@ -50,7 +51,7 @@ class HttpServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.http.selectedSlugDrivers', function (Container $container) {
+        $this->container->singleton('flarum.http.selectedSlugDrivers', function (Container $container): array {
             $settings = $container->make(SettingsRepositoryInterface::class);
 
             $compiledDrivers = [];
@@ -66,11 +67,11 @@ class HttpServiceProvider extends AbstractServiceProvider
             return $compiledDrivers;
         });
 
-        $this->container->bind(SlugManager::class, function (Container $container) {
+        $this->container->bind(SlugManager::class, function (Container $container): SlugManager {
             return new SlugManager($container->make('flarum.http.selectedSlugDrivers'));
         });
 
-        $this->container->singleton('flarum.http.access_token_types', function () {
+        $this->container->singleton('flarum.http.access_token_types', function (): array {
             return [
                 DeveloperAccessToken::class,
                 RememberAccessToken::class,

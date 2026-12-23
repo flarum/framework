@@ -100,7 +100,7 @@ class ModelAliasAutoloader
         // no classes loaded yet). Only these get the expensive model check.
         $candidates = $this->buildIndex()[$class] ?? [];
 
-        $models = array_values(array_filter($candidates, function (string $fqn) {
+        $models = array_values(array_filter($candidates, function (string $fqn): bool {
             return class_exists($fqn) && is_subclass_of($fqn, AbstractModel::class);
         }));
 

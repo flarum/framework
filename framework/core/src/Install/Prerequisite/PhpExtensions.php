@@ -23,7 +23,7 @@ class PhpExtensions implements PrerequisiteInterface
         return (new Collection($this->extensions))
             ->reject(function ($extension) {
                 return extension_loaded($extension);
-            })->map(function ($extension) {
+            })->map(function ($extension): array {
                 return [
                     'message' => "The PHP extension '$extension' is required.",
                 ];

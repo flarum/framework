@@ -613,7 +613,7 @@ class Manager
     public function updateConnectionInChannels(ConnectionInterface $connection): PromiseInterface
     {
         return $this->getChannels()
-            ->then(function ($channels) use ($connection) {
+            ->then(function ($channels) use ($connection): bool {
                 /** @var Channel $channel */
                 foreach ($channels as $channel) {
                     if ($channel->hasConnection($connection)) {

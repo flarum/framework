@@ -113,7 +113,7 @@ class ListTagsTool extends Tool
      */
     protected function sorted(array $tags, string $key, bool $descending = false): array
     {
-        usort($tags, function (array $a, array $b) use ($key, $descending) {
+        usort($tags, function (array $a, array $b) use ($key, $descending): int {
             $order = ($a[$key] ?? PHP_INT_MAX) <=> ($b[$key] ?? PHP_INT_MAX);
 
             return $descending ? -$order : $order;

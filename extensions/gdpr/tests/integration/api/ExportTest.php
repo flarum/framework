@@ -549,7 +549,7 @@ class ExportTest extends TestCase
         }
 
         // Check for dynamic expected files
-        $accessTokenFiles = array_filter($actualFiles, function ($fileName) {
+        $accessTokenFiles = array_filter($actualFiles, function ($fileName): bool {
             return strpos($fileName, 'tokens/token-AccessToken-') === 0 && preg_match('/tokens\/token-AccessToken-\d+\.json/', $fileName);
         });
 

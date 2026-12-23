@@ -151,7 +151,7 @@ class ExtensionManager
 
     public function getExtensionsById(array $ids): Collection
     {
-        return $this->getExtensions()->filter(function (Extension $extension) use ($ids) {
+        return $this->getExtensions()->filter(function (Extension $extension) use ($ids): bool {
             return in_array($extension->getId(), $ids);
         });
     }
@@ -391,7 +391,7 @@ class ExtensionManager
         if ($this->maintenance->inSafeMode()) {
             $safeModeExtensions = $this->maintenance->safeModeExtensions();
 
-            $extensions = array_filter($extensions, function (Extension $extension) use ($safeModeExtensions) {
+            $extensions = array_filter($extensions, function (Extension $extension) use ($safeModeExtensions): bool {
                 return in_array($extension->getId(), $safeModeExtensions, true);
             });
 
@@ -456,7 +456,7 @@ class ExtensionManager
      */
     protected function setEnabledExtensions(array $enabledExtensions): void
     {
-        $this->config->set('extensions_enabled', json_encode(array_map(function (Extension $extension) {
+        $this->config->set('extensions_enabled', json_encode(array_map(function (Extension $extension): string {
             return $extension->getId();
         }, $this->sortDependencies($enabledExtensions))));
     }
@@ -494,7 +494,7 @@ class ExtensionManager
      */
     public static function pluckTitles(array $extensions): array
     {
-        return array_map(function (Extension $extension) {
+        return array_map(function (Extension $extension): string {
             return $extension->getTitle();
         }, $extensions);
     }
@@ -562,7 +562,7 @@ class ExtensionManager
                 continue;
             }
 
-            $optionalDependencies = array_filter($extension->getOptionalDependencyIds(), function ($id) use ($extensionIdMapping) {
+            $optionalDependencies = array_filter($extension->getOptionalDependencyIds(), function ($id) use ($extensionIdMapping): bool {
                 return array_key_exists($id, $extensionIdMapping);
             });
             $extensionGraph[$extension->getId()] = array_merge($extension->getExtensionDependencyIds(), $optionalDependencies);

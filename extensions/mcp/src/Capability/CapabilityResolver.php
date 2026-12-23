@@ -161,7 +161,7 @@ class CapabilityResolver
             }
         }
 
-        $flags = $this->failures->attempt(function () use ($tool) {
+        $flags = $this->failures->attempt(function () use ($tool): array {
             $tool->title();
             $tool->description();
             $tool->resolveInputSchema();
@@ -190,7 +190,7 @@ class CapabilityResolver
      */
     protected function probe(callable $read): bool
     {
-        return $this->failures->attempt(function () use ($read) {
+        return $this->failures->attempt(function () use ($read): bool {
             $read();
 
             return true;

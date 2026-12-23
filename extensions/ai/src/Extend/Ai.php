@@ -74,7 +74,7 @@ class Ai implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend(FeatureRegistry::class, function (FeatureRegistry $registry) use ($extension) {
+        $container->extend(FeatureRegistry::class, function (FeatureRegistry $registry) use ($extension): FeatureRegistry {
             foreach ($this->features as $feature) {
                 $registry->add(new Feature($feature['key'], $feature['label'], $feature['description'], $extension?->getId(), $feature['system']));
             }

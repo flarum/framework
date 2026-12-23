@@ -50,7 +50,7 @@ return [
     (new Extend\ApiResource(Resource\DiscussionResource::class))
         ->fields(fn () => [
             Schema\Boolean::make('canViewWhoTypes')
-                ->get(function (Discussion $model, Context $context) {
+                ->get(function (Discussion $model, Context $context): bool {
                     $settings = resolve(SettingsRepositoryInterface::class);
 
                     return $settings->get('flarum-realtime.typing-indicator')
@@ -62,7 +62,7 @@ return [
         ->fields(fn () => [
             Schema\Boolean::make('canViewWhoTypes')
                 ->visible(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->get(function (User $model, Context $context) {
+                ->get(function (User $model, Context $context): bool {
                     $settings = resolve(SettingsRepositoryInterface::class);
 
                     return $settings->get('flarum-realtime.typing-indicator')
@@ -75,7 +75,7 @@ return [
             // client a subscription it would be refused.
             Schema\Boolean::make('canViewHiddenTypers')
                 ->visible(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->get(function (User $model, Context $context) {
+                ->get(function (User $model, Context $context): bool {
                     $settings = resolve(SettingsRepositoryInterface::class);
 
                     return $settings->get('flarum-realtime.typing-indicator')
@@ -86,7 +86,7 @@ return [
             // server-side regardless (AuthController::typingActivity).
             Schema\Boolean::make('canViewAllTyping')
                 ->visible(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->get(function (User $model, Context $context) {
+                ->get(function (User $model, Context $context): bool {
                     $settings = resolve(SettingsRepositoryInterface::class);
 
                     return $settings->get('flarum-realtime.typing-indicator')

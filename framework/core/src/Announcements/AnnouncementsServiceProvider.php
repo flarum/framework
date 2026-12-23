@@ -23,13 +23,13 @@ class AnnouncementsServiceProvider extends AbstractServiceProvider
             return;
         }
 
-        $container->extend('flarum.console.commands', function (array $commands) {
+        $container->extend('flarum.console.commands', function (array $commands): array {
             $commands[] = RefreshAnnouncementsCommand::class;
 
             return $commands;
         });
 
-        $container->extend('flarum.console.scheduled', function (array $scheduled) use ($config) {
+        $container->extend('flarum.console.scheduled', function (array $scheduled) use ($config): array {
             $scheduled[] = [
                 'command' => RefreshAnnouncementsCommand::class,
                 'args' => [],

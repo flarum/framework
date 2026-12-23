@@ -32,7 +32,7 @@ class Mail implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('mail.supported_drivers', function ($existingDrivers) {
+        $container->extend('mail.supported_drivers', function ($existingDrivers): array {
             return array_merge($existingDrivers, $this->drivers);
         });
     }

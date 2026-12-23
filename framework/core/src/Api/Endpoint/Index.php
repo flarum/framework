@@ -108,7 +108,7 @@ class Index extends Endpoint
 
                 return $context;
             })
-            ->action(function (\Tobyz\JsonApiServer\Context $context) {
+            ->action(function (\Tobyz\JsonApiServer\Context $context): ?array {
                 if (str_contains($context->path(), '/')) {
                     return null;
                 }

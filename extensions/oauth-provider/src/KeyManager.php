@@ -288,7 +288,7 @@ class KeyManager
             $keys["{$previous}.$index"] = $key;
         }
 
-        return array_values(array_map(function (string $name) use ($keys, $type, $current) {
+        return array_values(array_map(function (string $name) use ($keys, $type, $current): array {
             $key = $keys[$name];
 
             // Most likely an environment variable that isn't set.

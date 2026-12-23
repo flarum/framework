@@ -58,7 +58,7 @@ readonly class JsonApiFormatter implements HttpFormatter
         ];
 
         return array_map(
-            function ($row) use ($data) {
+            function ($row) use ($data): array {
                 return array_merge($data, $row);
             },
             $error->getDetails()

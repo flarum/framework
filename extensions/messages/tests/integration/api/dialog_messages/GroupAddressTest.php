@@ -243,7 +243,7 @@ class GroupAddressTest extends TestCase
         $pusher = $this->createMock(Pusher::class);
         $pusher->method('getChannels')->willReturn((object) ['channels' => (object) ['private-user=1' => new stdClass(), 'private-user=3' => new stdClass()]]);
         $channels = [];
-        $pusher->method('trigger')->willReturnCallback(function ($channel) use (&$channels) {
+        $pusher->method('trigger')->willReturnCallback(function ($channel) use (&$channels): \stdClass {
             $channels[] = $channel;
 
             return new stdClass();

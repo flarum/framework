@@ -81,7 +81,7 @@ class ApiResourceTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->after(function ($context, Discussion $discussion) {
+                    return $endpoint->after(function ($context, Discussion $discussion): Discussion {
                         $discussion->title = 'dataSerializationPrepCustomTitle';
 
                         return $discussion;
@@ -108,7 +108,7 @@ class ApiResourceTest extends TestCase
                 ->endpoints(fn () => [
                     Endpoint::make('custom')
                         ->route('GET', '/{id}/custom')
-                        ->action(function (Context $context) {
+                        ->action(function (Context $context): array {
                             $discussion = $context->model;
 
                             return [
@@ -139,7 +139,7 @@ class ApiResourceTest extends TestCase
                 ->endpointsBeforeAll(fn () => [
                     Endpoint::make('custom')
                         ->route('GET', '/custom')
-                        ->action(function (Context $context) {
+                        ->action(function (Context $context): array {
                             return [
                                 'data' => [
                                     'message' => 'custom endpoint',

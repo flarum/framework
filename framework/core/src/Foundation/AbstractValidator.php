@@ -90,7 +90,7 @@ abstract class AbstractValidator
         }
 
         return Collection::make($rules)
-            ->filter(function (mixed $rule, string $key) use ($attributes) {
+            ->filter(function (mixed $rule, string $key) use ($attributes): bool {
                 foreach ($attributes as $attributeKey => $attributeValue) {
                     if ($attributeKey === $key || Str::startsWith($key, $attributeKey.'.')) {
                         return true;

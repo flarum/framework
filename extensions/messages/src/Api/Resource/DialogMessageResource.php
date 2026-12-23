@@ -152,7 +152,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 // Whether each message can be edited or deleted turns on its
                 // conversation, and whether its members can still be written
                 // to: included or not, once for the page, not per message.
-                ->eagerLoad(function () {
+                ->eagerLoad(function (): array {
                     $relations = ['dialog.directMembers.groups'];
 
                     if (! $this->extensions->isEnabled('flarum-mentions')) {
@@ -221,7 +221,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
             Schema\Str::make('content')
                 ->description('The message, in the forum\'s input format (Markdown or BBCode, as enabled). Shown only to those who can edit it.')
                 ->requiredOnCreate()
-                ->writable(function (DialogMessage $message, Context $context) {
+                ->writable(function (DialogMessage $message, Context $context): bool {
                     return $context->creating() || (
                         $context->updating()
                         && $message->isComment()
@@ -287,7 +287,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
 
             // Read-only.
             Schema\Boolean::make('canDelete')
-                ->get(function (DialogMessage $message, Context $context) {
+                ->get(function (DialogMessage $message, Context $context): bool {
                     return $context->getActor()->can('delete', $message);
                 }),
             Schema\Boolean::make('canEdit')

@@ -41,7 +41,7 @@ class FakeAkismetProvider extends AbstractServiceProvider
 
     public function register(): void
     {
-        $this->container->bind(Akismet::class, function () {
+        $this->container->bind(Akismet::class, function (): Akismet {
             $mock = new MockHandler(static::$queue);
             $stack = HandlerStack::create($mock);
             $stack->push(Middleware::history(static::$history));

@@ -402,7 +402,7 @@ class Formatter
 
     protected function removeStoredDiscussionTitles(string $xml): string
     {
-        return Utils::replaceAttributes($xml, 'URL', function (array $attributes) {
+        return Utils::replaceAttributes($xml, 'URL', function (array $attributes): array {
             unset($attributes['discussiontitle']);
 
             return $attributes;
@@ -417,7 +417,7 @@ class Formatter
     {
         $ids = [];
 
-        Utils::replaceAttributes($xml, 'URL', function (array $attributes) use (&$ids) {
+        Utils::replaceAttributes($xml, 'URL', function (array $attributes) use (&$ids): array {
             $url = $attributes['url'] ?? '';
 
             if ($this->isInternalUrl($url) && ($discussion = $this->parseDiscussionUrl($url))) {
@@ -437,7 +437,7 @@ class Formatter
         $actor = $request?->getAttribute('actorReference')?->getActor() ?? new Guest;
         $titles = Discussion::whereVisibleTo($actor)->whereIn('id', array_unique($ids))->pluck('title', 'id');
 
-        return Utils::replaceAttributes($xml, 'URL', function (array $attributes) use ($titles) {
+        return Utils::replaceAttributes($xml, 'URL', function (array $attributes) use ($titles): array {
             $url = $attributes['url'] ?? '';
 
             if ($this->isInternalUrl($url) && ($discussion = $this->parseDiscussionUrl($url))) {

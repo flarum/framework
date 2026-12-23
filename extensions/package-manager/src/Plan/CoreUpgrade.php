@@ -160,7 +160,7 @@ class CoreUpgrade
     {
         $order = [self::BLOCKED => 0, self::UNKNOWN => 1, self::NEEDS_UPDATE => 2, self::READY => 3];
 
-        usort($rows, function (array $a, array $b) use ($order) {
+        usort($rows, function (array $a, array $b) use ($order): int {
             $byState = ($order[$a['state']] ?? 9) <=> ($order[$b['state']] ?? 9);
 
             return $byState !== 0 ? $byState : strcasecmp($a['package'], $b['package']);

@@ -227,7 +227,7 @@ class UpdateCheckTest extends TestCase
 
         $check->refresh(
             ['vendor/branchy' => 'dev-main', 'vendor/other' => '1.x-dev'],
-            function (string $name) use (&$asked) {
+            function (string $name) use (&$asked): null {
                 $asked[] = $name;
 
                 return null;
@@ -705,7 +705,7 @@ class UpdateCheckTest extends TestCase
         $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], $this->feed(['a/b' => ['1.1.0'], 'c/d' => ['1.2.0']]));
         $asked = [];
 
-        $result = $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], function (string $name) use (&$asked) {
+        $result = $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], function (string $name) use (&$asked): array {
             $asked[] = $name;
 
             return ['1.0.0'];
@@ -725,7 +725,7 @@ class UpdateCheckTest extends TestCase
         $check = $this->check();
         $seen = null;
 
-        $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], function (string $name) use (&$seen) {
+        $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], function (string $name) use (&$seen): array {
             if ($name === 'c/d') {
                 $seen = UpdateCheck::cachedIn($this->cache)['updates'] ?? null;
             }
@@ -764,7 +764,7 @@ class UpdateCheckTest extends TestCase
     /** @param array<string,list<array<string,mixed>>> $packages minified p2 entries per package */
     private function packagist(array $packages): \GuzzleHttp\ClientInterface
     {
-        return FakeHttp::client(function (string $url) use ($packages) {
+        return FakeHttp::client(function (string $url) use ($packages): ?string {
             foreach ($packages as $name => $entries) {
                 if (str_contains($url, '/p2/'.$name.'.json')) {
                     return (string) json_encode(['packages' => [$name => $entries]]);

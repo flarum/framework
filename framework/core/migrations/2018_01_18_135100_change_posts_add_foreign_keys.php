@@ -17,7 +17,7 @@ return [
         // foreign keys without any issues.
         $connection = $schema->getConnection();
 
-        $selectId = function ($table, $column) use ($connection) {
+        $selectId = function ($table, $column) use ($connection): Expression {
             return new Expression(
                 '('.$connection->table($table)->whereColumn('id', $column)->select('id')->toSql().')'
             );

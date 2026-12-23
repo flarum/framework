@@ -56,7 +56,7 @@ class NotificationSyncer
         // new record for them.
         foreach ($users as $user) {
             /** @var Notification|null $existing */
-            $existing = $toDelete->first(function (Notification $notification) use ($user) {
+            $existing = $toDelete->first(function (Notification $notification) use ($user): bool {
                 return $notification->user_id === $user->id;
             });
 

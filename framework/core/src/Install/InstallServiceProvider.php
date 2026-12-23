@@ -18,7 +18,7 @@ class InstallServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.install.routes', function () {
+        $this->container->singleton('flarum.install.routes', function (): RouteCollection {
             return new RouteCollection;
         });
     }

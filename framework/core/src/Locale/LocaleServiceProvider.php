@@ -24,7 +24,7 @@ class LocaleServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton(LocaleManager::class, function (Container $container) {
+        $this->container->singleton(LocaleManager::class, function (Container $container): LocaleManager {
             $locales = new LocaleManager(
                 $container->make('translator'),
                 $this->getCacheDir($container),
@@ -40,7 +40,7 @@ class LocaleServiceProvider extends AbstractServiceProvider
 
         $this->container->alias(LocaleManager::class, 'flarum.locales');
 
-        $this->container->singleton('translator', function (Container $container) {
+        $this->container->singleton('translator', function (Container $container): Translator {
             $translator = new Translator(
                 $this->getDefaultLocale($container),
                 null,

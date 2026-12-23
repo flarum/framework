@@ -40,7 +40,7 @@ class WhenSavingSettings
             $sorted = [];
 
             if ($safeModeExtensions) {
-                $extensions = $this->extensions->getExtensions()->filter(function ($extension) use ($safeModeExtensions) {
+                $extensions = $this->extensions->getExtensions()->filter(function ($extension) use ($safeModeExtensions): bool {
                     return in_array($extension->getId(), $safeModeExtensions);
                 });
 

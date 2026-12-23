@@ -10,12 +10,16 @@
 namespace Flarum\Api;
 
 use Flarum\Api\Endpoint\Endpoint;
+use Flarum\Api\Middleware\ThrottleApi;
 use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\Foundation\ErrorHandling\JsonApiFormatter;
 use Flarum\Foundation\ErrorHandling\Registry;
 use Flarum\Foundation\ErrorHandling\Reporter;
 use Flarum\Foundation\MaintenanceMode;
 use Flarum\Http\Middleware as HttpMiddleware;
+use Flarum\Http\Middleware\CheckForMaintenanceMode;
+use Flarum\Http\Middleware\HandleErrors;
+use Flarum\Http\Middleware\ResolveRoute;
 use Flarum\Http\RouteCollection;
 use Flarum\Http\RouteHandlerFactory;
 use Flarum\Http\UrlGenerator;
@@ -27,11 +31,11 @@ class ApiServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->extend(UrlGenerator::class, function (UrlGenerator $url, Container $container) {
+        $this->container->extend(UrlGenerator::class, function (UrlGenerator $url, Container $container): UrlGenerator {
             return $url->addCollection('api', $container->make('flarum.api.routes'), 'api');
         });
 
-        $this->container->singleton('flarum.api.resources', function () {
+        $this->container->singleton('flarum.api.resources', function (): array {
             return [
                 Resource\ForumResource::class,
                 Resource\UserResource::class,
@@ -63,14 +67,14 @@ class ApiServiceProvider extends AbstractServiceProvider
 
         $this->container->alias('flarum.api.resource_handler', JsonApi::class);
 
-        $this->container->singleton('flarum.api.routes', function (Container $container) {
+        $this->container->singleton('flarum.api.routes', function (Container $container): RouteCollection {
             $routes = new RouteCollection;
             $this->populateRoutes($routes, $container);
 
             return $routes;
         });
 
-        $this->container->singleton('flarum.api.throttlers', function () {
+        $this->container->singleton('flarum.api.throttlers', function (): array {
             return [
                 'bypassThrottlingAttribute' => function ($request) {
                     if ($request->getAttribute('bypassThrottling')) {
@@ -80,11 +84,11 @@ class ApiServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->bind(Middleware\ThrottleApi::class, function (Container $container) {
+        $this->container->bind(Middleware\ThrottleApi::class, function (Container $container): ThrottleApi {
             return new Middleware\ThrottleApi($container->make('flarum.api.throttlers'));
         });
 
-        $this->container->singleton('flarum.api.middleware', function () {
+        $this->container->singleton('flarum.api.middleware', function (): array {
             return [
                 HttpMiddleware\InjectActorReference::class,
                 'flarum.api.error_handler',
@@ -106,7 +110,7 @@ class ApiServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->bind('flarum.api.error_handler', function (Container $container) {
+        $this->container->bind('flarum.api.error_handler', function (Container $container): HandleErrors {
             return new HttpMiddleware\HandleErrors(
                 $container->make(Registry::class),
                 new JsonApiFormatter($container['flarum.config']->inDebugMode()),
@@ -114,22 +118,22 @@ class ApiServiceProvider extends AbstractServiceProvider
             );
         });
 
-        $this->container->bind('flarum.api.route_resolver', function (Container $container) {
+        $this->container->bind('flarum.api.route_resolver', function (Container $container): ResolveRoute {
             return new HttpMiddleware\ResolveRoute($container->make('flarum.api.routes'));
         });
 
-        $this->container->bind('flarum.api.check_for_maintenance', function (Container $container) {
+        $this->container->bind('flarum.api.check_for_maintenance', function (Container $container): CheckForMaintenanceMode {
             return new HttpMiddleware\CheckForMaintenanceMode(
                 $container->make(MaintenanceMode::class),
                 $container->make('flarum.api.maintenance_route_exclusions')
             );
         });
 
-        $this->container->singleton('flarum.api.maintenance_route_exclusions', function () {
+        $this->container->singleton('flarum.api.maintenance_route_exclusions', function (): array {
             return [];
         });
 
-        $this->container->singleton('flarum.api.handler', function (Container $container) {
+        $this->container->singleton('flarum.api.handler', function (Container $container): MiddlewarePipe {
             $pipe = new MiddlewarePipe;
 
             foreach ($this->container->make('flarum.api.middleware') as $middleware) {
@@ -141,7 +145,7 @@ class ApiServiceProvider extends AbstractServiceProvider
             return $pipe;
         });
 
-        $this->container->singleton('flarum.api_client.exclude_middleware', function () {
+        $this->container->singleton('flarum.api_client.exclude_middleware', function (): array {
             return [
                 HttpMiddleware\InjectActorReference::class,
                 HttpMiddleware\ParseJsonBody::class,
@@ -159,10 +163,10 @@ class ApiServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton(Client::class, function ($container) {
+        $this->container->singleton(Client::class, function ($container): Client {
             $exclude = $container->make('flarum.api_client.exclude_middleware');
 
-            $middlewareStack = array_filter($container->make('flarum.api.middleware'), function ($middlewareClass) use ($exclude) {
+            $middlewareStack = array_filter($container->make('flarum.api.middleware'), function ($middlewareClass) use ($exclude): bool {
                 return ! in_array($middlewareClass, $exclude);
             });
 

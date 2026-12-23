@@ -69,7 +69,7 @@ class Notification implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.notification.blueprints', function ($existingBlueprints) {
+        $container->extend('flarum.notification.blueprints', function ($existingBlueprints): array {
             $existingBlueprints = array_merge($existingBlueprints, $this->blueprints);
 
             foreach ($this->typesEnabledByDefault as $driverName => $typesEnabledByDefault) {
@@ -83,7 +83,7 @@ class Notification implements ExtenderInterface
             return $existingBlueprints;
         });
 
-        $container->extend('flarum.notification.drivers', function ($existingDrivers) {
+        $container->extend('flarum.notification.drivers', function ($existingDrivers): array {
             return array_merge($existingDrivers, $this->drivers);
         });
 

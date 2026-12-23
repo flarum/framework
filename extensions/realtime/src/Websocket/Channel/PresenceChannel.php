@@ -44,7 +44,7 @@ class PresenceChannel extends Channel
                             'data' => json_encode([
                                 'presence' => [
                                     /** @phpstan-ignore-next-line */
-                                    'ids' => collect($users)->map(function ($user) {
+                                    'ids' => collect($users)->map(function ($user): string {
                                         return (string) $user->user_id;
                                     })->values(),
                                     'hash' => $hash,

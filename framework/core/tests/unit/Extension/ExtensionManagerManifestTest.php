@@ -64,7 +64,7 @@ class ExtensionManagerManifestTest extends TestCase
         }
 
         $this->settings = $this->createStub(SettingsRepositoryInterface::class);
-        $this->settings->method('get')->willReturnCallback(function (string $key) {
+        $this->settings->method('get')->willReturnCallback(function (string $key): ?string {
             return $key === 'extensions_enabled' ? $this->storedEnabled : null;
         });
         $this->settings->method('set')->willReturnCallback(function (string $key, $value) {

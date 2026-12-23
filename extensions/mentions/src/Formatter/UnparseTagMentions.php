@@ -52,7 +52,7 @@ class UnparseTagMentions
     {
         $tags = $this->mentionedModels($context, 'mentionsTags', $xml, 'TAGMENTION', Tag::query());
 
-        return Utils::replaceAttributes($xml, 'TAGMENTION', function (array $attributes) use ($tags) {
+        return Utils::replaceAttributes($xml, 'TAGMENTION', function (array $attributes) use ($tags): array {
             /** @var Tag|null $tag */
             $tag = $tags->find($attributes['id']);
 

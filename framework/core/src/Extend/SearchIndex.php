@@ -36,7 +36,7 @@ class SearchIndex implements ExtenderInterface
             return;
         }
 
-        $container->extend('flarum.search.indexers', function (array $indexers) {
+        $container->extend('flarum.search.indexers', function (array $indexers): array {
             foreach ($this->indexers as $resourceClass => $indexerClasses) {
                 $indexers[$resourceClass] = array_merge(
                     $indexers[$resourceClass] ?? [],

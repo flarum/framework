@@ -19,7 +19,7 @@ class ForumResourceFields
     {
         return [
             Schema\Boolean::make('canViewFlags')
-                ->get(function (object $model, Context $context) {
+                ->get(function (object $model, Context $context): bool {
                     return $context->getActor()->hasPermissionLike('discussion.viewFlags');
                 }),
             Schema\Integer::make('flagCount')

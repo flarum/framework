@@ -234,11 +234,11 @@ class Frontend implements ExtenderInterface
         $container->resolving($abstract, function (Assets $assets) use ($moduleName): void {
             if ($this->js) {
                 $assets->js(function (SourceCollector $sources) use ($moduleName): void {
-                    $sources->addString(function () {
+                    $sources->addString(function (): string {
                         return 'var module={};';
                     });
                     $sources->addFile($this->js);
-                    $sources->addString(function () use ($moduleName) {
+                    $sources->addString(function () use ($moduleName): string {
                         return "flarum.extensions['$moduleName']=module.exports;";
                     });
                 });

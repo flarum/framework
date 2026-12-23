@@ -122,7 +122,7 @@ class IndexTypingPresenceRoutingTest extends TestCase
             $channel = $this->createStub(Channel::class);
 
             $channel->method('hasConnections')->willReturn(true);
-            $channel->method('broadcast')->willReturnCallback(function (object $payload) use ($broadcasts) {
+            $channel->method('broadcast')->willReturnCallback(function (object $payload) use ($broadcasts): bool {
                 $broadcasts->append($payload);
 
                 return true;

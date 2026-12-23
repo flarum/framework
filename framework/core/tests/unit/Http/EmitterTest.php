@@ -30,7 +30,7 @@ class EmitterTest extends TestCase
     {
         $record = function (string $which) use (&$sentTo) {
             $emitter = m::mock(EmitterInterface::class);
-            $emitter->shouldReceive('emit')->andReturnUsing(function () use (&$sentTo, $which) {
+            $emitter->shouldReceive('emit')->andReturnUsing(function () use (&$sentTo, $which): bool {
                 $sentTo = $which;
 
                 return true;
@@ -146,7 +146,7 @@ class EmitterTest extends TestCase
         $seen = null;
 
         $buffered = m::mock(EmitterInterface::class);
-        $buffered->shouldReceive('emit')->once()->andReturnUsing(function (ResponseInterface $r) use (&$seen) {
+        $buffered->shouldReceive('emit')->once()->andReturnUsing(function (ResponseInterface $r) use (&$seen): bool {
             $seen = $r;
 
             return true;

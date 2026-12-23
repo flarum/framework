@@ -274,7 +274,7 @@ class ModelListTest extends TestCase
 
     protected function bedrockLister(array &$requests): ModelLister
     {
-        return new ModelLister(function (CommandInterface $command, RequestInterface $request) use (&$requests) {
+        return new ModelLister(function (CommandInterface $command, RequestInterface $request) use (&$requests): Result {
             $requests[] = [$command->getName(), $request->getHeaderLine('X-Proxy-Token'), $request->getUri()->getHost()];
 
             return new Result($command->getName() === 'ListFoundationModels' ? ['modelSummaries' => []] : ['inferenceProfileSummaries' => []]);

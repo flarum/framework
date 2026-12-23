@@ -36,12 +36,12 @@ class ExtenderTest extends McpTestCase
                 ->extendTool('missing_tool', schema: fn (array $schema) => $schema)
                 ->extendTool(
                     'search_discussions',
-                    schema: function (array $schema) {
+                    schema: function (array $schema): array {
                         $schema['properties']['mine'] = ['type' => 'boolean', 'description' => 'Only my discussions.'];
 
                         return $schema;
                     },
-                    handler: function (array $arguments, array $query, McpContext $context) {
+                    handler: function (array $arguments, array $query, McpContext $context): array {
                         if (! empty($arguments['mine'])) {
                             $query['filter']['author'] = $context->actor->username;
                         }

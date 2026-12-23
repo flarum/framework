@@ -40,7 +40,7 @@ class SearchServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.search', function (Container $container) {
+        $this->container->singleton('flarum.search', function (Container $container): SearchManager {
             return new SearchManager(
                 array_keys($container->make('flarum.search.drivers')),
                 $container->make('flarum.search.indexers'),
@@ -51,7 +51,7 @@ class SearchServiceProvider extends AbstractServiceProvider
 
         $this->container->alias('flarum.search', SearchManager::class);
 
-        $this->container->singleton('flarum.search.drivers', function () {
+        $this->container->singleton('flarum.search.drivers', function (): array {
             return [
                 Database\DatabaseSearchDriver::class => [
                     Discussion::class => DiscussionSearcher::class,
@@ -64,7 +64,7 @@ class SearchServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.search.fulltext', function () {
+        $this->container->singleton('flarum.search.fulltext', function (): array {
             return [
                 DiscussionSearcher::class => DiscussionFulltextFilter::class,
                 PostSearcher::class => PostFilter\FulltextFilter::class,
@@ -72,7 +72,7 @@ class SearchServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.search.filters', function () {
+        $this->container->singleton('flarum.search.filters', function (): array {
             return [
                 AccessTokenSearcher::class => [
                     HttpFilter\UserFilter::class,
@@ -105,7 +105,7 @@ class SearchServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.search.mutators', function () {
+        $this->container->singleton('flarum.search.mutators', function (): array {
             return [];
         });
 
@@ -114,7 +114,7 @@ class SearchServiceProvider extends AbstractServiceProvider
         // and would need to index discussions for that, but it would also need to index
         // posts without supporting searching them, because it needs to index the posts for
         // searching discussions.
-        $this->container->singleton('flarum.search.indexers', function () {
+        $this->container->singleton('flarum.search.indexers', function (): array {
             return [
                 // Model::class => [...],
             ];
@@ -133,7 +133,7 @@ class SearchServiceProvider extends AbstractServiceProvider
                 $container
                     ->when($searcher)
                     ->needs(FilterManager::class)
-                    ->give(function () use ($container, $searcher) {
+                    ->give(function () use ($container, $searcher): FilterManager {
                         $fulltext = $container->make('flarum.search.fulltext');
                         $fulltextClass = $fulltext[$searcher] ?? null;
 
@@ -151,10 +151,10 @@ class SearchServiceProvider extends AbstractServiceProvider
                 $container
                     ->when($searcher)
                     ->needs('$mutators')
-                    ->give(function () use ($container, $searcher) {
+                    ->give(function () use ($container, $searcher): array {
                         $searchMutators = Arr::get($container->make('flarum.search.mutators'), $searcher, []);
 
-                        return array_map(function ($mutator) {
+                        return array_map(function ($mutator): callable {
                             return ContainerUtil::wrapCallback($mutator, $this->container);
                         }, $searchMutators);
                     });

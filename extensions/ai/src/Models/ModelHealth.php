@@ -117,7 +117,7 @@ class ModelHealth
             return;
         }
 
-        $this->update(self::OBSERVED_SETTING, function (array $observed) use ($feature, $entry) {
+        $this->update(self::OBSERVED_SETTING, function (array $observed) use ($feature, $entry): array {
             $observed[$feature] = $entry;
 
             return $observed;
@@ -178,7 +178,7 @@ class ModelHealth
         // Applied to what's stored now, not what was read before asking the
         // providers, so a failure recorded meanwhile is kept: one for a model
         // checked here too, since the call that found it is newer news.
-        $this->update(self::SETTING, function (array $issues) use ($found, $inUse, $startedAt) {
+        $this->update(self::SETTING, function (array $issues) use ($found, $inUse, $startedAt): array {
             foreach ($found as $connection => $models) {
                 foreach ($models as $model => $result) {
                     $current = $issues[$connection][$model] ?? null;
@@ -211,7 +211,7 @@ class ModelHealth
             return;
         }
 
-        $this->update(self::SETTING, function (array $issues) use ($connection, $model) {
+        $this->update(self::SETTING, function (array $issues) use ($connection, $model): array {
             if (($issues[$connection][$model]['status'] ?? null) !== 'failed') {
                 $this->log->warning("[flarum/ai] The AI connection \"$connection\" no longer has the model \"$model\". Choose another one in the AI settings.");
 

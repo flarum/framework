@@ -75,7 +75,7 @@ class SettingsTest extends TestCase
     {
         $this->extend(
             (new Extend\Settings())
-                ->serializeToForum('customPrefix.customSetting', 'custom-prefix.custom_setting', function ($value) {
+                ->serializeToForum('customPrefix.customSetting', 'custom-prefix.custom_setting', function ($value): string {
                     return $value.'Modified';
                 })
         );
@@ -97,7 +97,7 @@ class SettingsTest extends TestCase
     {
         $this->extend(
             (new Extend\Settings())
-                ->serializeToForum('customPrefix.customSetting', 'custom-prefix.custom_setting', function ($value) {
+                ->serializeToForum('customPrefix.customSetting', 'custom-prefix.custom_setting', function ($value): bool {
                     return (bool) $value;
                 })
         );

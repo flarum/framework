@@ -46,7 +46,7 @@ return [
             '1f93c-1f3ff' => '1f93c',
         ];
 
-        $fromCodePoint = function ($code) {
+        $fromCodePoint = function ($code): string {
             $num = intval($code, 16);
 
             if ($num <= 0x7F) {
@@ -80,7 +80,7 @@ return [
         foreach ($posts as $post) {
             $content = preg_replace_callback(
                 '/<EMOJI seq="(.+?)">.+?<\/EMOJI>/',
-                function ($m) use ($convertEmojioneToTwemoji, $fromCodePoint) {
+                function ($m) use ($convertEmojioneToTwemoji, $fromCodePoint): string {
                     $code = $convertEmojioneToTwemoji($m[1]);
                     $codepoints = explode('-', $code);
 

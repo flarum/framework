@@ -92,9 +92,9 @@ class ListTest extends TestCase
 
         $data = json_decode($body, true);
 
-        $tagIds = array_map(function ($tag) {
+        $tagIds = array_map(function ($tag): int {
             return (int) $tag['id'];
-        }, array_filter($data['included'], function ($item) {
+        }, array_filter($data['included'], function ($item): bool {
             return $item['type'] === 'tags';
         }));
 
@@ -117,7 +117,7 @@ class ListTest extends TestCase
 
         $tagIds = array_map(function ($tag) {
             return $tag['id'];
-        }, array_filter($data['included'], function ($item) {
+        }, array_filter($data['included'], function ($item): bool {
             return $item['type'] === 'tags';
         }));
 
