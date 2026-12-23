@@ -167,12 +167,6 @@ class DeleteTest extends TestCase
             )
         );
 
-        $sessionToken = AccessToken::query()
-            ->where('user_id', 1)
-            ->where('type', SessionAccessToken::$type)
-            ->latest()
-            ->first();
-
         $csrfToken = $responseWithSession->getHeaderLine('X-CSRF-Token');
 
         $request = $this->requestWithCookiesFrom(
