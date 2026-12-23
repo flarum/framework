@@ -127,6 +127,45 @@ test('draws nothing for a page that arrives after it has left the window', async
   expect(stream.keepReaderInPlace).toBe(false);
 });
 
+test('Load more during a jump leaves the jump its own posts', async () => {
+  const { stream, answer, shown } = await streamLoadingAPage();
+
+  const jump = stream.goToNumber(60);
+  stream._loadNext();
+  await answer(1, 49, 69);
+  await jump;
+
+  expect(shown(60)).toBe(true);
+  expect(stream.posts()).not.toContain(null);
+});
+
+test('a jump that fails leaves the reader the posts they had, and the page still loading for them', async () => {
+  const { stream, requests, answer, shown } = await streamLoadingAPage();
+
+  const jump = stream.goToNumber(100);
+  requests[1].reject(new Error('offline'));
+  await jump;
+
+  expect(shown(1)).toBe(true);
+
+  await answer(0, 20, 40);
+
+  expect(m.redraw.sync).toHaveBeenCalled();
+  expect(shown(40)).toBe(true);
+  expect(stream.posts()).not.toContain(null);
+});
+
+test('a failed jump deep in the discussion leaves no placeholders behind', async () => {
+  const { discussion, push } = discussionWith([0, 0]);
+  const stream = new PostStreamState(discussion, push(50, 70));
+  jest.spyOn(app.store, 'find').mockRejectedValue(new Error('offline'));
+
+  await stream.goToNumber(100);
+
+  expect([stream.visibleStart, stream.visibleEnd]).toEqual([50, 70]);
+  expect(stream.posts()).not.toContain(null);
+});
+
 test('keeps loading pages after a request fails', async () => {
   const { stream, requests } = await streamLoadingAPage();
 

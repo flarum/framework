@@ -213,7 +213,7 @@ export default class PostStreamState {
   }
 
   /**
-   * Clear the stream and load posts near a certain number. Returns a promise.
+   * Load posts near a certain number and show those instead. Returns a promise.
    * If the post with the given number is already loaded, the promise will be
    * resolved immediately.
    */
@@ -222,14 +222,19 @@ export default class PostStreamState {
       return Promise.resolve();
     }
 
-    this.reset();
+    // Placeholders while a stream without posts loads its first. Otherwise the reader keeps the posts they have until
+    // the jump's arrive, also when the request fails.
+    if (!this.visibleEnd) this.reset();
 
     return app.store
       .find<Post[]>('posts', {
         filter: { discussion: this.discussion.id() as string },
         page: { near: number },
       })
-      .then(this.show.bind(this));
+      .then((posts) => {
+        this.reset();
+        this.show(posts);
+      });
   }
 
   /**
