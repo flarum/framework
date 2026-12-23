@@ -30,7 +30,9 @@ export default class DashboardPage extends AdminPage {
 
     // After the dashboard has drawn, and once per browser session: a request
     // the server spreads over a second, to see whether it arrives spread too.
-    streamingCheck.runOnce();
+    if (!app.data.streamingWarningDisabled) {
+      streamingCheck.runOnce();
+    }
   }
 
   content() {
@@ -127,7 +129,7 @@ export default class DashboardPage extends AdminPage {
       );
     }
 
-    if (streamingCheck.verdict === 'buffered') {
+    if (!app.data.streamingWarningDisabled && streamingCheck.verdict === 'buffered') {
       items.add(
         'streaming-warning',
         <AlertWidget
