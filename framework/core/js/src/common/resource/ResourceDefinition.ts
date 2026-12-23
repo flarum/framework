@@ -93,7 +93,6 @@ export default class ResourceDefinition<M extends Model = Model> {
     return new InputFactory(defaultFilterInputs(), bareFilterInput).register('range', rangeFilterInput);
   }
 
-  /** The inputs chunk, for the method `caller`, which the error before `load()` names. */
   protected loadedInputs(caller: string): typeof ResourceInputs {
     if (!this.inputs) {
       throw new Error(`ResourceDefinition(${this.type}): call load() before ${caller}().`);

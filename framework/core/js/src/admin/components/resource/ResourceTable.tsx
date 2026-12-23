@@ -1042,8 +1042,8 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
   }
 
   /**
-   * The modal that confirms and deletes one record, a modal class or a loader of one, and its
-   * attrs. `delete()` chains the list reload onto the attrs' `ondeleted`.
+   * The modal that confirms and deletes one record, and its attrs. `delete()` chains the list
+   * reload onto the attrs' `ondeleted`.
    */
   deleteModal(model: M): { modal: ModalClass; attrs: Pick<ResourceDeleteModalAttrs<M>, 'definition' | 'model' | 'ondeleted'> } {
     return { modal: () => import('./ResourceDeleteModal'), attrs: { definition: this.attrs.definition, model } };
