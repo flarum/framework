@@ -118,7 +118,8 @@ describe('the core Update button', () => {
 
     expect(begun).toEqual([]);
     expect(modals).toHaveLength(1);
-    expect(text(modals[0].message)).toContain('Update Flarum from 2.0.0 to 2.1.0? 1 extension listed below is updated with it');
+    expect(text(modals[0].title)).toBe('Update Flarum to 2.1.0?');
+    expect(text(modals[0].message)).toContain('This forum runs Flarum 2.0.0 now. 1 extension listed below is updated with it');
 
     modals[0].onanswer(true);
     await flush();
@@ -372,6 +373,22 @@ describe('History', () => {
 
     buttons[0].click();
     expect(undone).toEqual([1]);
+  });
+
+  test('updating all asks about every extension it updates, not only the pinned ones', async () => {
+    const page: any = new (ExtensionManagerPage as any)();
+    const started: any[] = [];
+    page.start = (...args: any[]) => started.push(args);
+    const pinned = { package: 'acme/polls', name: 'Polls', constraint: '1.0.0', update: { to: '1.1.0' } };
+
+    page.confirmRepin([pinned], ['acme/polls', 'acme/likes', 'acme/tags']);
+
+    expect(text(modals[0].title)).toBe('Update these 3 extensions?');
+    expect(text(modals[0].message)).toContain('The extension listed below is required at an exact version');
+
+    modals[0].onanswer(true);
+    await flush();
+    expect(started).toEqual([[['acme/polls', 'acme/likes', 'acme/tags'], 'update', true]]);
   });
 
   test('a dismissed failed run is offered for undo from History, through the same confirmation', () => {

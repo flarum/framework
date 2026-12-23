@@ -408,6 +408,7 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     if (!this.isEnabled()) {
       const purge = async () => {
         const confirmed = await app.confirm({
+          title: app.translator.trans('core.admin.extension.confirm_purge_title'),
           message: app.translator.trans('core.admin.extension.confirm_purge'),
           confirmText: app.translator.trans('core.admin.extension.purge_button'),
           danger: true,

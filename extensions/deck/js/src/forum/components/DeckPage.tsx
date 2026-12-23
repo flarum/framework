@@ -305,6 +305,7 @@ export default class DeckPage<CustomAttrs extends IDeckPageAttrs = IDeckPageAttr
         disabled={!this.deck.isCustomised()}
         onclick={async () => {
           const confirmed = await app.confirm({
+            title: app.translator.trans('flarum-deck.forum.page.reset_confirmation_title'),
             message: app.translator.trans('flarum-deck.forum.page.reset_confirmation'),
             confirmText: app.translator.trans('flarum-deck.forum.page.reset_button'),
             danger: true,

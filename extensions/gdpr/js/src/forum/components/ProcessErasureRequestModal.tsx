@@ -175,11 +175,11 @@ export default class ProcessErasureRequestModal<
   }
 
   async process(mode: string) {
+    const name = extractText(username(this.request.user()));
+
     const confirmed = await app.confirm({
-      message: app.translator.trans('flarum-gdpr.forum.process_erasure.confirm', {
-        name: extractText(username(this.request.user())),
-        mode,
-      }),
+      title: app.translator.trans('flarum-gdpr.forum.process_erasure.confirm_title', { name }),
+      message: app.translator.trans('flarum-gdpr.forum.process_erasure.confirm', { name, mode }),
       confirmText:
         mode === 'anonymization'
           ? app.translator.trans('flarum-gdpr.forum.process_erasure.anonymization_button')

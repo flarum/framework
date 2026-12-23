@@ -153,9 +153,9 @@ export default class TrashPanel extends Component {
   confirmPrune(d: TrashPayload) {
     app
       .confirm({
-        title: app.translator.trans('flarum-extension-manager.admin.trash.prune'),
+        title: app.translator.trans('flarum-extension-manager.admin.trash.confirm_title', { count: d.removeCount, size: human(d.removeBytes) }),
         message: app.translator.trans('flarum-extension-manager.admin.trash.confirm', { count: d.removeCount, size: human(d.removeBytes) }),
-        confirmText: app.translator.trans('flarum-extension-manager.admin.trash.prune'),
+        confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.remove'),
         danger: true,
       })
       .then((confirmed) => confirmed && this.send({ action: 'prune' }));
