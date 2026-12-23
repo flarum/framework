@@ -5,11 +5,17 @@ import { fileURLToPath } from 'url';
 const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../preboot/colorScheme.js'), 'utf8');
 
 // Run the file the way the page head does: inlined, then called with the
-// forum's colour scheme.
-const applyColorScheme = new Function(`${source}\nreturn applyColorScheme;`)() as (forumScheme: string) => void;
+// forum's colour scheme settings.
+const applyColorScheme = new Function(`${source}\nreturn applyColorScheme;`)() as (
+  forumScheme: string,
+  usersCanChoose: boolean,
+  disabledSchemes: string[]
+) => void;
 
 type Page = {
   forumScheme: string;
+  usersCanChoose?: boolean;
+  disabled?: string[];
   rendered?: string | null;
   guest?: boolean;
   stored?: string | null;
@@ -17,7 +23,16 @@ type Page = {
   moreContrast?: boolean;
 };
 
-function schemeFor({ forumScheme, rendered = null, guest = false, stored = null, systemDark = false, moreContrast = false }: Page): string | null {
+function schemeFor({
+  forumScheme,
+  usersCanChoose = true,
+  disabled = [],
+  rendered = null,
+  guest = false,
+  stored = null,
+  systemDark = false,
+  moreContrast = false,
+}: Page): string | null {
   const html = document.documentElement;
 
   if (rendered === null) html.removeAttribute('data-theme');
@@ -34,7 +49,7 @@ function schemeFor({ forumScheme, rendered = null, guest = false, stored = null,
     return { matches: (feature.includes('prefers-color-scheme:dark') && systemDark) || (feature.includes('prefers-contrast:more') && moreContrast) };
   }) as any;
 
-  applyColorScheme(forumScheme);
+  applyColorScheme(forumScheme, usersCanChoose, disabled);
 
   return html.getAttribute('data-theme');
 }
@@ -75,9 +90,23 @@ describe('the colour scheme set before the page is painted', () => {
     expect(schemeFor({ forumScheme: 'auto', rendered: 'light', stored: 'dark' })).toBe('light');
   });
 
-  test("the forum's own scheme wins when the forum sets one", () => {
-    expect(schemeFor({ forumScheme: 'dark', rendered: 'dark', guest: true, stored: 'light' })).toBe('dark');
-    expect(schemeFor({ forumScheme: 'light-hc', rendered: null, systemDark: true })).toBe('light-hc');
+  test("the forum's scheme wins when users cannot choose", () => {
+    expect(schemeFor({ forumScheme: 'dark', usersCanChoose: false, rendered: 'dark', guest: true, stored: 'light' })).toBe('dark');
+    expect(schemeFor({ forumScheme: 'light-hc', usersCanChoose: false, rendered: null, systemDark: true })).toBe('light-hc');
+  });
+
+  test("a guest's choice wins over a default other than the system's", () => {
+    expect(schemeFor({ forumScheme: 'light', rendered: 'light', guest: true, systemDark: true })).toBe('light');
+    expect(schemeFor({ forumScheme: 'light', rendered: 'light', guest: true, stored: 'dark' })).toBe('dark');
+    expect(schemeFor({ forumScheme: 'light', rendered: 'light', guest: true, stored: 'auto', systemDark: true })).toBe('dark');
+  });
+
+  test("a guest's choice that is no longer available gives way to the default", () => {
+    expect(schemeFor({ forumScheme: 'light', disabled: ['dark', 'auto'], rendered: 'light', guest: true, stored: 'dark' })).toBe('light');
+  });
+
+  test('the system asking for more contrast gets the normal scheme when high contrast is turned off', () => {
+    expect(schemeFor({ forumScheme: 'auto', disabled: ['dark-hc'], rendered: 'auto', systemDark: true, moreContrast: true })).toBe('dark');
   });
 
   test('blocked storage leaves the guest on the system scheme', () => {

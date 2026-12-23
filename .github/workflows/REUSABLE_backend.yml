@@ -53,16 +53,19 @@ on:
 
       # Only relevant in mono-repos.
       monorepo_tests:
-        description: "The list of directories to test in a monorepo. This should be a space-separated list of directories relative to the backend directory."
+        description: >-
+          The list of directories to test in a monorepo. This should be a space-separated list of
+          directories relative to the backend directory. With more than one of `monorepo_lanes`,
+          `directory:N` splits the integration tests of a long suite into N parts that can run
+          side by side, so they must not depend on tests in other files. List the longest first.
         type: string
         required: false
 
       monorepo_lanes:
         description: >-
-          How many of the `monorepo_tests` directories to test at once, each against a database
-          of its own. The first directory gets a lane to itself, since a framework's own suite is
-          usually the longest, and the rest are dealt round the other lanes. With 1, they are
-          tested one after another.
+          How many of the `monorepo_tests` directories to test at once, each lane against a
+          database of its own. A lane takes the next directory on the list as soon as it is free.
+          With 1, they are tested one after another.
         type: number
         required: false
         default: 1
@@ -72,7 +75,7 @@ on:
         type: string
         required: false
         # Keep PHP versions synced with build-install-packages.yml
-        default: '["8.3", "8.4", "8.5"]'
+        default: '["8.3", "8.4", "8.5", "8.6"]'
 
       latest_php:
         description: >-
@@ -80,7 +83,7 @@ on:
           `php_versions`; otherwise the newest entry of `php_versions` is used.
         type: string
         required: false
-        default: '8.5'
+        default: '8.6'
 
       php_extensions:
         description: PHP extensions to install.
@@ -177,7 +180,8 @@ jobs:
   # through to the newest PHP with the newest. The newest version of each driver also carries
   # the prefixed run (identifier limits and the prefix handling are per driver), and a driver
   # with a single version gets both a plain and a prefixed run. Every PHP version listed runs
-  # at least once. With the defaults this is 11 jobs, one per database plus a prefixed SQLite.
+  # at least once, on SQLite when no database is paired with it. With the defaults this is 12
+  # jobs: one per database, a prefixed SQLite and a SQLite run for PHP 8.4.
   plan:
     name: Plan the test matrix
     runs-on: ${{ inputs.runner_type }}
@@ -413,9 +417,8 @@ jobs:
           key: ${{ steps.composer-cache.outputs.key }}-${{ steps.composer-cache.outputs.date }}
 
       # Without `inputs.monorepo_tests`, the repository is tested as one package. With it, each
-      # listed directory is set up and tested in turn, in a ::group:: of its own. With more than
-      # one of `inputs.monorepo_lanes`, the lanes run side by side, each against its own
-      # database, and each directory's output is printed once every lane has finished.
+      # listed directory is set up and tested in turn, or in `inputs.monorepo_lanes` side by
+      # side, in which case the output is printed once every lane has finished.
       - name: Run tests
         run: |
           if [ -z "${{ inputs.monorepo_tests }}" ]; then
@@ -423,21 +426,29 @@ jobs:
             composer test
           elif [ "$MONOREPO_LANES" -le 1 ]; then
             for test in ${{ inputs.monorepo_tests }}; do
+              test=${test%%:*}
               echo "::group::Running tests for $test"
               composer test:setup --working-dir=$test
               composer test --working-dir=$test
               echo "::endgroup::"
             done
           else
-            tests=(${{ inputs.monorepo_tests }})
             lanes=$MONOREPO_LANES
             logs="${{ runner.temp }}/monorepo-tests"
             mkdir -p "$logs"
 
-            # The first directory gets a lane of its own; the rest are dealt round the others.
-            lane=()
-            for i in "${!tests[@]}"; do
-              lane[i]=$(( i == 0 ? 0 : 1 + (i - 1) % (lanes - 1) ))
+            tests=() part=() parts=() label=()
+            for entry in ${{ inputs.monorepo_tests }}; do
+              count=1
+              [[ "$entry" == *:* ]] && count=${entry##*:}
+              if ! [[ "$count" =~ ^[1-9][0-9]*$ ]]; then
+                echo "::error::Invalid number of parts in monorepo_tests: $entry"
+                exit 1
+              fi
+              for (( p = 1; p <= count; p++ )); do
+                tests+=("${entry%%:*}") part+=("$p") parts+=("$count")
+                [ "$count" -gt 1 ] && label+=("${entry%%:*}, part $p of $count") || label+=("$entry")
+              done
             done
 
             # The service creates the first lane's database; the others get theirs next to it.
@@ -458,9 +469,51 @@ jobs:
               ' "$1"
             }
 
+            run_tests() {
+              local dir=${tests[$1]} p=${part[$1]} n=${parts[$1]} list missing files
+
+              if [ "$n" -eq 1 ]; then
+                composer test:setup --working-dir="$dir" && composer test --working-dir="$dir"
+                return
+              fi
+
+              # Parts of one directory run at the same time, so they cannot share a test site.
+              mkdir -p "$dir/tests/integration/tmp"
+              export FLARUM_TEST_TMP_DIR_LOCAL="tests/integration/tmp/part-$p"
+
+              composer test:setup --working-dir="$dir" || return 1
+
+              if [ "$p" -eq 1 ]; then
+                composer test:unit --working-dir="$dir" || return 1
+              fi
+
+              if ! list=$(composer test:integration --working-dir="$dir" -- --list-test-files); then
+                echo "$list"
+                return 1
+              fi
+              list=$(sed -n 's/^ - //p' <<< "$list" | LC_ALL=C sort)
+
+              # PHPUnit fails a full run over a file it finds no tests in, but only leaves it off the list.
+              missing=$(cd "$dir" && find "$(pwd -P)/tests/integration" -path '*/tests/integration/tmp' -prune -o -name '*Test.php' -print | grep -vxFf <(echo "$list"))
+              if [ -n "$missing" ]; then
+                printf 'PHPUnit finds no tests in:\n%s\n' "$missing"
+                return 1
+              fi
+
+              mapfile -t files < <(awk -v n="$n" -v p="$p" 'NF && NR % n == p % n' <<< "$list")
+
+              # Without file arguments PHPUnit would run the whole suite.
+              if [ "${#files[@]}" -eq 0 ]; then
+                echo "No integration tests for part $p of $n in $dir"
+                return 1
+              fi
+
+              composer test:integration --working-dir="$dir" -- "${files[@]}"
+            }
+
             # Runs in a subshell of its own, so its database only applies to this lane.
             run_lane() {
-              local n=$1
+              local n=$1 failed=0 result
 
               if [ "$n" -gt 0 ]; then
                 if [ "$DB_DRIVER" != sqlite ]; then
@@ -470,17 +523,22 @@ jobs:
               fi
 
               for i in "${!tests[@]}"; do
-                [ "${lane[$i]}" -eq "$n" ] || continue
+                # Only one lane can create the file. Not `mkdir`: the runner's (uutils) can succeed
+                # for two lanes at once.
+                ( set -o noclobber; : > "$logs/$i.claimed" ) 2>/dev/null || continue
                 start=$SECONDS
-                if ! { composer test:setup --working-dir="${tests[$i]}" && composer test --working-dir="${tests[$i]}"; } > "$logs/$i.log" 2>&1; then
-                  echo "$(( SECONDS - start ))s, failed" > "$logs/$i.result"
-                  return 1
+                result=
+                if ! ( run_tests "$i" ) > "$logs/$i.log" 2>&1; then
+                  result=", failed"
+                  failed=1
                 fi
-                echo "$(( SECONDS - start ))s" > "$logs/$i.result"
+                echo "lane $n, $(( SECONDS - start ))s$result" > "$logs/$i.result"
               done
+
+              return $failed
             }
 
-            echo "Testing ${#tests[@]} directories in $lanes lanes"
+            echo "Testing ${#tests[@]} suites in $lanes lanes"
 
             pids=()
             for n in $(seq 0 $(( lanes - 1 ))); do
@@ -495,12 +553,15 @@ jobs:
 
             for i in "${!tests[@]}"; do
               if [ -f "$logs/$i.log" ]; then
-                echo "::group::Running tests for ${tests[$i]} (lane ${lane[$i]}, $(cat "$logs/$i.result" 2>/dev/null || echo 'did not finish'))"
+                echo "::group::Running tests for ${label[$i]} ($(cat "$logs/$i.result" 2>/dev/null || echo 'did not finish'))"
                 cat "$logs/$i.log"
                 echo "::endgroup::"
               fi
               if grep -qs failed "$logs/$i.result"; then
-                echo "::error::Tests failed in ${tests[$i]}"
+                echo "::error::Tests failed in ${label[$i]}"
+              elif [ ! -f "$logs/$i.result" ]; then
+                echo "::error::Tests did not run in ${label[$i]}"
+                failed=1
               fi
             done
 

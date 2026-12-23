@@ -44,18 +44,24 @@ class ApplicationInfoProvider
         return count($this->schedule->events()) > 0;
     }
 
-    public function getSchedulerStatus(): string
+    /**
+     * @return 'active'|'inactive'|'never-run'
+     */
+    public function getSchedulerState(): string
     {
-        $status = $this->cache->get('flarum:schedule:last_run');
+        $lastRun = $this->cache->get('flarum:schedule:last_run');
 
-        if (! $status) {
-            return $this->translator->trans('core.admin.dashboard.status.scheduler.never-run');
+        if (! $lastRun) {
+            return 'never-run';
         }
 
         // If the schedule has not run in the last 5 minutes, mark it as inactive.
-        return Carbon::parse($status) > Carbon::now()->subMinutes(5)
-            ? $this->translator->trans('core.admin.dashboard.status.scheduler.active')
-            : $this->translator->trans('core.admin.dashboard.status.scheduler.inactive');
+        return Carbon::parse($lastRun) > Carbon::now()->subMinutes(5) ? 'active' : 'inactive';
+    }
+
+    public function getSchedulerStatus(?string $state = null): string
+    {
+        return $this->translator->trans('core.admin.dashboard.status.scheduler.'.($state ?? $this->getSchedulerState()));
     }
 
     public function identifyQueueDriver(): string

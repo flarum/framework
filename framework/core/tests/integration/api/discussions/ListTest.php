@@ -227,6 +227,39 @@ class ListTest extends TestCase
         $this->assertEquals(['1'], Arr::pluck($data, 'id'), 'IDs do not match');
     }
 
+    /** @return array<string, array{string, string, string[]}> */
+    public static function rangesAroundTheirEndDate(): array
+    {
+        return [
+            'ending on the day' => ['created', '1985-05-21..1995-05-21', ['2', '3']],
+            'only that day' => ['created', '1995-05-21..1995-05-21', ['3']],
+            'ending the day before' => ['created', '1985-05-21..1995-05-20', ['2']],
+            'ending just before midnight' => ['created', '1975-05-21..1985-05-20', ['1']],
+            'negated, ending just before midnight' => ['-created', '1975-05-21..1985-05-20', ['2', '3']],
+            'negated, ending on the day' => ['-created', '1985-05-21..1995-05-21', ['1']],
+            'negated, ending the day before' => ['-created', '1985-05-21..1995-05-20', ['1', '3']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('rangesAroundTheirEndDate')]
+    public function created_filter_range_includes_the_whole_end_date(string $filter, string $range, array $expected)
+    {
+        $this->app();
+
+        Discussion::query()->whereKey(2)->update(['created_at' => '1985-05-21 00:00:00']);
+        Discussion::query()->whereKey(3)->update(['created_at' => '1995-05-21 23:59:59']);
+
+        $response = $this->send(
+            $this->request('GET', '/api/discussions')
+                ->withQueryParams(['filter' => [$filter => $range]])
+        );
+
+        $data = json_decode($response->getBody()->getContents(), true)['data'];
+
+        $this->assertEqualsCanonicalizing($expected, Arr::pluck($data, 'id'));
+    }
+
     #[Test]
     public function hidden_filter_works()
     {

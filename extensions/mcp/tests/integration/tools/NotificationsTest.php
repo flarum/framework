@@ -106,6 +106,26 @@ class NotificationsTest extends McpTestCase
     }
 
     #[Test]
+    public function lists_the_notifications_the_api_lists_first(): void
+    {
+        // Discussion 1's newest row by id (5) has its oldest date, and the API
+        // orders a group by that row's date, not by the group's newest date.
+        $notifications = $this->database()->table('notifications');
+        $notifications->where('id', 1)->update(['created_at' => Carbon::now()->addMinute()]);
+        $notifications->insert(['id' => 5, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 1, 'from_user_id' => 1, 'read_at' => null, 'created_at' => Carbon::now()->subMinutes(5)]);
+
+        $list = $this->toolOutput($this->callTool('list_notifications', ['limit' => 2], $this->bearer($this->developerToken(2))));
+
+        $api = json_decode((string) $this->send(
+            $this->request('GET', '/api/notifications', ['authenticatedAs' => 2])
+                ->withQueryParams(['page' => ['limit' => 2, 'total' => 0]])
+        )->getBody(), true);
+
+        $this->assertSame(['2', '3'], array_column($api['data'], 'id'));
+        $this->assertSame(['3', '2'], array_column($list['data'], 'id'));
+    }
+
+    #[Test]
     public function the_generic_tools_cannot_list_notifications(): void
     {
         $this->setUpOAuth();

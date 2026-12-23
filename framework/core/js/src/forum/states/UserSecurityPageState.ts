@@ -2,6 +2,7 @@ import AccessToken from '../../common/models/AccessToken';
 
 export default class UserSecurityPageState {
   protected tokens: AccessToken[] | null = null;
+  public failedToLoadTokens: boolean = false;
   public loadingTerminateSessions: boolean = false;
   public loadingGlobalLogout: boolean = false;
 
@@ -15,6 +16,7 @@ export default class UserSecurityPageState {
 
   public setTokens(tokens: AccessToken[]): void {
     this.tokens = tokens;
+    this.failedToLoadTokens = false;
   }
 
   public pushToken(token: AccessToken): void {

@@ -55,10 +55,12 @@ class ForumAttributes
             return [];
         }
 
-        $restrictedEnabled = (bool) resolve(SettingsRepositoryInterface::class)
-            ->get('flarum-realtime.index-typing-indicator-restricted');
+        $settings = resolve(SettingsRepositoryInterface::class);
 
-        if (! $restrictedEnabled) {
+        $restrictedEnabled = $settings->get('flarum-realtime.index-typing-indicator')
+            && $settings->get('flarum-realtime.index-typing-indicator-restricted');
+
+        if (! $restrictedEnabled || $actor->cannot('viewForum')) {
             return [];
         }
 

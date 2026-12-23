@@ -1,14 +1,16 @@
 import app from 'flarum/admin/app';
 import apiUrl from '../apiUrl';
-import { alertOnce } from '../errors';
+import { alertOnce, errorPayload } from '../errors';
 import { confirmRollback, requestRollback } from '../rollback';
-import { pollOutcome, runIsOver, shouldPoll } from '../runState';
+import { canStop, isSwappingAnswer, PAUSE_AFTER, pollOutcome, runIsOver, shouldPoll, stillStopping } from '../runState';
+import { confirmStop, requestStop } from '../stopRun';
 import type { RollbackPayload, Run, StatePayload, StepPayload } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import Alert from 'flarum/common/components/Alert';
 import Button from 'flarum/common/components/Button';
 import type RequestError from 'flarum/common/utils/RequestError';
 import type Mithril from 'mithril';
+import RunLog from './RunLog';
 
 const PHASES = ['plan', 'fetch', 'apply', 'finalise'];
 
@@ -17,6 +19,7 @@ const STEPS = [
   'check_the_site',
   'work_out_what_changes',
   'check_file_permissions',
+  'put_the_new_files_in_place',
   'register',
   'migrations',
   'assets',
@@ -93,6 +96,16 @@ export default class RunPanel extends Component<RunPanelAttrs> {
   /** One alert for a run of failed polls, not one per poll. */
   protected pollAlert = alertOnce();
 
+  /** Stopped trying after PAUSE_AFTER failures; Keep trying starts again. */
+  protected paused = false;
+  /** The forum answered "the new files are going in": seconds, not a failure. */
+  protected swapping = false;
+  protected stopping = false;
+  /** The run Stop was pressed on: a pending "Stopping…" never carries over to another. */
+  protected stoppedRun: string | null = null;
+  /** Consecutive failures to read progress (GET /state) too. */
+  protected failedReads = 0;
+
   /** The run the loop is following, so a new one starts with a clean slate. */
   protected following: string | null = null;
 
@@ -122,13 +135,18 @@ export default class RunPanel extends Component<RunPanelAttrs> {
       // A different run: the last one's failures say nothing about this one.
       this.following = run.id;
       this.misses = 0;
+      this.failedReads = 0;
       this.watching = false;
       this.lastStatus = null;
       this.outcome = pollOutcome(null, 0);
       this.pollAlert.clear();
+      this.paused = false;
+      this.swapping = false;
     }
 
-    if (!this.rollingBack && shouldPoll(run, this.polling)) {
+    this.stopping = stillStopping(this.stopping, this.stoppedRun, run);
+
+    if (!this.rollingBack && !this.paused && shouldPoll(run, this.polling)) {
       this.poll();
     }
   }
@@ -216,7 +234,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
             </h3>
             {target && (done || failed || rolled) ? <div className="ExtensionManager-runTarget">{target}</div> : null}
           </div>
-          {this.attrs.driver ? <span className="ExtensionManager-driver">{this.attrs.driver}</span> : null}
+          {this.attrs.driver && !runIsOver(run) ? <span className="ExtensionManager-driver">{this.attrs.driver}</span> : null}
         </div>
 
         {!done && !failed && !rolled ? this.phases(run) : null}
@@ -236,11 +254,13 @@ export default class RunPanel extends Component<RunPanelAttrs> {
              * exactly as reversible as a complete one — and this is the moment
              * somebody most needs to know that.
              */}
-            <Button className="Button" disabled={this.rollingBack} onclick={() => this.confirmRollback(run)}>
-              {this.rollingBack
-                ? app.translator.trans('flarum-extension-manager.admin.run.rolling_back')
-                : app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
-            </Button>
+            {run.undoable !== false ? (
+              <Button className="Button" disabled={this.rollingBack} onclick={() => this.confirmRollback(run)}>
+                {this.rollingBack
+                  ? app.translator.trans('flarum-extension-manager.admin.run.rolling_back')
+                  : app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
 
@@ -270,7 +290,28 @@ export default class RunPanel extends Component<RunPanelAttrs> {
           </Alert>
         ) : null}
 
-        {this.misses > 2 && !done && !failed && !rolled ? (
+        {this.swapping && !done && !failed && !rolled ? (
+          <Alert type="info" dismissible={false} className="ExtensionManager-runNotice">
+            {app.translator.trans('flarum-extension-manager.admin.run.swapping_now')}
+          </Alert>
+        ) : null}
+
+        {this.paused && !done && !failed && !rolled ? (
+          <Alert
+            type="warning"
+            dismissible={false}
+            className="ExtensionManager-runNotice"
+            controls={[
+              <Button className="Button Button--link" onclick={() => this.keepTrying()}>
+                {app.translator.trans('flarum-extension-manager.admin.run.keep_trying')}
+              </Button>,
+            ]}
+          >
+            {app.translator.trans('flarum-extension-manager.admin.run.poll_paused', { count: this.misses })}
+          </Alert>
+        ) : null}
+
+        {this.misses > 2 && !this.paused && !done && !failed && !rolled ? (
           <Alert type="warning" dismissible={false} className="ExtensionManager-runNotice">
             {/*
              * Says WHICH problem. A 400 or 401 here is an expired session —
@@ -287,7 +328,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
           </Alert>
         ) : null}
 
-        {this.attrs.busy && !done && !failed && !rolled ? (
+        {this.attrs.busy && !this.paused && !done && !failed && !rolled ? (
           <Alert type="warning" dismissible={false} className="ExtensionManager-runNotice">
             {app.translator.trans('flarum-extension-manager.admin.run.another_driver')}
           </Alert>
@@ -303,6 +344,20 @@ export default class RunPanel extends Component<RunPanelAttrs> {
           <Alert type="warning" dismissible={false} className="ExtensionManager-runNotice">
             {app.translator.trans('flarum-extension-manager.admin.run.nothing_moved')}
           </Alert>
+        ) : null}
+
+        {canStop(run) ? (
+          <div className="ExtensionManager-runActions">
+            <Button
+              className="Button Button--link ExtensionManager-undo"
+              disabled={this.stopping}
+              onclick={() => confirmStop(() => this.stop(run.id))}
+            >
+              {this.stopping
+                ? app.translator.trans('flarum-extension-manager.admin.run.stopping')
+                : app.translator.trans('flarum-extension-manager.admin.run.stop')}
+            </Button>
+          </div>
         ) : null}
 
         {/*
@@ -333,7 +388,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
                 {app.translator.trans('flarum-extension-manager.admin.run.reload_page')}
               </Button>
             ) : null}
-            {done ? (
+            {done && run.undoable !== false ? (
               <Button className="Button Button--link ExtensionManager-undo" disabled={this.rollingBack} onclick={() => this.confirmRollback(run)}>
                 {this.rollingBack
                   ? app.translator.trans('flarum-extension-manager.admin.run.rolling_back')
@@ -343,19 +398,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
           </div>
         ) : null}
 
-        {/*
-         * The step-by-step log, for the curious: the phases and the bar above
-         * already say what is happening (ClaudiusH, 2026-10-09). Open on a
-         * failure, where it is the evidence.
-         */}
-        <details className="ExtensionManager-details" open={failed || rolled}>
-          <summary>{app.translator.trans('flarum-extension-manager.admin.run.details')}</summary>
-          <ol className="ExtensionManager-log">
-            {(run.log || []).map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ol>
-        </details>
+        {/* Keyed in its own fragment: the next run starts following again. */}
+        {[<RunLog key={run.id} lines={run.log || []} open={failed || rolled} />]}
       </div>
     );
   }
@@ -469,6 +513,15 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     );
   }
 
+  protected filesGoingIn(e: RequestError): boolean {
+    return isSwappingAnswer(e?.status ?? null, errorPayload(e), e?.xhr?.getResponseHeader('X-Extension-Manager') ?? null);
+  }
+
+  /** "The new files are going in" is the update working, not a failure to alert about. */
+  protected pollFailed(e: RequestError) {
+    if (!this.filesGoingIn(e)) this.pollAlert.handler(e);
+  }
+
   poll() {
     if (this.polling) return;
     this.polling = true;
@@ -479,9 +532,14 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     if (!this.polling) return;
 
     app
-      .request<StepPayload>({ method: 'POST', url: apiUrl() + '/extension-manager/step', errorHandler: this.pollAlert.handler })
+      .request<StepPayload>({
+        method: 'POST',
+        url: apiUrl() + '/extension-manager/step',
+        errorHandler: (e: RequestError) => this.pollFailed(e),
+      })
       .then((data) => {
         this.misses = 0;
+        this.swapping = false;
         this.pollAlert.clear();
         this.attrs.onprogress(data);
 
@@ -502,26 +560,27 @@ export default class RunPanel extends Component<RunPanelAttrs> {
          * next one picks up where the last left off. Backing off keeps a
          * struggling host from being hammered while it recovers.
          */
+        if (this.filesGoingIn(e)) {
+          this.swapping = true;
+          m.redraw();
+          setTimeout(() => this.tick(), 1500);
+          return;
+        }
+
+        this.swapping = false;
         this.misses++;
         this.lastStatus = e?.status ?? null;
-        this.outcome = pollOutcome(this.lastStatus, this.misses);
+        this.outcome = pollOutcome(this.lastStatus, this.misses, this.failedReads >= PAUSE_AFTER - 1);
 
-        /*
-         * Driving the run and WATCHING it are two different jobs, and only
-         * one of them is this panel's reason to exist.
-         *
-         * /extension-manager/step is a POST: it takes the lock and does an item. When
-         * it fails — an expired session, a proxy that strips the write, a host
-         * that 502s under a Composer install — the panel used to show nothing
-         * at all, frozen on whatever it had when it mounted, while the queue
-         * worker carried the update to completion behind it. Ernest watched
-         * exactly that happen twice: "it stayed on the first step the whole
-         * time", on a run that had in fact finished.
-         *
-         * /extension-manager/state is a GET and is documented as never advancing
-         * anything. So when we cannot drive, we watch. The run still moves —
-         * the worker is doing it — and the screen finally says so.
-         */
+        if (this.outcome.action === 'pause') {
+          // Said on screen, with Keep trying: never "continuing" silently.
+          this.polling = false;
+          this.paused = true;
+          m.redraw();
+          return;
+        }
+
+        // /state can usually still be read when the POST fails, and the run may be moving.
         this.watch();
       });
   }
@@ -534,9 +593,10 @@ export default class RunPanel extends Component<RunPanelAttrs> {
    */
   protected watch() {
     app
-      .request<StatePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/state', errorHandler: this.pollAlert.handler })
+      .request<StatePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/state', errorHandler: (e: RequestError) => this.pollFailed(e) })
       .then((data) => {
         this.watching = true;
+        this.failedReads = 0;
 
         if (data.run) {
           this.attrs.onprogress({ run: data.run, busy: true, stale: data.runIsStale });
@@ -555,24 +615,59 @@ export default class RunPanel extends Component<RunPanelAttrs> {
         m.redraw();
         setTimeout(() => this.tick(), this.outcome.delayMs);
       })
-      .catch(() => {
-        // Both endpoints unreachable. Now it really is a connectivity problem.
+      .catch((e: RequestError) => {
+        if (!this.filesGoingIn(e)) this.failedReads++;
         m.redraw();
         setTimeout(() => this.tick(), this.outcome.delayMs);
       });
   }
 
-  /** Undoing a run is asked for, finished or failed, and says whether the database goes back too. */
-  confirmRollback(run: Run) {
-    confirmRollback(run, () => this.rollback());
+  keepTrying() {
+    this.paused = false;
+    this.misses = 0;
+    this.failedReads = 0;
+    this.outcome = pollOutcome(null, 0);
+    this.poll();
   }
 
-  rollback() {
+  stop(runId: string) {
+    this.stopping = true;
+    this.stoppedRun = runId;
+    m.redraw();
+
+    requestStop(runId)
+      .then((data) => {
+        // Late: the panel has moved on to another run, or already shows how this one ended.
+        if (this.attrs.run?.id !== runId || runIsOver(this.attrs.run)) return;
+
+        // "stopping": a step held the lock; the next one stops the run, and polling shows it.
+        this.stopping = !!(data as { stopping?: boolean }).stopping && !runIsOver(data.run);
+        this.attrs.onprogress(data);
+
+        if (runIsOver(data.run)) {
+          this.polling = false;
+          this.attrs.ondone(data.run);
+        }
+
+        m.redraw();
+      })
+      .catch(() => {
+        this.stopping = false;
+        m.redraw();
+      });
+  }
+
+  /** Undoing a run is asked for, finished or failed, and says whether the database goes back too. */
+  confirmRollback(run: Run) {
+    confirmRollback(run, () => this.rollback(run.id));
+  }
+
+  rollback(runId: string) {
     this.rollingBack = true;
     this.polling = false;
     m.redraw();
 
-    requestRollback()
+    requestRollback(runId)
       .then((data) => {
         this.rollingBack = false;
         this.attrs.onrollback(data);

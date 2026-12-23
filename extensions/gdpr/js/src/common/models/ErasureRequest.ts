@@ -22,12 +22,21 @@ export default class ErasureRequest extends Model {
     return Model.attribute('processedAt', Model.transformDate).call(this);
   }
 
+  autoAttempts() {
+    return Model.attribute<number>('autoAttempts').call(this);
+  }
+
   processorComment() {
     return Model.attribute<string>('processorComment').call(this);
   }
 
   processedMode() {
     return Model.attribute<string>('processedMode').call(this);
+  }
+
+  /** Whether a moderator chose `processedMode`. */
+  modeChosen() {
+    return Model.attribute<boolean>('modeChosen').call(this);
   }
 
   user() {

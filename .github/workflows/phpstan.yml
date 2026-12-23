@@ -3,10 +3,11 @@ name: Static Code Analysis
 on: [workflow_dispatch, push, pull_request]
 
 # Superseded runs keep occupying slots against the account-wide concurrent job limit, so
-# cancel them when a branch is pushed again. Runs on the default branch are left alone,
-# since each merge commit's result is worth having on its own.
+# cancel them when a branch is pushed again. On the default branch each commit has a group
+# of its own, since each merge's result is worth having: in a shared group they would wait
+# for one another, and GitHub cancels all but the newest one waiting.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/2.x' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/2.x' }}
 
 jobs:
@@ -16,4 +17,3 @@ jobs:
       enable_backend_testing: false
       enable_phpstan: true
       backend_directory: .
-      php_versions: '["8.3", "8.4", "8.5", "8.6"]'

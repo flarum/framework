@@ -31,8 +31,12 @@ afterAll(() => {
  * preloaded: what `Forum\Content\Index` puts in the payload for `?q=`, a plain
  * text search, since the server doesn't know the frontend's gambits.
  */
-function preload() {
-  app.data.apiDocument = { data: [makeDiscussion({ id: '1' })], links: {}, meta: { perPage: 20 } } as any;
+function preload(doc: { data?: any[]; meta?: Record<string, any> } = {}) {
+  app.data.apiDocument = {
+    data: doc.data ?? [makeDiscussion({ id: '1' })],
+    links: {},
+    meta: doc.meta ?? { perPage: 20 },
+  } as any;
   (app as any).initialRoute = window.location.href;
 }
 
@@ -88,5 +92,29 @@ describe('DiscussionListState first load from a preloaded document (#5460)', () 
 
     expect(requests).toHaveLength(1);
     expect(requests[0].page).toMatchObject({ offset: 40, limit: 20 });
+  });
+
+  test('sets totalItems to 0 when the preloaded document reports meta.page.total of 0', async () => {
+    preload({ data: [], meta: { page: { total: 0, limit: 20 } } });
+
+    const state = new DiscussionListState({ q: 'no-matches' });
+    await state.refresh();
+
+    expect(requests).toEqual([]);
+    expect(state.totalItems).toBe(0);
+  });
+
+  test('sets totalItems from the preloaded document and leaves it null when omitted', async () => {
+    preload({ meta: { page: { total: 42, limit: 20 } } });
+
+    const withTotal = new DiscussionListState({});
+    await withTotal.refresh();
+    expect(withTotal.totalItems).toBe(42);
+
+    preload({ meta: { perPage: 20 } });
+
+    const withoutTotal = new DiscussionListState({});
+    await withoutTotal.refresh();
+    expect(withoutTotal.totalItems).toBeNull();
   });
 });

@@ -45,6 +45,7 @@ class TerminateConnectionsTest extends TestCase
             'appSecret' => self::APP_SECRET,
             'maxConnections' => 1000,
             'maxChannelsPerConnection' => 100,
+            'maxClientEventsPerSecond' => 10,
             default => null,
         });
 
@@ -549,6 +550,21 @@ class TerminateConnectionsTest extends TestCase
         $this->assertStringNotContainsString('apiKey', $watcher->received);
         $this->assertStringNotContainsString('token', $joiner->received);
         $this->assertStringNotContainsString('apiKey', $joiner->received);
+    }
+
+    #[Test]
+    public function a_member_who_joins_a_presence_channel_twice_leaves_it_once(): void
+    {
+        $watcher = $this->opened('1.1');
+        $this->subscribe($watcher, 'presence-online', $this->presenceData(3, 11));
+
+        $member = $this->opened('1.2');
+        $this->subscribe($member, 'presence-online', $this->presenceData(2, 10));
+        $this->subscribe($member, 'presence-online', $this->presenceData(2, 10));
+
+        $this->manager->unsubscribeFromAllChannels($member);
+
+        $this->assertStringContainsString('member_removed', $watcher->received);
     }
 
     private function opened(string $socketId): ConnectionInterface

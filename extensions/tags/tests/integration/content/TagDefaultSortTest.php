@@ -24,9 +24,10 @@ use PHPUnit\Framework\Attributes\Test;
  * discussions arrive in the right order to begin with instead of being
  * reordered in front of the reader.
  *
- * An explicit `?sort=` in the URL always wins: the default answers "what should
- * this tag look like when nobody has asked for anything", not "how must this
- * tag always look".
+ * A sort in the URL wins: the default answers "what should this tag look
+ * like when nobody has asked for anything", not "how must this tag always
+ * look". An empty `?sort=` or a `?sort[]=` list asks for nothing, so the
+ * default applies.
  */
 class TagDefaultSortTest extends TestCase
 {
@@ -121,6 +122,24 @@ class TagDefaultSortTest extends TestCase
     public function an_explicit_sort_in_the_url_beats_the_tags_default()
     {
         $this->assertEquals(['Third', 'Second', 'First'], $this->titles('oldest-first', ['sort' => 'newest']));
+    }
+
+    #[Test]
+    public function an_empty_sort_opens_in_the_tags_default_order()
+    {
+        $this->assertEquals(['First', 'Second', 'Third'], $this->titles('oldest-first', ['sort' => '']));
+    }
+
+    #[Test]
+    public function a_sort_given_as_an_array_opens_in_the_tags_default_order()
+    {
+        $this->assertEquals(['First', 'Second', 'Third'], $this->titles('oldest-first', ['sort' => ['newest']]));
+    }
+
+    #[Test]
+    public function a_filter_given_as_a_string_is_ignored()
+    {
+        $this->assertEquals(['First', 'Second', 'Third'], $this->titles('oldest-first', ['filter' => 'x']));
     }
 
     #[Test]

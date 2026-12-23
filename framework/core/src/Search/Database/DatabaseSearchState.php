@@ -9,12 +9,18 @@
 
 namespace Flarum\Search\Database;
 
+use Closure;
 use Flarum\Search\SearchState;
 use Illuminate\Database\Eloquent\Builder;
 
 class DatabaseSearchState extends SearchState
 {
     protected Builder $query;
+
+    /**
+     * @var array<string, Closure(Builder, string): void>
+     */
+    protected array $sortAppliers = [];
 
     public function setQuery(Builder $query): void
     {
@@ -24,5 +30,21 @@ class DatabaseSearchState extends SearchState
     public function getQuery(): Builder
     {
         return $this->query;
+    }
+
+    /**
+     * @param array<string, Closure(Builder, string): void> $sortAppliers
+     */
+    public function setSortAppliers(array $sortAppliers): void
+    {
+        $this->sortAppliers = $sortAppliers;
+    }
+
+    /**
+     * @return array<string, Closure(Builder, string): void>
+     */
+    public function getSortAppliers(): array
+    {
+        return $this->sortAppliers;
     }
 }

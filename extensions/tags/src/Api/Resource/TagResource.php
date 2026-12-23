@@ -23,7 +23,6 @@ use Flarum\Tags\Event\Saving;
 use Flarum\Tags\Tag;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Support\Arr;
 use Tobyz\JsonApiServer\Context;
 
 /**
@@ -116,6 +115,7 @@ class TagResource extends AbstractDatabaseResource
         return [
             Schema\Str::make('name')
                 ->requiredOnCreate()
+                ->rule('filled', fn (FlarumContext $context) => $context->updating())
                 ->writable(),
             Schema\Str::make('description')
                 ->writable()
@@ -124,6 +124,7 @@ class TagResource extends AbstractDatabaseResource
             Schema\Str::make('slug')
                 ->description('The slug used in the tag\'s URL, and the value the discussions tag filter takes.')
                 ->requiredOnCreate()
+                ->rule('filled', fn (FlarumContext $context) => $context->updating())
                 ->writable()
                 ->unique('tags', 'slug', true)
                 ->regex('/^[^\/\\ ]*$/i')
@@ -137,6 +138,8 @@ class TagResource extends AbstractDatabaseResource
                 ->description('Hex color code, or null.')
                 ->writable()
                 ->nullable()
+                // Validation skips blank strings.
+                ->deserialize(fn (mixed $value) => is_string($value) && trim($value) === '' ? null : $value)
                 ->rule('hex_color'),
             Schema\Str::make('icon')
                 ->description('Font Awesome icon classes, or null.')
@@ -186,10 +189,20 @@ class TagResource extends AbstractDatabaseResource
                 ->get(fn (Tag $tag, FlarumContext $context) => $context->getActor()->can('addToDiscussion', $tag)),
 
             Schema\Relationship\ToOne::make('parent')
-                ->description('The parent primary tag of a child tag.')
+                ->description('The parent primary tag of a child tag. Set only when the tag is created as a primary tag; afterwards it changes with the tag order.')
                 ->type('tags')
                 ->includable()
-                ->writable(fn (Tag $tag, FlarumContext $context) => (bool) Arr::get($context->body(), 'attributes.isPrimary')),
+                // Moving a tag also needs positions recalculated, which only the
+                // tag order does. The flag is read from the nested array: a dotted
+                // Arr::get() would match a literal top-level key first.
+                ->writable(fn (Tag $tag, FlarumContext $context) => $context->creating()
+                    && (((array) $context->body())['data']['attributes']['isPrimary'] ?? false) === true)
+                ->nullable()
+                ->rule(fn () => function (string $attribute, mixed $parent, \Closure $fail) {
+                    if (! $parent instanceof Tag || ! $parent->is_primary || $parent->parent_id !== null) {
+                        $fail($this->translator->trans('flarum-tags.api.parent_must_be_primary_message'));
+                    }
+                }),
             Schema\Relationship\ToMany::make('children')
                 ->type('tags')
                 ->includable()

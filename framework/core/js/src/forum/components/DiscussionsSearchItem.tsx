@@ -2,6 +2,7 @@ import app from '../../forum/app';
 import Component, { ComponentAttrs } from '../../common/Component';
 import Link from '../../common/components/Link';
 import highlight from '../../common/helpers/highlight';
+import { searchHighlightRegExp } from '../../common/utils/parseSearchText';
 import Discussion from '../../common/models/Discussion';
 import Post from '../../common/models/Post';
 import type Mithril from 'mithril';
@@ -44,15 +45,23 @@ export default class DiscussionsSearchItem extends Component<DiscussionsSearchIt
     return this.mostRelevantPost?.contentPlain();
   }
 
+  highlightRegExp(): RegExp {
+    return searchHighlightRegExp(this.query);
+  }
+
   viewItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
-    items.add('discussion-title', <div className="DiscussionSearchResult-title">{highlight(this.discussionTitle(), this.query)}</div>, 90);
+    items.add(
+      'discussion-title',
+      <div className="DiscussionSearchResult-title">{highlight(this.discussionTitle(), this.highlightRegExp())}</div>,
+      90
+    );
 
     !!this.mostRelevantPost &&
       items.add(
         'most-relevant',
-        <div className="DiscussionSearchResult-excerpt">{highlight(this.mostRelevantPostContent() ?? '', this.query, 100)}</div>,
+        <div className="DiscussionSearchResult-excerpt">{highlight(this.mostRelevantPostContent() ?? '', this.highlightRegExp(), 100)}</div>,
         80
       );
 

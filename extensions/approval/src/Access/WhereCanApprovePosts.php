@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The `1 = 1` / `1 != 1` seed decides alone when no scoper is registered, as Laravel drops an empty nested where group.
- * Unlike the policy, this scope follows tags' `whereHasPermission`: a restricted parent tag must grant approval too.
+ * In the tags ability scope only restricted tags count, so an open child is ignored. A restricted child counts and
+ * fails when its restricted parent does not grant `approvePosts`; the tags DiscussionPolicy checks the tag alone.
  */
 class WhereCanApprovePosts
 {

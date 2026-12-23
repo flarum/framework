@@ -56,6 +56,7 @@ class ChannelLifecycleTest extends TestCase
             'appSecret' => self::SECRET,
             'maxConnections' => 1000,
             'maxChannelsPerConnection' => self::MAX_PER_CONNECTION,
+            'maxClientEventsPerSecond' => 10,
             default => null,
         });
 
@@ -317,5 +318,17 @@ class ChannelLifecycleTest extends TestCase
 
         $this->assertTrue($result);
         $this->assertArrayHasKey('private-user=1', $this->channels($manager));
+    }
+
+    #[Test]
+    public function a_channel_name_that_is_too_long_is_refused(): void
+    {
+        $manager = Container::getInstance()->get(Manager::class);
+        $connection = $this->connection('1.1');
+
+        $manager->subscribeToChannel($connection, str_repeat('a', 200), new stdClass());
+        $manager->subscribeToChannel($connection, str_repeat('b', 201), new stdClass());
+
+        $this->assertSame([str_repeat('a', 200)], array_keys($this->channels($manager)));
     }
 }

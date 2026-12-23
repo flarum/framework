@@ -158,8 +158,6 @@ class Document implements Renderable
      * ```
      *
      * @see https://developer.mozilla.org/en-US/docs/Web/HTML/Link_types/preload
-     *
-     * @var array
      */
     public array $preloads = [];
 

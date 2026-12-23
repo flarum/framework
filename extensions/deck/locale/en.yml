@@ -107,7 +107,8 @@ flarum-deck:
       options_label: Deck options
       reset_button: Reset columns
       resize_rows_label: Resize rows
-      reset_confirmation: Replace your columns with the default set? This can't be undone.
+      reset_confirmation: They will be replaced with the default set. This can't be undone.
+      reset_confirmation_title: Reset your columns?
       scroll_left_label: Scroll left
       scroll_right_label: Scroll right
       title: Deck

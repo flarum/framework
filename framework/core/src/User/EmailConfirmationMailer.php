@@ -30,13 +30,13 @@ class EmailConfirmationMailer
     public function handle(EmailChangeRequested $event): void
     {
         $email = $event->email;
-        $data = $this->getEmailData($event->user, $email);
 
         $locale = $event->user->getPreference('locale') ?? $this->settings->get('default_locale');
         $previousLocale = $this->translator->getLocale();
         $this->translator->setLocale($locale);
 
         try {
+            $data = $this->getEmailData($event->user, $email);
             $body = $this->translator->trans('core.email.confirm_email.body', $data);
             $subject = $this->translator->trans('core.email.confirm_email.subject');
         } finally {

@@ -334,4 +334,101 @@ describe('PaginatedListState', () => {
       expect(state.itemIds()).toEqual(['fresh0']);
     });
   });
+
+  describe('totalItems', () => {
+    class StoreBackedState extends PaginatedListState<Model, TestParams> {
+      get type() {
+        return 'test';
+      }
+    }
+
+    let previousApp: any;
+
+    beforeEach(() => {
+      previousApp = (window as any).app;
+    });
+
+    afterEach(() => {
+      (window as any).app = previousApp;
+    });
+
+    const makeResponse = (items: any[], pageMeta?: Record<string, any>) =>
+      Object.assign(items, {
+        payload: {
+          links: {},
+          meta: pageMeta ? { page: pageMeta } : {},
+        },
+      });
+
+    test('updates totalItems to 0 when a later response reports total 0', async () => {
+      const responses = [makeResponse([{ id: '1' }], { total: 42 }), makeResponse([], { total: 0 })];
+      (window as any).app = { store: { find: () => Promise.resolve(responses.shift()) } };
+
+      const state = new StoreBackedState();
+
+      await state.refresh();
+      expect(state.totalItems).toBe(42);
+
+      await state.refresh();
+      expect(state.totalItems).toBe(0);
+    });
+
+    test('sets totalItems to 0 on an initial empty response with total 0', async () => {
+      (window as any).app = { store: { find: () => Promise.resolve(makeResponse([], { total: 0 })) } };
+
+      const state = new StoreBackedState();
+
+      await state.refresh();
+      expect(state.totalItems).toBe(0);
+    });
+
+    test('resets totalItems to null when a later response omits meta.page.total', async () => {
+      const responses = [makeResponse([{ id: '1' }], { total: 42 }), makeResponse([{ id: '2' }])];
+      (window as any).app = { store: { find: () => Promise.resolve(responses.shift()) } };
+
+      const state = new StoreBackedState();
+
+      await state.refresh();
+      expect(state.totalItems).toBe(42);
+
+      await state.revalidate();
+      expect(state.totalItems).toBeNull();
+    });
+
+    test('resets totalItems to null in clear()', async () => {
+      (window as any).app = { store: { find: () => Promise.resolve(makeResponse([{ id: '1' }], { total: 42 })) } };
+
+      const state = new StoreBackedState();
+
+      await state.refresh();
+      expect(state.totalItems).toBe(42);
+
+      state.clear();
+      expect(state.totalItems).toBeNull();
+    });
+
+    test('does not let a superseded loadPage response overwrite totalItems or pageSize', async () => {
+      const resolvers: ((value: any) => void)[] = [];
+      (window as any).app = {
+        store: {
+          find: () => new Promise((resolve) => resolvers.push(resolve)),
+        },
+      };
+
+      const state = new StoreBackedState();
+
+      const first = state.refreshParams({ filter: { tag: 'a' } }, 1);
+      const second = state.refreshParams({ filter: { tag: 'b' } }, 1);
+
+      resolvers[1](makeResponse([{ id: '2' }], { limit: 15, total: 10 }));
+      await second;
+      expect(state.totalItems).toBe(10);
+      expect(state.pageSize).toBe(15);
+
+      resolvers[0](makeResponse([{ id: '1' }], { limit: 50, total: 42 }));
+      await first;
+      expect(state.totalItems).toBe(10);
+      expect(state.pageSize).toBe(15);
+    });
+  });
 });

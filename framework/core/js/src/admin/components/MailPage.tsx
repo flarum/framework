@@ -6,8 +6,8 @@ import AdminPage from './AdminPage';
 import type { IPageAttrs } from '../../common/components/Page';
 import type { AlertIdentifier } from '../../common/states/AlertManagerState';
 import type Mithril from 'mithril';
-import Form from '../../common/components/Form';
-import FieldSet from '../../common/components/FieldSet';
+import indexOnTab from '../utils/indexOnTab';
+import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import ItemList from '../../common/utils/ItemList';
 import SettingsSection from './SettingsSection';
 import FormGroup from '../../common/components/FormGroup';
@@ -72,48 +72,85 @@ export default class MailPage<CustomAttrs extends IPageAttrs = IPageAttrs> exten
       });
   }
 
-  content() {
+  content(vnode: Mithril.Vnode<CustomAttrs, this>) {
     if (this.loading) {
       return <LoadingIndicator />;
     }
 
+    return this.pageTabs(vnode);
+  }
+
+  settingsTabs(): SettingsTabConfig[] {
+    return [
+      {
+        id: 'sending',
+        icon: 'fas fa-paper-plane',
+        label: app.translator.trans('core.admin.email.sections.sending.label'),
+        items: ['ungrouped', 'mail-sending', 'mail-driver'],
+      },
+      {
+        id: 'test',
+        icon: 'fas fa-vial',
+        label: app.translator.trans('core.admin.email.send_test_mail_heading'),
+        items: ['mail-test'],
+      },
+      {
+        id: 'bounces',
+        icon: 'fas fa-exclamation-circle',
+        label: app.translator.trans('core.admin.email.bounce_handling_heading'),
+        items: ['mail-bounces'],
+      },
+    ];
+  }
+
+  pageItems() {
+    return this.sectionItems();
+  }
+
+  sectionItems(): ItemList<Mithril.Children> {
     const driver = this.setting('mail_driver')();
 
+    const items = this.itemSections(this.mailSettingItems(), [
+      {
+        id: 'mail-sending',
+        description: app.translator.trans('core.admin.email.sections.sending.description'),
+        items: ['mail_from', 'mail_format', 'mail_driver'],
+      },
+      {
+        id: 'mail-driver',
+        icon: 'fas fa-server',
+        label: app.translator.trans(`core.admin.email.${driver}_heading`),
+        description: this.driverDescription(driver),
+        items: ['mail_driver_settings'],
+      },
+    ]);
+
+    items.add('mail-test', this.testMailSection(), -10);
+
+    if (this.status!.canReceiveWebhooks) {
+      items.add('mail-bounces', this.bounceHandlingForm(), -20);
+    }
+
+    return items;
+  }
+
+  notSendingAlert(): Mithril.Children {
+    return <Alert dismissible={false}>{app.translator.trans('core.admin.email.not_sending_message')}</Alert>;
+  }
+
+  testMailSection(): Mithril.Children {
     return (
-      <>
-        <Form className="AdminPage-settingsForm--sectioned MailPage-form">
-          {this.itemSections(this.mailSettingItems(), [
-            {
-              id: 'mail-sending',
-              icon: 'fas fa-paper-plane',
-              label: app.translator.trans('core.admin.email.sections.sending.label'),
-              description: app.translator.trans('core.admin.email.sections.sending.description'),
-              items: ['mail_from', 'mail_format', 'mail_driver'],
-            },
-            {
-              id: 'mail-driver',
-              icon: 'fas fa-server',
-              label: app.translator.trans(`core.admin.email.${driver}_heading`),
-              description: this.driverDescription(driver),
-              items: ['mail_driver_settings'],
-            },
-          ]).toArray()}
-          <SettingsSection
-            id="mail-test"
-            icon="fas fa-vial"
-            label={app.translator.trans('core.admin.email.send_test_mail_heading')}
-            description={app.translator.trans('core.admin.email.send_test_mail_text', { email: app.session.user!.email() })}
-          >
-            <div className="Form-group">
-              <Button className="Button" disabled={this.sendingTest || this.isChanged()} onclick={() => this.sendTestEmail()}>
-                {app.translator.trans('core.admin.email.send_test_mail_button')}
-              </Button>
-            </div>
-          </SettingsSection>
-          <div className="Form-group Form-controls">{this.submitButton()}</div>
-        </Form>
-        {this.status!.canReceiveWebhooks && this.bounceHandlingForm()}
-      </>
+      <SettingsSection
+        id="mail-test"
+        description={app.translator.trans('core.admin.email.send_test_mail_text', { email: app.session.user!.email() })}
+      >
+        {!this.status!.sending && this.notSendingAlert()}
+        <div className="Form-group">
+          <Button className="Button" disabled={this.sendingTest || this.unsavedTabs().size > 0} onclick={() => this.sendTestEmail()}>
+            {app.translator.trans('core.admin.email.send_test_mail_button')}
+          </Button>
+        </div>
+      </SettingsSection>
     );
   }
 
@@ -129,52 +166,50 @@ export default class MailPage<CustomAttrs extends IPageAttrs = IPageAttrs> exten
 
   bounceHandlingForm(): Mithril.Children {
     return (
-      <Form>
-        <FieldSet
-          label={app.translator.trans('core.admin.email.bounce_handling_heading')}
-          className="FieldSet--col MailPage-MailSettings"
-          description={app.translator.trans('core.admin.email.bounce_handling_text')}
-        >
-          {this.buildSettingComponent({
-            type: 'bool',
-            setting: 'mail_suppress_bounced',
-            label: app.translator.trans('core.admin.email.suppress_bounced_label'),
-            help: app.translator.trans('core.admin.email.suppress_bounced_help'),
-          })}
-          {this.buildSettingComponent({
-            type: 'text',
-            setting: 'mail_webhook_username',
-            label: app.translator.trans('core.admin.email.webhook_username_label'),
-            help: app.translator.trans('core.admin.email.webhook_username_help'),
-          })}
-          {this.buildSettingComponent({
-            type: 'password',
-            setting: 'mail_webhook_password',
-            label: app.translator.trans('core.admin.email.webhook_password_label'),
-          })}
-          {this.status!.webhookUrl && (
-            <FormGroup
-              type="text"
-              label={app.translator.trans('core.admin.email.webhook_url_label')}
-              help={app.translator.trans(
-                this.status!.canProvisionWebhooks ? 'core.admin.email.webhook_url_provision_help' : 'core.admin.email.webhook_url_help'
-              )}
-              stream={Stream(this.status!.webhookUrl)}
-              readonly
-            />
-          )}
-          {this.status!.canProvisionWebhooks && (
-            <div className="ButtonGroup">
-              <Button className="Button" disabled={this.provisioningWebhook || this.isChanged()} onclick={() => this.provisionWebhook(false)}>
-                {app.translator.trans('core.admin.email.register_webhook_button')}
-              </Button>
-              <Button className="Button" disabled={this.provisioningWebhook || this.isChanged()} onclick={() => this.provisionWebhook(true)}>
-                {app.translator.trans('core.admin.email.unregister_webhook_button')}
-              </Button>
-            </div>
-          )}
-        </FieldSet>
-      </Form>
+      <SettingsSection id="mail-bounces" description={app.translator.trans('core.admin.email.bounce_handling_text')}>
+        {this.buildSettingComponent({
+          type: 'bool',
+          setting: 'mail_suppress_bounced',
+          label: app.translator.trans('core.admin.email.suppress_bounced_label'),
+          help: app.translator.trans('core.admin.email.suppress_bounced_help'),
+        })}
+        {this.buildSettingComponent({
+          type: 'text',
+          setting: 'mail_webhook_username',
+          label: app.translator.trans('core.admin.email.webhook_username_label'),
+          help: app.translator.trans('core.admin.email.webhook_username_help'),
+        })}
+        {this.buildSettingComponent({
+          type: 'password',
+          setting: 'mail_webhook_password',
+          label: app.translator.trans('core.admin.email.webhook_password_label'),
+        })}
+        {this.status!.webhookUrl && (
+          <FormGroup
+            type="text"
+            label={app.translator.trans('core.admin.email.webhook_url_label')}
+            help={app.translator.trans(
+              this.status!.canProvisionWebhooks ? 'core.admin.email.webhook_url_provision_help' : 'core.admin.email.webhook_url_help'
+            )}
+            stream={Stream(this.status!.webhookUrl)}
+            readonly
+          />
+        )}
+        {this.status!.canProvisionWebhooks && (
+          <div className="ButtonGroup">
+            <Button
+              className="Button"
+              disabled={this.provisioningWebhook || this.unsavedTabs().size > 0}
+              onclick={() => this.provisionWebhook(false)}
+            >
+              {app.translator.trans('core.admin.email.register_webhook_button')}
+            </Button>
+            <Button className="Button" disabled={this.provisioningWebhook || this.unsavedTabs().size > 0} onclick={() => this.provisionWebhook(true)}>
+              {app.translator.trans('core.admin.email.unregister_webhook_button')}
+            </Button>
+          </div>
+        )}
+      </SettingsSection>
     );
   }
 
@@ -185,7 +220,7 @@ export default class MailPage<CustomAttrs extends IPageAttrs = IPageAttrs> exten
     const fieldKeys = Object.keys(fields);
 
     if (!this.status!.sending) {
-      items.add('status', <Alert dismissible={false}>{app.translator.trans('core.admin.email.not_sending_message')}</Alert>, 100);
+      items.add('status', this.notSendingAlert(), 100);
     }
 
     items.add(
@@ -352,24 +387,28 @@ export default class MailPage<CustomAttrs extends IPageAttrs = IPageAttrs> exten
     });
 
     app.generalIndex.for('core-mail').add('settings', [
-      {
-        id: 'mail_from',
-        label: app.translator.trans('core.admin.email.addresses_heading', {}, true),
-      },
-      {
-        id: 'mail_format',
-        label: app.translator.trans('core.admin.email.format_heading', {}, true),
-        help: app.translator.trans('core.admin.email.format_help', {}, true),
-      },
-      {
-        id: 'mail_driver',
-        label: app.translator.trans('core.admin.email.driver_heading', {}, true),
-      },
-      {
-        id: 'send_test_mail_heading',
-        label: app.translator.trans('core.admin.email.send_test_mail_heading', {}, true),
-        help: app.translator.trans('core.admin.email.send_test_mail_text', { email: app.session.user!.email() }, true),
-      },
+      ...indexOnTab('mail', 'sending', app.translator.trans('core.admin.email.sections.sending.label', {}, true), [
+        {
+          id: 'mail_from',
+          label: app.translator.trans('core.admin.email.addresses_heading', {}, true),
+        },
+        {
+          id: 'mail_format',
+          label: app.translator.trans('core.admin.email.format_heading', {}, true),
+          help: app.translator.trans('core.admin.email.format_help', {}, true),
+        },
+        {
+          id: 'mail_driver',
+          label: app.translator.trans('core.admin.email.driver_heading', {}, true),
+        },
+      ]),
+      ...indexOnTab('mail', 'test', app.translator.trans('core.admin.email.send_test_mail_heading', {}, true), [
+        {
+          id: 'send_test_mail_heading',
+          label: app.translator.trans('core.admin.email.send_test_mail_heading', {}, true),
+          help: app.translator.trans('core.admin.email.send_test_mail_text', { email: app.session.user!.email() }, true),
+        },
+      ]),
     ]);
   }
 }

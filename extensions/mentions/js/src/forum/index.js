@@ -1,10 +1,9 @@
 import { extend, override } from 'flarum/common/extend';
 import app from 'flarum/forum/app';
 import { getPlainContent } from 'flarum/common/utils/string';
-import textContrastClass from 'flarum/common/helpers/textContrastClass';
-import Post from 'flarum/forum/components/Post';
 
 import addPostMentionPreviews from './addPostMentionPreviews';
+import addMentionContrast from './addMentionContrast';
 import addMentionedByList from './addMentionedByList';
 import addPostReplyAction from './addPostReplyAction';
 import addPostQuoteButton from './addPostQuoteButton';
@@ -73,12 +72,7 @@ app.initializers.add('flarum-mentions', () => {
   // Remove post mentions when rendering post previews.
   getPlainContent.removeSelectors.push('a.PostMention');
 
-  // Apply color contrast fix on group mentions.
-  extend(Post.prototype, 'oncreate', function () {
-    this.$('.GroupMention--colored, .TagMention--colored').each(function () {
-      this.classList.add(textContrastClass(getComputedStyle(this).getPropertyValue('--color')));
-    });
-  });
+  addMentionContrast();
 
   // Auto scope the search to the current user mentioned posts.
   override('flarum/forum/components/SearchModal', 'defaultActiveSource', function (original) {

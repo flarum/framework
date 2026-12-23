@@ -26,7 +26,11 @@ use Illuminate\Queue\Connectors\ConnectorInterface;
 use Illuminate\Queue\Console as Commands;
 use Illuminate\Queue\DatabaseQueue;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobPopping;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\WorkerStarting;
 use Illuminate\Queue\Failed\NullFailedJobProvider;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Queue\Listener as QueueListener;
 use Illuminate\Queue\QueueRoutes;
 use Illuminate\Queue\SyncQueue;
@@ -113,7 +117,7 @@ class QueueServiceProvider extends AbstractServiceProvider
                     $container->make('db.connection'),
                     'queue_jobs',
                     'default',
-                    60
+                    $container->make(Console\DatabaseWorkerArgs::class)->retryAfter()
                 );
             } else {
                 $queue = new SyncQueue;
@@ -129,6 +133,8 @@ class QueueServiceProvider extends AbstractServiceProvider
 
             return $queue;
         });
+
+        $this->container->singleton(WorkerHeartbeat::class);
 
         $this->container->singleton(ExceptionHandling::class, function (Container $container) {
             return new ExceptionHandler($container['log']);
@@ -239,11 +245,19 @@ class QueueServiceProvider extends AbstractServiceProvider
             // Only schedule the queue worker for the database driver specifically.
             // Other queue drivers (like Redis/Horizon) should handle their own scheduling.
             if ($queue instanceof DatabaseQueue) {
+                $workerArgs = $container->make(Console\DatabaseWorkerArgs::class);
+
                 $scheduled[] = [
                     'command' => Console\WorkCommand::class,
-                    'args' => $container->make(Console\DatabaseWorkerArgs::class)->args(),
-                    'callback' => function ($event) {
-                        $event->everyMinute();
+                    'args' => $workerArgs->args(),
+                    'callback' => function ($event) use ($workerArgs) {
+                        $event->everyMinute()
+                            // Laravel names the lock after the whole command, settings included:
+                            // saving one mid-run would let a second worker start and orphan the lock.
+                            ->createMutexNameUsing('flarum-database-queue-worker')
+                            // In the foreground: hosts that end a cron run's processes once
+                            // schedule:run exits would kill a background worker and orphan the lock.
+                            ->withoutOverlapping($workerArgs->lockMinutes());
                     },
                 ];
             }
@@ -292,6 +306,21 @@ class QueueServiceProvider extends AbstractServiceProvider
                 foreach ($reporters as $reporter) {
                     $reporter->report($error->getException());
                 }
+            }
+        });
+
+        $events->listen(JobPopping::class, function () use ($container) {
+            $container->make(WorkerHeartbeat::class)->popping();
+        });
+
+        $events->listen(WorkerStarting::class, function (WorkerStarting $event) use ($container) {
+            $container->make(WorkerHeartbeat::class)->workerTimeout($event->workerOptions->timeout);
+        });
+
+        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($container) {
+            // The sync driver runs jobs inside the request: there is no worker to record.
+            if (! $event->job instanceof SyncJob) {
+                $container->make(WorkerHeartbeat::class)->processing($event->job);
             }
         });
 

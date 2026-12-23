@@ -29,6 +29,7 @@ use Flarum\Frontend\AddLocaleAssets;
 use Flarum\Frontend\AddTranslations;
 use Flarum\Frontend\AssetManager;
 use Flarum\Frontend\Assets;
+use Flarum\Frontend\ColorSchemes;
 use Flarum\Frontend\Compiler\Source\SourceCollector;
 use Flarum\Frontend\DarkBodyBackground;
 use Flarum\Frontend\Frontend;
@@ -236,14 +237,18 @@ class ForumServiceProvider extends AbstractServiceProvider
 
         // The standalone pages (errors, password reset, email confirmation...)
         // load none of the forum's assets, so the layout they share is given
-        // what it needs to follow the forum's color scheme and show its favicon.
+        // what it needs to follow the forum's language and color scheme and show
+        // its favicon.
         $view->composer('flarum.forum::layouts.basic', function (View $layout) use ($container) {
             /** @var SettingsRepositoryInterface $settings */
             $settings = $container->make(SettingsRepositoryInterface::class);
-            $colorScheme = $settings->get('color_scheme') ?? 'auto';
+            $colorScheme = $container->make(ColorSchemes::class)->default();
             $secondaryColor = $settings->get('theme_secondary_color') ?? '#536F90';
             $darkBodyBg = DarkBodyBackground::cssColor($secondaryColor);
+            $locales = $container->make(LocaleManager::class);
             $layout->with([
+                'language' => $locales->getLocale(),
+                'direction' => $locales->getDirection(),
                 'colorScheme' => $colorScheme,
                 'darkBodyBg' => $darkBodyBg,
                 ...BasicLayoutColors::forPrimaryColor(
@@ -304,7 +309,9 @@ class ForumServiceProvider extends AbstractServiceProvider
             }
         );
 
-        $events->listen(Saved::class, RedrawAppIcon::class);
+        // Redraw after settings validation, before any submitted setting is persisted.
+        $this->container->booted(fn () => $events->listen(Saving::class, RedrawAppIcon::class));
+
         $events->listen(Saved::class, ForgetOutdatedSplashScreens::class);
 
         $events->listen(

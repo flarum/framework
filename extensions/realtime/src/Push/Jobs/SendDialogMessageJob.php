@@ -54,7 +54,6 @@ class SendDialogMessageJob extends Job
     }
 
     /**
-     * @param Dialog $dialog
      * @return Collection&iterable<User>
      * @throws \Pusher\PusherException
      */
@@ -91,7 +90,8 @@ class SendDialogMessageJob extends Job
         ).($this->dispatch ? ':'.$this->dispatch : '');
 
         return [
-            (new WithoutOverlapping($key))->dontRelease()
+            (new WithoutOverlapping($key))->dontRelease(),
+            ...parent::middleware(),
         ];
     }
 }

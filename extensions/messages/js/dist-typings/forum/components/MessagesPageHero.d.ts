@@ -5,6 +5,8 @@ import type Mithril from 'mithril';
 export interface IMessagesPageHeroAttrs extends IHeroAttrs {
     /** The open conversation, which the hero then heads in place of the page. */
     dialog?: Dialog | null;
+    /** The conversation the address names is still loading: its band is kept for it, empty. */
+    loading?: boolean;
     /** After its members or title changed, for the notice of it to be brought into the stream. */
     onchange?: () => void;
     onleave?: () => void;

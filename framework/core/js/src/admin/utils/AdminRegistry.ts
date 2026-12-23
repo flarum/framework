@@ -10,11 +10,12 @@ export type SettingConfigInput = SettingsComponentOptions | ((() => Mithril.Chil
 export type SettingConfigInternal = SettingsComponentOptions | ((() => Mithril.Children) & { setting: string; section?: string });
 
 /**
- * A titled group of settings on an extension's settings page.
+ * A group of settings on an extension's settings page.
  */
 export type SettingsSectionConfig = {
   id: string;
-  label: Mithril.Children;
+  /** Leave it out when the section is what its tab is named after. */
+  label?: Mithril.Children;
   description?: Mithril.Children;
   icon?: string;
   /** The tab this section belongs to. Defaults to the first tab when the page has tabs. */
@@ -28,6 +29,8 @@ export type SettingsTabConfig = {
   id: string;
   label: Mithril.Children;
   icon?: string;
+  /** On a page built from an item list (see `AdminPage.pageItems()`), the keys of the items the tab holds. */
+  items?: string[];
 };
 
 export type SettingLocation = {
@@ -140,9 +143,14 @@ export default class AdminRegistry {
         content = content(original) as SettingConfigInternal;
       }
 
-      // A replacement that doesn't say where it goes stays in the original's section.
+      // Replacements are often written from scratch: one that leaves out where it goes or when
+      // it's shown keeps the original's section and visibility.
       if (original.section && !(content as SettingConfigInternal).section) {
         content = Object.assign(content, { section: original.section });
+      }
+
+      if (typeof original !== 'function' && original.visibleWhen && typeof content !== 'function' && !('visibleWhen' in content)) {
+        content = Object.assign(content, { visibleWhen: original.visibleWhen });
       }
 
       settings.setContent(key, content as SettingConfigInternal);

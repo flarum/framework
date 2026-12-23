@@ -247,25 +247,41 @@ class Tag extends AbstractModel
     }
 
     /**
+     * The IDs of the tags the user has been granted the permission in, by name.
+     * Neither global permissions nor admins are considered.
+     *
+     * A tag permission is stored as `tag{id}.{permission}`. Discussion
+     * abilities are asked for by name (`hide`) and stored with their
+     * prefix (`discussion.hide`), so accept either, but only exactly:
+     * `discussion.hidePosts` is not `discussion.hide`.
+     *
+     * @internal
+     * @return int[]
+     */
+    public static function idsGrantedTo(User $user, string $permission): array
+    {
+        return collect($user->getPermissions())
+            ->map(fn (string $p) => preg_match('/^tag(\d+)\.(.+)$/', $p, $matches) ? $matches : null)
+            ->filter(fn (?array $matches) => $matches && in_array($matches[2], [$permission, "discussion.$permission"], true))
+            ->map(fn (array $matches) => (int) $matches[1])
+            ->values()
+            ->all();
+    }
+
+    /**
      * A tag qualifies when the user has the permission in it and in its
      * parent. With `$openParents`, an unrestricted parent qualifies as well,
      * for callers that, like the tags DiscussionPolicy, only look at
      * restricted tags.
+     *
+     * @param int[]|null $grantedTagIds @internal The result of `idsGrantedTo()` for the same user and permission. Not checked.
      */
-    public function scopeWhereHasPermission(Builder $query, User $user, string $currPermission, bool $openParents = false): Builder
+    public function scopeWhereHasPermission(Builder $query, User $user, string $currPermission, bool $openParents = false, ?array $grantedTagIds = null): Builder
     {
         $hasGlobalPermission = $user->hasPermission($currPermission) || $user->hasPermission("discussion.$currPermission");
         $isAdmin = $user->isAdmin();
 
-        // A tag permission is stored as `tag{id}.{permission}`. Discussion
-        // abilities are asked for by name (`hide`) and stored with their
-        // prefix (`discussion.hide`), so accept either, but only exactly:
-        // `discussion.hidePosts` is not `discussion.hide`.
-        $tagIdsWithPermission = collect($user->getPermissions())
-            ->map(fn (string $p) => preg_match('/^tag(\d+)\.(.+)$/', $p, $matches) ? $matches : null)
-            ->filter(fn (?array $matches) => $matches && in_array($matches[2], [$currPermission, "discussion.$currPermission"], true))
-            ->map(fn (array $matches) => (int) $matches[1])
-            ->values();
+        $tagIdsWithPermission = $grantedTagIds ?? static::idsGrantedTo($user, $currPermission);
 
         return $query
             ->where(function ($query) use ($isAdmin, $hasGlobalPermission, $tagIdsWithPermission, $openParents) {

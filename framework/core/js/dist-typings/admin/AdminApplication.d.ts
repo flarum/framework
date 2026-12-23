@@ -66,6 +66,7 @@ export interface AdminApplicationData extends ApplicationData {
     safeModeExtensions?: string[] | null;
     safeModeExtensionsConfig?: string[] | null;
     announcementsDisabled: boolean;
+    streamingWarningDisabled: boolean;
     fontawesomeByConfig: boolean;
     fontawesomeConfig?: {
         source: string;
@@ -82,6 +83,14 @@ export interface AdminApplicationData extends ApplicationData {
     pausedQueues: string[];
     knownQueues: string[];
     schedulerStatus: string;
+    schedulerState: 'active' | 'inactive' | 'never-run';
+    /** A database queue job that has been due for 5 minutes or more without a worker picking it up: how long, in seconds, and its queue. */
+    queueBacklog: {
+        age: number;
+        queue: string;
+    } | null;
+    /** Whether a queue worker is known to be running, whatever started it. */
+    queueWorkerActive: boolean;
     sessionDriver: string;
     imageDriver: string;
     sessionByConfig: boolean;

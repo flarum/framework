@@ -36,10 +36,8 @@ class AuditLogResource extends AbstractDatabaseResource
 
     public function scope(Builder $query, Context $context): void
     {
-        // Visibility is enforced by AuditSearcher::getQuery(), which applies
-        // whereVisibleTo($actor) (running Scope\View via the ModelVisibility
-        // extender). Audit is search-only — there are no Show/Create/etc.
-        // endpoints — so no additional scoping is needed here.
+        // AuditSearcher::getQuery() limits which entries are listed, and there are
+        // no other endpoints. The records they refer to are scoped by their own resources.
     }
 
     public function endpoints(): array
@@ -56,6 +54,15 @@ class AuditLogResource extends AbstractDatabaseResource
                     'post.discussion',
                     'post.user',
                     'user',
+                ])
+                // Read by the permission and read state fields of the included records.
+                ->eagerLoadWhenIncluded([
+                    'actor' => ['actor.groups'],
+                    'user' => ['user.groups'],
+                    'post.user' => ['post.user.groups'],
+                    'discussion' => ['discussion.state'],
+                    'newDiscussion' => ['newDiscussion.state'],
+                    'post' => ['post.discussion.state'],
                 ]),
         ];
     }
@@ -82,30 +89,24 @@ class AuditLogResource extends AbstractDatabaseResource
             Schema\DateTime::make('createdAt')
                 ->property('created_at'),
 
-            // `actor` is a real BelongsTo relation. The remaining relations are
-            // accessors on AuditLog (getXAttribute), so each gets an explicit
-            // ->get() to resolve through the accessor rather than the adapter.
+            // No get() on these: only a relation loaded by the adapter is limited
+            // to what the actor may see, and loaded for all the entries at once.
             Schema\Relationship\ToOne::make('actor')
                 ->type('users')
                 ->includable(),
             Schema\Relationship\ToOne::make('discussion')
                 ->type('discussions')
-                ->includable()
-                ->get(fn (AuditLog $log) => $log->discussion),
+                ->includable(),
             Schema\Relationship\ToOne::make('newDiscussion')
                 ->type('discussions')
-                ->includable()
-                ->get(fn (AuditLog $log) => $log->newDiscussion),
+                ->includable(),
             Schema\Relationship\ToOne::make('post')
                 ->type('posts')
-                ->includable()
-                ->get(fn (AuditLog $log) => $log->post),
+                ->includable(),
             Schema\Relationship\ToOne::make('user')
                 ->type('users')
-                ->includable()
-                ->get(fn (AuditLog $log) => $log->user),
-            // The `tag` relationship is added conditionally in extend.php when
-            // the flarum-tags extension is enabled.
+                ->includable(),
+            // The `tag` relationship is added by flarum/tags.
         ];
     }
 

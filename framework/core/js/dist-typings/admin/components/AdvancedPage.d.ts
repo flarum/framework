@@ -2,6 +2,7 @@ import AdminPage from './AdminPage';
 import type { IPageAttrs } from '../../common/components/Page';
 import type Mithril from 'mithril';
 import ItemList from '../../common/utils/ItemList';
+import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import type { AccessTokenLifetime } from '../AdminApplication';
 export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> extends AdminPage<CustomAttrs> {
     searchDriverOptions: Record<string, Record<string, string>>;
@@ -13,7 +14,9 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
         title: string | any[];
         description: string | any[];
     };
-    content(): JSX.Element[];
+    content(vnode: Mithril.Vnode<CustomAttrs, this>): Mithril.Children[];
+    settingsTabs(): SettingsTabConfig[];
+    pageItems(): ItemList<Mithril.Children>;
     driverLocale(): Record<string, Record<string, string>>;
     sectionItems(): ItemList<Mithril.Children>;
     sessions(): JSX.Element;
@@ -41,7 +44,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
     queueItems(): ItemList<Mithril.Children>;
     queuePauseControl(): JSX.Element;
     queueSyncContent(): JSX.Element;
-    queueDatabaseContent(): JSX.Element;
+    queueDatabaseContent(): (JSX.Element | JSX.Element[])[];
     queueDatabaseSettings(): ItemList<Mithril.Children>;
     queueCustomContent(): JSX.Element;
     pgsqlSettings(): JSX.Element;

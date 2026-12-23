@@ -25,6 +25,11 @@ export default class ProcessErasureRequestModal<
   loadingDeletion: boolean = false;
   request!: ErasureRequest;
 
+  /**
+   * Whether a failed attempt may have changed whose choice is kept.
+   */
+  protected outdated: boolean = false;
+
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
@@ -64,6 +69,7 @@ export default class ProcessErasureRequestModal<
 
     const createdAt = erasureRequest.createdAt();
     const userConfirmedAt = erasureRequest.userConfirmedAt();
+    const autoAttempts = erasureRequest.autoAttempts?.() ?? 0;
 
     items.add(
       'timestamps',
@@ -73,11 +79,14 @@ export default class ProcessErasureRequestModal<
           <>
             <p>{app.translator.trans('flarum-gdpr.forum.process_erasure.confirmed_at', { date: humanTime(userConfirmedAt) })}</p>
             <p>
-              {/* A date to come, which humanTime would show as "a few seconds ago". 30 days is gdpr:process-erase-requests' wait. */}
-              {app.translator.trans('flarum-gdpr.forum.process_erasure.eligible_at', {
-                date: fullTime(new Date(userConfirmedAt.getTime() + 30 * 24 * 60 * 60 * 1000)),
-              })}
+              {/* 3 attempts and 30 days match ProcessEraseRequests::MAX_ATTEMPTS and ::days. */}
+              {autoAttempts >= 3
+                ? app.translator.trans('flarum-gdpr.forum.process_erasure.auto_processing_failed')
+                : app.translator.trans('flarum-gdpr.forum.process_erasure.eligible_at', {
+                    date: fullTime(new Date(userConfirmedAt.getTime() + 30 * 24 * 60 * 60 * 1000)),
+                  })}
             </p>
+            {autoAttempts < 3 && this.keptMode(erasureRequest)}
           </>
         )}
       </div>,
@@ -112,6 +121,7 @@ export default class ProcessErasureRequestModal<
             {
               className: 'Button Button--primary Button--block',
               loading: this.loadingAnonymization,
+              disabled: this.sending(),
               onclick: () => this.process('anonymization'),
             },
             app.translator.trans('flarum-gdpr.forum.process_erasure.anonymization_button')
@@ -128,6 +138,7 @@ export default class ProcessErasureRequestModal<
             {
               className: 'Button Button--danger Button--block',
               loading: this.loadingDeletion,
+              disabled: this.sending(),
               onclick: () => this.process('deletion'),
             },
             app.translator.trans('flarum-gdpr.forum.process_erasure.deletion_button')
@@ -139,12 +150,36 @@ export default class ProcessErasureRequestModal<
     return items;
   }
 
+  /**
+   * The method the scheduled task will use instead of the default one.
+   */
+  keptMode(request: ErasureRequest): Mithril.Children {
+    // While a new choice is sent, the request already holds it.
+    if (this.sending() || this.outdated || request.status() !== 'user_confirmed' || !request.modeChosen()) return null;
+
+    const params = { username: username(request.processedBy()) };
+
+    if (request.processedMode() === 'anonymization' && app.forum.attribute('erasureAnonymizationAllowed')) {
+      return <p>{app.translator.trans('flarum-gdpr.forum.process_erasure.kept_anonymization', params)}</p>;
+    }
+
+    if (request.processedMode() === 'deletion' && app.forum.attribute('erasureDeletionAllowed')) {
+      return <p>{app.translator.trans('flarum-gdpr.forum.process_erasure.kept_deletion', params)}</p>;
+    }
+
+    return null;
+  }
+
+  protected sending(): boolean {
+    return this.loadingAnonymization || this.loadingDeletion;
+  }
+
   async process(mode: string) {
+    const name = extractText(username(this.request.user()));
+
     const confirmed = await app.confirm({
-      message: app.translator.trans('flarum-gdpr.forum.process_erasure.confirm', {
-        name: extractText(username(this.request.user())),
-        mode,
-      }),
+      title: app.translator.trans('flarum-gdpr.forum.process_erasure.confirm_title', { name }),
+      message: app.translator.trans('flarum-gdpr.forum.process_erasure.confirm', { name, mode }),
       confirmText:
         mode === 'anonymization'
           ? app.translator.trans('flarum-gdpr.forum.process_erasure.anonymization_button')
@@ -163,18 +198,35 @@ export default class ProcessErasureRequestModal<
     m.redraw();
 
     this.request
-      .save({ processedMode: mode, processorComment: this.comments() })
+      .save({ processedMode: mode, processorComment: this.comments() }, { errorHandler: this.onerror.bind(this) })
       .then((erasureRequest) => {
         app.store.remove(erasureRequest);
+        app.erasureRequests.handled(erasureRequest);
         this.loadingAnonymization = false;
         this.loadingDeletion = false;
         m.redraw();
         this.hide();
       })
       .catch(() => {
+        this.outdated = true;
         this.loadingAnonymization = false;
         this.loadingDeletion = false;
         m.redraw();
+        this.refreshRequest();
       });
+  }
+
+  protected refreshRequest() {
+    const user = this.request.user();
+
+    if (!user) return;
+
+    app.store.find('users', user.id()!, { include: 'erasureRequest.processedBy' }, { errorHandler: () => {} }).then(
+      () => {
+        this.outdated = false;
+        m.redraw();
+      },
+      () => {}
+    );
   }
 }

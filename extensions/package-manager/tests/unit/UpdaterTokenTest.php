@@ -12,6 +12,7 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 use Flarum\ExtensionManager\Host\FlarumUpdater;
 use Flarum\ExtensionManager\Host\UpdaterToken;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -147,7 +148,8 @@ class UpdaterTokenTest extends TestCase
 
         try {
             $updater->migrate();
-            $this->fail('A token the site could not redeem must not be followed by the credentials.');
+
+            throw new Unreached('A token the site could not redeem must not be followed by the credentials.');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('did not accept the one-time token', $e->getMessage());
         }
@@ -177,7 +179,8 @@ class UpdaterTokenTest extends TestCase
 
         try {
             $updater->migrate();
-            $this->fail('No storage directory means no token, and the credentials are never the alternative.');
+
+            throw new Unreached('No storage directory means no token, and the credentials are never the alternative.');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('no storage directory', $e->getMessage());
         }

@@ -12,16 +12,21 @@ namespace Flarum\Realtime\Tests\integration\payload;
 use Carbon\Carbon;
 use Flarum\Api\Client;
 use Flarum\Api\Endpoint;
+use Flarum\Api\Resource\DiscussionResource;
 use Flarum\Api\Resource\PostResource;
+use Flarum\Api\Schema;
 use Flarum\Discussion\Discussion;
 use Flarum\Extend;
+use Flarum\Locale\LocaleManager;
 use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Realtime\Push\Payload\Generator;
 use Flarum\Realtime\Push\RealtimeRegistry;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class GeneratorTest extends TestCase
@@ -59,6 +64,78 @@ class GeneratorTest extends TestCase
         return new Generator(
             $this->app()->getContainer()->make(Client::class),
             new RealtimeRegistry()
+        );
+    }
+
+    public static function recipientLocales(): array
+    {
+        return [
+            'a recipient without a preference, after a German one' => [2, 'de', 'en'],
+            'a guest, after a German recipient' => [null, 'de', 'en'],
+            'a German recipient' => [4, 'en', 'de'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('recipientLocales')]
+    public function the_payload_is_in_the_recipients_locale(?int $recipientId, string $currentLocale, string $expected): void
+    {
+        $this->prepareDatabase([
+            User::class => [
+                ['id' => 4, 'username' => 'german', 'email' => 'german@machine.local', 'is_email_confirmed' => 1, 'preferences' => json_encode(['locale' => 'de'])],
+            ],
+        ]);
+
+        $this->addLocaleField();
+
+        $generator = $this->generator();
+
+        $locales = $this->app()->getContainer()->make(LocaleManager::class);
+        $locales->addLocale('de', 'Deutsch');
+        $locales->setLocale($currentLocale);
+
+        $payload = $generator(Discussion::find(1), $recipientId ? User::find($recipientId) : null);
+
+        $this->assertSame($expected, $payload['data']['attributes']['testLocale']);
+        $this->assertSame($currentLocale, $locales->getLocale());
+    }
+
+    #[Test]
+    public function a_guest_payload_ignores_the_locale_cookie_of_the_request_that_triggered_it(): void
+    {
+        $this->addLocaleField();
+
+        $generator = $this->generator();
+        $this->app()->getContainer()->make(LocaleManager::class)->addLocale('de', 'Deutsch');
+
+        $_COOKIE['locale'] = 'de';
+
+        try {
+            $payload = $generator(Discussion::find(1));
+        } finally {
+            unset($_COOKIE['locale']);
+        }
+
+        $this->assertSame('en', $payload['data']['attributes']['testLocale']);
+    }
+
+    #[Test]
+    public function the_payload_falls_back_to_english_without_a_default_locale_setting(): void
+    {
+        $this->addLocaleField();
+
+        $generator = $this->generator();
+        $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->delete('default_locale');
+
+        $this->assertSame('en', $generator(Discussion::find(1))['data']['attributes']['testLocale']);
+    }
+
+    private function addLocaleField(): void
+    {
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))->fields(fn () => [
+                Schema\Str::make('testLocale')->get(fn () => resolve(LocaleManager::class)->getLocale()),
+            ])
         );
     }
 

@@ -183,7 +183,8 @@ class AuthController implements RequestHandlerInterface
 
     /**
      * Authorize a restricted-tag index-typing channel: the actor may listen iff
-     * they can see the tag. Reaching this without flarum-tags active is rejected.
+     * they can see the tag, and discussions at all: the tags extension refuses
+     * `viewForum` to those who see fewer tags than a discussion must have.
      */
     protected function indexTypingTag(int $id): bool
     {
@@ -191,7 +192,8 @@ class AuthController implements RequestHandlerInterface
             return false;
         }
 
-        return \Flarum\Tags\Tag::whereVisibleTo($this->actor)->where('id', $id)->exists();
+        return $this->actor->can('viewForum')
+            && \Flarum\Tags\Tag::whereVisibleTo($this->actor)->where('id', $id)->exists();
     }
 
     protected function online(User $actor): array

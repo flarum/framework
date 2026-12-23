@@ -87,7 +87,9 @@ class PostResource extends AbstractDatabaseResource
             Endpoint\Create::make()
                 ->authenticated()
                 ->visible(function (Context $context): bool {
-                    $discussionId = (int) Arr::get($context->body(), 'data.relationships.discussion.data.id');
+                    // Not Arr::get(): a key with dots in it would win over the
+                    // relationship the post is saved with.
+                    $discussionId = (int) ($context->body()['data']['relationships']['discussion']['data']['id'] ?? null);
 
                     // Make sure the user has permission to reply to this discussion. First,
                     // make sure the discussion exists and that the user has permission to
@@ -183,6 +185,7 @@ class PostResource extends AbstractDatabaseResource
             Schema\Str::make('content')
                 ->description('For comments, the source in the forum\'s input format (Markdown or BBCode, as enabled), shown only to those who can edit the post. For event posts, the event data.')
                 ->requiredOnCreate()
+                ->rule('filled', fn (Context $context) => $context->updating())
                 ->writable(function (Post $post, Context $context) {
                     return $context->creating() || (
                         $post instanceof CommentPost

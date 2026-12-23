@@ -20,6 +20,7 @@ use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\Fetcher;
@@ -163,7 +164,8 @@ class InProcessComposerTest extends TestCase
 
                 throw new RuntimeException('boom');
             });
-            $this->fail('the exception should come out');
+
+            throw new Unreached('the exception should come out');
         } catch (RuntimeException $e) {
             $this->assertSame('boom', $e->getMessage());
         }
@@ -234,7 +236,8 @@ class InProcessComposerTest extends TestCase
 
         try {
             $this->steps(['acme/widget'], 'install')->doItem('plan', 'work out what changes', new Run('r1'));
-            $this->fail('it should refuse');
+
+            throw new Unreached('it should refuse');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('GitHub token', $e->getMessage());
             $this->assertStringNotContainsString('proc_open', $e->getMessage(), 'a sentence, not a stack trace');
@@ -308,7 +311,8 @@ class InProcessComposerTest extends TestCase
 
         try {
             $this->steps(['acme/widget'], 'install')->doItem('plan', 'work out what changes', new Run('r1'));
-            $this->fail('it should give up');
+
+            throw new Unreached('it should give up');
         } catch (RuntimeException $e) {
             $this->assertNotInstanceOf(NotYet::class, $e);
             $this->assertStringStartsWith('Nothing was changed.', $e->getMessage());

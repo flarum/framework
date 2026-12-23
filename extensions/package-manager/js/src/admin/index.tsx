@@ -61,9 +61,9 @@ function confirmRemove(extension: Extension) {
 
   app
     .confirm({
-      title: app.translator.trans('flarum-extension-manager.admin.extensions.remove_files'),
+      title: app.translator.trans('flarum-extension-manager.admin.extensions.remove_confirm_title', { name }),
       message: app.translator.trans('flarum-extension-manager.admin.extensions.remove_confirm', { name }),
-      confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.remove_files'),
+      confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.remove'),
       danger: true,
     })
     .then((confirmed) => confirmed && removeWithExtensionManager(extension));

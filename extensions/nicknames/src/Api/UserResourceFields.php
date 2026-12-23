@@ -47,6 +47,8 @@ class UserResourceFields
                     return $context->getActor()->can('editNickname', $user);
                 })
                 ->nullable()
+                // Validation, and so the minimum length, skips blank strings.
+                ->deserialize(fn (mixed $value) => is_string($value) && trim($value) === '' ? null : $value)
                 // Reject characters used in markdown/HTML link syntax that email clients
                 // may render as hyperlinks in notification emails.
                 ->rule('not_regex:/[\[\]()<>]/')
@@ -73,23 +75,12 @@ class UserResourceFields
 
         $field = $field->unique('users', 'nickname', true, (bool) $settings->get('flarum-nicknames.unique'));
 
-        // When randomization is enabled, username is not required if nickname is provided
-        $randomEnabled = (bool) $settings->get('flarum-nicknames.random_username');
-        if ($randomEnabled) {
-            $field = $field->requiredOnCreateWithout(['token', 'nickname']);
+        // Core's own requirement still applies: the generated default is what lets the username be left out.
+        if ($settings->get('flarum-nicknames.random_username')) {
+            $field = $field
+                ->requiredOnCreateWithout(['token', 'nickname'])
+                ->default(fn () => resolve(RandomUsernameGenerator::class)->generate());
         }
-
-        // Use default() to provide a value when username is not sent
-        $field = $field->default(function (Context $context) use ($randomEnabled) {
-            // Only generate default for new users when randomization is enabled
-            if ($context->creating() && $randomEnabled) {
-                $generator = resolve(RandomUsernameGenerator::class);
-
-                return $generator->generate();
-            }
-
-            return null;
-        });
 
         // Override the set() callback for custom model assignment logic
         $field = $field->set(function (User $user, string $value) {

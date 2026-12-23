@@ -1,4 +1,5 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import { jest } from '@jest/globals';
 import app from '../../../../src/forum/app';
 import SettingsPage from '../../../../src/forum/components/SettingsPage';
 import type User from '../../../../src/common/models/User';
@@ -61,5 +62,32 @@ describe('SettingsPage', () => {
 
     expect(redirects).toEqual([]);
     expect(page.user).toBe(app.session.user);
+  });
+
+  describe('colour schemes', () => {
+    const schemes = (page: SettingsPage): Record<string, any> =>
+      Object.fromEntries(Object.entries(page.colorSchemeItems().toObject()).map(([id, item]: any) => [id, item.content.attrs]));
+
+    let page: SettingsPage;
+
+    beforeEach(() => {
+      app.forum.pushAttributes({ colorScheme: 'light', allowUserColorScheme: true, disabledColorSchemes: ['dark-hc'] });
+      app.colorScheme = 'light';
+      page = new SettingsPage();
+      page.user = { savePreferences: jest.fn(() => Promise.resolve()) } as any;
+    });
+
+    it('offers what the forum has not turned off, and marks the one in use', () => {
+      const offered = schemes(page);
+
+      expect(Object.keys(offered)).toEqual(['auto', 'light', 'dark', 'light-hc']);
+      expect(Object.keys(offered).filter((id) => offered[id].selected)).toEqual(['light']);
+    });
+
+    it('saves a choice to follow the system apart from no choice', () => {
+      schemes(page).auto.onclick();
+
+      expect(page.user!.savePreferences).toHaveBeenCalledWith({ colorScheme: 'system' });
+    });
   });
 });

@@ -14,6 +14,7 @@ use Flarum\Group\Group;
 use Flarum\User\EmailToken;
 use Flarum\User\PasswordToken;
 use Flarum\User\User;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Arr;
 use Laminas\Diactoros\ServerRequest;
 use Laminas\Diactoros\Stream;
@@ -173,6 +174,78 @@ class CoreUserTest extends TestCase
             'old_email' => 'user3@example.com',
             'new_email' => 'user33@example.com',
         ]);
+    }
+
+    #[Test]
+    public function emailChangesKeepEachUsersAddressesUntilDispatch(): void
+    {
+        $this->app();
+        $first = User::findOrFail(3);
+        $second = User::findOrFail(4);
+
+        $first->changeEmail('first@example.com')->save();
+        $second->changeEmail('second@example.com')->save();
+        $this->dispatchUserEvents($first);
+        $this->dispatchUserEvents($second);
+
+        $this->assertLogExists('user.email_changed', [
+            'user_id' => 3,
+            'old_email' => 'user3@example.com',
+            'new_email' => 'first@example.com',
+        ], null, 0, null);
+        $this->assertLogExists('user.email_changed', [
+            'user_id' => 4,
+            'old_email' => 'user4@example.com',
+            'new_email' => 'second@example.com',
+        ], null, 1, null);
+    }
+
+    #[Test]
+    public function savingAgainBeforeDispatchPreservesThePreviousEmail(): void
+    {
+        $this->app();
+        $user = User::findOrFail(3);
+
+        $user->changeEmail('new@example.com')->save();
+        $user->save();
+        $this->dispatchUserEvents($user);
+
+        $this->assertLogExists('user.email_changed', [
+            'user_id' => 3,
+            'old_email' => 'user3@example.com',
+            'new_email' => 'new@example.com',
+        ], null, 0, null);
+    }
+
+    #[Test]
+    public function successiveEmailChangesLogEachTransition(): void
+    {
+        $this->app();
+        $user = User::findOrFail(3);
+
+        $user->changeEmail('middle@example.com')->save();
+        $user->changeEmail('final@example.com')->save();
+        $this->dispatchUserEvents($user);
+
+        $this->assertLogExists('user.email_changed', [
+            'user_id' => 3,
+            'old_email' => 'user3@example.com',
+            'new_email' => 'middle@example.com',
+        ], null, 0, null);
+        $this->assertLogExists('user.email_changed', [
+            'user_id' => 3,
+            'old_email' => 'middle@example.com',
+            'new_email' => 'final@example.com',
+        ], null, 1, null);
+    }
+
+    private function dispatchUserEvents(User $user): void
+    {
+        $events = $this->app()->getContainer()->make(Dispatcher::class);
+
+        foreach ($user->releaseEvents() as $event) {
+            $events->dispatch($event);
+        }
     }
 
     #[Test]

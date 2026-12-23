@@ -11,6 +11,7 @@ namespace Flarum\OAuthProvider\Tests\integration\forum;
 
 use Carbon\Carbon;
 use Flarum\Extend;
+use Flarum\Locale\LocaleManager;
 use Flarum\OAuthProvider\Models\Client;
 use Flarum\OAuthProvider\Models\Consent;
 use Flarum\OAuthProvider\Testing\InteractsWithOAuth;
@@ -78,6 +79,19 @@ class UnverifiedClientRedirectTest extends TestCase
         $body = (string) $response->getBody();
         $this->assertStringContainsString('collector.example.net', $body);
         $this->assertStringContainsString($error, $body);
+    }
+
+    #[Test]
+    public function the_error_page_has_the_language_and_direction_of_the_request(): void
+    {
+        $locales = $this->app()->getContainer()->make(LocaleManager::class);
+        $locales->setDirection('ar', 'rtl');
+        $locales->addLocale('ar', 'العربية');
+
+        $response = $this->visit('unverified-client', self::UNVERIFIED_URI, ['scope' => 'nonsense'], 'guest', ['locale' => 'ar']);
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertStringContainsString('<html lang="ar" dir="rtl">', (string) $response->getBody());
     }
 
     #[Test]
@@ -199,7 +213,7 @@ class UnverifiedClientRedirectTest extends TestCase
     /**
      * @param array<string, string> $extra
      */
-    protected function visit(string $clientId, string $redirectUri, array $extra, string $visitor): ResponseInterface
+    protected function visit(string $clientId, string $redirectUri, array $extra, string $visitor, array $cookies = []): ResponseInterface
     {
         $query = [
             'client_id' => $clientId,
@@ -222,6 +236,8 @@ class UnverifiedClientRedirectTest extends TestCase
             User::query()->whereKey(2)->update(['suspended_until' => Carbon::now()->addDay()]);
         }
 
-        return $this->send($this->request('GET', '/oauth/authorize?'.http_build_query($query), $options)->withQueryParams($query));
+        $request = $this->request('GET', '/oauth/authorize?'.http_build_query($query), $options)->withQueryParams($query);
+
+        return $this->send($request->withCookieParams([...$request->getCookieParams(), ...$cookies]));
     }
 }

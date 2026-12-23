@@ -20,13 +20,13 @@
         }
     ],
     "require": {
-        "flarum/core": "^2.1.0-beta.4",
+        "flarum/core": "^2.1.0",
         "illuminate/http": "^13.0",
         "laravel/ai": "^1.6",
         "symfony/uid": "^7.4 || ^8.0"
     },
     "suggest": {
-        "aws/aws-sdk-php": "Required to use Amazon Bedrock connections (^3.369.1)."
+        "aws/aws-sdk-php": "Required to use Amazon Bedrock connections (^3.383.1)."
     },
     "autoload": {
         "psr-4": {
@@ -88,8 +88,8 @@
         "test:setup": "Sets up a database for use with integration tests. Execute this only once."
     },
     "require-dev": {
-        "flarum/testing": "^2.1.0-beta.4",
-        "aws/aws-sdk-php": "^3.369.1"
+        "flarum/testing": "^2.1.0",
+        "aws/aws-sdk-php": "^3.383.1"
     },
     "repositories": [
         {

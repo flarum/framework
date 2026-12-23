@@ -24,6 +24,24 @@ module.exports = require('@flarum/jest-config')();
 }
 ```
 
+## Importing other extensions
+
+`ext:<vendor>/<name>/...` imports resolve to that extension's `js/src`, in `vendor/` or in the Flarum monorepo. Install the extension with Composer (`composer require --dev flarum/tags`) and tests can load code that imports it. Its `.js` files only load if its `js/package.json` has `"type": "module"`.
+
+To use a stub instead, add a `moduleNameMapper` entry. Your entries are added to the preset's, and matched before them:
+
+```js
+module.exports = require('@flarum/jest-config')({
+  moduleNameMapper: {
+    '^ext:flarum/tags/(.*)$': '<rootDir>/tests/stubs/tags.js',
+  },
+});
+```
+
+## Memory
+
+Jest's workers restart once they use more than 512 MB between test files, as `--experimental-vm-modules` never frees the modules a test file loaded. Pass `workerIdleMemoryLimit` to change that. Setting it also means Jest always uses workers: pass `--runInBand` to debug tests in a single process.
+
 ## Troubleshooting
 
 ### `symbol.charCodeAt is not a function` when a test imports Flarum's source

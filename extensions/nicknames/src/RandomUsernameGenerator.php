@@ -21,7 +21,7 @@ class RandomUsernameGenerator
     /**
      * Generate a random username that satisfies Flarum's username validation.
      *
-     * Flarum requires usernames to match: /^(?![0-9]*$)[a-z0-9_-]+$/i
+     * Flarum requires usernames to match: /^(?![0-9]*$)[a-z0-9_-]+$/iD
      * - At least one letter (ensured by 'user_' prefix)
      * - Only letters, numbers, dashes, and underscores
      * - Between 3-30 characters

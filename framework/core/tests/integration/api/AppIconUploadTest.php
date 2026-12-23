@@ -9,11 +9,16 @@
 
 namespace Flarum\Tests\integration\api;
 
+use Flarum\Extend;
+use Flarum\Foundation\ValidationException;
+use Flarum\Settings\Event\Saving;
 use Flarum\Testing\integration\TestCase;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Laminas\Diactoros\Stream;
 use Laminas\Diactoros\UploadedFile;
+use Mockery as m;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 
 class AppIconUploadTest extends TestCase
 {
@@ -76,6 +81,123 @@ class AppIconUploadTest extends TestCase
         $color = imagecolorat($image, $x, $y);
 
         return [($color >> 16) & 0xFF, ($color >> 8) & 0xFF, $color & 0xFF, ($color >> 24) & 0x7F];
+    }
+
+    #[Test]
+    public function a_failed_settings_write_preserves_both_the_icon_source_and_the_set(): void
+    {
+        $this->assertSame(200, $this->upload($this->pngFile(512, 512))->getStatusCode());
+        $files = $this->assets()->files();
+        $settings = fn () => $this->database()->table('settings')
+            ->whereIn('key', ['app_icon_path', 'app_icon_paths'])->orderBy('key')->pluck('value', 'key')->all();
+        $before = $settings();
+        $writes = 0;
+        $this->database()->beforeExecuting(function (string $sql, array $bindings) use (&$writes) {
+            if (array_intersect(['app_icon_path', 'app_icon_paths'], $bindings) && ++$writes === 2) {
+                throw new RuntimeException('Failed to save the second setting');
+            }
+        });
+
+        $response = $this->upload($this->pngFile(512, 512, transparentBorder: 100));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame($before, $settings());
+        $this->assertEqualsCanonicalizing($files, $this->assets()->files());
+    }
+
+    #[Test]
+    public function a_rejected_background_change_leaves_the_icon_set_alone(): void
+    {
+        $this->extend(
+            (new Extend\Event())->listen(Saving::class, function (Saving $event) {
+                throw new ValidationException(['app_icon_background' => 'Rejected']);
+            })
+        );
+        $this->assertSame(200, $this->upload($this->pngFile(512, 512))->getStatusCode());
+        $files = $this->assets()->files();
+
+        $response = $this->send($this->request('POST', '/api/settings', [
+            'authenticatedAs' => 1,
+            'json' => ['app_icon_background' => '#000000'],
+        ]));
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertEqualsCanonicalizing($files, $this->assets()->files());
+    }
+
+    #[Test]
+    public function a_null_background_does_not_replace_the_icons(): void
+    {
+        $this->assertSame(200, $this->upload($this->pngFile(512, 512))->getStatusCode());
+        $files = $this->assets()->files();
+
+        $response = $this->send($this->request('POST', '/api/settings', [
+            'authenticatedAs' => 1,
+            'json' => ['app_icon_background' => null],
+        ]));
+
+        $this->assertGreaterThanOrEqual(400, $response->getStatusCode());
+        $this->assertEqualsCanonicalizing($files, $this->assets()->files());
+    }
+
+    #[Test]
+    public function a_throwing_disk_leaves_no_files_or_settings_on_first_upload(): void
+    {
+        $assets = $this->assets();
+        $files = $assets->files();
+        $disk = m::mock($assets);
+        $disk->shouldReceive('put')->andReturnUsing(function ($path, ...$args) use ($assets) {
+            if (str_starts_with($path, 'icon-512-')) {
+                throw new RuntimeException('Write failed');
+            }
+
+            return $assets->put($path, ...$args);
+        });
+        $this->app()->getContainer()->make('filesystem')->set('flarum-assets', $disk);
+
+        $response = $this->upload($this->pngFile(512, 512));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertFalse($this->database()->table('settings')->whereIn('key', ['app_icon_path', 'app_icon_paths'])->exists());
+        $this->assertEqualsCanonicalizing($files, $assets->files());
+    }
+
+    #[Test]
+    public function obsolete_files_failing_to_delete_do_not_fail_an_icon_replacement(): void
+    {
+        $disk = m::mock($this->assets());
+        $this->app()->getContainer()->make('filesystem')->set('flarum-assets', $disk);
+        $this->assertSame(200, $this->upload($this->pngFile(512, 512))->getStatusCode());
+
+        $disk->shouldReceive('delete')->andThrow(new RuntimeException('Cannot delete old icons'));
+        $disk->shouldReceive('directories')->andThrow(new RuntimeException('Cannot list splash screens'));
+
+        $response = $this->upload($this->pngFile(512, 512, transparentBorder: 100));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(127, $this->pixel($this->icon('icon-512.png'), 2, 2)[3]);
+    }
+
+    #[Test]
+    public function a_failed_redraw_preserves_the_background_and_icons(): void
+    {
+        $this->assertSame(200, $this->upload($this->pngFile(512, 512))->getStatusCode());
+        $settings = fn () => $this->database()->table('settings')
+            ->whereIn('key', ['forum_title', 'app_icon_background', 'app_icon_paths'])->orderBy('key')->pluck('value', 'key')->all();
+        $before = $settings();
+        $disk = m::mock($this->assets());
+        $disk->shouldReceive('put')->andReturn(false);
+        $this->app()->getContainer()->make('filesystem')->set('flarum-assets', $disk);
+
+        $response = $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => ['forum_title' => 'Changed', 'app_icon_background' => '#000000'],
+            ])
+        );
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame($before, $settings());
     }
 
     #[Test]

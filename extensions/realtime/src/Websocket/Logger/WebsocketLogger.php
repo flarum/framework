@@ -42,7 +42,6 @@ class WebsocketLogger extends Logger implements MessageComponentInterface
     /**
      * Handle the HTTP open request.
      *
-     * @param  \Ratchet\ConnectionInterface  $connection
      * @return void
      */
     public function onOpen(ConnectionInterface $connection)
@@ -58,8 +57,6 @@ class WebsocketLogger extends Logger implements MessageComponentInterface
     /**
      * Handle the HTTP message request.
      *
-     * @param  \Ratchet\ConnectionInterface  $connection
-     * @param  \Ratchet\RFC6455\Messaging\MessageInterface  $message
      * @return void
      */
     public function onMessage(ConnectionInterface $connection, MessageInterface $message)
@@ -73,7 +70,6 @@ class WebsocketLogger extends Logger implements MessageComponentInterface
     /**
      * Handle the HTTP close request.
      *
-     * @param  \Ratchet\ConnectionInterface  $connection
      * @return void
      */
     public function onClose(ConnectionInterface $connection)
@@ -89,8 +85,6 @@ class WebsocketLogger extends Logger implements MessageComponentInterface
     /**
      * Handle HTTP errors.
      *
-     * @param  \Ratchet\ConnectionInterface  $connection
-     * @param  Exception  $exception
      * @return void
      */
     public function onError(ConnectionInterface $connection, Exception $exception)

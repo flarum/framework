@@ -106,7 +106,8 @@ class SendTriggerJob extends Job
         );
 
         return [
-            (new WithoutOverlapping($key))->dontRelease()
+            (new WithoutOverlapping($key))->dontRelease(),
+            ...parent::middleware(),
         ];
     }
 }

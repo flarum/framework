@@ -2,7 +2,7 @@ import app from '../../forum/app';
 import setRouteWithForcedRefresh from '../../common/utils/setRouteWithForcedRefresh';
 import SearchState from '../../common/states/SearchState';
 
-type SearchParams = Record<string, string>;
+type SearchParams = Record<string, any>;
 
 export default class GlobalSearchState extends SearchState {
   private initialValueSet = false;
@@ -87,12 +87,18 @@ export default class GlobalSearchState extends SearchState {
    * This can be used to generate a link that clears filters.
    */
   stickyParams(): SearchParams {
+    let sort: unknown = m.route.param('sort');
+    const filter = m.route.param('filter');
+
+    // Mithril turns a sort of "true" or "false" into a boolean; the server reads the text.
+    if (typeof sort === 'boolean') sort = String(sort);
+
     return {
-      sort: m.route.param('sort'),
+      // Kept without a value: PaginatedListState.paramsChanged() compares only the keys it is given, so a dropped key would keep the old sort.
+      sort: typeof sort === 'string' ? sort : undefined,
       q: this.routeSearch(),
-      // Objects must be copied, otherwise they are passed by reference.
-      // Which could end up undesirably modifying the mithril route params.
-      filter: Object.assign({}, m.route.param('filter')),
+      // The server passes a filter list's numbered entries on, and they match no filter.
+      filter: Object.fromEntries(Object.entries(typeof filter === 'object' ? filter : {}).filter(([key]) => !/^\d+$/.test(key))),
     };
   }
 

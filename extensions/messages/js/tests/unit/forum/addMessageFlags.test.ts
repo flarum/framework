@@ -10,8 +10,8 @@ beforeAll(() => {
   app.boot();
   addMessageFlags();
 
-  // Flags' list loads lazily in the forum; registering it applies the hooks
-  // Messages queued for it.
+  // Jest imports Flags' source directly, so nothing registers its list as the
+  // forum bundle would; registering it applies the hooks Messages queued for it.
   flarum.reg.add('flarum-flags', 'forum/components/FlagList', FlagList);
 });
 

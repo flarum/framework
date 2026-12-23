@@ -118,7 +118,8 @@ describe('the core Update button', () => {
 
     expect(begun).toEqual([]);
     expect(modals).toHaveLength(1);
-    expect(text(modals[0].message)).toContain('Update Flarum from 2.0.0 to 2.1.0? 1 extension listed below is updated with it');
+    expect(text(modals[0].title)).toBe('Update Flarum to 2.1.0?');
+    expect(text(modals[0].message)).toContain('This forum runs Flarum 2.0.0 now. 1 extension listed below is updated with it');
 
     modals[0].onanswer(true);
     await flush();
@@ -201,6 +202,49 @@ describe('the run panel', () => {
     panel.polling = false;
   });
 
+  test('reading progress while the files go in is not a failure to alert about', async () => {
+    const panel: any = new (RunPanel as any)();
+    panel.attrs = { run: run(), onprogress: () => {}, ondone: () => {} };
+
+    panel.watch();
+    calls.shift()!.reject({ status: 503, response: { errors: [{ code: 'extension_manager_updating' }] }, alert: { type: 'error', content: 'down' } });
+    await flush();
+
+    expect(shown).toHaveLength(0);
+  });
+
+  test('a forum that needs the admin says what to do, in its own words', () => {
+    alertOnce().handler({
+      status: 503,
+      response: { errors: [{ code: 'extension_manager_stuck', detail: 'Delete the vendor/ folder' }] },
+      alert: { type: 'error', content: 'Something went wrong' },
+    } as any);
+
+    expect(shown[0][1]).toBe('Delete the vendor/ folder');
+  });
+
+  test('a Stop answered after the next update began changes nothing on it', async () => {
+    const progress: any[] = [];
+    const panel: any = new (RunPanel as any)();
+    panel.attrs = { run: run({ phase: 'fetch' }), onprogress: (d: any) => progress.push(d), ondone: (r: any) => progress.push(r) };
+
+    panel.stop('r1');
+    panel.attrs = { ...panel.attrs, run: run({ id: 'r2', phase: 'plan' }) };
+    calls.shift()!.resolve({ run: run({ state: 'failed' }) });
+    await flush();
+
+    expect(progress).toEqual([]);
+  });
+
+  test('an undo names the update it was confirmed for', () => {
+    const panel: any = new (RunPanel as any)();
+    panel.attrs = { run: run({ state: 'done' }), onrollback: () => {} };
+
+    panel.rollback('r1');
+
+    expect(calls[0].opts.body).toEqual({ run: 'r1' });
+  });
+
   test('alertOnce shows again only after clear()', () => {
     const once = alertOnce();
     const e: any = { alert: { type: 'error', content: 'x' } };
@@ -240,6 +284,25 @@ describe('Discover', () => {
 
     expect(tab.loadingMore).toBe(false);
     expect(tab.results.map((r: any) => r.name)).toEqual(['acme/seo']);
+  });
+
+  test('"Show more" carries on from the page the server answered with, not the one asked for', async () => {
+    const tab: any = new (DiscoverTab as any)();
+    tab.attrs = { starting: false, oninstall: () => {} };
+
+    tab.search();
+    calls.shift()!.resolve({ results: [{ name: 'acme/one' }], more: true, page: 2 });
+    await flush();
+    calls.shift(); // the compatibility pass
+
+    tab.showMore();
+    expect(calls[0].opts.url).toContain('page=3&');
+    calls.shift()!.resolve({ results: [{ name: 'acme/two' }], more: true, page: 5 });
+    await flush();
+    calls.shift();
+
+    tab.showMore();
+    expect(calls[0].opts.url).toContain('page=6&');
   });
 
   describe('a replaced or abandoned package', () => {
@@ -310,6 +373,22 @@ describe('History', () => {
 
     buttons[0].click();
     expect(undone).toEqual([1]);
+  });
+
+  test('updating all asks about every extension it updates, not only the pinned ones', async () => {
+    const page: any = new (ExtensionManagerPage as any)();
+    const started: any[] = [];
+    page.start = (...args: any[]) => started.push(args);
+    const pinned = { package: 'acme/polls', name: 'Polls', constraint: '1.0.0', update: { to: '1.1.0' } };
+
+    page.confirmRepin([pinned], ['acme/polls', 'acme/likes', 'acme/tags']);
+
+    expect(text(modals[0].title)).toBe('Update these 3 extensions?');
+    expect(text(modals[0].message)).toContain('The extension listed below is required at an exact version');
+
+    modals[0].onanswer(true);
+    await flush();
+    expect(started).toEqual([[['acme/polls', 'acme/likes', 'acme/tags'], 'update', true]]);
   });
 
   test('a dismissed failed run is offered for undo from History, through the same confirmation', () => {

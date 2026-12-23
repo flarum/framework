@@ -8,7 +8,14 @@ export interface DiscussionListParams extends PaginatedListParams {
 export default class DiscussionListState<P extends DiscussionListParams = DiscussionListParams> extends PaginatedListState<Discussion, P> {
     protected extraDiscussions: Discussion[];
     protected eventEmitter: EventEmitter;
+    protected deletionListener: (discussion: Discussion) => void;
     constructor(params: P, page?: number);
+    /**
+     * Stop listening for discussion deletions, so a list that is no longer used
+     * can be garbage-collected. Call it when dropping a list state created per
+     * page or per mount; `app.discussions` lives for the whole session.
+     */
+    destroy(): void;
     get type(): string;
     requestParams(): PaginatedListRequestParams;
     protected loadPage(page?: number): Promise<ApiResponsePlural<Discussion>>;

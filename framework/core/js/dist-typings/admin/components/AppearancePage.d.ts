@@ -1,6 +1,9 @@
 import AdminPage from './AdminPage';
 import ItemList from '../../common/utils/ItemList';
 import type Mithril from 'mithril';
+import type { IPageAttrs } from '../../common/components/Page';
+import type { SettingsTabConfig } from '../utils/AdminRegistry';
+import { type ColorSchemeData } from '../../common/components/ThemeMode';
 export default class AppearancePage extends AdminPage {
     headerInfo(): {
         className: string;
@@ -8,9 +11,9 @@ export default class AppearancePage extends AdminPage {
         title: string | any[];
         description: string | any[];
     };
-    content(): (Mithril.Children & {
-        itemName: string;
-    })[];
+    content(vnode: Mithril.Vnode<IPageAttrs, this>): Mithril.Children[];
+    settingsTabs(): SettingsTabConfig[];
+    pageItems(): ItemList<Mithril.Children>;
     contentItems(): ItemList<Mithril.Children>;
     brandingItems(): ItemList<Mithril.Children>;
     /**
@@ -27,6 +30,19 @@ export default class AppearancePage extends AdminPage {
      */
     startPageOptions(): Record<string, string>;
     colorItems(): ItemList<Mithril.Children>;
+    usersCanChooseColorScheme(): boolean;
+    colorSchemes(): Mithril.Children;
+    colorSchemeItems(): ItemList<Mithril.Children>;
+    colorSchemeOffer(scheme: ColorSchemeData): Mithril.Children;
+    /**
+     * Why a scheme is always or never offered, because of the other choices on
+     * this page. `null` when it is up to the admin. The server applies the same
+     * rules in `Flarum\Frontend\ColorSchemes::disabled()`.
+     */
+    fixedColorSchemeNote(scheme: string): Mithril.Children;
+    disabledColorSchemes(): string[];
+    setColorSchemeAvailable(scheme: string, available: boolean): void;
+    colorSchemeLabel(scheme: ColorSchemeData): Mithril.Children;
     onsaved(): void;
     static register(): void;
 }

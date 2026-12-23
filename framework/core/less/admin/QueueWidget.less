@@ -39,17 +39,20 @@
 
   &-tiles {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
+    gap: 10px;
     padding: 0 20px 15px;
-
-    & > :not(:last-child) {
-      margin-inline-end: 10px;
-    }
   }
 
   &-tile {
     min-width: 120px;
     padding: 4px 0;
+
+    // Narrow enough for core's own three tiles to share a row on a phone.
+    @media @phone {
+      min-width: 90px;
+    }
   }
 
   &-tile--action {

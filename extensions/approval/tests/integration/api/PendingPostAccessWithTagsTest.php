@@ -48,6 +48,7 @@ class PendingPostAccessWithTagsTest extends TestCase
                 ['id' => 3, 'username' => 'tagapprover', 'email' => 'tagapprover@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 4, 'username' => 'approver', 'email' => 'approver@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 5, 'username' => 'member', 'email' => 'member@machine.local', 'is_email_confirmed' => 1],
+                ['id' => 6, 'username' => 'approverwithoutparent', 'email' => 'approverwithoutparent@machine.local', 'is_email_confirmed' => 1],
             ],
             Discussion::class => array_map($discussion, range(1, 6)),
             Post::class => [...array_map($firstPost, range(1, 6)), ...array_map($pendingReply, range(1, 6))],
@@ -62,10 +63,12 @@ class PendingPostAccessWithTagsTest extends TestCase
             Group::class => [
                 ['id' => 10, 'name_singular' => 'Tag approver', 'name_plural' => 'Tag approvers', 'is_hidden' => 0],
                 ['id' => 11, 'name_singular' => 'Approver', 'name_plural' => 'Approvers', 'is_hidden' => 0],
+                ['id' => 12, 'name_singular' => 'Approver without parent view', 'name_plural' => 'Approvers without parent view', 'is_hidden' => 0],
             ],
             'group_user' => [
                 ['user_id' => 3, 'group_id' => 10],
                 ['user_id' => 4, 'group_id' => 11],
+                ['user_id' => 6, 'group_id' => 12],
             ],
             'group_permission' => [
                 ['group_id' => 10, 'permission' => 'tag1.viewForum'],
@@ -75,6 +78,7 @@ class PendingPostAccessWithTagsTest extends TestCase
                 ['group_id' => 11, 'permission' => 'tag1.discussion.approvePosts'],
                 ['group_id' => 11, 'permission' => 'tag2.viewForum'],
                 ['group_id' => 11, 'permission' => 'discussion.approvePosts'],
+                ['group_id' => 12, 'permission' => 'discussion.approvePosts'],
             ],
         ]);
 
@@ -97,7 +101,8 @@ class PendingPostAccessWithTagsTest extends TestCase
             'global approver, no tags' => [4, 4, true],
             'global approver, restricted tag that grants approval' => [4, 1, true],
             'global approver, restricted tag that does not grant approval' => [4, 2, false],
-            'global approver, unrestricted child of a restricted tag that does not grant approval' => [4, 5, false],
+            'global approver, unrestricted child of a restricted tag that does not grant approval' => [4, 5, true],
+            'global approver who may not view the parent, unrestricted child of a restricted tag' => [6, 5, false],
             'global approver, two restricted tags, one does not grant approval' => [4, 6, false],
             'member' => [5, 3, false],
             'author' => [2, 3, true],

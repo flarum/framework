@@ -12,10 +12,20 @@ export default class ProcessErasureRequestModal<CustomAttrs extends IProcessEras
     loadingAnonymization: boolean;
     loadingDeletion: boolean;
     request: ErasureRequest;
+    /**
+     * Whether a failed attempt may have changed whose choice is kept.
+     */
+    protected outdated: boolean;
     oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
     className(): string;
     title(): string | any[];
     content(): JSX.Element;
     fields(): ItemList<Mithril.Children>;
+    /**
+     * The method the scheduled task will use instead of the default one.
+     */
+    keptMode(request: ErasureRequest): Mithril.Children;
+    protected sending(): boolean;
     process(mode: string): Promise<void>;
+    protected refreshRequest(): void;
 }

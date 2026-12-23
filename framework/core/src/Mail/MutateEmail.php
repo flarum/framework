@@ -39,8 +39,8 @@ class MutateEmail
      * the values are restored no matter which template or extension produced
      * the mail, and no template has to change.
      *
-     * A body that carries no markers (anything that never went through the mail
-     * translator) is left untouched.
+     * A body that carries no signed markers (anything that never went through
+     * the mail translator) is left untouched.
      */
     private function restoreSafeValues(MessageSending $event): void
     {

@@ -33,6 +33,7 @@ class TriggerExcludesSocketTest extends TestCase
         $settings->method('__get')->willReturnCallback(fn (string $name) => match ($name) {
             'maxConnections' => 1000,
             'maxChannelsPerConnection' => 100,
+            'maxClientEventsPerSecond' => 10,
             default => null,
         });
 

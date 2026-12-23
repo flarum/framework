@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Work;
 
 use Flarum\ExtensionManager\Host\PhpBinary;
+use Flarum\ExtensionManager\Host\PhpOverride;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
@@ -29,7 +30,7 @@ use RuntimeException;
  * lets Composer touch a package directory. Composer only RESOLVES (`--no-install`
  * writes composer.lock and nothing else), Fetcher downloads, and Applier swaps
  * directories with journalled renames. The one write Composer makes here is the
- * autoloader at the register step, and ComposerSteps guards that separately.
+ * autoloader at the register step, and Registrar guards that separately.
  * So running the resolver in the request costs memory and time, both of which
  * are asked for and reported, and nothing that a kill can break.
  *
@@ -55,6 +56,12 @@ class ComposerRunner
         ?string $phpBin = null,
     ) {
         $this->php = new PhpBinary($translator, $phpBin);
+    }
+
+    /** The site's Composer, as every step, undo and recovery of a run uses it. */
+    public static function forSite(TranslatorInterface $translator, string $basePath, string $storagePath): self
+    {
+        return new self($translator, $basePath, null, $storagePath.'/.composer', (new PhpOverride($translator, $storagePath))->get());
     }
 
     /** The same runner, judging the host through a different PhpBinary. */
