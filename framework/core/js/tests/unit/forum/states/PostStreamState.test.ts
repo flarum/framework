@@ -368,4 +368,12 @@ describe('PostStreamState page unloading', () => {
 
     expect(stream.visibleStart).toBe(30);
   });
+
+  it('unloads no post that is still on screen when loading the previous page', () => {
+    const stream = streamOver(40, 100);
+    stream.index = 45;
+    stream.visible = 46;
+
+    expect(stream.endAfterLoadingPrevious()).toBe(90);
+  });
 });

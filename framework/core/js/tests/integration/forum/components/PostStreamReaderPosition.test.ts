@@ -458,6 +458,48 @@ describe('PostStream keeps the reader in place', () => {
     expect(stream.goToIndex).not.toHaveBeenCalled();
   });
 
+  test('keeps the reader at the post they scrolled to when kept posts changed height', async () => {
+    const { component } = await readingOnPastUnloadedPosts();
+    for (let index = 20; index < 41; index++) grown[index] = -100;
+    window.scrollY = 30 * postHeight + 100;
+    writes = 0;
+
+    component.onscroll();
+    await flush();
+
+    expect(onScreen()).toBe('30');
+    expect(writes).toBe(1);
+  });
+
+  test('draws the kept posts on screen while a jump is still settling', async () => {
+    const { stream, component } = await readingOnPastUnloadedPosts();
+    component.settling = true;
+    window.scrollY = 30 * postHeight + 100;
+
+    component.onscroll();
+    await flush();
+
+    expect(stream.visibleStart).toBe(20);
+  });
+
+  test('draws the kept posts of a reader at the top when the jump they were waiting for failed', async () => {
+    const { stream, component } = await readingOnPastUnloadedPosts();
+    windowOf(() => 800);
+    let fail;
+    app.store.find.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+
+    const jump = stream.goToNumber(110);
+    window.scrollY = 0;
+    component.onscroll();
+    fail(new Error('offline'));
+    await jump;
+    m.redraw.sync();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    expect(stream.visibleStart).toBe(0);
+    expect(space()).toBeNull();
+  });
+
   test('keeps no space for kept posts that end up below the drawn posts', async () => {
     const { stream } = await scrolledIntoTheKeptSpace(5);
 
@@ -556,11 +598,39 @@ describe('PostStream keeps the reader in place', () => {
   });
 
   // At the top of the page the browser sends no scroll event for scrolling up, so nothing else would load what is above.
+  // jsdom has no layout, so no page or window height either.
+  const pageHeight = () =>
+    Array.from(container.querySelectorAll('.PostStream-space, .PostStream-item[data-index]')).reduce(
+      (sum, item) => sum + item.getBoundingClientRect().height,
+      0
+    );
+  function windowOf(windowHeight) {
+    const height = $.fn.height;
+    jest.spyOn($.fn, 'height').mockImplementation(function (...args) {
+      if (this[0] === window) return windowHeight();
+      return this[0] === document ? pageHeight() : height.apply(this, args);
+    });
+    // As in a browser: the test setup's runs at once, which ScrollListener isn't made for.
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => setTimeout(callback, 16));
+  }
+
+  // flarum/embed sizes its iframe to the page, so the end of the page is always near.
+  test('does not load page after page by itself in a window as tall as its page', async () => {
+    const { stream, push } = mount([0, 20], 20);
+    windowOf(pageHeight);
+    stream.loadNext = () => stream._loadNext();
+    const loadRange = jest.spyOn(stream, 'loadRange').mockImplementation(async (from, to) => push(from, to));
+
+    stream.loadNext();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+
+    expect(loadRange).toHaveBeenCalledTimes(1);
+  });
+
   describe('a reader who reached the top while a page was loading', () => {
     async function atTheTopOfALoadedPage(answer) {
-      // As in a browser: the test setup's runs at once, which ScrollListener isn't made for.
-      jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => setTimeout(callback, 16));
       const { stream, push, component } = mount([40, 60]);
+      windowOf(() => 800);
       delete stream.loadPrevious;
       stream.visibleStart = 40;
       m.redraw.sync();

@@ -266,11 +266,11 @@ export default class PostStream extends Component {
     this.triggerScroll();
     this.observeNewPostItems();
 
-    // At the top of the page, scrolling up sends no scroll event to load what is above. After loadPrevious()'s throttle.
     if (this.stream.pageArrived) {
       this.stream.pageArrived = false;
       clearTimeout(this.pageArrivedTimeout);
-      this.pageArrivedTimeout = setTimeout(() => this.scrollListener.loop(), 300);
+      // After loadPrevious()'s throttle.
+      this.pageArrivedTimeout = setTimeout(() => this.loadAboveTheTop(), 300);
     }
   }
 
@@ -336,6 +336,17 @@ export default class PostStream extends Component {
   }
 
   /**
+   * A reader at the top of the page can't scroll up, so no scroll event loads
+   * the posts above. Only there: a window as tall as its page, such as an
+   * embed's, is always near its end and would load page after page.
+   */
+  loadAboveTheTop() {
+    const scrolls = $(document).height() > $(window).height();
+
+    if (scrolls && this.stream.visibleStart > 0 && $(window).scrollTop() <= 0) this.scrollListener.loop();
+  }
+
+  /**
    * Whether the kept space reaches below the header, so that no post is at the
    * top of the screen.
    *
@@ -350,7 +361,8 @@ export default class PostStream extends Component {
   /**
    * The reader scrolled into the kept space (a fling, a tap on the status bar,
    * a scrollbar drag): draw the posts kept there. They take exactly the space
-   * they left, so the reader stays where they are without a scroll write.
+   * they left, so the reader stays where they are without a scroll write,
+   * unless their height has changed since.
    */
   drawKeptPostsOnScreen() {
     const stream = this.stream;
@@ -376,7 +388,12 @@ export default class PostStream extends Component {
 
     stream.visibleStart = start;
     stream.visibleEnd = end;
+    const scrollY = $(window).scrollTop();
     m.redraw.sync();
+
+    // Their height can have changed since, as after a rotation.
+    this.readerAnchor = { item: {}, id: ids[index], edge: 'top', at: this.getMarginTop() + distance, scrollY };
+    this.restoreReaderPosition();
 
     // Kept posts were drawn, so the store has them, unless a request failed or something removed them.
     if (stream.posts().includes(null)) stream.loadPage(start, end);
@@ -474,7 +491,7 @@ export default class PostStream extends Component {
    */
   onscroll(top = window.scrollY) {
     // Before loading pages: they would load next to the drawn posts, far from the reader.
-    if (!this.stream.paused && !this.settling && this.inKeptSpace()) this.drawKeptPostsOnScreen();
+    if (!this.stream.paused && this.inKeptSpace()) this.drawKeptPostsOnScreen();
 
     const readerDelta = top - this.lastScrollTop - (this.stream.scrollAdjustment - this.lastScrollAdjustment);
     this.lastScrollTop = top;

@@ -53,8 +53,8 @@ export default class PostStreamState {
   keepReaderInPlace = false;
 
   /**
-   * A page of posts has arrived. PostStream then checks once whether the
-   * reader needs another, as it ignores scrolling while a page loads.
+   * A page of posts has arrived, or a jump has failed. PostStream ignores
+   * scrolling until then, so it checks once for a reader at the top of the page.
    */
   pageArrived = false;
 
@@ -218,6 +218,7 @@ export default class PostStreamState {
   protected loadFailed(): void {
     this.paused = false;
     this.needsScroll = false;
+    this.pageArrived = true;
   }
 
   /**
@@ -283,7 +284,10 @@ export default class PostStreamState {
   endAfterLoadingPrevious(): number {
     const twoPagesAway = this.sanitizeIndex(this.visibleStart - PostStreamState.loadCount) + PostStreamState.loadCount * 2;
 
-    return twoPagesAway < this.visibleEnd && twoPagesAway <= this.count() ? twoPagesAway : this.visibleEnd;
+    const end = twoPagesAway < this.visibleEnd && twoPagesAway <= this.count() ? twoPagesAway : this.visibleEnd;
+
+    // Never unload a post still on screen, as in startAfterLoadingNext().
+    return this.index ? Math.min(this.visibleEnd, Math.max(end, Math.ceil(this.index - 1 + this.visible))) : end;
   }
 
   /**
