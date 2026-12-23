@@ -128,7 +128,7 @@ class ToOneRelationshipDataTest extends TestCase
             ->nullable()
             ->writable()
             ->get(fn () => null)
-            ->set(function (User $user, mixed $value) {
+            ->set(function (User $user, mixed $value): void {
                 $this->received = $value;
             });
     }

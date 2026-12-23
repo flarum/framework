@@ -80,7 +80,7 @@ class NotificationResource extends AbstractDatabaseResource
                 ->authenticated(),
             Endpoint\Index::make()
                 ->authenticated()
-                ->before(function (Context $context) {
+                ->before(function (Context $context): void {
                     $actor = $context->getActor();
                     $actor->markNotificationsAsRead()->save();
                     // Invalidate new notification count cache since read_notifications_at changed
@@ -167,7 +167,7 @@ class NotificationResource extends AbstractDatabaseResource
                 ->description('Set to true to mark the notification as read.')
                 ->writable()
                 ->get(fn (Notification $notification) => (bool) $notification->read_at)
-                ->set(function (Notification $notification, bool $_value, Context $context) {
+                ->set(function (Notification $notification, bool $_value, Context $context): void {
                     $this->bus->dispatch(
                         new ReadNotification($notification->id, $context->getActor())
                     );

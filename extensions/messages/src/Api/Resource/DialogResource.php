@@ -81,7 +81,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
             Endpoint\Endpoint::make('read')
                 ->route('POST', '/read')
                 ->authenticated()
-                ->action(function (Context $context) {
+                ->action(function (Context $context): void {
                     // Only the member's own conversations: the column is in their GDPR export.
                     $actor = $context->getActor();
                     $latest = (int) Dialog::whereVisibleTo($actor)->max('last_message_id');
@@ -96,7 +96,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
                 ->route('POST', '/{id}/leave')
                 ->authenticated()
                 ->can('leave')
-                ->action(function (Context $context) {
+                ->action(function (Context $context): void {
                     $this->bus->dispatch(
                         new LeaveDialog((int) $context->modelId, $context->getActor())
                     );
@@ -150,7 +150,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
                 ->maxLength(GroupNames::MAX_LENGTH)
                 ->get(fn (Dialog $dialog) => $this->names->of($dialog))
                 ->writable(fn (Dialog $dialog, Context $context) => $context->updating() && $this->canRename($dialog, $context))
-                ->set(function (Dialog $dialog, ?string $value, Context $context) {
+                ->set(function (Dialog $dialog, ?string $value, Context $context): void {
                     $name = trim((string) $value) ?: null;
 
                     if ($name === $dialog->name) {
@@ -160,7 +160,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
                     $dialog->name = $name;
 
                     // The group is told who named it, and what.
-                    $dialog->afterSave(function (Dialog $dialog) use ($name, $context) {
+                    $dialog->afterSave(function (Dialog $dialog) use ($name, $context): void {
                         $notice = $this->eventMessages->post($dialog, $context->getActor(), DialogMessage::RENAMED, ['name' => $name]);
 
                         $this->events->dispatch(new DialogMessage\Event\Created($notice));
@@ -188,14 +188,14 @@ class DialogResource extends Resource\AbstractDatabaseResource
 
             Schema\Integer::make('unreadCount')
                 ->description('Number of messages you have not read.')
-                ->countRelation('messages', function (Builder $query, Context $context) {
+                ->countRelation('messages', function (Builder $query, Context $context): void {
                     // Only what members wrote: a notice is nothing to read.
-                    $query->leftJoin('dialog_user', function ($join) use ($context) {
+                    $query->leftJoin('dialog_user', function ($join) use ($context): void {
                         $join->on('dialog_messages.dialog_id', '=', 'dialog_user.dialog_id')
                             ->where('dialog_user.user_id', $context->getActor()->id);
                     })->where('dialog_messages.type', DialogMessage::COMMENT)
                         ->where('dialog_messages.id', '>', (int) $context->getActor()->marked_all_dialogs_read_id)
-                        ->where(function ($query) {
+                        ->where(function ($query): void {
                             $query->whereNull('dialog_user.id')
                                 ->orWhereColumn('dialog_messages.id', '>', 'dialog_user.last_read_message_id');
                         });
@@ -227,14 +227,14 @@ class DialogResource extends Resource\AbstractDatabaseResource
                     return $dialog->state->last_read_message_id ?? 0;
                 })
                 ->writableOnUpdate()
-                ->set(function (Dialog $dialog, int $value, Context $context) {
+                ->set(function (Dialog $dialog, int $value, Context $context): void {
                     // No further than the last message: reading only ever moves
                     // forward, so a made-up id would hide every later message
                     // from the unread count for good.
                     $readId = min($value, (int) $dialog->last_message_id);
 
                     if ($readId > 0) {
-                        $dialog->afterSave(function (Dialog $dialog) use ($readId, $context) {
+                        $dialog->afterSave(function (Dialog $dialog) use ($readId, $context): void {
                             $this->bus->dispatch(
                                 new ReadDialog($dialog->id, $context->getActor(), $readId)
                             );

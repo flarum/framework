@@ -39,7 +39,7 @@ class DiscussionResourceFields
                 ->includable()
                 ->writable()
                 ->required(fn (Context $context, Discussion $discussion) => $context->creating() && ! $context->getActor()->hasPermission('bypassTagCounts'))
-                ->set(function (Discussion $discussion, array $newTags, Context $context) {
+                ->set(function (Discussion $discussion, array $newTags, Context $context): void {
                     $actor = $context->getActor();
 
                     $newTagIds = array_map(fn (Tag $tag) => $tag->id, $newTags);
@@ -89,7 +89,7 @@ class DiscussionResourceFields
                         $this->validateTagCount('secondary', $secondaryOrPrimaryChildCount);
                     }
 
-                    $discussion->afterSave(function ($discussion) use ($newTagIds) {
+                    $discussion->afterSave(function ($discussion) use ($newTagIds): void {
                         $discussion->tags()->sync($newTagIds);
                         $discussion->unsetRelation('tags');
                     });

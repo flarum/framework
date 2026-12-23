@@ -249,7 +249,7 @@ class UserResource extends AbstractDatabaseResource
                     return $context->creating()
                         || $context->getActor()->can('editCredentials', $user);
                 })
-                ->set(function (User $user, string $value) {
+                ->set(function (User $user, string $value): void {
                     if ($user->exists) {
                         $user->rename($value);
                     } else {
@@ -277,7 +277,7 @@ class UserResource extends AbstractDatabaseResource
                         || $context->getActor()->id === $user->id
                         || $context->getActor()->can('editCredentials', $user);
                 })
-                ->set(function (User $user, string $value, Context $context) {
+                ->set(function (User $user, string $value, Context $context): void {
                     if ($user->exists) {
                         $isSelf = $context->getActor()->id === $user->id;
 
@@ -297,7 +297,7 @@ class UserResource extends AbstractDatabaseResource
                         || $context->getActor()->can('editCredentials', $user);
                 })
                 ->writable(fn (User $user, Context $context) => $context->getActor()->isAdmin())
-                ->set(function (User $user, $value, Context $context) {
+                ->set(function (User $user, $value, Context $context): void {
                     if (! empty($value) && ($context->updating() || $context->getActor()->isAdmin())) {
                         $user->activate();
                     }
@@ -314,7 +314,7 @@ class UserResource extends AbstractDatabaseResource
                 // Admins can clear a bounce flag (e.g. a provider glitch) by
                 // writing null; they cannot set an arbitrary bounce timestamp.
                 ->writable(fn (User $user, Context $context) => $context->getActor()->isAdmin())
-                ->set(function (User $user, $value, Context $context) {
+                ->set(function (User $user, $value, Context $context): void {
                     if (empty($value)) {
                         $user->clearEmailBounce();
                     }
@@ -337,7 +337,7 @@ class UserResource extends AbstractDatabaseResource
                     return $context->creating()
                         || $context->getActor()->can('editCredentials', $user);
                 })
-                ->set(function (User $user, ?string $value) {
+                ->set(function (User $user, ?string $value): void {
                     if ($user->exists) {
                         $user->changePassword($value);
                     } else {
@@ -351,7 +351,7 @@ class UserResource extends AbstractDatabaseResource
                 ->writable(function (User $user, Context $context) {
                     return $context->creating();
                 })
-                ->set(function (User $user, ?string $value, Context $context) {
+                ->set(function (User $user, ?string $value, Context $context): void {
                     // Not a truthiness check: `required_without` counts "0" as a token.
                     if ($value !== null && $value !== '') {
                         /** @var RegistrationToken $token */
@@ -401,7 +401,7 @@ class UserResource extends AbstractDatabaseResource
                 ->description('When you last marked all discussions as read. Set any date to mark everything as read now.')
                 ->visible(fn (User $user, Context $context) => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
                 ->writable(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->set(function (User $user, $value) {
+                ->set(function (User $user, $value): void {
                     if (! empty($value)) {
                         $user->markAllAsRead();
                     }
@@ -422,7 +422,7 @@ class UserResource extends AbstractDatabaseResource
                 ->description('Your preferences as key/value pairs, such as notification settings. Only on your own user.')
                 ->visible(fn (User $user, Context $context) => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
                 ->writable(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->set(function (User $user, array $value) {
+                ->set(function (User $user, array $value): void {
                     foreach ($value as $k => $v) {
                         $user->setPreference($k, $v);
                     }
@@ -485,7 +485,7 @@ class UserResource extends AbstractDatabaseResource
                 })
                 ->writable(fn (User $user, Context $context) => $context->updating() && $context->getActor()->can('editGroups', $user))
                 ->includable()
-                ->set(function (User $user, $value, Context $context) {
+                ->set(function (User $user, $value, Context $context): void {
                     $actor = $context->getActor();
 
                     $oldGroups = $user->groups()->get()->all();
@@ -516,7 +516,7 @@ class UserResource extends AbstractDatabaseResource
                         new GroupsChanged($user, $oldGroups)
                     );
 
-                    $user->afterSave(function (User $user) use ($newGroupIds) {
+                    $user->afterSave(function (User $user) use ($newGroupIds): void {
                         $user->groups()->sync($newGroupIds);
                         $user->unsetRelation('groups');
                     });
