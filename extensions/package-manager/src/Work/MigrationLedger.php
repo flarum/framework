@@ -76,8 +76,8 @@ class MigrationLedger
     public function after(ConnectionInterface $db, ExtensionManager $extensions, string $vendorPath, ?array $scope = null): array
     {
         $before = $this->beforeState();
-        $seen = array_flip(array_map(fn (array $m): string => $m['extension'].'|'.$m['migration'], $before['migrations']));
-        $recorded = array_flip(array_map(fn (array $m): string => $m['extension'].'|'.$m['migration'], $this->ran()));
+        $seen = array_flip(array_map(fn ($m): string => $m['extension'].'|'.$m['migration'], $before['migrations']));
+        $recorded = array_flip(array_map(fn ($m): string => $m['extension'].'|'.$m['migration'], $this->ran()));
         $added = array_values(array_filter(
             $this->current($db),
             fn (array $m): bool => ! isset($seen[$m['extension'].'|'.$m['migration']])
