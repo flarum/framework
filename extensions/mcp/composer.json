@@ -22,7 +22,7 @@
         }
     ],
     "require": {
-        "flarum/core": "^2.1.0",
+        "flarum/core": "^2.1.1",
         "flarum/oauth-provider": "^2.1.0",
         "mcp/sdk": "~0.10.0",
         "ext-json": "*"
