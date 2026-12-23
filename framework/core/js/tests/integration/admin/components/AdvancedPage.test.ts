@@ -22,7 +22,7 @@ describe('AdvancedPage', () => {
       { type: 'session_remember', lifetime: 157680000 },
     ];
 
-    const page = mq(AdvancedPage);
+    const page = mq(AdvancedPage, { tab: 'sessions' });
 
     expect(page).toHaveElement('.SessionLifetime-unit.Select');
     expect(page.find('.SessionLifetime-unit .Select-caret')).toHaveLength(2);
@@ -32,7 +32,7 @@ describe('AdvancedPage', () => {
   test('changing a token lifetime unit keeps the number', () => {
     app.data.accessTokenLifetimes = [{ type: 'session', lifetime: 3 * 3600 }];
 
-    const page = mq(AdvancedPage);
+    const page = mq(AdvancedPage, { tab: 'sessions' });
     const select = page.first('.SessionLifetime-unit select') as HTMLSelectElement;
 
     select.removeAttribute('value');

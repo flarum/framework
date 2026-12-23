@@ -2,22 +2,25 @@ import bootstrapAdmin from '@flarum/jest-config/src/bootstrap/admin';
 import AppearancePage from '../../../../src/admin/components/AppearancePage';
 import AdvancedPage from '../../../../src/admin/components/AdvancedPage';
 import BasicsPage from '../../../../src/admin/components/BasicsPage';
+import GeneralSearchSource from '../../../../src/admin/components/GeneralSearchSource';
 import FormSection from '../../../../src/admin/components/FormSection';
 import { extend } from '../../../../src/common/extend';
 import type ItemList from '../../../../src/common/utils/ItemList';
 import type Mithril from 'mithril';
 import { app } from '../../../../src/admin';
 import mq from 'mithril-query';
+import { jest } from '@jest/globals';
 
 beforeAll(() => bootstrapAdmin());
 
 /**
- * Core settings pages are split into SettingsSections, while the ItemLists and
- * registry they are built from stay the extension points they were. Additions
- * that don't name a section are shown next to the item before them.
+ * Core settings pages are split into tabs, while the ItemLists and registry they
+ * are built from stay the extension points they were. Additions that don't name
+ * a tab or section are shown next to the item before them.
  */
-describe('core admin pages in sections', () => {
+describe('core admin pages in tabs', () => {
   beforeAll(() => {
+    app.data.slugDrivers = { 'Flarum\\User\\User': ['default', 'id'] };
     app.boot();
 
     extend(AppearancePage.prototype, 'brandingItems', function (items: ItemList<Mithril.Children>) {
@@ -37,50 +40,141 @@ describe('core admin pages in sections', () => {
       .registerSetting({ type: 'text', setting: 'acme_tagline', label: 'Acme tagline', section: 'forum' });
   });
 
-  test('Appearance shows colors, logos and custom code sections', () => {
-    const page = mq(AppearancePage);
+  const tabIds = (page: any) => Array.from(page.rootEl.querySelectorAll('.Tabs-tab')).map((tab: any) => tab.getAttribute('data-tab'));
 
-    expect(page).toHaveElement('#appearance-colors.SettingsSection');
-    expect(page).toHaveElement('#appearance-logos.SettingsSection');
-    expect(page).toHaveElement('#appearance-custom-code.SettingsSection');
+  test('the pages have their tabs', () => {
+    expect(tabIds(mq(AppearancePage))).toEqual(['colors', 'color-schemes', 'logos', 'custom-code']);
+    expect(tabIds(mq(AdvancedPage))).toEqual(['search', 'maintenance', 'fontawesome', 'queue', 'sessions']);
+    expect(tabIds(mq(BasicsPage))).toEqual(expect.arrayContaining(['forum', 'home', 'members', 'extensions']));
   });
 
-  test('items other extensions add to brandingItems land in the section of their neighbour', () => {
-    const page = mq(AppearancePage);
+  test("the page's items are built once per redraw", () => {
+    let built = 0;
+    class Counted extends AdvancedPage {
+      sectionItems() {
+        built++;
+        return super.sectionItems();
+      }
+    }
 
-    expect(page).toHaveElement('#appearance-logos .acme-near-logos');
-    expect(page).toHaveElement('#appearance-custom-code .acme-near-css');
-    expect(page).toHaveElement('#appearance-custom-code .acme-last');
+    const page = mq(Counted);
+    built = 0;
+    page.redraw();
+
+    expect(built).toBe(1);
   });
 
-  test('the Logos & icons save button stays last in its section when extensions add items to it', () => {
-    const page = mq(AppearancePage);
-    const body = page.first('#appearance-logos .SettingsSection-body');
+  test("a tab's URL keeps the page's params, without the key of a forced link", () => {
+    const param = jest.spyOn(m.route, 'param').mockReturnValue({ key: 1, modal: 'x', tab: 'search' } as any);
+    const page = new AdvancedPage();
+    page.attrs = { routeName: 'advanced' };
 
-    expect(body.querySelector('.acme-after-splash')).toBeTruthy();
-    expect(body.lastElementChild!.querySelector('button[type="submit"]')).toBeTruthy();
+    expect(page.pageTabUrl('queue')).toBe(app.route('advanced', { modal: 'x', tab: 'queue' }));
+
+    param.mockRestore();
   });
 
-  test('Basics settings are in sections, including a setting another extension placed in one', () => {
+  test('a tab with nothing in it is left out', () => {
+    class WithoutQueue extends AdvancedPage {
+      sectionItems() {
+        const items = super.sectionItems();
+        items.remove('queue');
+        return items;
+      }
+    }
+
+    expect(tabIds(mq(WithoutQueue))).toEqual(['search', 'maintenance', 'fontawesome', 'sessions']);
+  });
+
+  test('an extension can give its section a tab of its own', () => {
+    class WithTab extends AdvancedPage {
+      settingsTabs() {
+        return [...super.settingsTabs(), { id: 'acme', label: 'Acme', items: ['acme'] }];
+      }
+    }
+
+    expect(mq(WithTab, { tab: 'acme' }).rootEl.textContent).toContain('acme body');
+    expect(mq(WithTab, { tab: 'sessions' }).rootEl.textContent).not.toContain('acme body');
+  });
+
+  test('items other extensions add to brandingItems land on the tab of their neighbour', () => {
+    const logos = mq(AppearancePage, { tab: 'logos' });
+
+    expect(logos).toHaveElement('#appearance-logos .acme-near-logos');
+    expect(logos).toHaveElement('#appearance-logos .acme-after-splash');
+
+    const code = mq(AppearancePage, { tab: 'custom-code' });
+
+    expect(code).toHaveElement('#appearance-custom-code .acme-near-css');
+    expect(code).toHaveElement('#appearance-custom-code .acme-last');
+  });
+
+  test('Basics shows a setting another extension placed in one of its sections', () => {
     const page = mq(BasicsPage);
 
-    expect(page).toHaveElement('#core-basics-section-forum');
     expect(page.first('#core-basics-section-forum').textContent).toContain('Acme tagline');
   });
 
   test('a setting registered on Basics without a section joins the section shown before it', () => {
-    const page = mq(BasicsPage);
+    const page = mq(BasicsPage, { tab: 'home' });
     const location = app.registry.getSettingLocation('core-basics', { setting: 'acme_unsectioned' } as any);
 
     expect(location.section?.id).toBe('home');
+    expect(location.tab?.id).toBe('home');
     expect(page.first('#core-basics-section-home').textContent).toContain('Acme unsectioned');
   });
 
-  test('FormSections, including ones added by extensions, render as SettingsSections', () => {
-    const page = mq(AdvancedPage);
+  test('FormSections added by extensions keep their heading, on the tab of the section before them', () => {
+    const page = mq(AdvancedPage, { tab: 'sessions' });
+    const titles = page.find('.FormSection.SettingsSection .SettingsSection-title').map((el: Element) => el.textContent);
 
-    expect(page).toHaveElement('.FormSection.SettingsSection .SettingsSection-title');
-    expect(page.find('.FormSection').some((el: Element) => el.textContent!.includes('acme body'))).toBe(true);
+    expect(titles).toEqual(['Acme']);
+    expect(page.rootEl.textContent).toContain('acme body');
+  });
+
+  test('switching tabs keeps unsaved changes and marks the tab they are on', () => {
+    let instance!: AdvancedPage;
+    class Page extends AdvancedPage {
+      oninit(vnode: any) {
+        super.oninit(vnode);
+        instance = this;
+      }
+    }
+    const page = mq(Page);
+
+    expect(page).not.toHaveElement('.Tabs-indicator');
+
+    instance.setting('search_min_length')('5');
+    page.click('[data-tab="queue"]');
+
+    expect(page).toHaveElement('[data-tab="queue"][aria-selected="true"]');
+    expect(page).toHaveElement('[data-tab="search"] .Tabs-indicator');
+
+    page.click('[data-tab="search"]');
+
+    expect(instance.dirty()).toHaveProperty('search_min_length', '5');
+  });
+
+  test('a setting that was never saved is not marked as an unsaved change', () => {
+    expect(app.data.settings.forum_short_name).toBeUndefined();
+
+    const page = mq(BasicsPage);
+    // The settings only exist once their fields have rendered.
+    page.redraw();
+
+    expect(page).not.toHaveElement('.Tabs-indicator');
+  });
+
+  test('admin search opens the tab a setting is on', async () => {
+    const source = new GeneralSearchSource();
+    const linkOf = async (query: string) => {
+      await source.search(query, 10);
+      return (source as any).results.get(query)[0]?.link;
+    };
+
+    expect(await linkOf('extension bisect')).toBe(app.route('advanced', { tab: 'maintenance' }));
+    expect(await linkOf('custom footer')).toBe(app.route('appearance', { tab: 'custom-code' }));
+    expect(await linkOf('acme unsectioned')).toBe(app.route('basics', { tab: 'home' }));
   });
 
   test('BasicsPage.content() still returns an array for extensions that push onto it', () => {

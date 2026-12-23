@@ -69,7 +69,11 @@ export default class Notices extends Component {
           className="Alert--bisecting"
           containerClassName="container"
           controls={[
-            <a className="Button Button--link" target="_blank" href={app.forum.attribute('adminUrl') + '#/advanced?modal=extension-bisect'}>
+            <a
+              className="Button Button--link"
+              target="_blank"
+              href={app.forum.attribute('adminUrl') + '#/advanced?modal=extension-bisect&tab=maintenance'}
+            >
               {app.translator.trans('core.lib.notices.bisecting_continue')}
             </a>,
           ]}
