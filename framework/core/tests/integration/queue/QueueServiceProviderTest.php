@@ -201,7 +201,7 @@ class UnnamedQueueServiceProvider extends \Flarum\Foundation\AbstractServiceProv
         // connection name, the way fof/redis binds its RedisQueue.
         $this->container->extend('flarum.queue.connection', function ($queue, $container) {
             return new class implements Queue {
-                private $name = null;
+                private $name;
 
                 public function getConnectionName()
                 {
