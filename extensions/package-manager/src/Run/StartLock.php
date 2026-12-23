@@ -26,7 +26,7 @@ namespace Flarum\ExtensionManager\Run;
 class StartLock
 {
     /** @var resource|null */
-    protected $handle = null;
+    protected $handle;
 
     public function __construct(
         protected string $lockDir,
