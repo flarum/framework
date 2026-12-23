@@ -1,6 +1,8 @@
 import AdminPage from './AdminPage';
 import ItemList from '../../common/utils/ItemList';
 import type Mithril from 'mithril';
+import type { IPageAttrs } from '../../common/components/Page';
+import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import { type ColorSchemeData } from '../../common/components/ThemeMode';
 export default class AppearancePage extends AdminPage {
     headerInfo(): {
@@ -9,9 +11,9 @@ export default class AppearancePage extends AdminPage {
         title: string | any[];
         description: string | any[];
     };
-    content(): (Mithril.Children & {
-        itemName: string;
-    })[];
+    content(vnode: Mithril.Vnode<IPageAttrs, this>): Mithril.Children[];
+    settingsTabs(): SettingsTabConfig[];
+    pageItems(): ItemList<Mithril.Children>;
     contentItems(): ItemList<Mithril.Children>;
     brandingItems(): ItemList<Mithril.Children>;
     /**
