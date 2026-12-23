@@ -135,7 +135,6 @@ class JsDirectoryCompilerTest extends TestCase
 
         $compiler->getUrl();
 
-        // Any other file still falls back to its MIME type.
         $this->assertSame(['components/notes.txt'], $filesystem->detected);
 
         $files = $this->assets->allFiles('js');
