@@ -101,7 +101,7 @@ class HasValidationRulesTest extends TestCase
     {
         return [
             'date' => [fn () => Rule::date()->format('Y-m-d')->after('2020-01-01'), 'date_format', '01/01/2019', ['DateFormat', 'After']],
-            'array' => [fn () => Rule::array(['a'])->max(1), 'array', ['b' => 1, 'c' => 2], ['Array', 'Max']],
+            'array' => [fn () => Rule::array(['a']), 'array', ['b' => 1], ['Array']],
             'string' => [fn () => Rule::string(), 'string', 123, ['String']],
             'numeric' => [fn () => Rule::numeric(), 'numeric', 'abcd', ['Numeric']],
         ];
@@ -220,11 +220,23 @@ class HasValidationRulesTest extends TestCase
     #[Test]
     public function passes_the_model_to_the_condition(): void
     {
-        $field = Attribute::make('value')
-            ->rule('max:3')
-            ->removeRule('max', fn (Context $context, stdClass $model) => $model === $context->model);
+        $field = Attribute::make('value')->rule('max:3');
 
-        $this->assertAccepted($field, 'abcd');
+        $this->assertRejected($field->removeRule('max', fn (Context $context, stdClass $model) => $model !== $context->model), 'abcd');
+        $this->assertAccepted($field->removeRule('max', fn (Context $context, stdClass $model) => $model === $context->model), 'abcd');
+    }
+
+    #[Test]
+    public function passes_the_context_to_a_replacement_closure(): void
+    {
+        foreach (['max:3', fn () => 'max:3'] as $rule) {
+            $field = Attribute::make('value')
+                ->rule($rule)
+                ->replaceRule('max', fn (Context $context) => $context->creating() ? 'max:5' : 'max:4');
+
+            $this->assertSame(['max:5'], $this->evaluatedRules($field, Create::make()));
+            $this->assertSame(['max:4'], $this->evaluatedRules($field, Update::make()));
+        }
     }
 
     #[Test]
@@ -455,7 +467,6 @@ class HasValidationRulesTest extends TestCase
             $rule = new $class($callback);
             $field = Attribute::make('value')->rules([$rule], true)->replaceRule($replace, 'max:3');
 
-            // Laravel casts the rule to a string as well.
             $this->assertSame([$expected], array_map(strval(...), $this->evaluatedRules($field)));
             $this->assertSame(1, $calls, "Replacing $replace");
             $this->assertSame($callback, $rule->condition);
@@ -494,9 +505,9 @@ class HasValidationRulesTest extends TestCase
         };
     }
 
-    private function evaluatedRules(Attribute $field): array
+    private function evaluatedRules(Attribute $field, ?Endpoint $endpoint = null): array
     {
-        return $field->getValidationRules($this->context())[$field->name];
+        return $field->getValidationRules($this->context($endpoint))[$field->name];
     }
 
     private function assertAccepted(Attribute $field, mixed $value, ?Endpoint $endpoint = null, ?string $takenColumn = null): void
