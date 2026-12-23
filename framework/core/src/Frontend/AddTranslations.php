@@ -36,7 +36,7 @@ class AddTranslations
 
     public function to(Assets $assets): void
     {
-        $assets->localeJs(function (SourceCollector $sources, string $locale) {
+        $assets->localeJs(function (SourceCollector $sources, string $locale): void {
             $sources->addString(function () use ($locale) {
                 $translations = $this->getTranslations($locale);
 

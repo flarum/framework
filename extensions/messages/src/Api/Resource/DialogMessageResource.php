@@ -233,7 +233,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 // Blank strings skip minLength; an edit can't empty a message.
                 ->rule('filled', fn (Context $context) => $context->updating())
                 ->maxLength(63000)
-                ->set(function (DialogMessage $message, string $value, Context $context) {
+                ->set(function (DialogMessage $message, string $value, Context $context): void {
                     if ($context->creating()) {
                         $message->setContentAttribute($value, $context->getActor());
                     } else {
@@ -264,7 +264,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 ->get(fn (DialogMessage $message) => $message->isHidden())
                 // A notice records what happened, whoever may hide messages.
                 ->writable(fn (DialogMessage $message, Context $context) => $context->updating() && $message->isComment() && $context->getActor()->can('hide', $message))
-                ->set(function (DialogMessage $message, bool $value, Context $context) {
+                ->set(function (DialogMessage $message, bool $value, Context $context): void {
                     $value ? $message->hide($context->getActor()) : $message->restore($context->getActor());
                 }),
             Schema\DateTime::make('hiddenAt')

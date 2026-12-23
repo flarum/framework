@@ -44,7 +44,7 @@ return [
             Schema\Boolean::make('isLocked')
                 ->description('Whether the discussion is locked, so only those allowed to reply to locked discussions can reply.')
                 ->writable(fn (Discussion $discussion, Context $context) => $context->getActor()->can('lock', $discussion))
-                ->set(function (Discussion $discussion, bool $isLocked, Context $context) {
+                ->set(function (Discussion $discussion, bool $isLocked, Context $context): void {
                     $actor = $context->getActor();
 
                     if ($discussion->is_locked === $isLocked) {
