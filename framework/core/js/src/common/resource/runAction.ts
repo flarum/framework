@@ -21,7 +21,6 @@ export function actionLabel<M extends Model>(action: ResourceAction<M>, count: n
   return forCount(action.label, count);
 }
 
-/** The confirmation's title for `count` records: the action's `confirmTitle`, else its label. */
 export function actionTitle<M extends Model>(action: ResourceAction<M>, count: number): Mithril.Children {
   return forCount(action.confirmTitle ?? action.label, count);
 }
@@ -36,7 +35,6 @@ export function actionConfirmation<M extends Model>(action: ResourceAction<M>, c
   return app.translator.trans('core.lib.resource.bulk.confirmation', { count, label: actionLabel(action, count) });
 }
 
-/** Whether the action asks before it runs: destructive, or with a `confirmTitle`, `confirm` or `fields`. */
 export function needsConfirmation<M extends Model>(action: ResourceAction<M>): boolean {
   return !!action.destructive || action.confirmTitle != null || action.confirm != null || !!action.fields;
 }

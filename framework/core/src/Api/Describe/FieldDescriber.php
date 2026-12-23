@@ -37,10 +37,10 @@ use Tobyz\JsonApiServer\Schema\Type\Number;
  * mode: `required` when unconditional, `requiredWhen` for Laravel's conditional
  * required rules, and `requiredConditional` when a required-type rule cannot
  * be described, so the server decides. Create fills in the default of a missing
- * field before validating: a static default lifts the requirement, a closure
- * default leaves it to the server. Constraints come from the same evaluated
- * rules: `constraints` for create (or update, when the field cannot be
- * created), and `constraintsOnUpdate` when update's differ.
+ * field before validating: a non-empty static default lifts the requirement, a
+ * closure default leaves it to the server. Constraints come from the same
+ * evaluated rules: `constraints` for create (or update, when the field cannot
+ * be created), and `constraintsOnUpdate` when update's differ.
  *
  * @internal Not part of the extension API; use the extenders.
  *
