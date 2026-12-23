@@ -87,7 +87,7 @@ test('a jump while a page is loading shows its own posts at once', async () => {
   expect(m.redraw.sync).not.toHaveBeenCalled();
 });
 
-// During momentum scrolling iOS Safari drops a scroll write made from a network callback.
+// During momentum scrolling iOS can drop a scroll write made from a network callback.
 test('draws arrived posts in a frame, asking PostStream to keep the reader in place', async () => {
   const { stream, requests, answer } = await streamLoadingAPage();
   const frames = [];

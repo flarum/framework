@@ -109,7 +109,7 @@ export default class PostStreamState {
   constructor(discussion: Discussion, includedPosts: Post[] = []) {
     this.discussion = discussion;
 
-    // No trailing call: it would run from a timer, and during momentum iOS drops scroll writes made outside a frame.
+    // No trailing call: it would run from a timer, and during momentum iOS can drop scroll writes made outside a frame.
     // While the reader scrolls, the scroll listener calls again in its next frame.
     this.loadNext = throttle(300, true, this._loadNext);
     this.loadPrevious = throttle(300, true, this._loadPrevious);
@@ -359,7 +359,7 @@ export default class PostStreamState {
             // Whichever redraw draws these posts first keeps the reader in place.
             if (inWindow()) this.keepReaderInPlace = true;
 
-            // Ours runs in a frame: during momentum scrolling iOS Safari drops scroll writes made from other tasks.
+            // Ours runs in a frame: during momentum scrolling iOS can drop scroll writes made from other tasks.
             return new Promise((resolve) => requestAnimationFrame(resolve));
           })
           .then(redraw)

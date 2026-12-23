@@ -329,7 +329,7 @@ describe('PostStreamState page unloading', () => {
     expect(stream.endAfterLoadingPrevious()).toBe(40);
   });
 
-  // A trailing call would run from a timer, and iOS drops scroll writes made outside a frame during momentum.
+  // A trailing call would run from a timer, and iOS can drop scroll writes made outside a frame during momentum.
   it.each(['loadNext', 'loadPrevious'] as const)('%s only loads when it is called, never from a timer', (method) => {
     jest.useFakeTimers();
     const stream = streamOver(40, 80);
