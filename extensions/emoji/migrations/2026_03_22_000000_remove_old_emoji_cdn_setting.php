@@ -10,7 +10,7 @@
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => static function (Builder $schema) {
+    'up' => static function (Builder $schema): void {
         $connection = $schema->getConnection();
 
         // Delete any stored CDN settings that reference the old default CDN URL
@@ -20,7 +20,7 @@ return [
             ->delete();
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // noop
     }
 ];

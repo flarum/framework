@@ -11,8 +11,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->create('post_mentions_group', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->create('post_mentions_group', function (Blueprint $table): void {
             $table->integer('post_id')->unsigned();
             $table->integer('mentions_group_id')->unsigned();
             $table->dateTime('created_at')->useCurrent()->nullable();
@@ -23,7 +23,7 @@ return [
         });
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         $schema->drop('post_mentions_group');
     }
 ];

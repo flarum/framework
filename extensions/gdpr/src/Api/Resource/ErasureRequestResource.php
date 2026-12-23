@@ -96,7 +96,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
         return [
             Endpoint\Create::make()
                 ->authenticated()
-                ->before(function (Context $context) {
+                ->before(function (Context $context): void {
                     $actor = $context->getActor();
 
                     // If they signed up using a third party oauth provider, they won't have a password
@@ -116,7 +116,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                 ->route('POST', '{id}/cancel')
                 ->authenticated()
                 ->can('cancel')
-                ->action(function (Context $context) {
+                ->action(function (Context $context): void {
                     /** @var ErasureRequest $request */
                     $request = $context->model;
 

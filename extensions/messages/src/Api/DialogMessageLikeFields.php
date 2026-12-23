@@ -35,7 +35,7 @@ class DialogMessageLikeFields
                 ->description('Some of the members who liked the message, you first when you did.')
                 ->type('users')
                 ->includable()
-                ->scope(function (BelongsToMany $query, Context $context) {
+                ->scope(function (BelongsToMany $query, Context $context): void {
                     $grammar = $query->getQuery()->getGrammar();
 
                     $query

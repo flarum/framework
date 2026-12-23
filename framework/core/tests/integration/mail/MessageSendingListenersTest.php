@@ -38,7 +38,7 @@ class MessageSendingListenersTest extends TestCase
 
         /** @var \Illuminate\Contracts\Events\Dispatcher $events */
         $events = $this->app()->getContainer()->make('events');
-        $events->listen(MessageSent::class, function (MessageSent $event) {
+        $events->listen(MessageSent::class, function (MessageSent $event): void {
             $this->sent = $event->message;
         });
 
@@ -48,7 +48,7 @@ class MessageSendingListenersTest extends TestCase
         $mailer->send(
             ['text' => 'flarum-core-test::email.plain-passthrough', 'html' => 'flarum-core-test::email.plain-passthrough'],
             ['bodyText' => 'Hello'] + $data,
-            function (Message $message) {
+            function (Message $message): void {
                 $message->to('recipient@example.com');
                 $message->subject('Test');
             }
@@ -59,7 +59,7 @@ class MessageSendingListenersTest extends TestCase
     public function an_extension_listener_can_change_the_outgoing_message()
     {
         $this->extend(
-            (new Extend\Event())->listen(MessageSending::class, function (MessageSending $event) {
+            (new Extend\Event())->listen(MessageSending::class, function (MessageSending $event): void {
                 $event->message->getHeaders()->addTextHeader('X-Extension', 'was here');
             })
         );

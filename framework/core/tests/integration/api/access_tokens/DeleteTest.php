@@ -187,7 +187,7 @@ class DeleteTest extends TestCase
             1, // It doesn't delete current session
             AccessToken::query()
                 ->where('user_id', 1)
-                ->where(function ($query) {
+                ->where(function ($query): void {
                     $query
                         ->where('type', SessionAccessToken::$type)
                         ->orWhere('type', RememberAccessToken::$type);
@@ -292,7 +292,7 @@ class DeleteTest extends TestCase
 
         $this->app()->getContainer()->make(Dispatcher::class)->listen(
             OtherSessionsTerminated::class,
-            function (OtherSessionsTerminated $event) use (&$dispatched) {
+            function (OtherSessionsTerminated $event) use (&$dispatched): void {
                 $dispatched[] = [
                     $event->user->id,
                     AccessToken::query()->where('user_id', 1)->where('type', SessionAccessToken::$type)->count(),
@@ -321,7 +321,7 @@ class DeleteTest extends TestCase
 
         $this->app()->getContainer()->make(Dispatcher::class)->listen(
             OtherSessionsTerminated::class,
-            function () use (&$dispatched) {
+            function () use (&$dispatched): void {
                 $dispatched = true;
             }
         );

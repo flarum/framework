@@ -33,7 +33,7 @@ class CommentPost extends Post implements Formattable
     {
         parent::boot();
 
-        static::creating(function (self $post) {
+        static::creating(function (self $post): void {
             $post->raise(new Posted($post));
         });
     }
@@ -65,7 +65,7 @@ class CommentPost extends Post implements Formattable
 
             $this->raise(new Hidden($this));
 
-            $this->saved(function (self $model) {
+            $this->saved(function (self $model): void {
                 if ($model === $this) {
                     $model->fireModelEvent('hidden', false);
                 }
@@ -83,7 +83,7 @@ class CommentPost extends Post implements Formattable
 
             $this->raise(new Restored($this));
 
-            $this->saved(function (self $model) {
+            $this->saved(function (self $model): void {
                 if ($model === $this) {
                     $model->fireModelEvent('restored', false);
                 }

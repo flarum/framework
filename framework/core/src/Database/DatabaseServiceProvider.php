@@ -183,7 +183,7 @@ class DatabaseServiceProvider extends AbstractServiceProvider
         });
 
         foreach ($container->make('flarum.database.model_private_checkers') as $modelClass => $checkers) {
-            $modelClass::saving(function ($instance) use ($checkers) {
+            $modelClass::saving(function ($instance) use ($checkers): void {
                 foreach ($checkers as $checker) {
                     if ($checker($instance) === true) {
                         $instance->is_private = true;

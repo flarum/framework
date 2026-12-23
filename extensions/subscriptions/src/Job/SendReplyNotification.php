@@ -38,7 +38,7 @@ class SendReplyNotification extends AbstractJob
             ->where('users.id', '!=', $post->user_id)
             ->where('discussion_user.subscription', 'follow');
 
-        $followers->chunk(150, function (Collection $followers) use (&$usersToNotify) {
+        $followers->chunk(150, function (Collection $followers) use (&$usersToNotify): void {
             $allUnreadUsers = [];
             $firstUnreadUsers = [];
 

@@ -131,7 +131,7 @@ class InstalledSite implements SiteInterface
         $app->register(ValidationServiceProvider::class);
         $app->register(ViewServiceProvider::class);
 
-        $app->booting(function () use ($app) {
+        $app->booting(function () use ($app): void {
             // Run all local-site extenders before booting service providers
             // (but after those from "real" extensions, which have been set up
             // in a service provider above).

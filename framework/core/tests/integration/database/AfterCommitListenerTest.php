@@ -53,7 +53,7 @@ class AfterCommitListenerTest extends TestCase
         $ran = false;
 
         $this->extend(
-            (new Extend\Event())->listen(AfterCommitDispatchableEvent::class, function () use (&$ran) {
+            (new Extend\Event())->listen(AfterCommitDispatchableEvent::class, function () use (&$ran): void {
                 $ran = true;
             })
         );
@@ -72,7 +72,7 @@ class AfterCommitListenerTest extends TestCase
         $ran = false;
 
         $this->extend(
-            (new Extend\Event())->listen(AfterCommitDispatchableEvent::class, function () use (&$ran) {
+            (new Extend\Event())->listen(AfterCommitDispatchableEvent::class, function () use (&$ran): void {
                 $ran = true;
             })
         );

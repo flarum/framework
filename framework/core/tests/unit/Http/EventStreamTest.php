@@ -77,7 +77,7 @@ class EventStreamTest extends TestCase
     #[Test]
     public function each_event_is_a_line_with_its_type_data_and_time()
     {
-        $response = $this->events()->response(function (Closure $send) {
+        $response = $this->events()->response(function (Closure $send): void {
             $send('step', ['name' => 'Ünïcode/path']);
             usleep(20_000);
             $send('done');
@@ -114,7 +114,7 @@ class EventStreamTest extends TestCase
     {
         $ran = false;
 
-        $this->events()->response(function () use (&$ran) {
+        $this->events()->response(function () use (&$ran): void {
             $ran = true;
         });
 

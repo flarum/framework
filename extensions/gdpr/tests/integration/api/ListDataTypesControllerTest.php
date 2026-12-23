@@ -125,7 +125,7 @@ class ListDataTypesControllerTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(DataTypeResource::class))
                 ->endpoint(Index::class, function (Index $endpoint) use (&$ran): Index {
-                    return $endpoint->before(function () use (&$ran) {
+                    return $endpoint->before(function () use (&$ran): void {
                         $ran = true;
                     });
                 })

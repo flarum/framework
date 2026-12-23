@@ -183,7 +183,7 @@ class TagDiscussionCountTest extends TestCase
         $outside = $db->transactionLevel();
         $levels = [];
 
-        $db->listen(function (QueryExecuted $query) use ($db, &$levels) {
+        $db->listen(function (QueryExecuted $query) use ($db, &$levels): void {
             if (preg_match('/^update ["`]\w*tags["`]/i', $query->sql)) {
                 $levels[] = $db->transactionLevel();
             }

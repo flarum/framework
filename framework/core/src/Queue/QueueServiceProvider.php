@@ -250,7 +250,7 @@ class QueueServiceProvider extends AbstractServiceProvider
                 $scheduled[] = [
                     'command' => Console\WorkCommand::class,
                     'args' => $workerArgs->args(),
-                    'callback' => function ($event) use ($workerArgs) {
+                    'callback' => function ($event) use ($workerArgs): void {
                         $event->everyMinute()
                             // Laravel names the lock after the whole command, settings included:
                             // saving one mid-run would let a second worker start and orphan the lock.
@@ -293,7 +293,7 @@ class QueueServiceProvider extends AbstractServiceProvider
             return new RoutingQueue($queue, $container->make('queue.routes'));
         });
 
-        $events->listen(JobFailed::class, function (JobFailed $event) use ($container) {
+        $events->listen(JobFailed::class, function (JobFailed $event) use ($container): void {
             /** @var Registry $registry */
             $registry = $container->make(Registry::class);
 
@@ -309,15 +309,15 @@ class QueueServiceProvider extends AbstractServiceProvider
             }
         });
 
-        $events->listen(JobPopping::class, function () use ($container) {
+        $events->listen(JobPopping::class, function () use ($container): void {
             $container->make(WorkerHeartbeat::class)->popping();
         });
 
-        $events->listen(WorkerStarting::class, function (WorkerStarting $event) use ($container) {
+        $events->listen(WorkerStarting::class, function (WorkerStarting $event) use ($container): void {
             $container->make(WorkerHeartbeat::class)->workerTimeout($event->workerOptions->timeout);
         });
 
-        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($container) {
+        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($container): void {
             // The sync driver runs jobs inside the request: there is no worker to record.
             if (! $event->job instanceof SyncJob) {
                 $container->make(WorkerHeartbeat::class)->processing($event->job);

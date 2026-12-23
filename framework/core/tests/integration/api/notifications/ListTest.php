@@ -477,7 +477,7 @@ class ListTest extends TestCase
     {
         $this->extend(
             (new Extend\SearchDriver(DatabaseSearchDriver::class))
-                ->addMutator(NotificationSearcher::class, function (DatabaseSearchState $search) {
+                ->addMutator(NotificationSearcher::class, function (DatabaseSearchState $search): void {
                     $search->getQuery()->addSelect(new Expression("'mutated' as marker"));
                 })
         );

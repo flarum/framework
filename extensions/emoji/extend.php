@@ -20,7 +20,7 @@ return [
         ->jsDirectory(__DIR__.'/js/dist/forum'),
 
     (new Extend\Formatter)
-        ->configure(function (Configurator $config) {
+        ->configure(function (Configurator $config): void {
             $config->Emoticons->add(':)', '🙂');
             $config->Emoticons->add(':D', '😃');
             $config->Emoticons->add(':P', '😛');

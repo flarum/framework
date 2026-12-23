@@ -41,7 +41,7 @@ class RealtimeExtenderTest extends TestCase
 
         $container
             ->method('afterResolving')
-            ->willReturnCallback(function (string $abstract, callable $callback) use ($settings, $registry) {
+            ->willReturnCallback(function (string $abstract, callable $callback) use ($settings, $registry): void {
                 if ($abstract === Settings::class) {
                     $callback($settings);
                 }

@@ -196,7 +196,7 @@ class Settings implements ExtenderInterface
         }
 
         if (! empty($this->resetJsCacheFor)) {
-            $container->afterResolving(WhenSavingSettings::class, function (WhenSavingSettings $whenSavingSettings) {
+            $container->afterResolving(WhenSavingSettings::class, function (WhenSavingSettings $whenSavingSettings): void {
                 $whenSavingSettings->resetJsCacheFor($this->resetJsCacheFor);
             });
         }
