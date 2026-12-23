@@ -25,12 +25,14 @@ describe('AppearancePage', () => {
     const configure = (settings: Record<string, string>) =>
       Object.assign(app.data.settings, { color_scheme: 'auto', allow_user_color_scheme: '1', disabled_color_schemes: '[]' }, settings);
 
-    // In the order the schemes are registered.
-    const ids = (page: any): Record<string, HTMLInputElement> => {
-      const inputs = page.rootEl.querySelectorAll('.AppearancePage-availableColorScheme input');
-
-      return Object.fromEntries(['auto', 'light', 'dark', 'light-hc', 'dark-hc'].map((id, index) => [id, inputs[index]]));
-    };
+    // What the page shows under each scheme's preview: its switch's state, or why it has none.
+    const offers = (page: any): Record<string, boolean | string> =>
+      Object.fromEntries(
+        Array.from(page.rootEl.querySelectorAll('.AppearancePage-colorScheme')).map((card: any) => [
+          card.querySelector('.ThemeMode').className.match(/ThemeMode--(\S+)/)[1],
+          card.querySelector('input')?.checked ?? card.querySelector('.AppearancePage-colorScheme-note')?.textContent ?? 'nothing',
+        ])
+      );
 
     afterEach(() => configure({}));
 
@@ -39,22 +41,33 @@ describe('AppearancePage', () => {
       const page = mq(AppearancePage);
 
       expect(themeSelectorToggle(page)).toBeTruthy();
-      expect(page.rootEl.querySelectorAll('.AppearancePage-availableColorScheme')).toHaveLength(5);
+      expect(Object.keys(offers(page))).toHaveLength(5);
+      expect(page).toContainRaw('Use the switches');
     });
 
-    test('keeps the settings about color schemes together, after the ones about colors', () => {
+    test('has a section for colors and one for color schemes', () => {
       configure({});
-      const text = mq(AppearancePage).rootEl.querySelector('#appearance-colors').textContent;
-      const positions = [
-        'Colored Header',
-        'Default Color Scheme',
-        'Allow users to choose their own color scheme',
-        'Show color scheme selector in the header',
-        'Color schemes users can choose',
-      ].map((label) => text.indexOf(label));
+      const page = mq(AppearancePage);
+      const text = (id: string) => page.rootEl.querySelector(id).textContent;
+
+      expect(text('#appearance-colors')).toContain('Colored Header');
+      expect(text('#appearance-colors')).not.toContain('Allow users to choose');
+
+      const positions = ['Select a preview', 'Allow users to choose their own color scheme', 'Show color scheme selector in the header'].map((label) =>
+        text('#appearance-color-schemes').indexOf(label)
+      );
 
       expect(positions).not.toContain(-1);
       expect(positions).toEqual([...positions].sort((a, b) => a - b));
+      expect(page.rootEl.querySelectorAll('#appearance-colors button[type="submit"]')).toHaveLength(0);
+      expect(page.rootEl.querySelectorAll('#appearance-color-schemes button[type="submit"]')).toHaveLength(1);
+    });
+
+    test('each switch names its scheme to screen readers', () => {
+      configure({ color_scheme: 'light' });
+      const page = mq(AppearancePage);
+
+      expect(page.rootEl.querySelector('.ThemeMode--dark-hc + .Checkbox input').getAttribute('aria-label')).toMatch(/^Offer .+/);
     });
 
     test('hides the theme selector and the schemes when users cannot choose', () => {
@@ -62,7 +75,8 @@ describe('AppearancePage', () => {
       const page = mq(AppearancePage);
 
       expect(themeSelectorToggle(page)).toBeFalsy();
-      expect(page.rootEl.querySelectorAll('.AppearancePage-availableColorScheme')).toHaveLength(0);
+      expect(Object.values(offers(page))).toEqual(Array(5).fill('nothing'));
+      expect(page).not.toContainRaw('Use the switches');
     });
 
     test('choosing a default leaves whether users can choose alone', () => {
@@ -100,36 +114,42 @@ describe('AppearancePage', () => {
       expect(instance.dirty()).not.toHaveProperty('disabled_color_schemes');
     });
 
-    test('the default cannot be turned off, nor what it needs', () => {
+    test('the default has no switch, nor has what it needs', () => {
       configure({ color_scheme: 'light', disabled_color_schemes: '["light"]' });
-      let schemes = ids(mq(AppearancePage));
+      expect(offers(mq(AppearancePage))).toEqual({ auto: true, light: 'Default', dark: true, 'light-hc': true, 'dark-hc': true });
 
-      expect([schemes.light.checked, schemes.light.disabled]).toEqual([true, true]);
-      expect(schemes.dark.disabled).toBe(false);
-
-      configure({ color_scheme: 'auto' });
-      schemes = ids(mq(AppearancePage));
-
-      expect([schemes.auto.disabled, schemes.light.disabled, schemes.dark.disabled]).toEqual([true, true, true]);
-      expect(schemes['dark-hc'].disabled).toBe(false);
-    });
-
-    test('a scheme that cannot be changed says why', () => {
-      configure({ color_scheme: 'light', disabled_color_schemes: '["dark"]' });
-      const page = mq(AppearancePage);
-      const reasons = Array.from(page.rootEl.querySelectorAll('.AppearancePage-availableColorScheme')).map(
-        (row: any) => !!row.querySelector('.AppearancePage-availableColorScheme-reason')
-      );
-
-      expect(reasons).toEqual([true, true, false, false, false]);
+      configure({ color_scheme: 'auto', disabled_color_schemes: '["dark-hc"]' });
+      expect(offers(mq(AppearancePage))).toEqual({
+        auto: 'Default',
+        light: 'Needed by the default',
+        dark: 'Needed by the default',
+        'light-hc': true,
+        'dark-hc': false,
+      });
     });
 
     test('following the system is not on offer without both light and dark', () => {
       configure({ color_scheme: 'light', disabled_color_schemes: '["dark"]' });
-      const { auto, dark } = ids(mq(AppearancePage));
 
-      expect(dark.checked).toBe(false);
-      expect([auto.checked, auto.disabled]).toEqual([false, true]);
+      expect(offers(mq(AppearancePage))).toMatchObject({ auto: 'Needs Light Mode and Dark Mode', dark: false });
+    });
+
+    test('using a switch does not change the default', () => {
+      configure({ color_scheme: 'light' });
+      let instance: any;
+      class Page extends AppearancePage {
+        oninit(vnode: any) {
+          super.oninit(vnode);
+          instance = this;
+        }
+      }
+      const page = mq(Page);
+      const input = page.rootEl.querySelector('.ThemeMode--dark + .Checkbox input');
+      input.checked = false;
+      page.trigger('.ThemeMode--dark + .Checkbox input', 'change');
+
+      expect(instance.dirty()).toHaveProperty('disabled_color_schemes', '["dark"]');
+      expect(instance.dirty()).not.toHaveProperty('color_scheme');
     });
   });
 
