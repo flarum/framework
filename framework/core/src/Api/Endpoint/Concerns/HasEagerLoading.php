@@ -350,12 +350,10 @@ trait HasEagerLoading
 
     protected function compileWhereEagerLoads(Context $context): array
     {
-        $relations = array_map(
+        return array_map(
             callback: fn ($callable) => fn ($query) => $callable($query, $context),
             array: $this->loadRelationWhere
         );
-
-        return $relations;
     }
 
     /**
