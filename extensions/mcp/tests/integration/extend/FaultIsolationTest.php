@@ -66,7 +66,7 @@ class FaultIsolationTest extends McpTestCase
     {
         return array_combine(
             $methods = ['name', 'title', 'description', 'inputSchema', 'outputSchema', 'readOnly'],
-            array_map(fn ($method): array => [$method], $methods),
+            array_map(fn (string $method): array => [$method], $methods),
         );
     }
 

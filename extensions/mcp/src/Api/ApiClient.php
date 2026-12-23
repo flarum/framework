@@ -171,7 +171,7 @@ class ApiClient
         // exist; a name with any other character is implementation-specific.
         $reserved = array_filter(
             array_keys($query),
-            fn ($key): bool => ! preg_match('/[^a-z]/', (string) $key) && ! in_array($key, static::QUERY_KEYS, true)
+            fn (string $key): bool => ! preg_match('/[^a-z]/', (string) $key) && ! in_array($key, static::QUERY_KEYS, true)
         );
 
         if ($reserved) {

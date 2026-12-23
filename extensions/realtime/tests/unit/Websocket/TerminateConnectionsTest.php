@@ -394,7 +394,7 @@ class TerminateConnectionsTest extends TestCase
         $this->manager->terminateCredentialConnections($this->manager->takeNewCredentials());
 
         $errors = array_values(array_filter(
-            array_map(fn ($frame): mixed => json_decode($frame, true), preg_split('/(?<=\})(?=\{"event")/', $declined->received)),
+            array_map(fn (string $frame): mixed => json_decode($frame, true), preg_split('/(?<=\})(?=\{"event")/', $declined->received)),
             fn ($frame): bool => ($frame['event'] ?? null) === 'pusher:subscription_error'
         ));
         $this->assertEqualsCanonicalizing(['private-user=2', 'private-typing=5'], array_column($errors, 'channel'));

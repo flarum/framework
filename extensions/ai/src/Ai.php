@@ -9,6 +9,7 @@
 
 namespace Flarum\Ai;
 
+use Flarum\Ai\Features\Feature;
 use Flarum\Ai\Features\FeatureCall;
 use Flarum\Ai\Features\FeatureRegistry;
 use Flarum\Ai\Features\FeatureSettings;
@@ -53,7 +54,7 @@ class Ai
     public function availableTo(User $actor): array
     {
         return array_values(array_filter(
-            array_keys(array_filter($this->features->all(), fn ($feature): bool => ! $feature->system)),
+            array_keys(array_filter($this->features->all(), fn (Feature $feature): bool => ! $feature->system)),
             fn (string $key): bool => $this->feature($key)->as($actor)->available()
         ));
     }

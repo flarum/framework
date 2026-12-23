@@ -144,8 +144,8 @@ class DataProcessorTest extends TestCase
 
         $keys = $processor->getPiiKeysForSerialization();
 
-        $this->assertCount(1, array_filter($keys, fn ($k): bool => $k === 'email'));
-        $this->assertCount(1, array_filter($keys, fn ($k): bool => $k === 'custom_field'));
+        $this->assertCount(1, array_filter($keys, fn (string $k): bool => $k === 'email'));
+        $this->assertCount(1, array_filter($keys, fn (string $k): bool => $k === 'custom_field'));
     }
 
     #[Test]

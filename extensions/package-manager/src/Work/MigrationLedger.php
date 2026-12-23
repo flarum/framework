@@ -77,10 +77,10 @@ class MigrationLedger
     {
         $before = $this->beforeState();
         $seen = array_flip(array_map(fn ($m): string => $m['extension'].'|'.$m['migration'], $before['migrations']));
-        $recorded = array_flip(array_map(fn ($m): string => $m['extension'].'|'.$m['migration'], $this->ran()));
+        $recorded = array_flip(array_map(fn (array $m): string => $m['extension'].'|'.$m['migration'], $this->ran()));
         $added = array_values(array_filter(
             $this->current($db),
-            fn ($m): bool => ! isset($seen[$m['extension'].'|'.$m['migration']])
+            fn (array $m): bool => ! isset($seen[$m['extension'].'|'.$m['migration']])
                 && ($scope === null || isset($scope[$m['extension'] ?? '']) || isset($recorded[$m['extension'].'|'.$m['migration']]))
         ));
         foreach ($added as $m) {

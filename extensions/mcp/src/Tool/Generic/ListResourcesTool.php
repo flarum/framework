@@ -87,7 +87,7 @@ class ListResourcesTool extends GenericTool
 
             // A type without a searcher takes no filters at all, and core
             // throws on any; describe_api lists what each type takes.
-            $unknown = array_diff(array_map(fn ($key): string => ltrim((string) $key, '-'), array_keys($filter)), $this->describer->filters($resource));
+            $unknown = array_diff(array_map(fn (int|string $key): string => ltrim((string) $key, '-'), array_keys($filter)), $this->describer->filters($resource));
 
             if ($unknown) {
                 throw new ToolError($this->translator->trans('flarum-mcp.api.unknown_filters', [

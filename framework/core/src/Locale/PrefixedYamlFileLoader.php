@@ -21,7 +21,7 @@ class PrefixedYamlFileLoader extends YamlFileLoader
         if (! empty($resource['prefix'])) {
             $messages = $catalogue->all($domain);
 
-            $prefixedKeys = array_map(function ($k) use ($resource): string {
+            $prefixedKeys = array_map(function (int|string $k) use ($resource): string {
                 return $resource['prefix'].$k;
             }, array_keys($messages));
 
