@@ -33,7 +33,7 @@ use ReflectionNamedType;
  * Scalars and callables may have defaults — a timeout or a clock is a genuine
  * option. A collaborator is not.
  */
-class NoOptionalCollaboratorsTest extends TestCase
+final class NoOptionalCollaboratorsTest extends TestCase
 {
     public function test_no_constructor_takes_an_optional_object(): void
     {

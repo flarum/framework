@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * changes the class. irmmr/flarum-ext-rtl did exactly this with LessCompiler,
  * and Flarum 2.0.2 answered 500 to every page (ClaudiusH, 2026-10-18).
  */
-class CoreOverridesTest extends TestCase
+final class CoreOverridesTest extends TestCase
 {
     private string $dir;
 

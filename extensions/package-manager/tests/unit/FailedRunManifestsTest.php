@@ -41,7 +41,7 @@ use RuntimeException;
  * finished "nothing to update" while vendor/ still had the old code, and the
  * update check read the same lock and agreed.
  */
-class FailedRunManifestsTest extends TestCase
+final class FailedRunManifestsTest extends TestCase
 {
     private string $dir;
     private string $work;

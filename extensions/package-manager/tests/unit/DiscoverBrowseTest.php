@@ -26,7 +26,7 @@ use PHPUnit\Framework\TestCase;
  * this refused an empty query and left the tab blank, which made a catalogue
  * behave like a command line and read, reasonably, as broken.
  */
-class DiscoverBrowseTest extends TestCase
+final class DiscoverBrowseTest extends TestCase
 {
     private string $dir;
 

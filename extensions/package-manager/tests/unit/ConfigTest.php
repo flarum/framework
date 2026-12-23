@@ -25,7 +25,7 @@ use RuntimeException;
  *   - a malformed composer.json is never written, and never overwritten;
  *   - the settings that decide whether Composer can find anything at all.
  */
-class ConfigTest extends TestCase
+final class ConfigTest extends TestCase
 {
     private string $dir;
 

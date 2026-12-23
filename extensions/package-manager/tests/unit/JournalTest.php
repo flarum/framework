@@ -21,7 +21,7 @@ use PHPUnit\Framework\TestCase;
  * are the NORMAL result of a killed process, and treating either as corruption
  * would turn a recoverable interruption into a manual one.
  */
-class JournalTest extends TestCase
+final class JournalTest extends TestCase
 {
     private string $path;
 

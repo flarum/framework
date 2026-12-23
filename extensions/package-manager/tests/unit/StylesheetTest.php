@@ -25,7 +25,7 @@ use PHPUnit\Framework\TestCase;
  *
  * That happened. The build was green, node said fine, and the site was down.
  */
-class StylesheetTest extends TestCase
+final class StylesheetTest extends TestCase
 {
     #[DataProvider('stylesheets')]
     public function test_it_compiles_under_less_php(string $file): void

@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  *
  * Read from the source rather than js/dist, which the framework does not commit.
  */
-class ChunksPublishedTest extends TestCase
+final class ChunksPublishedTest extends TestCase
 {
     public function test_every_frontend_that_loads_code_on_demand_registers_its_chunks(): void
     {

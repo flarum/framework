@@ -28,7 +28,7 @@ use ReflectionClass;
  * These are the paid ones. Before this, they came back "uncheckable" on every
  * run and their owner was never told a newer version existed.
  */
-class PrivateIndexTest extends TestCase
+final class PrivateIndexTest extends TestCase
 {
     private string $dir;
 

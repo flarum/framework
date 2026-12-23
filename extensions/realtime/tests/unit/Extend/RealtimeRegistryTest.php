@@ -13,7 +13,7 @@ use Flarum\Realtime\Push\RealtimeRegistry;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class RealtimeRegistryTest extends TestCase
+final class RealtimeRegistryTest extends TestCase
 {
     private RealtimeRegistry $registry;
 
