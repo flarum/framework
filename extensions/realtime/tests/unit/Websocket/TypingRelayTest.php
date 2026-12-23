@@ -28,7 +28,6 @@ use stdClass;
  */
 class TypingRelayTest extends TestCase
 {
-    private const DISCUSSION = 42;
     private const CHANNEL = 'private-typing=42';
     private const IDENTIFIED = 'private-typingIdentified=42';
 
