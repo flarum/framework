@@ -25,6 +25,7 @@ class Manager
     private array $channels = [];
     private int $maxConnections;
     private int $maxChannelsPerConnection;
+    private int $maxClientEventsPerSecond;
     private array $urls;
     private array $users = [];
     private array $userSockets = [];
@@ -73,6 +74,14 @@ class Manager
     private array $terminatedAt = [];
 
     /**
+     * socketId => how many more client events it may send now, and the hrtime
+     * that was worked out. One second's worth is regained every second.
+     *
+     * @var array<string, array{left: float, at: int|float}>
+     */
+    private array $clientEvents = [];
+
+    /**
      * socketId => channelName => the user and credential the forum signed into
      * that private or presence subscription. A credential is an access token
      * (`token:<id>`) or an API key (`apiKey:<id>`). Both are also deleted in
@@ -112,6 +121,7 @@ class Manager
     {
         $this->maxConnections = $settings->maxConnections;
         $this->maxChannelsPerConnection = $settings->maxChannelsPerConnection;
+        $this->maxClientEventsPerSecond = $settings->maxClientEventsPerSecond;
         $this->urls = [
             parse_url($config->url(), PHP_URL_HOST),
             $settings->jsClientHost
@@ -478,7 +488,7 @@ class Manager
         });
 
         /** @phpstan-ignore-next-line */
-        unset($this->socketUsers[$connection->socketId], $this->socketChannels[$connection->socketId], $this->openedAt[$connection->socketId], $this->socketBindings[$connection->socketId]);
+        unset($this->socketUsers[$connection->socketId], $this->socketChannels[$connection->socketId], $this->openedAt[$connection->socketId], $this->clientEvents[$connection->socketId], $this->socketBindings[$connection->socketId]);
 
         return $this->createFulfilledPromise(true);
     }
@@ -487,6 +497,32 @@ class Manager
     {
         /** @phpstan-ignore-next-line */
         $this->openedAt[$connection->socketId] = hrtime(true);
+    }
+
+    /**
+     * Call it once per event: it counts the event too.
+     */
+    public function exceedsClientEventRate(ConnectionInterface $connection): bool
+    {
+        /** @phpstan-ignore-next-line */
+        $socketId = $connection->socketId;
+        $now = $this->now();
+        $last = $this->clientEvents[$socketId] ?? ['left' => $this->maxClientEventsPerSecond, 'at' => $now];
+        $regained = ($now - $last['at']) / 1_000_000_000 * $this->maxClientEventsPerSecond;
+        $left = min($this->maxClientEventsPerSecond, $last['left'] + $regained);
+        $exceeds = $left < 1;
+
+        $this->clientEvents[$socketId] = ['left' => $exceeds ? $left : $left - 1, 'at' => $now];
+
+        return $exceeds;
+    }
+
+    /**
+     * In nanoseconds, which on 32-bit PHP is a float.
+     */
+    protected function now(): int|float
+    {
+        return hrtime(true);
     }
 
     public function terminateUserConnections(int $userId): void

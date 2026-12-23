@@ -177,7 +177,8 @@ flarum-gdpr:
 
 
         process_erasure:
-            confirm: Are you sure you want to erase {name}'s account under {mode} mode?
+            confirm: The account will be erased under {mode} mode. This action cannot be undone.
+            confirm_title: Erase {name}'s account?
             title: Process erasure request
             text: "{name} has requested account erasure."
             comments_label: Comments (optional)

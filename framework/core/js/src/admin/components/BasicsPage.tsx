@@ -16,10 +16,6 @@ export type DriverLocale = {
 };
 
 export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> extends AdminPage<CustomAttrs> {
-  oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
-    super.oninit(vnode);
-  }
-
   headerInfo() {
     return {
       className: 'BasicsPage',
@@ -29,8 +25,8 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
     };
   }
 
-  content() {
-    return [this.settingsForm()];
+  content(vnode: Mithril.Vnode<CustomAttrs, this>) {
+    return [this.pageTabs(vnode)];
   }
 
   settingsRegistryKey() {
@@ -80,7 +76,6 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
       icon: {
         name: 'fas fa-pencil-alt',
       },
-      link: app.route('basics'),
     });
 
     const localeOptions: Record<string, string> = {};
@@ -138,61 +133,22 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
 
     app.registry.for('core-basics');
 
-    app.registry
-      .registerSection(
-        {
-          id: 'forum',
-          icon: 'fas fa-comments',
-          label: app.translator.trans('core.admin.basics.sections.forum.label'),
-          description: app.translator.trans('core.admin.basics.sections.forum.description'),
-        },
-        100
-      )
-      .registerSection(
-        {
-          id: 'language',
-          icon: 'fas fa-language',
-          label: app.translator.trans('core.admin.basics.sections.language.label'),
-          description: app.translator.trans('core.admin.basics.sections.language.description'),
-        },
-        90
-      )
-      .registerSection(
-        {
-          id: 'home',
-          icon: 'fas fa-home',
-          label: app.translator.trans('core.admin.basics.sections.home.label'),
-          description: app.translator.trans('core.admin.basics.sections.home.description'),
-        },
-        80
-      )
-      .registerSection(
-        {
-          id: 'members',
-          icon: 'fas fa-user',
-          label: app.translator.trans('core.admin.basics.sections.members.label'),
-          description: app.translator.trans('core.admin.basics.sections.members.description'),
-        },
-        70
-      )
-      .registerSection(
-        {
-          id: 'urls',
-          icon: 'fas fa-link',
-          label: app.translator.trans('core.admin.basics.sections.urls.label'),
-          description: app.translator.trans('core.admin.basics.sections.urls.description'),
-        },
-        60
-      )
-      .registerSection(
-        {
-          id: 'extensions',
-          icon: 'fas fa-puzzle-piece',
-          label: app.translator.trans('core.admin.basics.sections.extensions.label'),
-          description: app.translator.trans('core.admin.basics.sections.extensions.description'),
-        },
-        50
-      );
+    const tabs: [id: string, icon: string][] = [
+      ['forum', 'fas fa-comments'],
+      ['language', 'fas fa-language'],
+      ['home', 'fas fa-home'],
+      ['members', 'fas fa-user'],
+      ['urls', 'fas fa-link'],
+      ['extensions', 'fas fa-puzzle-piece'],
+    ];
+
+    tabs.forEach(([id, icon], index) => {
+      const priority = 100 - index * 10;
+
+      app.registry
+        .registerTab({ id, icon, label: app.translator.trans(`core.admin.basics.sections.${id}.label`) }, priority)
+        .registerSection({ id, tab: id, description: app.translator.trans(`core.admin.basics.sections.${id}.description`) }, priority);
+    });
 
     app.registry
       .registerSetting({
@@ -217,8 +173,6 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
         help: app.translator.trans('core.admin.basics.forum_description_text'),
       });
 
-    // Registered before the home page settings: settings added without a
-    // section join the one registered before them, which stays the home page.
     app.registry.registerSetting({
       type: 'switch',
       setting: 'show_post_source',
@@ -243,36 +197,6 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
           label: app.translator.trans('core.admin.basics.show_language_selector_label'),
         });
     }
-
-    app.registry
-      .registerSetting({
-        type: 'radio',
-        setting: 'default_route',
-        section: 'home',
-        name: 'homePage',
-        options: BasicsPage.homePageItems()
-          .toArray()
-          .map((item: HomePageItem) => ({
-            ...item,
-            value: item.path,
-          })),
-        label: app.translator.trans('core.admin.basics.home_page_heading', {}, true),
-        help: app.translator.trans('core.admin.basics.home_page_text', {}, true),
-        containerClassName: 'BasicsPage-homePage',
-      })
-      .registerSetting({
-        type: 'stacked-text',
-        setting: 'welcome_title',
-        section: 'home',
-        textArea: {
-          setting: 'welcome_message',
-          cols: 80,
-          rows: 6,
-        },
-        label: app.translator.trans('core.admin.basics.welcome_banner_heading'),
-        help: app.translator.trans('core.admin.basics.welcome_banner_text'),
-        containerClassName: 'BasicsPage-welcomeBanner-input',
-      });
 
     if (Object.keys(displayNameOptions).length > 1) {
       app.registry.registerSetting({
@@ -312,6 +236,38 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
         });
       }
     });
+
+    // Registered last: settings added without a section join the one registered
+    // before them, which stays the home page.
+    app.registry
+      .registerSetting({
+        type: 'radio',
+        setting: 'default_route',
+        section: 'home',
+        name: 'homePage',
+        options: BasicsPage.homePageItems()
+          .toArray()
+          .map((item: HomePageItem) => ({
+            ...item,
+            value: item.path,
+          })),
+        label: app.translator.trans('core.admin.basics.home_page_heading', {}, true),
+        help: app.translator.trans('core.admin.basics.home_page_text', {}, true),
+        containerClassName: 'BasicsPage-homePage',
+      })
+      .registerSetting({
+        type: 'stacked-text',
+        setting: 'welcome_title',
+        section: 'home',
+        textArea: {
+          setting: 'welcome_message',
+          cols: 80,
+          rows: 6,
+        },
+        label: app.translator.trans('core.admin.basics.welcome_banner_heading'),
+        help: app.translator.trans('core.admin.basics.welcome_banner_text'),
+        containerClassName: 'BasicsPage-welcomeBanner-input',
+      });
 
     app.registry.registerSetting(
       Object.assign(

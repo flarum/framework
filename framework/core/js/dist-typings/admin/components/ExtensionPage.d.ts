@@ -4,9 +4,8 @@ import RequestError from '../../common/utils/RequestError';
 import { Extension } from '../AdminApplication';
 import { IPageAttrs } from '../../common/components/Page';
 import type Mithril from 'mithril';
-import { type TabItem } from '../../common/components/Tabs';
+import type { TabItem } from '../../common/components/Tabs';
 import type { SettingsTabConfig } from '../utils/AdminRegistry';
-import type Stream from '../../common/utils/Stream';
 export interface ExtensionPageAttrs extends IPageAttrs {
     id: string;
     /** The settings tab to open, from the `?tab=` query parameter. */
@@ -15,15 +14,6 @@ export interface ExtensionPageAttrs extends IPageAttrs {
 export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionPageAttrs> extends AdminPage<Attrs> {
     extension: Extension;
     changingState: boolean;
-    /**
-     * The open settings tab, when the page has tabs. Kept in the URL as `?tab=`.
-     */
-    activePageTab: string | null;
-    /** The last `?tab=` this page was routed with. */
-    protected requestedTab?: string;
-    protected shownTab: string | null;
-    /** The tab each setting's unsaved change was started on. */
-    protected settingEditedOn: Map<string, string>;
     infoFields: {
         discuss: string;
         documentation: string;
@@ -38,7 +28,6 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
      */
     protected permissionsTabShown: boolean;
     oninit(vnode: Mithril.Vnode<Attrs, this>): void;
-    onbeforeupdate(vnode: Mithril.VnodeDOM<Attrs, this>): void;
     className(): string;
     view(vnode: Mithril.VnodeDOM<Attrs, this>): JSX.Element | null;
     body(vnode: Mithril.VnodeDOM<Attrs, this>): JSX.Element;
@@ -78,12 +67,11 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
      * Whether a tab is the General tab of a page that has not replaced `content()`.
      */
     protected usesDefaultContent(tab: string): boolean;
-    changePageTab(tab: string): void;
+    pageTabUrl(tab: string): string;
     /**
      * The settings, for pages laid out without tabs.
      */
     content(vnode: Mithril.VnodeDOM<Attrs, this>): JSX.Element;
-    setting(key: string, fallback?: string, label?: Mithril.Children): Stream<string>;
     settingsRegistryKey(): string;
     /**
      * Subclasses can read settings in field initializers, before `oninit()` sets the extension.
@@ -91,14 +79,6 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     protected registeredDefault(key: string): string | undefined;
     settingsFormControls(): ItemList<Mithril.Children>;
     noSettingsMessage(): Mithril.Children;
-    /**
-     * The tabs holding settings with unsaved changes.
-     *
-     * Changes to settings the registry doesn't know about, such as those inside a
-     * custom setting, count against the tab they were made on, or else the only tab
-     * with custom settings.
-     */
-    unsavedTabs(): Set<string>;
     topItems(): ItemList<Mithril.Children>;
     infoItems(): ItemList<Mithril.Children>;
     toggle(): void;

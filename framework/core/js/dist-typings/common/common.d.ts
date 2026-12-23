@@ -17,6 +17,7 @@ import './utils/anchorScroll';
 import './utils/RequestError';
 import './utils/abbreviateNumber';
 import './utils/escapeRegExp';
+import './utils/parseSearchText';
 import './utils/string';
 import './utils/throttleDebounce';
 import './utils/sortGroups';

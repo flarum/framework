@@ -25,8 +25,10 @@ flarum-oauth-provider:
       edit_button: "Edit"
       delete_button: "Delete"
       rotate_button: "Rotate secret"
-      delete_confirm: "Delete this OAuth client? This will invalidate any existing tokens issued to it."
-      rotate_confirm: "Rotate this client's secret? The old secret will stop working immediately, all existing access/refresh tokens will be revoked, and any apps using the old secret will need the new one to reconnect."
+      delete_confirm: "This will invalidate any existing tokens issued to it."
+      delete_confirm_title: "Delete this OAuth client?"
+      rotate_confirm: "The old secret will stop working immediately, all existing access/refresh tokens will be revoked, and any apps using the old secret will need the new one to reconnect."
+      rotate_confirm_title: "Rotate this client's secret?"
 
     form:
       new_title: "Add OAuth client"
@@ -111,10 +113,12 @@ flarum-oauth-provider:
       last_used: "Last used"
       never_used: "Never"
       revoke_button: "Revoke"
-      revoke_confirm: "Revoke access for {client}? It will be signed out and has to ask for permission again."
+      revoke_confirm: "It will be signed out and has to ask for permission again."
+      revoke_confirm_title: "Revoke access for {client}?"
       revoked: "{client} no longer has access to your account."
       revoke_all_button: "Revoke all"
-      revoke_all_confirm: "Revoke access for every connected application? Each will be signed out and has to ask for permission again."
+      revoke_all_confirm: "Each will be signed out and has to ask for permission again."
+      revoke_all_confirm_title: "Revoke access for every connected application?"
       revoked_all: "No application has access to your account any more."
 
 # Shown by flarum/gdpr when describing what it does with a member's connected applications.

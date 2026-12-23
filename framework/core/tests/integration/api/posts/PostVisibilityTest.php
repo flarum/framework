@@ -12,12 +12,14 @@ namespace Flarum\Tests\integration\api\posts;
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
 use Flarum\Extend;
+use Flarum\Group\Group;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -64,6 +66,15 @@ class PostVisibilityTest extends TestCase
         })->bindTo(null, Discussion::class)();
 
         parent::tearDown();
+    }
+
+    private function grantGlobalModeration(): void
+    {
+        $this->prepareDatabase([
+            'group_user' => [
+                ['user_id' => 3, 'group_id' => Group::MODERATOR_ID],
+            ],
+        ]);
     }
 
     private function visiblePostIds(?int $actorId = null): array
@@ -118,10 +129,56 @@ class PostVisibilityTest extends TestCase
     }
 
     #[Test]
+    public function a_scoper_that_grants_hide_posts_does_not_narrow_global_holders()
+    {
+        $this->grantGlobalModeration();
+
+        $this->extend(
+            (new Extend\ModelVisibility(Discussion::class))
+                ->scope(GrantHidePostsOnDiscussionThree::class, 'hidePosts')
+        );
+
+        $this->assertSame([10, 11, 30], $this->visiblePostIds(3));
+    }
+
+    public static function abilitiesDeniedOnDiscussionOne(): array
+    {
+        return [
+            'hidePosts' => ['hidePosts', [], [10, 30]],
+            'hide' => ['hide', ['hidden_at' => '2026-01-01 00:00:00'], [30]],
+            'editPosts' => ['editPosts', ['comment_count' => 0], [30]],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('abilitiesDeniedOnDiscussionOne')]
+    public function a_scoper_that_denies_an_ability_applies_to_global_holders(string $ability, array $discussionOne, array $expected)
+    {
+        $this->grantGlobalModeration();
+
+        $this->extend(
+            (new Extend\ModelVisibility(Discussion::class))
+                ->scope(DenyOnDiscussionOne::class, $ability)
+        );
+
+        if ($discussionOne) {
+            $this->database()->table('discussions')->where('id', 1)->update($discussionOne);
+        }
+
+        $this->assertSame($expected, $this->visiblePostIds(3));
+    }
+
+    #[Test]
+    public function without_any_hide_posts_scoper_global_holders_see_every_hidden_post()
+    {
+        $this->grantGlobalModeration();
+
+        $this->assertSame([10, 11, 30], $this->visiblePostIds(3));
+    }
+
+    #[Test]
     public function without_any_hide_posts_scoper_no_discussion_grants_hidden_posts()
     {
-        // The ability subquery must stay EMPTY when nothing scopes it — a
-        // seeded 1=0 guards against an unconstrained "all discussions" set.
         $this->assertSame([10], $this->visiblePostIds(3));
     }
 }
@@ -131,5 +188,21 @@ class GrantHidePostsOnDiscussionOne
     public function __invoke(User $actor, Builder $query): void
     {
         $query->orWhere('discussions.id', 1);
+    }
+}
+
+class GrantHidePostsOnDiscussionThree
+{
+    public function __invoke(User $actor, Builder $query): void
+    {
+        $query->orWhere('discussions.id', 3);
+    }
+}
+
+class DenyOnDiscussionOne
+{
+    public function __invoke(User $actor, Builder $query): void
+    {
+        $query->where('discussions.id', '!=', 1);
     }
 }

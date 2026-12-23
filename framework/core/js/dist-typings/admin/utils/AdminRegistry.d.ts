@@ -12,11 +12,12 @@ export type SettingConfigInternal = SettingsComponentOptions | ((() => Mithril.C
     section?: string;
 });
 /**
- * A titled group of settings on an extension's settings page.
+ * A group of settings on an extension's settings page.
  */
 export type SettingsSectionConfig = {
     id: string;
-    label: Mithril.Children;
+    /** Leave it out when the section is what its tab is named after. */
+    label?: Mithril.Children;
     description?: Mithril.Children;
     icon?: string;
     /** The tab this section belongs to. Defaults to the first tab when the page has tabs. */
@@ -29,6 +30,8 @@ export type SettingsTabConfig = {
     id: string;
     label: Mithril.Children;
     icon?: string;
+    /** On a page built from an item list (see `AdminPage.pageItems()`), the keys of the items the tab holds. */
+    items?: string[];
 };
 export type SettingLocation = {
     tab?: SettingsTabConfig;

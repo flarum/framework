@@ -149,6 +149,8 @@ return [
         ])
         ->whenExtensionEnabled('flarum-messages', fn () => [
             (new Mcp('flarum-messages'))
+                // Listing marks reports seen, as with flags.
+                ->hideEndpoint('dialog-message-flags', 'index')
                 ->ability('dialog.sendMessage', 'Send private messages')
                 ->tool(Integration\Messages\ListConversationsTool::class)
                 ->tool(Integration\Messages\ReadConversationTool::class)

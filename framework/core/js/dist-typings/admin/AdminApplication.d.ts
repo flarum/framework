@@ -66,6 +66,7 @@ export interface AdminApplicationData extends ApplicationData {
     safeModeExtensions?: string[] | null;
     safeModeExtensionsConfig?: string[] | null;
     announcementsDisabled: boolean;
+    streamingWarningDisabled: boolean;
     fontawesomeByConfig: boolean;
     fontawesomeConfig?: {
         source: string;

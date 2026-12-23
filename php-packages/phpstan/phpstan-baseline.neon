@@ -57,3 +57,8 @@ parameters:
 		- message: '#^Call to function function_exists\(\) with .+ will always evaluate to true\.$#'
 		  path: ../../extensions/package-manager/extend.php
 		  reportUnmatched: false
+
+		# Whether a view exists is only known at runtime. PHPStan doesn't consult ViewExistsExtension
+		# for a factory without a native type: resolve(Factory::class), or one only a docblock types.
+		- message: '#^Call to method Illuminate\\(Contracts\\)?View\\Factory\:\:exists\(\) with .+ will always evaluate to true\.$#'
+		  reportUnmatched: false

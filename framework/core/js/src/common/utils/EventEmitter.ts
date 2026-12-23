@@ -1,8 +1,9 @@
 export default class EventEmitter {
-  protected events: any = {};
+  // No prototype, so event names such as `toString` are not found on Object.prototype.
+  protected events: any = Object.create(null);
 
   public constructor() {
-    this.events = {};
+    this.events = Object.create(null);
   }
 
   public on(event: string, listener: Function): EventEmitter {
@@ -11,6 +12,14 @@ export default class EventEmitter {
     }
 
     this.events[event].push(listener);
+
+    return this;
+  }
+
+  public off(event: string, listener: Function): EventEmitter {
+    if (this.events[event]) {
+      this.events[event] = this.events[event].filter((l: Function) => l !== listener);
+    }
 
     return this;
   }

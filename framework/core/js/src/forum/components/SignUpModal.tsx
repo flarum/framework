@@ -5,7 +5,7 @@ import LogInButtons from './LogInButtons';
 import extractText from '../../common/utils/extractText';
 import ItemList from '../../common/utils/ItemList';
 import Stream from '../../common/utils/Stream';
-import { ColorScheme } from '../../common/components/ThemeMode';
+import { toColorSchemePreference } from '../../common/utils/colorSchemePreference';
 import type Mithril from 'mithril';
 
 export interface ISignupModalAttrs extends IFormModalAttrs {
@@ -201,8 +201,8 @@ export default class SignUpModal<CustomAttrs extends ISignupModalAttrs = ISignup
 
     // A guest's colour scheme is only kept for the tab, so the account would
     // otherwise start on the forum default after the reload below.
-    if (app.allowUserColorScheme && app.colorScheme && app.colorScheme !== ColorScheme.Auto) {
-      data.colorScheme = app.colorScheme;
+    if (app.allowUserColorScheme && app.colorScheme && app.colorScheme !== app.defaultColorScheme()) {
+      data.colorScheme = toColorSchemePreference(app.colorScheme);
     }
 
     return data;

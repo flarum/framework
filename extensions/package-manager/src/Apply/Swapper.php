@@ -166,8 +166,8 @@ class Swapper
     }
 
     /**
-     * This process registers in-process right after the swap; opcache must not
-     * hand it a swapped file's previous compiled version.
+     * Recovery registers in-process right after the swap, on the new versions;
+     * opcache must not hand it a swapped file's previous compiled version.
      *
      * @param list<Change> $plan
      */

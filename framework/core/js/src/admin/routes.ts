@@ -8,6 +8,7 @@ import UserListPage from './components/UserListPage';
 import AccessTokenListPage from './components/AccessTokenListPage';
 import GroupListPage from './components/GroupListPage';
 import ExtensionPage from './components/ExtensionPage';
+import TabbedPageResolver from './resolvers/TabbedPageResolver';
 import ExtensionPageResolver from './resolvers/ExtensionPageResolver';
 import AdvancedPage from './components/AdvancedPage';
 
@@ -22,14 +23,14 @@ export interface AdminRoutes {}
 export default function (app: AdminApplication) {
   app.routes = {
     dashboard: { path: '/', component: DashboardPage },
-    basics: { path: '/basics', component: BasicsPage },
+    basics: { path: '/basics', component: BasicsPage, resolverClass: TabbedPageResolver },
     permissions: { path: '/permissions', component: PermissionsPage },
-    appearance: { path: '/appearance', component: AppearancePage },
-    mail: { path: '/mail', component: MailPage },
+    appearance: { path: '/appearance', component: AppearancePage, resolverClass: TabbedPageResolver },
+    mail: { path: '/mail', component: MailPage, resolverClass: TabbedPageResolver },
     users: { path: '/users', component: UserListPage },
     accessTokens: { path: '/access-tokens', component: AccessTokenListPage },
     groups: { path: '/groups', component: GroupListPage },
-    advanced: { path: '/advanced', component: AdvancedPage },
+    advanced: { path: '/advanced', component: AdvancedPage, resolverClass: TabbedPageResolver },
     extension: { path: '/extension/:id', component: ExtensionPage, resolverClass: ExtensionPageResolver },
   };
 }

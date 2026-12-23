@@ -99,6 +99,7 @@ const UserControls = {
    */
   async deleteAction(user) {
     const confirmed = await app.confirm({
+      title: app.translator.trans('core.forum.user_controls.delete_confirmation_title'),
       message: app.translator.trans('core.forum.user_controls.delete_confirmation'),
       confirmText: app.translator.trans('core.forum.user_controls.delete_button'),
       danger: true,

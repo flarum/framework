@@ -119,7 +119,7 @@ core:
         backoff_label: Backoff (seconds)
         backoff_help: Time to wait before retrying a failed job. Default is 0 seconds.
       search:
-        section_label: Search Drivers
+        section_label: Search
         driver_heading: "Search Driver: {model}"
         driver_text: Select a driver to be used for searching this model.
         driver_options:
@@ -166,6 +166,7 @@ core:
 
     # These translations are used in the Appearance page.
     appearance:
+      allow_user_color_scheme_help: When this is off, everyone gets the default color scheme.
       allow_user_color_scheme_label: Allow users to choose their own color scheme
       colored_header_label: Colored Header
       colors_heading: Colors
@@ -202,23 +203,34 @@ core:
       logo_text: Upload an image to be displayed in place of the forum title.
       logo_dark_mode_heading: Dark mode logo
       logo_dark_mode_text: Upload an alternate logo to be displayed when dark mode is enabled.
+      offered_color_schemes:
+        default_text: Default
+        help: "Select a preview to make it the default. Use the switches to choose which ones to offer your users. Keep a high contrast scheme on if you can: some people need one to read your forum."
+        label: Color Schemes
+        needed_by_default_text: Needed by the default
+        needs_light_and_dark_text: Needs Light Mode and Dark Mode
+        offer_label: Offer
+        offer_scheme_label: "Offer {scheme}"
       open_as_app_help: "Phones open the forum from their home screen in a window of its own, without the browser's toolbar, and show a splash screen while it loads: the app icon on the splash screen background, the same on iPhones, iPads and Android. It needs an app icon."
       open_as_app_label: Open as an app from the home screen
       sections:
+        color_schemes:
+          description: "How your forum looks in light and dark, and what your users can change."
+          label: Color Schemes
         custom_code:
           description: Add your own HTML and CSS to every page of the forum.
           label: Custom Code
         logos:
           description: The images that identify your forum in the header, browser tabs, emails and home screens.
           label: Logos & Icons
-      show_theme_selector_help: Let users switch between the available color schemes from a control in the header.
-      show_theme_selector_label: Show theme selector
+      show_theme_selector_help: Guests can only switch from here. Members can also switch in their settings.
+      show_theme_selector_label: Show color scheme selector in the header
       splash_screen_background_help: "Fills the screen around the app icon, the same on iPhones, iPads and Android. Leave it empty to use the colour behind the app icon."
       splash_screen_background_label: Splash Screen Background
       title: Appearance
-      color_scheme_label: Color Scheme (default)
+      color_scheme_label: Default Color Scheme
       color_schemes:
-        auto_mode_label: User system or configured preference
+        auto_mode_label: System preference
         dark_hc_mode_label: => core.ref.dark_hc_mode_label
         dark_mode_label: => core.ref.dark_mode_label
         light_hc_mode_label: => core.ref.light_hc_mode_label
@@ -424,7 +436,7 @@ core:
     # These translations are used in the dashboard warning that streamed responses are held back.
     streaming-warning:
       check_again_button: Check Again
-      detail: "This server holds back responses that should reach the browser as they're written, and sends them only once they're complete. Progress, such as clearing the cache, and replies that are written as they arrive, show only at the end. Turn off buffering for this site wherever it's on: PHP's output_buffering or zlib.output_compression, Apache's mod_deflate (or flushpackets=on for PHP-FPM behind mod_proxy_fcgi), nginx's fastcgi_buffering or proxy_buffering, or a proxy or CDN in front of the site."
+      detail: "This server holds back responses that should reach the browser as they're written, and sends them only once they're complete. Progress, such as clearing the cache, and replies that are written as they arrive, show only at the end. Turn off buffering for this site wherever it's on: PHP's output_buffering, Apache's mod_proxy_fcgi in front of PHP-FPM (set flushpackets=on), nginx's fastcgi_buffering or proxy_buffering, or a proxy or CDN in front of the site."
       label: Responses held back
 
     # These translations are used in the Edit Custom CSS modal dialog.
@@ -443,7 +455,9 @@ core:
     edit_group:
       color_label: => core.ref.color
       delete_button: Delete Group
-      delete_confirmation: "Are you sure you want to delete this group? The group members will NOT be deleted."
+      delete_confirm_button: => core.ref.delete
+      delete_confirmation: "The group members will NOT be deleted."
+      delete_confirmation_title: Delete this group?
       hide_label: Hide on forum
       icon_label: => core.ref.icon
       icon_image_label: => core.ref.icon_image
@@ -510,7 +524,7 @@ core:
       send_test_mail_button: Send
       send_test_mail_heading: Send Test Mail
       send_test_mail_success: "Test mail sent successfully!"
-      send_test_mail_text: "This will send an email using the above configuration to your email, {email}."
+      send_test_mail_text: "This will send an email using your saved configuration to your email, {email}."
       smtp_heading: SMTP Settings
       smtp_description: "Configure SMTP connection settings. Common configurations: Port 587 with TLS, or Port 465 with SSL."
       suppress_bounced_label: Stop emailing bounced addresses
@@ -543,7 +557,8 @@ core:
       abandoned_no_replacement: This extension is no longer maintained by its author and may not receive updates.
       abandoned_with_replacement: "This extension has been replaced by {replacement}. Consider migrating to the replacement package."
       configure_scopes: Configure Scopes
-      confirm_purge: Purging will remove all database entries and assets related to the extension. It will not uninstall the extension; that must be done via Composer. Are you sure you want to continue?
+      confirm_purge: Purging will remove all database entries and assets related to the extension. It will not uninstall the extension; that must be done via Composer.
+      confirm_purge_title: Purge this extension?
       database_driver_mismatch: This extension does not support your configured database driver.
       deprecated: Deprecated
       disabled: Disabled
@@ -670,7 +685,7 @@ core:
       read_heading: Read
       remove_scope_button: => core.ref.remove
       remove_scope_label: Remove scope of {scope}
-      remove_scope_confirmation: Are you sure you want to remove the {scope} scope?
+      remove_scope_confirmation: Remove the {scope} scope?
       rename_discussions_label: Rename discussions
       reply_to_discussions_label: Reply to discussions
       search_users_label: => core.ref.search_users
@@ -867,14 +882,14 @@ core:
     # These translations are used by the composer when starting a discussion.
     composer_discussion:
       body_placeholder: Write a Post...
-      discard_confirmation: "You have not posted your discussion. Do you wish to discard it?"
+      discard_confirmation: "Discard your unposted discussion?"
       submit_button: Post Discussion
       title: => core.ref.start_a_discussion
       title_placeholder: Discussion Title
 
     # These translations are used by the composer when editing a post.
     composer_edit:
-      discard_confirmation: "You have not saved your changes. Do you wish to discard them?"
+      discard_confirmation: "Discard your unsaved changes?"
       edited_message: Your edit was made.
       post_link: "Post #{number} in {discussion}"
       submit_button: => core.ref.save_changes
@@ -883,7 +898,7 @@ core:
     # These translations are used by the composer when replying to a discussion.
     composer_reply:
       body_placeholder: => core.ref.write_a_reply
-      discard_confirmation: "You have not posted your reply. Do you wish to discard it?"
+      discard_confirmation: "Discard your unposted reply?"
       posted_message: Your reply was posted.
       submit_button: Post Reply
       view_button: => core.ref.view
@@ -893,7 +908,8 @@ core:
       cannot_reply_button: Can't Reply
       cannot_reply_text: You don't have permission to reply to this discussion.
       delete_button: => core.ref.delete
-      delete_confirmation: "Are you sure you want to delete this discussion?"
+      delete_confirmation: "The discussion and all of its posts will be deleted. This action cannot be undone."
+      delete_confirmation_title: Delete this discussion forever?
       delete_forever_button: => core.ref.delete_forever
       log_in_to_reply_button: Log In to Reply
       rename_button: => core.ref.rename
@@ -941,10 +957,10 @@ core:
       all_discussions_link: => core.ref.all_discussions
       cannot_start_discussion_button: Can't Start Discussion
       mark_all_as_read_button: => core.ref.mark_all_as_read
-      mark_all_as_read_confirmation: "Are you sure you want to mark all discussions as read?"
+      mark_all_as_read_confirmation: "Mark all discussions as read?"
       mark_all_as_read_tooltip: => core.ref.mark_all_as_read
       mark_filtered_as_read_button: Mark as Read
-      mark_filtered_as_read_confirmation: "Are you sure you want to mark the discussions matching the current filters as read?"
+      mark_filtered_as_read_confirmation: "Mark the discussions matching the current filters as read?"
       meta_title_text: => core.ref.all_discussions
       refresh_tooltip: => core.ref.refresh
       start_discussion_button: => core.ref.start_a_discussion
@@ -976,8 +992,9 @@ core:
 
     # These translations are used by the Notifications dropdown, a.k.a. "the bell".
     notifications:
-      delete_all_button: Delete All
-      delete_all_confirm: Are you sure you want to delete all notifications? This action is not reversible
+      delete_all_button: => core.ref.delete
+      delete_all_confirm: This action cannot be undone.
+      delete_all_confirm_title: Delete all notifications?
       delete_all_tooltip: Delete all notifications
       discussion_renamed_text: "{username} changed the title"
       empty_text: No Notifications
@@ -1000,10 +1017,11 @@ core:
     # These translations are used by the post control buttons.
     post_controls:
       delete_button: => core.ref.delete
-      delete_confirmation: "Are you sure you want to delete this post forever? This action cannot be undone."
+      delete_confirmation: "The post will be deleted. This action cannot be undone."
+      delete_confirmation_title: Delete this post forever?
       delete_forever_button: => core.ref.delete_forever
       edit_button: => core.ref.edit
-      hide_confirmation: "Are you sure you want to delete this post?"
+      hide_confirmation: "Delete this post?"
       restore_button: => core.ref.restore
       toggle_dropdown_accessible_label: Toggle post controls dropdown menu
 
@@ -1065,14 +1083,17 @@ core:
         title: => core.ref.new_token
         title_placeholder: Title
       revoke_access_token: Revoke
-      revoke_access_token_confirmation: => core.ref.generic_confirmation_message
+      revoke_access_token_confirmation: This action cannot be undone.
+      revoke_access_token_confirmation_title: Revoke this token?
       sessions_heading: Active Sessions
       session_terminated: "{count, plural, one {Session terminated} other {# Sessions terminated}}."
       session_termination_failed: "An error occurred while terminating your sessions."
       show_access_token: View Token
       terminate_all_other_sessions: Terminate all other sessions
-      terminate_all_other_sessions_confirmation: => core.ref.generic_confirmation_message
+      terminate_all_other_sessions_confirmation: This action cannot be undone.
+      terminate_all_other_sessions_confirmation_title: Terminate all other sessions?
       terminate_session: Terminate
+      terminate_session_confirmation_title: Terminate this session?
       title: => core.ref.security
       token_revoked: Token revoked.
       token_item_title: "{title} - {token}"
@@ -1134,7 +1155,8 @@ core:
     user_controls:
       button: Controls
       delete_button: => core.ref.delete
-      delete_confirmation: "Are you sure you want to delete this user? The user's posts will NOT be deleted."
+      delete_confirmation: "The user's posts will NOT be deleted."
+      delete_confirmation_title: Delete this user?
       delete_error_message: "Deletion of user <i>{username} ({email})</i> failed"
       delete_success_message: "User <i>{username} ({email})</i> was deleted"
       edit_button: => core.ref.edit
@@ -1678,7 +1700,7 @@ core:
     edit_user: Edit User
     email: Email
     extensions: Extensions
-    generic_confirmation_message: "Are you sure you want to proceed? This action cannot be undone."
+    generic_confirmation_message: "Are you sure you want to proceed? This action cannot be undone." # Unused in core, kept for extensions
     icon: Icon
     icon_text: "Enter the name of any <a>FontAwesome</a> icon class, <em>including</em> the prefix (e.g. <code>fas fa-flag</code> or <code>fa-solid fa-flag</code>)."
     icon_image: Icon image

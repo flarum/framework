@@ -1,8 +1,9 @@
 import Modal, { type IInternalModalAttrs } from './Modal';
 import type Mithril from 'mithril';
 export interface ConfirmOptions {
-    /** Without one, the dialog shows only the message. */
+    /** The question, kept short ("Delete this post?"). Without one, the message asks it. */
     title?: Mithril.Children;
+    /** What confirming will do, or the question itself when there is nothing to add to it. */
     message: Mithril.Children;
     /** Shown under the message, such as a list of what will change. */
     details?: Mithril.Children;

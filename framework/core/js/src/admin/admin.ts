@@ -24,6 +24,7 @@ import './components/MailPage';
 import './components/LoadingModal';
 import './components/DashboardPage';
 import './components/BasicsPage';
+import './components/FormSectionGroup';
 import './components/UserListPage';
 import './components/AccessTokenListPage';
 import './components/EditCustomHeaderModal';

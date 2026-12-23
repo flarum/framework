@@ -220,6 +220,7 @@ class AdminPayload
         $document->payload['safeModeExtensionsConfig'] = $this->config->safeModeExtensions();
 
         $document->payload['announcementsDisabled'] = (bool) $this->config['flarum_announcements.disabled'];
+        $document->payload['streamingWarningDisabled'] = (bool) $this->config['streaming_warning.disabled'];
 
         $document->payload['sessionByConfig'] = $this->sessionConfig->configOverride();
         $document->payload['sessionLifetime'] = $this->sessionConfig->lifetime();

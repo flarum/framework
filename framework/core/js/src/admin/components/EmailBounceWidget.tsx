@@ -101,6 +101,9 @@ export default class EmailBounceWidget extends DashboardWidget {
       { key: 'total', label: app.translator.trans('core.admin.email_bounces.period_total', {}, true) },
     ];
 
+    // With the webhook credentials set, what's missing is in the driver's own settings.
+    const hasCredentials = app.data.settings.mail_webhook_username && app.data.settings.mail_webhook_password;
+
     return (
       <div className="EmailBounceWidget-body">
         {!this.stats.configured && (
@@ -108,7 +111,7 @@ export default class EmailBounceWidget extends DashboardWidget {
             <Icon name="fas fa-exclamation-triangle" />
             <span>
               {app.translator.trans('core.admin.email_bounces.not_configured', {
-                a: <Link href={app.route('mail')} />,
+                a: <Link href={app.route('mail', { tab: hasCredentials ? 'sending' : 'bounces' })} />,
               })}
             </span>
           </div>

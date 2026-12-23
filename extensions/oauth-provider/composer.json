@@ -25,8 +25,8 @@
     ],
     "require": {
         "flarum/core": "^2.1.0",
-        "league/oauth2-server": "^8.5",
-        "lcobucci/jwt": "^5.0"
+        "league/oauth2-server": "^8.5.3",
+        "lcobucci/jwt": "^5.6.2"
     },
     "autoload": {
         "psr-4": {

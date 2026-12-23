@@ -33,7 +33,7 @@ export default class ExtensionBisect<CustomAttrs extends IInternalModalAttrs = I
     super.oninit(vnode);
 
     if (m.route.param('modal') !== 'extension-bisect') {
-      window.history.replaceState({}, '', window.location.pathname + '#' + app.route('advanced', { modal: 'extension-bisect' }));
+      window.history.replaceState({}, '', window.location.pathname + '#' + app.route('advanced', { modal: 'extension-bisect', tab: 'maintenance' }));
     }
   }
 
@@ -160,7 +160,7 @@ export default class ExtensionBisect<CustomAttrs extends IInternalModalAttrs = I
       if (extension) {
         m.route.set(app.route('extension', { id: extension }));
       } else {
-        m.route.set(app.route('advanced'));
+        m.route.set(app.route('advanced', { tab: 'maintenance' }));
       }
 
       window.location.reload();

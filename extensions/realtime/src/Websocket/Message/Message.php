@@ -22,13 +22,18 @@ use stdClass;
 
 class Message
 {
+    /**
+     * Each costs queries; a discussion has far fewer.
+     */
+    protected const MAX_TAGS = 100;
+
     public function __construct(protected stdClass $payload, protected ConnectionInterface $connection, protected Manager $manager)
     {
     }
 
     public function respond(): void
     {
-        if (! $this->isAuthorizedClientEvent()) {
+        if (! $this->isAuthorizedClientEvent() || $this->manager->exceedsClientEventRate($this->connection)) {
             return;
         }
 
@@ -88,8 +93,8 @@ class Message
             return false;
         }
 
-        // This channel carries server-authenticated identities, never client payloads.
-        if (preg_match('/^private-privateMessageTypingIdentified=\d+$/', $channelName)) {
+        // These channels carry server-authenticated identities, never client payloads.
+        if (preg_match('/^private-(typing|privateMessageTyping)Identified=\d+$/', $channelName)) {
             return false;
         }
 
@@ -277,8 +282,7 @@ class Message
      * listeners (including the copy in flarum/messages, whose own channel this
      * doesn't touch) keep working; a null `displayName` is the anonymised form.
      *
-     * `time` is passed through from the sender: it feeds the frontend's expiry
-     * countdown against the *receiving* browser's clock, exactly as before.
+     * `time` is kept for compatibility: the frontend judges expiry by its own clock.
      */
     protected function typingPayload(string $channel, ?string $displayName, bool $discloseOnline): stdClass
     {
@@ -288,9 +292,28 @@ class Message
             'data' => [
                 'displayName' => $displayName,
                 'discloseOnline' => $discloseOnline,
-                'time' => $this->payload->data->time ?? null,
+                'time' => $this->typingTime(),
             ],
         ];
+    }
+
+    protected function typingTime(): int|float|null
+    {
+        $time = $this->payload->data->time ?? null;
+
+        return is_int($time) || (is_float($time) && is_finite($time)) ? $time : null;
+    }
+
+    /**
+     * @return int[]|null null if the event has no list of tags
+     */
+    protected function typingTags(): ?array
+    {
+        $tags = $this->payload->data->tags ?? null;
+
+        return is_array($tags)
+            ? array_map('intval', array_slice(array_filter($tags, is_numeric(...)), 0, self::MAX_TAGS))
+            : null;
     }
 
     /**
@@ -324,14 +347,14 @@ class Message
             resolve(TypingActivity::class)->discussion(
                 $this->manager->userIdForConnection($this->connection),
                 (int) $m[1],
-                $this->payload->data->time ?? null
+                $this->typingTime()
             );
         }
 
         if ($this->payload->event === 'client-index-typing-tags'
             && preg_match('/^private-user=(\d+)$/', $this->payload->channel, $m)
-            && is_array($this->payload->data->tags ?? null)) {
-            resolve(TypingActivity::class)->newDiscussion((int) $m[1], $this->payload->data->tags);
+            && ($tags = $this->typingTags()) !== null) {
+            resolve(TypingActivity::class)->newDiscussion((int) $m[1], $tags);
         }
     }
 
@@ -350,9 +373,9 @@ class Message
             return;
         }
 
-        $tags = $this->payload->data->tags ?? null;
+        $tags = $this->typingTags();
 
-        if (! is_array($tags)) {
+        if ($tags === null) {
             return;
         }
 

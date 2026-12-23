@@ -56,6 +56,7 @@ class ChannelLifecycleTest extends TestCase
             'appSecret' => self::SECRET,
             'maxConnections' => 1000,
             'maxChannelsPerConnection' => self::MAX_PER_CONNECTION,
+            'maxClientEventsPerSecond' => 10,
             default => null,
         });
 

@@ -44,6 +44,8 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'theme_primary_color' => '#4D698E',
             'theme_secondary_color' => '#4D698E',
             'color_scheme' => 'auto',
+            'allow_user_color_scheme' => true,
+            'disabled_color_schemes' => '[]',
             'mail_format' => 'multipart',
             'app_icon_background' => '#ffffff',
             'open_as_app' => true,
