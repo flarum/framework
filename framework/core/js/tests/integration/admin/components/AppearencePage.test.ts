@@ -7,7 +7,7 @@ beforeAll(() => bootstrapAdmin());
 
 const themeSelectorToggle = (page: any): Element | null =>
   page.rootEl.querySelector('[data-setting="show_theme_selector"], .Form-group input[name="show_theme_selector"]') ??
-  Array.from(page.rootEl.querySelectorAll('.Form-group')).find((g: any) => /Show theme selector/i.test(g.textContent)) ??
+  Array.from(page.rootEl.querySelectorAll('.Form-group')).find((g: any) => /Show color scheme selector/i.test(g.textContent)) ??
   null;
 
 describe('AppearancePage', () => {
@@ -40,6 +40,21 @@ describe('AppearancePage', () => {
 
       expect(themeSelectorToggle(page)).toBeTruthy();
       expect(page.rootEl.querySelectorAll('.AppearancePage-availableColorScheme')).toHaveLength(5);
+    });
+
+    test('keeps the settings about color schemes together, after the ones about colors', () => {
+      configure({});
+      const text = mq(AppearancePage).rootEl.querySelector('#appearance-colors').textContent;
+      const positions = [
+        'Colored Header',
+        'Default Color Scheme',
+        'Allow users to choose their own color scheme',
+        'Show color scheme selector in the header',
+        'Color schemes users can choose',
+      ].map((label) => text.indexOf(label));
+
+      expect(positions).not.toContain(-1);
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
     });
 
     test('hides the theme selector and the schemes when users cannot choose', () => {

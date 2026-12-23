@@ -300,6 +300,20 @@ export default class AppearancePage extends AdminPage {
     );
 
     items.add(
+      'colored-header',
+      this.buildSettingComponent({
+        type: 'switch',
+        setting: 'theme_colored_header',
+        label: app.translator.trans('core.admin.appearance.colored_header_label'),
+        onchange: (value: boolean) => {
+          this.setting('theme_colored_header')(value ? '1' : '0');
+          app.setColoredHeader(value);
+        },
+      }),
+      65
+    );
+
+    items.add(
       'theme-modes',
       this.buildSettingComponent(function () {
         return (
@@ -337,8 +351,6 @@ export default class AppearancePage extends AdminPage {
     );
 
     if (this.usersCanChooseColorScheme()) {
-      items.add('available-color-schemes', this.availableColorSchemes(), 56);
-
       items.add(
         'show-theme-selector',
         this.buildSettingComponent({
@@ -347,23 +359,11 @@ export default class AppearancePage extends AdminPage {
           label: app.translator.trans('core.admin.appearance.show_theme_selector_label'),
           help: app.translator.trans('core.admin.appearance.show_theme_selector_help'),
         }),
-        55
+        57
       );
-    }
 
-    items.add(
-      'colored-header',
-      this.buildSettingComponent({
-        type: 'switch',
-        setting: 'theme_colored_header',
-        label: app.translator.trans('core.admin.appearance.colored_header_label'),
-        onchange: (value: boolean) => {
-          this.setting('theme_colored_header')(value ? '1' : '0');
-          app.setColoredHeader(value);
-        },
-      }),
-      50
-    );
+      items.add('available-color-schemes', this.availableColorSchemes(), 56);
+    }
 
     items.add('submit', <div className="Form-group">{this.submitButton()}</div>, 0);
 
