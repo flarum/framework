@@ -194,12 +194,15 @@ export interface ResourceFormAttrs<M extends Model> extends ComponentAttrs {
    * modal, core's focus trap keeps a focused element inside the dialog.
    */
   autofocus?: boolean;
-  /** The input factory for this form; default `definition.formInputs()`. */
+  /**
+   * The input factory for this form; default `definition.formInputs()`. Build it from a loaded
+   * definition, e.g. `(await definition.load()).formInputs().register(...)`.
+   */
   inputs?: InputFactory;
 }
 
 /**
- * An inline form for one record. Loads the descriptor, then renders every visible field: input specs
+ * An inline form for one record. Loads the definition, then renders every visible field: input specs
  * through the form's `InputFactory` (with required/maxlength/min/max/options hints), function inputs
  * through `input(ctx)`, grouped fields in fieldsets (see `groupFormItems()`). Field errors show under
  * their field; unmatched ones above the submit button. Only changed fields are sent. The form is
@@ -211,15 +214,15 @@ export default class ResourceForm<M extends Model = Model, Attrs extends Resourc
   protected focused: boolean = false;
   /** The rendered form; see `onupdate()`. */
   protected root: Element | null = null;
+  /** The `inputs` attr, else the definition's form inputs; set together with `formState`. */
   inputs!: InputFactory;
 
   oninit(vnode: Mithril.Vnode<Attrs, this>) {
     super.oninit(vnode);
 
-    this.inputs = this.attrs.inputs ?? this.attrs.definition.formInputs();
-
     ResourceFormState.create<M>(this.attrs.definition, this.attrs.model ?? null).then(
       (state) => {
+        this.inputs = this.attrs.inputs ?? this.attrs.definition.formInputs();
         this.formState = state;
         this.attrs.onstate?.(state);
         m.redraw();

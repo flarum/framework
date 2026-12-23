@@ -8,7 +8,7 @@ import type Model from '../../Model';
 import type Stream from '../../utils/Stream';
 import type Mithril from 'mithril';
 import { relatedRecordLabel } from '../resolvers';
-import { isPaginatedType } from '../descriptor';
+import { isPaginatedType, isSearchableType } from '../descriptor';
 
 export interface RelationOption {
   value: string;
@@ -41,7 +41,7 @@ export interface RelationInputAttrs extends ComponentAttrs {
   disabled?: boolean;
   /**
    * Show the search box, which sends `filter[q]` to the type's fulltext filter. Defaults to
-   * `RelationInput.isSearchable(type)`.
+   * `isSearchableType(type)`.
    */
   search?: boolean;
   /** Rows per request; "Load more" fetches the next page. Default 20. */
@@ -56,21 +56,6 @@ export interface RelationInputAttrs extends ComponentAttrs {
 export default class RelationInput<Attrs extends RelationInputAttrs = RelationInputAttrs> extends Component<Attrs> {
   static SEARCH_DELAY = 250;
   static PAGE_SIZE = 20;
-
-  /**
-   * Related types whose list endpoint has no fulltext filter, so `filter[q]` would fail: their
-   * pickers render without a search box unless the spec says otherwise. Empty here, since this
-   * code knows no resource types; the code that owns a type registers it, e.g.
-   * `RelationInput.UNSEARCHABLE_TYPES.add('tags')` (the admin user list registers core's groups).
-   */
-  static UNSEARCHABLE_TYPES = new Set<string>();
-
-  /**
-   * Whether pickers for `type` search by default.
-   */
-  static isSearchable(type: string): boolean {
-    return !RelationInput.UNSEARCHABLE_TYPES.has(type);
-  }
 
   isLoading: boolean = false;
   loaded: boolean = false;
@@ -118,7 +103,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
   }
 
   searchable(): boolean {
-    return this.attrs.search ?? RelationInput.isSearchable(this.attrs.type);
+    return this.attrs.search ?? isSearchableType(this.attrs.type);
   }
 
   singleView(): Mithril.Children {

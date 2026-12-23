@@ -4,7 +4,7 @@ import IPAddress from '../../common/components/IPAddress';
 import humanTime from '../../common/helpers/humanTime';
 import type AccessToken from '../../common/models/AccessToken';
 import type ItemList from '../../common/utils/ItemList';
-import AccessTokenRevokeModal, { accessTokenTypeLabel } from './AccessTokenRevokeModal';
+import accessTokenTypeLabel from '../utils/accessTokenTypeLabel';
 import ResourceTable, { patchColumn, type ColumnData } from './resource/ResourceTable';
 
 /**
@@ -69,9 +69,9 @@ export default class AccessTokenTable extends ResourceTable<AccessToken> {
   }
 
   /** Revoking replaces deleting: `AccessTokenRevokeModal`, then a notice. */
-  deleteModal(token: AccessToken) {
+  deleteModal(token: AccessToken): ReturnType<ResourceTable<AccessToken>['deleteModal']> {
     return {
-      modal: AccessTokenRevokeModal,
+      modal: () => import('./AccessTokenRevokeModal'),
       attrs: {
         definition: this.attrs.definition,
         model: token,

@@ -2,7 +2,7 @@ import FormGroup from '../../components/FormGroup';
 import ItemList from '../../utils/ItemList';
 import type Mithril from 'mithril';
 import type { InputContext, InputRenderer, InputSpec } from '../types';
-import { errorAttrs } from './defaults';
+import { errorAttrs } from './formGroup';
 
 /**
  * Turns input specs into vnodes: through the renderer registered for `spec.type`, else through

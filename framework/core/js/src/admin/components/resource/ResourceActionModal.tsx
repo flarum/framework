@@ -13,6 +13,7 @@ import type { Field, FieldContext } from '../../../common/resource/types';
 import type Mithril from 'mithril';
 
 export interface ResourceActionModalAttrs<M extends Model = Model> extends IFormModalAttrs {
+  /** Must be loaded (`await definition.load()`) before the modal opens. */
   definition: ResourceDefinition<M>;
   action: ResourceAction<M>;
   /** The records to run for; the ones the action does not apply to are reported as skipped. */

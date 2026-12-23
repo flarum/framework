@@ -1,4 +1,5 @@
 import type Model from '../../Model';
+import { isSearchableType } from '../descriptor';
 import RelationInput, { type RelationPages } from './RelationInput';
 
 /**
@@ -25,7 +26,7 @@ export default class RelationOptions implements RelationPages {
   ) {}
 
   searchable(): boolean {
-    return RelationInput.isSearchable(this.type);
+    return isSearchableType(this.type);
   }
 
   /** The first page, once. */

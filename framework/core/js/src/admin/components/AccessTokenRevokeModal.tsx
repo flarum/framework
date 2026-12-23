@@ -2,25 +2,7 @@ import app from '../../admin/app';
 import type Mithril from 'mithril';
 import type AccessToken from '../../common/models/AccessToken';
 import ItemList from '../../common/utils/ItemList';
-import extractText from '../../common/utils/extractText';
 import ResourceDeleteModal, { type ResourceDeleteModalAttrs } from './resource/ResourceDeleteModal';
-
-/**
- * The label of a token type: core's three types are translated, an extension's type is shown as
- * stored.
- */
-export function accessTokenTypeLabel(type: string | null | undefined): string {
-  switch (type) {
-    case 'session':
-      return extractText(app.translator.trans('core.admin.access_tokens.types.session'));
-    case 'session_remember':
-      return extractText(app.translator.trans('core.admin.access_tokens.types.session_remember'));
-    case 'developer':
-      return extractText(app.translator.trans('core.admin.access_tokens.types.developer'));
-    default:
-      return type ?? '';
-  }
-}
 
 /**
  * Confirm and revoke one access token through `DELETE /api/access-tokens/{id}`.

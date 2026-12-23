@@ -858,8 +858,8 @@ describe('ResourceTable', () => {
       expect(out).not.toHaveElement('tr[data-id="1"] .ResourceTable-ping.loading');
     });
 
-    test('ResourceActionModal builds the form inputs once, not per redraw', () => {
-      const definition = new ResourceDefinition<Thing>('things');
+    test('ResourceActionModal builds the form inputs once, not per redraw', async () => {
+      const definition = await new ResourceDefinition<Thing>('things').load();
       const formInputs = jest.spyOn(definition, 'formInputs');
       const action = {
         key: 'tag',
@@ -924,7 +924,10 @@ describe('ResourceTable', () => {
       const out = await withAbilities();
 
       out.click('tr[data-id="1"] .ResourceTable-delete');
-      expect(lastModal()[0]).toBe(ResourceDeleteModal);
+
+      const [deleteModal, deleteAttrs] = lastModal();
+      expect(await modalClass(deleteModal)).toBe(ResourceDeleteModal);
+      expect(deleteAttrs.model.id()).toBe('1');
 
       check(out, '.ResourceTable-selectAll', true);
       out.click('.ResourceTable-batchBar .ResourceTable-bulkDelete');

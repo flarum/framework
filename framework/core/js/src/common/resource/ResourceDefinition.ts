@@ -6,9 +6,8 @@ import { deleteAction, editAction, type ResourceAction } from './actions';
 import { loadDescriptor } from './descriptor';
 import recordLabel from './recordLabel';
 import { fieldsFromDescriptor } from './fieldsFromDescriptor';
-import { bareFilterInput, defaultFilterInputs, defaultFormInputs } from './inputs/defaults';
-import InputFactory from './inputs/InputFactory';
-import { rangeFilterInput } from './rangeFilterInput';
+import type * as ResourceInputs from './inputs';
+import type InputFactory from './inputs/InputFactory';
 import { defaultFilterResolvers, defaultInputResolvers, resolveFilterInput, resolveInput } from './resolvers';
 import type ResourceListState from './ResourceListState';
 import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, InputResolver, ResourceDescriptor } from './types';
@@ -28,15 +27,27 @@ function humanize(value: string): string {
  * (and `extend()`) override by key.
  */
 export default class ResourceDefinition<M extends Model = Model> {
+  /** Null until `load()` resolves. */
   descriptor: ResourceDescriptor | null = null;
+
+  /** The inputs chunk (`./inputs`), set together with `descriptor`. */
+  protected inputs: typeof ResourceInputs | null = null;
 
   constructor(readonly type: string) {}
 
   /**
-   * Fetch the descriptor (memoized per session). Views await this before rendering.
+   * Fetch the descriptor (memoized per session) and the inputs chunk. Views await this before
+   * rendering; `fields()`, `formInputs()` and `filterInputs()` need it. Rejects when one of the two
+   * fails, leaving the definition as it was; calling it again retries.
+   *
+   * A subclass that needs more, such as a module with its own `RelationInput` subclass, loads it
+   * after `await super.load()`: that module can only import from the inputs chunk once it is there.
    */
   async load(): Promise<this> {
-    this.descriptor = await loadDescriptor(this.type);
+    const [descriptor, inputs] = await Promise.all([loadDescriptor(this.type), import('./inputs')]);
+
+    this.descriptor = descriptor;
+    this.inputs = inputs;
 
     return this;
   }
@@ -63,17 +74,32 @@ export default class ResourceDefinition<M extends Model = Model> {
 
   /**
    * The input factory this resource's forms render with. Register a type here to add or replace an
-   * input in every form of the resource; `ResourceForm`'s `inputs` attr replaces it for one form.
+   * input in every form of the resource, or `extend()` this at boot to do so for every resource;
+   * `ResourceForm`'s `inputs` attr replaces it for one form. Throws before `load()`.
    */
   formInputs(): InputFactory {
+    const { InputFactory, defaultFormInputs } = this.loadedInputs('formInputs');
+
     return new InputFactory(defaultFormInputs());
   }
 
   /**
    * The input factory the filter bar renders with: the default filter inputs plus `range`.
+   * Extended like `formInputs()`. Throws before `load()`.
    */
   filterInputs(): InputFactory {
+    const { InputFactory, bareFilterInput, defaultFilterInputs, rangeFilterInput } = this.loadedInputs('filterInputs');
+
     return new InputFactory(defaultFilterInputs(), bareFilterInput).register('range', rangeFilterInput);
+  }
+
+  /** The inputs chunk, for the method `caller`, which the error before `load()` names. */
+  protected loadedInputs(caller: string): typeof ResourceInputs {
+    if (!this.inputs) {
+      throw new Error(`ResourceDefinition(${this.type}): call load() before ${caller}().`);
+    }
+
+    return this.inputs;
   }
 
   /**

@@ -17,7 +17,6 @@ import AdminPage from './AdminPage';
 import CreateUserModal from './CreateUserModal';
 import Icon from '../../common/components/Icon';
 import { renderColumn } from '../../common/resource/field';
-import RelationInput from '../../common/resource/inputs/RelationInput';
 import type ResourceDefinition from '../../common/resource/ResourceDefinition';
 import type ResourceListState from '../../common/resource/ResourceListState';
 import type { Field } from '../../common/resource/types';
@@ -36,10 +35,6 @@ export type ColumnData = ResourceColumnData<User>;
  * loader of one.
  */
 export type UserListModal = Parameters<ModalManagerState['show']>[0];
-
-// Core's groups have no fulltext searcher, so relation pickers over them (the users form's groups,
-// the list's group filter) render without a search box.
-RelationInput.UNSEARCHABLE_TYPES.add('groups');
 
 /**
  * Descriptor fields the page already shows under another column key; they get no inferred column.

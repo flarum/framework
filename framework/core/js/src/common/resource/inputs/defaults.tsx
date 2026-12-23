@@ -7,6 +7,7 @@ import extractText from '../../utils/extractText';
 import type Stream from '../../utils/Stream';
 import type Mithril from 'mithril';
 import type { InputContext, InputRenderer } from '../types';
+import { errorAttrs, formGroup, inputId } from './formGroup';
 import RelationInput from './RelationInput';
 
 /**
@@ -17,34 +18,6 @@ export const TEXT_FILTER_TYPES = ['text', 'search', 'number', 'email', 'url'];
 const any = () => app.translator.trans('core.lib.resource.filter.any', {}, true);
 
 const labelText = (ctx: InputContext): string | undefined => (ctx.label ? extractText(ctx.label) : undefined);
-
-/**
- * The id a form renderer gives its control, so `formGroup()`'s label points at it.
- */
-export function inputId(ctx: InputContext): string {
-  return `ResourceForm-input-${ctx.name}`;
-}
-
-/**
- * The ARIA attributes tying a control to its field's error while it has one.
- */
-export function errorAttrs(ctx: InputContext): Record<string, string> {
-  return ctx.error && ctx.errorId ? { 'aria-invalid': 'true', 'aria-describedby': ctx.errorId } : {};
-}
-
-/**
- * Wrap a control the way `FormGroup` does: label, help, control. For form input renderers; pass
- * `id` when the control carries `inputId(ctx)`, so clicking the label focuses it.
- */
-export function formGroup(ctx: InputContext, control: Mithril.Children, id?: string): Mithril.Children {
-  return (
-    <div className="Form-group">
-      {ctx.label && <label for={id}>{ctx.label}</label>}
-      {ctx.help && <div className="helpText">{ctx.help}</div>}
-      {control}
-    </div>
-  );
-}
 
 /**
  * An ordered `[value, label]` list; an options object would put integer-like keys first.

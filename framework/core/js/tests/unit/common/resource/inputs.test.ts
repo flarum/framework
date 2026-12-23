@@ -4,7 +4,7 @@ import { app } from '../../../../src/admin';
 import Select from '../../../../src/common/components/Select';
 import Model from '../../../../src/common/Model';
 import Stream from '../../../../src/common/utils/Stream';
-import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
+import { clearDescriptorCache, isSearchableType } from '../../../../src/common/resource/descriptor';
 import { defaultFilterInputs } from '../../../../src/common/resource/inputs/defaults';
 import InputFactory from '../../../../src/common/resource/inputs/InputFactory';
 import RelationInput from '../../../../src/common/resource/inputs/RelationInput';
@@ -29,6 +29,12 @@ class Thing extends Model {}
 const things = descriptor([fd('title', 'string', { constraints: { maxLength: 120 } }), fd('color', 'string')]);
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function loadedThings(): Promise<ResourceDefinition> {
+  app.request = jest.fn(() => Promise.resolve(schemaDocument(things))) as any;
+
+  return new ResourceDefinition('things').load();
+}
 
 const model = (id: string) => ({ id: () => id, attribute: () => `Item ${id}` }) as any;
 
@@ -119,8 +125,8 @@ describe('default filter inputs', () => {
     expectCoreSelectMarkup(out);
   });
 
-  test('types without a renderer fall back to a bare input, not a FormGroup', () => {
-    const definitionFilters = new ResourceDefinition('things').filterInputs();
+  test('types without a renderer fall back to a bare input, not a FormGroup', async () => {
+    const definitionFilters = (await loadedThings()).filterInputs();
     const out = mq({ view: () => definitionFilters.render({ type: 'date', debounce: false }, { name: 'from', label: 'From', stream: Stream('') }) });
 
     expect(out).toHaveElement('input[name=from][type=date][aria-label=From]');
@@ -213,7 +219,7 @@ describe('form input factories', () => {
   });
 
   test('the inputs attr replaces the factory for one form', async () => {
-    const inputs = new ThingDefinition().formInputs().register('text', (_spec, ctx) => m('div.Custom', { 'data-name': ctx.name }));
+    const inputs = (await new ThingDefinition().load()).formInputs().register('text', (_spec, ctx) => m('div.Custom', { 'data-name': ctx.name }));
     const out = mq(ResourceForm, { definition: new ThingDefinition(), model: null, inputs });
 
     await flush();
@@ -331,15 +337,14 @@ describe('RelationInput', () => {
     expect(plain).toHaveElement('select');
   });
 
-  test('a type registered as unsearchable (core groups, registered by the admin user list) has no search box unless the spec asks for one', () => {
+  test("core's groups, registered as unsearchable at boot, have no search box unless the spec asks for one", () => {
     jest.spyOn(app.store, 'find').mockImplementation(jest.fn(() => Promise.resolve(Object.assign([], { payload: { links: {} } }))) as any);
 
     const groups = mq(RelationInput, { type: 'groups', multiple: true, display: 'nameSingular', stream: Stream([]) });
     const forced = mq(RelationInput, { type: 'groups', multiple: true, display: 'nameSingular', stream: Stream([]), search: true });
 
-    expect(RelationInput.isSearchable('groups')).toBe(false);
-    expect(RelationInput.isSearchable('categories')).toBe(true);
-    expect(RelationInput.isSearchable('users')).toBe(true);
+    expect(isSearchableType('groups')).toBe(false);
+    expect(isSearchableType('categories')).toBe(true);
     expect(groups).not.toHaveElement('input.ResourceRelationInput-search');
     expect(forced).toHaveElement('input.ResourceRelationInput-search');
   });
@@ -500,9 +505,9 @@ describe('filter and field resolvers', () => {
     expect(rangeLabel('2024-01-01..')).toContain('2024-01-01');
   });
 
-  test('the range input writes from..to to the stream', () => {
+  test('the range input writes from..to to the stream', async () => {
     const stream = Stream('');
-    const inputs = new ResourceDefinition('things').filterInputs();
+    const inputs = (await loadedThings()).filterInputs();
     const out = mq({ view: () => inputs.render({ type: 'range', kind: 'date' }, { name: 'joined', label: 'Joined', stream }) });
 
     expect(out).toHaveElement('input[name="joined[from]"][type=date]');

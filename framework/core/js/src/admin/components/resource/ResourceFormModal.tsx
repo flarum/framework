@@ -38,12 +38,13 @@ export default class ResourceFormModal<
   Attrs extends ResourceFormModalAttrs<M> = ResourceFormModalAttrs<M>,
 > extends FormModal<Attrs> {
   /**
-   * The form's state; null until the descriptor is loaded.
+   * The form's state; null until the definition is loaded.
    */
   formState: ResourceFormState<M> | null = null;
 
   loadError: boolean = false;
 
+  /** The definition's form inputs, set together with `formState`. */
   inputs!: InputFactory;
 
   protected focused: boolean = false;
@@ -51,10 +52,9 @@ export default class ResourceFormModal<
   oninit(vnode: Mithril.Vnode<Attrs, this>) {
     super.oninit(vnode);
 
-    this.inputs = this.attrs.definition.formInputs();
-
     ResourceFormState.create<M>(this.attrs.definition, this.attrs.model ?? null).then(
       (state) => {
+        this.inputs = this.attrs.definition.formInputs();
         this.formState = state;
         m.redraw();
       },

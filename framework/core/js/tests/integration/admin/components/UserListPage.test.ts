@@ -623,14 +623,13 @@ describe('UserListPage', () => {
 
     out.click('tr[data-user-id="2"] .ResourceTable-delete');
 
-    expect(app.modal.show).toHaveBeenLastCalledWith(
-      ResourceDeleteModal,
-      expect.objectContaining({ model: app.store.getById('users', '2'), ondeleted: expect.any(Function) })
-    );
+    const [modal, attrs] = (app.modal.show as jest.Mock).mock.calls.at(-1) as [unknown, { model: User; ondeleted: (deleted: User) => void }];
+
+    expect(await modalClass(modal)).toBe(ResourceDeleteModal);
+    expect(attrs.model).toBe(app.store.getById('users', '2'));
 
     const calls = find.mock.calls.length;
-    const { ondeleted } = (app.modal.show as jest.Mock).mock.calls.at(-1)![1] as { ondeleted: (deleted: User) => void };
-    ondeleted(app.store.getById('users', '2')!);
+    attrs.ondeleted(app.store.getById('users', '2')!);
     await flush();
 
     expect(find.mock.calls.length).toBe(calls + 1);

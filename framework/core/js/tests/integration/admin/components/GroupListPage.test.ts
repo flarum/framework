@@ -227,7 +227,7 @@ describe('GroupListPage', () => {
 
     const [deleteModal, deleteAttrs] = (app.modal.show as jest.Mock<any>).mock.calls[1] as [unknown, any];
 
-    expect(deleteModal).toBe(ResourceDeleteModal);
+    expect(await modalClass(deleteModal)).toBe(ResourceDeleteModal);
     expect(deleteAttrs.model.id()).toBe('4');
     expect(deleteAttrs.definition.recordLabel(deleteAttrs.model)).toBe('Mod');
   });

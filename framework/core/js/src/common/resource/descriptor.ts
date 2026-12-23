@@ -92,6 +92,20 @@ export function isPaginatedType(type: string): Promise<boolean> {
   return answer;
 }
 
+/**
+ * Related types whose list endpoint has no fulltext filter, so `filter[q]` would fail: their pickers
+ * and relationship filters have no search box unless the input spec asks for one. The code that owns
+ * a type registers it at boot, e.g. `UNSEARCHABLE_TYPES.add('tags')`.
+ */
+export const UNSEARCHABLE_TYPES = new Set<string>();
+
+/**
+ * Whether pickers for `type` search by default.
+ */
+export function isSearchableType(type: string): boolean {
+  return !UNSEARCHABLE_TYPES.has(type);
+}
+
 export function isWritable(descriptor: FieldDescriptor, mode: FormMode): boolean {
   return !!descriptor.writable?.[mode];
 }

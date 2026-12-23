@@ -134,11 +134,11 @@ describe('resource UI with markup in data and descriptor strings', () => {
     expectTextOnly(out);
   });
 
-  test('ResourceActionModal renders record labels in its confirmation as text', () => {
+  test('ResourceActionModal renders record labels in its confirmation as text', async () => {
     const out = mq(
       ResourceActionModal,
       modalAttrs({
-        definition: new ResourceDefinition<Thing>('things'),
+        definition: await new ResourceDefinition<Thing>('things').load(),
         action: deleteAction<Thing>('canDelete', 'bulk'),
         models: [thing('7', { name: MARKUP, canDelete: true })],
         context: {},

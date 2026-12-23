@@ -36,7 +36,7 @@ import CsvExport from './CsvExport';
 import Drafts from './Drafts';
 import floatMenus from './floatMenus';
 import ordered from './ordered';
-import ResourceDeleteModal, { type ResourceDeleteModalAttrs } from './ResourceDeleteModal';
+import type { ResourceDeleteModalAttrs } from './ResourceDeleteModal';
 import ResourceFilterBar from './ResourceFilterBar';
 import type ModalManagerState from '../../../common/states/ModalManagerState';
 
@@ -1043,11 +1043,11 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
   }
 
   /**
-   * The modal that confirms and deletes one record, and its attrs. `delete()` chains the list
-   * reload onto the attrs' `ondeleted`.
+   * The modal that confirms and deletes one record, a modal class or a loader of one, and its
+   * attrs. `delete()` chains the list reload onto the attrs' `ondeleted`.
    */
   deleteModal(model: M): { modal: ModalClass; attrs: Pick<ResourceDeleteModalAttrs<M>, 'definition' | 'model' | 'ondeleted'> } {
-    return { modal: ResourceDeleteModal, attrs: { definition: this.attrs.definition, model } };
+    return { modal: () => import('./ResourceDeleteModal'), attrs: { definition: this.attrs.definition, model } };
   }
 
   /** `deleteModal()` for the record; deleting the last row of a page goes back one page. */

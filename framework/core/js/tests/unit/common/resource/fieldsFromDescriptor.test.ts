@@ -309,6 +309,35 @@ describe('ResourceDefinition', () => {
     expect(() => new ResourceDefinition('things').fields()).toThrow(/load\(\)/);
   });
 
+  test.each(['formInputs', 'filterInputs'] as const)('%s() throws before load() and builds a factory after', async (method) => {
+    app.request = jest.fn(() => Promise.resolve(schemaDocument(descriptor([])))) as any;
+
+    const definition = new ResourceDefinition('things');
+
+    expect(() => definition[method]()).toThrow(/load\(\)/);
+
+    await definition.load();
+
+    expect(definition[method]().has('relation')).toBe(true);
+  });
+
+  test('a failed load() leaves the definition unloaded; the next one succeeds', async () => {
+    const error = { status: 500 };
+    app.request = jest.fn(() => Promise.reject(error)) as any;
+
+    const definition = new ResourceDefinition('things');
+
+    await expect(definition.load()).rejects.toBe(error);
+    expect(definition.descriptor).toBeNull();
+    expect(() => definition.formInputs()).toThrow(/load\(\)/);
+
+    app.request = jest.fn(() => Promise.resolve(schemaDocument(descriptor([fd('name', 'string')])))) as any;
+    await definition.load();
+
+    expect(definition.fields().has('name')).toBe(true);
+    expect(definition.formInputs().has('relation')).toBe(true);
+  });
+
   test('canCreate follows capabilities.create', async () => {
     app.request = jest.fn(() => Promise.resolve(schemaDocument(descriptor([], { capabilities: { list: true, create: true } })))) as any;
     expect((await new ResourceDefinition('things').load()).canCreate()).toBe(true);

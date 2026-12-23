@@ -191,7 +191,8 @@ describe('AccessTokenListPage', () => {
 
     const [modal, attrs] = (app.modal.show as jest.Mock<any>).mock.calls[0] as [unknown, any];
 
-    expect(modal).toBe(AccessTokenRevokeModal);
+    expect(await modalClass(modal)).toBe(AccessTokenRevokeModal);
+    expect(attrs.definition).toBeInstanceOf(AccessTokenDefinition);
     expect(attrs.model.id()).toBe('2');
 
     attrs.ondeleted(attrs.model);

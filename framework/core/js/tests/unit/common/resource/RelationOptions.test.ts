@@ -27,6 +27,11 @@ describe('RelationOptions', () => {
     jest.restoreAllMocks();
   });
 
+  test('offers no search for a type registered as unsearchable', () => {
+    expect(new RelationOptions('groups').searchable()).toBe(false);
+    expect(new RelationOptions('categories').searchable()).toBe(true);
+  });
+
   test('a failed load is not marked loaded; ensureLoaded() and retry() fetch again', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const options = new RelationOptions('groups');

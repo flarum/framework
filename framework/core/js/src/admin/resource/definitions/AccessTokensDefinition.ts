@@ -6,7 +6,7 @@ import { patchFilter } from '../../../common/resource/fieldsFromDescriptor';
 import type { Filter } from '../../../common/resource/types';
 import type ItemList from '../../../common/utils/ItemList';
 import extractText from '../../../common/utils/extractText';
-import { accessTokenTypeLabel } from '../../components/AccessTokenRevokeModal';
+import accessTokenTypeLabel from '../../utils/accessTokenTypeLabel';
 
 /**
  * The access tokens definition (`app.resources.get('access-tokens')`): never created from the
