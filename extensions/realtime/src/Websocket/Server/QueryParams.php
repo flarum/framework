@@ -20,8 +20,6 @@ class QueryParams
 
     /**
      * Initialize the class.
-     *
-     * @return void
      */
     public function __construct(protected RequestInterface $request)
     {
