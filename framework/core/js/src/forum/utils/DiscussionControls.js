@@ -220,6 +220,7 @@ const DiscussionControls = {
    */
   async deleteAction() {
     const confirmed = await app.confirm({
+      title: app.translator.trans('core.forum.discussion_controls.delete_confirmation_title'),
       message: app.translator.trans('core.forum.discussion_controls.delete_confirmation'),
       confirmText: app.translator.trans('core.forum.discussion_controls.delete_forever_button'),
       danger: true,

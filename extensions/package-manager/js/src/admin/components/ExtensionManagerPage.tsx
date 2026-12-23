@@ -549,7 +549,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
 
     app
       .confirm({
-        title: app.translator.trans('flarum-extension-manager.admin.extensions.update'),
+        title: app.translator.trans('flarum-extension-manager.admin.extensions.repin_confirm_title', { count: names.length }),
         message: app.translator.trans('flarum-extension-manager.admin.extensions.repin_confirm', { count: list.length }),
         details: (
           <ul className="ExtensionManager-confirm-list">
@@ -573,7 +573,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   confirmRemove(e: Installed) {
     app
       .confirm({
-        title: app.translator.trans('flarum-extension-manager.admin.extensions.remove_files'),
+        title: app.translator.trans('flarum-extension-manager.admin.extensions.remove_confirm_title', { name: e.name }),
         message: app.translator.trans('flarum-extension-manager.admin.extensions.remove_confirm', { name: e.name }),
         confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.remove'),
         danger: true,

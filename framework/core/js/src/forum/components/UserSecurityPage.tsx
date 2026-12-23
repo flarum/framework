@@ -255,6 +255,7 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
 
   async terminateAllOtherSessions() {
     const confirmed = await app.confirm({
+      title: app.translator.trans('core.forum.security.terminate_all_other_sessions_confirmation_title'),
       message: app.translator.trans('core.forum.security.terminate_all_other_sessions_confirmation'),
       confirmText: app.translator.trans('core.forum.security.terminate_all_other_sessions'),
       danger: true,

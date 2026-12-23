@@ -293,8 +293,9 @@ export default class EditTagModal extends FormModal<EditTagModalAttrs> {
 
   async delete() {
     const confirmed = await app.confirm({
+      title: app.translator.trans('flarum-tags.admin.edit_tag.delete_tag_confirmation_title'),
       message: app.translator.trans('flarum-tags.admin.edit_tag.delete_tag_confirmation'),
-      confirmText: app.translator.trans('flarum-tags.admin.edit_tag.delete_tag_button'),
+      confirmText: app.translator.trans('flarum-tags.admin.edit_tag.delete_tag_confirm_button'),
       danger: true,
     });
 

@@ -6,9 +6,9 @@ import type { StepPayload } from './types';
 export function confirmStop(onconfirm: () => void): void {
   app
     .confirm({
-      title: app.translator.trans('flarum-extension-manager.admin.run.stop'),
+      title: app.translator.trans('flarum-extension-manager.admin.run.stop_confirm_title'),
       message: app.translator.trans('flarum-extension-manager.admin.run.stop_confirm'),
-      confirmText: app.translator.trans('flarum-extension-manager.admin.run.stop'),
+      confirmText: app.translator.trans('flarum-extension-manager.admin.run.stop_confirm_button'),
       danger: true,
     })
     .then((confirmed) => confirmed && onconfirm());

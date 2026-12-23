@@ -242,8 +242,9 @@ export default class MessagesPageHero<CustomAttrs extends IMessagesPageHeroAttrs
     // The hero may head something else by the time they answer.
     const dialog = this.attrs.dialog!;
     const confirmed = await app.confirm({
+      title: app.translator.trans('flarum-messages.forum.dialog_section.leave_confirmation_title'),
       message: app.translator.trans('flarum-messages.forum.dialog_section.leave_confirmation'),
-      confirmText: app.translator.trans('flarum-messages.forum.dialog_section.controls.leave_button'),
+      confirmText: app.translator.trans('flarum-messages.forum.dialog_section.leave_confirm_button'),
       danger: true,
     });
 

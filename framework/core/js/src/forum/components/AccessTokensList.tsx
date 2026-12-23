@@ -177,6 +177,11 @@ export default class AccessTokensList<CustomAttrs extends IAccessTokensListAttrs
 
   async revoke(token: AccessToken) {
     const confirmed = await app.confirm({
+      title: app.translator.trans(
+        this.attrs.type === 'session'
+          ? 'core.forum.security.terminate_session_confirmation_title'
+          : 'core.forum.security.revoke_access_token_confirmation_title'
+      ),
       message: app.translator.trans('core.forum.security.revoke_access_token_confirmation'),
       confirmText: app.translator.trans(
         this.attrs.type === 'session' ? 'core.forum.security.terminate_session' : 'core.forum.security.revoke_access_token'

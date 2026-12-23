@@ -115,6 +115,7 @@ export default class ConnectedApplications extends Component {
 
   async revoke(consent: OAuthConsent) {
     const confirmed = await app.confirm({
+      title: app.translator.trans('flarum-oauth-provider.forum.connected_apps.revoke_confirm_title', { client: consent.clientName() }),
       message: app.translator.trans('flarum-oauth-provider.forum.connected_apps.revoke_confirm', { client: consent.clientName() }),
       confirmText: app.translator.trans('flarum-oauth-provider.forum.connected_apps.revoke_button'),
       danger: true,
@@ -141,6 +142,7 @@ export default class ConnectedApplications extends Component {
 
   async revokeAll() {
     const confirmed = await app.confirm({
+      title: app.translator.trans('flarum-oauth-provider.forum.connected_apps.revoke_all_confirm_title'),
       message: app.translator.trans('flarum-oauth-provider.forum.connected_apps.revoke_all_confirm'),
       confirmText: app.translator.trans('flarum-oauth-provider.forum.connected_apps.revoke_all_button'),
       danger: true,
