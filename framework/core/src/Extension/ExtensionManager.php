@@ -180,7 +180,7 @@ class ExtensionManager
             }
         }
 
-        if (! empty($missingDependencies)) {
+        if ($missingDependencies !== []) {
             throw new Exception\MissingDependenciesException($extension, $missingDependencies);
         }
 
@@ -225,7 +225,7 @@ class ExtensionManager
             }
         }
 
-        if (! empty($dependentExtensions)) {
+        if ($dependentExtensions !== []) {
             throw new Exception\DependentExtensionsException($extension, $dependentExtensions);
         }
 
@@ -579,7 +579,7 @@ class ExtensionManager
             }
         }
 
-        while (! empty($pendingQueue)) {
+        while ($pendingQueue !== []) {
             $activeNode = array_shift($pendingQueue);
             $output[] = $activeNode;
 

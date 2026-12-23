@@ -127,7 +127,7 @@ trait HasEagerLoading
             }
         }
 
-        if (! empty($whereRelations)) {
+        if ($whereRelations !== []) {
             $models->loadMissing($this->scopeEagerLoads(
                 array_keys($whereRelations),
                 $context,
@@ -136,7 +136,7 @@ trait HasEagerLoading
             ));
         }
 
-        if (! empty($simpleRelations)) {
+        if ($simpleRelations !== []) {
             $models->loadMissing($this->scopeEagerLoads($simpleRelations, $context, $resource));
         }
 
@@ -286,7 +286,7 @@ trait HasEagerLoading
      */
     private function setInverseRelations(Collection $models, Context $context, AbstractDatabaseResource $resource, array $relations): void
     {
-        if ($models->isEmpty() || empty($relations)) {
+        if ($models->isEmpty() || $relations === []) {
             return;
         }
 
