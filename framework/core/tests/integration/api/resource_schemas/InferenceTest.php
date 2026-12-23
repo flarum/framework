@@ -35,6 +35,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
+use stdClass;
 use Tobyz\JsonApiServer\Schema\Field\Relationship;
 
 class InferenceTest extends TestCase
@@ -344,16 +345,18 @@ class InferenceTest extends TestCase
             'static default' => ['defaultRequired', [
                 'required' => ['update' => true],
                 'constraints' => ['filled' => true],
-                'constraintsOnUpdate' => [],
+                'constraintsOnUpdate' => new stdClass,
             ]],
             'static default that is falsy but not empty' => ['defaultFalse', [
                 'required' => ['update' => true],
                 'constraints' => ['filled' => true],
-                'constraintsOnUpdate' => [],
+                'constraintsOnUpdate' => new stdClass,
             ]],
             'static default, conditional rule' => ['defaultRequiredWhen', ['requiredWhen' => ['update' => $without]]],
             'static default, undescribable rule' => ['defaultRequiredByClosure', []],
             'static default, relationship' => ['defaultRelationship', ['required' => ['update' => true]]],
+            'null default, relationship' => ['defaultNullRelationship', ['required' => ['create' => true, 'update' => true]]],
+            'empty default, relationship' => ['defaultEmptyRelationship', ['required' => ['create' => true, 'update' => true]]],
             'null default' => ['defaultNull', ['required' => ['create' => true, 'update' => true]]],
             'blank default' => ['defaultBlank', ['required' => ['create' => true, 'update' => true]]],
             'empty array default' => ['defaultEmptyArray', ['required' => ['create' => true, 'update' => true]]],
@@ -362,7 +365,7 @@ class InferenceTest extends TestCase
                 'required' => ['update' => true],
                 'requiredConditional' => true,
                 'constraints' => ['filled' => true],
-                'constraintsOnUpdate' => [],
+                'constraintsOnUpdate' => new stdClass,
             ]],
             'closure default, conditional rule' => ['closureDefaultRequiredWhen', [
                 'requiredWhen' => ['update' => $without],
@@ -387,6 +390,71 @@ class InferenceTest extends TestCase
         $this->assertEquals($expected, array_intersect_key($this->field($this->describe(), $name), array_flip($keys)));
     }
 
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function namedDefaults(): array
+    {
+        return [
+            'closure default' => ['closureDefaultOptional', true],
+            'static default of a kind that is not published' => ['defaultRelationship', true],
+            'default of a field that is not described' => ['defaultUndescribed', true],
+            'default of a field without an input' => ['defaultWithoutInput', true],
+            'published default' => ['defaultRequired', false],
+            'empty default' => ['defaultNull', false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('namedDefaults')]
+    public function the_server_decides_a_create_condition_on_a_default_the_client_does_not_hold(string $name, bool $serverDecides)
+    {
+        $this->extend(
+            (new Extend\ApiResource(ScratchGroupResource::class))->fields(fn () => [
+                Schema\Str::make('dependent')
+                    ->requiredWithout([$name], true)
+                    ->writable(),
+            ])
+        );
+
+        $without = [['rule' => 'without', 'fields' => [$name]]];
+        $field = $this->field($this->describe(), 'dependent');
+
+        $this->assertSame($serverDecides ? ['update' => $without] : ['create' => $without, 'update' => $without], $field['requiredWhen']);
+        $this->assertSame($serverDecides, $field['requiredConditional'] ?? false);
+    }
+
+    #[Test]
+    public function the_other_create_conditions_of_the_field_stay()
+    {
+        $this->extend(
+            (new Extend\ApiResource(ScratchGroupResource::class))->fields(fn () => [
+                Schema\Str::make('dependent')
+                    ->requiredOnCreateWithout(['closureDefaultOptional'])
+                    ->requiredOnCreateWith(['flavour'])
+                    ->writable(),
+            ])
+        );
+
+        $field = $this->field($this->describe(), 'dependent');
+
+        $this->assertSame(['create' => [['rule' => 'with', 'fields' => ['flavour']]]], $field['requiredWhen']);
+        $this->assertTrue($field['requiredConditional'] ?? false);
+    }
+
+    #[Test]
+    public function an_empty_update_constraint_set_is_an_object_in_the_response()
+    {
+        $response = $this->send(
+            $this->request('GET', '/api/resource-schemas/scratch-groups', ['authenticatedAs' => 1])
+        );
+        $body = (string) $response->getBody();
+
+        $this->assertSame(200, $response->getStatusCode(), $body);
+        $this->assertStringContainsString('"constraintsOnUpdate":{}', $body);
+        $this->assertStringNotContainsString('"constraintsOnUpdate":[]', $body);
+    }
+
     #[Test]
     public function the_required_message_explains_filled_unless_filled_has_its_own()
     {
@@ -407,6 +475,16 @@ class InferenceTest extends TestCase
             (new Extend\ApiResource(GroupResource::class))
                 ->field('namePlural', fn (Schema\Str $field) => $field->default('Defaults'))
                 ->field('color', fn (Schema\Str $field) => $field->requiredOnCreateWith(['icon'])->default('#ff0000'))
+                ->fields(fn () => [
+                    Schema\Str::make('kind')
+                        ->default(fn () => 'developer')
+                        ->set(fn () => null)
+                        ->writable(),
+                    Schema\Str::make('secret')
+                        ->requiredOnCreateWithout(['kind'])
+                        ->set(fn () => null)
+                        ->writable(),
+                ])
         );
 
         $descriptor = $this->describe('groups');
@@ -414,6 +492,7 @@ class InferenceTest extends TestCase
         $this->assertArrayNotHasKey('required', $this->field($descriptor, 'namePlural'));
         $this->assertTrue($this->field($descriptor, 'namePlural')['constraints']['filled']);
         $this->assertArrayNotHasKey('requiredWhen', $this->field($descriptor, 'color'));
+        $this->assertArrayNotHasKey('requiredWhen', $this->field($descriptor, 'secret'));
 
         $response = $this->createGroup(['nameSingular' => 'Default', 'icon' => 'fas fa-bolt']);
         $body = (string) $response->getBody();
@@ -910,8 +989,25 @@ class ScratchGroupResource extends AbstractDatabaseResource
             Schema\Relationship\ToOne::make('defaultRelationship')
                 ->type('groups')
                 ->required()
-                ->default(['type' => 'groups', 'id' => '1'])
+                ->default(['data' => ['type' => 'groups', 'id' => '1']])
                 ->writable(),
+            Schema\Relationship\ToOne::make('defaultNullRelationship')
+                ->type('groups')
+                ->required()
+                ->default(['data' => null])
+                ->writable(),
+            Schema\Relationship\ToMany::make('defaultEmptyRelationship')
+                ->type('groups')
+                ->required()
+                ->default(['data' => []])
+                ->writable(),
+            Schema\Str::make('defaultWithoutInput')
+                ->default('x')
+                ->ui(['widget' => 'hidden'])
+                ->writable(),
+            Schema\Str::make('defaultUndescribed')
+                ->hidden()
+                ->default('x'),
             Schema\Str::make('defaultNull')
                 ->required()
                 ->default(null)

@@ -371,6 +371,12 @@
   }
 }
 
+// The question can name a record, whose label may not have a space to break at.
+.ResourceDeleteModal,
+.ResourceActionModal {
+  overflow-wrap: anywhere;
+}
+
 .ResourceDeleteModal-confirmation {
   margin-bottom: 0;
 }

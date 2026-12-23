@@ -237,12 +237,18 @@ class ApiResource implements ExtenderInterface
      *
      * Any extension can opt in any resource, including one it does not own.
      *
-     * The descriptor publishes, to every actor who can write a field, its
-     * static default (`->default('x')`) and the value lists of literal rules
-     * (`in:a,b`, `->in([...])`, `Rule::in()` passed directly). A closure
-     * default is never evaluated, and a value list built by a closure
-     * (`->rule(fn () => Rule::in(...))`) or any `not_in` is left to the server,
-     * which checks the field on blur: put data the actor must not see in closures.
+     * The descriptor publishes a field's rules to every actor who can write it,
+     * and its static default (`->default('x')`) to those who can write it on
+     * create. Closures withhold only two things: a default, which is then never
+     * evaluated, and a list of allowed values (`->rule(fn () => Rule::in(...))`).
+     * What any other rule holds is published even when a closure built it: a
+     * regex, bounds, the values a `required_if` compares with. `not_in` lists are
+     * never published. The server checks what is withheld on save.
+     *
+     * Create fills in a missing field's default before validating, so a required
+     * field with a non-empty static default is described as optional on create.
+     * With a closure default the server decides; when that always yields a value,
+     * add `->rule('sometimes')` to describe the field as optional.
      *
      * "Can write" is the field's own `writable()`, and only for the modes open
      * to the actor: create when the Create endpoint admits them, update when

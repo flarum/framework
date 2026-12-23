@@ -331,7 +331,7 @@ export interface FieldValidationContext<M extends Model, V = unknown> {
   dirty: boolean;
   /**
    * Core's check of one value, by default against the field's descriptor (none without one) and
-   * with `values`; `sent` (for `filled`) defaults to true.
+   * with `values`; `sent` (for `filled`) defaults to `dirty`.
    */
   check(value: unknown, descriptor?: FieldDescriptor, options?: { values?: Record<string, unknown>; sent?: boolean }): string[];
 }

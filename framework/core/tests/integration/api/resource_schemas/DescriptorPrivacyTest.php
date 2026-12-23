@@ -122,6 +122,9 @@ class DescriptorPrivacyTest extends TestCase
                     ->visible(false)
                     ->writable(fn (User $user, Context $context) => $context->creating())
                     ->default('static-default'),
+                Schema\Str::make('adminDefault')
+                    ->writable(fn (User $user, Context $context) => $context->getActor()->isAdmin())
+                    ->default('admin-default'),
                 Schema\Str::make('inGroupNames')
                     ->visible(false)
                     ->writable()
@@ -455,6 +458,16 @@ class DescriptorPrivacyTest extends TestCase
             // A default that throws is left out.
             $this->assertArrayNotHasKey('default', $fields['defaultThrows']);
         }
+    }
+
+    #[Test]
+    public function a_default_is_published_only_to_an_actor_who_can_write_the_field_on_create()
+    {
+        $member = $this->describe('users', self::ACTORS['member']);
+
+        $this->assertTrue($member['capabilities']['create']);
+        $this->assertArrayNotHasKey('default', $this->fields($member)['adminDefault']);
+        $this->assertSame('admin-default', $this->fields($this->describe('users', self::ACTORS['admin']))['adminDefault']['default'] ?? null);
     }
 
     #[Test]

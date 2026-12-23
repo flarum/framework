@@ -317,7 +317,7 @@ export default class ResourceFormState<M extends Model = Model> {
         includeUnchanged,
         dirty,
         check: (value, fieldDescriptor = descriptor, options = {}) =>
-          fieldDescriptor ? validateValue(fieldDescriptor, value, mode, { values, ...options }) : [],
+          fieldDescriptor ? validateValue(fieldDescriptor, value, mode, { values, sent: dirty, ...options }) : [],
       });
 
       return errors.map((error) => (typeof error === 'string' ? { message: error } : error));

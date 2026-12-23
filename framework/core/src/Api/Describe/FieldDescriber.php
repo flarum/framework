@@ -15,6 +15,7 @@ use Flarum\Foundation\Config;
 use Flarum\Locale\TranslatorInterface;
 use Illuminate\Support\Str as StrHelper;
 use Psr\Log\LoggerInterface;
+use stdClass;
 use Symfony\Component\Translation\TranslatorBagInterface;
 use Throwable;
 use Tobyz\JsonApiServer\Schema\Field\Attribute;
@@ -73,7 +74,7 @@ use Tobyz\JsonApiServer\Schema\Type\Number;
  *     conditional?: true,
  *     relationship?: array{types: list<string>},
  *     constraints?: Constraints,
- *     constraintsOnUpdate?: Constraints,
+ *     constraintsOnUpdate?: Constraints|stdClass,
  *     enumLabels?: array<string, string>,
  *     default?: scalar,
  *     sortable?: true,
@@ -165,7 +166,7 @@ class FieldDescriber
                         'undescribable' => $filledIn === null && array_filter($requirements) !== [],
                     ];
 
-                    // Its rules only judge a value that is sent, as next to `sometimes`.
+                    // The client only needs to check a value it sends, as next to `sometimes`.
                     $rules[$mode][] = 'sometimes';
                 }
 
@@ -235,7 +236,7 @@ class FieldDescriber
             }
 
             // A default only fills a create form.
-            $default = in_array('create', $writeModes, true)
+            $default = isset($writable['create'])
                 ? $this->defaultValue($field, $kind)
                 : null;
 
@@ -357,7 +358,7 @@ class FieldDescriber
         $values = [];
 
         foreach (['constraints', 'constraintsOnUpdate'] as $key) {
-            $constraints = $description[$key] ?? [];
+            $constraints = (array) ($description[$key] ?? []);
 
             array_push($values, ...($constraints['enum'] ?? []), ...($constraints['items']['enum'] ?? []));
         }
@@ -529,7 +530,7 @@ class FieldDescriber
      * @param array<string, list<mixed>|null> $rules evaluated rules by write mode
      * @param array<string, DescribeContext> $contexts
      * @param array<string, true> $requiredModes write modes in which the field is (conditionally) required
-     * @return array{constraints?: array<string, mixed>, constraintsOnUpdate?: array<string, mixed>}
+     * @return array{constraints?: array<string, mixed>, constraintsOnUpdate?: array<string, mixed>|stdClass}
      */
     protected function constraintsByMode(Field $field, string $kind, array $rules, array $contexts, array $requiredModes, string $label): array
     {
@@ -555,8 +556,8 @@ class FieldDescriber
         $description = $primary ? ['constraints' => $primary] : [];
 
         if (isset($byMode['create'], $byMode['update']) && $byMode['update'] != $byMode['create']) {
-            // A full replacement, so a client can swap sets by mode.
-            $description['constraintsOnUpdate'] = $byMode['update'];
+            // A full replacement, so a client can swap sets by mode. An empty array would become a JSON list.
+            $description['constraintsOnUpdate'] = $byMode['update'] ?: new stdClass;
         }
 
         return $description;
@@ -772,15 +773,20 @@ class FieldDescriber
      * Whether create gives a missing field a value that satisfies `required`; null
      * when a closure computes the default, so only the server knows.
      */
-    protected function createFillsIn(Field $field): ?bool
+    public function createFillsIn(Field $field): ?bool
     {
         if (! $field->default) {
             return false;
         }
 
-        return method_exists($field, 'hasStaticDefault') && method_exists($field, 'getStaticDefault') && $field->hasStaticDefault()
-            ? filled($field->getStaticDefault())
-            : null;
+        if (! method_exists($field, 'hasStaticDefault') || ! method_exists($field, 'getStaticDefault') || ! $field->hasStaticDefault()) {
+            return null;
+        }
+
+        $default = $field->getStaticDefault();
+
+        // A relationship's default is its JSON:API form, `['data' => ...]`.
+        return filled($field instanceof Relationship ? data_get($default, 'data') : $default);
     }
 
     /**

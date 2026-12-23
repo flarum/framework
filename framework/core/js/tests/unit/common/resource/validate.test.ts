@@ -23,6 +23,7 @@ const things = descriptor([
   fd('kind', 'string', { required: { create: true, update: true } }),
   fd('extra', 'string', { ui: { visibleWhen: [{ rule: 'if', fields: ['kind'], values: ['special'] }] } }),
   fd('guessed', 'string', { conditional: true }),
+  fd('prefilled', 'string', { constraints: { filled: true } }),
 ]);
 
 /**
@@ -166,6 +167,29 @@ describe('Field.validate', () => {
     state.validate();
 
     expect(checked).toEqual([[t('max_length', { count: 5 })], [t('required')], []]);
+  });
+
+  test('ctx.check() takes a value as sent once the field changed, unless told otherwise', async () => {
+    let checked: string[][] = [];
+    const state = await ResourceFormState.create(
+      new ThingDefinition((fields) =>
+        patchField(fields, 'prefilled', {
+          validate: (_value, ctx) => {
+            checked = [ctx.check(null), ctx.check(null, undefined, { sent: true })];
+
+            return [];
+          },
+        })
+      ),
+      null
+    );
+
+    state.validate();
+    expect(checked).toEqual([[], [t('required')]]);
+
+    state.stream('prefilled')('changed');
+    state.validate();
+    expect(checked).toEqual([[t('required')], [t('required')]]);
   });
 
   test('is called for an unchanged field while updating, which decides by includeUnchanged and dirty', async () => {

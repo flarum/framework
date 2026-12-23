@@ -217,6 +217,7 @@ class ResourceDescriber
     protected function describeFields(AbstractDatabaseResource $resource, array $contexts, array $sortable, array $writeModes): array
     {
         $fields = [];
+        $serverFilled = [];
 
         foreach ($resource->resolveFields() as $field) {
             try {
@@ -224,16 +225,50 @@ class ResourceDescriber
             } catch (Throwable $e) {
                 // A field that cannot be described at all is left out rather than failing the whole descriptor.
                 $this->fields->report($e, $field, $resource->type());
-
-                continue;
+                $description = null;
             }
 
             if ($description !== null) {
                 $fields[] = $description;
             }
+
+            // The create form starts from a published default, unless the field gets no input.
+            $inForm = isset($description['default']) && ($description['ui']['widget'] ?? null) !== 'hidden';
+
+            if (! $inForm && $this->fields->createFillsIn($field) !== false) {
+                $serverFilled[] = $field->name;
+            }
         }
 
-        return $fields;
+        return array_map(fn (array $description) => $this->leaveConditionsToServer($description, $serverFilled), $fields);
+    }
+
+    /**
+     * Create fills in defaults before validating, so only the server can judge a
+     * create condition on a field whose default the client does not hold.
+     *
+     * @param FieldDescription $description
+     * @param list<string> $serverFilled
+     * @return FieldDescription
+     */
+    protected function leaveConditionsToServer(array $description, array $serverFilled): array
+    {
+        $conditions = $description['requiredWhen']['create'] ?? [];
+        $kept = array_values(array_filter($conditions, fn (array $condition) => ! array_intersect($condition['fields'], $serverFilled)));
+
+        if ($kept === $conditions) {
+            return $description;
+        }
+
+        $description['requiredConditional'] = true;
+        $description['requiredWhen']['create'] = $kept;
+        $description['requiredWhen'] = array_filter($description['requiredWhen']);
+
+        if (! $description['requiredWhen']) {
+            unset($description['requiredWhen']);
+        }
+
+        return $description;
     }
 
     /**

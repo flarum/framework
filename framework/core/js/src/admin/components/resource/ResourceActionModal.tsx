@@ -200,11 +200,13 @@ export default class ResourceActionModal<
       this.progress = { done, total };
       m.redraw();
     })
-      .then((summary) => this.attrs.ondone?.(summary))
-      .catch((error) => {
-        this.attrs.ondone?.(null);
-        throw error;
-      })
+      .then(
+        (summary) => this.attrs.ondone?.(summary),
+        (error) => {
+          this.attrs.ondone?.(null);
+          throw error;
+        }
+      )
       .finally(() => this.loaded());
   }
 }

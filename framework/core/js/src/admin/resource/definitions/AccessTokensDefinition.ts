@@ -77,7 +77,7 @@ export default class AccessTokensDefinition extends ResourceDefinition<AccessTok
 
   filters(): ItemList<Filter> {
     const filters = super.filters();
-    const values = this.descriptor?.filters?.find((f) => f.key === 'type')?.enum ?? [];
+    const values = this.descriptor?.filters?.find((filter) => filter.key === 'type')?.enum ?? [];
 
     patchFilter(filters, 'type', { input: { type: 'enum', choices: values.map((value) => [value, accessTokenTypeLabel(value)]) } });
 

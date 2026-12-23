@@ -26,11 +26,11 @@ export default class UsersDefinition extends ResourceDefinition<User> {
     return !!app.session.user?.isAdmin() && super.canExport();
   }
 
-  filterInput(filter: FilterDescriptor, d: FieldDescriptor | null, resolvers?: ItemList<FilterResolver>) {
+  filterInput(filter: FilterDescriptor, descriptor: FieldDescriptor | null, resolvers?: ItemList<FilterResolver>) {
     // Named apart from the `groups` relationship, so it takes that field's display hint.
-    if (filter.key === 'group') d = this.descriptor?.fields.find((field) => field.name === 'groups') ?? d;
+    if (filter.key === 'group') descriptor = this.descriptor?.fields.find((field) => field.name === 'groups') ?? descriptor;
 
-    return super.filterInput(filter, d, resolvers);
+    return super.filterInput(filter, descriptor, resolvers);
   }
 
   filters() {
