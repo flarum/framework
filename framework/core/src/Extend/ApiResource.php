@@ -237,18 +237,19 @@ class ApiResource implements ExtenderInterface
      *
      * Any extension can opt in any resource, including one it does not own.
      *
-     * The descriptor publishes a field's rules to every actor who can write it,
-     * and its static default (`->default('x')`) to those who can write it on
-     * create. Closures withhold only two things: a default, which is then never
-     * evaluated, and a list of allowed values (`->rule(fn () => Rule::in(...))`).
-     * What any other rule holds is published even when a closure built it: a
-     * regex, bounds, the values a `required_if` compares with. `not_in` lists are
-     * never published. The server checks what is withheld on save.
+     * A static string, boolean, integer or number default (`->default('x')`) is
+     * published to every actor who can write the field on create. What a rule
+     * holds may be published to every actor who can write the field, even when a
+     * closure built the rule: a regex, bounds, the values a `required_if` compares
+     * with. Always withheld are closure defaults, value lists built by a closure
+     * (`->rule(fn () => Rule::in(...))`) and `not_in` lists.
      *
      * Create fills in a missing field's default before validating, so a required
      * field with a non-empty static default is described as optional on create.
-     * With a closure default the server decides; when that always yields a value,
-     * add `->rule('sometimes')` to describe the field as optional.
+     * The server decides when the default is a closure, or when a create condition
+     * names a field whose default the form does not start from. If a closure
+     * default always yields a value, describe the field as optional on create with
+     * `->rule('sometimes', fn (Context $context) => $context->creating())`.
      *
      * "Can write" is the field's own `writable()`, and only for the modes open
      * to the actor: create when the Create endpoint admits them, update when

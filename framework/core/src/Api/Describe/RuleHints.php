@@ -286,7 +286,8 @@ class RuleHints
      * is sent (`parse()` reports `required` as `filled` then).
      *
      * Field names are passed through, without core's `attributes.` / `relationships.`
-     * prefix. A `null` compared value matches an absent or null field, as in Laravel.
+     * prefix. A `null` compared value matches a null field and, for `unless` only, an
+     * absent one: Laravel skips `required_if` when the other field is not sent.
      *
      * @param iterable<mixed>|string $rules evaluated rules for one mode
      * @return array{always: bool, when: list<array{rule: string, fields: list<string>, values?: list<string|null>}>, undescribable: bool}

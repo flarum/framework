@@ -400,6 +400,8 @@ class InferenceTest extends TestCase
             'static default of a kind that is not published' => ['defaultRelationship', true],
             'default of a field that is not described' => ['defaultUndescribed', true],
             'default of a field without an input' => ['defaultWithoutInput', true],
+            'default of a field the form can hide' => ['defaultVisibleWhen', true],
+            'default of a field whose writability is a guess' => ['defaultWritableThrows', true],
             'published default' => ['defaultRequired', false],
             'empty default' => ['defaultNull', false],
         ];
@@ -422,6 +424,16 @@ class InferenceTest extends TestCase
 
         $this->assertSame($serverDecides ? ['update' => $without] : ['create' => $without, 'update' => $without], $field['requiredWhen']);
         $this->assertSame($serverDecides, $field['requiredConditional'] ?? false);
+    }
+
+    #[Test]
+    public function a_default_is_not_published_when_create_writability_is_a_guess()
+    {
+        $field = $this->field($this->describe(), 'defaultWritableThrows');
+
+        $this->assertTrue($field['conditional']);
+        $this->assertTrue($field['writable']['create']);
+        $this->assertArrayNotHasKey('default', $field);
     }
 
     #[Test]
@@ -1005,6 +1017,13 @@ class ScratchGroupResource extends AbstractDatabaseResource
                 ->default('x')
                 ->ui(['widget' => 'hidden'])
                 ->writable(),
+            Schema\Str::make('defaultVisibleWhen')
+                ->default('x')
+                ->ui(['visibleWhen' => 'with:flavour'])
+                ->writable(),
+            Schema\Str::make('defaultWritableThrows')
+                ->default('x')
+                ->writable(fn () => throw new RuntimeException('row dependent')),
             Schema\Str::make('defaultUndescribed')
                 ->hidden()
                 ->default('x'),

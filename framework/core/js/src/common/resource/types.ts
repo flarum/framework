@@ -55,7 +55,8 @@ export interface FieldConstraints {
 /**
  * One of Laravel's conditional required rules: `with` (any of `fields` present), `withAll` (all
  * present), `without` (any absent), `withoutAll` (all absent), `if` (`fields[0]` equals one of
- * `values`, where `null` matches an absent value), `unless` (equals none), `ifAccepted` / `ifDeclined` (`fields[0]` is accepted / declined).
+ * `values`), `unless` (equals none), `ifAccepted` / `ifDeclined` (`fields[0]` is accepted / declined).
+ * A `null` in `values` matches an absent value, except in a `requiredWhen` `if`: see `isRequired()`.
  */
 export interface RequiredCondition {
   rule: 'with' | 'withAll' | 'without' | 'withoutAll' | 'if' | 'unless' | 'ifAccepted' | 'ifDeclined';
@@ -111,8 +112,9 @@ export interface FieldDescriptor {
   /** Per mode, the field is required when any condition holds; see `isRequired()`. */
   requiredWhen?: { create?: RequiredCondition[]; update?: RequiredCondition[] };
   /**
-   * A required rule the client cannot evaluate (e.g. `Rule::requiredIf(closure)`): only the server
-   * decides, so the client neither marks nor checks it beyond `required` and `requiredWhen`.
+   * A required rule the client cannot evaluate, e.g. `Rule::requiredIf(closure)` or a create
+   * condition on a field whose default the form does not hold: only the server decides, so the
+   * client neither marks nor checks it beyond `required` and `requiredWhen`.
    */
   requiredConditional?: boolean;
   nullable?: boolean;

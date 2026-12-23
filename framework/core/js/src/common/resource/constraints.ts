@@ -31,10 +31,10 @@ function comparable(value: unknown): string[] {
 }
 
 /**
- * Whether one `requiredWhen` condition holds for the given form values, keyed by field name. A
- * field missing from `values` (hidden, or not in the form) is absent. Presence follows Laravel:
- * not null, not a blank string, not an empty array. A `null` in the `values` of `if` / `unless`
- * matches a null or missing value.
+ * Whether one `requiredWhen` or `ui.visibleWhen` condition holds for the given form values, keyed
+ * by field name. A field missing from `values` (hidden, or not in the form) is absent. Presence
+ * follows Laravel: not null, not a blank string, not an empty array. A `null` in the `values` of
+ * `if` / `unless` matches a null or missing value; `isRequired()` leaves such an `if` to the server.
  */
 export function conditionHolds(condition: RequiredCondition, values: Record<string, unknown>): boolean {
   const present = (name: string) => !isAbsent(values[name]);
@@ -72,10 +72,14 @@ export function conditionHolds(condition: RequiredCondition, values: Record<stri
 /**
  * Whether the field is required in `mode`: unconditionally (`required`), or because one of its
  * `requiredWhen` conditions holds for `values` (the form's current values by field name; omitted
- * means an empty form). `requiredConditional` adds nothing here: the server decides those.
+ * means an empty form). `requiredConditional` adds nothing here: the server decides those, and
+ * whether an `if` on a null value applies.
  */
 export function isRequired(descriptor: FieldDescriptor, mode: FormMode, values: Record<string, unknown> = {}): boolean {
   if (descriptor.required?.[mode]) return true;
 
-  return (descriptor.requiredWhen?.[mode] ?? []).some((condition) => conditionHolds(condition, values));
+  return (descriptor.requiredWhen?.[mode] ?? []).some(
+    // Laravel skips `required_if` when the other field is not sent, as an untouched null is not.
+    (condition) => !(condition.rule === 'if' && (values[condition.fields[0]] ?? null) === null) && conditionHolds(condition, values)
+  );
 }

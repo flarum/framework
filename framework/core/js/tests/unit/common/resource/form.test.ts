@@ -299,6 +299,28 @@ describe('ResourceFormState', () => {
     expect(state.buildSaveData()).toEqual({ channel: 'shop' });
   });
 
+  test('a ui.widget field starts from its default too, so a condition on it is judged with that value', async () => {
+    serve(
+      descriptor([
+        fd('body', 'string', { default: 'Hello', ui: { widget: 'textarea' } }),
+        fd('plain', 'string', { ui: { widget: 'textarea' } }),
+        fd('reason', 'string', { requiredWhen: { create: [{ rule: 'without', fields: ['body'] }] } }),
+      ])
+    );
+    const state = await ResourceFormState.create(new ResourceDefinition<Thing>('things'), null);
+
+    expect(state.stream('body')()).toBe('Hello');
+    expect(state.isDirty('body')).toBe(false);
+    expect(state.isRequired('reason')).toBe(false);
+    expect(state.stream('plain')()).toBe('');
+
+    const unsaved = await ResourceFormState.create(new ResourceDefinition<Thing>('things'), app.store.createRecord<Thing>('things'));
+    const editing = await ResourceFormState.create(new ResourceDefinition<Thing>('things'), thing);
+
+    expect(unsaved.stream('body')()).toBe('Hello');
+    expect(editing.stream('body')()).toBe('');
+  });
+
   test('defaults apply to new records only, and never over a value the record already has', async () => {
     serve(descriptor([fd('title', 'string', { default: 'Untitled' })]));
 

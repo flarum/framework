@@ -232,8 +232,10 @@ class ResourceDescriber
                 $fields[] = $description;
             }
 
-            // The create form starts from a published default, unless the field gets no input.
-            $inForm = isset($description['default']) && ($description['ui']['widget'] ?? null) !== 'hidden';
+            // The create form starts from a published default, unless the field has no input or can be hidden.
+            $inForm = isset($description['default'])
+                && ($description['ui']['widget'] ?? null) !== 'hidden'
+                && ! isset($description['ui']['visibleWhen']);
 
             if (! $inForm && $this->fields->createFillsIn($field) !== false) {
                 $serverFilled[] = $field->name;

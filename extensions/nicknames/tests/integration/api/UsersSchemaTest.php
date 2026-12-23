@@ -9,6 +9,9 @@
 
 namespace Flarum\Nicknames\Tests\integration;
 
+use Flarum\Api\Resource\UserResource;
+use Flarum\Api\Schema;
+use Flarum\Extend;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
@@ -119,6 +122,18 @@ class UsersSchemaTest extends TestCase
         $this->assertArrayNotHasKey('required', $username);
         $this->assertArrayNotHasKey('create', $username['requiredWhen'] ?? []);
         $this->assertArrayNotHasKey('requiredConditional', $username);
+    }
+
+    #[Test]
+    public function random_usernames_leave_a_requirement_on_update_in_place()
+    {
+        $this->setting('flarum-nicknames.random_username', true);
+        $this->extend(
+            (new Extend\ApiResource(UserResource::class))
+                ->field('username', fn (Schema\Str $field) => $field->requiredOnUpdate())
+        );
+
+        $this->assertSame(['update' => true], $this->fields(1)['username']['required'] ?? null);
     }
 
     #[Test]

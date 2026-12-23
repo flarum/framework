@@ -58,6 +58,16 @@ describe('field constraints', () => {
     expect(isRequired(fd('x', 'string', { required: { create: true } }), 'create')).toBe(true);
   });
 
+  test('a null in the values of a required `if` never makes the field required: Laravel skips a field that is not sent', () => {
+    const d = (rule: 'if' | 'unless') => fd('a', 'string', { requiredWhen: { create: [{ rule, fields: ['b'], values: [null, 'x'] }] } });
+
+    expect(isRequired(d('if'), 'create', {})).toBe(false);
+    expect(isRequired(d('if'), 'create', { b: null })).toBe(false);
+    expect(isRequired(d('if'), 'create', { b: 'x' })).toBe(true);
+    expect(isRequired(d('unless'), 'create', {})).toBe(false);
+    expect(isRequired(d('unless'), 'create', { b: 'y' })).toBe(true);
+  });
+
   test('constraintsFor() uses constraintsOnUpdate on update only', () => {
     const d = fd('a', 'string', { constraints: { minLength: 1 }, constraintsOnUpdate: { maxLength: 2 } });
 

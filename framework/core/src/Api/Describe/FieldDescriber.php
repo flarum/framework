@@ -140,6 +140,7 @@ class FieldDescriber
         $visible = $this->visible($field, $contexts);
 
         $conditional = false;
+        $publishDefault = false;
         $writable = [];
         $required = [];
         $requiredWhen = [];
@@ -150,6 +151,8 @@ class FieldDescriber
             [$isWritable, $failed] = $this->writable($field, $contexts[$mode]);
 
             $conditional = $conditional || $failed;
+            // A default only fills a create form, and a check that failed only guesses that there is one.
+            $publishDefault = $publishDefault || ($mode === 'create' && $isWritable && ! $failed);
 
             if ($isWritable) {
                 $writable[$mode] = true;
@@ -235,10 +238,7 @@ class FieldDescriber
                 $description['enumLabels'] = $enumLabels;
             }
 
-            // A default only fills a create form.
-            $default = isset($writable['create'])
-                ? $this->defaultValue($field, $kind)
-                : null;
+            $default = $publishDefault ? $this->defaultValue($field, $kind) : null;
 
             if ($default !== null) {
                 $description['default'] = $default;

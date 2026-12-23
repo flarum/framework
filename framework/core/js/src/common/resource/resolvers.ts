@@ -107,7 +107,7 @@ export const WIDGET_ALIASES: Record<string, string> = { color: 'color-preview' }
 export function defaultInputResolvers(): ItemList<InputResolver> {
   const resolvers = new ItemList<InputResolver>();
 
-  // The inputs read a string, so a missing value starts empty.
+  // The inputs read a string, so a missing value starts empty; a new record's starts from the default.
   resolvers.add(
     'widget',
     (descriptor) => {
@@ -117,7 +117,7 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
       return {
         input: { type: WIDGET_ALIASES[widget] ?? widget, ...stringAttrs(descriptor) },
-        value: (model) => (model?.attribute(descriptor.name) as string | null | undefined) ?? '',
+        value: (model) => model?.attribute(descriptor.name) ?? (model?.exists ? null : descriptor.default) ?? '',
         serialize: serializer(descriptor, (value) => value, ''),
       };
     },
