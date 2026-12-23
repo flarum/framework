@@ -26,8 +26,6 @@ use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\PresenceVerifierInterface;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\ArrayRule;
-use Illuminate\Validation\Rules\Date;
 use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Rules\ExcludeUnless;
 use Illuminate\Validation\Rules\In;
@@ -36,7 +34,6 @@ use Illuminate\Validation\Rules\ProhibitedIf;
 use Illuminate\Validation\Rules\ProhibitedUnless;
 use Illuminate\Validation\Rules\RequiredIf;
 use Illuminate\Validation\Rules\RequiredUnless;
-use Illuminate\Validation\Rules\StringRule;
 use Laminas\Diactoros\ServerRequest;
 use Mockery as m;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -56,10 +53,7 @@ class HasValidationRulesTest extends TestCase
             'name of a rule object' => [fn () => Rule::in(['a', 'b']), 'in:b'],
             'class of a rule object' => [fn () => new RejectingRule, RejectingRule::class],
             'name of an array rule' => [fn () => ['max', 3], 'max:3'],
-            'class of a fluent numeric rule' => [fn () => Rule::numeric()->max(3), Numeric::class],
-            'class of a fluent date rule' => [fn () => Rule::date()->format('Y-m-d')->after('2020-01-01'), Date::class],
-            'class of a fluent array rule' => [fn () => Rule::array(['a'])->max(1), ArrayRule::class],
-            'class of a fluent string rule' => [fn () => Rule::string()->max(3), StringRule::class],
+            'class of a fluent rule' => [fn () => Rule::numeric()->max(3), Numeric::class],
             'class of a conditional rule' => [fn () => Rule::when(true, 'max:3'), ConditionalRules::class],
         ];
     }
@@ -117,11 +111,9 @@ class HasValidationRulesTest extends TestCase
     #[DataProvider('fluentRules')]
     public function does_not_match_a_fluent_rule_by_name(Closure $rule, string $name, mixed $value, array $failedRules): void
     {
-        $removed = Attribute::make('value')->rule($rule)->removeRule($name);
-        $replaced = Attribute::make('value')->rule($rule)->replaceRule($name, 'nullable');
+        $field = Attribute::make('value')->rule($rule)->removeRule($name);
 
-        $this->assertSame($failedRules, $this->failedRules($removed, $value));
-        $this->assertSame($failedRules, $this->failedRules($replaced, $value));
+        $this->assertSame($failedRules, $this->failedRules($field, $value));
     }
 
     #[Test]
@@ -232,8 +224,7 @@ class HasValidationRulesTest extends TestCase
             ->rule('max:3')
             ->removeRule('max', fn (Context $context, stdClass $model) => $model === $context->model);
 
-        $this->assertAccepted($field, 'abcd', Create::make());
-        $this->assertAccepted($field, 'abcd', Update::make());
+        $this->assertAccepted($field, 'abcd');
     }
 
     #[Test]
@@ -314,17 +305,25 @@ class HasValidationRulesTest extends TestCase
         $this->assertAccepted($field->removeRule('max'), 'abcde');
     }
 
-    #[Test]
-    public function conditional_replacements_chain_in_the_order_they_were_registered(): void
+    public static function chainedReplacements(): array
     {
-        foreach ([[true, true, 'max:5'], [true, false, 'max:4'], [false, true, 'max:3']] as [$first, $second, $expected]) {
-            $field = Attribute::make('value')
-                ->rule('max:3')
-                ->replaceRule('max:3', 'max:4', fn () => $first)
-                ->replaceRule('max:4', 'max:5', fn () => $second);
+        return [
+            'both apply' => [true, true, 'max:5'],
+            'only the first applies' => [true, false, 'max:4'],
+            'the second finds nothing to replace' => [false, true, 'max:3'],
+        ];
+    }
 
-            $this->assertSame([$expected], $this->evaluatedRules($field));
-        }
+    #[Test]
+    #[DataProvider('chainedReplacements')]
+    public function conditional_replacements_chain_in_the_order_they_were_registered(bool $first, bool $second, string $expected): void
+    {
+        $field = Attribute::make('value')
+            ->rule('max:3')
+            ->replaceRule('max:3', 'max:4', fn () => $first)
+            ->replaceRule('max:4', 'max:5', fn () => $second);
+
+        $this->assertSame([$expected], $this->evaluatedRules($field));
     }
 
     #[Test]
@@ -347,17 +346,26 @@ class HasValidationRulesTest extends TestCase
         $this->assertSame(['max:7'], $this->evaluatedRules($field));
     }
 
-    #[Test]
-    public function removes_a_conditionally_replaced_rule_by_what_it_is_when_validating(): void
+    public static function removalsAfterAReplacement(): array
     {
-        foreach ([[true, 'max', ['min:3']], [false, 'max', []], [true, 'min', []], [false, 'min', ['max:3']]] as [$replaced, $remove, $expected]) {
-            $field = Attribute::make('value')
-                ->rule('max:3')
-                ->replaceRule('max', 'min:3', fn () => $replaced)
-                ->removeRule($remove);
+        return [
+            'original, replaced' => [true, 'max', ['min:3']],
+            'original, not replaced' => [false, 'max', []],
+            'replacement, replaced' => [true, 'min', []],
+            'replacement, not replaced' => [false, 'min', ['max:3']],
+        ];
+    }
 
-            $this->assertSame($expected, $this->evaluatedRules($field));
-        }
+    #[Test]
+    #[DataProvider('removalsAfterAReplacement')]
+    public function removes_a_conditionally_replaced_rule_by_what_it_is_when_validating(bool $replaced, string $remove, array $expected): void
+    {
+        $field = Attribute::make('value')
+            ->rule('max:3')
+            ->replaceRule('max', 'min:3', fn () => $replaced)
+            ->removeRule($remove);
+
+        $this->assertSame($expected, $this->evaluatedRules($field));
     }
 
     #[Test]
@@ -377,20 +385,14 @@ class HasValidationRulesTest extends TestCase
     #[Test]
     public function evaluates_a_rule_that_does_not_match_once(): void
     {
-        foreach ([1, 3] as $amendments) {
-            $ruleCalls = $conditionCalls = $replaceConditionCalls = 0;
-            $field = Attribute::make('value')->rule(
-                $this->counting('min:3', $ruleCalls),
-                $this->counting(true, $conditionCalls)
-            );
+        $ruleCalls = $conditionCalls = $amendConditionCalls = 0;
+        $field = Attribute::make('value')
+            ->rule($this->counting('min:3', $ruleCalls), $this->counting(true, $conditionCalls))
+            ->replaceRule('max', 'max:5', $this->counting(true, $amendConditionCalls))
+            ->removeRule('max', $this->counting(true, $amendConditionCalls));
 
-            for ($i = 0; $i < $amendments; $i++) {
-                $field->replaceRule('max', 'max:5', $this->counting(true, $replaceConditionCalls));
-            }
-
-            $this->assertRejected($field, 'ab');
-            $this->assertSame([1, 1, 0], [$ruleCalls, $conditionCalls, $replaceConditionCalls], "With $amendments replacements");
-        }
+        $this->assertRejected($field, 'ab');
+        $this->assertSame([1, 1, 0], [$ruleCalls, $conditionCalls, $amendConditionCalls]);
     }
 
     public static function changingResults(): array

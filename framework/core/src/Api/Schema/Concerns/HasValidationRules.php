@@ -132,7 +132,8 @@ trait HasValidationRules
 
     /**
      * The registered rules. One whose removal or replacement is only decided when validating is
-     * listed with its original rule and condition.
+     * listed with its original rule and condition. Adding these entries again from their `rule` and
+     * `condition` loses such a pending removal or replacement.
      */
     public function getRules(): array
     {
