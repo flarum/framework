@@ -11,6 +11,8 @@ namespace Flarum\Api\Schema\Concerns;
 
 use Flarum\Api\Context;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationRuleParser;
+use Stringable;
 
 trait HasValidationRules
 {
@@ -63,6 +65,50 @@ trait HasValidationRules
         $this->rules[] = compact('rule', 'condition');
 
         return $this;
+    }
+
+    /**
+     * Stop a rule that core or another extension put on this field from applying.
+     *
+     * A rule can be matched in three ways:
+     * - by its name: `max`
+     * - by its name and any of its parameters, whatever their position: `required_without:token`
+     *   also matches `required_without:token,nickname`, and `unique:users,id` matches a unique
+     *   rule on another column, as that carries its ID column (`unique:users,email,NULL,id`).
+     * - by the class of a rule object that a closure returns or that was set through `rules()`:
+     *   `Password::class`. `in()` and `notIn()` store their rule as a string, as does `rule()`
+     *   when given an object that can be cast to one, such as `Rule::exists()`, so match those
+     *   by name.
+     *
+     * Match fluent and conditional rules by class: `Rule::numeric()->max(3)` and `Rule::when()`
+     * are one object, so `max` doesn't match them, and removing one drops all its constraints.
+     *
+     * Every matching rule registered so far is affected. If none matches, nothing happens.
+     * A closure validation rule has no name, so it can't be singled out.
+     *
+     * Removing a type rule such as `string` or `integer` removes the field's only type check.
+     *
+     * @param bool|callable $condition where to remove the rule, evaluated when validating like the condition of `rule()`.
+     */
+    public function removeRule(string $rule, bool|callable $condition = true): static
+    {
+        return $this->amendRules($rule, $condition);
+    }
+
+    /**
+     * Replace a rule that core or another extension put on this field.
+     *
+     * The replacement keeps the position and the condition of the rule it replaces, whereas
+     * `removeRule()` followed by `rule()` adds the new rule at the end, without the old condition.
+     *
+     * If no rule matches, the replacement is not applied either. For a limit your extension
+     * depends on, use `removeRule()` and `rule()`.
+     *
+     * @see self::removeRule() for how rules are matched.
+     */
+    public function replaceRule(string $rule, string|callable $replacement, bool|callable $condition = true): static
+    {
+        return $this->amendRules($rule, $condition, $replacement);
     }
 
     public function getRules(): array
@@ -166,6 +212,66 @@ trait HasValidationRules
     public function items(int $count, bool|callable $condition = true): static
     {
         return $this->rule("size:$count", $condition);
+    }
+
+    protected function amendRules(string $search, bool|callable $condition, string|callable|null $replacement = null): static
+    {
+        $rules = [];
+
+        foreach ($this->rules as $entry) {
+            $isString = is_string($entry['rule']);
+
+            if ($isString && ! $this->ruleMatches($entry['rule'], $search)) {
+                $rules[] = $entry;
+
+                continue;
+            }
+
+            if ($isString && $condition === true) {
+                if ($replacement !== null) {
+                    $rules[] = ['rule' => $replacement, 'condition' => $entry['condition']];
+                }
+
+                continue;
+            }
+
+            // What a closure returns is only known when validating, so the match is part of the condition.
+            $amended = fn (Context $context) => $this->evaluate($context, $condition)
+                && $this->ruleMatches($this->evaluate($context, $entry['rule']), $search);
+
+            $rules[] = [
+                'rule' => $entry['rule'],
+                'condition' => fn (Context $context) => $this->evaluate($context, $entry['condition']) && ! $amended($context),
+            ];
+
+            if ($replacement !== null) {
+                $rules[] = [
+                    'rule' => $replacement,
+                    'condition' => fn (Context $context) => $this->evaluate($context, $entry['condition']) && $amended($context),
+                ];
+            }
+        }
+
+        $this->rules = $rules;
+
+        return $this;
+    }
+
+    protected function ruleMatches(mixed $rule, string $search): bool
+    {
+        if ($rule instanceof $search) {
+            return true;
+        }
+
+        // Closures, `ValidationRule` and `Rule::when()` objects have no name, and the parser throws on them.
+        if (is_object($rule) && ! $rule instanceof Stringable) {
+            return false;
+        }
+
+        [$name, $parameters] = ValidationRuleParser::parse($rule);
+        [$searchName, $searchParameters] = ValidationRuleParser::parse($search);
+
+        return $name === $searchName && ! array_diff($searchParameters, $parameters);
     }
 
     protected function evaluate(Context $context, mixed $callback): mixed
