@@ -36,9 +36,11 @@ use Tobyz\JsonApiServer\Schema\Type\Number;
  * is flagged `conditional`. Requirements are described per write
  * mode: `required` when unconditional, `requiredWhen` for Laravel's conditional
  * required rules, and `requiredConditional` when a required-type rule cannot
- * be described, so the server decides. Constraints come from the same
- * evaluated rules: `constraints` for create (or update, when the field cannot
- * be created), and `constraintsOnUpdate` when update's differ.
+ * be described, so the server decides. Create fills in the default of a missing
+ * field before validating: a static default lifts the requirement, a closure
+ * default leaves it to the server. Constraints come from the same evaluated
+ * rules: `constraints` for create (or update, when the field cannot be
+ * created), and `constraintsOnUpdate` when update's differ.
  *
  * @internal Not part of the extension API; use the extenders.
  *
@@ -155,6 +157,17 @@ class FieldDescriber
                 $requirements = $rules[$mode] === null
                     ? ['always' => false, 'when' => [], 'undescribable' => true]
                     : RuleHints::requirements($rules[$mode]);
+
+                if ($mode === 'create' && $rules[$mode] !== null && ($filledIn = $this->createFillsIn($field)) !== false) {
+                    $requirements = [
+                        'always' => false,
+                        'when' => [],
+                        'undescribable' => $filledIn === null && array_filter($requirements) !== [],
+                    ];
+
+                    // Its rules only judge a value that is sent, as next to `sometimes`.
+                    $rules[$mode][] = 'sometimes';
+                }
 
                 if ($requirements['always']) {
                     $required[$mode] = true;
@@ -422,14 +435,18 @@ class FieldDescriber
         }
 
         try {
-            // A value list built by a closure may hold data the actor cannot see: never published.
-            return array_map(
-                fn (array $entry) => $entry['computed'] && RuleHints::isValueList($entry['rule']) ? RuleHints::SERVER_ONLY : $entry['rule'],
-                $field->getEvaluatedRules($context->withField($field))
-            );
+            $evaluated = $field->getEvaluatedRules($context->withField($field));
         } catch (Throwable) {
             return null;
         }
+
+        return array_map(function (array $entry) {
+            // Read once: a rule object may give another text on the next cast.
+            $rule = RuleHints::read($entry['rule']);
+
+            // A value list built by a closure may hold data the actor cannot see: never published.
+            return $entry['computed'] && is_string($rule) && RuleHints::isValueList($rule) ? RuleHints::SERVER_ONLY : $rule;
+        }, $evaluated);
     }
 
     /**
@@ -652,6 +669,8 @@ class FieldDescriber
         }
 
         $custom = $field->getValidationMessages($context->withField($field));
+        // The first message for a constraint is kept: an own `filled` message goes before the one of `required`.
+        $custom = array_intersect_key($custom, ['filled' => true, $field->name.'.filled' => true]) + $custom;
         $attributes = method_exists($field, 'getValidationAttributes') ? $field->getValidationAttributes($context->withField($field)) : [];
 
         $attribute = is_string($attributes[$field->name] ?? null) ? $attributes[$field->name] : StrHelper::lower($label);
@@ -747,6 +766,21 @@ class FieldDescriber
             'required_if_accepted', 'required_if_declined' => [':other' => $first === null ? null : $other($first)],
             default => [],
         };
+    }
+
+    /**
+     * Whether create gives a missing field a value that satisfies `required`; null
+     * when a closure computes the default, so only the server knows.
+     */
+    protected function createFillsIn(Field $field): ?bool
+    {
+        if (! $field->default) {
+            return false;
+        }
+
+        return method_exists($field, 'hasStaticDefault') && method_exists($field, 'getStaticDefault') && $field->hasStaticDefault()
+            ? filled($field->getStaticDefault())
+            : null;
     }
 
     /**

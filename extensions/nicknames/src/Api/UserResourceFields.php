@@ -79,7 +79,8 @@ class UserResourceFields
         if ($settings->get('flarum-nicknames.random_username')) {
             $field = $field
                 ->requiredOnCreateWithout(['token', 'nickname'])
-                // Changes nothing on save, as the default is always filled in; it tells the resource schema the username is optional.
+                // Changes nothing on save, as the default is always filled in; it tells the resource schema,
+                // which never evaluates a closure default, that the username is optional.
                 ->rule('sometimes')
                 ->default(fn () => resolve(RandomUsernameGenerator::class)->generate());
         }

@@ -21,6 +21,7 @@ use Flarum\User\User;
 use Illuminate\Validation\Rule;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
+use Stringable;
 
 /**
  * What a descriptor tells each actor: only the type-level shape their permissions allow,
@@ -129,6 +130,18 @@ class DescriptorPrivacyTest extends TestCase
                     ->visible(false)
                     ->writable()
                     ->rule(fn () => Rule::notIn(User::query()->pluck('email')->all())),
+                Schema\Str::make('inGroupNamesStringable')
+                    ->visible(false)
+                    ->writable()
+                    ->rule(fn () => new ScratchStringableRule('in:'.Group::query()->pluck('name_singular')->implode(','))),
+                Schema\Str::make('notInEmailsStringable')
+                    ->visible(false)
+                    ->writable()
+                    ->rule(fn () => new ScratchStringableRule('not_in:'.User::query()->pluck('email')->implode(','))),
+                Schema\Str::make('changingRule')
+                    ->visible(false)
+                    ->writable()
+                    ->rule(fn () => new ScratchStringableRule('max:5', 'in:HiddenGroupSingular')),
             ]),
         );
     }
@@ -454,13 +467,36 @@ class DescriptorPrivacyTest extends TestCase
         $this->assertSame('static-default', $fields['staticDefault']['default'] ?? null);
 
         // An `in:` list built from rows the actor cannot list, and a `not_in:` deny-list.
-        $this->assertArrayNotHasKey('constraints', $fields['inGroupNames']);
-        $this->assertArrayNotHasKey('constraints', $fields['notInEmails']);
+        foreach (['inGroupNames', 'notInEmails', 'inGroupNamesStringable', 'notInEmailsStringable'] as $name) {
+            $this->assertArrayNotHasKey('constraints', $fields[$name], $name);
+        }
+
+        // The text that is checked is the text that is described.
+        $this->assertSame(['maxLength' => 5], $fields['changingRule']['constraints']);
 
         // `unique` and `exists` name no table or column.
         $json = json_encode($fields['uniqueAndExists']);
         $this->assertStringNotContainsString('name_singular', $json);
         $this->assertStringNotContainsString('groups', $json);
         $this->assertStringNotContainsString('"users"', $json);
+    }
+}
+
+/**
+ * A custom rule object read through its string form, which may differ on a later cast.
+ */
+class ScratchStringableRule implements Stringable
+{
+    /** @var string[] */
+    private array $texts;
+
+    public function __construct(string ...$texts)
+    {
+        $this->texts = $texts;
+    }
+
+    public function __toString(): string
+    {
+        return count($this->texts) > 1 ? array_shift($this->texts) : $this->texts[0];
     }
 }

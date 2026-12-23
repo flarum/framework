@@ -18,7 +18,9 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\ExcludeIf;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 use stdClass;
+use Stringable;
 
 class RuleHintsTest extends TestCase
 {
@@ -341,12 +343,54 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function value_lists_are_recognised_in_every_form()
     {
-        foreach (['in:a,b', 'required|not_in:x', 'enum:'.stdClass::class, Rule::in(['a']), Rule::notIn(['a'])] as $rule) {
-            $this->assertTrue(RuleHints::isValueList($rule), is_string($rule) ? $rule : get_class($rule));
+        foreach (['in:a,b', 'required|not_in:x', 'enum:'.stdClass::class, Rule::in(['a']), Rule::notIn(['a']), Rule::enum(RuleHintsColour::class)] as $rule) {
+            $this->assertTrue(RuleHints::isValueList(RuleHints::read($rule)), is_string($rule) ? $rule : get_class($rule));
         }
 
-        foreach (['max:5', 'required', 'regex:/in:a/', fn () => 'in:a', null] as $rule) {
-            $this->assertFalse(RuleHints::isValueList($rule));
+        foreach (['max:5', 'required', 'regex:/in:a/'] as $rule) {
+            $this->assertFalse(RuleHints::isValueList($rule), $rule);
+        }
+    }
+
+    #[Test]
+    public function a_rule_object_is_cast_once()
+    {
+        $rule = new class implements Stringable {
+            public int $casts = 0;
+
+            public function __toString(): string
+            {
+                $this->casts++;
+
+                return 'in:a,b';
+            }
+        };
+
+        $this->assertSame(['enum' => ['a', 'b']], RuleHints::parse([RuleHints::read($rule)]));
+        $this->assertSame(1, $rule->casts);
+    }
+
+    #[Test]
+    public function a_rule_object_whose_cast_throws_drops_only_that_rule()
+    {
+        $rule = new class implements Stringable {
+            public function __toString(): string
+            {
+                throw new RuntimeException('unreadable');
+            }
+        };
+
+        $this->assertNull(RuleHints::read($rule));
+        $this->assertSame(['maxLength' => 5], RuleHints::parse([$rule, 'max:5']));
+    }
+
+    #[Test]
+    public function rules_that_only_the_server_can_evaluate_are_not_cast()
+    {
+        $throws = fn () => throw new RuntimeException('evaluated');
+
+        foreach ([Rule::requiredIf($throws), Rule::excludeIf($throws), Rule::when($throws, ['in:a'])] as $rule) {
+            $this->assertSame($rule, RuleHints::read($rule));
         }
     }
 
@@ -593,6 +637,7 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function rules_map_to_the_constraint_keys_they_produce()
     {
+        $this->assertSame(['required', 'filled'], RuleHints::constraintKeys('required'));
         $this->assertSame(['required'], RuleHints::constraintKeys('required_without'));
         $this->assertSame([], RuleHints::constraintKeys('required_array_keys'));
         $this->assertSame(['pattern'], RuleHints::constraintKeys('regex'));

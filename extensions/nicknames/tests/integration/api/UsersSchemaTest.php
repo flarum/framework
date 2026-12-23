@@ -118,6 +118,7 @@ class UsersSchemaTest extends TestCase
 
         $this->assertArrayNotHasKey('required', $username);
         $this->assertArrayNotHasKey('create', $username['requiredWhen'] ?? []);
+        $this->assertArrayNotHasKey('requiredConditional', $username);
     }
 
     #[Test]

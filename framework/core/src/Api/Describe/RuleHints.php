@@ -16,8 +16,6 @@ use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Rules\ExcludeUnless;
-use Illuminate\Validation\Rules\In;
-use Illuminate\Validation\Rules\NotIn;
 use Illuminate\Validation\Rules\ProhibitedIf;
 use Illuminate\Validation\Rules\ProhibitedUnless;
 use Illuminate\Validation\Rules\RequiredIf;
@@ -423,7 +421,7 @@ class RuleHints
      */
     public static function constraintKeys(string $rule): array
     {
-        if ($rule === 'required' || (str_starts_with($rule, 'required_') && ! in_array($rule, self::NOT_REQUIRED_RULES, true))) {
+        if (str_starts_with($rule, 'required_') && ! in_array($rule, self::NOT_REQUIRED_RULES, true)) {
             return ['required'];
         }
 
@@ -431,6 +429,8 @@ class RuleHints
         $upper = ['maxLength', 'maximum', 'maxItems'];
 
         return match ($rule) {
+            // `parse()` reports it as `filled` next to `sometimes`.
+            'required' => ['required', 'filled'],
             'regex', 'digits', 'digits_between' => ['pattern'],
             'min', 'gte' => $lower,
             'max', 'lte' => $upper,
@@ -446,21 +446,13 @@ class RuleHints
     }
 
     /**
-     * Whether a rule is a list of allowed or forbidden values (`in`, `not_in`,
-     * `enum`). A closure building such a list may read data the actor cannot see
-     * (`Rule::in(Group::pluck(...))`), so the describer replaces it with
-     * {@see self::SERVER_ONLY} rather than publishing the list.
+     * Whether a rule's text, as given by {@see self::read()}, is a list of allowed
+     * or forbidden values (`in`, `not_in`, `enum`). A closure building such a list
+     * may read data the actor cannot see (`Rule::in(Group::pluck(...))`), so the
+     * describer replaces it with {@see self::SERVER_ONLY} rather than publishing it.
      */
-    public static function isValueList(mixed $rule): bool
+    public static function isValueList(string $rule): bool
     {
-        if ($rule instanceof In || $rule instanceof NotIn || $rule instanceof Enum) {
-            return true;
-        }
-
-        if (! is_string($rule)) {
-            return false;
-        }
-
         foreach (explode('|', $rule) as $part) {
             if (in_array(strtolower(static::split($part)[0]), ['in', 'not_in', 'enum'], true)) {
                 return true;
@@ -608,13 +600,37 @@ class RuleHints
     }
 
     /**
-     * Reads rule objects through their string form where that is safe.
+     * Reads a rule object through its string form where that is safe; null when
+     * it says nothing.
      *
      * Objects whose string form runs a closure (`Rule::requiredIf(fn)`,
      * `Rule::excludeIf(fn)`, ...) are kept for `requirements()`, as is
      * `Rule::when()`. `Rule::enum()` is only read for backed enums, the only
      * ones a submitted value can match.
-     *
+     */
+    public static function read(mixed $rule): mixed
+    {
+        if ($rule instanceof Enum) {
+            $type = (fn () => $this->type)->call($rule);
+
+            if (! is_string($type) || ! is_subclass_of($type, BackedEnum::class)) {
+                return null;
+            }
+        }
+
+        if (! $rule instanceof Stringable || (static::isConditionRule($rule) && ! is_bool($rule->condition))) {
+            return $rule;
+        }
+
+        try {
+            // `Rule::requiredIf(false)` and friends stringify to nothing.
+            return (string) $rule ?: null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
      * @param iterable<mixed>|string $rules
      * @return list<mixed>
      */
@@ -627,32 +643,11 @@ class RuleHints
         $normalized = [];
 
         foreach ($rules as $rule) {
-            if ($rule instanceof Enum) {
-                $type = (fn () => $this->type)->call($rule);
+            $rule = static::read($rule);
 
-                if (! is_string($type) || ! is_subclass_of($type, BackedEnum::class)) {
-                    continue;
-                }
-            } elseif (static::isConditionRule($rule) && ! is_bool($rule->condition)) {
+            if ($rule !== null) {
                 $normalized[] = $rule;
-
-                continue;
             }
-
-            if ($rule instanceof Stringable && ! $rule instanceof ConditionalRules) {
-                try {
-                    $rule = (string) $rule;
-                } catch (Throwable) {
-                    continue;
-                }
-
-                // `Rule::requiredIf(false)` and friends stringify to nothing.
-                if ($rule === '') {
-                    continue;
-                }
-            }
-
-            $normalized[] = $rule;
         }
 
         return $normalized;

@@ -17,6 +17,7 @@ use Flarum\Api\Describe\ResourceDescriber;
 use Flarum\Api\Endpoint;
 use Flarum\Api\JsonApi;
 use Flarum\Api\Resource\AbstractDatabaseResource;
+use Flarum\Api\Resource\GroupResource;
 use Flarum\Api\Resource\PostResource;
 use Flarum\Api\Schema;
 use Flarum\Api\Sort\SortColumn;
@@ -30,7 +31,9 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Laminas\Diactoros\ServerRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Tobyz\JsonApiServer\Schema\Field\Relationship;
 
@@ -328,6 +331,115 @@ class InferenceTest extends TestCase
 
         $this->assertArrayNotHasKey('required', $field);
         $this->assertSame(['filled' => true], $field['constraints'] ?? null);
+    }
+
+    /**
+     * @return array<string, array{string, array<string, mixed>}>
+     */
+    public static function defaults(): array
+    {
+        $without = [['rule' => 'without', 'fields' => ['flavour']]];
+
+        return [
+            'static default' => ['defaultRequired', [
+                'required' => ['update' => true],
+                'constraints' => ['filled' => true],
+                'constraintsOnUpdate' => [],
+            ]],
+            'static default that is falsy but not empty' => ['defaultFalse', [
+                'required' => ['update' => true],
+                'constraints' => ['filled' => true],
+                'constraintsOnUpdate' => [],
+            ]],
+            'static default, conditional rule' => ['defaultRequiredWhen', ['requiredWhen' => ['update' => $without]]],
+            'static default, undescribable rule' => ['defaultRequiredByClosure', []],
+            'static default, relationship' => ['defaultRelationship', ['required' => ['update' => true]]],
+            'null default' => ['defaultNull', ['required' => ['create' => true, 'update' => true]]],
+            'blank default' => ['defaultBlank', ['required' => ['create' => true, 'update' => true]]],
+            'empty array default' => ['defaultEmptyArray', ['required' => ['create' => true, 'update' => true]]],
+            'null default, conditional rule' => ['defaultNullRequiredWhen', ['requiredWhen' => ['create' => $without, 'update' => $without]]],
+            'closure default' => ['closureDefaultRequired', [
+                'required' => ['update' => true],
+                'requiredConditional' => true,
+                'constraints' => ['filled' => true],
+                'constraintsOnUpdate' => [],
+            ]],
+            'closure default, conditional rule' => ['closureDefaultRequiredWhen', [
+                'requiredWhen' => ['update' => $without],
+                'requiredConditional' => true,
+            ]],
+            'closure default, relationship' => ['closureDefaultRelationship', [
+                'required' => ['update' => true],
+                'requiredConditional' => true,
+            ]],
+            'closure default, not required' => ['closureDefaultOptional', ['constraints' => ['maxLength' => 5]]],
+            'closure default next to sometimes' => ['closureDefaultSometimes', ['constraints' => ['filled' => true]]],
+            'rules that throw' => ['defaultRulesThrow', ['requiredConditional' => true]],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('defaults')]
+    public function a_default_decides_what_create_requires(string $name, array $expected)
+    {
+        $keys = ['required', 'requiredWhen', 'requiredConditional', 'constraints', 'constraintsOnUpdate'];
+
+        $this->assertEquals($expected, array_intersect_key($this->field($this->describe(), $name), array_flip($keys)));
+    }
+
+    #[Test]
+    public function the_required_message_explains_filled_unless_filled_has_its_own()
+    {
+        $descriptor = $this->describe();
+
+        $field = $this->field($descriptor, 'defaultMessage');
+        $this->assertSame(['filled' => 'Must not be empty'], $field['constraints']['messages'] ?? null);
+        $this->assertSame(['required' => 'Must not be empty'], $field['constraintsOnUpdate']['messages'] ?? null);
+
+        $field = $this->field($descriptor, 'defaultOwnMessage');
+        $this->assertSame(['filled' => 'Own filled message'], $field['constraints']['messages'] ?? null);
+    }
+
+    #[Test]
+    public function create_accepts_what_a_default_makes_optional_but_not_an_empty_value()
+    {
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))
+                ->field('namePlural', fn (Schema\Str $field) => $field->default('Defaults'))
+                ->field('color', fn (Schema\Str $field) => $field->requiredOnCreateWith(['icon'])->default('#ff0000'))
+        );
+
+        $descriptor = $this->describe('groups');
+
+        $this->assertArrayNotHasKey('required', $this->field($descriptor, 'namePlural'));
+        $this->assertTrue($this->field($descriptor, 'namePlural')['constraints']['filled']);
+        $this->assertArrayNotHasKey('requiredWhen', $this->field($descriptor, 'color'));
+
+        $response = $this->createGroup(['nameSingular' => 'Default', 'icon' => 'fas fa-bolt']);
+        $body = (string) $response->getBody();
+
+        $this->assertSame(201, $response->getStatusCode(), $body);
+
+        $attributes = json_decode($body, true)['data']['attributes'];
+
+        $this->assertSame('Defaults', $attributes['namePlural']);
+        $this->assertSame('#ff0000', $attributes['color']);
+
+        $response = $this->createGroup(['nameSingular' => 'Default', 'namePlural' => '']);
+        $body = (string) $response->getBody();
+
+        $this->assertSame(422, $response->getStatusCode(), $body);
+        $this->assertSame('/data/attributes/namePlural', json_decode($body, true)['errors'][0]['source']['pointer']);
+    }
+
+    private function createGroup(array $attributes): ResponseInterface
+    {
+        return $this->send(
+            $this->request('POST', '/api/groups', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'groups', 'attributes' => $attributes]],
+            ])
+        );
     }
 
     #[Test]
@@ -779,6 +891,83 @@ class ScratchGroupResource extends AbstractDatabaseResource
                 ->required()
                 ->writable(),
             UntypedRelationship::make('untyped'),
+            Schema\Str::make('defaultRequired')
+                ->required()
+                ->default('x')
+                ->writable(),
+            Schema\Boolean::make('defaultFalse')
+                ->required()
+                ->default(false)
+                ->writable(),
+            Schema\Str::make('defaultRequiredWhen')
+                ->requiredWithout(['flavour'], true)
+                ->default('x')
+                ->writable(),
+            Schema\Str::make('defaultRequiredByClosure')
+                ->rule(fn () => Rule::requiredIf(fn () => true), fn (Context $context) => $context->creating())
+                ->default('x')
+                ->writable(),
+            Schema\Relationship\ToOne::make('defaultRelationship')
+                ->type('groups')
+                ->required()
+                ->default(['type' => 'groups', 'id' => '1'])
+                ->writable(),
+            Schema\Str::make('defaultNull')
+                ->required()
+                ->default(null)
+                ->writable(),
+            Schema\Str::make('defaultBlank')
+                ->required()
+                ->default(' ')
+                ->writable(),
+            Schema\Arr::make('defaultEmptyArray')
+                ->required()
+                ->default([])
+                ->writable(),
+            Schema\Str::make('defaultNullRequiredWhen')
+                ->requiredWithout(['flavour'], true)
+                ->default(null)
+                ->writable(),
+            Schema\Str::make('closureDefaultRequired')
+                ->required()
+                ->default(fn () => throw new RuntimeException('evaluated'))
+                ->writable(),
+            Schema\Str::make('closureDefaultRequiredWhen')
+                ->requiredWithout(['flavour'], true)
+                ->default(fn () => throw new RuntimeException('evaluated'))
+                ->writable(),
+            Schema\Relationship\ToOne::make('closureDefaultRelationship')
+                ->type('groups')
+                ->required()
+                ->default(fn () => throw new RuntimeException('evaluated'))
+                ->writable(),
+            Schema\Str::make('closureDefaultOptional')
+                ->maxLength(5)
+                ->default(fn () => throw new RuntimeException('evaluated'))
+                ->writable(),
+            Schema\Str::make('closureDefaultSometimes')
+                ->rule('sometimes')
+                ->required()
+                ->default(fn () => throw new RuntimeException('evaluated'))
+                ->writable(),
+            Schema\Str::make('defaultRulesThrow')
+                ->rule(fn () => throw new RuntimeException('row dependent'))
+                ->default('x')
+                ->writable(),
+            Schema\Str::make('defaultMessage')
+                ->required()
+                ->default('x')
+                ->validationMessages(['defaultMessage.required' => 'Must not be empty'])
+                ->writable(),
+            Schema\Str::make('defaultOwnMessage')
+                ->required()
+                ->rule('filled')
+                ->default('x')
+                ->validationMessages([
+                    'defaultOwnMessage.required' => 'Must not be empty',
+                    'defaultOwnMessage.filled' => 'Own filled message',
+                ])
+                ->writable(),
             Schema\Str::make('labelKey')
                 ->ui(['label' => 'core.admin.users.grid.columns.join_time.title', 'column' => true]),
             Schema\Str::make('labelLiteral')
