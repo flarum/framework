@@ -274,7 +274,7 @@ class Tag extends AbstractModel
      * for callers that, like the tags DiscussionPolicy, only look at
      * restricted tags.
      *
-     * @param int[]|null $grantedTagIds The result of `idsGrantedTo()`, if the caller already has it.
+     * @param int[]|null $grantedTagIds @internal The result of `idsGrantedTo()` for the same user and permission. Not checked.
      */
     public function scopeWhereHasPermission(Builder $query, User $user, string $currPermission, bool $openParents = false, ?array $grantedTagIds = null): Builder
     {
