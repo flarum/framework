@@ -53,6 +53,10 @@ class ScopeDiscussionVisibilityForAbility
         $onlyRestrictedTags = $ability !== 'view';
         $requiresPermittedTag = $onlyRestrictedTags && ! $hasGlobalPermission;
 
+        // Most actors have a moderation ability in no tag at all, and this scope
+        // runs many times per request: don't build subqueries that match nothing.
+        $noPermittedTag = $requiresPermittedTag && Tag::idsGrantedTo($actor, $permission) === [];
+
         $permittedTagIds = function ($query) use ($actor, $permission, $requiresPermittedTag) {
             Tag::query()->setQuery($query->from('tags'))->whereHasPermission($actor, $permission, $requiresPermittedTag)->select('tags.id');
         };
@@ -60,9 +64,15 @@ class ScopeDiscussionVisibilityForAbility
         // Exclude discussions with a counted tag that doesn't grant the
         // permission: a double notIn, because every such tag must grant it,
         // not just one.
-        $query->where(function ($query) use ($actor, $permission, $onlyRestrictedTags, $requiresPermittedTag, $permittedTagIds) {
+        $query->where(function ($query) use ($actor, $permission, $onlyRestrictedTags, $requiresPermittedTag, $noPermittedTag, $permittedTagIds) {
             $query
-                ->where(function ($query) use ($onlyRestrictedTags, $requiresPermittedTag, $permittedTagIds) {
+                ->where(function ($query) use ($onlyRestrictedTags, $requiresPermittedTag, $noPermittedTag, $permittedTagIds) {
+                    if ($noPermittedTag) {
+                        $query->whereRaw('1 = 0');
+
+                        return;
+                    }
+
                     $query->whereNotIn('discussions.id', function ($query) use ($onlyRestrictedTags, $permittedTagIds) {
                         $query->select('discussion_id')
                             ->from('discussion_tag')

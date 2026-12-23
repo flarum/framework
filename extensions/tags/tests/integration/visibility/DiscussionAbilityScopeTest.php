@@ -207,6 +207,38 @@ class DiscussionAbilityScopeTest extends TestCase
     }
 
     #[Test]
+    public function scope_builds_no_tag_subqueries_when_no_tag_grants_the_ability()
+    {
+        $this->app();
+
+        $user = User::find(2);
+
+        $this->assertStringNotContainsString('perm_tags', Discussion::whereVisibleTo($user, 'hidePosts')->toRawSql());
+        $this->assertStringContainsString('perm_tags', Discussion::whereVisibleTo($user, 'arbitraryAbility')->toRawSql());
+    }
+
+    #[Test]
+    public function in_restricted_tags_scope_adds_discussions_when_no_tag_grants_the_ability()
+    {
+        // Extend before database(), which boots the app.
+        $this->extend(
+            (new Extend\ModelVisibility(Discussion::class))
+                ->scope(function (User $actor, Builder $query) {
+                    $query->whereIn('discussions.id', [1, 3]);
+                }, 'arbitraryAbilityInRestrictedTags')
+        );
+
+        $this->database()->table('group_permission')->where('permission', 'like', '%arbitraryAbility')->delete();
+
+        $this->app();
+
+        [, $scoped] = $this->policyAndScope('arbitraryAbility');
+
+        // Not 1: without the global permission an untagged discussion never qualifies.
+        $this->assertEqualsCanonicalizing([3], $scoped);
+    }
+
+    #[Test]
     public function view_still_requires_the_permission_in_every_tag()
     {
         $this->database()->table('group_permission')->where('permission', 'viewForum')->delete();
