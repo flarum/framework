@@ -9,6 +9,12 @@
 
 namespace Flarum\Realtime\Tests\unit\Extend;
 
+use Flarum\Flags\Event\Deleting;
+use Flarum\Likes\Event\PostWasLiked;
+use Flarum\Messages\Dialog;
+use Flarum\Messages\DialogMessage;
+use Flarum\Messages\DialogMessage\Event\Created;
+use Flarum\Post\Post;
 use Flarum\Realtime\Push\RealtimeRegistry;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -39,7 +45,7 @@ class RealtimeRegistryTest extends TestCase
         $getActor = fn ($e) => $e->user;
 
         $this->registry->addModelEvent(
-            ['Flarum\\Likes\\Event\\PostWasLiked'],
+            [PostWasLiked::class],
             $getModel,
             $getActor,
             'likesMutation'
@@ -48,7 +54,7 @@ class RealtimeRegistryTest extends TestCase
         $events = $this->registry->getModelEvents();
 
         $this->assertCount(1, $events);
-        $this->assertSame(['Flarum\\Likes\\Event\\PostWasLiked'], $events[0]['events']);
+        $this->assertSame([PostWasLiked::class], $events[0]['events']);
         $this->assertSame($getModel, $events[0]['getModel']);
         $this->assertSame($getActor, $events[0]['getActor']);
         $this->assertSame('likesMutation', $events[0]['eventName']);
@@ -97,12 +103,12 @@ class RealtimeRegistryTest extends TestCase
     {
         $getMessage = fn ($e) => $e->message;
 
-        $this->registry->addDialogEvent(['Flarum\\Messages\\DialogMessage\\Event\\Created'], $getMessage);
+        $this->registry->addDialogEvent([Created::class], $getMessage);
 
         $events = $this->registry->getDialogEvents();
 
         $this->assertCount(1, $events);
-        $this->assertSame(['Flarum\\Messages\\DialogMessage\\Event\\Created'], $events[0]['events']);
+        $this->assertSame([Created::class], $events[0]['events']);
         $this->assertSame($getMessage, $events[0]['getMessage']);
     }
 
@@ -112,7 +118,7 @@ class RealtimeRegistryTest extends TestCase
         $getDiscussion = fn ($e) => $e->flag->post->discussion;
 
         $this->registry->addFlagEvent(
-            ['Flarum\\Flags\\Event\\Created', 'Flarum\\Flags\\Event\\Deleting'],
+            [\Flarum\Flags\Event\Created::class, Deleting::class],
             $getDiscussion,
             'flagged'
         );
@@ -120,7 +126,7 @@ class RealtimeRegistryTest extends TestCase
         $events = $this->registry->getFlagEvents();
 
         $this->assertCount(1, $events);
-        $this->assertSame(['Flarum\\Flags\\Event\\Created', 'Flarum\\Flags\\Event\\Deleting'], $events[0]['events']);
+        $this->assertSame([\Flarum\Flags\Event\Created::class, Deleting::class], $events[0]['events']);
         $this->assertSame($getDiscussion, $events[0]['getDiscussion']);
         $this->assertSame('flagged', $events[0]['eventName']);
     }
@@ -128,21 +134,21 @@ class RealtimeRegistryTest extends TestCase
     #[Test]
     public function it_registers_a_model_endpoint(): void
     {
-        $this->registry->addModelEndpoint('Flarum\\Messages\\Dialog', 'dialogs');
-        $this->registry->addModelEndpoint('Flarum\\Messages\\DialogMessage', 'dialog-messages');
+        $this->registry->addModelEndpoint(Dialog::class, 'dialogs');
+        $this->registry->addModelEndpoint(DialogMessage::class, 'dialog-messages');
 
         $endpoints = $this->registry->getModelEndpoints();
 
-        $this->assertSame('dialogs', $endpoints['Flarum\\Messages\\Dialog']);
-        $this->assertSame('dialog-messages', $endpoints['Flarum\\Messages\\DialogMessage']);
+        $this->assertSame('dialogs', $endpoints[Dialog::class]);
+        $this->assertSame('dialog-messages', $endpoints[DialogMessage::class]);
     }
 
     #[Test]
     public function it_overwrites_a_model_endpoint_when_registered_twice(): void
     {
-        $this->registry->addModelEndpoint('Flarum\\Post\\Post', 'posts');
-        $this->registry->addModelEndpoint('Flarum\\Post\\Post', 'custom-posts');
+        $this->registry->addModelEndpoint(Post::class, 'posts');
+        $this->registry->addModelEndpoint(Post::class, 'custom-posts');
 
-        $this->assertSame('custom-posts', $this->registry->getModelEndpoints()['Flarum\\Post\\Post']);
+        $this->assertSame('custom-posts', $this->registry->getModelEndpoints()[Post::class]);
     }
 }

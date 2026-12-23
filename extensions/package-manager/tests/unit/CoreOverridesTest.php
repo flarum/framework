@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Plan\CoreOverrides;
+use Flarum\Frontend\Compiler\LessCompiler;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -58,7 +59,7 @@ class CoreOverridesTest extends TestCase
             'autoload' => ['files' => ['src/Overrides/Frontend/Compiler/LessCompiler.php'], 'psr-4' => ['Irmmr\\FlarumRtlSupport\\' => 'src/']],
         ]));
 
-        $this->assertSame([['package' => 'irmmr/flarum-ext-rtl', 'classes' => ['Flarum\\Frontend\\Compiler\\LessCompiler']]], $found);
+        $this->assertSame([['package' => 'irmmr/flarum-ext-rtl', 'classes' => [LessCompiler::class]]], $found);
     }
 
     public function test_a_namespace_under_flarums_name_that_replaces_nothing_is_not_flagged(): void
@@ -92,10 +93,10 @@ class CoreOverridesTest extends TestCase
 
     public function test_a_failure_naming_the_replaced_class_names_the_package(): void
     {
-        $overrides = [['package' => 'irmmr/flarum-ext-rtl', 'classes' => ['Flarum\\Frontend\\Compiler\\LessCompiler']]];
+        $overrides = [['package' => 'irmmr/flarum-ext-rtl', 'classes' => [LessCompiler::class]]];
 
         $this->assertSame(
-            ['package' => 'irmmr/flarum-ext-rtl', 'class' => 'Flarum\\Frontend\\Compiler\\LessCompiler'],
+            ['package' => 'irmmr/flarum-ext-rtl', 'class' => LessCompiler::class],
             CoreOverrides::culpritFor('Error: Call to undefined method Flarum\\Frontend\\Compiler\\LessCompiler::fontRevisionIn()', $overrides)
         );
         $this->assertNull(CoreOverrides::culpritFor('Error: Call to undefined method Flarum\\Http\\Server::run()', $overrides));
