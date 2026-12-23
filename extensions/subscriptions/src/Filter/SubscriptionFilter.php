@@ -74,7 +74,7 @@ class SubscriptionFilter implements FilterInterface
     protected function constrain(Builder $query, User $actor, string $subscriptionType, bool $negate): void
     {
         $method = $negate ? 'whereNotIn' : 'whereIn';
-        $query->$method('discussions.id', function ($query) use ($actor, $subscriptionType) {
+        $query->$method('discussions.id', function ($query) use ($actor, $subscriptionType): void {
             $query->select('discussion_id')
                 ->from('discussion_user')
                 ->where('user_id', $actor->id)

@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $connection = $schema->getConnection();
         $driver = $connection->getDriverName();
 
@@ -21,7 +21,7 @@ return [
             $data = $connection->getSchemaGrammar()->wrap('data');
             $connection->statement("ALTER TABLE $notifications ALTER COLUMN $data TYPE JSON USING data::TEXT::JSON");
         } else {
-            $schema->table('notifications', function (Blueprint $table) {
+            $schema->table('notifications', function (Blueprint $table): void {
                 $table->json('data_json')->nullable();
             });
 
@@ -37,17 +37,17 @@ return [
                 }
             }
 
-            $schema->table('notifications', function (Blueprint $table) {
+            $schema->table('notifications', function (Blueprint $table): void {
                 $table->dropColumn('data');
             });
 
-            $schema->table('notifications', function (Blueprint $table) {
+            $schema->table('notifications', function (Blueprint $table): void {
                 $table->renameColumn('data_json', 'data');
             });
         }
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         $connection = $schema->getConnection();
         $driver = $connection->getDriverName();
 
@@ -56,7 +56,7 @@ return [
             $data = $connection->getSchemaGrammar()->wrap('data');
             $connection->statement("ALTER TABLE $notifications ALTER COLUMN $data TYPE BYTEA USING data::TEXT::BYTEA");
         } else {
-            $schema->table('notifications', function (Blueprint $table) {
+            $schema->table('notifications', function (Blueprint $table): void {
                 $table->binary('data_binary')->nullable();
             });
 
@@ -66,11 +66,11 @@ return [
                 ]);
             }
 
-            $schema->table('notifications', function (Blueprint $table) {
+            $schema->table('notifications', function (Blueprint $table): void {
                 $table->dropColumn('data');
             });
 
-            $schema->table('notifications', function (Blueprint $table) {
+            $schema->table('notifications', function (Blueprint $table): void {
                 $table->renameColumn('data_binary', 'data');
             });
         }

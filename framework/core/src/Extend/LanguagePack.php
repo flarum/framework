@@ -112,7 +112,7 @@ class LanguagePack implements ExtenderInterface, LifecycleInterface
 
         $container->resolving(
             LocaleManager::class,
-            function (LocaleManager $locales, Container $container) use ($extension, $locale, $title, $direction) {
+            function (LocaleManager $locales, Container $container) use ($extension, $locale, $title, $direction): void {
                 $this->registerLocale($container, $locales, $extension, $locale, $title, $direction);
             }
         );

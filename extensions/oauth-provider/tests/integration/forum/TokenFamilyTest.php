@@ -160,7 +160,7 @@ class TokenFamilyTest extends TestCase
         $replay = null;
 
         // B presents the code after A used it up but before A stored its tokens.
-        $this->app()->getContainer()->instance(AuthCodeRepository::class, new class(function () use ($code, &$replay) {
+        $this->app()->getContainer()->instance(AuthCodeRepository::class, new class(function () use ($code, &$replay): void {
             $replay = $this->exchangeCode('public-client', $code);
         }, $this->access()) extends AuthCodeRepository {
             public function __construct(protected ?\Closure $afterConsume, MemberAccess $access)
@@ -193,7 +193,7 @@ class TokenFamilyTest extends TestCase
         $tokens = $this->publicClientTokens('public-client');
         $reuse = null;
 
-        $this->app()->getContainer()->instance(RefreshTokenRepository::class, new class(function () use ($tokens, &$reuse) {
+        $this->app()->getContainer()->instance(RefreshTokenRepository::class, new class(function () use ($tokens, &$reuse): void {
             $reuse = $this->refresh('public-client', $tokens['refresh_token']);
         }, $this->access()) extends RefreshTokenRepository {
             public function __construct(protected ?\Closure $afterConsume, MemberAccess $access)

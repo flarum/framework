@@ -67,7 +67,7 @@ class BackfillAvatarVariantsCommand extends AbstractCommand
             ->where('avatar_url', 'not like', '%://%');
 
         if (! $force) {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('has_avatar_2x', false)->orWhere('has_avatar_3x', false);
             });
         }
@@ -89,7 +89,7 @@ class BackfillAvatarVariantsCommand extends AbstractCommand
         $unchanged = 0;
         $missing = 0;
 
-        $query->chunkById($chunkSize, function ($users) use ($progress, &$updated, &$unchanged, &$missing) {
+        $query->chunkById($chunkSize, function ($users) use ($progress, &$updated, &$unchanged, &$missing): void {
             foreach ($users as $user) {
                 $basePath = $user->getRawOriginal('avatar_url');
 

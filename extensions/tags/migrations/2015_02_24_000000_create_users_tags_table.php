@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTable(
     'users_tags',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->integer('user_id')->unsigned();
         $table->integer('tag_id')->unsigned();
         $table->dateTime('read_time')->nullable();

@@ -34,7 +34,7 @@ class LikedFilter implements FilterInterface
 
         $state
             ->getQuery()
-            ->whereIn('id', function ($query) use ($ids, $actor) {
+            ->whereIn('id', function ($query) use ($ids, $actor): void {
                 $query->select('user_id')
                     ->from('post_likes')
                     ->whereIn('post_id', Post::whereVisibleTo($actor)->whereIn('posts.id', $ids)->select('posts.id'));

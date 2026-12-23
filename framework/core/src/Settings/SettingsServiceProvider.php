@@ -76,7 +76,7 @@ class SettingsServiceProvider extends AbstractServiceProvider
     {
         $events->listen(
             Saving::class,
-            function (Saving $event) use ($settingsValidator) {
+            function (Saving $event) use ($settingsValidator): void {
                 $settingsValidator->assertValid($event->settings);
             }
         );

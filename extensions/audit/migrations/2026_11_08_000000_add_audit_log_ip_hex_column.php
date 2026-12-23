@@ -21,24 +21,24 @@ use Illuminate\Database\Schema\Builder;
  * exact `ip:` search, but not by a partial or subnet one.
  */
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         // The column and its index are guarded separately: on MySQL and MariaDB
         // they are two ALTER statements that can't be rolled back together, so
         // if adding the index fails on a large table, running the migration
         // again must still add it.
         if (! $schema->hasColumn('audit_log', 'ip_hex')) {
-            $schema->table('audit_log', function (Blueprint $table) {
+            $schema->table('audit_log', function (Blueprint $table): void {
                 $table->char('ip_hex', 32)->nullable();
             });
         }
 
         if (! $schema->hasIndex('audit_log', ['ip_hex'])) {
-            $schema->table('audit_log', function (Blueprint $table) {
+            $schema->table('audit_log', function (Blueprint $table): void {
                 $table->index(['ip_hex']);
             });
         }
     },
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // Deliberately left in place, like the table itself. Uninstalling the
         // extension rolls its migrations back and then logs
         // `extension.uninstalled` through the still-loaded `AuditLog`, which

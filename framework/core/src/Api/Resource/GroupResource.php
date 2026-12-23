@@ -73,7 +73,7 @@ class GroupResource extends AbstractDatabaseResource
                 ->get(function (Group $group) {
                     return $this->translateGroupName($group->name_singular);
                 })
-                ->set(function (Group $group, $value) {
+                ->set(function (Group $group, $value): void {
                     $group->rename($value, null);
                 })
                 ->writable()
@@ -84,7 +84,7 @@ class GroupResource extends AbstractDatabaseResource
                 ->get(function (Group $group) {
                     return $this->translateGroupName($group->name_plural);
                 })
-                ->set(function (Group $group, $value) {
+                ->set(function (Group $group, $value): void {
                     $group->rename(null, $value);
                 })
                 ->writable()

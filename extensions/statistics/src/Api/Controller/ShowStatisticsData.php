@@ -159,7 +159,7 @@ class ShowStatisticsData implements RequestHandlerInterface
 
         $timed = [];
 
-        $count = function (Builder $query, string $group, DateTime $from, DateTime $to) use ($column, &$timed) {
+        $count = function (Builder $query, string $group, DateTime $from, DateTime $to) use ($column, &$timed): void {
             $query
                 ->selectRaw($group.' as time_group')
                 ->selectRaw('COUNT(id) as count')
@@ -167,7 +167,7 @@ class ShowStatisticsData implements RequestHandlerInterface
                 ->where($column, '<=', $to)
                 ->groupBy('time_group')
                 ->pluck('count', 'time_group')
-                ->each(function ($count, $time) use (&$timed) {
+                ->each(function ($count, $time) use (&$timed): void {
                     $time = (new DateTime($time))->getTimestamp();
 
                     // The day the last 24 hours begin on is counted in both

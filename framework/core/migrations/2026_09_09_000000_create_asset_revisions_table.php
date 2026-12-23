@@ -21,7 +21,7 @@ use Illuminate\Database\Schema\Blueprint;
  */
 return Migration::createTable(
     'asset_revisions',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         // The asset's path as the compilers name it — 'forum.js', or a
         // code-split chunk like 'js/<extension>/forum/components/Foo.js',
         // whose length is bounded only by what extensions register. The

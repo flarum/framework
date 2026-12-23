@@ -458,11 +458,11 @@ function build(bool $core): void
 
     touch(site('db.sqlite'));
     $db = db();
-    $db->getSchemaBuilder()->create('settings', function ($t) {
+    $db->getSchemaBuilder()->create('settings', function ($t): void {
         $t->string('key')->primary();
         $t->text('value')->nullable();
     });
-    $db->getSchemaBuilder()->create('migrations', function ($t) {
+    $db->getSchemaBuilder()->create('migrations', function ($t): void {
         $t->increments('id');
         $t->string('migration');
         $t->string('extension')->nullable();
@@ -600,7 +600,7 @@ function aftermath(string $queue, bool $updaterExpected): array
 {
     $broken = [];
     // The queue hands the dead worker's job out again and Laravel fails it.
-    $fail = fn () => process(function () {
+    $fail = fn () => process(function (): void {
         container();
         (new StepJob(RUN))->failed(new \RuntimeException('has been attempted too many times'));
     });
@@ -610,7 +610,7 @@ function aftermath(string $queue, bool $updaterExpected): array
 
     $queue === 'queue first' && $threw('the queue', $fail());
 
-    $queue === 'command line' && $threw('the command line', process(function () {
+    $queue === 'command line' && $threw('the command line', process(function (): void {
         container();
         resolve(RunStore::class)->load(RUN)->isFinished() || drive();
     }));
@@ -636,7 +636,7 @@ function aftermath(string $queue, bool $updaterExpected): array
     ! $updaterExpected && ($updated[0] ?? null) === 'updated' && $broken[] = 'visitors got the "Update Flarum" page';
 
     SiteSteps::$migrateFails = false;
-    $threw('the admin page', process(function () {
+    $threw('the admin page', process(function (): void {
         container();
         $run = resolve(RunStore::class)->load(RUN);
         $run->isFinished() || drive();
@@ -644,7 +644,7 @@ function aftermath(string $queue, bool $updaterExpected): array
     }));
 
     // The next Start. The lock is as old as the plan that wrote it.
-    $threw('the next start', process(function () {
+    $threw('the next start', process(function (): void {
         touch(site('composer.lock'), time() - 600);
         container();
         SavedManifests::afterFailedRun(resolve(RunStore::class)->load(RUN), site('storage/extension-manager/runs/'.RUN), Kill::$site);

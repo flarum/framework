@@ -25,7 +25,7 @@ class RefreshLastPostedDiscussionsAfterErasure
             return;
         }
 
-        Tag::query()->each(function (Tag $tag) {
+        Tag::query()->each(function (Tag $tag): void {
             $tag->refreshLastPostedDiscussion()->save();
         });
     }

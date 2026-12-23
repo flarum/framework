@@ -89,7 +89,7 @@ class NumberingTest extends TestCase
         $outside = $db->transactionLevel();
         $first = null;
 
-        $db->listen(function (QueryExecuted $query) use ($db, $outside, &$first) {
+        $db->listen(function (QueryExecuted $query) use ($db, $outside, &$first): void {
             if ($db->transactionLevel() > $outside) {
                 $first ??= strtolower($query->sql);
             }

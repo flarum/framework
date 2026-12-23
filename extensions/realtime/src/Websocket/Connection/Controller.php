@@ -178,7 +178,7 @@ abstract class Controller implements HttpServerInterface
         // Allow for async IO in the controller action
         $response = \React\Promise\resolve($response);
 
-        $response->then(function ($response) use ($conn) {
+        $response->then(function ($response) use ($conn): void {
             if ($response instanceof Exception) {
                 $this->sendAndClose($conn, new JsonResponse(['error' => $response->getMessage(), 'trace' => $response->getTraceAsString()], 400));
 

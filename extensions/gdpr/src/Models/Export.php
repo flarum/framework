@@ -52,7 +52,7 @@ class Export extends AbstractModel
 
     public static function exported(User $user, string $tmp, User $actor): self
     {
-        return tap(new self(), function ($export) use ($user, $tmp, $actor) {
+        return tap(new self(), function ($export) use ($user, $tmp, $actor): void {
             $export->user_id = $user->id;
             $export->actor_id = $actor->id;
             $export->file = $tmp;
@@ -87,7 +87,7 @@ class Export extends AbstractModel
     {
         return self::query()
             ->whereNotNull('file')
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 $query
                     ->where('destroys_at', '<=', Carbon::now())
                     ->orWhereNotNull('downloaded_at');

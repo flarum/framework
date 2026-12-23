@@ -53,7 +53,7 @@ class SendInformationalEmailJob extends AbstractJob
             $mailer->send(
                 $this->views,
                 compact('infoContent'),
-                function (Message $message) {
+                function (Message $message): void {
                     $message->to($this->email);
                     $message->subject($this->subject);
                 }

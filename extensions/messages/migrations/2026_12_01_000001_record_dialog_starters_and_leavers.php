@@ -19,7 +19,7 @@ use Illuminate\Database\Schema\Builder;
  *   so a recipient Group they are in, brought in now, doesn't bring them back.
  */
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $db = $schema->getConnection();
         $prefix = $db->getTablePrefix();
 
@@ -39,6 +39,6 @@ return [
                 ->groupBy('dialog_id', 'user_id')
         );
     },
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
     },
 ];

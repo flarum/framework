@@ -43,7 +43,7 @@ class EventSubscriber extends Subscriber
 
         // Extension-registered model events.
         foreach ($this->registry->getModelEvents() as $entry) {
-            $this->listen($entry['events'], function (object $event) use ($entry) {
+            $this->listen($entry['events'], function (object $event) use ($entry): void {
                 $model = ($entry['getModel'])($event);
                 $actor = $entry['getActor'] ? ($entry['getActor'])($event) : null;
                 $name = $entry['eventName'] ?? get_class($event);
@@ -54,7 +54,7 @@ class EventSubscriber extends Subscriber
 
         // Extension-registered dialog message events.
         foreach ($this->registry->getDialogEvents() as $entry) {
-            $this->listen($entry['events'], function (object $event) use ($entry) {
+            $this->listen($entry['events'], function (object $event) use ($entry): void {
                 $message = ($entry['getMessage'])($event);
 
                 $this->queue()->push(new SendDialogMessageJob(get_class($event), $message));
@@ -63,7 +63,7 @@ class EventSubscriber extends Subscriber
 
         // Extension-registered removals of dialog messages deleted for good.
         foreach ($this->registry->getDialogRemovals() as $entry) {
-            $this->listen($entry['events'], function (object $event) use ($entry) {
+            $this->listen($entry['events'], function (object $event) use ($entry): void {
                 $removal = ($entry['getRemoval'])($event);
 
                 $this->queue()->push(new SendDialogRemovalJob(
@@ -79,14 +79,14 @@ class EventSubscriber extends Subscriber
         // Extension-registered payloads for particular users, worked out when
         // the job runs, so a queue delay can't reach someone who lost access.
         foreach ($this->registry->getUserBroadcasts() as $index => $entry) {
-            $this->listen($entry['events'], function (object $event) use ($index) {
+            $this->listen($entry['events'], function (object $event) use ($index): void {
                 $this->queue()->push(new SendUserPayloadsJob(get_class($event), $event, $index));
             });
         }
 
         // Extension-registered flag/moderation events.
         foreach ($this->registry->getFlagEvents() as $entry) {
-            $this->listen($entry['events'], function (object $event) use ($entry) {
+            $this->listen($entry['events'], function (object $event) use ($entry): void {
                 $discussion = ($entry['getDiscussion'])($event);
 
                 $this->queue()->push(new SendFlaggedJob($discussion, $entry['eventName']));

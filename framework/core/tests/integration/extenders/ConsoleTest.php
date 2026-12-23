@@ -60,7 +60,7 @@ class ConsoleTest extends ConsoleTestCase
     {
         $this->extend(
             (new Extend\Console())
-                ->schedule('cache:clear', function (Event $event) {
+                ->schedule('cache:clear', function (Event $event): void {
                     $event->everyMinute();
                 })
         );

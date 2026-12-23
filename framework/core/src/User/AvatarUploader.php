@@ -122,7 +122,7 @@ class AvatarUploader
             return;
         }
 
-        $user->afterSave(function () use ($avatarPath) {
+        $user->afterSave(function () use ($avatarPath): void {
             $this->deleteAllVariants($avatarPath);
         });
     }

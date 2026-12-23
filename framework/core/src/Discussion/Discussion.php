@@ -94,15 +94,15 @@ class Discussion extends AbstractModel
     {
         parent::boot();
 
-        static::deleting(function (self $discussion) {
+        static::deleting(function (self $discussion): void {
             Notification::whereSubjectModel(Post::class)
-                ->whereIn('subject_id', function ($query) use ($discussion) {
+                ->whereIn('subject_id', function ($query) use ($discussion): void {
                     $query->select('id')->from('posts')->where('discussion_id', $discussion->id);
                 })
                 ->delete();
         });
 
-        static::deleted(function (self $discussion) {
+        static::deleted(function (self $discussion): void {
             $discussion->raise(new Deleted($discussion));
 
             Notification::whereSubject($discussion)->delete();
@@ -153,7 +153,7 @@ class Discussion extends AbstractModel
 
             $this->raise(new Hidden($this));
 
-            $this->saved(function (self $model) {
+            $this->saved(function (self $model): void {
                 if ($model === $this) {
                     $model->fireModelEvent('hidden', false);
                 }
@@ -171,7 +171,7 @@ class Discussion extends AbstractModel
 
             $this->raise(new Restored($this));
 
-            $this->saved(function (self $model) {
+            $this->saved(function (self $model): void {
                 if ($model === $this) {
                     $model->fireModelEvent('restored', false);
                 }

@@ -108,7 +108,7 @@ abstract class EloquentBuffer
             }
 
             // Set the inverse relation on the loaded relations.
-            $collection->each(function (Model $model) use ($relationName, $relationship) {
+            $collection->each(function (Model $model) use ($relationName, $relationship): void {
                 /** @var Model|Collection|null $related */
                 $related = $model->getRelation($relationName);
 

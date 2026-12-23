@@ -174,7 +174,7 @@ class KeyManager
         // too, rather than dropped with everything they issued.
         $this->store($this->query());
 
-        $this->write(fn () => $this->db->transaction(function () use ($types, $revokeReplaced) {
+        $this->write(fn () => $this->db->transaction(function () use ($types, $revokeReplaced): void {
             $now = Carbon::now();
 
             foreach ($types as $type) {
@@ -385,7 +385,7 @@ class KeyManager
         // From the primary: a replica may lag behind a key another server just stored.
         $rows = $this->db->table(self::TABLE)
             ->useWritePdo()
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 foreach (array_keys(self::CONFIG) as $type) {
                     $query->orWhere(fn ($query) => $query
                         ->where('type', $type)

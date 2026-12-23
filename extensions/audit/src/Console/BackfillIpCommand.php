@@ -53,8 +53,8 @@ class BackfillIpCommand extends Command
 
         $this->output->progressStart($total);
 
-        (clone $pending)->select(['id', 'ip_address'])->chunkById($chunk, function ($rows) use ($db, &$updated, &$skipped) {
-            $db->transaction(function () use ($db, $rows, &$updated, &$skipped) {
+        (clone $pending)->select(['id', 'ip_address'])->chunkById($chunk, function ($rows) use ($db, &$updated, &$skipped): void {
+            $db->transaction(function () use ($db, $rows, &$updated, &$skipped): void {
                 foreach ($rows->groupBy('ip_address') as $ip => $group) {
                     $hex = IpRange::normalise((string) $ip);
 

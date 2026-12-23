@@ -27,7 +27,7 @@ class OwnStateSubscriber extends Subscriber
 
     public function subscribe(Dispatcher $events): void
     {
-        $this->listen(Read::class, function (Read $event) {
+        $this->listen(Read::class, function (Read $event): void {
             $this->push($event->actor->id, self::NOTIFICATIONS, ['read' => [
                 'id' => (string) $event->notification->id,
                 'type' => $event->notification->type,
@@ -35,16 +35,16 @@ class OwnStateSubscriber extends Subscriber
             ]], true);
         });
 
-        $this->listen(ReadAll::class, function (ReadAll $event) {
+        $this->listen(ReadAll::class, function (ReadAll $event): void {
             // Only what existed then: a tab may have received newer ones since.
             $this->push($event->actor->id, self::NOTIFICATIONS, ['allRead' => $event->timestamp->format(DATE_ATOM)], true);
         });
 
-        $this->listen(DeletedAll::class, function (DeletedAll $event) {
+        $this->listen(DeletedAll::class, function (DeletedAll $event): void {
             $this->push($event->user->id, self::NOTIFICATIONS, ['allDeleted' => $event->timestamp->format(DATE_ATOM)], true);
         });
 
-        $this->listen(UserRead::class, function (UserRead $event) {
+        $this->listen(UserRead::class, function (UserRead $event): void {
             $state = $event->state;
 
             $this->push((int) $state->user_id, self::DISCUSSION_READ, [
@@ -55,7 +55,7 @@ class OwnStateSubscriber extends Subscriber
         });
 
         // Neither of these raises an event of its own.
-        $this->listen('eloquent.saved: '.User::class, function (User $user) {
+        $this->listen('eloquent.saved: '.User::class, function (User $user): void {
             if ($user->wasChanged('read_notifications_at')) {
                 // Opening the list makes every notification seen, so none are new.
                 $this->push($user->id, self::NOTIFICATIONS, ['newNotificationCount' => 0]);

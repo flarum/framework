@@ -48,7 +48,7 @@ class CreatedAtIndexMigrationTest extends TestCase
     {
         // DDL isn't rolled back with the test's transaction on MySQL and MariaDB:
         // leave the index as installs have it, for the tests after this one.
-        $this->schema()->table('audit_log', function (Blueprint $table) {
+        $this->schema()->table('audit_log', function (Blueprint $table): void {
             foreach ($this->createdAtIndexNames() as $name) {
                 $table->dropIndex($name);
             }
@@ -80,7 +80,7 @@ class CreatedAtIndexMigrationTest extends TestCase
 
         $name = strtolower($this->database()->getTablePrefix()).'audit_log_created_by_hand';
 
-        $this->schema()->table('audit_log', function (Blueprint $table) use ($name) {
+        $this->schema()->table('audit_log', function (Blueprint $table) use ($name): void {
             $table->dropIndex(['created_at']);
             $table->index(['created_at'], $name);
         });

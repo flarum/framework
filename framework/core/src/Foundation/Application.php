@@ -164,7 +164,7 @@ class Application extends IlluminateContainer implements LaravelApplication
         // finished. This is useful when ordering the boot-up processes we run.
         $this->fireAppCallbacks($this->bootingCallbacks);
 
-        array_walk($this->serviceProviders, function ($p) {
+        array_walk($this->serviceProviders, function ($p): void {
             $this->bootProvider($p);
         });
 

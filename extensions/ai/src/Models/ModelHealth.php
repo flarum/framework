@@ -396,7 +396,7 @@ class ModelHealth
     {
         $this->db->table('settings')->insertOrIgnore(['key' => $key, 'value' => '{}']);
 
-        $this->db->transaction(function () use ($key, $change) {
+        $this->db->transaction(function () use ($key, $change): void {
             $stored = $this->db->table('settings')->where('key', $key)->lockForUpdate()->value('value');
             $current = json_decode((string) $stored, true);
             $current = $key === self::SETTING ? $this->decode($stored) : (is_array($current) ? $current : []);

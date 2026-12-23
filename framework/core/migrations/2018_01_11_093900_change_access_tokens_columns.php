@@ -11,17 +11,17 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('access_tokens', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->renameColumn('id', 'token');
         });
-        $schema->table('access_tokens', function (Blueprint $table) {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->renameColumn('lifetime', 'lifetime_seconds');
         });
-        $schema->table('access_tokens', function (Blueprint $table) {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->renameColumn('last_activity', 'last_activity_at');
         });
-        $schema->table('access_tokens', function (Blueprint $table) {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->dateTime('created_at');
             $table->integer('user_id')->unsigned()->change();
         });
@@ -38,29 +38,29 @@ return [
         } else {
             // Use a separate schema instance because this column gets renamed
             // in the previous one.
-            $schema->table('access_tokens', function (Blueprint $table) {
+            $schema->table('access_tokens', function (Blueprint $table): void {
                 $table->dateTime('last_activity_at')->change();
             });
         }
     },
 
-    'down' => function (Builder $schema) {
-        $schema->table('access_tokens', function (Blueprint $table) {
+    'down' => function (Builder $schema): void {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->integer('last_activity_at')->change();
         });
-        $schema->table('access_tokens', function (Blueprint $table) {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->renameColumn('token', 'id');
         });
-        $schema->table('access_tokens', function (Blueprint $table) {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->renameColumn('lifetime_seconds', 'lifetime');
         });
-        $schema->table('access_tokens', function (Blueprint $table) {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->renameColumn('last_activity_at', 'last_activity');
         });
-        $schema->table('access_tokens', function (Blueprint $table) {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->dropColumn('created_at');
         });
-        $schema->table('access_tokens', function (Blueprint $table) {
+        $schema->table('access_tokens', function (Blueprint $table): void {
             $table->integer('user_id')->change();
         });
     }

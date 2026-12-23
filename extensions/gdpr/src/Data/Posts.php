@@ -39,7 +39,7 @@ class Posts extends Type
             ->where('type', 'comment')
             ->where('is_private', false) // We don't export posts marked as private, extensions which handle the private flag must export as neccessary
             ->whereVisibleTo($this->user)
-            ->eachById(function (Post $post) use (&$exportData) {
+            ->eachById(function (Post $post) use (&$exportData): void {
                 $exportData[] = ["posts/post-{$post->id}.json" => $this->encodeForExport($this->sanitize($post))];
             });
 
@@ -75,7 +75,7 @@ class Posts extends Type
             ->whereSubjectModel(Post::class)
             ->whereIn('subject_id', (clone $posts)->select('id'))
             ->select('id')
-            ->chunkById(1000, function (Collection $notifications) {
+            ->chunkById(1000, function (Collection $notifications): void {
                 Notification::query()->whereKey($notifications->modelKeys())->delete();
             });
 

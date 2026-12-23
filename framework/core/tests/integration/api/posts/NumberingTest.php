@@ -83,7 +83,7 @@ class NumberingTest extends TestCase
 
         $outside = $db->transactionLevel();
         $queries = $levels = [];
-        $db->listen(function (QueryExecuted $query) use ($db, &$queries, &$levels) {
+        $db->listen(function (QueryExecuted $query) use ($db, &$queries, &$levels): void {
             $queries[] = strtolower($query->sql);
             $levels[] = $db->transactionLevel();
         });
@@ -119,7 +119,7 @@ class NumberingTest extends TestCase
         $outside = $db->transactionLevel();
         $levels = [];
 
-        $db->listen(function (QueryExecuted $query) use ($db, &$levels) {
+        $db->listen(function (QueryExecuted $query) use ($db, &$levels): void {
             if (preg_match('/^update ["`]\w*users["`] set .*comment_count/i', $query->sql)) {
                 $levels[] = $db->transactionLevel();
             }

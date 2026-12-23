@@ -33,7 +33,7 @@ class EditPostWithEmptyContentTest extends TestCase
 
         $this->extend(
             (new Extend\Event())
-                ->listen(Saving::class, function ($event) {
+                ->listen(Saving::class, function ($event): void {
                     $event->post->content;
                 })
         );

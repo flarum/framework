@@ -40,11 +40,11 @@ class MigrationLedgerUndoTest extends TestCase
         $capsule = new Capsule();
         $capsule->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
         $this->db = $capsule->getConnection();
-        $this->db->getSchemaBuilder()->create('settings', function ($table) {
+        $this->db->getSchemaBuilder()->create('settings', function ($table): void {
             $table->string('key')->primary();
             $table->text('value')->nullable();
         });
-        $this->db->getSchemaBuilder()->create('migrations', function ($table) {
+        $this->db->getSchemaBuilder()->create('migrations', function ($table): void {
             $table->increments('id');
             $table->string('migration');
             $table->string('extension')->nullable();

@@ -17,7 +17,7 @@ use Illuminate\Database\Schema\Builder;
  * and dialogs left pointing at nothing (an earlier bug) are repaired.
  */
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $db = $schema->getConnection();
 
         // A member in a dialog twice: keep their first row.
@@ -26,7 +26,7 @@ return [
             ->groupBy('dialog_id', 'user_id')
             ->havingRaw('COUNT(*) > 1')
             ->get()
-            ->each(function (object $row) use ($db) {
+            ->each(function (object $row) use ($db): void {
                 $db->table('dialog_user')
                     ->where('dialog_id', $row->dialog_id)
                     ->where('user_id', $row->user_id)
@@ -41,14 +41,14 @@ return [
             ->havingRaw('COUNT(*) > 1')
             ->pluck('dialog_id')
             ->unique()
-            ->each(function (int $dialogId) use ($db) {
+            ->each(function (int $dialogId) use ($db): void {
                 $number = 0;
 
                 $db->table('dialog_messages')
                     ->where('dialog_id', $dialogId)
                     ->orderBy('id')
                     ->pluck('id')
-                    ->each(function (int $id) use ($db, &$number) {
+                    ->each(function (int $id) use ($db, &$number): void {
                         $db->table('dialog_messages')->where('id', $id)->update(['number' => ++$number]);
                     });
             });
@@ -59,7 +59,7 @@ return [
             ->whereNull('first_message_id')
             ->orWhereNull('last_message_id')
             ->pluck('id')
-            ->each(function (int $dialogId) use ($db) {
+            ->each(function (int $dialogId) use ($db): void {
                 $first = $db->table('dialog_messages')->where('dialog_id', $dialogId)->orderBy('id')->first();
                 $last = $db->table('dialog_messages')->where('dialog_id', $dialogId)->orderByDesc('id')->first();
 
@@ -78,29 +78,29 @@ return [
                 ]);
             });
 
-        $schema->table('dialog_user', function (Blueprint $table) {
+        $schema->table('dialog_user', function (Blueprint $table): void {
             $table->unique(['dialog_id', 'user_id']);
             // What every unread count and visibility check filters on.
             $table->index(['user_id', 'last_read_message_id']);
         });
 
-        $schema->table('dialog_messages', function (Blueprint $table) {
+        $schema->table('dialog_messages', function (Blueprint $table): void {
             // Also the index the message list sorts on.
             $table->unique(['dialog_id', 'number']);
         });
     },
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // MySQL and MariaDB drop a foreign key's own index once another index
         // starts with its column, and then refuse to drop that index while the
         // foreign key needs it: give each foreign key an index of its own first.
-        $indexForeignKeys = function (string $tableName, array $columns) use ($schema) {
+        $indexForeignKeys = function (string $tableName, array $columns) use ($schema): void {
             if (! in_array($schema->getConnection()->getDriverName(), ['mysql', 'mariadb'])) {
                 return;
             }
 
             $missing = array_filter($columns, fn (string $column) => ! $schema->hasIndex($tableName, [$column]));
 
-            $schema->table($tableName, function (Blueprint $table) use ($missing) {
+            $schema->table($tableName, function (Blueprint $table) use ($missing): void {
                 foreach ($missing as $column) {
                     $table->index($column);
                 }
@@ -109,13 +109,13 @@ return [
 
         $indexForeignKeys('dialog_messages', ['dialog_id']);
 
-        $schema->table('dialog_messages', function (Blueprint $table) {
+        $schema->table('dialog_messages', function (Blueprint $table): void {
             $table->dropUnique(['dialog_id', 'number']);
         });
 
         $indexForeignKeys('dialog_user', ['dialog_id', 'user_id']);
 
-        $schema->table('dialog_user', function (Blueprint $table) {
+        $schema->table('dialog_user', function (Blueprint $table): void {
             $table->dropIndex(['user_id', 'last_read_message_id']);
             $table->dropUnique(['dialog_id', 'user_id']);
         });

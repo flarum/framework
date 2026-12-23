@@ -11,20 +11,20 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('groups', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->table('groups', function (Blueprint $table): void {
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
         });
 
-        $schema->table('groups', function (Blueprint $table) {
+        $schema->table('groups', function (Blueprint $table): void {
             $table->timestamp('created_at')->nullable()->useCurrent()->change();
             $table->timestamp('updated_at')->nullable()->useCurrentOnUpdate()->change();
         });
     },
 
-    'down' => function (Builder $schema) {
-        $schema->table('groups', function (Blueprint $table) {
+    'down' => function (Builder $schema): void {
+        $schema->table('groups', function (Blueprint $table): void {
             $table->dropColumn('created_at', 'updated_at');
         });
     }

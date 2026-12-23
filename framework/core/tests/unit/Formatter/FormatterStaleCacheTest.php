@@ -139,7 +139,7 @@ class FormatterStaleCacheTest extends TestCase
         $cache = $this->cacheWith(['renderer' => $this->staleBundle()['renderer'], 'parser' => $old['parser'], 'js' => '']);
 
         $formatter = new Formatter($cache, $this->cacheDir);
-        $formatter->addConfigurationCallback(function (Configurator $config) {
+        $formatter->addConfigurationCallback(function (Configurator $config): void {
             $config->BBCodes->addCustom('[greet]', '<b>hi</b>');
         });
 

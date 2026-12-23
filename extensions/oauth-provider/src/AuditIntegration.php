@@ -43,7 +43,7 @@ class AuditIntegration
     {
         $events = $container->make(Dispatcher::class);
 
-        $events->listen(Event\Authorized::class, function (Event\Authorized $event) {
+        $events->listen(Event\Authorized::class, function (Event\Authorized $event): void {
             AuditLogger::log($event->consented ? 'user.oauth_connected' : 'user.oauth_signed_in', [
                 'user_id' => $event->user->id,
                 ...$this->client($event->client),
@@ -52,7 +52,7 @@ class AuditIntegration
 
         // The member's approval stands on their connection, so it is logged
         // like any other, though the authorization it came with was withdrawn.
-        $events->listen(Event\AuthorizationWithdrawn::class, function (Event\AuthorizationWithdrawn $event) {
+        $events->listen(Event\AuthorizationWithdrawn::class, function (Event\AuthorizationWithdrawn $event): void {
             if ($event->approvalKept) {
                 AuditLogger::log('user.oauth_connected', [
                     'user_id' => $event->user->id,
@@ -61,7 +61,7 @@ class AuditIntegration
             }
         });
 
-        $events->listen(Event\Disconnected::class, function (Event\Disconnected $event) {
+        $events->listen(Event\Disconnected::class, function (Event\Disconnected $event): void {
             AuditLogger::log('user.oauth_disconnected', [
                 'user_id' => $event->user->id,
                 ...$this->client($event->client),

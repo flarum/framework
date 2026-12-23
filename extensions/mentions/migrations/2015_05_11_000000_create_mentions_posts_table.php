@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTable(
     'mentions_posts',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->integer('post_id')->unsigned();
         $table->integer('mentions_id')->unsigned();
         $table->primary(['post_id', 'mentions_id']);

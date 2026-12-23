@@ -78,12 +78,12 @@ class FulltextFilter extends AbstractFulltextFilter
         $coalesce = 'coalesce(min('.$grammar->wrap('posts.id').'), '.$grammar->wrap('discussions.first_post_id').')';
 
         $query
-            ->selectSub(function (QueryBuilder $query) use ($matchingComments, $coalesce) {
+            ->selectSub(function (QueryBuilder $query) use ($matchingComments, $coalesce): void {
                 $matchingComments($query)->selectRaw($coalesce);
             }, 'most_relevant_post_id')
-            ->where(function (Builder $query) use ($text, $matchingComments) {
+            ->where(function (Builder $query) use ($text, $matchingComments): void {
                 $query->where(fn (Builder $query) => $this->whereLikeText($query, 'discussions.title', $text))
-                    ->orWhereExists(function (QueryBuilder $query) use ($matchingComments) {
+                    ->orWhereExists(function (QueryBuilder $query) use ($matchingComments): void {
                         $matchingComments($query)->selectRaw('1');
                     });
             });
@@ -139,7 +139,7 @@ class FulltextFilter extends AbstractFulltextFilter
             ->groupBy('discussions.id')
             ->addBinding($subquery->getBindings(), 'join');
 
-        $state->setDefaultSort(function (Builder $query) use ($words, $matchTitle) {
+        $state->setDefaultSort(function (Builder $query) use ($words, $matchTitle): void {
             $query->orderByRaw("$matchTitle desc", [$words]);
             $query->orderBy('posts_ft.score', 'desc');
         });
@@ -201,7 +201,7 @@ class FulltextFilter extends AbstractFulltextFilter
                 ->fromSub($query, 'discussions')
         );
 
-        $state->setDefaultSort(function (Builder $query) use ($matchBindings, $matchTitleScore) {
+        $state->setDefaultSort(function (Builder $query) use ($matchBindings, $matchTitleScore): void {
             $query->orderByRaw("$matchTitleScore desc", $matchBindings);
             $query->orderBy('discussions.score', 'desc');
         });

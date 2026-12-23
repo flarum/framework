@@ -71,7 +71,7 @@ class SendMentionsNotificationsJob extends AbstractJob
 
     protected function notifyAboutGroupMentions(Post $post, array $mentioned): void
     {
-        $users = User::whereHas('groups', function ($query) use ($mentioned) {
+        $users = User::whereHas('groups', function ($query) use ($mentioned): void {
             $query->whereIn('groups.id', $mentioned);
         })
             ->with('groups')

@@ -86,7 +86,7 @@ class Assets
 
     private function populate(CompilerInterface $compiler, string $type, ?string $locale = null): void
     {
-        $compiler->addSources(function (SourceCollector $sources) use ($type, $locale) {
+        $compiler->addSources(function (SourceCollector $sources) use ($type, $locale): void {
             foreach ($this->sources[$type] as $callback) {
                 $callback($sources, $locale);
             }

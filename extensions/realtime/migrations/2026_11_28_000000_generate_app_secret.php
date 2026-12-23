@@ -15,7 +15,7 @@ use Illuminate\Database\Schema\Builder;
 
 // Settings generates the secret itself if this has not run yet.
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $schema->getConnection()->table('settings')->insertOrIgnore([
             'key' => 'flarum-realtime.app-secret',
             'value' => bin2hex(random_bytes(32)),
@@ -28,7 +28,7 @@ return [
         }
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         $schema->getConnection()->table('settings')->where('key', 'flarum-realtime.app-secret')->delete();
     },
 ];

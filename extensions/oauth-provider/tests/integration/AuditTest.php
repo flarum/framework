@@ -306,7 +306,7 @@ class AuditTest extends TestCase
     {
         $this->app();
 
-        Consent::saving(function () use (&$hook) {
+        Consent::saving(function () use (&$hook): void {
             $run = $hook;
             $hook = null;
             $run && $run();

@@ -107,7 +107,7 @@ class ListLatestFlagTest extends TestCase
     {
         $this->extend(
             (new Extend\ModelVisibility(Flag::class))
-                ->scope(function (User $actor, Builder $query) {
+                ->scope(function (User $actor, Builder $query): void {
                     $query->where('flags.user_id', '!=', 3);
                 })
         );
@@ -123,7 +123,7 @@ class ListLatestFlagTest extends TestCase
     {
         $this->extend(
             (new Extend\ModelVisibility(Flag::class))
-                ->scope(function (User $actor, Builder $query) {
+                ->scope(function (User $actor, Builder $query): void {
                     $query->select('flags.*')
                         ->join('posts as flagged_posts', 'flagged_posts.id', '=', 'flags.post_id')
                         ->where('flagged_posts.id', '>', 0);

@@ -111,7 +111,7 @@ class ChannelLifecycleTest extends TestCase
     private function channels(Manager $manager): array
     {
         $channels = [];
-        $manager->getChannels()->then(function ($c) use (&$channels) {
+        $manager->getChannels()->then(function ($c) use (&$channels): void {
             $channels = $c;
         });
 
@@ -250,7 +250,7 @@ class ChannelLifecycleTest extends TestCase
         // The second connection starts from zero and can still subscribe.
         $subscribed = false;
         $manager->subscribeToChannel($second, 'public-second-0', new stdClass())
-            ->then(function ($result) use (&$subscribed) {
+            ->then(function ($result) use (&$subscribed): void {
                 $subscribed = $result;
             });
 
@@ -277,7 +277,7 @@ class ChannelLifecycleTest extends TestCase
 
         $accepted = false;
         $manager->subscribeToChannel($connection, 'public-after-release', new stdClass())
-            ->then(function ($result) use (&$accepted) {
+            ->then(function ($result) use (&$accepted): void {
                 $accepted = $result;
             });
 
@@ -293,7 +293,7 @@ class ChannelLifecycleTest extends TestCase
 
         $result = null;
         $manager->subscribeToChannel($connection, 'public-ok', new stdClass())
-            ->then(function ($r) use (&$result) {
+            ->then(function ($r) use (&$result): void {
                 $result = $r;
             });
 
@@ -312,7 +312,7 @@ class ChannelLifecycleTest extends TestCase
             $connection,
             'private-user=1',
             (object) ['auth' => $this->validAuth('1.1', 'private-user=1')]
-        )->then(function ($r) use (&$result) {
+        )->then(function ($r) use (&$result): void {
             $result = $r;
         });
 

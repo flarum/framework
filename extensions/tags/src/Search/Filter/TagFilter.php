@@ -68,17 +68,17 @@ class TagFilter implements FilterInterface
         foreach ($inputSlugs as $orSlugs) {
             $slugs = explode(',', $orSlugs);
 
-            $query->where(function (Builder $query) use ($slugs, $negate, $slugToId) {
+            $query->where(function (Builder $query) use ($slugs, $negate, $slugToId): void {
                 foreach ($slugs as $slug) {
                     if ($slug === 'untagged') {
-                        $query->whereIn('discussions.id', function (QueryBuilder $query) {
+                        $query->whereIn('discussions.id', function (QueryBuilder $query): void {
                             $query->select('discussion_id')
                                 ->from('discussion_tag');
                         }, 'or', ! $negate);
                     } else {
                         $id = $slugToId->get($slug);
 
-                        $query->whereIn('discussions.id', function (QueryBuilder $query) use ($id) {
+                        $query->whereIn('discussions.id', function (QueryBuilder $query) use ($id): void {
                             $query->select('discussion_id')
                                 ->from('discussion_tag')
                                 ->where('tag_id', $id);

@@ -36,12 +36,12 @@ class GroupFilter implements FilterInterface
     {
         $groupIds = $this->groupIds($state->getActor(), $this->asStringArray($value));
 
-        $startedByMember = function (Builder $query) use ($groupIds) {
+        $startedByMember = function (Builder $query) use ($groupIds): void {
             // Every registered user is a member, though none is listed in group_user.
             if (in_array(Group::MEMBER_ID, $groupIds)) {
                 $query->whereNotNull('discussions.user_id');
             } else {
-                $query->whereIn('discussions.user_id', function (QueryBuilder $query) use ($groupIds) {
+                $query->whereIn('discussions.user_id', function (QueryBuilder $query) use ($groupIds): void {
                     $query->select('user_id')->from('group_user')->whereIn('group_id', $groupIds);
                 });
             }
@@ -49,7 +49,7 @@ class GroupFilter implements FilterInterface
 
         if ($negate) {
             // A discussion whose author was deleted wasn't started by a member.
-            $state->getQuery()->where(function (Builder $query) use ($startedByMember) {
+            $state->getQuery()->where(function (Builder $query) use ($startedByMember): void {
                 $query->whereNull('discussions.user_id')->orWhereNot($startedByMember);
             });
         } else {

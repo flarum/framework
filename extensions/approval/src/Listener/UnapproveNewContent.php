@@ -40,7 +40,7 @@ class UnapproveNewContent
 
             $post->is_approved = false;
 
-            $post->afterSave(function ($post) {
+            $post->afterSave(function ($post): void {
                 if ($post->number == 1) {
                     $post->discussion->is_approved = false;
                     $post->discussion->save();

@@ -60,7 +60,7 @@ class ServeCommand extends Command
 
         $socket = new SocketServer(uri: $listensOn = "{$settings->serverHost}:{$settings->serverPort}", loop: $loop);
 
-        $routes = tap(new RouteCollection, function ($router) {
+        $routes = tap(new RouteCollection, function ($router): void {
             $routes = include __DIR__.'/../../../resources/routes/websocket.php';
 
             $routes($router);
@@ -149,7 +149,7 @@ class ServeCommand extends Command
     {
         $presence = $this->getLaravel()->make(IndexTypingPresence::class);
 
-        $loop->addPeriodicTimer(2, function () use ($presence) {
+        $loop->addPeriodicTimer(2, function () use ($presence): void {
             $presence->sweep();
         });
     }
@@ -158,7 +158,7 @@ class ServeCommand extends Command
     {
         $sweep = $this->getLaravel()->make(RevokedTokenSweep::class);
 
-        $run = function (callable $check) {
+        $run = function (callable $check): void {
             try {
                 $check();
             } catch (\Throwable $e) {
@@ -187,7 +187,7 @@ class ServeCommand extends Command
      */
     protected function broadcastAssetsRevisionOnStartup(LoopInterface $loop): void
     {
-        $loop->addTimer(20, function () {
+        $loop->addTimer(20, function (): void {
             $manager = $this->getLaravel()->make(Manager::class);
             $token = $this->getLaravel()->make(AssetsRevision::class)->token();
 
@@ -196,7 +196,7 @@ class ServeCommand extends Command
                 'data' => ['revision' => $token],
             ];
 
-            $manager->getChannels()->then(function (array $channels) use ($payload) {
+            $manager->getChannels()->then(function (array $channels) use ($payload): void {
                 foreach ($channels as $name => $channel) {
                     if ($name === 'public' || str_starts_with($name, 'private-user=')) {
                         $payload->channel = $name;
@@ -220,7 +220,7 @@ class ServeCommand extends Command
 
     protected function restartOnCachedSignal(LoopInterface $loop, Repository $cache): void
     {
-        $loop->addPeriodicTimer(10, function (TimerInterface $timer) use ($loop, $cache) {
+        $loop->addPeriodicTimer(10, function (TimerInterface $timer) use ($loop, $cache): void {
             if ($cache->has($key = HaltCommand::KEY)) {
                 $this->warn('Halt signal received, killing to restart.');
 
@@ -235,7 +235,7 @@ class ServeCommand extends Command
     {
         $enabled = null;
 
-        $loop->addPeriodicTimer(10, function (TimerInterface $timer) use ($loop, &$enabled) {
+        $loop->addPeriodicTimer(10, function (TimerInterface $timer) use ($loop, &$enabled): void {
             $app = $this->getLaravel();
 
             // If a Redis-backed settings cache is bound (e.g. fof/redis), use the settings

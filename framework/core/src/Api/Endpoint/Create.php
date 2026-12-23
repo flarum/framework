@@ -76,7 +76,7 @@ class Create extends Endpoint
 
                 return $this->callAfterHook($context, $model);
             })
-            ->beforeSerialization(function (Context $context, object $model) {
+            ->beforeSerialization(function (Context $context, object $model): void {
                 $this->loadRelations(Collection::make([$model]), $context, $this->getInclude($context));
             })
             ->response(function (Context $context, object $model) {

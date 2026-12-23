@@ -39,7 +39,7 @@ $changes = array_map(
 
 $journal = new Journal(EnglishTranslator::make(), $journalPath);
 
-$applier = new Applier(EnglishTranslator::make(), $vendor, $staging, $trash, $journal, function (string $label, Change $change) use ($killAt, $killOnPackage) {
+$applier = new Applier(EnglishTranslator::make(), $vendor, $staging, $trash, $journal, function (string $label, Change $change) use ($killAt, $killOnPackage): void {
     if ($label === $killAt && ($killOnPackage === '' || $change->package === $killOnPackage)) {
         // No shutdown functions, no flush, no unwinding — exactly what a host
         // killing an overrunning request does.

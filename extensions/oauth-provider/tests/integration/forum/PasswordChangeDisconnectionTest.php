@@ -149,7 +149,7 @@ class PasswordChangeDisconnectionTest extends TestCase
         // the worst moment: after the old refresh token is consumed but before
         // the new tokens are stored. The family must still be caught, or the
         // tokens minted in that window would outlive the disconnect.
-        $this->app()->getContainer()->instance(RefreshTokenRepository::class, new class(function () {
+        $this->app()->getContainer()->instance(RefreshTokenRepository::class, new class(function (): void {
             Consent::revokeAllFor(2);
         }, $this->access()) extends RefreshTokenRepository {
             public function __construct(protected ?\Closure $afterConsume, MemberAccess $access)
@@ -192,7 +192,7 @@ class PasswordChangeDisconnectionTest extends TestCase
         $sessionsSeen = null;
 
         $this->extend(
-            (new Extend\Event())->listen(PasswordChanged::class, function (PasswordChanged $event) use (&$sessionsSeen) {
+            (new Extend\Event())->listen(PasswordChanged::class, function (PasswordChanged $event) use (&$sessionsSeen): void {
                 $sessionsSeen = SessionToken::query()->where('user_id', $event->user->id)->count();
             })
         );

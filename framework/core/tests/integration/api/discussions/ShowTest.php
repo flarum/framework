@@ -247,7 +247,7 @@ class ShowTest extends TestCase
     {
         $this->extend(
             (new Extend\ModelVisibility(Post::class))
-                ->scope(function (User $actor, Builder $query) use ($userId) {
+                ->scope(function (User $actor, Builder $query) use ($userId): void {
                     if ($actor->id === $userId) {
                         $query->orWhereRaw('1=1');
                     }
@@ -259,7 +259,7 @@ class ShowTest extends TestCase
     {
         $this->extend(
             (new Extend\ModelVisibility(Discussion::class))
-                ->scope(function (User $actor, Builder $query) use ($userId) {
+                ->scope(function (User $actor, Builder $query) use ($userId): void {
                     if ($actor->id === $userId) {
                         $query->orWhereRaw('1=1');
                     }
@@ -271,7 +271,7 @@ class ShowTest extends TestCase
     {
         $this->extend(
             (new Extend\ModelVisibility(Discussion::class))
-                ->scope(function (User $actor, Builder $query) use ($userId) {
+                ->scope(function (User $actor, Builder $query) use ($userId): void {
                     if ($actor->id === $userId) {
                         $query->orWhereRaw('1=1');
                     }

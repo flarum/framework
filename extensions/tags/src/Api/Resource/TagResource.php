@@ -89,7 +89,7 @@ class TagResource extends AbstractDatabaseResource
                 ->eagerLoadWhenIncluded($this->relationsTheIncludesRead())
                 // Listing finds tags with the tag searcher, not scope(), which
                 // is where the actor's state is loaded: load it here instead.
-                ->eagerLoadWhere('state', function (Builder|Relation $query, FlarumContext $context) {
+                ->eagerLoadWhere('state', function (Builder|Relation $query, FlarumContext $context): void {
                     $query->where('user_id', $context->getActor()->id);
                 }),
             ...IconImageApi::endpoints(),

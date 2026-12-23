@@ -16,7 +16,7 @@ return [
         ->route(
             '/embed/{id:\d+(?:-[^/]*)?}[/{near:[^/]*}]',
             'embed.discussion',
-            function (Document $document, Request $request) {
+            function (Document $document, Request $request): void {
                 // Add the discussion content to the document so that the
                 // payload will be included on the page and the JS app will be
                 // able to render the discussion immediately.

@@ -61,7 +61,7 @@ class PostVisibilityTest extends TestCase
     {
         // Scopers registered through test extenders live in static model
         // state and would leak into later tests in this process.
-        (function () {
+        (function (): void {
             self::$visibilityScopers = [];
         })->bindTo(null, Discussion::class)();
 

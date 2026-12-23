@@ -137,7 +137,7 @@ class Ledger
             ->where('created_at', '>=', $since)
             ->select(['created_at', 'input_tokens', 'output_tokens'])
             ->orderBy('id')
-            ->chunk(1000, function ($rows) use (&$days) {
+            ->chunk(1000, function ($rows) use (&$days): void {
                 foreach ($rows as $row) {
                     $date = Carbon::parse($row->created_at)->toDateString();
 

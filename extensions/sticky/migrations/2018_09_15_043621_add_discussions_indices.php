@@ -11,14 +11,14 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('discussions', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->table('discussions', function (Blueprint $table): void {
             $table->index(['is_sticky', 'created_at']);
         });
     },
 
-    'down' => function (Builder $schema) {
-        $schema->table('discussions', function (Blueprint $table) {
+    'down' => function (Builder $schema): void {
+        $schema->table('discussions', function (Blueprint $table): void {
             $table->dropIndex(['is_sticky', 'created_at']);
         });
     }

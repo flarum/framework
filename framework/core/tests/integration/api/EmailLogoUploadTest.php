@@ -141,7 +141,7 @@ class EmailLogoUploadTest extends TestCase
         $this->tempFiles[] = $path;
 
         $this->app()->getContainer()->make(ImageManager::class)
-            ->animate(function ($animation) use ($frames) {
+            ->animate(function ($animation) use ($frames): void {
                 foreach ($frames as $frame) {
                     $animation->add($frame->getStream()->getMetadata('uri'), 0.5);
                 }

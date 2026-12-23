@@ -185,7 +185,7 @@ trait HasEagerLoading
                 $callback = $callbacks[$path] ?? null;
                 $fields = $this->relationshipFields($owners, $segment, $context);
 
-                $scoped[$path] = function (Relation $query) use ($fields, $parents, $context, $callback) {
+                $scoped[$path] = function (Relation $query) use ($fields, $parents, $context, $callback): void {
                     $field = $this->fieldForRelation($query, $fields, $parents, $context);
 
                     // A relationship marked withoutRelatedScope() is read by

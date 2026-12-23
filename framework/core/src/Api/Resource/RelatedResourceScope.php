@@ -38,7 +38,7 @@ final class RelatedResourceScope
         ?callable $constraint = null,
         ?Closure $beforeScope = null,
     ): void {
-        $constrain = function () use ($relation, $context, $constraint) {
+        $constrain = function () use ($relation, $context, $constraint): void {
             if ($constraint) {
                 self::grouped($relation->getQuery(), fn () => $constraint($relation, $context));
             }
@@ -90,7 +90,7 @@ final class RelatedResourceScope
         foreach (array_keys($relation->getDictionary()) as $type) {
             $class = get_class($relation->createModelByType($type));
 
-            $constraints[$class] = function (Builder $query) use ($existing, $class, $field, $context, $beforeScope) {
+            $constraints[$class] = function (Builder $query) use ($existing, $class, $field, $context, $beforeScope): void {
                 if ($constraint = $existing[$class] ?? null) {
                     self::grouped($query, fn () => $constraint($query));
                 }

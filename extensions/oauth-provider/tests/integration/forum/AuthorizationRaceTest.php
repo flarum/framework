@@ -79,7 +79,7 @@ class AuthorizationRaceTest extends TestCase
     {
         $this->publicClientTokens('public-client');
 
-        $this->beforeTheNextCodeIsStored(function () {
+        $this->beforeTheNextCodeIsStored(function (): void {
             $response = $this->send($this->request('POST', '/global-logout', ['authenticatedAs' => 2])->withAttribute('bypassCsrfToken', true));
             $this->assertSame(204, $response->getStatusCode(), (string) $response->getBody());
         });
@@ -94,7 +94,7 @@ class AuthorizationRaceTest extends TestCase
 
         // The member disconnects the client in another tab: their session
         // stays, so only the consent being gone can tell the request.
-        $this->beforeTheNextCodeIsStored(function () {
+        $this->beforeTheNextCodeIsStored(function (): void {
             $id = Consent::query()->where('user_id', 2)->value('id');
             $response = $this->send($this->request('DELETE', "/api/oauth-consents/$id", ['authenticatedAs' => 2]));
             $this->assertSame(204, $response->getStatusCode(), (string) $response->getBody());
@@ -108,7 +108,7 @@ class AuthorizationRaceTest extends TestCase
     {
         $this->publicClientTokens('public-client');
 
-        $this->beforeTheNextCodeIsStored(function () {
+        $this->beforeTheNextCodeIsStored(function (): void {
             $response = $this->send($this->request('DELETE', '/api/oauth-consents', ['authenticatedAs' => 2]));
             $this->assertSame(204, $response->getStatusCode(), (string) $response->getBody());
         });
@@ -147,7 +147,7 @@ class AuthorizationRaceTest extends TestCase
         $this->publicClientTokens('public-client');
 
         $withdrawn = [];
-        $this->app()->getContainer()->make(Dispatcher::class)->listen(AuthorizationWithdrawn::class, function (AuthorizationWithdrawn $event) use (&$withdrawn) {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(AuthorizationWithdrawn::class, function (AuthorizationWithdrawn $event) use (&$withdrawn): void {
             $withdrawn[] = $event->approvalKept;
         });
 
@@ -192,7 +192,7 @@ class AuthorizationRaceTest extends TestCase
         // on the strength of it, and only then is browser A logged out.
         $codeB = null;
         $this->app();
-        Consent::created(function () use (&$codeB, $sessionA) {
+        Consent::created(function () use (&$codeB, $sessionA): void {
             if ($codeB !== null) {
                 return;
             }
@@ -221,7 +221,7 @@ class AuthorizationRaceTest extends TestCase
         // surrounding transaction usable (PostgreSQL aborts it otherwise, and
         // the tests always run in one).
         $levels = [];
-        Consent::creating(function () use (&$levels) {
+        Consent::creating(function () use (&$levels): void {
             $levels[] = $this->db()->transactionLevel();
         });
         $outer = $this->db()->transactionLevel();
@@ -260,7 +260,7 @@ class AuthorizationRaceTest extends TestCase
         // The other tab's consent is disconnected again before this request,
         // whose own insert failed on it, can merge into it.
         $pending = true;
-        $this->db()->getEventDispatcher()->listen(TransactionRolledBack::class, function () use (&$pending) {
+        $this->db()->getEventDispatcher()->listen(TransactionRolledBack::class, function () use (&$pending): void {
             if ($pending) {
                 $pending = false;
                 Consent::query()->where('user_id', 2)->delete();
@@ -278,7 +278,7 @@ class AuthorizationRaceTest extends TestCase
         // As this approval for more is recorded, the member disconnects the
         // client and approves it again for less in other tabs: the consent
         // that stands doesn't cover what this request would hand out.
-        $this->onNextConsentSave(function () {
+        $this->onNextConsentSave(function (): void {
             Consent::query()->where('user_id', 2)->delete();
             Consent::query()->insert(['user_id' => 2, 'client_id' => 'public-client', 'scopes' => json_encode(['openid']), 'redirect_uris_hash' => Consent::hashRedirectUris(['https://testapp.example.com/callback']), 'revoked' => false, 'created_at' => Carbon::now()]);
         });
@@ -390,7 +390,7 @@ class AuthorizationRaceTest extends TestCase
     {
         $this->app();
 
-        Consent::saving(function () use (&$hook) {
+        Consent::saving(function () use (&$hook): void {
             $run = $hook;
             $hook = null;
             $run && $run();
@@ -433,7 +433,7 @@ class AuthorizationRaceTest extends TestCase
     {
         $pending = true;
 
-        $this->db()->listen(function (QueryExecuted $query) use (&$pending, $scopes) {
+        $this->db()->listen(function (QueryExecuted $query) use (&$pending, $scopes): void {
             if ($pending && str_starts_with(strtolower($query->sql), 'select') && str_contains($query->sql, 'oauth_provider_user_consents')) {
                 $pending = false;
                 Consent::query()->insert(['user_id' => 2, 'client_id' => 'public-client', 'scopes' => json_encode($scopes), 'redirect_uris_hash' => Consent::hashRedirectUris(['https://testapp.example.com/callback']), 'revoked' => false, 'created_at' => Carbon::now()]);

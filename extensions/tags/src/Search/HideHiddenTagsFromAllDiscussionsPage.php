@@ -23,7 +23,7 @@ class HideHiddenTagsFromAllDiscussionsPage
 
         $hiddenTagIds = Tag::where('is_hidden', 1)->pluck('id');
 
-        $applyFilter = function ($query) use ($hiddenTagIds) {
+        $applyFilter = function ($query) use ($hiddenTagIds): void {
             $query->whereNotIn('discussions.id', function ($q) use ($hiddenTagIds) {
                 return $q->select('discussion_id')
                     ->from('discussion_tag')

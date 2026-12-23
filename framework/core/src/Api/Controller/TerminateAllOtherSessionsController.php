@@ -36,7 +36,7 @@ class TerminateAllOtherSessionsController extends AbstractDeleteController
         $deleted = $actor
             ->accessTokens()
             ->when($current, fn (Builder $query) => $query->whereKeyNot($current->id))
-            ->where(function (Builder $query) {
+            ->where(function (Builder $query): void {
                 $query
                     ->where('type', SessionAccessToken::$type)
                     ->orWhere('type', RememberAccessToken::$type);

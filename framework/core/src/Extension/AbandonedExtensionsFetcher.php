@@ -227,7 +227,7 @@ class AbandonedExtensionsFetcher
 
     protected function notifyAdmins(array $newPackages, array $map): void
     {
-        $admins = User::whereHas('groups', function ($q) {
+        $admins = User::whereHas('groups', function ($q): void {
             $q->where('id', Group::ADMINISTRATOR_ID);
         })->get();
 

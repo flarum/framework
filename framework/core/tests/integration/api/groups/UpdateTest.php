@@ -41,7 +41,7 @@ class UpdateTest extends TestCase
 
     protected function update(array $attributes)
     {
-        $this->app()->getContainer()->make(Dispatcher::class)->listen(Renamed::class, function (Renamed $event) {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(Renamed::class, function (Renamed $event): void {
             $this->renamed[] = $event;
         });
 

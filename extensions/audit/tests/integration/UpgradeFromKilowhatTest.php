@@ -87,7 +87,7 @@ class UpgradeFromKilowhatTest extends BaseTestCase
         $db = $schema->getConnection();
 
         // Simulate a forum that previously ran the kilowhat extension: a populated legacy table.
-        $schema->create('kilowhat_audit_log', function ($table) {
+        $schema->create('kilowhat_audit_log', function ($table): void {
             $table->increments('id');
             $table->unsignedInteger('actor_id')->nullable()->index();
             $table->string('client')->index();
@@ -138,7 +138,7 @@ class UpgradeFromKilowhatTest extends BaseTestCase
     {
         $schema = $this->schema();
 
-        $schema->create('kilowhat_audit_log', function ($table) {
+        $schema->create('kilowhat_audit_log', function ($table): void {
             $table->increments('id');
             $table->unsignedInteger('actor_id')->nullable()->index();
             $table->string('client')->index();

@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTableIfNotExists(
     'queue_failed_jobs',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->id();
         $table->string('uuid')->unique();
         $table->text('connection')->nullable();

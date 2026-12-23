@@ -23,8 +23,8 @@ class ScopeEmptyDiscussionVisibility
 {
     public function __invoke(User $actor, Builder $query): void
     {
-        $query->orWhere(function ($query) use ($actor) {
-            $pendingComment = function (QueryBuilder $query) {
+        $query->orWhere(function ($query) use ($actor): void {
+            $pendingComment = function (QueryBuilder $query): void {
                 $query->selectRaw('1')
                     ->from('posts')
                     ->whereColumn('posts.discussion_id', 'discussions.id')
@@ -35,8 +35,8 @@ class ScopeEmptyDiscussionVisibility
 
             $query->where('discussions.is_private', true)
                 ->whereExists($pendingComment)
-                ->where(function ($query) use ($actor, $pendingComment) {
-                    $query->whereExists(function ($query) use ($actor, $pendingComment) {
+                ->where(function ($query) use ($actor, $pendingComment): void {
+                    $query->whereExists(function ($query) use ($actor, $pendingComment): void {
                         $pendingComment($query);
                         $query->where('posts.user_id', $actor->id);
                     })->orWhere(fn (Builder $query) => WhereCanApprovePosts::apply($actor, $query));

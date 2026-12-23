@@ -11,7 +11,7 @@ use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $connection = $schema->getConnection();
 
         if ($connection->getDriverName() instanceof MySqlConnection) {
@@ -20,7 +20,7 @@ return [
         }
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         $connection = $schema->getConnection();
 
         if ($connection->getDriverName() instanceof MySqlConnection) {

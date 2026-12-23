@@ -90,14 +90,14 @@ class InstallCommand extends AbstractCommand
     private function runPipeline(Pipeline $pipeline): void
     {
         $pipeline
-            ->on('start', function (Step $step) {
+            ->on('start', function (Step $step): void {
                 $this->output->write($step->getMessage().'...');
-            })->on('end', function () {
+            })->on('end', function (): void {
                 $this->output->write("<info>done</info>\n");
-            })->on('fail', function () {
+            })->on('fail', function (): void {
                 $this->output->write("<error>failed</error>\n");
                 $this->output->writeln('Rolling back...');
-            })->on('rollback', function (Step $step) {
+            })->on('rollback', function (Step $step): void {
                 $this->output->writeln($step->getMessage().' (rollback)');
             })
             ->run();

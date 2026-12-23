@@ -61,7 +61,7 @@ class UserResourceFields
                     'nickname.regex' => $this->translator->trans('flarum-nicknames.api.invalid_nickname_message'),
                     'nickname.not_regex' => $this->translator->trans('flarum-nicknames.api.invalid_nickname_message'),
                 ])
-                ->set(function (User $user, ?string $nickname) {
+                ->set(function (User $user, ?string $nickname): void {
                     $user->nickname = $user->username === $nickname ? null : $nickname;
                 }),
             Schema\Boolean::make('canEditNickname')
@@ -83,7 +83,7 @@ class UserResourceFields
         }
 
         // Override the set() callback for custom model assignment logic
-        $field = $field->set(function (User $user, string $value) {
+        $field = $field->set(function (User $user, string $value): void {
             if ($user->exists) {
                 $user->rename($value);
             } else {

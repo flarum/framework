@@ -162,11 +162,11 @@ class Audit implements ExtenderInterface
         $listeners = $this->listeners;
         $callbacks = $this->callbacks;
 
-        $container->make('flarum')->booted(function () use ($container, $listeners, $callbacks) {
+        $container->make('flarum')->booted(function () use ($container, $listeners, $callbacks): void {
             $events = $container->make(Dispatcher::class);
 
             foreach ($listeners as [$event, $action, $payload]) {
-                $events->listen($event, function ($event) use ($action, $payload) {
+                $events->listen($event, function ($event) use ($action, $payload): void {
                     $result = $payload($event);
 
                     if ($result !== null) {

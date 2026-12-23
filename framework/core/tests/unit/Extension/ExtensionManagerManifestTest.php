@@ -67,7 +67,7 @@ class ExtensionManagerManifestTest extends TestCase
         $this->settings->method('get')->willReturnCallback(function (string $key) {
             return $key === 'extensions_enabled' ? $this->storedEnabled : null;
         });
-        $this->settings->method('set')->willReturnCallback(function (string $key, $value) {
+        $this->settings->method('set')->willReturnCallback(function (string $key, $value): void {
             $this->writes[] = [$key, $value];
 
             if ($key === 'extensions_enabled') {

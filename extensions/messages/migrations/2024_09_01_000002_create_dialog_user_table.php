@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTable(
     'dialog_user',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->id();
         $table->unsignedInteger('dialog_id');
         $table->foreign('dialog_id')->references('id')->on('dialogs')->cascadeOnDelete();

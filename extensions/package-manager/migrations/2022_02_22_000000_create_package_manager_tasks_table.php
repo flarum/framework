@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTableIfNotExists(
     'package_manager_tasks',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->increments('id');
         $table->string('status', 50)->nullable();
         $table->string('operation', 50);

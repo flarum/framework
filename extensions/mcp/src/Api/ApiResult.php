@@ -293,7 +293,7 @@ class ApiResult
         }
 
         $referenced = [];
-        $collect = function (array $resource) use (&$referenced) {
+        $collect = function (array $resource) use (&$referenced): void {
             foreach ((array) ($resource['relationships'] ?? []) as $linkage) {
                 foreach (is_array($linkage) && array_is_list($linkage) ? $linkage : [$linkage] as $identifier) {
                     if (is_array($identifier) && isset($identifier['type'], $identifier['id'])) {

@@ -37,7 +37,7 @@ class CreatePostWithEmptyContentTest extends TestCase
         // Saving listener — the pattern that triggers the bug.
         $this->extend(
             (new Extend\Event())
-                ->listen(Saving::class, function ($event) {
+                ->listen(Saving::class, function ($event): void {
                     $event->post->content;
                 })
         );

@@ -56,7 +56,7 @@ class JsDirectoryCompiler implements CompilerInterface
         /** @var DirectorySource $source */
         foreach ($this->getSources() as $source) {
             $live = [];
-            $this->eachFile($source, function (JsCompiler $compiler) use (&$live) {
+            $this->eachFile($source, function (JsCompiler $compiler) use (&$live): void {
                 $compiler->getUrl();
                 $live[$compiler->getFilename()] = true;
             });
@@ -88,7 +88,7 @@ class JsDirectoryCompiler implements CompilerInterface
         // Recompile every chunk that currently exists, tracking which ones we
         // wrote so we can tell which manifest entries are now stale.
         $rebuilt = [];
-        $this->eachFile($source, function (JsCompiler $compiler) use (&$rebuilt, $force) {
+        $this->eachFile($source, function (JsCompiler $compiler) use (&$rebuilt, $force): void {
             $compiler->commit($force);
             $rebuilt[$compiler->getFilename()] = true;
         });
@@ -109,7 +109,7 @@ class JsDirectoryCompiler implements CompilerInterface
 
         /** @var DirectorySource $source */
         foreach ($this->getSources() as $source) {
-            $this->eachFile($source, function (JsCompiler $compiler) use (&$failed) {
+            $this->eachFile($source, function (JsCompiler $compiler) use (&$failed): void {
                 foreach ([$compiler->getFilename(), $compiler->getFilename().'.map'] as $file) {
                     // A disk that does not throw reports a failed delete as false.
                     if (! $this->assetsDir->delete($file)) {

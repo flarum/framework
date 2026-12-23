@@ -57,7 +57,7 @@ class CoreHeadEntriesTest extends TestCase
 
         $this->extend(
             (new Frontend('forum'))
-                ->content(function (Document $document) use ($section, $key, &$removed, &$kept) {
+                ->content(function (Document $document) use ($section, $key, &$removed, &$kept): void {
                     $removed = $document->$section[$key];
                     unset($document->$section[$key]);
                     $kept = $document->$section;
@@ -82,7 +82,7 @@ class CoreHeadEntriesTest extends TestCase
 
         $this->extend(
             (new Frontend('forum'))
-                ->content(function (Document $document) use ($replacement, &$original, &$stylesheets) {
+                ->content(function (Document $document) use ($replacement, &$original, &$stylesheets): void {
                     $original = $document->head['opensearch'];
                     $document->head['opensearch'] = $replacement;
                     $stylesheets = $document->css;
@@ -103,7 +103,7 @@ class CoreHeadEntriesTest extends TestCase
 
         $this->extend(
             (new Frontend('forum'))
-                ->content(function (Document $document) use ($appended, &$core) {
+                ->content(function (Document $document) use ($appended, &$core): void {
                     $core = $document->head;
                     $document->head[] = $appended;
                 })
@@ -122,7 +122,7 @@ class CoreHeadEntriesTest extends TestCase
 
         $this->extend(
             (new Frontend('forum'))
-                ->content(function (Document $document) use ($appended, &$stylesheets) {
+                ->content(function (Document $document) use ($appended, &$stylesheets): void {
                     $document->preHead[] = $appended;
                     $stylesheets = $document->css;
                 })
@@ -142,7 +142,7 @@ class CoreHeadEntriesTest extends TestCase
 
         $this->extend(
             (new Frontend('forum'))
-                ->content(function (Document $document) use ($headEntry, &$preHeadEntry, &$stylesheets) {
+                ->content(function (Document $document) use ($headEntry, &$preHeadEntry, &$stylesheets): void {
                     $preHeadEntry = $document->preHead['color-scheme'];
                     $document->head['color-scheme'] = $headEntry;
                     $stylesheets = $document->css;

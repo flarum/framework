@@ -186,7 +186,7 @@ class GdprTest extends TestCase
         ]);
 
         $deletes = 0;
-        $this->database()->listen(function ($query) use (&$deletes) {
+        $this->database()->listen(function ($query) use (&$deletes): void {
             if (str_starts_with(strtolower($query->sql), 'delete from') && str_contains($query->sql, 'notifications')) {
                 $deletes++;
             }

@@ -65,7 +65,7 @@ class ForumServiceProvider extends AbstractServiceProvider
             return $routes;
         });
 
-        $this->container->afterResolving('flarum.forum.routes', function (RouteCollection $routes, Container $container) {
+        $this->container->afterResolving('flarum.forum.routes', function (RouteCollection $routes, Container $container): void {
             $this->setDefaultRoute($routes, $container);
         });
 
@@ -154,18 +154,18 @@ class ForumServiceProvider extends AbstractServiceProvider
             /** @var Assets $assets */
             $assets = $container->make('flarum.assets.factory')('forum');
 
-            $assets->js(function (SourceCollector $sources) use ($container) {
+            $assets->js(function (SourceCollector $sources) use ($container): void {
                 $sources->addFile(__DIR__.'/../../js/dist/forum.js');
                 $sources->addString(function () use ($container) {
                     return $container->make(Formatter::class)->getJs();
                 });
             });
 
-            $assets->jsDirectory(function (SourceCollector $sources) {
+            $assets->jsDirectory(function (SourceCollector $sources): void {
                 $sources->addDirectory(__DIR__.'/../../js/dist/forum', 'core');
             });
 
-            $assets->css(function (SourceCollector $sources) use ($container) {
+            $assets->css(function (SourceCollector $sources) use ($container): void {
                 $sources->addFile(__DIR__.'/../../less/forum.less');
                 $sources->addString(function () use ($container) {
                     return $container->make(SettingsRepositoryInterface::class)->get('custom_less', '');
@@ -178,7 +178,7 @@ class ForumServiceProvider extends AbstractServiceProvider
             return $assets;
         });
 
-        $this->container->afterResolving(AssetManager::class, function (AssetManager $assets) {
+        $this->container->afterResolving(AssetManager::class, function (AssetManager $assets): void {
             $assets->register('forum', 'flarum.assets.forum');
         });
 
@@ -239,7 +239,7 @@ class ForumServiceProvider extends AbstractServiceProvider
         // load none of the forum's assets, so the layout they share is given
         // what it needs to follow the forum's language and color scheme and show
         // its favicon.
-        $view->composer('flarum.forum::layouts.basic', function (View $layout) use ($container) {
+        $view->composer('flarum.forum::layouts.basic', function (View $layout) use ($container): void {
             /** @var SettingsRepositoryInterface $settings */
             $settings = $container->make(SettingsRepositoryInterface::class);
             $colorScheme = $container->make(ColorSchemes::class)->default();
@@ -264,7 +264,7 @@ class ForumServiceProvider extends AbstractServiceProvider
             ]);
         });
 
-        $view->composer('flarum.forum::error.not_found', function (View $page) use ($container) {
+        $view->composer('flarum.forum::error.not_found', function (View $page) use ($container): void {
             $canSearch = $page->getData()['canSearch'] ?? false;
             $discussionsUrl = $searchUrl = null;
 
@@ -284,7 +284,7 @@ class ForumServiceProvider extends AbstractServiceProvider
 
         $events->listen(
             [Enabled::class, Disabled::class, ClearingCache::class],
-            function () use ($container) {
+            function () use ($container): void {
                 $recompile = new RecompileFrontendAssets(
                     $container->make('flarum.assets.forum'),
                     $container->make(LocaleManager::class),
@@ -297,7 +297,7 @@ class ForumServiceProvider extends AbstractServiceProvider
 
         $events->listen(
             Saved::class,
-            function (Saved $event) use ($container) {
+            function (Saved $event) use ($container): void {
                 $validator = new ValidateCustomLess(
                     $container->make('flarum.assets.forum'),
                     $container->make('flarum.locales'),
@@ -316,7 +316,7 @@ class ForumServiceProvider extends AbstractServiceProvider
 
         $events->listen(
             Saving::class,
-            function (Saving $event) use ($container) {
+            function (Saving $event) use ($container): void {
                 $validator = new ValidateCustomLess(
                     $container->make('flarum.assets.forum'),
                     $container->make('flarum.locales'),

@@ -26,9 +26,9 @@ class ScopePostVisibility implements ScopesPostVisibilityWithinDiscussion
         // "discussion is visible" EXISTS is omitted entirely.
 
         // Hide private posts by default. (Per-post: stays in SQL.)
-        $query->where(function ($query) use ($actor) {
+        $query->where(function ($query) use ($actor): void {
             $query->where('posts.is_private', false)
-                ->orWhere(function ($query) use ($actor) {
+                ->orWhere(function ($query) use ($actor): void {
                     $query->whereVisibleTo($actor, 'viewPrivate');
                 });
         });
@@ -39,7 +39,7 @@ class ScopePostVisibility implements ScopesPostVisibilityWithinDiscussion
         // permission, per-tag moderator grants via the tags policy, admins),
         // evaluated once instead of per row.
         if (! $actor->can('hidePosts', $discussion)) {
-            $query->where(function ($query) use ($actor) {
+            $query->where(function ($query) use ($actor): void {
                 $query->whereNull('posts.hidden_at')
                     ->orWhere('posts.user_id', $actor->id);
             });
@@ -55,15 +55,15 @@ class ScopePostVisibility implements ScopesPostVisibilityWithinDiscussion
         // re-evaluated for every candidate post row — many posts share few
         // discussions, so on mention counts, post windows and search results
         // the EXISTS form did the same work hundreds of times over.
-        $query->whereIn('posts.discussion_id', function ($query) use ($actor) {
+        $query->whereIn('posts.discussion_id', function ($query) use ($actor): void {
             $query->select('discussions.id')->from('discussions');
             Discussion::query()->setQuery($query)->whereVisibleTo($actor);
         });
 
         // Hide private posts by default.
-        $query->where(function ($query) use ($actor) {
+        $query->where(function ($query) use ($actor): void {
             $query->where('posts.is_private', false)
-                ->orWhere(function ($query) use ($actor) {
+                ->orWhere(function ($query) use ($actor): void {
                     $query->whereVisibleTo($actor, 'viewPrivate');
                 });
         });
@@ -72,14 +72,14 @@ class ScopePostVisibility implements ScopesPostVisibilityWithinDiscussion
         // the current user has permission to view hidden posts in the
         // discussion. An EXISTS, unlike above: inside an OR an IN-subquery can't
         // become a join, and for a global holder it would list every discussion.
-        $query->where(function ($query) use ($actor) {
+        $query->where(function ($query) use ($actor): void {
             $query->whereNull('posts.hidden_at')
                 ->orWhere('posts.user_id', $actor->id)
-                ->orWhereExists(function ($query) use ($actor) {
+                ->orWhereExists(function ($query) use ($actor): void {
                     $query->selectRaw('1')
                         ->from('discussions')
                         ->whereColumn('posts.discussion_id', 'discussions.id')
-                        ->where(function ($query) use ($actor) {
+                        ->where(function ($query) use ($actor): void {
                             WhereActorCan::apply($actor, Discussion::query()->setQuery($query), 'hidePosts');
                         });
                 });

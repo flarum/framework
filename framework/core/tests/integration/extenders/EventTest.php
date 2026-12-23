@@ -59,7 +59,7 @@ class EventTest extends TestCase
     #[Test]
     public function custom_listener_works_with_closure()
     {
-        $this->extend((new Extend\Event)->listen(Created::class, function (Created $event) {
+        $this->extend((new Extend\Event)->listen(Created::class, function (Created $event): void {
             $event->group->name_singular = 'modified group';
         }));
 
