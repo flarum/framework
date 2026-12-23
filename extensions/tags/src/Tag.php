@@ -273,13 +273,15 @@ class Tag extends AbstractModel
      * parent. With `$openParents`, an unrestricted parent qualifies as well,
      * for callers that, like the tags DiscussionPolicy, only look at
      * restricted tags.
+     *
+     * @param int[]|null $grantedTagIds The result of `idsGrantedTo()`, if the caller already has it.
      */
-    public function scopeWhereHasPermission(Builder $query, User $user, string $currPermission, bool $openParents = false): Builder
+    public function scopeWhereHasPermission(Builder $query, User $user, string $currPermission, bool $openParents = false, ?array $grantedTagIds = null): Builder
     {
         $hasGlobalPermission = $user->hasPermission($currPermission) || $user->hasPermission("discussion.$currPermission");
         $isAdmin = $user->isAdmin();
 
-        $tagIdsWithPermission = static::idsGrantedTo($user, $currPermission);
+        $tagIdsWithPermission = $grantedTagIds ?? static::idsGrantedTo($user, $currPermission);
 
         return $query
             ->where(function ($query) use ($isAdmin, $hasGlobalPermission, $tagIdsWithPermission, $openParents) {

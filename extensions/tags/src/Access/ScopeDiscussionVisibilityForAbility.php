@@ -53,12 +53,14 @@ class ScopeDiscussionVisibilityForAbility
         $onlyRestrictedTags = $ability !== 'view';
         $requiresPermittedTag = $onlyRestrictedTags && ! $hasGlobalPermission;
 
+        $grantedTagIds = Tag::idsGrantedTo($actor, $permission);
+
         // Most actors have a moderation ability in no tag at all, and this scope
         // runs many times per request: don't build subqueries that match nothing.
-        $noPermittedTag = $requiresPermittedTag && Tag::idsGrantedTo($actor, $permission) === [];
+        $noPermittedTag = $requiresPermittedTag && $grantedTagIds === [];
 
-        $permittedTagIds = function ($query) use ($actor, $permission, $requiresPermittedTag) {
-            Tag::query()->setQuery($query->from('tags'))->whereHasPermission($actor, $permission, $requiresPermittedTag)->select('tags.id');
+        $permittedTagIds = function ($query) use ($actor, $permission, $requiresPermittedTag, $grantedTagIds) {
+            Tag::query()->setQuery($query->from('tags'))->whereHasPermission($actor, $permission, $requiresPermittedTag, $grantedTagIds)->select('tags.id');
         };
 
         // Exclude discussions with a counted tag that doesn't grant the
