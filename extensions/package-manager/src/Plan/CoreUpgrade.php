@@ -96,8 +96,8 @@ class CoreUpgrade
             'target' => $target,
             'verdicts' => $rows,
             'pending' => $ask,
-            'blocked' => count(array_filter($rows, fn ($r) => $r['state'] === self::BLOCKED)),
-            'updating' => count(array_filter($rows, fn ($r) => $r['state'] === self::NEEDS_UPDATE)),
+            'blocked' => count(array_filter($rows, fn ($r): bool => $r['state'] === self::BLOCKED)),
+            'updating' => count(array_filter($rows, fn ($r): bool => $r['state'] === self::NEEDS_UPDATE)),
         ];
     }
 
@@ -138,8 +138,8 @@ class CoreUpgrade
 
         return [
             'verdicts' => $rows,
-            'blocked' => count(array_filter($rows, fn ($r) => $r['state'] === self::BLOCKED)),
-            'updating' => count(array_filter($rows, fn ($r) => $r['state'] === self::NEEDS_UPDATE)),
+            'blocked' => count(array_filter($rows, fn ($r): bool => $r['state'] === self::BLOCKED)),
+            'updating' => count(array_filter($rows, fn ($r): bool => $r['state'] === self::NEEDS_UPDATE)),
         ];
     }
 

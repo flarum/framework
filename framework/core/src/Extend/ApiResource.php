@@ -283,7 +283,7 @@ class ApiResource implements ExtenderInterface
                     [$endpointsToRemove, $condition] = $removeEndpointClass;
 
                     if ($this->isApplicable($condition, $resource, $container)) {
-                        $endpoints = array_filter($endpoints, fn (Endpoint $endpoint) => ! in_array($endpoint->name, $endpointsToRemove));
+                        $endpoints = array_filter($endpoints, fn (Endpoint $endpoint): bool => ! in_array($endpoint->name, $endpointsToRemove));
                     }
                 }
 
@@ -338,7 +338,7 @@ class ApiResource implements ExtenderInterface
                 [$fieldsToRemove, $condition] = $field;
 
                 if ($this->isApplicable($condition, $resource, $container)) {
-                    $fields = array_filter($fields, fn (Field $f) => ! in_array($f->name, $fieldsToRemove));
+                    $fields = array_filter($fields, fn (Field $f): bool => ! in_array($f->name, $fieldsToRemove));
                 }
             }
 
@@ -370,7 +370,7 @@ class ApiResource implements ExtenderInterface
                 [$sortsToRemove, $condition] = $sort;
 
                 if ($this->isApplicable($condition, $resource, $container)) {
-                    $sorts = array_filter($sorts, fn (Sort $s) => ! in_array($s->name, $sortsToRemove));
+                    $sorts = array_filter($sorts, fn (Sort $s): bool => ! in_array($s->name, $sortsToRemove));
                 }
             }
 

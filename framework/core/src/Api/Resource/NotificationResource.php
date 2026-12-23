@@ -166,7 +166,7 @@ class NotificationResource extends AbstractDatabaseResource
             Schema\Boolean::make('isRead')
                 ->description('Set to true to mark the notification as read.')
                 ->writable()
-                ->get(fn (Notification $notification) => (bool) $notification->read_at)
+                ->get(fn (Notification $notification): bool => (bool) $notification->read_at)
                 ->set(function (Notification $notification, bool $_value, Context $context): void {
                     $this->bus->dispatch(
                         new ReadNotification($notification->id, $context->getActor())

@@ -229,7 +229,7 @@ class MailerTest extends TestCase
         $dispatcher->shouldReceive('until')->andReturn(null);
         $dispatcher->shouldReceive('dispatch')
             ->once()
-            ->with(m::on(fn (EmailSendFailed $event) => $event->recipient === $user));
+            ->with(m::on(fn (EmailSendFailed $event): bool => $event->recipient === $user));
 
         $mailer = m::mock(Mailer::class, [
             'flarum',

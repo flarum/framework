@@ -35,7 +35,7 @@ class UnparseGroupMentions
             $xml,
             'GROUPMENTION',
             '@'.$this->translator->trans('flarum-mentions.forum.group_mention.deleted_text'),
-            fn (int $id) => ! $visible->has($id)
+            fn (int $id): bool => ! $visible->has($id)
         );
     }
 }

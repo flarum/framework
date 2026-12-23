@@ -38,7 +38,7 @@ class ReportTest extends TestCase
 
         $this->extend(
             (new Extend\Event())
-                ->listen(Created::class, fn (Created $event) => self::$events[] = $event)
+                ->listen(Created::class, fn (Created $event): Created => self::$events[] = $event)
         );
 
         // Fifteen messages between alice and bob: number 5 deleted, 9 a notice.

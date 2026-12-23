@@ -287,7 +287,7 @@ class IconImageUploader
         $sampleWidth = $sample->width();
         $sampleHeight = $sample->height();
 
-        $isOpaque = fn (int $x, int $y) => ! $sample->pickColor($x, $y)->isClear();
+        $isOpaque = fn (int $x, int $y): bool => ! $sample->pickColor($x, $y)->isClear();
         $rowIsEmpty = function (int $y) use ($isOpaque, $sampleWidth): bool {
             for ($x = 0; $x < $sampleWidth; $x++) {
                 if ($isOpaque($x, $y)) {

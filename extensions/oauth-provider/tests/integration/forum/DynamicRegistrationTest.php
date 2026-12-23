@@ -185,7 +185,7 @@ class DynamicRegistrationTest extends TestCase
     #[Test]
     public function too_many_or_too_long_redirect_uris_are_refused(): void
     {
-        $tooMany = array_map(fn ($i) => "https://app.example.com/cb$i", range(1, 11));
+        $tooMany = array_map(fn ($i): string => "https://app.example.com/cb$i", range(1, 11));
         $tooLong = ['https://app.example.com/'.str_repeat('a', 2000)];
 
         foreach ([$tooMany, $tooLong] as $uris) {

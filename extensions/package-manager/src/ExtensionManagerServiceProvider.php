@@ -64,7 +64,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
          * its own classes: Flarum binds no client of its own, and this must
          * not become one for every other extension.
          */
-        $this->container->singleton('flarum-extension-manager.http', fn () => new Client());
+        $this->container->singleton('flarum-extension-manager.http', fn (): Client => new Client());
 
         $this->container
             ->when(self::NEEDS_HTTP)
@@ -120,7 +120,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
                 $container->make(Config::class),
                 $container->make('flarum-extension-manager.http'),
                 // Not fetched: the plan is made after Composer rewrote the manifests, where waiting on GitHub is a risk.
-                fn () => AbandonedList::fromCore($container->make(AbandonedExtensionsFetcher::class), fetch: false)
+                fn (): AbandonedList => AbandonedList::fromCore($container->make(AbandonedExtensionsFetcher::class), fetch: false)
             );
         });
 
@@ -137,7 +137,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
                 $container->make(TranslatorInterface::class),
                 $container->make(RunStore::class),
                 $container->make(StepsFactory::class),
-                fn () => time(),
+                fn (): int => time(),
                 StorageDir::of($storage).'/locks'
             );
         });

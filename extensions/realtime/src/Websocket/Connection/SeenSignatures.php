@@ -32,7 +32,7 @@ class SeenSignatures
         $now = time();
 
         if ($now - $this->prunedAt >= 60) {
-            $this->seen = array_filter($this->seen, fn (int $at) => abs($now - $at) <= self::WINDOW);
+            $this->seen = array_filter($this->seen, fn (int $at): bool => abs($now - $at) <= self::WINDOW);
             $this->prunedAt = $now;
         }
 

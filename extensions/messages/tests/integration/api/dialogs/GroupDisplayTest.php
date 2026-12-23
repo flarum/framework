@@ -86,7 +86,7 @@ class GroupDisplayTest extends TestCase
                 ->withQueryParams(['filter' => ['dialog' => '90'], 'include' => 'dialog.users'])
         );
 
-        $dialog = collect(json_decode((string) $response->getBody(), true)['included'])->first(fn ($item) => $item['type'] === 'dialogs');
+        $dialog = collect(json_decode((string) $response->getBody(), true)['included'])->first(fn ($item): bool => $item['type'] === 'dialogs');
 
         $this->assertCount(7, $dialog['relationships']['users']['data']);
     }

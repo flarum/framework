@@ -63,7 +63,7 @@ class CapabilityResolver
         foreach ($this->registry->resources() as $entry) {
             $resource = $this->failures->attempt(fn () => $this->container->make($entry['class']));
 
-            if (! $resource instanceof Resource || ! $this->probe(fn () => [$resource->uri(), $resource->name(), $resource->title(), $resource->description(), $resource->mimeType()])) {
+            if (! $resource instanceof Resource || ! $this->probe(fn (): array => [$resource->uri(), $resource->name(), $resource->title(), $resource->description(), $resource->mimeType()])) {
                 continue;
             }
 
@@ -81,7 +81,7 @@ class CapabilityResolver
         foreach ($this->registry->resourceTemplates() as $entry) {
             $template = $this->failures->attempt(fn () => $this->container->make($entry['class']));
 
-            if (! $template instanceof ResourceTemplate || ! $this->probe(fn () => [$template->uriTemplate(), $template->name(), $template->title(), $template->description(), $template->mimeType()])) {
+            if (! $template instanceof ResourceTemplate || ! $this->probe(fn (): array => [$template->uriTemplate(), $template->name(), $template->title(), $template->description(), $template->mimeType()])) {
                 continue;
             }
 
@@ -99,7 +99,7 @@ class CapabilityResolver
         foreach ($this->registry->prompts() as $entry) {
             $prompt = $this->failures->attempt(fn () => $this->container->make($entry['class']));
 
-            if (! $prompt instanceof Prompt || ! $this->probe(fn () => [$prompt->name(), $prompt->title(), $prompt->description(), $prompt->arguments()])) {
+            if (! $prompt instanceof Prompt || ! $this->probe(fn (): array => [$prompt->name(), $prompt->title(), $prompt->description(), $prompt->arguments()])) {
                 continue;
             }
 
@@ -122,7 +122,7 @@ class CapabilityResolver
      */
     protected function addTool(array &$tools, array &$provenance, array &$readOnly, Tool $tool, ?string $extension, User $actor): void
     {
-        $name = $this->failures->attempt(fn () => $tool->name());
+        $name = $this->failures->attempt(fn (): string => $tool->name());
 
         if (! is_string($name) || $this->registry->isToolRemoved($name)) {
             return;
@@ -132,11 +132,11 @@ class CapabilityResolver
             $tool->forActor($actor);
         }
 
-        if (! $this->check(fn () => $tool->isAvailableFor($actor))) {
+        if (! $this->check(fn (): bool => $tool->isAvailableFor($actor))) {
             return;
         }
 
-        $schema = $this->failures->attempt(fn () => $tool->inputSchema());
+        $schema = $this->failures->attempt(fn (): array => $tool->inputSchema());
 
         if (! is_array($schema)) {
             return;

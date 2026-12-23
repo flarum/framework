@@ -25,7 +25,7 @@ class EventTest extends TestCase
     public static function listeners(): array
     {
         return [
-            'a closure' => [fn () => null],
+            'a closure' => [fn (): null => null],
             'the class of a listener with a handle method' => [ListenerWithHandle::class],
             'a class name and a static method' => [[ListenerWithMethods::class, 'staticMethod']],
             'a class name and an instance method' => [[ListenerWithMethods::class, 'instanceMethod']],

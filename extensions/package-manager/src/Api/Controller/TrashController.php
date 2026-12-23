@@ -63,16 +63,16 @@ class TrashController implements RequestHandlerInterface
 
         $plan = $pruner->plan(true);
 
-        $keptTrash = array_values(array_filter($plan['keep'], fn ($r) => $r['kind'] === 'trash'));
+        $keptTrash = array_values(array_filter($plan['keep'], fn ($r): bool => $r['kind'] === 'trash'));
 
         return new JsonResponse([
             'settings' => $plan['settings'],
             'trashBytes' => $plan['trashBytes'],
-            'trashCount' => count($keptTrash) + count(array_filter($plan['remove'], fn ($r) => $r['kind'] === 'trash')),
+            'trashCount' => count($keptTrash) + count(array_filter($plan['remove'], fn ($r): bool => $r['kind'] === 'trash')),
             'keptCount' => count($keptTrash),
             'removeCount' => count($plan['remove']),
             'removeBytes' => $plan['removeBytes'],
-            'remove' => array_map(fn ($r) => [
+            'remove' => array_map(fn ($r): array => [
                 'kind' => $r['kind'], 'name' => $r['name'], 'bytes' => $r['bytes'], 'why' => $r['why'],
             ], $plan['remove']),
             'lastPrune' => $retention->lastPrune(),

@@ -685,7 +685,7 @@ class QueuedErasureTest extends TestCase
         $this->assertNotNull(User::find(5), 'Retried failed job must not erase a released request.');
         $this->assertNotEmpty(array_filter(
             $records,
-            fn (array $entry) => $entry['level'] === 'warning' && str_contains($entry['message'], 'not queued for processing')
+            fn (array $entry): bool => $entry['level'] === 'warning' && str_contains($entry['message'], 'not queued for processing')
         ));
     }
 

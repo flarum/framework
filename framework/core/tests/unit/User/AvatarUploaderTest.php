@@ -391,7 +391,7 @@ class AvatarUploaderTest extends TestCase
         $logger = m::mock(LoggerInterface::class);
         $logger->shouldReceive('error')
             ->once()
-            ->withArgs(fn (string $message) => str_contains($message, 'refused.webp') && str_contains($message, 'the disk refused'));
+            ->withArgs(fn (string $message): bool => str_contains($message, 'refused.webp') && str_contains($message, 'the disk refused'));
 
         $this->filesystem->shouldReceive('exists')->with('refused.webp')->andReturn(true);
         $this->filesystem->shouldReceive('exists')->with('refused@2x.webp')->andReturn(false);
@@ -410,7 +410,7 @@ class AvatarUploaderTest extends TestCase
         $logger = m::mock(LoggerInterface::class);
         $logger->shouldReceive('error')
             ->once()
-            ->withArgs(fn (string $message, array $context) => str_contains($message, 'broken.webp')
+            ->withArgs(fn (string $message, array $context): bool => str_contains($message, 'broken.webp')
                 && str_contains($message, 'disk offline')
                 && ($context['exception'] ?? null) instanceof RuntimeException);
 

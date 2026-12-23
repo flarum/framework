@@ -205,7 +205,7 @@ class PinStickiedDiscussionsToTop
     {
         return array_values(array_filter(
             $state->getActiveFilters(),
-            fn (FilterInterface $filter) => ! $filter instanceof RefineFilterInterface || $filter instanceof WindowFilterInterface
+            fn (FilterInterface $filter): bool => ! $filter instanceof RefineFilterInterface || $filter instanceof WindowFilterInterface
         ));
     }
 

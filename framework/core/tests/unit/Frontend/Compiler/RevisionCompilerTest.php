@@ -89,13 +89,13 @@ class RevisionCompilerTest extends TestCase
 
             return true;
         });
-        $assetsDir->shouldReceive('exists')->andReturnUsing(fn ($file) => isset($this->written[$file]));
+        $assetsDir->shouldReceive('exists')->andReturnUsing(fn ($file): bool => isset($this->written[$file]));
         $assetsDir->shouldReceive('get')->andReturnUsing(function ($file) {
             $this->getLog[] = $file;
 
             return $this->written[$file] ?? null;
         });
-        $assetsDir->shouldReceive('url')->andReturnUsing(fn ($file) => '/assets/'.$file);
+        $assetsDir->shouldReceive('url')->andReturnUsing(fn ($file): string => '/assets/'.$file);
 
         return $assetsDir;
     }
@@ -103,8 +103,8 @@ class RevisionCompilerTest extends TestCase
     private function versioner(): FileVersioner
     {
         $manifestFs = m::mock(Filesystem::class);
-        $manifestFs->shouldReceive('exists')->with(FileVersioner::REV_MANIFEST)->andReturnUsing(fn () => $this->manifest !== []);
-        $manifestFs->shouldReceive('get')->with(FileVersioner::REV_MANIFEST)->andReturnUsing(fn () => json_encode($this->manifest));
+        $manifestFs->shouldReceive('exists')->with(FileVersioner::REV_MANIFEST)->andReturnUsing(fn (): bool => $this->manifest !== []);
+        $manifestFs->shouldReceive('get')->with(FileVersioner::REV_MANIFEST)->andReturnUsing(fn (): string|false => json_encode($this->manifest));
         $manifestFs->shouldReceive('put')->with(FileVersioner::REV_MANIFEST, m::type('string'))
             ->andReturnUsing(function ($_, $json): bool {
                 $this->manifest = json_decode($json, true);

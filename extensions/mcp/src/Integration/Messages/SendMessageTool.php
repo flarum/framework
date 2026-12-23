@@ -80,8 +80,8 @@ class SendMessageTool extends Tool
     {
         $conversationId = trim((string) ($arguments['conversationId'] ?? ''));
         $to = array_values(array_unique(array_filter(
-            array_map(fn ($username) => trim((string) $username), (array) ($arguments['to'] ?? [])),
-            fn (string $username) => $username !== ''
+            array_map(fn ($username): string => trim((string) $username), (array) ($arguments['to'] ?? [])),
+            fn (string $username): bool => $username !== ''
         )));
 
         if (($conversationId === '') === ($to === [])) {
@@ -110,6 +110,6 @@ class SendMessageTool extends Tool
             'messageId' => (string) $message['id'],
             'number' => Document::attribute($message, 'number'),
             'url' => $dialog ? Conversations::url($context, $dialog['id']) : null,
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 }

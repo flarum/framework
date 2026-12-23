@@ -158,7 +158,7 @@ class Theme implements ExtenderInterface
      */
     public function logoSize(?int $height = null, ?int $quality = null): self
     {
-        $this->logoSize = array_merge($this->logoSize, array_filter(compact('height', 'quality'), fn (?int $value) => $value !== null));
+        $this->logoSize = array_merge($this->logoSize, array_filter(compact('height', 'quality'), fn (?int $value): bool => $value !== null));
 
         return $this;
     }
@@ -348,7 +348,7 @@ class Theme implements ExtenderInterface
         $owner = $extension?->getTitle();
 
         $container->extend('flarum.theme.images', function (array $images) use ($owner): array {
-            return array_merge($images, array_map(fn (array $image) => $image + ['owner' => $owner], $this->images));
+            return array_merge($images, array_map(fn (array $image): array => $image + ['owner' => $owner], $this->images));
         });
 
         $container->extend('flarum.frontend.custom_less_functions', function (array $customFunctions): array {

@@ -66,7 +66,7 @@ class Pruner
         protected Retention $retention,
         ?callable $clock = null,
     ) {
-        $this->clock = $clock ?? fn () => time();
+        $this->clock = $clock ?? fn (): int => time();
     }
 
     public function trashDir(): string
@@ -174,7 +174,7 @@ class Pruner
             }
         }
 
-        $strip = fn (array $rows) => array_values(array_map(function (array $row): array {
+        $strip = fn (array $rows): array => array_values(array_map(function (array $row): array {
             unset($row['remove']);
 
             return $row;
@@ -419,7 +419,7 @@ class Pruner
             $runs[] = Run::fromArray($row);
         }
 
-        usort($runs, fn (Run $a, Run $b) => $b->startedAt <=> $a->startedAt);
+        usort($runs, fn (Run $a, Run $b): int => $b->startedAt <=> $a->startedAt);
 
         return [$runs, $unreadable];
     }

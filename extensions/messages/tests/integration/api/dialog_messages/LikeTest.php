@@ -50,8 +50,8 @@ class LikeTest extends TestCase
 
         $this->extend(
             (new Extend\Event())
-                ->listen(Liked::class, fn (Liked $event) => self::$events[] = $event)
-                ->listen(Unliked::class, fn (Unliked $event) => self::$events[] = $event)
+                ->listen(Liked::class, fn (Liked $event): Liked => self::$events[] = $event)
+                ->listen(Unliked::class, fn (Unliked $event): Unliked => self::$events[] = $event)
         );
 
         $this->prepareDatabase([
@@ -413,7 +413,7 @@ class LikeTest extends TestCase
         $this->assertEquals(['3', '4'], array_column($messages['202']['relationships']['likes']['data'], 'id'));
         $this->assertTrue($messages['201']['attributes']['canLike']);
         $this->assertFalse($messages['203']['attributes']['canLike']);
-        $this->assertContains('4', array_column(array_filter($body['included'], fn ($i) => $i['type'] === 'users'), 'id'));
+        $this->assertContains('4', array_column(array_filter($body['included'], fn ($i): bool => $i['type'] === 'users'), 'id'));
     }
 
     #[Test]
@@ -457,11 +457,11 @@ class LikeTest extends TestCase
 
         // Bob, the author, is also alerted (LikeNotificationTest).
         $this->assertEquals([['private-user=4', 'notification']], array_values(array_map(
-            fn ($push) => [$push[0], $push[1]],
-            array_filter($pushed, fn ($push) => $push[1] !== Liked::class)
+            fn ($push): array => [$push[0], $push[1]],
+            array_filter($pushed, fn ($push): bool => $push[1] !== Liked::class)
         )));
 
-        $pushed = array_values(array_filter($pushed, fn ($push) => $push[1] === Liked::class));
+        $pushed = array_values(array_filter($pushed, fn ($push): bool => $push[1] === Liked::class));
         $this->assertCount(1, $pushed);
         [$channel, $event, $data] = $pushed[0];
         $this->assertEquals('private-user=4', $channel);
@@ -504,6 +504,6 @@ class LikeTest extends TestCase
         [$status] = $this->like(201, 3);
         $this->assertEquals(200, $status);
 
-        $this->assertEquals([['private-user=4', Liked::class]], array_values(array_filter($pushed, fn ($push) => $push[1] === Liked::class)));
+        $this->assertEquals([['private-user=4', Liked::class]], array_values(array_filter($pushed, fn ($push): bool => $push[1] === Liked::class)));
     }
 }

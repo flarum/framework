@@ -44,7 +44,7 @@ class MentioningAuthorGroupsQueryCountTest extends TestCase
 
         $this->extend(
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Integer::make('groupCount')
                         ->get(fn (User $user) => $user->groups->count()),
                 ])
@@ -134,6 +134,6 @@ class MentioningAuthorGroupsQueryCountTest extends TestCase
             $this->assertArrayHasKey($replier, $users->all(), "Replier $replier is not included.");
         }
 
-        return collect($queries)->filter(fn (array $query) => str_contains($query['query'], 'group_user'))->count();
+        return collect($queries)->filter(fn (array $query): bool => str_contains($query['query'], 'group_user'))->count();
     }
 }

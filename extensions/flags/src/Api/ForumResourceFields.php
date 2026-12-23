@@ -23,7 +23,7 @@ class ForumResourceFields
                     return $context->getActor()->hasPermissionLike('discussion.viewFlags');
                 }),
             Schema\Integer::make('flagCount')
-                ->visible(fn (object $model, Context $context) => $context->getActor()->hasPermissionLike('discussion.viewFlags'))
+                ->visible(fn (object $model, Context $context): bool => $context->getActor()->hasPermissionLike('discussion.viewFlags'))
                 ->get(function (object $model, Context $context) {
                     return Flag::whereVisibleTo($context->getActor())->distinct()->count('flags.post_id');
                 }),

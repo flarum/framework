@@ -131,7 +131,7 @@ class UnreachableServerTest extends TestCase
     #[Test]
     public function a_reply_succeeds_when_finding_who_is_connected_fails(): void
     {
-        $this->serve(fn (RequestInterface $request) => $this->isOwnState($request) ? new Response(200, [], '{}') : $this->unreachable($request));
+        $this->serve(fn (RequestInterface $request): Response|ConnectException => $this->isOwnState($request) ? new Response(200, [], '{}') : $this->unreachable($request));
 
         $this->assertSame(201, $this->reply());
         $this->assertContains('GET channels', $this->requests);
@@ -140,7 +140,7 @@ class UnreachableServerTest extends TestCase
     #[Test]
     public function a_reply_succeeds_when_the_server_rejects_the_push(): void
     {
-        $this->serve(fn () => new Response(400, [], '{"error":"Invalid auth signature provided."}'));
+        $this->serve(fn (): Response => new Response(400, [], '{"error":"Invalid auth signature provided."}'));
 
         $this->assertSame(201, $this->reply());
         $this->assertContains('GET channels', $this->requests);

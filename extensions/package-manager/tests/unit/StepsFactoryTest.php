@@ -49,7 +49,7 @@ class StepsFactoryTest extends TestCase
     public function test_each_run_gets_work_built_for_that_run(): void
     {
         $factory = $this->recordingFactory();
-        $runner = new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->dir), $factory, fn () => $this->clock);
+        $runner = new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->dir), $factory, fn (): int => $this->clock);
 
         $runner->begin('run-a');
         $runner->step('run-a');
@@ -69,7 +69,7 @@ class StepsFactoryTest extends TestCase
          */
         $factory = $this->recordingFactory();
         $store = new RunStore(EnglishTranslator::make(), $this->dir);
-        $runner = new StepRunner(EnglishTranslator::make(), $store, $factory, fn () => $this->clock);
+        $runner = new StepRunner(EnglishTranslator::make(), $store, $factory, fn (): int => $this->clock);
 
         $runner->begin('run-a');
         while (! $store->load('run-a')?->isFinished()) {
@@ -87,7 +87,7 @@ class StepsFactoryTest extends TestCase
             ['run-b'],
             array_values(array_unique(array_map(
                 fn (array $row) => $row['run'],
-                array_filter($factory->work, fn (array $row) => $row['item'] === 'b-item')
+                array_filter($factory->work, fn (array $row): bool => $row['item'] === 'b-item')
             ))),
             "run B's work must not be done through run A's apparatus"
         );
@@ -110,7 +110,7 @@ class StepsFactoryTest extends TestCase
             }
         };
 
-        $runner = new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->dir), $steps, fn () => $this->clock);
+        $runner = new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->dir), $steps, fn (): int => $this->clock);
         $runner->begin('r1');
         $runner->step('r1');
         $run = $runner->step('r1');

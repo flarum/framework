@@ -198,7 +198,7 @@ trait HasEagerLoading
                 };
 
                 $owners = array_merge(...array_map(
-                    fn (ToOne|ToMany $field) => RelatedResourceScope::resources($field, $context),
+                    fn (ToOne|ToMany $field): array => RelatedResourceScope::resources($field, $context),
                     array_values($fields)
                 ));
                 $parents = $fields;
@@ -214,7 +214,7 @@ trait HasEagerLoading
     private function relationshipField(AbstractDatabaseResource $resource, string $segment, Context $context): ToOne|ToMany|null
     {
         $field = collect($context->fields($resource))
-            ->first(fn ($field) => ($field instanceof ToOne || $field instanceof ToMany)
+            ->first(fn ($field): bool => ($field instanceof ToOne || $field instanceof ToMany)
                 && (($field->property ?? $field->name) === $segment || $field->name === $segment));
 
         return $field instanceof ToOne || $field instanceof ToMany ? $field : null;
@@ -293,7 +293,7 @@ trait HasEagerLoading
         /** @var array<string, ToOne|ToMany> $fields */
         $fields = array_filter(
             $context->fields($resource),
-            fn ($field) => $field instanceof ToOne || $field instanceof ToMany
+            fn ($field): bool => $field instanceof ToOne || $field instanceof ToMany
         );
 
         // Only the first segment of each loaded path is a relation of the
@@ -307,7 +307,7 @@ trait HasEagerLoading
             // A relationship field may expose the relation under a different
             // name than the Eloquent relation used in eager load paths.
             $field = collect($fields)->first(
-                fn (ToOne|ToMany $field) => ($field->property ?? $field->name) === $segment || $field->name === $segment
+                fn (ToOne|ToMany $field): bool => ($field->property ?? $field->name) === $segment || $field->name === $segment
             );
 
             foreach ($models as $model) {
@@ -351,7 +351,7 @@ trait HasEagerLoading
     protected function compileWhereEagerLoads(Context $context): array
     {
         $relations = array_map(
-            callback: fn ($callable) => fn ($query) => $callable($query, $context),
+            callback: fn ($callable): Closure => fn ($query) => $callable($query, $context),
             array: $this->loadRelationWhere
         );
 

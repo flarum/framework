@@ -180,7 +180,7 @@ class TypingActivity
         return \Flarum\Tags\Tag::whereVisibleTo($user)
             ->whereIn('id', $tagIds)
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 
@@ -204,7 +204,7 @@ class TypingActivity
             return true;
         }
 
-        $this->prune($this->lastRelayed, $now, fn (float $at) => $at);
+        $this->prune($this->lastRelayed, $now, fn (float $at): float => $at);
         $this->lastRelayed[$key] = $now;
 
         return false;
@@ -222,7 +222,7 @@ class TypingActivity
             return;
         }
 
-        $cache = array_filter($cache, fn ($entry) => $now - $cachedAt($entry) < self::CACHE_TTL_MS);
+        $cache = array_filter($cache, fn ($entry): bool => $now - $cachedAt($entry) < self::CACHE_TTL_MS);
     }
 
     protected function now(): float

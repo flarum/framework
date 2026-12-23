@@ -108,9 +108,9 @@ class ListTest extends TestCase
             $expectedIncludes,
             collect($data)
             ->pluck('relationships.'.$include.'.data')
-            ->filter(fn ($data) => ! empty($data))
+            ->filter(fn ($data): bool => ! empty($data))
             ->values()
-            ->flatMap(fn (array $data) => isset($data['type']) ? [$data] : $data)
+            ->flatMap(fn (array $data): array => isset($data['type']) ? [$data] : $data)
             ->pluck('id')
             ->unique()
             ->all()

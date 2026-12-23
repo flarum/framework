@@ -39,7 +39,7 @@ class ModerateTest extends TestCase
 
         $this->extend(
             (new Extend\Event())
-                ->listen(Dismissed::class, fn (Dismissed $event) => self::$events[] = $event)
+                ->listen(Dismissed::class, fn (Dismissed $event): Dismissed => self::$events[] = $event)
         );
 
         $this->prepareDatabase([
@@ -85,7 +85,7 @@ class ModerateTest extends TestCase
     /** @param list<array{int, int, string, bool}> $messages */
     protected function snapshot(array $messages): string
     {
-        return json_encode(['messages' => array_map(fn (array $message) => [
+        return json_encode(['messages' => array_map(fn (array $message): array => [
             'id' => $message[0],
             'number' => $message[0] - 300,
             'userId' => $message[1],
@@ -149,7 +149,7 @@ class ModerateTest extends TestCase
             $flags[] = ['id' => 20 + $i, 'dialog_message_id' => 310, 'user_id' => 22 + $i, 'reason' => 'spam', 'snapshot' => $this->snapshot([[310, 20, 'M0', true], [311 + $i, 21 + $i, 'X', false]]), 'excerpt' => 'M0', 'created_at' => Carbon::now()->subMinute()];
         }
 
-        $this->prepareDatabase([User::class => $users, DialogMessage::class => $messages, DialogMessageFlag::class => array_values(array_filter($flags, fn ($flag) => $flag['id'] !== 20))]);
+        $this->prepareDatabase([User::class => $users, DialogMessage::class => $messages, DialogMessageFlag::class => array_values(array_filter($flags, fn ($flag): bool => $flag['id'] !== 20))]);
 
         [$status, $body] = $this->get('/api/dialog-message-flags', 1);
         $this->assertEquals(200, $status, json_encode($body));

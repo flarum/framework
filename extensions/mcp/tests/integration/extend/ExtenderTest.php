@@ -33,7 +33,7 @@ class ExtenderTest extends McpTestCase
                 ->removeTool('whoami')
                 ->removeTool('whoami')
                 ->removeTool('no_such_tool')
-                ->extendTool('missing_tool', schema: fn (array $schema) => $schema)
+                ->extendTool('missing_tool', schema: fn (array $schema): array => $schema)
                 ->extendTool(
                     'search_discussions',
                     schema: function (array $schema): array {
@@ -55,7 +55,7 @@ class ExtenderTest extends McpTestCase
                 ->endpointTool('users', 'avatar.delete', name: 'remove_avatar', title: 'Remove an avatar', description: 'Removes a user avatar.')
                 ->ability('test.wave', 'Wave at people')
                 ->instructions('Echo is for testing.')
-                ->instructions(fn (McpContext $context) => $context->actor->isGuest() ? null : 'You are signed in.')
+                ->instructions(fn (McpContext $context): ?string => $context->actor->isGuest() ? null : 'You are signed in.')
         );
 
         $this->prepareDatabase([

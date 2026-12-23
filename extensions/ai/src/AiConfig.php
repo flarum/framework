@@ -173,7 +173,7 @@ class AiConfig
 
         return array_filter(
             $connections,
-            fn ($connection, $name) => is_string($name)
+            fn ($connection, $name): bool => is_string($name)
                 && $name !== self::UNCONFIGURED
                 && strlen($name) <= self::NAME_MAX_LENGTH
                 && is_array($connection)

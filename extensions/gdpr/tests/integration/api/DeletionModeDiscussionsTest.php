@@ -202,7 +202,7 @@ class DeletionModeDiscussionsTest extends TestCase
         $this->app();
 
         $this->database()->table('notifications')->insert(array_map(
-            fn () => ['user_id' => 2, 'type' => PostSubjectBlueprint::getType(), 'subject_id' => 5, 'created_at' => Carbon::now()],
+            fn (): array => ['user_id' => 2, 'type' => PostSubjectBlueprint::getType(), 'subject_id' => 5, 'created_at' => Carbon::now()],
             range(1, 1500)
         ));
 
@@ -312,7 +312,7 @@ class DeletionModeDiscussionsTest extends TestCase
     {
         $container = $this->app()->getContainer();
         $this->emptyDiscussions();
-        $container->make('events')->listen(Deleting::class, fn () => throw new RuntimeException('Listener failed.'));
+        $container->make('events')->listen(Deleting::class, fn (): never => throw new RuntimeException('Listener failed.'));
 
         $this->expectExceptionMessage('Listener failed.');
 

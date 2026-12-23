@@ -45,7 +45,7 @@ class Nightly
         protected ClientInterface $http,
         ?callable $fetch = null,
     ) {
-        $this->fetch = $fetch ?? fn (string $name) => $this->devVersions($name);
+        $this->fetch = $fetch ?? fn (string $name): ?array => $this->devVersions($name);
     }
 
     /** The branch this forum's Flarum would track, e.g. `2.x-dev`, or null if core cannot be read. */
@@ -108,6 +108,6 @@ class Nightly
             return null;
         }
 
-        return array_values(array_map(fn ($v) => (string) ($v['version'] ?? ''), (array) ($data['packages'][$name] ?? [])));
+        return array_values(array_map(fn ($v): string => (string) ($v['version'] ?? ''), (array) ($data['packages'][$name] ?? [])));
     }
 }

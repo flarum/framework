@@ -101,7 +101,7 @@ class AccessTokenResource extends AbstractDatabaseResource
             Schema\Str::make('lastIpAddress'),
             Schema\Str::make('device')
                 ->nullable()
-                ->get(fn (#[\SensitiveParameter] AccessToken $token) => $this->describeDevice($token->last_user_agent)),
+                ->get(fn (#[\SensitiveParameter] AccessToken $token): ?string => $this->describeDevice($token->last_user_agent)),
         ];
     }
 

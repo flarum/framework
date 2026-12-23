@@ -23,6 +23,6 @@ class GroupResourceFields
     public function __invoke(): array
     {
         return [Schema\Boolean::make('canMessage')
-            ->get(fn (Group $group, Context $context) => $this->groups->canAddress($context->getActor(), $group))];
+            ->get(fn (Group $group, Context $context): bool => $this->groups->canAddress($context->getActor(), $group))];
     }
 }

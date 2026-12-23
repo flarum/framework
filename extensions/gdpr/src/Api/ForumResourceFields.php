@@ -19,9 +19,9 @@ class ForumResourceFields
     {
         return [
             Schema\Boolean::make('canProcessErasureRequests')
-                ->get(fn (object $model, Context $context) => $context->getActor()->can('processErasure')),
+                ->get(fn (object $model, Context $context): bool => $context->getActor()->can('processErasure')),
             Schema\Number::make('erasureRequestCount')
-                ->visible(fn (object $model, Context $context) => $context->getActor()->can('processErasure'))
+                ->visible(fn (object $model, Context $context): bool => $context->getActor()->can('processErasure'))
                 ->get(fn () => ErasureRequest::query()->where('status', ErasureRequest::STATUS_USER_CONFIRMED)->whereHas('user')->count()),
         ];
     }

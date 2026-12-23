@@ -160,7 +160,7 @@ class PermissionScopeQueryCountTest extends TestCase
         // bounded.
         $regressionShapeQueries = array_filter(
             $tagEnumerations,
-            fn (array $q) => preg_match('/^select\s+(?:[`"]id[`"]\s*,\s*[`"]is_restricted[`"]|\*)\s+from\s+[`"]tags[`"]\s*$/i', $q['query']) === 1
+            fn (array $q): bool => preg_match('/^select\s+(?:[`"]id[`"]\s*,\s*[`"]is_restricted[`"]|\*)\s+from\s+[`"]tags[`"]\s*$/i', $q['query']) === 1
         );
 
         $this->assertLessThanOrEqual(

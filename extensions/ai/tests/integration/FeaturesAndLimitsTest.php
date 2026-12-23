@@ -92,7 +92,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
     protected function usage(): array
     {
         return $this->database()->table('ai_usage')->orderBy('id')->get()
-            ->map(fn ($row) => [
+            ->map(fn ($row): array => [
                 'feature' => $row->feature,
                 'actor' => $row->actor,
                 'user_id' => $row->user_id === null ? null : (int) $row->user_id,
@@ -107,7 +107,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
 
     protected function requests(): array
     {
-        return Http::recorded()->map(fn ($pair) => ['url' => $pair[0]->url(), 'model' => $pair[0]->data()['model'] ?? null])->all();
+        return Http::recorded()->map(fn ($pair): array => ['url' => $pair[0]->url(), 'model' => $pair[0]->data()['model'] ?? null])->all();
     }
 
     protected function expectLimit(LimitType $type, callable $call): LimitReachedException
@@ -263,7 +263,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
         $this->ai();
         agent('Be brief')->prompt('Hello');
 
-        $this->expectLimit(LimitType::Connection, fn () => iterator_to_array(agent('Be brief')->stream('Hello')));
+        $this->expectLimit(LimitType::Connection, fn (): array => iterator_to_array(agent('Be brief')->stream('Hello')));
         $this->assertCount(1, Http::recorded());
     }
 
@@ -278,7 +278,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
         // Nothing is sent until the stream is read, by when the feature call has returned.
         $stream = $ai->feature(self::FEATURE)->asSystem()->stream(agent('Be brief'), 'Hello');
 
-        $this->expectLimit(LimitType::Feature, fn () => iterator_to_array($stream));
+        $this->expectLimit(LimitType::Feature, fn (): array => iterator_to_array($stream));
         $this->assertCount(1, Http::recorded());
     }
 

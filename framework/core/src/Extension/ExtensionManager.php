@@ -189,7 +189,7 @@ class ExtensionManager
         $enabledExtensions = $this->getEnabledExtensions();
         $enabledExtensions[$extension->getId()] = $extension;
         $enabledExtensions = $this->sortDependencies($enabledExtensions);
-        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled) => $enabled->getId(), $enabledExtensions);
+        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled): string => $enabled->getId(), $enabledExtensions);
 
         try {
             $this->migrate($extension);
@@ -233,7 +233,7 @@ class ExtensionManager
 
         unset($enabledExtensions[$k]);
         $enabledExtensions = $this->sortDependencies($enabledExtensions);
-        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled) => $enabled->getId(), $enabledExtensions);
+        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled): string => $enabled->getId(), $enabledExtensions);
 
         try {
             $this->migrateConditional();
@@ -319,7 +319,7 @@ class ExtensionManager
         $defaults = clone $this->container->make('flarum.settings.default');
         $enabledIds = $this->getEnabled();
         $registered = $this->container->make('flarum.settings.default.extensions');
-        $defaults->forget($registered->filter(fn (array $source) => $source['declarative'] || ! in_array($source['extension'], $enabledIds))->keys()->all());
+        $defaults->forget($registered->filter(fn (array $source): bool => $source['declarative'] || ! in_array($source['extension'], $enabledIds))->keys()->all());
         $scope = clone $this->container;
         $schema = $this->container->make(ConnectionInterface::class)->getSchemaBuilder();
         $settings = new DefaultSettingsRepository(new DatabaseSettingsRepository($schema->getConnection()), $defaults);

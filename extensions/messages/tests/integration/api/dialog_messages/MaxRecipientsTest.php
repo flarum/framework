@@ -55,7 +55,7 @@ class MaxRecipientsTest extends TestCase
                         'type' => 'dialog-messages',
                         'attributes' => [
                             'content' => 'Hello, everyone!',
-                            'users' => array_map(fn (int $id) => ['id' => $id], range(4, 3 + $count)),
+                            'users' => array_map(fn (int $id): array => ['id' => $id], range(4, 3 + $count)),
                         ],
                     ],
                 ],

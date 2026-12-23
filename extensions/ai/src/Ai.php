@@ -53,8 +53,8 @@ class Ai
     public function availableTo(User $actor): array
     {
         return array_values(array_filter(
-            array_keys(array_filter($this->features->all(), fn ($feature) => ! $feature->system)),
-            fn (string $key) => $this->feature($key)->as($actor)->available()
+            array_keys(array_filter($this->features->all(), fn ($feature): bool => ! $feature->system)),
+            fn (string $key): bool => $this->feature($key)->as($actor)->available()
         ));
     }
 }

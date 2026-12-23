@@ -83,7 +83,7 @@ class ReadConversationTool extends Tool
         ]));
 
         $messages = array_map(
-            fn (array $message) => Conversations::message($messagesDocument, $message),
+            fn (array $message): array => Conversations::message($messagesDocument, $message),
             $messagesDocument->many()
         );
 

@@ -429,7 +429,7 @@ class Manager
 
         $credentials = array_flip($credentials);
 
-        $this->terminateBound(fn (array $binding) => $binding['credential'] !== null && isset($credentials[$binding['credential']]));
+        $this->terminateBound(fn (array $binding): bool => $binding['credential'] !== null && isset($credentials[$binding['credential']]));
     }
 
     /**
@@ -533,7 +533,7 @@ class Manager
             $this->terminate($connection);
         }
 
-        $this->terminateBound(fn (array $binding) => $binding['user'] === $userId);
+        $this->terminateBound(fn (array $binding): bool => $binding['user'] === $userId);
     }
 
     /**
@@ -545,8 +545,8 @@ class Manager
         $oldest = $this->openedAt ? min($this->openedAt) : PHP_INT_MAX;
         $cutoff = max($oldest, hrtime(true) - self::REVOKED_HORIZON);
 
-        $this->terminatedAt = array_filter($this->terminatedAt, fn (int $at) => $at >= $oldest);
-        $this->revokedCredentials = array_filter($this->revokedCredentials, fn (int $at) => $at >= $cutoff);
+        $this->terminatedAt = array_filter($this->terminatedAt, fn (int $at): bool => $at >= $oldest);
+        $this->revokedCredentials = array_filter($this->revokedCredentials, fn (int $at): bool => $at >= $cutoff);
 
         foreach ($this->declined as $credential => $sockets) {
             $sockets = array_intersect_key($sockets, $this->openedAt);

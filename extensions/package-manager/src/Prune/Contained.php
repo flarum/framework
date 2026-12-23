@@ -112,7 +112,7 @@ class Contained
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.prune.cannot_list', ['path' => $this->base]));
         }
 
-        return array_values(array_filter($names, fn ($n) => $n !== '.' && $n !== '..'));
+        return array_values(array_filter($names, fn ($n): bool => $n !== '.' && $n !== '..'));
     }
 
     protected function entry(string $name): string

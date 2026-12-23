@@ -226,7 +226,7 @@ class ApplicationInfoProvider
             return [
                 'search_configurations' => collect($this->db->select('SELECT * FROM pg_ts_config'))
                     ->pluck('cfgname')
-                    ->mapWithKeys(fn (string $cfgname) => [$cfgname => $cfgname])
+                    ->mapWithKeys(fn (string $cfgname): array => [$cfgname => $cfgname])
                     ->toArray(),
             ];
         }
