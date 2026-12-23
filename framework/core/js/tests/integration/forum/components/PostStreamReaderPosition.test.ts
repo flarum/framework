@@ -555,6 +555,50 @@ describe('PostStream keeps the reader in place', () => {
     expect(writes).toBe(0);
   });
 
+  // At the top of the page the browser sends no scroll event for scrolling up, so nothing else would load what is above.
+  describe('a reader who reached the top while a page was loading', () => {
+    async function atTheTopOfALoadedPage(answer) {
+      // As in a browser: the test setup's runs at once, which ScrollListener isn't made for.
+      jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => setTimeout(callback, 16));
+      const { stream, push, component } = mount([40, 60]);
+      delete stream.loadPrevious;
+      stream.visibleStart = 40;
+      m.redraw.sync();
+      await settled();
+      const loadPrevious = jest.spyOn(stream, '_loadPrevious');
+      stream.loadPrevious = () => stream._loadPrevious();
+      jest.spyOn(stream, 'loadRange').mockImplementation(answer(push));
+
+      stream.loadPrevious();
+      await settled();
+      // The status-bar tap's own scroll ends at the top, whatever the correction wrote.
+      window.scrollY = 0;
+      component.onscroll();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
+      return { stream, loadPrevious };
+    }
+
+    test('gets the page above it once loading is done', async () => {
+      const { stream } = await atTheTopOfALoadedPage((push) => async (from, to) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return push(from, to);
+      });
+
+      expect(stream.visibleStart).toBe(0);
+    });
+
+    test('does not ask again by itself after a page failed to load', async () => {
+      const { stream, loadPrevious } = await atTheTopOfALoadedPage(() => async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        throw new Error('offline');
+      });
+
+      expect(loadPrevious).toHaveBeenCalledTimes(1);
+      expect(stream.visibleStart).toBe(20);
+    });
+  });
+
   test('keeps the reader in place when a post drawn in the redraw grows in its own hooks', async () => {
     const { stream, push } = mount([20, 60]);
     window.scrollY = 20 * placeholderHeight + 10 * postHeight;

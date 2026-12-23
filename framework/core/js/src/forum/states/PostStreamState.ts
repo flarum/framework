@@ -53,6 +53,12 @@ export default class PostStreamState {
   keepReaderInPlace = false;
 
   /**
+   * A page of posts has arrived. PostStream then checks once whether the
+   * reader needs another, as it ignores scrolling while a page loads.
+   */
+  pageArrived = false;
+
+  /**
    * The height of each post unloaded above the window, by post ID, measured
    * while it was drawn. PostStream keeps that much empty space above the
    * posts, so unloading them moves nothing on screen, and draws them back
@@ -348,6 +354,8 @@ export default class PostStreamState {
       () => {
         this.loadRange(start, end)
           .then(() => {
+            this.pageArrived = true;
+
             // Whichever redraw draws these posts first keeps the reader in place.
             if (inWindow()) this.keepReaderInPlace = true;
 

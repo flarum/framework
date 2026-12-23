@@ -265,6 +265,13 @@ export default class PostStream extends Component {
 
     this.triggerScroll();
     this.observeNewPostItems();
+
+    // At the top of the page, scrolling up sends no scroll event to load what is above. After loadPrevious()'s throttle.
+    if (this.stream.pageArrived) {
+      this.stream.pageArrived = false;
+      clearTimeout(this.pageArrivedTimeout);
+      this.pageArrivedTimeout = setTimeout(() => this.scrollListener.loop(), 300);
+    }
   }
 
   oncreate(vnode) {
@@ -284,6 +291,7 @@ export default class PostStream extends Component {
     this.scrollListener.stop();
     this.cleanupScrollAnchoring();
     clearTimeout(this.calculatePositionTimeout);
+    clearTimeout(this.pageArrivedTimeout);
   }
 
   /**
