@@ -21,10 +21,11 @@ core:
       description: "See and revoke the sessions and developer tokens of your forum's users."
       never: Never
       revoke:
-        bulk_confirmation: "{count, plural, one {Revoke # access token? Whatever is signed in with it is logged out at once.} other {Revoke # access tokens? Whatever is signed in with them is logged out at once.}}"
-        confirmation: "Revoke {name} of {username}? Whatever is signed in with it is logged out at once."
+        bulk_confirmation: "{count, plural, one {Whatever is signed in with it will be logged out at once.} other {Whatever is signed in with them will be logged out at once.}} This action cannot be undone."
+        bulk_confirmation_title: "{count, plural, one {Revoke # access token?} other {Revoke # access tokens?}}"
+        confirmation: "Whatever is signed in with {name} of {username} will be logged out at once. This action cannot be undone."
+        confirmation_title: Revoke this access token?
         submit_button: Revoke
-        title: Revoke Access Token
       revoke_button: Revoke
       revoked: Access token revoked.
       title: Access Tokens
@@ -730,9 +731,9 @@ core:
         result_unknown_error: Something went wrong.
       delete:
         cancel_button: Cancel
-        confirmation: "Delete {name}? This cannot be undone."
+        confirmation: "{name} will be deleted. This action cannot be undone."
+        confirmation_title: Delete this entry?
         submit_button: => core.ref.delete
-        title: => core.ref.delete
       form:
         create_title: "Create {label}"
         edit_title: "Edit {name}"
@@ -1379,7 +1380,8 @@ core:
         cancel_button: Cancel
         confirmation: "{count, plural, one {{label}: apply to # entry?} other {{label}: apply to # entries?}}"
         confirmation_skipped: "{count, plural, one {# selected entry is left out because the action does not apply to it.} other {# selected entries are left out because the action does not apply to them.}}"
-        delete_confirmation: "{count, plural, one {Delete # entry? This cannot be undone.} other {Delete # entries? This cannot be undone.}}"
+        delete_confirmation: This action cannot be undone.
+        delete_confirmation_title: "{count, plural, one {Delete # entry?} other {Delete # entries?}}"
         delete_label: => core.ref.delete
         edit_label: => core.ref.edit
         progress: "Processing… {done} of {total}"

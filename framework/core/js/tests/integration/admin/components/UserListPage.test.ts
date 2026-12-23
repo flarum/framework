@@ -436,6 +436,14 @@ describe('UserListPage', () => {
 
       expect(await modalClass((app.modal.show as jest.Mock<any>).mock.calls.at(-1)![0])).toBe(ResourceActionModal);
       expect(app.modal.show).toHaveBeenLastCalledWith(expect.any(Function), expect.objectContaining({ models: [app.store.getById('users', '2')] }));
+
+      const attrs = (app.modal.show as jest.Mock<any>).mock.calls.at(-1)![1] as any;
+      const dialog = mq(ResourceActionModal, { state: {}, animateShow: () => {}, animateHide: jest.fn(), ...attrs });
+
+      expect(dialog.first('.App-titleControl').textContent).toBe('Wipe');
+      expect(dialog.first('.ResourceActionModal-confirmation').textContent).toBe(
+        app.translator.trans('core.lib.resource.bulk.confirmation', { count: 1, label: 'Wipe' }, true)
+      );
     });
   });
 

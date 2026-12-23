@@ -6,7 +6,7 @@ import ItemList from '../../../common/utils/ItemList';
 import Stream from '../../../common/utils/Stream';
 import classList from '../../../common/utils/classList';
 import type { ResourceAction } from '../../../common/resource/actions';
-import { actionConfirmation, actionLabel, executeAction, partitionByAction } from '../../../common/resource/runAction';
+import { actionConfirmation, actionLabel, actionTitle, executeAction, partitionByAction } from '../../../common/resource/runAction';
 import type { BulkActionContext, BulkSummary } from '../../../common/resource/BulkRunner';
 import type InputFactory from '../../../common/resource/inputs/InputFactory';
 import type ResourceDefinition from '../../../common/resource/ResourceDefinition';
@@ -72,7 +72,7 @@ export default class ResourceActionModal<
   }
 
   title(): Mithril.Children {
-    return actionLabel(this.attrs.action, this.applicable.length);
+    return actionTitle(this.attrs.action, this.applicable.length);
   }
 
   content(): Mithril.Children {
@@ -85,17 +85,16 @@ export default class ResourceActionModal<
   }
 
   /**
-   * `confirmation`, `skipped` (when some records are left out), the `fields()` and, while running,
-   * `progress`.
+   * `confirmation` (unless the title says it all), `skipped` (when some records are left out), the
+   * `fields()` and, while running, `progress`.
    */
   bodyItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
+    const confirmation = actionConfirmation(this.attrs.action, this.applicable.length);
 
-    items.add(
-      'confirmation',
-      <p className="ResourceActionModal-confirmation">{actionConfirmation(this.attrs.action, this.applicable.length)}</p>,
-      100
-    );
+    if (confirmation != null) {
+      items.add('confirmation', <p className="ResourceActionModal-confirmation">{confirmation}</p>, 100);
+    }
 
     if (this.skipped.length) {
       items.add(

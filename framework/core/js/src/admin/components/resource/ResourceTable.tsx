@@ -345,9 +345,9 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
   }
 
   /**
-   * Run an action over `models`: in `ResourceActionModal` when it asks first (destructive, a
-   * `confirm` or `fields`) and applies to any of them, else straight away. Resolves to the summary
-   * (also shown in `BulkResultModal`), or null when cancelled or there was nothing to run for.
+   * Run an action over `models`: in `ResourceActionModal` when it asks first (`needsConfirmation()`)
+   * and applies to any of them, else straight away. Resolves to the summary (also shown in
+   * `BulkResultModal`), or null when cancelled or there was nothing to run for.
    */
   runAction(action: ResourceAction<M>, models: M[]): Promise<BulkSummary<M> | null> {
     if (!models.length || !action.run) return Promise.resolve(null);

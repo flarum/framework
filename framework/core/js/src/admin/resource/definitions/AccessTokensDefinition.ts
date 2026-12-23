@@ -63,6 +63,7 @@ export default class AccessTokensDefinition extends ResourceDefinition<AccessTok
         icon: 'fas fa-ban',
         destructive: true,
         scope: 'both',
+        confirmTitle: (count) => app.translator.trans('core.admin.access_tokens.revoke.bulk_confirmation_title', { count }),
         confirm: (count) => app.translator.trans('core.admin.access_tokens.revoke.bulk_confirmation', { count }),
         applies: (token) => !!token.canDelete() && !token.isCurrent(),
         run: (token) => token.delete({}, { errorHandler: () => {} }),

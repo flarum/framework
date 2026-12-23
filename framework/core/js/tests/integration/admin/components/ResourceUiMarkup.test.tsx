@@ -5,6 +5,7 @@ import ResourceTable from '../../../../src/admin/components/resource/ResourceTab
 import ResourceFormModal from '../../../../src/admin/components/resource/ResourceFormModal';
 import BulkResultModal from '../../../../src/admin/components/resource/BulkResultModal';
 import ResourceActionModal from '../../../../src/admin/components/resource/ResourceActionModal';
+import ResourceDeleteModal from '../../../../src/admin/components/resource/ResourceDeleteModal';
 import RequestError from '../../../../src/common/utils/RequestError';
 import Model from '../../../../src/common/Model';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
@@ -135,18 +136,30 @@ describe('resource UI with markup in data and descriptor strings', () => {
     expectTextOnly(out);
   });
 
-  test('ResourceActionModal renders record labels in its confirmation as text', async () => {
+  test('ResourceActionModal renders its title and confirmation as text', async () => {
     const out = mq(
       ResourceActionModal,
       modalAttrs({
         definition: await new ResourceDefinition<Thing>('things').load(),
-        action: deleteAction<Thing>('canDelete', 'bulk'),
-        models: [thing('7', { name: MARKUP, canDelete: true })],
+        action: { ...deleteAction<Thing>('canDelete', 'bulk'), confirmTitle: `Title ${MARKUP}`, confirm: `Text ${MARKUP}` },
+        models: [thing('7', { canDelete: true })],
         context: {},
         ondone: () => {},
       })
     );
 
+    expect(out.first('.App-titleControl').textContent).toBe(`Title ${MARKUP}`);
+    expect(out.first('.ResourceActionModal-confirmation').textContent).toBe(`Text ${MARKUP}`);
+    expectTextOnly(out);
+  });
+
+  test('ResourceDeleteModal renders the record label in its confirmation as text', () => {
+    const out = mq(
+      ResourceDeleteModal,
+      modalAttrs({ definition: new ResourceDefinition<Thing>('things'), model: thing('7', { name: MARKUP, canDelete: true }) })
+    );
+
+    expect(out.first('.ResourceDeleteModal-confirmation strong').textContent).toBe(MARKUP);
     expectTextOnly(out);
   });
 

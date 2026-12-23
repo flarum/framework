@@ -177,7 +177,12 @@ describe('GroupListPage', () => {
     const { out: dialog } = await render(ResourceActionModal, modalAttrs(attrs));
 
     expect(await modalClass(modal)).toBe(ResourceActionModal);
-    expect(dialog).toContainRaw(app.translator.trans('core.lib.resource.bulk.delete_confirmation', { count: 2 }, true));
+    expect(dialog.first('.App-titleControl').textContent).toBe(
+      app.translator.trans('core.lib.resource.bulk.delete_confirmation_title', { count: 2 }, true)
+    );
+    expect(dialog.first('.ResourceActionModal-confirmation').textContent).toBe(
+      app.translator.trans('core.lib.resource.bulk.delete_confirmation', {}, true)
+    );
     expect(dialog).not.toHaveElement('.ResourceActionModal-skipped');
   });
 
@@ -465,7 +470,11 @@ describe('GroupListPage', () => {
       modalAttrs({ definition: new GroupDefinition(), model: ninja, ondeleted })
     );
 
-    expect(out).toContainRaw('Ninja');
+    expect(out.first('.App-titleControl').textContent).toBe(app.translator.trans('core.admin.resource.delete.confirmation_title', {}, true));
+    expect(out.first('.ResourceDeleteModal-confirmation').textContent).toBe(
+      app.translator.trans('core.admin.resource.delete.confirmation', { name: 'Ninja' }, true)
+    );
+    expect(out.first('.ResourceDeleteModal-confirmation strong').textContent).toBe('Ninja');
 
     out.trigger('form', 'submit', {} as Event);
     await flush();

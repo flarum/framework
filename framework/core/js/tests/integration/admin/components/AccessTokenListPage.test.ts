@@ -219,7 +219,12 @@ describe('AccessTokenListPage', () => {
 
     const dialog = mq(ResourceActionModal, { state: {}, animateShow: () => {}, animateHide: () => {}, ...attrs });
 
-    expect(dialog).toContainRaw(app.translator.trans('core.admin.access_tokens.revoke.bulk_confirmation', { count: 2 }, true));
+    expect(dialog.first('.App-titleControl').textContent).toBe(
+      app.translator.trans('core.admin.access_tokens.revoke.bulk_confirmation_title', { count: 2 }, true)
+    );
+    expect(dialog.first('.ResourceActionModal-confirmation').textContent).toBe(
+      app.translator.trans('core.admin.access_tokens.revoke.bulk_confirmation', { count: 2 }, true)
+    );
     dialog.trigger('form', 'submit', {} as Event);
     await flush();
     await flush();
@@ -245,9 +250,10 @@ describe('AccessTokenListPage', () => {
       animateHide: () => {},
     } as any);
 
-    expect(modal).toContainRaw(app.translator.trans('core.admin.access_tokens.revoke.title', {}, true));
-    expect(modal).toContainRaw('Backup script');
-    expect(modal).toContainRaw('normal');
+    expect(modal.first('.App-titleControl').textContent).toBe(app.translator.trans('core.admin.access_tokens.revoke.confirmation_title', {}, true));
+    expect(modal.first('.ResourceDeleteModal-confirmation').textContent).toBe(
+      app.translator.trans('core.admin.access_tokens.revoke.confirmation', { name: 'Backup script', username: 'normal' }, true)
+    );
     expect(modal).toHaveElement('.AccessTokenRevokeModal-submit');
     expect(new AccessTokenDefinition().recordLabel(tokens()[2])).toBe(
       `${app.translator.trans('core.admin.access_tokens.types.session_remember', {}, true)} (Chrome on Mac)`

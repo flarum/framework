@@ -11,9 +11,9 @@ import type { Field } from './types';
  * that `applies()` to the record and a toolbar button for each bulk-scoped one.
  *
  * An action either runs per record (`run`, through the table's `BulkRunner`, behind
- * `ResourceActionModal` when it is `destructive` or has a `confirm` or `fields`, then
- * `BulkResultModal`), or opens something for one record (`open`, e.g. the edit form). A row uses
- * `open` when given, the selection always uses `run`, so a `bulk`/`both` action needs `run`.
+ * `ResourceActionModal` when it is `destructive` or has a `confirmTitle`, `confirm` or
+ * `fields`, then `BulkResultModal`), or opens something for one record (`open`, e.g. the edit form).
+ * A row uses `open` when given, the selection always uses `run`, so a `bulk`/`both` action needs `run`.
  */
 export interface ResourceAction<M extends Model = Model> {
   key: string;
@@ -24,7 +24,9 @@ export interface ResourceAction<M extends Model = Model> {
   className?: string;
   /** Destructive styling + confirmation required. */
   destructive?: boolean;
-  /** Confirmation text; a function gets the count of applicable records. Shown in a modal (no native confirm()). */
+  /** The question, kept short ("Delete 3 entries?"). Without one, the label is the title and `confirm` asks it. */
+  confirmTitle?: Mithril.Children | ((count: number) => Mithril.Children);
+  /** What confirming will do, or the question itself without a `confirmTitle`; a function gets the count of applicable records. */
   confirm?: Mithril.Children | ((count: number) => Mithril.Children);
   /** Per-record applicability; records failing it are `skipped`. Default: all. */
   applies?(model: M): boolean;
@@ -78,7 +80,8 @@ export function deleteAction<M extends Model>(attribute: string, scope: Resource
     icon: 'fas fa-trash-alt',
     destructive: true,
     scope,
-    confirm: (count) => app.translator.trans('core.lib.resource.bulk.delete_confirmation', { count }),
+    confirmTitle: (count) => app.translator.trans('core.lib.resource.bulk.delete_confirmation_title', { count }),
+    confirm: app.translator.trans('core.lib.resource.bulk.delete_confirmation'),
     applies: (model) => !!model.attribute(attribute),
     run: (model) => model.delete({}, { errorHandler: () => {} }),
     open: (model, context) => context.delete(model),

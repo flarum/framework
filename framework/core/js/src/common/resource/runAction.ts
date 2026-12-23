@@ -13,22 +13,32 @@ export function isBulkAction<M extends Model>(action: ResourceAction<M>): boolea
   return action.scope !== 'row' && !!action.run;
 }
 
+function forCount(text: ResourceAction['label'], count: number): Mithril.Children {
+  return typeof text === 'function' ? text(count) : text;
+}
+
 export function actionLabel<M extends Model>(action: ResourceAction<M>, count: number): Mithril.Children {
-  return typeof action.label === 'function' ? action.label(count) : action.label;
+  return forCount(action.label, count);
+}
+
+/** The confirmation's title for `count` records: the action's `confirmTitle`, else its label. */
+export function actionTitle<M extends Model>(action: ResourceAction<M>, count: number): Mithril.Children {
+  return forCount(action.confirmTitle ?? action.label, count);
 }
 
 /**
- * The confirmation text for `count` records: the action's `confirm`, else a generic question.
+ * The confirmation text for `count` records: the action's `confirm`, else a generic question unless
+ * `confirmTitle` already asks one.
  */
 export function actionConfirmation<M extends Model>(action: ResourceAction<M>, count: number): Mithril.Children {
-  if (action.confirm != null) return typeof action.confirm === 'function' ? action.confirm(count) : action.confirm;
+  if (action.confirm != null || action.confirmTitle != null) return forCount(action.confirm, count);
 
   return app.translator.trans('core.lib.resource.bulk.confirmation', { count, label: actionLabel(action, count) });
 }
 
-/** Whether the action asks before it runs: destructive, with a `confirm`, or with `fields`. */
+/** Whether the action asks before it runs: destructive, or with a `confirmTitle`, `confirm` or `fields`. */
 export function needsConfirmation<M extends Model>(action: ResourceAction<M>): boolean {
-  return !!action.destructive || action.confirm != null || !!action.fields;
+  return !!action.destructive || action.confirmTitle != null || action.confirm != null || !!action.fields;
 }
 
 export function partitionByAction<M extends Model>(action: ResourceAction<M>, models: M[]): { applicable: M[]; skipped: M[] } {

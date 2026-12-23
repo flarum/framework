@@ -7,6 +7,7 @@ import { ConcurrentBulkRunner, type BulkActionContext } from '../../../../src/co
 import {
   actionConfirmation,
   actionLabel,
+  actionTitle,
   executeAction,
   isActionRunning,
   needsConfirmation,
@@ -26,23 +27,38 @@ describe('running resource actions', () => {
     app.store.models.things = Thing;
   });
 
-  test('labels and confirmations take the count; applies() splits applicable from skipped', () => {
+  test('labels, titles and confirmations take the count; applies() splits applicable from skipped', () => {
     const action: ResourceAction<Thing> = {
       key: 'archive',
       label: (count) => `Archive ${count}`,
-      confirm: (count) => `Archive ${count} things?`,
+      confirmTitle: (count) => `Archive ${count} things?`,
+      confirm: (count) => `${count} things will be hidden.`,
       applies: (model) => model.attribute('live') === true,
       run: async () => {},
     };
 
     expect(actionLabel(action, 3)).toBe('Archive 3');
-    expect(actionConfirmation(action, 2)).toBe('Archive 2 things?');
-    expect(needsConfirmation({ key: 'x', label: 'X', run: async () => {} })).toBe(false);
+    expect(actionTitle(action, 2)).toBe('Archive 2 things?');
+    expect(actionConfirmation(action, 2)).toBe('2 things will be hidden.');
 
     const live = thing('5', { live: true });
     const draft = thing('6', { live: false });
 
     expect(partitionByAction(action, [live, draft])).toEqual({ applicable: [live], skipped: [draft] });
+  });
+
+  test('without a confirmTitle the label is the title and the confirmation asks; a confirmTitle alone asks in the title', () => {
+    const plain: ResourceAction<Thing> = { key: 'x', label: 'X', run: async () => {} };
+
+    expect(needsConfirmation(plain)).toBe(false);
+    expect(actionTitle(plain, 2)).toBe('X');
+    expect(actionConfirmation(plain, 2)).toEqual(app.translator.trans('core.lib.resource.bulk.confirmation', { count: 2, label: 'X' }));
+
+    const asking = { ...plain, confirmTitle: 'Do X?' };
+
+    expect(needsConfirmation(asking)).toBe(true);
+    expect(actionTitle(asking, 2)).toBe('Do X?');
+    expect(actionConfirmation(asking, 2)).toBeUndefined();
   });
 
   test('executeAction runs with the values, shows the summary with the action and reloads the page', async () => {

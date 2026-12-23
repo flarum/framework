@@ -27,7 +27,7 @@ export default class ResourceDeleteModal<
   }
 
   title(): Mithril.Children {
-    return app.translator.trans('core.admin.resource.delete.title');
+    return app.translator.trans('core.admin.resource.delete.confirmation_title');
   }
 
   content(): Mithril.Children {

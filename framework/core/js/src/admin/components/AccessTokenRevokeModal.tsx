@@ -15,7 +15,7 @@ export default class AccessTokenRevokeModal<
   }
 
   title(): Mithril.Children {
-    return app.translator.trans('core.admin.access_tokens.revoke.title');
+    return app.translator.trans('core.admin.access_tokens.revoke.confirmation_title');
   }
 
   bodyItems(): ItemList<Mithril.Children> {

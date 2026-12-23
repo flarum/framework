@@ -642,7 +642,7 @@ describe('ResourceTable', () => {
 
       const dialog = await confirmAction();
 
-      expect(dialog).toContainRaw(app.translator.trans('core.lib.resource.bulk.delete_confirmation', { count: 2 }, true));
+      expect(dialog).toContainRaw(app.translator.trans('core.lib.resource.bulk.delete_confirmation_title', { count: 2 }, true));
       expect(confirm).not.toHaveBeenCalled();
 
       const deletes = request.mock.calls.map(([options]) => options).filter((options) => options.method === 'DELETE');
@@ -871,12 +871,38 @@ describe('ResourceTable', () => {
         context: { list: { gotoAfterRemoval: () => Promise.resolve() }, runner: new ConcurrentBulkRunner(), showResult: () => {} },
       });
 
-      expect(dialog).toContainRaw('Ping it?');
+      expect(dialog.first('.App-titleControl').textContent).toBe('Ping');
+      expect(dialog.first('.ResourceActionModal-confirmation').textContent).toBe('Ping it?');
 
       dialog.trigger('form', 'submit', {} as Event);
       await flush();
 
       expect(run).toHaveBeenCalledWith(model, {});
+    });
+
+    test('an action with only confirmTitle asks in the title and leaves the generic question out', async () => {
+      const run = jest.fn(() => Promise.resolve());
+
+      class ArchiveDefinition extends ResourceDefinition<Thing> {
+        resourceActions() {
+          return super
+            .resourceActions()
+            .add('archive', { key: 'archive', label: 'Archive', confirmTitle: (count: number) => `Archive ${count} things?`, scope: 'bulk', run });
+        }
+      }
+
+      const out = await withAbilities(new ArchiveDefinition('things'));
+
+      check(out, '.ResourceTable-selectAll', true);
+      out.click('.ResourceTable-batchBar .ResourceTable-bulkArchive');
+
+      expect(run).not.toHaveBeenCalled();
+
+      const dialog = mq(ResourceActionModal, { state: {}, animateShow: () => {}, animateHide: jest.fn(), ...lastModal()[1] });
+
+      expect(dialog.first('.App-titleControl').textContent).toBe('Archive 2 things?');
+      expect(dialog).not.toHaveElement('.ResourceActionModal-confirmation');
+      expect(dialog.first('.ResourceActionModal-submit').textContent).toBe('Archive');
     });
 
     test('ResourceActionModal builds the form inputs once, not per redraw', async () => {
@@ -957,7 +983,7 @@ describe('ResourceTable', () => {
       expect(await modalClass(modal)).toBe(ResourceActionModal);
 
       const dialog = mq(ResourceActionModal, { state: {}, animateShow: () => {}, animateHide: jest.fn(), ...attrs });
-      expect(dialog).toContainRaw(app.translator.trans('core.lib.resource.bulk.delete_confirmation', { count: 1 }, true));
+      expect(dialog).toContainRaw(app.translator.trans('core.lib.resource.bulk.delete_confirmation_title', { count: 1 }, true));
       expect(attrs.models.map((model: Thing) => model.id())).toEqual(['1']);
       expect(dialog).not.toHaveElement('.ResourceActionModal-skipped');
     });
