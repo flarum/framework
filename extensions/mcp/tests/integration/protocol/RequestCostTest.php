@@ -39,7 +39,7 @@ class RequestCostTest extends McpTestCase
         static::$calls = [];
 
         $this->extend(
-            (new Mcp())->instructions(function () {
+            (new Mcp())->instructions(function (): string {
                 RequestCostTest::$calls[] = 'instructions';
 
                 return 'Counted.';

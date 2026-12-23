@@ -44,7 +44,7 @@ class ReleaseNotesTest extends TestCase
     public function test_every_release_between_installed_and_offered_newest_first(): void
     {
         $asked = [];
-        $get = function (string $url) use (&$asked) {
+        $get = function (string $url) use (&$asked): string|false {
             $asked[] = $url;
 
             return json_encode([

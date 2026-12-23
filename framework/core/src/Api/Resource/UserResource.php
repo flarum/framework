@@ -126,7 +126,7 @@ class UserResource extends AbstractDatabaseResource
     {
         return [
             Endpoint\Create::make()
-                ->visible(function (Context $context) {
+                ->visible(function (Context $context): bool {
                     if (! $this->settings->get('allow_sign_up')) {
                         return $context->getActor()->isAdmin();
                     }
@@ -134,7 +134,7 @@ class UserResource extends AbstractDatabaseResource
                     return true;
                 }),
             Endpoint\Update::make()
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     $actor = $context->getActor();
                     $body = $context->body();
 
@@ -245,7 +245,7 @@ class UserResource extends AbstractDatabaseResource
                 ])
                 ->minLength(3)
                 ->maxLength(30)
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->creating()
                         || $context->getActor()->can('editCredentials', $user);
                 })
@@ -265,14 +265,14 @@ class UserResource extends AbstractDatabaseResource
                 ])
                 ->email(['filter'])
                 ->unique('users', 'email', true)
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     // Check the cheap self comparison before the editCredentials
                     // policy, which would otherwise read $user->groups (isAdmin) for
                     // every serialized user.
                     return $context->getActor()->id === $user->id
                         || $context->getActor()->can('editCredentials', $user);
                 })
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->creating()
                         || $context->getActor()->id === $user->id
                         || $context->getActor()->can('editCredentials', $user);
@@ -292,7 +292,7 @@ class UserResource extends AbstractDatabaseResource
                     }
                 }),
             Schema\Boolean::make('isEmailConfirmed')
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     return $context->getActor()->id === $user->id
                         || $context->getActor()->can('editCredentials', $user);
                 })
@@ -307,7 +307,7 @@ class UserResource extends AbstractDatabaseResource
                 ->nullable()
                 // Visible to the user themselves (so the forum can prompt them
                 // to fix their address) and to admins who can edit credentials.
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     return $context->getActor()->id === $user->id
                         || $context->getActor()->can('editCredentials', $user);
                 })
@@ -333,7 +333,7 @@ class UserResource extends AbstractDatabaseResource
                 ->rule('filled')
                 ->minLength(8)
                 ->visible(false)
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->creating()
                         || $context->getActor()->can('editCredentials', $user);
                 })
@@ -348,7 +348,7 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('token')
                 ->description('Write-only: a registration token from an external sign-in, used instead of a password when signing up.')
                 ->visible(false)
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->creating();
                 })
                 ->set(function (User $user, ?string $value, Context $context): void {
@@ -381,7 +381,7 @@ class UserResource extends AbstractDatabaseResource
             Schema\Boolean::make('hasUploadedAvatar'),
             Schema\Str::make('slug')
                 ->description('The slug used in the user\'s profile URL.')
-                ->get(function (User $user) {
+                ->get(function (User $user): string {
                     return $this->slugManager->forResource(User::class)->toSlug($user);
                 }),
             Schema\DateTime::make('joinTime')
@@ -393,7 +393,7 @@ class UserResource extends AbstractDatabaseResource
                 ->description('Number of comment posts the user has made.'),
             Schema\DateTime::make('lastSeenAt')
                 ->description('When the user was last online. Hidden when they do not disclose their online status.')
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     return $user->getPreference('discloseOnline') || $context->getActor()->can('viewLastSeenAt', $user);
                 }),
 
@@ -434,19 +434,19 @@ class UserResource extends AbstractDatabaseResource
                 ->get(fn (User $user, Context $context) => $context->getActor()->isAdmin()),
 
             Schema\Boolean::make('canEdit')
-                ->get(function (User $user, Context $context) {
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('edit', $user);
                 }),
             Schema\Boolean::make('canEditAvatar')
-                ->get(function (User $user, Context $context) {
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('editAvatar', $user);
                 }),
             Schema\Boolean::make('canEditCredentials')
-                ->get(function (User $user, Context $context) {
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('editCredentials', $user);
                 }),
             Schema\Boolean::make('canEditGroups')
-                ->get(function (User $user, Context $context) {
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('editGroups', $user);
                 }),
             Schema\Boolean::make('canModerateAccessTokens')
@@ -454,7 +454,7 @@ class UserResource extends AbstractDatabaseResource
                     return $context->getActor()->can('moderateAccessTokens', $user);
                 }),
             Schema\Boolean::make('canDelete')
-                ->get(function (User $user, Context $context) {
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('delete', $user);
                 }),
 
@@ -534,7 +534,7 @@ class UserResource extends AbstractDatabaseResource
             SortColumn::make('commentCount'),
             SortColumn::make('discussionCount'),
             SortColumn::make('lastSeenAt')
-                ->visible(function (Context $context) {
+                ->visible(function (Context $context): bool {
                     return $context->getActor()->hasPermission('user.viewLastSeenAt');
                 }),
             SortColumn::make('joinedAt'),

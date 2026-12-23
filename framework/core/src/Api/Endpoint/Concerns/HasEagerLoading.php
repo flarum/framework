@@ -61,7 +61,7 @@ trait HasEagerLoading
      */
     public function eagerLoadWhenIncluded(array $includedToRelations): static
     {
-        return $this->eagerLoad(function (array $included) use ($includedToRelations) {
+        return $this->eagerLoad(function (array $included) use ($includedToRelations): array {
             $relations = [];
 
             foreach ($includedToRelations as $includedRelation => $includedRelations) {

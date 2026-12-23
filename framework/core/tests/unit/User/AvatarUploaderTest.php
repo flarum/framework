@@ -366,7 +366,7 @@ class AvatarUploaderTest extends TestCase
 
         // Inside a committed transaction, deletion runs only after commit.
         $deletedDuringTx = false;
-        $this->filesystem->shouldReceive('exists')->with('commit.webp')->andReturnUsing(function () use (&$deletedDuringTx) {
+        $this->filesystem->shouldReceive('exists')->with('commit.webp')->andReturnUsing(function () use (&$deletedDuringTx): bool {
             $deletedDuringTx = true;
 
             return true;

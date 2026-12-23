@@ -143,7 +143,7 @@ class PermissionScopeQueryCountTest extends TestCase
         // without an `id`-restricting WHERE clause counts.
         $tagEnumerations = array_filter(
             $log,
-            function (array $q) {
+            function (array $q): bool {
                 if (! preg_match('/^select .* from [`"]tags[`"](?:\s|$)/i', $q['query'])) {
                     return false;
                 }

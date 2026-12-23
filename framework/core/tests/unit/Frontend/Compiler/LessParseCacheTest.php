@@ -142,7 +142,7 @@ class LessParseCacheTest extends TestCase
         // check that nothing keeps it alive afterwards.
         $parser = null;
 
-        $this->compile(['probe' => function () use (&$parser) {
+        $this->compile(['probe' => function () use (&$parser): \Less_Tree_Dimension {
             $parser = \WeakReference::create(\Less_Tree::$parse);
 
             return new \Less_Tree_Dimension(1, 'px');
@@ -162,7 +162,7 @@ class LessParseCacheTest extends TestCase
         // compile.
         $parsers = [];
 
-        $css = $this->compile(['probe' => function () use (&$parsers) {
+        $css = $this->compile(['probe' => function () use (&$parsers): \Less_Tree_Dimension {
             $parsers[spl_object_id(\Less_Tree::$parse)] = \WeakReference::create(\Less_Tree::$parse);
 
             return new \Less_Tree_Dimension(1, 'px');
@@ -197,7 +197,7 @@ class LessParseCacheTest extends TestCase
     private function assetsDir(): Cloud
     {
         $assetsDir = m::mock(Cloud::class);
-        $assetsDir->shouldReceive('put')->andReturnUsing(function ($file, $content) {
+        $assetsDir->shouldReceive('put')->andReturnUsing(function ($file, $content): bool {
             $this->written[$file] = $content;
 
             return true;
@@ -214,7 +214,7 @@ class LessParseCacheTest extends TestCase
         $manifestFs->shouldReceive('exists')->with(FileVersioner::REV_MANIFEST)->andReturnUsing(fn () => $this->manifest !== []);
         $manifestFs->shouldReceive('get')->with(FileVersioner::REV_MANIFEST)->andReturnUsing(fn () => json_encode($this->manifest));
         $manifestFs->shouldReceive('put')->with(FileVersioner::REV_MANIFEST, m::type('string'))
-            ->andReturnUsing(function ($_, $json) {
+            ->andReturnUsing(function ($_, $json): bool {
                 $this->manifest = json_decode($json, true);
 
                 return true;

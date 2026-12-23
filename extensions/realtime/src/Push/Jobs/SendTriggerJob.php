@@ -53,7 +53,7 @@ class SendTriggerJob extends Job
         // The socket ID came with a request, so it is only applied on the actor's own channel:
         // it must not be able to silence anyone else.
         $this->connectedUsers($discussion)
-            ->filter(function (User $user) {
+            ->filter(function (User $user): bool {
                 return $user->exists
                     && $user->isGuest() === false
                     && ! ($user->is($this->actor) && $this->onlyOriginIsConnected($user));

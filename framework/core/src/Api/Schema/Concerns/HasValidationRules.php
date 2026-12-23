@@ -35,7 +35,7 @@ trait HasValidationRules
             $rules = explode('|', $rules);
         }
 
-        $rules = array_map(function ($rule) use ($condition) {
+        $rules = array_map(function ($rule) use ($condition): array {
             return compact('rule', 'condition');
         }, $rules);
 

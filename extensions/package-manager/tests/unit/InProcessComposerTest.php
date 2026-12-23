@@ -117,7 +117,7 @@ class InProcessComposerTest extends TestCase
         $verbosity = $_SERVER['SHELL_VERBOSITY'] ?? null;
 
         try {
-            $seen = InProcess::isolate(['COMPOSER_HOME' => '/tmp/mw-test-home'], function (array $limits) {
+            $seen = InProcess::isolate(['COMPOSER_HOME' => '/tmp/mw-test-home'], function (array $limits): array {
                 // Everything Composer and Symfony are known to do to a process.
                 set_error_handler(static fn () => true);
                 set_error_handler(static fn () => true);

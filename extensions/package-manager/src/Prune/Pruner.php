@@ -174,7 +174,7 @@ class Pruner
             }
         }
 
-        $strip = fn (array $rows) => array_values(array_map(function (array $row) {
+        $strip = fn (array $rows) => array_values(array_map(function (array $row): array {
             unset($row['remove']);
 
             return $row;

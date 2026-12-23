@@ -80,18 +80,18 @@ class AccessTokenResource extends AbstractDatabaseResource
     {
         return [
             Schema\Str::make('token')
-                ->visible(function (#[\SensitiveParameter] AccessToken $token, Context $context) {
+                ->visible(function (#[\SensitiveParameter] AccessToken $token, Context $context): bool {
                     return $context->getActor()->id === $token->user_id && ! in_array('token', $token->getHidden(), true);
                 }),
             Schema\Integer::make('userId'),
             Schema\DateTime::make('createdAt'),
             Schema\DateTime::make('lastActivityAt'),
             Schema\Boolean::make('isCurrent')
-                ->get(function (#[\SensitiveParameter] AccessToken $token, Context $context) {
+                ->get(function (#[\SensitiveParameter] AccessToken $token, Context $context): bool {
                     return RequestUtil::getAccessToken($context->request)?->id === $token->id;
                 }),
             Schema\Boolean::make('isSessionToken')
-                ->get(function (#[\SensitiveParameter] AccessToken $token) {
+                ->get(function (#[\SensitiveParameter] AccessToken $token): bool {
                     return in_array($token->type, [SessionAccessToken::$type, RememberAccessToken::$type], true);
                 }),
             Schema\Str::make('title')

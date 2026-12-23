@@ -66,7 +66,7 @@ class MailSettingResource extends AbstractResource implements Findable
     {
         return [
             Schema\Arr::make('fields')
-                ->get(function () {
+                ->get(function (): array {
                     return array_map(fn (DriverInterface $driver) => $driver->availableSettings(), array_map(function ($driver) {
                         return $this->container->make($driver);
                     }, $this->container->make('mail.supported_drivers')));

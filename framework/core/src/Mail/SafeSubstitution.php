@@ -48,7 +48,7 @@ abstract class SafeSubstitution
     public static function mark(array $parameters): array
     {
         return array_map(
-            function (mixed $value) {
+            function (mixed $value): string {
                 $encoded = self::encode((string) $value);
 
                 return self::PREFIX.self::sign($encoded).$encoded.self::SUFFIX;

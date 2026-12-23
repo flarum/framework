@@ -445,7 +445,7 @@ class LikeTest extends TestCase
             'private-user=4' => new stdClass(),
             'private-user=5' => new stdClass(),
         ]]);
-        $pusher->method('trigger')->willReturnCallback(function ($channel, $event, $data) use (&$pushed) {
+        $pusher->method('trigger')->willReturnCallback(function ($channel, $event, $data) use (&$pushed): \stdClass {
             $pushed[] = [$channel, $event, $data];
 
             return new stdClass();
@@ -484,7 +484,7 @@ class LikeTest extends TestCase
         $pushed = [];
         $pusher = $this->createMock(Pusher::class);
         $pusher->method('getChannels')->willReturn((object) ['channels' => (object) ['private-user=4' => new stdClass()]]);
-        $pusher->method('trigger')->willReturnCallback(function ($channel, $event) use (&$pushed) {
+        $pusher->method('trigger')->willReturnCallback(function ($channel, $event) use (&$pushed): \stdClass {
             $pushed[] = [$channel, $event];
 
             return new stdClass();

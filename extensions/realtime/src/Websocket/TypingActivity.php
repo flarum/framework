@@ -72,7 +72,7 @@ class TypingActivity
             return;
         }
 
-        $this->deliver($channel, $typistId, function (int $subscriberId) use ($discussionId, $time) {
+        $this->deliver($channel, $typistId, function (int $subscriberId) use ($discussionId, $time): ?array {
             if (! $this->canSeeDiscussion($subscriberId, $discussionId)) {
                 return null;
             }
@@ -95,7 +95,7 @@ class TypingActivity
             return;
         }
 
-        $this->deliver($channel, $typistId, function (int $subscriberId) use ($tagIds) {
+        $this->deliver($channel, $typistId, function (int $subscriberId) use ($tagIds): array {
             return ['discussionId' => null, 'tagIds' => $this->visibleTags($subscriberId, $tagIds), 'time' => null];
         });
     }

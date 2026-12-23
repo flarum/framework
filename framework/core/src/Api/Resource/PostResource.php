@@ -173,7 +173,7 @@ class PostResource extends AbstractDatabaseResource
             Schema\Integer::make('number')
                 ->description('Position of the post in its discussion, from 1. Numbers can have gaps.'),
             Schema\DateTime::make('createdAt')
-                ->writable(function (Post $post, Context $context) {
+                ->writable(function (Post $post, Context $context): bool {
                     return $context->creating()
                         && $context->getActor()->isAdmin();
                 })
@@ -186,7 +186,7 @@ class PostResource extends AbstractDatabaseResource
                 ->description('For comments, the source in the forum\'s input format (Markdown or BBCode, as enabled), shown only to those who can edit the post. For event posts, the event data.')
                 ->requiredOnCreate()
                 ->rule('filled', fn (Context $context) => $context->updating())
-                ->writable(function (Post $post, Context $context) {
+                ->writable(function (Post $post, Context $context): bool {
                     return $context->creating() || (
                         $post instanceof CommentPost
                         && $context->updating()
@@ -194,7 +194,7 @@ class PostResource extends AbstractDatabaseResource
                     );
                 })
                 ->maxLength(63000) // 65535 is without the text formatter XML generated after parsing. So we use 63000 to try being safer.
-                ->visible(function (Post $post, Context $context) {
+                ->visible(function (Post $post, Context $context): bool {
                     return ! ($post instanceof CommentPost)
                         || $context->getActor()->can('edit', $post);
                 })
@@ -219,7 +219,7 @@ class PostResource extends AbstractDatabaseResource
                 }),
             Schema\Str::make('contentHtml')
                 ->description('The comment rendered as HTML.')
-                ->visible(function (Post $post) {
+                ->visible(function (Post $post): bool {
                     return $post instanceof CommentPost;
                 })
                 ->get(function (CommentPost $post, Context $context) {
@@ -236,13 +236,13 @@ class PostResource extends AbstractDatabaseResource
                 }),
             Schema\Boolean::make('renderFailed')
                 ->description('Whether rendering the comment failed; contentHtml then holds an error message.')
-                ->visible(function (Post $post) {
+                ->visible(function (Post $post): bool {
                     return $post instanceof CommentPost;
                 }),
 
             Schema\Str::make('ipAddress')
                 ->description('The IP address the post was made from. Only visible to those allowed to view IP addresses.')
-                ->visible(function (Post $post, Context $context) {
+                ->visible(function (Post $post, Context $context): bool {
                     return $post instanceof CommentPost
                         && $context->getActor()->can('viewIps', $post);
                 }),
@@ -261,7 +261,7 @@ class PostResource extends AbstractDatabaseResource
             Schema\Boolean::make('isHidden')
                 ->description('Whether the post is hidden (soft-deleted). Set to true to hide it, false to restore it.')
                 ->visible(fn (Post $post) => $post->hidden_at !== null)
-                ->writable(function (Post $post, Context $context) {
+                ->writable(function (Post $post, Context $context): bool {
                     return $context->updating()
                         && $context->getActor()->can('hide', $post);
                 })

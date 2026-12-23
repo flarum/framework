@@ -436,7 +436,7 @@ class UpdateCheck
     {
         $installedIsDev = self::tracksABranch($installed);
 
-        $candidates = array_values(array_filter($versions, function (string $v) use ($installedIsDev, $name, $rule, $core) {
+        $candidates = array_values(array_filter($versions, function (string $v) use ($installedIsDev, $name, $rule, $core): bool {
             return self::tracksABranch($v) === $installedIsDev && ($rule === null || $rule->allows($name, $v)) && $this->runsOn($name, $v, $core);
         }));
 

@@ -128,7 +128,7 @@ class TagResource extends AbstractDatabaseResource
                 ->writable()
                 ->unique('tags', 'slug', true)
                 ->regex('/^[^\/\\ ]*$/i')
-                ->get(function (Tag $tag) {
+                ->get(function (Tag $tag): string {
                     return $this->slugManager->forResource($tag::class)->toSlug($tag);
                 }),
             Schema\Str::make('storedSlug')

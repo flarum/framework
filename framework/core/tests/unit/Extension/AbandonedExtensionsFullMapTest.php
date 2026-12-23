@@ -122,7 +122,7 @@ class AbandonedExtensionsFullMapTest extends TestCase
     #[Test]
     public function a_failed_fetch_does_not_overwrite_a_sync_that_finished_while_it_waited(): void
     {
-        $fetcher = $this->fetcher([function () {
+        $fetcher = $this->fetcher([function (): Response {
             $this->cache->put(AbandonedExtensionsFetcher::LIST_CACHE_KEY, self::LIST, 60);
 
             return new Response(503);

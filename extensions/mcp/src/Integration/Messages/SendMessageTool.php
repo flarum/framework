@@ -95,7 +95,7 @@ class SendMessageTool extends Tool
             $relationships['dialog'] = ['data' => ['type' => 'dialogs', 'id' => $conversationId]];
         } else {
             // One recipient continues the conversation with them; several start a group.
-            $attributes['users'] = array_map(function (string $username) use ($context) {
+            $attributes['users'] = array_map(function (string $username) use ($context): array {
                 $recipient = $this->members->find($username, $context->actor) ?? throw new ToolError("Not found: $username.");
 
                 return ['id' => (string) $recipient->id];

@@ -288,7 +288,7 @@ class IconImageUploader
         $sampleHeight = $sample->height();
 
         $isOpaque = fn (int $x, int $y) => ! $sample->pickColor($x, $y)->isClear();
-        $rowIsEmpty = function (int $y) use ($isOpaque, $sampleWidth) {
+        $rowIsEmpty = function (int $y) use ($isOpaque, $sampleWidth): bool {
             for ($x = 0; $x < $sampleWidth; $x++) {
                 if ($isOpaque($x, $y)) {
                     return false;
@@ -297,7 +297,7 @@ class IconImageUploader
 
             return true;
         };
-        $columnIsEmpty = function (int $x, int $top, int $bottom) use ($isOpaque) {
+        $columnIsEmpty = function (int $x, int $top, int $bottom) use ($isOpaque): bool {
             for ($y = $top; $y <= $bottom; $y++) {
                 if ($isOpaque($x, $y)) {
                     return false;

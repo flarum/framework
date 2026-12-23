@@ -124,7 +124,7 @@ class Application extends IlluminateContainer implements LaravelApplication
     {
         $name = is_string($provider) ? $provider : $provider::class;
 
-        return Arr::first($this->serviceProviders, function ($key, $value) use ($name) {
+        return Arr::first($this->serviceProviders, function ($key, $value) use ($name): bool {
             return $value instanceof $name;
         });
     }

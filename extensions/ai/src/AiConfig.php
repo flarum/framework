@@ -102,7 +102,7 @@ class AiConfig
         $connections = $this->valid(json_decode((string) $this->settings->get('flarum-ai.connections'), true));
 
         // Keys only ever come from their table, even if one found its way into the setting.
-        return array_map(function (array $connection) {
+        return array_map(function (array $connection): array {
             unset($connection['key']);
 
             return $connection;

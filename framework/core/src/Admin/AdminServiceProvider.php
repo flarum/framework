@@ -23,6 +23,9 @@ use Flarum\Frontend\AssetManager;
 use Flarum\Frontend\Compiler\Source\SourceCollector;
 use Flarum\Frontend\RecompileFrontendAssets;
 use Flarum\Http\Middleware as HttpMiddleware;
+use Flarum\Http\Middleware\FrameAncestorsHeader;
+use Flarum\Http\Middleware\HandleErrors;
+use Flarum\Http\Middleware\ResolveRoute;
 use Flarum\Http\RouteCollection;
 use Flarum\Http\RouteHandlerFactory;
 use Flarum\Http\UrlGenerator;
@@ -38,18 +41,18 @@ class AdminServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->extend(UrlGenerator::class, function (UrlGenerator $url, Container $container) {
+        $this->container->extend(UrlGenerator::class, function (UrlGenerator $url, Container $container): UrlGenerator {
             return $url->addCollection('admin', $container->make('flarum.admin.routes'), 'admin');
         });
 
-        $this->container->singleton('flarum.admin.routes', function () {
+        $this->container->singleton('flarum.admin.routes', function (): RouteCollection {
             $routes = new RouteCollection;
             $this->populateRoutes($routes);
 
             return $routes;
         });
 
-        $this->container->singleton('flarum.admin.middleware', function () {
+        $this->container->singleton('flarum.admin.middleware', function (): array {
             return [
                 HttpMiddleware\InjectActorReference::class,
                 'flarum.admin.error_handler',
@@ -68,18 +71,18 @@ class AdminServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.admin.frame_ancestors_routes', function () {
+        $this->container->singleton('flarum.admin.frame_ancestors_routes', function (): array {
             return [];
         });
 
-        $this->container->bind('flarum.admin.frame_ancestors', function (Container $container) {
+        $this->container->bind('flarum.admin.frame_ancestors', function (Container $container): FrameAncestorsHeader {
             return new HttpMiddleware\FrameAncestorsHeader(
                 $container->make('flarum.config'),
                 $container->make('flarum.admin.frame_ancestors_routes')
             );
         });
 
-        $this->container->bind('flarum.admin.error_handler', function (Container $container) {
+        $this->container->bind('flarum.admin.error_handler', function (Container $container): HandleErrors {
             // DisableBrowserCache runs inside the error handler, so error responses
             // never reach it; send the same no-store header from the formatter.
             $viewFormatter = $container->make(ViewFormatter::class, ['cacheControl' => 'max-age=0, no-store']);
@@ -91,11 +94,11 @@ class AdminServiceProvider extends AbstractServiceProvider
             );
         });
 
-        $this->container->bind('flarum.admin.route_resolver', function (Container $container) {
+        $this->container->bind('flarum.admin.route_resolver', function (Container $container): ResolveRoute {
             return new HttpMiddleware\ResolveRoute($container->make('flarum.admin.routes'));
         });
 
-        $this->container->singleton('flarum.admin.handler', function (Container $container) {
+        $this->container->singleton('flarum.admin.handler', function (Container $container): MiddlewarePipe {
             $pipe = new MiddlewarePipe;
 
             foreach ($container->make('flarum.admin.middleware') as $middleware) {

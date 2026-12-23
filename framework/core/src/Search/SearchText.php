@@ -51,7 +51,7 @@ class SearchText
         $phrases = [];
         $found = 0;
 
-        $outside = preg_replace_callback(static::PHRASE, function (array $match) use (&$phrases, &$found) {
+        $outside = preg_replace_callback(static::PHRASE, function (array $match) use (&$phrases, &$found): string {
             $phrase = $this->collapseSpaces($match[2] ?? $match[1] ?? '');
 
             if ($phrase === '') {
