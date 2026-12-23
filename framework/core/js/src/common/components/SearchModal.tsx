@@ -12,6 +12,7 @@ import Stream from '../utils/Stream';
 import InfoTile from './InfoTile';
 import LoadingIndicator from './LoadingIndicator';
 import type IGambit from '../query/IGambit';
+import { protectPhrases } from '../utils/parseSearchText';
 import ItemList from '../utils/ItemList';
 import GambitsAutocomplete from '../utils/GambitsAutocomplete';
 import type { GlobalSearchSource } from './AbstractGlobalSearch';
@@ -235,20 +236,22 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
    */
   gambifyInput(): Mithril.Children {
     const query = this.query();
-    let marked = query;
+    let [marked, restorePhrases] = protectPhrases(query);
 
     app.search.gambits.match(this.activeSource().resource, query, (gambit: IGambit, matches: string[], negate: boolean, bit: string) => {
       marked = marked.replace(bit, `<mark>${bit}</mark>`);
     });
 
     const jsx: Mithril.ChildArray = [];
-    marked.split(/(<mark>.*?<\/mark>)/).forEach((chunk) => {
-      if (chunk.startsWith('<mark>')) {
-        jsx.push(<mark>{chunk.replace(/<\/?mark>/g, '')}</mark>);
-      } else {
-        jsx.push(chunk);
-      }
-    });
+    restorePhrases(marked)
+      .split(/(<mark>.*?<\/mark>)/)
+      .forEach((chunk) => {
+        if (chunk.startsWith('<mark>')) {
+          jsx.push(<mark>{chunk.replace(/<\/?mark>/g, '')}</mark>);
+        } else {
+          jsx.push(chunk);
+        }
+      });
 
     return jsx;
   }

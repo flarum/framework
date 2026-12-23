@@ -131,6 +131,22 @@ class SearchTest extends TestCase
     }
 
     #[Test]
+    public function a_quoted_phrase_is_found_exactly(): void
+    {
+        $this->assertEquals(['201'], $this->search('"pineapple arrives"', 1));
+        $this->assertEquals([], $this->search('"arrives pineapple"', 1));
+    }
+
+    #[Test]
+    public function a_quoted_phrase_is_found_exactly_when_searched_without_fulltext(): void
+    {
+        $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->set('search_cjk_mode', '1');
+
+        $this->assertEquals(['201'], $this->search('"pineapple arrives"', 1));
+        $this->assertEquals([], $this->search('"arrives pineapple"', 1));
+    }
+
+    #[Test]
     public function guests_cannot_search_messages(): void
     {
         $response = $this->send(
