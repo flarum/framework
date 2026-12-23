@@ -44,8 +44,8 @@ class AbandonedExtensionsEmailBodyTest extends TestCase
         ]);
 
         return [
-            'html' => $view->make('mail::html.abandoned_extensions.notify', compact('extensionLines'))->render(),
-            'text' => $view->make('mail::plain.abandoned_extensions.notify', compact('extensionLines'))->render(),
+            'html' => $view->make('mail::html.abandoned_extensions.notify', ['extensionLines' => $extensionLines])->render(),
+            'text' => $view->make('mail::plain.abandoned_extensions.notify', ['extensionLines' => $extensionLines])->render(),
         ];
     }
 

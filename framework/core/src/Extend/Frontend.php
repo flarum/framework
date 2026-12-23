@@ -101,7 +101,7 @@ class Frontend implements ExtenderInterface
      */
     public function route(string $path, string $name, callable|string|null $content = null): self
     {
-        $this->routes[] = compact('path', 'name', 'content');
+        $this->routes[] = ['path' => $path, 'name' => $name, 'content' => $content];
 
         return $this;
     }
@@ -133,7 +133,7 @@ class Frontend implements ExtenderInterface
      */
     public function content(callable|string|null $callback, int $priority = 0): self
     {
-        $this->content[] = compact('callback', 'priority');
+        $this->content[] = ['callback' => $callback, 'priority' => $priority];
 
         return $this;
     }

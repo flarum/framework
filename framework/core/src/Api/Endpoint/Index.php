@@ -243,7 +243,7 @@ class Index extends Endpoint
                     }
                 }
 
-                return json_api_response(compact('data', 'included', 'meta', 'links'));
+                return json_api_response(['data' => $data, 'included' => $included, 'meta' => $meta, 'links' => $links]);
             });
     }
 

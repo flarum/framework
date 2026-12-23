@@ -103,7 +103,7 @@ class TypingRelayTest extends TestCase
     {
         $identity = $this->createStub(TypingIdentity::class);
         $identity->method('for')->willReturn(
-            $displayName === null ? null : compact('displayName', 'discloseOnline')
+            $displayName === null ? null : ['displayName' => $displayName, 'discloseOnline' => $discloseOnline]
         );
 
         $this->container->instance(TypingIdentity::class, $identity);
