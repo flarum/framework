@@ -13,7 +13,13 @@ use Flarum\Api\Context;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\ArrayRule;
 use Illuminate\Validation\Rules\Date;
+use Illuminate\Validation\Rules\ExcludeIf;
+use Illuminate\Validation\Rules\ExcludeUnless;
 use Illuminate\Validation\Rules\Numeric;
+use Illuminate\Validation\Rules\ProhibitedIf;
+use Illuminate\Validation\Rules\ProhibitedUnless;
+use Illuminate\Validation\Rules\RequiredIf;
+use Illuminate\Validation\Rules\RequiredUnless;
 use Illuminate\Validation\Rules\StringRule;
 use Illuminate\Validation\ValidationRuleParser;
 use Stringable;
@@ -21,9 +27,16 @@ use Stringable;
 trait HasValidationRules
 {
     /**
-     * @var array<array{rule: string|callable, condition: bool|callable}>
+     * @var array<array{rule: string|callable, condition: bool|callable, amendments?: list<int>}>
      */
     protected array $rules = [];
+
+    /**
+     * Removals (without a replacement) and replacements that rules refer to by index in `amendments`.
+     *
+     * @var list<array{search: string, replacement: string|callable|null, condition: bool|callable}>
+     */
+    protected array $ruleAmendments = [];
 
     /**
      * @var string[]
@@ -117,6 +130,10 @@ trait HasValidationRules
         return $this->amendRules($rule, $condition, $replacement);
     }
 
+    /**
+     * The registered rules. One whose removal or replacement is only decided when validating is
+     * listed with its original rule and condition.
+     */
     public function getRules(): array
     {
         return $this->rules;
@@ -124,13 +141,39 @@ trait HasValidationRules
 
     public function getValidationRules(Context $context): array
     {
-        $rules = array_map(
-            fn ($rule) => $this->evaluate($context, $rule['rule']),
-            array_filter(
-                $this->rules,
-                fn ($rule) => $this->evaluate($context, $rule['condition'])
-            )
-        );
+        $rules = [];
+        $amendmentApplies = [];
+
+        foreach ($this->rules as $entry) {
+            if (! $this->evaluate($context, $entry['condition'])) {
+                continue;
+            }
+
+            $rule = $this->evaluate($context, $entry['rule']);
+
+            foreach ($entry['amendments'] ?? [] as $index) {
+                $amendment = $this->ruleAmendments[$index];
+                $rule = $this->settleCallback($rule);
+
+                if (! $this->ruleMatches($rule, $amendment['search'])) {
+                    continue;
+                }
+
+                $amendmentApplies[$index] ??= (bool) $this->evaluate($context, $amendment['condition']);
+
+                if (! $amendmentApplies[$index]) {
+                    continue;
+                }
+
+                if ($amendment['replacement'] === null) {
+                    continue 2;
+                }
+
+                $rule = $this->evaluate($context, $amendment['replacement']);
+            }
+
+            $rules[] = $rule;
+        }
 
         return [
             $this->name => $rules
@@ -222,40 +265,31 @@ trait HasValidationRules
 
     protected function amendRules(string $search, bool|callable $condition, string|callable|null $replacement = null): static
     {
+        $index = count($this->ruleAmendments);
+        $this->ruleAmendments[] = compact('search', 'replacement', 'condition');
+
         $rules = [];
 
         foreach ($this->rules as $entry) {
-            $isString = is_string($entry['rule']);
+            // What a closure returns or a pending amendment leaves is only known when validating.
+            if (is_string($entry['rule']) && empty($entry['amendments'])) {
+                if (! $this->ruleMatches($entry['rule'], $search)) {
+                    $rules[] = $entry;
 
-            if ($isString && ! $this->ruleMatches($entry['rule'], $search)) {
-                $rules[] = $entry;
-
-                continue;
-            }
-
-            if ($isString && $condition === true) {
-                if ($replacement !== null) {
-                    $rules[] = ['rule' => $replacement, 'condition' => $entry['condition']];
+                    continue;
                 }
 
-                continue;
+                if ($condition === true) {
+                    if ($replacement !== null) {
+                        $rules[] = ['rule' => $replacement, 'condition' => $entry['condition']];
+                    }
+
+                    continue;
+                }
             }
 
-            // What a closure returns is only known when validating, so the match is part of the condition.
-            $amended = fn (Context $context) => $this->evaluate($context, $condition)
-                && $this->ruleMatches($this->evaluate($context, $entry['rule']), $search);
-
-            $rules[] = [
-                'rule' => $entry['rule'],
-                'condition' => fn (Context $context) => $this->evaluate($context, $entry['condition']) && ! $amended($context),
-            ];
-
-            if ($replacement !== null) {
-                $rules[] = [
-                    'rule' => $replacement,
-                    'condition' => fn (Context $context) => $this->evaluate($context, $entry['condition']) && $amended($context),
-                ];
-            }
+            $entry['amendments'][] = $index;
+            $rules[] = $entry;
         }
 
         $this->rules = $rules;
@@ -282,6 +316,23 @@ trait HasValidationRules
         [$searchName, $searchParameters] = ValidationRuleParser::parse($search);
 
         return $name === $searchName && ! array_diff($searchParameters, $parameters);
+    }
+
+    protected function settleCallback(mixed $rule): mixed
+    {
+        $hasCallback = $rule instanceof RequiredIf || $rule instanceof RequiredUnless
+            || $rule instanceof ExcludeIf || $rule instanceof ExcludeUnless
+            || $rule instanceof ProhibitedIf || $rule instanceof ProhibitedUnless;
+
+        if (! $hasCallback || ! is_callable($rule->condition)) {
+            return $rule;
+        }
+
+        // Every string cast runs the callback, and both matching by name and Laravel cast the rule.
+        $settled = clone $rule;
+        $settled->condition = (bool) call_user_func($rule->condition);
+
+        return $settled;
     }
 
     protected function evaluate(Context $context, mixed $callback): mixed

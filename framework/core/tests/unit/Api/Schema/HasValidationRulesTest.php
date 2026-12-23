@@ -28,8 +28,14 @@ use Illuminate\Validation\PresenceVerifierInterface;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\ArrayRule;
 use Illuminate\Validation\Rules\Date;
+use Illuminate\Validation\Rules\ExcludeIf;
+use Illuminate\Validation\Rules\ExcludeUnless;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\Numeric;
+use Illuminate\Validation\Rules\ProhibitedIf;
+use Illuminate\Validation\Rules\ProhibitedUnless;
+use Illuminate\Validation\Rules\RequiredIf;
+use Illuminate\Validation\Rules\RequiredUnless;
 use Illuminate\Validation\Rules\StringRule;
 use Laminas\Diactoros\ServerRequest;
 use Mockery as m;
@@ -123,7 +129,7 @@ class HasValidationRulesTest extends TestCase
     {
         $field = Attribute::make('value')->rule(fn () => null)->rule('max:3')->replaceRule('max', 'max:5');
 
-        $this->assertSame([null, 'max:5'], array_values($field->getValidationRules($this->context())['value']));
+        $this->assertSame([null, 'max:5'], $this->evaluatedRules($field));
     }
 
     #[Test]
@@ -195,20 +201,16 @@ class HasValidationRulesTest extends TestCase
     }
 
     #[Test]
-    public function calls_a_closure_rule_for_matching_only_where_both_conditions_hold(): void
+    public function calls_a_closure_rule_once_and_only_where_its_condition_holds(): void
     {
         $calls = 0;
-        $rule = function () use (&$calls) {
-            $calls++;
-
-            return 'max:3';
-        };
+        $rule = $this->counting('max:3', $calls);
 
         $this->assertAccepted(Attribute::make('value')->rule($rule, false)->removeRule('max'), 'abcd');
         $this->assertSame(0, $calls);
 
         $this->assertRejected(Attribute::make('value')->rule($rule)->removeRule('max', false), 'abcd');
-        $this->assertSame(1, $calls, 'Only the validation itself should have called the rule.');
+        $this->assertSame(1, $calls);
     }
 
     #[Test]
@@ -310,6 +312,189 @@ class HasValidationRulesTest extends TestCase
         $this->assertAccepted($field, 'abcd');
         $this->assertRejected($field, 'abcde');
         $this->assertAccepted($field->removeRule('max'), 'abcde');
+    }
+
+    #[Test]
+    public function conditional_replacements_chain_in_the_order_they_were_registered(): void
+    {
+        foreach ([[true, true, 'max:5'], [true, false, 'max:4'], [false, true, 'max:3']] as [$first, $second, $expected]) {
+            $field = Attribute::make('value')
+                ->rule('max:3')
+                ->replaceRule('max:3', 'max:4', fn () => $first)
+                ->replaceRule('max:4', 'max:5', fn () => $second);
+
+            $this->assertSame([$expected], $this->evaluatedRules($field));
+        }
+    }
+
+    #[Test]
+    public function many_conditional_replacements_of_a_rule_keep_it_a_single_entry(): void
+    {
+        $active = [];
+        $field = Attribute::make('value')->rule('max:0');
+
+        foreach (range(1, 10) as $max) {
+            $field->replaceRule('max', "max:$max", function () use ($max, &$active) {
+                return in_array($max, $active);
+            });
+        }
+
+        $this->assertCount(1, $field->getRules());
+        $this->assertSame(['max:0'], $this->evaluatedRules($field));
+
+        $active = [3, 7];
+
+        $this->assertSame(['max:7'], $this->evaluatedRules($field));
+    }
+
+    #[Test]
+    public function removes_a_conditionally_replaced_rule_by_what_it_is_when_validating(): void
+    {
+        foreach ([[true, 'max', ['min:3']], [false, 'max', []], [true, 'min', []], [false, 'min', ['max:3']]] as [$replaced, $remove, $expected]) {
+            $field = Attribute::make('value')
+                ->rule('max:3')
+                ->replaceRule('max', 'min:3', fn () => $replaced)
+                ->removeRule($remove);
+
+            $this->assertSame($expected, $this->evaluatedRules($field));
+        }
+    }
+
+    #[Test]
+    public function does_not_amend_the_rules_set_after_it(): void
+    {
+        foreach ([true, fn () => true] as $condition) {
+            $field = Attribute::make('value')
+                ->rule(fn () => 'max:3')
+                ->replaceRule('max', 'max:4', $condition)
+                ->rules([fn () => 'max:5'], true, override: false);
+
+            $this->assertSame(['max:4', 'max:5'], $this->evaluatedRules($field));
+            $this->assertSame(['max:6'], $this->evaluatedRules($field->rules([fn () => 'max:6'], true)));
+        }
+    }
+
+    #[Test]
+    public function evaluates_a_rule_that_does_not_match_once(): void
+    {
+        foreach ([1, 3] as $amendments) {
+            $ruleCalls = $conditionCalls = $replaceConditionCalls = 0;
+            $field = Attribute::make('value')->rule(
+                $this->counting('min:3', $ruleCalls),
+                $this->counting(true, $conditionCalls)
+            );
+
+            for ($i = 0; $i < $amendments; $i++) {
+                $field->replaceRule('max', 'max:5', $this->counting(true, $replaceConditionCalls));
+            }
+
+            $this->assertRejected($field, 'ab');
+            $this->assertSame([1, 1, 0], [$ruleCalls, $conditionCalls, $replaceConditionCalls], "With $amendments replacements");
+        }
+    }
+
+    public static function changingResults(): array
+    {
+        return [
+            'rule that matches at first' => [self::alternating('max:3', 'min:3'), true, true, 'max:5'],
+            'rule that matches later' => [self::alternating('min:3', 'max:3'), true, true, 'min:3'],
+            'condition of the rule' => [fn () => 'max:3', self::alternating(true, false), true, 'max:5'],
+            'replacement condition that holds at first' => ['max:3', true, self::alternating(true, false), 'max:5'],
+            'replacement condition that holds later' => ['max:3', true, self::alternating(false, true), 'max:3'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('changingResults')]
+    public function applies_either_the_rule_or_its_replacement(string|Closure $rule, bool|Closure $condition, bool|Closure $replaceCondition, string $expected): void
+    {
+        $field = Attribute::make('value')->rule($rule, $condition)->replaceRule('max', 'max:5', $replaceCondition);
+
+        $this->assertSame([$expected], $this->evaluatedRules($field));
+    }
+
+    #[Test]
+    public function decides_a_condition_once_for_all_matching_rules_in_each_validation(): void
+    {
+        $calls = 0;
+        $field = Attribute::make('value')
+            ->rule('max:3')
+            ->rule(fn () => 'max:4')
+            ->replaceRule('max', 'max:5', function () use (&$calls) {
+                return ++$calls === 1;
+            });
+
+        $this->assertSame(['max:5', 'max:5'], $this->evaluatedRules($field));
+        $this->assertSame(1, $calls);
+
+        $this->assertSame(['max:3', 'max:4'], $this->evaluatedRules($field));
+        $this->assertSame(2, $calls);
+    }
+
+    public static function rulesWithCallback(): array
+    {
+        return [
+            'required if' => [RequiredIf::class, true, 'required'],
+            'required unless' => [RequiredUnless::class, false, 'required'],
+            'exclude if' => [ExcludeIf::class, true, 'exclude'],
+            'exclude unless' => [ExcludeUnless::class, false, 'exclude'],
+            'prohibited if' => [ProhibitedIf::class, true, 'prohibited'],
+            'prohibited unless' => [ProhibitedUnless::class, false, 'prohibited'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('rulesWithCallback')]
+    public function runs_the_callback_of_a_rule_object_once(string $class, bool $result, string $name): void
+    {
+        foreach (['max' => $name, $name => 'max:3', $class => 'max:3'] as $replace => $expected) {
+            $calls = 0;
+            $callback = $this->counting($result, $calls);
+            $rule = new $class($callback);
+            $field = Attribute::make('value')->rules([$rule], true)->replaceRule($replace, 'max:3');
+
+            // Laravel casts the rule to a string as well.
+            $this->assertSame([$expected], array_map(strval(...), $this->evaluatedRules($field)));
+            $this->assertSame(1, $calls, "Replacing $replace");
+            $this->assertSame($callback, $rule->condition);
+        }
+    }
+
+    #[Test]
+    public function runs_the_callback_of_a_replacement_once(): void
+    {
+        $calls = 0;
+        $replacement = Rule::requiredIf($this->counting(true, $calls));
+        $field = Attribute::make('value')
+            ->rule(fn () => 'max:3')
+            ->replaceRule('max', fn () => $replacement)
+            ->removeRule('min');
+
+        $this->assertSame(['Required'], $this->failedRules($field, null));
+        $this->assertSame(1, $calls);
+    }
+
+    private function counting(mixed $result, int &$calls): Closure
+    {
+        return function () use ($result, &$calls) {
+            $calls++;
+
+            return $result;
+        };
+    }
+
+    private static function alternating(mixed $first, mixed $second): Closure
+    {
+        $calls = 0;
+
+        return function () use ($first, $second, &$calls) {
+            return $calls++ % 2 ? $second : $first;
+        };
+    }
+
+    private function evaluatedRules(Attribute $field): array
+    {
+        return $field->getValidationRules($this->context())[$field->name];
     }
 
     private function assertAccepted(Attribute $field, mixed $value, ?Endpoint $endpoint = null, ?string $takenColumn = null): void
