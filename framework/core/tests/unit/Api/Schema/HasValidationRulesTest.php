@@ -26,8 +26,11 @@ use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\PresenceVerifierInterface;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\ArrayRule;
+use Illuminate\Validation\Rules\Date;
 use Illuminate\Validation\Rules\In;
 use Illuminate\Validation\Rules\Numeric;
+use Illuminate\Validation\Rules\StringRule;
 use Laminas\Diactoros\ServerRequest;
 use Mockery as m;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -46,7 +49,11 @@ class HasValidationRulesTest extends TestCase
             'regex containing commas' => ['regex:/^[a-z]{1,3}$/', 'regex:/^[a-z]{1,3}$/'],
             'name of a rule object' => [fn () => Rule::in(['a', 'b']), 'in:b'],
             'class of a rule object' => [fn () => new RejectingRule, RejectingRule::class],
-            'class of a fluent rule' => [fn () => Rule::numeric()->max(3), Numeric::class],
+            'name of an array rule' => [fn () => ['max', 3], 'max:3'],
+            'class of a fluent numeric rule' => [fn () => Rule::numeric()->max(3), Numeric::class],
+            'class of a fluent date rule' => [fn () => Rule::date()->format('Y-m-d')->after('2020-01-01'), Date::class],
+            'class of a fluent array rule' => [fn () => Rule::array(['a'])->max(1), ArrayRule::class],
+            'class of a fluent string rule' => [fn () => Rule::string()->max(3), StringRule::class],
             'class of a conditional rule' => [fn () => Rule::when(true, 'max:3'), ConditionalRules::class],
         ];
     }
@@ -88,6 +95,35 @@ class HasValidationRulesTest extends TestCase
     public function keeps_a_rule_that_does_not_match(string|Closure $rule, string $remove, string $value): void
     {
         $this->assertRejected(Attribute::make('value')->rule($rule)->removeRule($remove), $value);
+    }
+
+    public static function fluentRules(): array
+    {
+        return [
+            'date' => [fn () => Rule::date()->format('Y-m-d')->after('2020-01-01'), 'date_format', '01/01/2019', ['DateFormat', 'After']],
+            'array' => [fn () => Rule::array(['a'])->max(1), 'array', ['b' => 1, 'c' => 2], ['Array', 'Max']],
+            'string' => [fn () => Rule::string(), 'string', 123, ['String']],
+            'numeric' => [fn () => Rule::numeric(), 'numeric', 'abcd', ['Numeric']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('fluentRules')]
+    public function does_not_match_a_fluent_rule_by_name(Closure $rule, string $name, mixed $value, array $failedRules): void
+    {
+        $removed = Attribute::make('value')->rule($rule)->removeRule($name);
+        $replaced = Attribute::make('value')->rule($rule)->replaceRule($name, 'nullable');
+
+        $this->assertSame($failedRules, $this->failedRules($removed, $value));
+        $this->assertSame($failedRules, $this->failedRules($replaced, $value));
+    }
+
+    #[Test]
+    public function a_closure_that_returns_no_rule_matches_nothing(): void
+    {
+        $field = Attribute::make('value')->rule(fn () => null)->rule('max:3')->replaceRule('max', 'max:5');
+
+        $this->assertSame([null, 'max:5'], array_values($field->getValidationRules($this->context())['value']));
     }
 
     #[Test]
@@ -291,10 +327,6 @@ class HasValidationRulesTest extends TestCase
      */
     private function failedRules(Attribute $field, mixed $value, ?Endpoint $endpoint = null, ?string $takenColumn = null): array
     {
-        $context = (new Context(new JsonApi(), new ServerRequest()))
-            ->withEndpoint($endpoint ?? Create::make())
-            ->withModel(new stdClass);
-
         $presenceVerifier = m::mock(PresenceVerifierInterface::class);
         $presenceVerifier->allows('getCount')->andReturnUsing(
             fn (string $table, string $column) => $column === $takenColumn ? 1 : 0
@@ -303,11 +335,18 @@ class HasValidationRulesTest extends TestCase
         $factory = new Factory(new Translator(new ArrayLoader(), 'en'));
         $factory->setPresenceVerifier($presenceVerifier);
 
-        $validator = $factory->make([$field->name => $value], $field->getValidationRules($context));
+        $validator = $factory->make([$field->name => $value], $field->getValidationRules($this->context($endpoint)));
 
         $validator->passes();
 
         return array_keys($validator->failed()[$field->name] ?? []);
+    }
+
+    private function context(?Endpoint $endpoint = null): Context
+    {
+        return (new Context(new JsonApi(), new ServerRequest()))
+            ->withEndpoint($endpoint ?? Create::make())
+            ->withModel(new stdClass);
     }
 }
 

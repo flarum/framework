@@ -11,6 +11,10 @@ namespace Flarum\Api\Schema\Concerns;
 
 use Flarum\Api\Context;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\ArrayRule;
+use Illuminate\Validation\Rules\Date;
+use Illuminate\Validation\Rules\Numeric;
+use Illuminate\Validation\Rules\StringRule;
 use Illuminate\Validation\ValidationRuleParser;
 use Stringable;
 
@@ -80,8 +84,10 @@ trait HasValidationRules
      *   when given an object that can be cast to one, such as `Rule::exists()`, so match those
      *   by name.
      *
-     * Match fluent and conditional rules by class: `Rule::numeric()->max(3)` and `Rule::when()`
-     * are one object, so `max` doesn't match them, and removing one drops all its constraints.
+     * Fluent rules (`Rule::array()`, `Rule::date()`, `Rule::numeric()`, `Rule::string()`) and
+     * conditional ones (`Rule::when()`) hold several constraints in one object. As an object they
+     * match by class only: neither `numeric` nor `max` matches `Rule::numeric()->max(3)`, and
+     * removing it drops both.
      *
      * Every matching rule registered so far is affected. If none matches, nothing happens.
      * A closure validation rule has no name, so it can't be singled out.
@@ -263,8 +269,12 @@ trait HasValidationRules
             return true;
         }
 
-        // Closures, `ValidationRule` and `Rule::when()` objects have no name, and the parser throws on them.
-        if (is_object($rule) && ! $rule instanceof Stringable) {
+        // Laravel expands these into several rules, so no single name stands for them.
+        if ($rule instanceof ArrayRule || $rule instanceof Date || $rule instanceof Numeric || $rule instanceof StringRule) {
+            return false;
+        }
+
+        if (! is_string($rule) && ! is_array($rule) && ! $rule instanceof Stringable) {
             return false;
         }
 
