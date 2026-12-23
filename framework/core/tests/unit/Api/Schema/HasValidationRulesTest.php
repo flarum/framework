@@ -180,11 +180,22 @@ class HasValidationRulesTest extends TestCase
     {
         $field = Attribute::make('value')
             ->rule('max:3')
-            ->replaceRule('max', 'max:5', fn (Context $context, ?object $model) => $model !== null);
+            ->replaceRule('max', 'max:5', fn (Context $context) => $context->updating());
 
         $this->assertRejected($field, 'abcd', Create::make());
         $this->assertAccepted($field, 'abcde', Update::make());
         $this->assertRejected($field, 'abcdef', Update::make());
+    }
+
+    #[Test]
+    public function passes_the_model_to_the_condition(): void
+    {
+        $field = Attribute::make('value')
+            ->rule('max:3')
+            ->removeRule('max', fn (Context $context, stdClass $model) => $model === $context->model);
+
+        $this->assertAccepted($field, 'abcd', Create::make());
+        $this->assertAccepted($field, 'abcd', Update::make());
     }
 
     #[Test]
@@ -280,11 +291,9 @@ class HasValidationRulesTest extends TestCase
      */
     private function failedRules(Attribute $field, mixed $value, ?Endpoint $endpoint = null, ?string $takenColumn = null): array
     {
-        $context = (new Context(new JsonApi(), new ServerRequest()))->withEndpoint($endpoint ?? Create::make());
-
-        if ($context->updating()) {
-            $context = $context->withModel(new stdClass);
-        }
+        $context = (new Context(new JsonApi(), new ServerRequest()))
+            ->withEndpoint($endpoint ?? Create::make())
+            ->withModel(new stdClass);
 
         $presenceVerifier = m::mock(PresenceVerifierInterface::class);
         $presenceVerifier->allows('getCount')->andReturnUsing(
