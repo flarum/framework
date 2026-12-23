@@ -87,7 +87,7 @@ class WithDefaultIncludesTest extends TestCase
         $included = json_decode($response->getBody()->getContents(), true)['included'] ?? [];
 
         // Post 1 is only reachable through the named `discussion.firstPost`; `user.groups` is a default.
-        $this->assertContains(['type' => 'posts', 'id' => '1'], array_map(fn ($resource): array => ['type' => $resource['type'], 'id' => $resource['id']], $included));
+        $this->assertContains(['type' => 'posts', 'id' => '1'], array_map(fn (array $resource): array => ['type' => $resource['type'], 'id' => $resource['id']], $included));
         $this->assertContains('groups', array_column($included, 'type'));
     }
 

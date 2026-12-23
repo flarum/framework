@@ -172,7 +172,7 @@ class ValidateCustomLess
 
         $dirtySettings = array_intersect(
             array_keys($event->settings),
-            array_map(function ($setting) {
+            array_map(function (array $setting) {
                 return $setting['key'];
             }, $this->customLessSettings)
         );

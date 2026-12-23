@@ -112,7 +112,7 @@ class ModerateTest extends TestCase
         $this->assertCount(2, $body['data']);
         $this->assertEqualsCanonicalizing(
             ['301', '303'],
-            array_map(fn ($flag) => $flag['relationships']['message']['data']['id'] ?? null, $body['data'])
+            array_map(fn (array $flag) => $flag['relationships']['message']['data']['id'] ?? null, $body['data'])
         );
         $this->assertArrayNotHasKey('messages', $body['data'][0]['attributes'], 'Not the copies, which only the report itself shows.');
         $this->assertNotEmpty($body['data'][0]['attributes']['excerpt']);
@@ -192,7 +192,7 @@ class ModerateTest extends TestCase
         $this->assertEquals('4', $body['data']['relationships']['author']['data']['id']);
         $this->assertEqualsCanonicalizing(['4', '5'], array_column($body['data']['relationships']['snapshotUsers']['data'], 'id'));
 
-        $included = array_map(fn ($resource) => $resource['type'], $body['included']);
+        $included = array_map(fn (array $resource) => $resource['type'], $body['included']);
         $this->assertNotContains('dialog-messages', $included);
         $this->assertNotContains('dialogs', $included);
     }

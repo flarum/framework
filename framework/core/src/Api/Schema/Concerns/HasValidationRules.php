@@ -73,10 +73,10 @@ trait HasValidationRules
     public function getValidationRules(Context $context): array
     {
         $rules = array_map(
-            fn ($rule) => $this->evaluate($context, $rule['rule']),
+            fn (array $rule) => $this->evaluate($context, $rule['rule']),
             array_filter(
                 $this->rules,
-                fn ($rule) => $this->evaluate($context, $rule['condition'])
+                fn (array $rule) => $this->evaluate($context, $rule['condition'])
             )
         );
 

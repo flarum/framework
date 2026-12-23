@@ -143,7 +143,7 @@ class SendPermissionWithoutViewForumTest extends TestCase
         $this->withViewForum($viewForum);
 
         $body = $this->get('/api/dialog-messages', ['filter' => ['dialog' => '201']]);
-        $messages = array_column(array_map(fn ($m) => ['id' => $m['id']] + $m['attributes'], $body['data']), null, 'id');
+        $messages = array_column(array_map(fn (array $m) => ['id' => $m['id']] + $m['attributes'], $body['data']), null, 'id');
 
         $this->assertSame(
             ['canEdit' => false, 'canHide' => false, 'canLike' => false],

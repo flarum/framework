@@ -121,7 +121,7 @@ class ReleaseNotes
             ];
         }
 
-        usort($releases, fn ($a, $b): int => version_compare(ltrim($b['tag'], 'v'), ltrim($a['tag'], 'v')));
+        usort($releases, fn (array $a, array $b): int => version_compare(ltrim($b['tag'], 'v'), ltrim($a['tag'], 'v')));
 
         $result = ['url' => $url, 'releases' => array_slice($releases, 0, 20)];
 

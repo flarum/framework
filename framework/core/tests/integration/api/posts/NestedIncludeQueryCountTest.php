@@ -75,7 +75,7 @@ class NestedIncludeQueryCountTest extends TestCase
         $this->assertCount(self::DISCUSSIONS, $body['data']);
 
         // Every discussion's first post is in the document...
-        $included = array_column(array_filter($body['included'], fn ($r): bool => $r['type'] === 'posts'), 'id');
+        $included = array_column(array_filter($body['included'], fn (array $r): bool => $r['type'] === 'posts'), 'id');
         sort($included);
         $this->assertEquals(array_map('strval', range(1, self::DISCUSSIONS)), $included);
 

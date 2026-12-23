@@ -231,7 +231,7 @@ class LikeNotificationTest extends TestCase
 
         $body = $this->showNotificationWithConversation(5);
 
-        $this->assertEmpty(array_filter($body['included'] ?? [], fn ($item): bool => $item['type'] === 'dialogs'), json_encode($body));
+        $this->assertEmpty(array_filter($body['included'] ?? [], fn (array $item): bool => $item['type'] === 'dialogs'), json_encode($body));
     }
 
     #[Test]

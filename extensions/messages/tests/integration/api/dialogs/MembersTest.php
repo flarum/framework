@@ -182,7 +182,7 @@ class MembersTest extends TestCase
         $this->assertContains('6', array_column($body['data']['relationships']['users']['data'], 'id'));
 
         [$messages] = $this->messages(90, 6);
-        $this->assertEquals([90, 91], array_slice(array_map(fn ($m): int => (int) $m['id'], $messages), 0, 2));
+        $this->assertEquals([90, 91], array_slice(array_map(fn (array $m): int => (int) $m['id'], $messages), 0, 2));
     }
 
     #[Test]
@@ -197,7 +197,7 @@ class MembersTest extends TestCase
         $this->assertEquals(['users' => [6, 10]], $notice['attributes']['eventData']);
         $this->assertEquals('4', $notice['relationships']['user']['data']['id']);
         $this->assertEqualsCanonicalizing(['6', '10'], array_column($notice['relationships']['eventUsers']['data'], 'id'));
-        $this->assertContains('gina', array_column(array_column(array_filter($included, fn ($i): bool => $i['type'] === 'users'), 'attributes'), 'username'));
+        $this->assertContains('gina', array_column(array_column(array_filter($included, fn (array $i): bool => $i['type'] === 'users'), 'attributes'), 'username'));
         $this->assertEquals($notice['id'], (string) Dialog::query()->findOrFail(90)->last_message_id);
     }
 
@@ -470,7 +470,7 @@ class MembersTest extends TestCase
 
         [$messages] = $this->messages(90, 5);
 
-        $this->assertEquals(['comment', 'comment', 'usersAdded', 'groupsAdded'], array_map(fn ($m) => $m['attributes']['type'], $messages));
+        $this->assertEquals(['comment', 'comment', 'usersAdded', 'groupsAdded'], array_map(fn (array $m) => $m['attributes']['type'], $messages));
     }
 
     #[Test]
