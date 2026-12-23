@@ -29,17 +29,15 @@ export default class AppearancePage extends AdminPage {
     startPageOptions(): Record<string, string>;
     colorItems(): ItemList<Mithril.Children>;
     usersCanChooseColorScheme(): boolean;
-    availableColorSchemes(): Mithril.Children;
-    availableColorSchemeItems(): ItemList<Mithril.Children>;
+    colorSchemes(): Mithril.Children;
+    colorSchemeItems(): ItemList<Mithril.Children>;
+    colorSchemeOffer(scheme: ColorSchemeData): Mithril.Children;
     /**
-     * Whether a scheme has to be available, or can't be, because of the other
-     * choices on this page, and why. `null` when it is up to the admin. The server applies
-     * the same rules in `Flarum\Frontend\ColorSchemes::disabled()`.
+     * Why a scheme is always or never offered, because of the other choices on
+     * this page. `null` when it is up to the admin. The server applies the same
+     * rules in `Flarum\Frontend\ColorSchemes::disabled()`.
      */
-    fixedColorSchemeAvailability(scheme: string): {
-        available: boolean;
-        reason: Mithril.Children;
-    } | null;
+    fixedColorSchemeNote(scheme: string): Mithril.Children;
     disabledColorSchemes(): string[];
     setColorSchemeAvailable(scheme: string, available: boolean): void;
     colorSchemeLabel(scheme: ColorSchemeData): Mithril.Children;
