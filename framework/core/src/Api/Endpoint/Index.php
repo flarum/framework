@@ -22,10 +22,12 @@ use Flarum\Api\Resource\Contracts\Listable;
 use Flarum\Api\Serializer;
 use Flarum\Database\Eloquent\Collection;
 use Flarum\Http\RequestUtil;
+use Flarum\Http\UrlGenerator;
 use Flarum\Search\SearchCriteria;
 use Flarum\Search\SearchManager;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Laminas\Diactoros\Uri;
 use Psr\Http\Message\ResponseInterface as Response;
 use RuntimeException;
 use Tobyz\JsonApiServer\Exception\BadRequestException;
@@ -228,7 +230,7 @@ class Index extends Endpoint
 
                 if ($pagination) {
                     if ($pagination instanceof OffsetPagination) {
-                        $pagination->context = $this->withoutPagePosition($pagination->context);
+                        $pagination->context = $this->withApiUrl($this->withoutPagePosition($pagination->context));
                     }
 
                     $meta['page'] = array_merge($meta['page'] ?? [], $pagination->meta());
@@ -418,6 +420,19 @@ class Index extends Endpoint
                 'parameter' => "page[$name]",
             ]);
         }
+    }
+
+    /**
+     * The pagination links are built from the URL of the request, but the API
+     * path is stripped from it before it reaches the endpoint, so they would
+     * point to the forum.
+     */
+    private function withApiUrl(\Tobyz\JsonApiServer\Context $context): \Tobyz\JsonApiServer\Context
+    {
+        $request = $context->request;
+        $url = resolve(UrlGenerator::class)->to('api')->path(ltrim($request->getUri()->getPath(), '/'));
+
+        return $context->withRequest($request->withUri(new Uri($url)));
     }
 
     /**
