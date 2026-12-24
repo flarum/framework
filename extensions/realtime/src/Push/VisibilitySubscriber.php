@@ -9,6 +9,7 @@
 
 namespace Flarum\Realtime\Push;
 
+use Flarum\Approval\Event\PostWasApproved;
 use Flarum\Discussion\Discussion;
 use Flarum\Discussion\Event\Deleted as DiscussionDeleted;
 use Flarum\Discussion\Event\Hidden as DiscussionHidden;
@@ -66,7 +67,7 @@ class VisibilitySubscriber extends Subscriber
         $this->listen(PostDeleted::class, [$this, 'postDeleted']);
 
         // flarum/approval, when installed.
-        $this->listen('Flarum\\Approval\\Event\\PostWasApproved', [$this, 'postApproved']);
+        $this->listen(PostWasApproved::class, [$this, 'postApproved']);
     }
 
     public function discussionSaving(Discussion $discussion): void
