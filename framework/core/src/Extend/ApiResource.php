@@ -244,10 +244,12 @@ class ApiResource implements ExtenderInterface
      * left out, and only the name of a rule that a closure built counts, such as
      * `required` or `numeric`.
      *
-     * The rules of a field with its own `->deserialize()`, and of every field of a
-     * resource that overrides `mutateDataBeforeValidation()`, are not published: they
-     * check a value the client does not have, so the server decides. The same goes for
-     * another field's condition on such a field (`required_with:thatField`).
+     * The rules of a field with its own `->deserialize()` or a custom type that has one,
+     * and of every field of a resource that overrides `mutateDataBeforeValidation()`,
+     * are not published: they check a value the client does not have, so the server
+     * decides. The same goes for another field's condition on such a field
+     * (`required_with:thatField`), and for one that compares the value of a date or an
+     * array (`required_if:date,2026-01-01`), which Laravel never finds equal.
      *
      * A rule's condition runs against a blank record and an empty request, so one
      * that reads either must return false when `$context instanceof DescribeContext`,

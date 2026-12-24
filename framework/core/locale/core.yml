@@ -724,7 +724,6 @@ core:
         label_other: Access tokens
       bulk:
         close_button: => core.ref.okay
-        result_failed: "{count, plural, one {# entry could not be deleted:} other {# entries could not be deleted:}}"
         result_unknown_error: Something went wrong.
       delete:
         cancel_button: Cancel

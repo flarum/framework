@@ -17,6 +17,8 @@ core:
         label_one: Hinted thing
         label_other: Hinted things
         message_code: The code must be lowercase letters.
+        typed_cases_enum:
+          r: Red
         typed_items_enum:
           r: Red
         typed_read_only_enum:

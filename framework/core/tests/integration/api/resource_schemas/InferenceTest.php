@@ -687,6 +687,102 @@ class InferenceTest extends TestCase
         $this->assertSame(201, $this->createGroup($names + ['trimmed' => '  abc  '])->getStatusCode());
     }
 
+    /**
+     * @return array<string, array{Schema\Attribute, mixed}>
+     */
+    public static function fieldsNeverEqualToAListedValue(): array
+    {
+        return [
+            'date' => [Schema\Date::make('kind'), '2026-01-01'],
+            'date-time' => [Schema\DateTime::make('kind'), '2026-01-01T00:00:00+00:00'],
+            'array' => [Schema\Arr::make('kind'), ['2026-01-01']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('fieldsNeverEqualToAListedValue')]
+    public function a_condition_on_a_value_the_server_never_finds_equal_is_left_to_the_server(Schema\Attribute $kind, mixed $value)
+    {
+        $listed = is_array($value) ? $value[0] : $value;
+        $dependent = fn (string $name, string $rule) => Schema\Str::make($name)->rule($rule)->set(fn () => null)->writable();
+
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => [
+                $kind->set(fn () => null)->writable(),
+                $dependent('ifEqual', "required_if:kind,$listed"),
+                $dependent('unlessEqual', "required_unless:kind,$listed"),
+                $dependent('withKind', 'required_with:kind'),
+            ])
+        );
+
+        $fields = array_column($this->describe('groups')['fields'], null, 'name');
+
+        $this->assertLeftToServer($fields['ifEqual']);
+        $this->assertLeftToServer($fields['unlessEqual']);
+
+        $condition = [['rule' => 'with', 'fields' => ['kind']]];
+        $this->assertSame(['create' => $condition, 'update' => $condition], $fields['withKind']['requiredWhen']);
+
+        $response = $this->createGroup(['nameSingular' => 'Tester', 'namePlural' => 'Testers', 'kind' => $value]);
+        $body = (string) $response->getBody();
+
+        $this->assertSame(422, $response->getStatusCode(), $body);
+        $this->assertSame(
+            ['/data/attributes/unlessEqual', '/data/attributes/withKind'],
+            array_column(array_column(json_decode($body, true)['errors'], 'source'), 'pointer')
+        );
+    }
+
+    #[Test]
+    public function the_size_of_an_array_is_its_number_of_items()
+    {
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => [
+                Schema\Arr::make('codes')
+                    ->rule('max:2')
+                    ->set(fn () => null)
+                    ->writable(),
+            ])
+        );
+
+        $field = $this->field($this->describe('groups'), 'codes');
+
+        $this->assertSame('array', $field['kind']);
+        $this->assertSame(['maxItems' => 2], $field['constraints']);
+
+        $names = ['nameSingular' => 'Tester', 'namePlural' => 'Testers'];
+
+        $this->assertSame(201, $this->createGroup($names + ['codes' => ['abc', 'def']])->getStatusCode());
+        $this->assertSame(422, $this->createGroup($names + ['codes' => ['a', 'b', 'c']])->getStatusCode());
+    }
+
+    #[Test]
+    public function a_type_that_deserializes_in_its_own_way_is_left_to_the_server()
+    {
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => [
+                Schema\Str::make('code')
+                    ->type(ScratchLowercaseType::make())
+                    ->in(['abc'])
+                    ->set(fn () => null)
+                    ->writable(),
+                Schema\Str::make('inherited')
+                    ->type(ScratchInheritingType::make())
+                    ->in(['abc'])
+                    ->writable(),
+            ])
+        );
+
+        $fields = array_column($this->describe('groups')['fields'], null, 'name');
+
+        $this->assertLeftToServer($fields['code']);
+        $this->assertSame(['enum' => ['abc']], $fields['inherited']['constraints'] ?? null);
+
+        $response = $this->createGroup(['nameSingular' => 'Tester', 'namePlural' => 'Testers', 'code' => 'ABC']);
+
+        $this->assertSame(201, $response->getStatusCode(), (string) $response->getBody());
+    }
+
     #[Test]
     public function rule_when_leaves_it_to_the_server_whether_a_field_may_be_empty()
     {
@@ -1410,6 +1506,18 @@ class ScratchGroupResource extends AbstractDatabaseResource
             Schema\DateTime::make('joinTime'),
         ];
     }
+}
+
+class ScratchLowercaseType extends Type\Str
+{
+    public function deserialize(mixed $value): mixed
+    {
+        return strtolower($value);
+    }
+}
+
+class ScratchInheritingType extends Type\Str
+{
 }
 
 class ScratchMutatingGroupResource extends GroupResource

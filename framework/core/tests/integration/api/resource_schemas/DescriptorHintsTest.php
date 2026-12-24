@@ -110,7 +110,7 @@ class DescriptorHintsTest extends TestCase
     {
         $descriptor = $this->describe();
 
-        foreach (['typedReadOnly', 'typedWritable', 'typedItems'] as $name) {
+        foreach (['typedReadOnly', 'typedWritable', 'typedItems', 'typedCases'] as $name) {
             $field = $this->field($descriptor, $name);
 
             $this->assertSame(['r' => 'Red'], $field['enumLabels'] ?? null, $name);
@@ -118,6 +118,12 @@ class DescriptorHintsTest extends TestCase
             // `untranslated` has no label, and is not published as a raw value either.
             $this->assertStringNotContainsString('untranslated', json_encode($field), $name);
         }
+    }
+
+    #[Test]
+    public function a_type_may_list_values_that_cannot_be_labelled()
+    {
+        $this->assertArrayNotHasKey('enumLabels', $this->field($this->describe(), 'typedPureCases'));
     }
 
     #[Test]
@@ -313,6 +319,10 @@ class ScratchHintedResource extends AbstractDatabaseResource
                 ->writable(),
             Schema\Arr::make('typedItems')
                 ->type(Type\Arr::make()->items(Type\Str::make()->enum(['r', 'untranslated']))),
+            Schema\Str::make('typedCases')
+                ->type(Type\Str::make()->enum(HintedColour::cases())),
+            Schema\Str::make('typedPureCases')
+                ->type(Type\Str::make()->enum(HintedSuit::cases())),
             Schema\Str::make('typedUnseen')
                 ->type(Type\Str::make()->enum(['r']))
                 ->hidden()
@@ -327,6 +337,17 @@ class ScratchHintedResource extends AbstractDatabaseResource
                 ->get(fn () => true),
         ];
     }
+}
+
+enum HintedColour: string
+{
+    case Red = 'r';
+    case Other = 'untranslated';
+}
+
+enum HintedSuit
+{
+    case Hearts;
 }
 
 class ScratchModeratedResource extends ScratchHintedResource

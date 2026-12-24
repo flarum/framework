@@ -314,8 +314,9 @@ class RuleHints
      * absent one: Laravel skips `required_if` when the other field is not sent.
      *
      * @param iterable<mixed>|string $rules evaluated rules for one mode
-     * @param (callable(string): bool)|null $resolves whether the server finds the field a condition names;
-     *                                                a condition with one it does not find is undescribable
+     * @param (callable(string, bool): bool)|null $resolves whether the client can judge a condition on the named field,
+     *                                                      by its value (true) or its presence (false); a condition
+     *                                                      with one it cannot judge is undescribable
      *
      * @return array{always: bool, when: list<array{rule: string, fields: list<string>, values?: list<string|null>}>, undescribable: bool}
      */
@@ -379,9 +380,10 @@ class RuleHints
                 continue;
             }
 
-            $references = in_array($condition, self::VALUE_CONDITIONS, true) ? [$parameters[0]] : $parameters;
+            $byValue = in_array($condition, self::VALUE_CONDITIONS, true);
+            $references = $byValue ? [$parameters[0]] : $parameters;
 
-            if ($resolves && array_filter($references, $resolves) !== $references) {
+            if ($resolves && array_filter($references, fn (string $reference) => $resolves($reference, $byValue)) !== $references) {
                 $undescribable = true;
 
                 continue;
@@ -514,6 +516,11 @@ class RuleHints
         }
 
         if (! $unicode && str_contains($flags, 'i') && preg_match(self::FOLDED, $pattern)) {
+            return null;
+        }
+
+        // Under `m`, JS's `^` and `$` also match at `\r`, U+2028 and U+2029, which a negative lookaround turns into a refusal.
+        if ($multiline && preg_match('/\(\?<?!.*[$^]/s', $pattern)) {
             return null;
         }
 

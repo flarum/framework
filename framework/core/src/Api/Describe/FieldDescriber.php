@@ -9,8 +9,10 @@
 
 namespace Flarum\Api\Describe;
 
+use BackedEnum;
 use Flarum\Api\Context;
 use Flarum\Api\Resource\AbstractDatabaseResource;
+use Flarum\Api\Schema\Type\Arr as FlarumArr;
 use Flarum\Foundation\Config;
 use Flarum\Locale\TranslatorInterface;
 use Illuminate\Support\Str as StrHelper;
@@ -29,6 +31,7 @@ use Tobyz\JsonApiServer\Schema\Type\Date;
 use Tobyz\JsonApiServer\Schema\Type\DateTime;
 use Tobyz\JsonApiServer\Schema\Type\Integer;
 use Tobyz\JsonApiServer\Schema\Type\Number;
+use Tobyz\JsonApiServer\Schema\Type\Str;
 
 /**
  * Describes a single field against synthetic contexts.
@@ -93,6 +96,14 @@ class FieldDescriber
         'group', 'priority', 'visibleWhen', 'markRequired',
     ];
 
+    /** Types whose `deserialize()` leaves the value as the form sends it, or only parses a date. */
+    protected const array STOCK_TYPES = [
+        Arr::class, Boolean::class, Date::class, DateTime::class, FlarumArr::class, Number::class, Str::class,
+    ];
+
+    /** Kinds that the server never finds equal to the listed value of a condition: it holds an object or an array. */
+    protected const array NEVER_EQUAL_KINDS = ['date', 'datetime', 'array'];
+
     /**
      * Lookups are memoised: a descriptor asks for the same keys once per field and mode.
      *
@@ -135,6 +146,7 @@ class FieldDescriber
     public function changesBeforeValidation(Field $field, AbstractDatabaseResource $resource): bool
     {
         return $field->deserializer !== null
+            || ($field instanceof Attribute && $field->type && ! in_array((new ReflectionMethod($field->type, 'deserialize'))->class, self::STOCK_TYPES, true))
             || (new ReflectionMethod($resource, 'mutateDataBeforeValidation'))->class !== AbstractDatabaseResource::class;
     }
 
@@ -169,7 +181,7 @@ class FieldDescriber
 
                 $requirements = $rules[$mode] === null
                     ? ['always' => false, 'when' => [], 'undescribable' => true]
-                    : RuleHints::requirements($rules[$mode], fn (string $reference) => $this->resolves($reference, $field, $resource));
+                    : RuleHints::requirements($rules[$mode], fn (string $reference, bool $byValue) => $this->resolves($reference, $byValue, $field, $resource));
 
                 if ($mode === 'create' && $rules[$mode] !== null && ($filledIn = $this->createFillsIn($field)) !== false) {
                     $requirements = [
@@ -346,7 +358,7 @@ class FieldDescriber
                 $entry = ['rule' => $condition['rule'], 'fields' => array_values(array_map('strval', $condition['fields']))];
 
                 if (isset($condition['values']) && is_array($condition['values'])) {
-                    $entry['values'] = array_values(array_map(fn ($v) => is_bool($v) ? var_export($v, true) : ($v === null ? null : (string) $v), $condition['values']));
+                    $entry['values'] = array_values(array_map(fn ($listed) => is_bool($listed) ? var_export($listed, true) : ($listed === null ? null : (string) $listed), $condition['values']));
                 }
 
                 $conditions[] = $entry;
@@ -377,7 +389,10 @@ class FieldDescriber
             array_push($values, ...($schema['enum'] ?? []), ...($schema['items']['enum'] ?? []));
         }
 
-        return array_values(array_unique(array_map('strval', $values)));
+        $values = array_map(fn (mixed $value) => $value instanceof BackedEnum ? $value->value : $value, $values);
+
+        // A type may list anything, such as the cases of a pure enum.
+        return array_values(array_unique(array_map('strval', array_filter($values, 'is_scalar'))));
     }
 
     /**
@@ -464,11 +479,12 @@ class FieldDescriber
     /**
      * Whether the server finds the field that a condition on `$field` names: by its bare
      * name when both are attributes or both relationships, else with a prefix. A name of
-     * no field is absent on the client as well.
+     * no field is absent on the client as well. A condition on a value (`$byValue`) also
+     * needs one that the server compares as the client does.
      *
      * @see \Flarum\Api\Endpoint\Concerns\SavesAndValidatesData::assertDataValid()
      */
-    protected function resolves(string $reference, Field $field, AbstractDatabaseResource $resource): bool
+    protected function resolves(string $reference, bool $byValue, Field $field, AbstractDatabaseResource $resource): bool
     {
         $prefix = $field instanceof Relationship ? 'attributes.' : 'relationships.';
         $isPrefixed = str_starts_with($reference, $prefix);
@@ -480,7 +496,8 @@ class FieldDescriber
 
         foreach ($resource->resolveFields() as $other) {
             if ($other->name === $name) {
-                return $isPrefixed === (($other instanceof Relationship) !== ($field instanceof Relationship));
+                return $isPrefixed === (($other instanceof Relationship) !== ($field instanceof Relationship))
+                    && ! ($byValue && in_array($this->kind($other), self::NEVER_EQUAL_KINDS, true));
             }
         }
 
@@ -515,7 +532,7 @@ class FieldDescriber
             $type instanceof Number => 'number',
             $type instanceof DateTime => 'datetime',
             $type instanceof Date => 'date',
-            $type instanceof Arr => 'array',
+            $type instanceof Arr, $type instanceof FlarumArr => 'array',
             default => 'string',
         };
     }

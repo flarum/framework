@@ -613,6 +613,8 @@ class RuleHintsTest extends TestCase
             'lookahead for \w under i'        => ['/^a(?!\w)/i', "a\u{17f}"],
             'lookahead for a range under i'   => ['/^a(?![ -~])/i', "a\u{17f}"],
             'nested lookahead under i'        => ['/^a(?!(?:-)?s)/i', "a\u{17f}"],
+            'lookahead for $ under m'         => ['/^a(?!$)/m', "a\rb"],
+            'lookbehind for ^ under m'        => ['/(?<!^)a/m', "\ra"],
         ];
     }
 
@@ -798,6 +800,7 @@ class RuleHintsTest extends TestCase
     public function anchors_are_kept_under_m_when_not_translated()
     {
         $this->assertSame(['pattern' => '^a$', 'patternFlags' => 'm'], RuleHints::parse(['regex:/^a$/m']));
+        $this->assertSame(['pattern' => '^(?!b)[a-z]', 'patternFlags' => 'm'], RuleHints::parse(['regex:/^(?!b)[a-z]/m']));
     }
 
     #[Test]
