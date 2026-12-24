@@ -42,6 +42,11 @@ class ExtensionManager
     /** @var string[]|null */
     protected ?array $pendingEnabledExtensions = null;
 
+    protected ?string $enabledSetting = null;
+
+    /** @var string[] The installed ids in $enabledSetting. */
+    protected array $enabledIdsFromSetting = [];
+
     public function __construct(
         protected SettingsRepositoryInterface $config,
         protected Paths $paths,
@@ -407,11 +412,28 @@ class ExtensionManager
     {
         return $this->pendingEnabledExtensions
             ?? ($this->container->bound(MigrationContext::class) ? $this->container->make(MigrationContext::class)->enabledExtensionIds : null)
-            // Skips ids that aren't installed, but leaves them in the setting until `migrate` runs.
-            ?? array_values(array_filter(
-                json_decode((string) $this->config->get('extensions_enabled'), true) ?? [],
+            ?? $this->getEnabledFromSetting();
+    }
+
+    /**
+     * Skips ids that aren't installed, but leaves them in the setting until `migrate` runs.
+     *
+     * @return string[]
+     */
+    protected function getEnabledFromSetting(): array
+    {
+        $setting = (string) $this->config->get('extensions_enabled');
+
+        // Compared with the setting itself, as Bisect and others write it without going through this class.
+        if ($this->enabledSetting !== $setting) {
+            $this->enabledIdsFromSetting = array_values(array_filter(
+                json_decode($setting, true) ?? [],
                 fn ($id) => $this->getExtensions()->has($id)
             ));
+            $this->enabledSetting = $setting;
+        }
+
+        return $this->enabledIdsFromSetting;
     }
 
     /**
@@ -461,9 +483,7 @@ class ExtensionManager
 
     public function isEnabled(string $extension): bool
     {
-        $enabled = $this->getEnabledExtensions();
-
-        return isset($enabled[$extension]);
+        return in_array($extension, $this->getEnabled(), true) && $this->getExtensions()->has($extension);
     }
 
     /**
