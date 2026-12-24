@@ -1,6 +1,7 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from 'flarum/forum/app';
 import mq from 'mithril-query';
+import { extend } from '../../../../src/common/extend';
 import DiscussionList from '../../../../src/forum/components/DiscussionList';
 import DiscussionListState from '../../../../src/forum/states/DiscussionListState';
 import type Discussion from '../../../../src/common/models/Discussion';
@@ -117,5 +118,28 @@ describe('DiscussionList shows a discussion once', () => {
     await state.loadNext();
 
     expect(state.getPages().map((page) => page.items.length)).toEqual([2, 2]);
+  });
+
+  test('and lets an extension change which ones', async () => {
+    const original = DiscussionList.prototype.shownPages;
+
+    try {
+      // Hide one, and move the last one of the second page to the top.
+      extend(DiscussionList.prototype, 'shownPages', (pages: Discussion[][]) => {
+        pages[0].splice(0, 1);
+        pages[0].unshift(pages[1].pop()!);
+      });
+
+      await state.loadNext();
+
+      expect(ids()).toEqual(['4', '2', '3']);
+      expect(positions()).toEqual(['1', '2', '3']);
+      expect(state.getPages().map((page) => page.items.map((discussion) => discussion.id()))).toEqual([
+        ['1', '2'],
+        ['3', '4'],
+      ]);
+    } finally {
+      DiscussionList.prototype.shownPages = original;
+    }
   });
 });
