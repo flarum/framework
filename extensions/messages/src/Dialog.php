@@ -208,6 +208,61 @@ class Dialog extends AbstractModel
         return $this->type === self::GROUP;
     }
 
+    /** Whether anyone is in it, by name or through a recipient Group. */
+    public function hasMembers(): bool
+    {
+        return $this->users()->exists() || $this->groups()->exists();
+    }
+
+    /**
+     * Delete a conversation nobody is in any more, with its messages: there is
+     * no one left to read them. While any has open reports it stays, as those
+     * would go with their messages before a moderator has seen to them.
+     */
+    public function deleteIfDeserted(): bool
+    {
+        return $this->getConnection()->transaction(function (): bool {
+            // Locked before looking at anything: of the last member leaving and
+            // the last report being dismissed at once, the second sees the first.
+            $exists = self::query()->whereKey($this->id)->lockForUpdate()->first() !== null;
+
+            if (! $exists || $this->hasMembers() || DialogMessageFlag::existIn($this)) {
+                return false;
+            }
+
+            // Not left to the foreign key's cascade, which SQLite only honours
+            // when told to. In one query: each message's own delete hook would
+            // repair the pointers of a dialog going too, so their notifications
+            // go here.
+            DialogMessage::deleteNotificationsAbout($this->messages()->select('id')->toBase());
+            $this->messages()->delete();
+            $this->delete();
+
+            return true;
+        });
+    }
+
+    /**
+     * These reports go with the user's account, or have by then. They may be
+     * all that keeps conversations nobody is in, which go after it: until the
+     * account is gone, the user may be in one still.
+     *
+     * @param Builder<DialogMessageFlag> $reports
+     */
+    public static function deleteDesertedAfter(User $user, Builder $reports): void
+    {
+        $dialogs = self::query()
+            ->whereIn('id', DialogMessage::query()->select('dialog_id')
+                ->whereIn('id', $reports->select('dialog_message_id')))
+            ->get();
+
+        $user->afterDelete(function () use ($dialogs) {
+            foreach ($dialogs as $dialog) {
+                $dialog->deleteIfDeserted();
+            }
+        });
+    }
+
     public function recipient(?User $actor): ?User
     {
         return $this->users->first(fn (User $user) => $user->id !== $actor?->id);
