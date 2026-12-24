@@ -75,7 +75,9 @@ flarum-gdpr:
             delete:
                 anonymization_confirmation: "{name} will be anonymized."
                 anonymization_confirmation_title: "{count, plural, one {Anonymize this user?} other {Anonymize # users?}}"
-                deletion_confirmation: The user's posts will be deleted too.
+                anonymize_button: Anonymize
+                default_not_enabled: "{count, plural, one {The default erasure mode is not enabled, so the user can't be deleted.} other {The default erasure mode is not enabled, so the users can't be deleted.}}"
+                deletion_confirmation: "{count, plural, one {The user's posts will be deleted too.} other {The users' posts will be deleted too.}}"
 
     lib:
         data:

@@ -1,5 +1,6 @@
 import bootstrapAdmin from '@flarum/jest-config/src/bootstrap/admin';
 import app from 'flarum/admin/app';
+import BulkResultModal from 'flarum/admin/components/resource/BulkResultModal';
 import ResourceActionModal from 'flarum/admin/components/resource/ResourceActionModal';
 import ResourceDeleteModal from 'flarum/admin/components/resource/ResourceDeleteModal';
 import saveSettings from 'flarum/admin/utils/saveSettings';
@@ -21,6 +22,7 @@ const ANONYMIZED = 'flarum-gdpr.admin.userlist.delete.anonymization_confirmation
 const DELETED = 'core.admin.resource.delete.confirmation';
 const POSTS_KEPT = 'core.admin.users.delete_confirmation';
 const POSTS_DELETED = 'flarum-gdpr.admin.userlist.delete.deletion_confirmation';
+const NOT_ENABLED = 'flarum-gdpr.admin.userlist.delete.default_not_enabled';
 const IRREVERSIBLE = 'core.lib.resource.bulk.delete_confirmation';
 
 beforeAll(() => {
@@ -78,13 +80,24 @@ function bulkDialog(type = 'users') {
   });
 }
 
-function sentences(dialog: any): string[] {
-  return [ANONYMIZED, DELETED, POSTS_KEPT, POSTS_DELETED, IRREVERSIBLE].flatMap((key) => {
-    const count = dialog.rootEl.textContent.split(app.translator.trans(key, { name: 'Toby' }, true)).length - 1;
+function resultDialog() {
+  const users = definition('users');
+  const summary = { ok: [record('users', '7'), record('users', '8')], failed: [], skipped: [] };
 
-    return Array(count).fill(key);
+  return mq(BulkResultModal as any, { ...modalAttrs, definition: users, action: users.resourceActions().get('delete'), summary });
+}
+
+function sentences(dialog: any, count = 1): string[] {
+  return [ANONYMIZED, DELETED, POSTS_KEPT, POSTS_DELETED, NOT_ENABLED, IRREVERSIBLE].flatMap((key) => {
+    const times = dialog.rootEl.textContent.split(app.translator.trans(key, { name: 'Toby', count }, true)).length - 1;
+
+    return Array(times).fill(key);
   });
 }
+
+const submit = (dialog: any) => dialog.find('.Button[type=submit]').map((button: HTMLElement) => button.textContent);
+const anonymizeLabel = () => app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymize_button', {}, true);
+const deleteLabel = () => app.translator.trans('core.lib.resource.bulk.delete_label', {}, true);
 
 const title = (dialog: any) => dialog.first('.App-titleControl').textContent;
 const anonymizeTitle = (count: number) => app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymization_confirmation_title', { count }, true);
@@ -104,6 +117,24 @@ describe('the delete dialogs of the user list', () => {
     expect(title(bulkDialog())).toBe(anonymizeTitle(2));
   });
 
+  it('in anonymization mode, name the action on the buttons and in the result', () => {
+    app.data.settings = setting('anonymization', '1', '0') as any;
+
+    expect(submit(rowDialog())).toEqual([anonymizeLabel()]);
+    expect(submit(bulkDialog())).toEqual([anonymizeLabel()]);
+    expect(title(resultDialog())).toBe(anonymizeLabel());
+    expect(resultDialog().rootEl.textContent).toContain(app.translator.trans('core.lib.resource.bulk.result_processed', { count: 2 }, true));
+  });
+
+  it('in deletion mode, keep the wording of a deletion', () => {
+    app.data.settings = setting('deletion', '0', '1') as any;
+
+    expect(submit(rowDialog())).toEqual([deleteLabel()]);
+    expect(submit(bulkDialog())).toEqual([deleteLabel()]);
+    expect(title(resultDialog())).toBe(app.translator.trans('core.admin.resource.bulk.result_title', {}, true));
+    expect(resultDialog().rootEl.textContent).toContain(app.translator.trans('core.admin.resource.bulk.result_deleted', { count: 2 }, true));
+  });
+
   it.each([
     [false, true],
     ['1', '1'],
@@ -111,7 +142,8 @@ describe('the delete dialogs of the user list', () => {
     app.data.settings = setting('deletion', anonymization, deletion) as any;
 
     expect(sentences(rowDialog())).toEqual([DELETED, POSTS_DELETED, IRREVERSIBLE]);
-    expect(sentences(bulkDialog())).toEqual([POSTS_DELETED, IRREVERSIBLE]);
+    expect(sentences(bulkDialog(), 2)).toEqual([POSTS_DELETED, IRREVERSIBLE]);
+    expect(sentences(bulkDialog(), 1)).toEqual([IRREVERSIBLE]);
     expect(title(bulkDialog())).not.toBe(anonymizeTitle(2));
   });
 
@@ -122,11 +154,13 @@ describe('the delete dialogs of the user list', () => {
     ['deletion', true, false],
     ['deletion', '1', '0'],
     ['deletion', '1', ''],
-  ])('with %s as the default but not enabled (%j, %j), say nothing about the posts', (mode, anonymization, deletion) => {
+  ])('with %s as the default but not enabled (%j, %j), only say that the user cannot be deleted', (mode, anonymization, deletion) => {
     app.data.settings = setting(mode, anonymization, deletion) as any;
 
-    expect(sentences(rowDialog())).toEqual([DELETED, IRREVERSIBLE]);
-    expect(sentences(bulkDialog())).toEqual([IRREVERSIBLE]);
+    expect(sentences(rowDialog())).toEqual([NOT_ENABLED]);
+    expect(submit(rowDialog())).toEqual([]);
+    expect(rowDialog()).toHaveElement('.ResourceDeleteModal-cancel');
+    expect(sentences(bulkDialog(), 2)).toEqual([NOT_ENABLED]);
   });
 
   it('follow a setting saved since the page was loaded, and its undoing when saving fails', async () => {
@@ -141,7 +175,7 @@ describe('the delete dialogs of the user list', () => {
     await saveSettings({ 'flarum-gdpr.allow-deletion': false }).catch(() => {});
 
     expect(sentences(rowDialog())).toEqual([DELETED, POSTS_DELETED, IRREVERSIBLE]);
-    expect(sentences(bulkDialog())).toEqual([POSTS_DELETED, IRREVERSIBLE]);
+    expect(sentences(bulkDialog(), 2)).toEqual([POSTS_DELETED, IRREVERSIBLE]);
   });
 
   it('leave those of other types alone', () => {
@@ -149,6 +183,7 @@ describe('the delete dialogs of the user list', () => {
 
     expect(sentences(rowDialog('groups'))).toEqual([DELETED, IRREVERSIBLE]);
     expect(title(rowDialog('groups'))).not.toBe(anonymizeTitle(1));
+    expect(submit(rowDialog('groups'))).toEqual([deleteLabel()]);
     expect(sentences(bulkDialog('groups'))).toEqual([IRREVERSIBLE]);
     expect(title(bulkDialog('groups'))).not.toBe(anonymizeTitle(2));
   });

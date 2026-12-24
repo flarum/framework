@@ -7,8 +7,8 @@ import type ResourceDeleteModal from 'flarum/admin/components/resource/ResourceD
 
 const DELETE_MODAL = 'flarum/admin/components/resource/ResourceDeleteModal';
 
-function anonymizes(modal: ResourceDeleteModal): boolean {
-  return modal.attrs.definition.type === 'users' && defaultErasureMode() === 'anonymization';
+function erasureMode(modal: ResourceDeleteModal) {
+  return modal.attrs.definition.type === 'users' ? defaultErasureMode() : undefined;
 }
 
 /** Deleting a user runs an erasure in the default mode, so the dialogs say what that does. */
@@ -17,34 +17,56 @@ export default function extendUserDeletion() {
     if (!items.has('delete')) return;
 
     const action = items.get('delete');
-    const irreversible = app.translator.trans('core.lib.resource.bulk.delete_confirmation');
 
     switch (defaultErasureMode()) {
       case 'anonymization':
         items.setContent('delete', {
           ...action,
+          // Not `delete`, so the result doesn't speak of deleted entries.
+          key: 'anonymize',
+          label: app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymize_button'),
           confirmTitle: (count) => app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymization_confirmation_title', { count }),
         });
         break;
       case 'deletion':
         items.setContent('delete', {
           ...action,
-          confirm: [app.translator.trans('flarum-gdpr.admin.userlist.delete.deletion_confirmation'), ' ', irreversible],
+          confirm: (count) => [
+            app.translator.trans('flarum-gdpr.admin.userlist.delete.deletion_confirmation', { count }),
+            ' ',
+            app.translator.trans('core.lib.resource.bulk.delete_confirmation'),
+          ],
         });
         break;
       case null:
-        items.setContent('delete', { ...action, confirm: irreversible });
+        items.setContent('delete', {
+          ...action,
+          confirm: (count) => app.translator.trans('flarum-gdpr.admin.userlist.delete.default_not_enabled', { count }),
+        });
     }
   });
 
   override<ResourceDeleteModal, 'title'>(DELETE_MODAL, 'title', function (original) {
-    if (!anonymizes(this)) return original();
+    if (erasureMode(this) !== 'anonymization') return original();
 
     return app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymization_confirmation_title', { count: 1 });
   });
 
+  override<ResourceDeleteModal, 'submitLabel'>(DELETE_MODAL, 'submitLabel', function (original) {
+    if (erasureMode(this) !== 'anonymization') return original();
+
+    return app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymize_button');
+  });
+
+  extend<ResourceDeleteModal, 'footerItems'>(DELETE_MODAL, 'footerItems', function (items) {
+    if (erasureMode(this) === null) items.remove('submit');
+  });
+
   extend<ResourceDeleteModal, 'bodyItems'>(DELETE_MODAL, 'bodyItems', function (items) {
-    if (!anonymizes(this)) return;
+    const mode = erasureMode(this);
+
+    if (mode === null) items.remove('confirmation');
+    if (mode !== 'anonymization') return;
 
     items.setContent(
       'confirmation',

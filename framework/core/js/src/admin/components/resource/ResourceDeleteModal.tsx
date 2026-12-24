@@ -46,8 +46,6 @@ export default class ResourceDeleteModal<
    */
   bodyItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
-    const actions = this.attrs.definition.resourceActions();
-    const action = actions.has('delete') ? actions.get('delete') : null;
 
     items.add(
       'confirmation',
@@ -59,15 +57,18 @@ export default class ResourceDeleteModal<
       100
     );
 
-    items.add(
-      'consequence',
-      <p className="ResourceDeleteModal-consequence">
-        {action?.confirm != null ? actionConfirmation(action, 1) : app.translator.trans('core.lib.resource.bulk.delete_confirmation')}
-      </p>,
-      90
-    );
+    items.add('consequence', <p className="ResourceDeleteModal-consequence">{this.consequence()}</p>, 90);
 
     return items;
+  }
+
+  consequence(): Mithril.Children {
+    const actions = this.attrs.definition.resourceActions();
+    const action = actions.has('delete') ? actions.get('delete') : null;
+
+    if (action?.confirm != null) return actionConfirmation(action, 1);
+
+    return app.translator.trans('core.lib.resource.bulk.delete_confirmation');
   }
 
   /** `cancel` and `submit`. */
