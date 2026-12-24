@@ -80,9 +80,12 @@ class Messages extends Type
         DialogMessage::deleteNotificationsAbout((clone $messages)->select('id')->toBase());
 
         // One at a time, so each repairs its conversation's pointers.
-        DialogMessage::withoutDeletingNotifications(
-            fn () => $messages->each(fn (DialogMessage $message) => $message->delete())
-        );
+        DialogMessage::withoutDeletingNotifications(function () use ($messages) {
+            // By ID: paging by offset skips rows as those before them are deleted.
+            foreach ($messages->lazyById() as $message) {
+                $message->delete();
+            }
+        });
 
         $this->deleteFromReports();
     }

@@ -124,7 +124,7 @@ class DialogMessage extends AbstractModel implements Formattable
                 return;
             }
 
-            if ($dialog->messages()->count() === 0) {
+            if ($dialog->messages()->doesntExist()) {
                 $dialog->delete();
 
                 return;
