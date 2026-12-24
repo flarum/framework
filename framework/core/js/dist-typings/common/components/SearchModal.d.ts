@@ -28,6 +28,12 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
      * The sources that are still loading results.
      */
     protected loadingSources: string[];
+    protected loadingQueries: Record<string, Set<string>>;
+    /**
+     * Kept because a source may count a query as cached from the moment it
+     * requests it, so `isCached()` can't tell whether it has results.
+     */
+    protected failedQueries: Record<string, Set<string>>;
     /**
      * The index of the currently-selected <li> in the results list. This can be
      * a unique string (to account for the fact that an item's position may jump
@@ -57,6 +63,17 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
     oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     onremove(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     search(query: string): void;
+    /**
+     * Resolves when the request fails too, as the request has already shown its
+     * error by then (see `Application.request()`). Any other error is passed on.
+     */
+    protected loadResults(source: GlobalSearchSource, query: string): Promise<void>;
+    protected isLoading(source: GlobalSearchSource, query: string): boolean;
+    /**
+     * Whether the active source has yet to load results for what is typed.
+     */
+    protected isLoadingResults(): boolean;
+    protected hasFailed(source: GlobalSearchSource, query: string): boolean;
     /**
      * Navigate to the currently selected search result and close the list.
      */
