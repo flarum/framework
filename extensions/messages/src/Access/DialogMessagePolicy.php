@@ -89,7 +89,7 @@ class DialogMessagePolicy extends AbstractPolicy
             return false;
         }
 
-        return $message->dialog !== null && MessagingPermission::canSendIn($actor, $message->dialog);
+        return $this->canStillSend($actor, $message);
     }
 
     /** Callers find the message among those the actor can see: this doesn't check it. */
@@ -120,9 +120,15 @@ class DialogMessagePolicy extends AbstractPolicy
             || (is_numeric($window) && (int) $window > 0 && $message->created_at->diffInMinutes(new Carbon, true) < (int) $window);
     }
 
-    /** Someone who may no longer write in the conversation can't change what they wrote there. */
+    /**
+     * As for flag(), callers find the message among those the actor can see:
+     * checking the conversation too would be a query for each message.
+     */
     protected function canStillSend(User $actor, DialogMessage $message): bool
     {
-        return $message->dialog !== null && MessagingPermission::canSendIn($actor, $message->dialog);
+        $dialog = $message->dialog;
+
+        return $dialog !== null
+            && DialogPolicy::whileVisible($actor, $dialog, fn () => $actor->can('sendMessage', $dialog));
     }
 }
