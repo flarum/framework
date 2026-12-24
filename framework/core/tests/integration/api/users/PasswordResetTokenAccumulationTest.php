@@ -9,11 +9,13 @@
 
 namespace Flarum\Tests\integration\api\users;
 
+use Carbon\Carbon;
 use Flarum\Extend;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\PasswordToken;
 use Flarum\User\User;
+use Illuminate\Contracts\Cache\Store;
 use PHPUnit\Framework\Attributes\Test;
 
 class PasswordResetTokenAccumulationTest extends TestCase
@@ -48,6 +50,10 @@ class PasswordResetTokenAccumulationTest extends TestCase
         $this->assertEquals(204, $response->getStatusCode());
         $this->assertEquals(1, PasswordToken::query()->where('user_id', 2)->count());
 
+        // Step past both limits: the request counts, and the account's recent token.
+        $this->app()->getContainer()->make(Store::class)->flush();
+        PasswordToken::query()->where('user_id', 2)->update(['created_at' => Carbon::now()->subHour()]);
+
         // Second reset request — should replace the first token, not accumulate
         $response = $this->send(
             $this->request('POST', '/api/forgot', [
@@ -57,7 +63,6 @@ class PasswordResetTokenAccumulationTest extends TestCase
 
         $this->assertEquals(204, $response->getStatusCode());
 
-        // Currently fails: old token is NOT deleted, so count is 2
         $this->assertEquals(1, PasswordToken::query()->where('user_id', 2)->count());
     }
 }
