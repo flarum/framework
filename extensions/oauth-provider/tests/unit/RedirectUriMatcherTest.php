@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class RedirectUriMatcherTest extends TestCase
+final class RedirectUriMatcherTest extends TestCase
 {
     /**
      * @return array<string, array{string, list<string>, bool, bool}>

@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
  * The last test here runs real Composer to prove the record sync is what makes
  * it a no-op.
  */
-class InstalledRecordTest extends TestCase
+final class InstalledRecordTest extends TestCase
 {
     private string $dir;
 

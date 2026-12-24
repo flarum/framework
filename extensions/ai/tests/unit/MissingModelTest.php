@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
  * responses, and Bedrock is reached by region, so there's no wrong address
  * to tell a missing model from.
  */
-class MissingModelTest extends TestCase
+final class MissingModelTest extends TestCase
 {
     protected function bedrockError(string $code, int $status, string $message): AiException
     {

@@ -38,7 +38,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  * Each of those has actually happened. The ones that did it silently are the
  * reason this command exists at all.
  */
-class UpdateCommandTest extends TestCase
+final class UpdateCommandTest extends TestCase
 {
     private string $dir;
 

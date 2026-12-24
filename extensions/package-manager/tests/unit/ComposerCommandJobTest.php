@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 
-class ComposerCommandJobTest extends TestCase
+final class ComposerCommandJobTest extends TestCase
 {
     /**
      * As an earlier version serialized it: the command is an instance

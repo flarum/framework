@@ -27,7 +27,7 @@ use PHPUnit\Framework\TestCase;
  * Composer diffs against a lock describing work that was undone and plans around
  * packages it believes are already installed.
  */
-class RollbackManifestTest extends TestCase
+final class RollbackManifestTest extends TestCase
 {
     private string $dir;
 

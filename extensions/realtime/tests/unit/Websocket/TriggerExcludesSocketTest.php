@@ -21,7 +21,7 @@ use PHPUnit\Framework\TestCase;
 use Pusher\Pusher;
 use Ratchet\ConnectionInterface;
 
-class TriggerExcludesSocketTest extends TestCase
+final class TriggerExcludesSocketTest extends TestCase
 {
     private Manager $manager;
 

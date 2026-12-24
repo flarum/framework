@@ -15,7 +15,7 @@ use Flarum\ExtensionManager\Run\MovedPackage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-class MovedPackageTest extends TestCase
+final class MovedPackageTest extends TestCase
 {
     private string $dir;
 

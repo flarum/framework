@@ -15,7 +15,7 @@ use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ResourceRegistryTest extends TestCase
+final class ResourceRegistryTest extends TestCase
 {
     protected function registry(): ResourceRegistry
     {

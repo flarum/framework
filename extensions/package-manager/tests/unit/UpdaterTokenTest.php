@@ -25,7 +25,7 @@ use RuntimeException;
  * A core update asks Flarum's updater to migrate with a one-time token, never
  * with the database credentials.
  */
-class UpdaterTokenTest extends TestCase
+final class UpdaterTokenTest extends TestCase
 {
     private string $dir;
 

@@ -25,7 +25,7 @@ use Pusher\Pusher;
 use Ratchet\ConnectionInterface;
 use stdClass;
 
-class TerminateConnectionsTest extends TestCase
+final class TerminateConnectionsTest extends TestCase
 {
     private const APP_ID = '1';
     private const APP_KEY = 'test-app-key';

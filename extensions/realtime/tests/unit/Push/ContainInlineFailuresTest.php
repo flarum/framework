@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Pusher\ApiErrorException;
 
-class ContainInlineFailuresTest extends TestCase
+final class ContainInlineFailuresTest extends TestCase
 {
     /** @var string[] */
     private array $logged = [];

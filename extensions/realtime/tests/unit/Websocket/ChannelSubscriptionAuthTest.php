@@ -31,7 +31,7 @@ use Ratchet\ConnectionInterface;
  * more severe (confidentiality) break than the injection bug. These tests fail
  * loudly if that gate is removed or weakened.
  */
-class ChannelSubscriptionAuthTest extends TestCase
+final class ChannelSubscriptionAuthTest extends TestCase
 {
     private const SECRET = 'test-app-secret';
 

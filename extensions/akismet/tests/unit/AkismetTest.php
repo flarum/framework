@@ -21,7 +21,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class AkismetTest extends TestCase
+final class AkismetTest extends TestCase
 {
     /** @var array<int, array{request: Request, options: array}> */
     private array $history = [];

@@ -38,7 +38,7 @@ use stdClass;
  * The invariant: a channel exists only while at least one connection is
  * subscribed to it, and the number a single connection can hold is bounded.
  */
-class ChannelLifecycleTest extends TestCase
+final class ChannelLifecycleTest extends TestCase
 {
     private const SECRET = 'test-app-secret';
     private const MAX_PER_CONNECTION = 100;

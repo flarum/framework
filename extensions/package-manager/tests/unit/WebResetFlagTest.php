@@ -13,7 +13,7 @@ use Flarum\ExtensionManager\Host\Opcache;
 use PHPUnit\Framework\TestCase;
 
 /** A CLI update asks the web server to drop its compiled code; one web request takes it up. */
-class WebResetFlagTest extends TestCase
+final class WebResetFlagTest extends TestCase
 {
     private string $dir;
 

@@ -16,7 +16,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class MetadataDocumentGuardTest extends TestCase
+final class MetadataDocumentGuardTest extends TestCase
 {
     protected function guard(bool $debug = false): object
     {

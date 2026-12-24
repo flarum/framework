@@ -44,7 +44,7 @@ use ReflectionClass;
  * from the container the way the application does, and asserts the graph is
  * whole.
  */
-class WiringTest extends TestCase
+final class WiringTest extends TestCase
 {
     private string $dir;
     private Container $container;

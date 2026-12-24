@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * a chmod a moment later: in between, another user could open it, and an open
  * handle keeps reading what is written after.
  */
-class JsonFileModeTest extends TestCase
+final class JsonFileModeTest extends TestCase
 {
     private string $dir;
 

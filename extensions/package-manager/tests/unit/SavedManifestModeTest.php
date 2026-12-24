@@ -19,7 +19,7 @@ use ReflectionClass;
  * URL, so the copy a run keeps of it, and the file put back from that copy,
  * must be no more readable than the original.
  */
-class SavedManifestModeTest extends TestCase
+final class SavedManifestModeTest extends TestCase
 {
     private string $dir;
 

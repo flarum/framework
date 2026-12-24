@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class IpRangeTest extends TestCase
+final class IpRangeTest extends TestCase
 {
     #[Test]
     public function ipv4_is_stored_as_ipv4_mapped_ipv6()

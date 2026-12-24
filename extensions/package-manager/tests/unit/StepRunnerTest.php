@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * The driver's promise: an update completes however many times it is
  * interrupted, and it never lies about what it is doing.
  */
-class StepRunnerTest extends TestCase
+final class StepRunnerTest extends TestCase
 {
     private string $dir;
     private int $clock = 1000;

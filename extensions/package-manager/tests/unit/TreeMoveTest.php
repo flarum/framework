@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
  * cannot be produced on a single test filesystem; it was proved on
  * Flarum-in-a-box.).
  */
-class TreeMoveTest extends TestCase
+final class TreeMoveTest extends TestCase
 {
     private string $dir;
 

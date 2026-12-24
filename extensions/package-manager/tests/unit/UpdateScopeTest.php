@@ -20,7 +20,7 @@ use ReflectionClass;
  * Both of these were found by running a real update on a real forum and
  * reading what happened, not from the code.
  */
-class UpdateScopeTest extends TestCase
+final class UpdateScopeTest extends TestCase
 {
     private string $dir;
 

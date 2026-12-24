@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
  * badge people learn to distrust is
  * worse than no badge.
  */
-class UpdateCheckTest extends TestCase
+final class UpdateCheckTest extends TestCase
 {
     private string $cache;
 

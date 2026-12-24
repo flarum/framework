@@ -29,7 +29,7 @@ use PHPUnit\Framework\TestCase;
  * skipping it is not. These tests characterise the repeat rather than pretend it
  * cannot happen.
  */
-class ResumabilityTest extends TestCase
+final class ResumabilityTest extends TestCase
 {
     private string $dir;
     private string $log;

@@ -27,7 +27,7 @@ use PHPUnit\Framework\TestCase;
  * journal is only read when somebody rolls back, by which time the run that
  * wrote it is long over.
  */
-class StepsFactoryTest extends TestCase
+final class StepsFactoryTest extends TestCase
 {
     private string $dir;
     private int $clock = 1000;

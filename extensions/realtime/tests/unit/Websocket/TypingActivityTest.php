@@ -22,7 +22,7 @@ use Ratchet\ConnectionInterface;
  * they could see anyway. Access checks are stubbed here; their queries are the
  * same visibility scopes used everywhere else.
  */
-class TypingActivityTest extends TestCase
+final class TypingActivityTest extends TestCase
 {
     private const TYPIST = 7;
 

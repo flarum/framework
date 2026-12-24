@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 use Ratchet\ConnectionInterface;
 use stdClass;
 
-class MessageTest extends TestCase
+final class MessageTest extends TestCase
 {
     private Container $container;
 

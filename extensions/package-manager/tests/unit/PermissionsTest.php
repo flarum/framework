@@ -27,7 +27,7 @@ use RuntimeException;
  * 500ing on 2026-10-02. chmod stands in for root ownership: the check is
  * is_writable either way.
  */
-class PermissionsTest extends TestCase
+final class PermissionsTest extends TestCase
 {
     private string $dir;
 

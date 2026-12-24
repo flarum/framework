@@ -16,7 +16,7 @@ use Flarum\Settings\UninstalledSettingsRepository;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class AiConfigTest extends TestCase
+final class AiConfigTest extends TestCase
 {
     protected function aiConfig(array $settings = [], array $configPhp = []): AiConfig
     {

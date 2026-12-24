@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * A credential written into a repository URL never reaches the screen, an
  * error message or a log: not in the user part, the query string or the path.
  */
-class RedactTest extends TestCase
+final class RedactTest extends TestCase
 {
     private string $path;
 

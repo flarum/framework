@@ -16,7 +16,7 @@ use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use PHPUnit\Framework\TestCase;
 
 /** "Recently updated", as an app store keeps it: written from RunStore::save, kept past pruning. */
-class HistoryTest extends TestCase
+final class HistoryTest extends TestCase
 {
     private string $dir;
 

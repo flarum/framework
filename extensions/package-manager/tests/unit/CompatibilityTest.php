@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
  * running the endpoint against the real forum, where the verdict for an
  * extension that was installed and working came back "no".
  */
-class CompatibilityTest extends TestCase
+final class CompatibilityTest extends TestCase
 {
     private function p2(string $name, array $versions): array
     {

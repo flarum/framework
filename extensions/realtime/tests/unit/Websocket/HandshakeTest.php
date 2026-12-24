@@ -29,7 +29,7 @@ use Symfony\Component\Routing\RouteCollection;
  * The server stack as `realtime:serve` assembles it, from raw bytes to a
  * message, so an incompatible Ratchet release shows here.
  */
-class HandshakeTest extends TestCase
+final class HandshakeTest extends TestCase
 {
     protected function setUp(): void
     {
