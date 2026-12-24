@@ -122,6 +122,39 @@ class GdprTest extends TestCase
     }
 
     #[Test]
+    public function erasing_removes_every_message_of_a_member_with_thousands(): void
+    {
+        $this->prepareDatabase([
+            Dialog::class => [
+                ['id' => 103, 'type' => 'direct', 'first_message_id' => 3500, 'last_message_id' => 3509, 'last_message_at' => Carbon::now()],
+            ],
+        ]);
+
+        $message = fn (int $id, int $dialogId, int $number) => [
+            'id' => $id, 'dialog_id' => $dialogId, 'user_id' => 4, 'content' => 'Hi', 'number' => $number, 'created_at' => Carbon::now(),
+        ];
+        $rows = [
+            ...array_map(fn (int $i) => $message(1000 + $i, 102, 3 + $i), range(0, 2499)),
+            ...array_map(fn (int $i) => $message(3500 + $i, 103, 1 + $i), range(0, 9)),
+        ];
+
+        foreach (array_chunk($rows, 100) as $chunk) {
+            $this->database()->table('dialog_messages')->insert($chunk);
+        }
+
+        $this->database()->table('dialogs')->where('id', 102)->update(['last_message_id' => 3499, 'last_message_user_id' => 4]);
+
+        $this->gdprDataType(Messages::class, 4)->delete();
+
+        $this->assertEquals(0, DialogMessage::query()->where('user_id', 4)->count());
+        $this->assertEquals([103], DialogMessage::query()->pluck('id')->all(), "The other member's message is not theirs to erase.");
+
+        $dialog = Dialog::find(102);
+        $this->assertEquals([103, 103, 3], [$dialog->first_message_id, $dialog->last_message_id, $dialog->last_message_user_id]);
+        $this->assertNull(Dialog::find(103), 'Nothing is left in it.');
+    }
+
+    #[Test]
     public function erasing_removes_the_notifications_about_the_members_messages_at_once(): void
     {
         $this->prepareDatabase([
