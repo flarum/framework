@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $connection = $schema->getConnection();
         $driver = $connection->getDriverName();
 
@@ -22,7 +22,7 @@ return [
             $users = $connection->getSchemaGrammar()->wrapTable('users');
             $connection->statement("ALTER TABLE $users ALTER COLUMN $preferences TYPE JSON USING $preferences::TEXT::JSON");
         } else {
-            $schema->table('users', function (Blueprint $table) {
+            $schema->table('users', function (Blueprint $table): void {
                 $table->json('preferences_json')->nullable();
             });
 
@@ -38,17 +38,17 @@ return [
                 }
             }
 
-            $schema->table('users', function (Blueprint $table) {
+            $schema->table('users', function (Blueprint $table): void {
                 $table->dropColumn('preferences');
             });
 
-            $schema->table('users', function (Blueprint $table) {
+            $schema->table('users', function (Blueprint $table): void {
                 $table->renameColumn('preferences_json', 'preferences');
             });
         }
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         $connection = $schema->getConnection();
         $driver = $connection->getDriverName();
 
@@ -58,7 +58,7 @@ return [
             $users = $connection->getSchemaGrammar()->wrapTable('users');
             $connection->statement("ALTER TABLE $users ALTER COLUMN $preferences TYPE BYTEA USING preferences::TEXT::BYTEA");
         } else {
-            $schema->table('users', function (Blueprint $table) {
+            $schema->table('users', function (Blueprint $table): void {
                 $table->binary('preferences_binary')->nullable();
             });
 
@@ -68,11 +68,11 @@ return [
                 ]);
             }
 
-            $schema->table('users', function (Blueprint $table) {
+            $schema->table('users', function (Blueprint $table): void {
                 $table->dropColumn('preferences');
             });
 
-            $schema->table('users', function (Blueprint $table) {
+            $schema->table('users', function (Blueprint $table): void {
                 $table->renameColumn('preferences_binary', 'preferences');
             });
         }

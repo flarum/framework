@@ -11,8 +11,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('tags', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->table('tags', function (Blueprint $table): void {
             $table->boolean('is_primary')->default(false)->after('background_mode');
         });
 
@@ -21,8 +21,8 @@ return [
             ->whereNotNull('position')
             ->update(['is_primary' => true]);
     },
-    'down' => function (Builder $schema) {
-        $schema->table('tags', function (Blueprint $table) {
+    'down' => function (Builder $schema): void {
+        $schema->table('tags', function (Blueprint $table): void {
             $table->dropColumn('is_primary');
         });
     }

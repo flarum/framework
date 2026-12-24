@@ -37,7 +37,7 @@ class ProcessEraseRequests extends Command
         $cutoff = Carbon::now()->subDays(static::days);
 
         $this->due(ErasureRequest::query(), $cutoff)
-            ->eachById(fn (ErasureRequest $request) => $this->continueOnFailure($request, $logger, function () use ($request, $queue, $modes, $cutoff) {
+            ->eachById(fn (ErasureRequest $request) => $this->continueOnFailure($request, $logger, function () use ($request, $queue, $modes, $cutoff): void {
                 $request = $this->claim($request->id, $cutoff, $modes);
 
                 if (! $request) {
@@ -135,7 +135,7 @@ class ProcessEraseRequests extends Command
         // Re-queued rather than released, as the job may still be waiting on a
         // backlogged queue. The job's row lock makes duplicates safe.
         $this->stale(ErasureRequest::query(), $cutoff)
-            ->eachById(fn (ErasureRequest $request) => $this->continueOnFailure($request, $logger, function () use ($request, $queue, $logger, $cutoff) {
+            ->eachById(fn (ErasureRequest $request) => $this->continueOnFailure($request, $logger, function () use ($request, $queue, $logger, $cutoff): void {
                 $previous = [
                     'processing_started_at' => $request->getRawOriginal('processing_started_at'),
                     'requeue_attempts' => (int) $request->requeue_attempts,

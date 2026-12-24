@@ -69,7 +69,7 @@ class StickyWithCustomDefaultSortTest extends TestCase
                 ->sorts(fn () => [
                     SortColumn::make('plain')->column('comment_count'),
                     SortColumn::make('qualified')->column('discussions.comment_count'),
-                    new CallbackSort('raw', function ($query, $direction) {
+                    new CallbackSort('raw', function ($query, $direction): void {
                         $column = $query->getGrammar()->wrap('discussions.comment_count');
                         $query->orderByRaw("$column + ? $direction", [1]);
                     }),

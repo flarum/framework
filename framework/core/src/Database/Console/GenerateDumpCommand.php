@@ -43,7 +43,7 @@ class GenerateDumpCommand extends AbstractCommand
         $connection
             ->getSchemaState()
             ->withMigrationTable($connection->getTablePrefix().'migrations')
-            ->handleOutputUsing(function ($type, $buffer) {
+            ->handleOutputUsing(function ($type, $buffer): void {
                 $this->output->write($buffer);
             })
             ->dump($connection, $dumpPath);

@@ -36,7 +36,7 @@ class FulltextFilter extends AbstractFulltextFilter
         $state->getQuery()
             ->whereIn('id', $this->users->query()->select('id')->whereLike('username', "%$value%"));
 
-        $state->setDefaultSort(function (Builder $query) use ($value) {
+        $state->setDefaultSort(function (Builder $query) use ($value): void {
             $startsWith = $query->getQuery()->newQuery()->whereLike('users.username', "$value%");
 
             $query

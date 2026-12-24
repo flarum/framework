@@ -20,7 +20,7 @@ return [
         ->css(__DIR__.'/less/common.less'),
 
     (new Extend\Formatter)
-        ->configure(function (Configurator $config) {
+        ->configure(function (Configurator $config): void {
             $config->Litedown;
 
             // Overwrite the default inline spoiler so that it is compatible

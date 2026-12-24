@@ -105,7 +105,7 @@ class Notification extends AbstractModel
      */
     public function scopeWhereSubjectVisibleTo(Builder $query, User $actor): Builder
     {
-        return $query->where(function ($query) use ($actor) {
+        return $query->where(function ($query) use ($actor): void {
             $classes = [];
 
             foreach (static::$subjectModels as $type => $class) {
@@ -113,9 +113,9 @@ class Notification extends AbstractModel
             }
 
             foreach ($classes as $class => $types) {
-                $query->orWhere(function ($query) use ($types, $class, $actor) {
+                $query->orWhere(function ($query) use ($types, $class, $actor): void {
                     $query->whereIn('type', $types)
-                        ->whereExists(function ($query) use ($class, $actor) {
+                        ->whereExists(function ($query) use ($class, $actor): void {
                             $query->selectRaw(1)
                                 ->from((new $class)->getTable())
                                 ->whereColumn('id', 'subject_id');

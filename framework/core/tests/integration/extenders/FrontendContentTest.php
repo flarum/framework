@@ -26,7 +26,7 @@ class FrontendContentTest extends TestCase
 
         $this->extend(
             (new Frontend('forum'))
-                ->content(function (Document $document) use (&$title) {
+                ->content(function (Document $document) use (&$title): void {
                     $title = $document->title;
                 }),
         );
@@ -45,7 +45,7 @@ class FrontendContentTest extends TestCase
 
         $this->extend(
             (new Frontend('forum'))
-                ->content(function (Document $document) use (&$title) {
+                ->content(function (Document $document) use (&$title): void {
                     $title = $document->title;
                 }, 110),
         );
@@ -64,13 +64,13 @@ class FrontendContentTest extends TestCase
 
         $this->extend(
             (new Frontend('forum'))
-                ->content(function (Document $document) use (&$test) {
+                ->content(function (Document $document) use (&$test): void {
                     $test[] = 1;
                 }, 110)
-                ->content(function (Document $document) use (&$test) {
+                ->content(function (Document $document) use (&$test): void {
                     $test[] = 3;
                 }, 90)
-                ->content(function (Document $document) use (&$test) {
+                ->content(function (Document $document) use (&$test): void {
                     $test[] = 2;
                 }, 100),
         );

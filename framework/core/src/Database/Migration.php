@@ -25,12 +25,12 @@ abstract class Migration
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
-            'up' => function (Builder $schema) use ($name, $definition) {
-                $schema->create($name, function (Blueprint $table) use ($definition, $schema) {
+            'up' => function (Builder $schema) use ($name, $definition): void {
+                $schema->create($name, function (Blueprint $table) use ($definition, $schema): void {
                     $definition($table, $schema);
                 });
             },
-            'down' => function (Builder $schema) use ($name) {
+            'down' => function (Builder $schema) use ($name): void {
                 $schema->drop($name);
             }
         ];
@@ -40,14 +40,14 @@ abstract class Migration
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
-            'up' => function (Builder $schema) use ($name, $definition) {
+            'up' => function (Builder $schema) use ($name, $definition): void {
                 if (! $schema->hasTable($name)) {
-                    $schema->create($name, function (Blueprint $table) use ($definition, $schema) {
+                    $schema->create($name, function (Blueprint $table) use ($definition, $schema): void {
                         $definition($table, $schema);
                     });
                 }
             },
-            'down' => function (Builder $schema) use ($name) {
+            'down' => function (Builder $schema) use ($name): void {
                 $schema->dropIfExists($name);
             }
         ];
@@ -57,10 +57,10 @@ abstract class Migration
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
-            'up' => function (Builder $schema) use ($from, $to) {
+            'up' => function (Builder $schema) use ($from, $to): void {
                 $schema->rename($from, $to);
             },
-            'down' => function (Builder $schema) use ($from, $to) {
+            'down' => function (Builder $schema) use ($from, $to): void {
                 $schema->rename($to, $from);
             }
         ];
@@ -70,16 +70,16 @@ abstract class Migration
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
-            'up' => function (Builder $schema) use ($tableName, $columnDefinitions) {
-                $schema->table($tableName, function (Blueprint $table) use ($columnDefinitions) {
+            'up' => function (Builder $schema) use ($tableName, $columnDefinitions): void {
+                $schema->table($tableName, function (Blueprint $table) use ($columnDefinitions): void {
                     foreach ($columnDefinitions as $columnName => $options) {
                         $type = array_shift($options);
                         $table->addColumn($type, $columnName, $options);
                     }
                 });
             },
-            'down' => function (Builder $schema) use ($tableName, $columnDefinitions) {
-                $schema->table($tableName, function (Blueprint $table) use ($columnDefinitions) {
+            'down' => function (Builder $schema) use ($tableName, $columnDefinitions): void {
+                $schema->table($tableName, function (Blueprint $table) use ($columnDefinitions): void {
                     $table->dropColumn(array_keys($columnDefinitions));
                 });
             }
@@ -106,16 +106,16 @@ abstract class Migration
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
-            'up' => function (Builder $schema) use ($tableName, $columnNames) {
+            'up' => function (Builder $schema) use ($tableName, $columnNames): void {
                 foreach ($columnNames as $from => $to) {
-                    $schema->table($tableName, function (Blueprint $table) use ($from, $to) {
+                    $schema->table($tableName, function (Blueprint $table) use ($from, $to): void {
                         $table->renameColumn($from, $to);
                     });
                 }
             },
-            'down' => function (Builder $schema) use ($tableName, $columnNames) {
+            'down' => function (Builder $schema) use ($tableName, $columnNames): void {
                 foreach ($columnNames as $to => $from) {
-                    $schema->table($tableName, function (Blueprint $table) use ($from, $to) {
+                    $schema->table($tableName, function (Blueprint $table) use ($from, $to): void {
                         $table->renameColumn($from, $to);
                     });
                 }
@@ -133,7 +133,7 @@ abstract class Migration
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
-            'up' => function (Builder $schema) use ($defaults) {
+            'up' => function (Builder $schema) use ($defaults): void {
                 $settings = new DatabaseSettingsRepository(
                     $schema->getConnection()
                 );
@@ -142,7 +142,7 @@ abstract class Migration
                     $settings->set($key, $value);
                 }
             },
-            'down' => function (Builder $schema) use ($defaults) {
+            'down' => function (Builder $schema) use ($defaults): void {
                 $settings = new DatabaseSettingsRepository(
                     $schema->getConnection()
                 );
@@ -169,7 +169,7 @@ abstract class Migration
 
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
-            'up' => function (Builder $schema) use ($rows) {
+            'up' => function (Builder $schema) use ($rows): void {
                 $db = $schema->getConnection();
 
                 foreach ($rows as $row) {
@@ -185,7 +185,7 @@ abstract class Migration
                 }
             },
 
-            'down' => function (Builder $schema) use ($rows) {
+            'down' => function (Builder $schema) use ($rows): void {
                 $db = $schema->getConnection();
 
                 foreach ($rows as $row) {

@@ -53,7 +53,7 @@ class GroupFilter implements FilterInterface
 
         $groupQuery = Group::whereVisibleTo($actor)
             ->join('group_user', 'groups.id', 'group_user.group_id')
-            ->where(function (Builder $query) use ($ids, $names) {
+            ->where(function (Builder $query) use ($ids, $names): void {
                 $query->whereIn('groups.id', $ids)
                     ->orWhereIn($query->raw('lower(name_singular)'), $names)
                     ->orWhereIn($query->raw('lower(name_plural)'), $names);

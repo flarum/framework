@@ -88,7 +88,7 @@ class Post extends AbstractModel
         // When a post is created, set its type according to the value of the
         // subclass. Also give it an auto-incrementing number within the
         // discussion.
-        static::creating(function (self $post) {
+        static::creating(function (self $post): void {
             $post->type = $post::$type;
 
             $db = static::getConnectionResolver()->connection();
@@ -101,12 +101,12 @@ class Post extends AbstractModel
             .')');
         });
 
-        static::created(function (self $post) {
+        static::created(function (self $post): void {
             $post->refresh();
             $post->discussion->save();
         });
 
-        static::deleted(function (self $post) {
+        static::deleted(function (self $post): void {
             $post->raise(new Deleted($post));
 
             Notification::whereSubject($post)->delete();

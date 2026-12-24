@@ -11,8 +11,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('dialog_messages', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->table('dialog_messages', function (Blueprint $table): void {
             $table->unsignedBigInteger('number')->nullable()->after('content');
         });
 
@@ -21,14 +21,14 @@ return [
         $schema->getConnection()
             ->table('dialogs')
             ->orderBy('id')
-            ->each(function (object $dialog) use ($schema, &$numbers) {
+            ->each(function (object $dialog) use ($schema, &$numbers): void {
                 $numbers[$dialog->id] = 0;
 
                 $schema->getConnection()
                     ->table('dialog_messages')
                     ->where('dialog_id', $dialog->id)
                     ->orderBy('id')
-                    ->each(function (object $message) use ($schema, &$numbers) {
+                    ->each(function (object $message) use ($schema, &$numbers): void {
                         $schema->getConnection()
                             ->table('dialog_messages')
                             ->where('id', $message->id)
@@ -38,12 +38,12 @@ return [
                 unset($numbers[$dialog->id]);
             });
 
-        $schema->table('dialog_messages', function (Blueprint $table) {
+        $schema->table('dialog_messages', function (Blueprint $table): void {
             $table->unsignedBigInteger('number')->nullable(false)->change();
         });
     },
-    'down' => function (Builder $schema) {
-        $schema->table('dialog_messages', function (Blueprint $table) {
+    'down' => function (Builder $schema): void {
+        $schema->table('dialog_messages', function (Blueprint $table): void {
             $table->dropColumn('number');
         });
     }

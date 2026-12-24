@@ -25,7 +25,7 @@ use Illuminate\Database\Schema\Builder;
  * Nothing in the database changes, and down() has nothing to put back.
  */
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $base = resolve(Paths::class)->base;
 
         foreach (@scandir($base) ?: [] as $name) {
@@ -35,7 +35,7 @@ return [
         }
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         //
     },
 ];

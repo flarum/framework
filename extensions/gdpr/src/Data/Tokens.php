@@ -42,7 +42,7 @@ class Tokens extends Type
 
             $class::query()
                 ->where('user_id', $this->user->id)
-                ->each(function ($token) use ($baseName, &$exportData, &$position) {
+                ->each(function ($token) use ($baseName, &$exportData, &$position): void {
                     $position++;
 
                     // Password and email tokens have the secret itself as their primary key.

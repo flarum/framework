@@ -14,7 +14,7 @@ use Illuminate\Database\Schema\Blueprint;
 // needs nothing of that extension's, only messages and users.
 return Migration::createTable(
     'dialog_message_likes',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->unsignedInteger('dialog_message_id');
         $table->unsignedInteger('user_id');
         $table->dateTime('created_at')->nullable()->useCurrent();

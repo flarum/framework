@@ -19,7 +19,7 @@ use Illuminate\Database\Schema\Builder;
  * down()s can finish a rollback or purge.
  */
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $schema->dropIfExists('extension_manager_tasks');
         $schema->dropIfExists('package_manager_tasks');
 
@@ -29,12 +29,12 @@ return [
             ->delete();
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         if ($schema->hasTable('extension_manager_tasks')) {
             return;
         }
 
-        $schema->create('extension_manager_tasks', function (Blueprint $table) {
+        $schema->create('extension_manager_tasks', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('status', 50)->nullable();
             $table->string('operation', 50);

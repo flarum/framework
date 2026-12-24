@@ -11,15 +11,15 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('users', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->table('users', function (Blueprint $table): void {
             $table->timestamp('email_bounced_at')->nullable()->after('is_email_confirmed');
             $table->text('email_bounce_reason')->nullable()->after('email_bounced_at');
         });
     },
 
-    'down' => function (Builder $schema) {
-        $schema->table('users', function (Blueprint $table) {
+    'down' => function (Builder $schema): void {
+        $schema->table('users', function (Blueprint $table): void {
             $table->dropColumn(['email_bounced_at', 'email_bounce_reason']);
         });
     },

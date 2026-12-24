@@ -10,7 +10,7 @@
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $darkMode = $schema->getConnection()
             ->table('settings')
             ->where('key', 'theme_dark_mode')
@@ -35,7 +35,7 @@ return [
             ->delete();
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         $themeMode = $schema->getConnection()
             ->table('settings')
             ->where('key', 'color_scheme')

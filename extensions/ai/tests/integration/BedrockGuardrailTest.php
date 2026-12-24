@@ -90,7 +90,7 @@ class BedrockGuardrailTest extends TestCase
     {
         $this->record('aws');
 
-        $options = $this->sent(function () {
+        $options = $this->sent(function (): void {
             foreach (agent('Be brief')->stream('Hello', provider: 'aws') as $event) {
             }
         });

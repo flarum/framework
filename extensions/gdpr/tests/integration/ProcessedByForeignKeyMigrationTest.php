@@ -66,7 +66,7 @@ class ProcessedByForeignKeyMigrationTest extends TestCase
 
         try {
             // Also the state an upgrade interrupted halfway leaves behind.
-            $this->schema()->table('gdpr_erasure', function (Blueprint $table) {
+            $this->schema()->table('gdpr_erasure', function (Blueprint $table): void {
                 $table->dropForeign(['processed_by']);
             });
 

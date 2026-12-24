@@ -133,7 +133,7 @@ class DiscussionResource extends AbstractDatabaseResource
             Endpoint\Endpoint::make('read')
                 ->route('POST', '/read')
                 ->authenticated()
-                ->action(function (Context $context) {
+                ->action(function (Context $context): void {
                     $this->bus->dispatch(
                         new ReadDiscussions(
                             $context->getActor(),
@@ -155,7 +155,7 @@ class DiscussionResource extends AbstractDatabaseResource
                     return $context->creating()
                         || $context->getActor()->can('rename', $discussion);
                 })
-                ->set(function (Discussion $discussion, string $value, Context $context) {
+                ->set(function (Discussion $discussion, string $value, Context $context): void {
                     // On update, route through `rename()` so that `Renamed`
                     // fires — the listener creates the `discussionRenamed`
                     // event post and dispatches notifications. The default
@@ -213,7 +213,7 @@ class DiscussionResource extends AbstractDatabaseResource
                     return $context->updating()
                         && $context->getActor()->can('hide', $discussion);
                 })
-                ->set(function (Discussion $discussion, bool $value, Context $context) {
+                ->set(function (Discussion $discussion, bool $value, Context $context): void {
                     if ($value) {
                         $discussion->hide($context->getActor());
                     } else {
@@ -237,9 +237,9 @@ class DiscussionResource extends AbstractDatabaseResource
                 ->writable(function (Discussion $discussion, Context $context) {
                     return $context->updating();
                 })
-                ->set(function (Discussion $discussion, int $value, Context $context) {
+                ->set(function (Discussion $discussion, int $value, Context $context): void {
                     if ($readNumber = Arr::get($context->body(), 'data.attributes.lastReadPostNumber')) {
-                        $discussion->afterSave(function (Discussion $discussion) use ($readNumber, $context) {
+                        $discussion->afterSave(function (Discussion $discussion) use ($readNumber, $context): void {
                             $this->bus->dispatch(
                                 new ReadDiscussion($discussion->id, $context->getActor(), $readNumber)
                             );
@@ -357,7 +357,7 @@ class DiscussionResource extends AbstractDatabaseResource
     protected function saveModel(Model $model, \Tobyz\JsonApiServer\Context $context): void
     {
         if ($context->creating()) {
-            $model->newQuery()->getConnection()->transaction(function () use ($model, $context) {
+            $model->newQuery()->getConnection()->transaction(function () use ($model, $context): void {
                 $model->save();
 
                 /** @var JsonApi $api */

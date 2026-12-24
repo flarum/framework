@@ -705,7 +705,7 @@ class CreateTest extends TestCase
     public function a_listener_can_supply_the_username_when_registering_with_a_token(string $event)
     {
         $this->extend(
-            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event): void {
                 $event->user->username = 'listener';
             })
         );
@@ -723,7 +723,7 @@ class CreateTest extends TestCase
         $path = null;
 
         $this->extend(
-            (new Extend\Event)->listen(RegisteringFromProvider::class, function (RegisteringFromProvider $event) use (&$path) {
+            (new Extend\Event)->listen(RegisteringFromProvider::class, function (RegisteringFromProvider $event) use (&$path): void {
                 $container = $this->app()->getContainer();
                 $image = $container->make(ImageManager::class)->create(300, 300);
 
@@ -871,7 +871,7 @@ class CreateTest extends TestCase
     public function a_listener_can_correct_an_unusable_username_from_the_provider(string $event)
     {
         $this->extend(
-            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event): void {
                 $event->user->username = str_replace([' ', '!'], '', $event->user->username).'.fixed';
             })
         );
@@ -887,7 +887,7 @@ class CreateTest extends TestCase
     public function a_taken_username_from_a_listener_is_refused(string $event)
     {
         $this->extend(
-            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event): void {
                 $event->user->username = 'admin';
             })
         );
@@ -905,7 +905,7 @@ class CreateTest extends TestCase
     public function a_taken_email_from_a_listener_is_refused(string $event)
     {
         $this->extend(
-            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event): void {
                 $event->user->email = 'admin@machine.local';
             })
         );
@@ -1052,7 +1052,7 @@ class CreateTest extends TestCase
     public function a_listener_can_supply_the_email_when_registering_with_a_token(string $event)
     {
         $this->extend(
-            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event) {
+            (new Extend\Event)->listen($event, function (RegisteringFromProvider|Saving $event): void {
                 $event->user->email = 'listener@machine.local';
             })
         );

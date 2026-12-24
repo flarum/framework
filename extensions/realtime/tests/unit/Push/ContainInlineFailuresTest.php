@@ -62,7 +62,7 @@ class ContainInlineFailuresTest extends TestCase
         $job = new BroadcastAssetsRevisionJob();
         $job->setJob($this->createStub($queueJob));
 
-        $this->middleware->handle($job, function () use ($failure) {
+        $this->middleware->handle($job, function () use ($failure): void {
             $this->runs++;
 
             if ($failure) {

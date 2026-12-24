@@ -188,7 +188,7 @@ class GroupAndTagMentionVisibilityTest extends TestCase
 
         $this->copyPost101();
 
-        $queries = $this->queriesDuring(function () {
+        $queries = $this->queriesDuring(function (): void {
             foreach (CommentPost::query()->where('discussion_id', 2)->where('number', '>', 1)->get() as $post) {
                 $this->assertHiddenMentionsAreNotDescribed($post->formatContent());
             }
@@ -253,7 +253,7 @@ class GroupAndTagMentionVisibilityTest extends TestCase
     {
         $this->app();
 
-        $queries = $this->queriesDuring(function () {
+        $queries = $this->queriesDuring(function (): void {
             CommentPost::query()->findOrFail(101)->formatContent();
 
             $this->app()->getContainer()->make('events')->dispatch(new JobProcessing('sync', new SyncJob($this->app()->getContainer(), '{}', 'sync', 'default')));

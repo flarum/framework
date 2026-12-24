@@ -11,8 +11,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('gdpr_exports', function (Blueprint $table) use ($schema) {
+    'up' => function (Builder $schema): void {
+        $schema->table('gdpr_exports', function (Blueprint $table) use ($schema): void {
             if (! $schema->hasColumn('gdpr_exports', 'downloaded_at')) {
                 $table->dateTime('downloaded_at')->nullable();
             }
@@ -24,8 +24,8 @@ return [
             }
         });
     },
-    'down' => function (Builder $schema) {
-        $schema->table('gdpr_exports', function (Blueprint $table) use ($schema) {
+    'down' => function (Builder $schema): void {
+        $schema->table('gdpr_exports', function (Blueprint $table) use ($schema): void {
             foreach (['downloaded_at', 'downloaded_ip', 'downloaded_user_agent'] as $column) {
                 if ($schema->hasColumn('gdpr_exports', $column)) {
                     $table->dropColumn($column);

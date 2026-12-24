@@ -78,7 +78,7 @@ class EmailPreviewVisibilityTest extends TestCase
         $container = $this->app()->getContainer();
         $email = null;
 
-        $container->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$email) {
+        $container->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$email): void {
             $email = $event->message;
         });
 

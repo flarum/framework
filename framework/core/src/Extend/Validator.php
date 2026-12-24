@@ -48,7 +48,7 @@ class Validator implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->resolving($this->validatorClass, function ($validator, $container) {
+        $container->resolving($this->validatorClass, function ($validator, $container): void {
             foreach ($this->configurationCallbacks as $callback) {
                 $validator->addConfiguration(ContainerUtil::wrapCallback($callback, $container));
             }

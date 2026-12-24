@@ -29,9 +29,9 @@ class PresenceChannel extends Channel
 
         $this->manager
             ->userJoinedPresenceChannel($connection, $user, $this->getName(), $payload)
-            ->then(function () use ($connection) {
+            ->then(function () use ($connection): void {
                 $this->manager->getChannelMembers($this->getName())
-                    ->then(function ($users) use ($connection) {
+                    ->then(function ($users) use ($connection): void {
                         $hash = [];
 
                         foreach ($users as $socketId => $user) {
@@ -54,10 +54,10 @@ class PresenceChannel extends Channel
                         ]));
                     });
             })
-            ->then(function () use ($connection, $user) {
+            ->then(function () use ($connection, $user): void {
                 $this->manager
                     ->getMemberSockets($user->user_id, $this->getName())
-                    ->then(function ($sockets) use ($user, $connection) {
+                    ->then(function ($sockets) use ($user, $connection): void {
                         if (count($sockets) === 1) {
                             $memberAddedPayload = [
                                 'event' => 'pusher_internal:member_added',
@@ -86,17 +86,17 @@ class PresenceChannel extends Channel
             ->then(function ($user) {
                 return @json_decode($user);
             })
-            ->then(function ($user) use ($connection) {
+            ->then(function ($user) use ($connection): void {
                 if (! $user) {
                     return;
                 }
 
                 $this->manager
                     ->userLeftPresenceChannel($connection, $user, $this->getName())
-                    ->then(function () use ($connection, $user) {
+                    ->then(function () use ($connection, $user): void {
                         $this->manager
                             ->getMemberSockets($user->user_id, $this->getName())
-                            ->then(function ($sockets) use ($connection, $user) {
+                            ->then(function ($sockets) use ($connection, $user): void {
                                 if (count($sockets) === 0) {
                                     $memberRemovedPayload = [
                                         'event' => 'pusher_internal:member_removed',

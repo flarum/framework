@@ -38,7 +38,7 @@ class Show extends Endpoint
 
                 return $this->callAfterHook($context, $context->model);
             })
-            ->beforeSerialization(function (Context $context, object $model) {
+            ->beforeSerialization(function (Context $context, object $model): void {
                 $this->loadRelations(Collection::make([$model]), $context, $this->getInclude($context));
             });
     }

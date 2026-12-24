@@ -28,7 +28,7 @@ class DialogServiceProvider extends AbstractServiceProvider
         // conversations with them. Their messages stay, with no author, as
         // their posts do. Done here, before the row goes, because the foreign
         // key would otherwise cascade and delete the messages outright.
-        User::deleting(function (User $user) {
+        User::deleting(function (User $user): void {
             DialogMessage::query()->where('user_id', $user->id)->update(['user_id' => null]);
 
             // A member's reports go with their account, by the foreign key.

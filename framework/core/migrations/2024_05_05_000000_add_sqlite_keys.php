@@ -10,7 +10,7 @@
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         if ($schema->getConnection()->getDriverName() === 'sqlite') {
             $schema->getConnection()->statement('PRAGMA foreign_keys = OFF');
             $schema->getConnection()->statement('PRAGMA writable_schema = ON');

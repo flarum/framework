@@ -55,7 +55,7 @@ class SourceFilter implements FilterInterface
         }
 
         // NOT IN never matches NULL, which is every post made in the forum itself.
-        $state->getQuery()->where(function (Builder $query) use ($sources) {
+        $state->getQuery()->where(function (Builder $query) use ($sources): void {
             $query->whereNull('posts.created_via')->orWhereNotIn('posts.created_via', $sources);
         });
     }

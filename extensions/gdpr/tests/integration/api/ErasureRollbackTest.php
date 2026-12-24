@@ -434,7 +434,7 @@ class ErasureRollbackTest extends TestCase
         $container->instance(AvatarUploader::class, $uploader);
 
         $erasedDispatched = false;
-        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched) {
+        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched): void {
             $erasedDispatched = true;
         });
 
@@ -509,7 +509,7 @@ class ErasureRollbackTest extends TestCase
         $container->instance('mailer', $failingMailer);
 
         $erasedDispatched = false;
-        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched) {
+        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched): void {
             $erasedDispatched = true;
         });
 
@@ -666,7 +666,7 @@ class ErasureRollbackTest extends TestCase
         $request->forceFill(['status' => $status, 'processed_mode' => ErasureRequest::MODE_ANONYMIZATION])->save();
 
         $tokens = null;
-        $container->make('events')->listen(Erasing::class, function () use (&$tokens) {
+        $container->make('events')->listen(Erasing::class, function () use (&$tokens): void {
             $tokens = AccessToken::query()->where('user_id', 5)->count();
         });
 
@@ -764,7 +764,7 @@ class ErasureRollbackTest extends TestCase
             $memberWriteError = null;
             $replyVisible = null;
 
-            $container->make('events')->listen(Erasing::class, function () use ($db, $secondPdo, $prefix, $discussionId, $erasedUserId, $replierUserId, $now, &$replyPostId, &$memberWriteError, &$replyVisible) {
+            $container->make('events')->listen(Erasing::class, function () use ($db, $secondPdo, $prefix, $discussionId, $erasedUserId, $replierUserId, $now, &$replyPostId, &$memberWriteError, &$replyVisible): void {
                 // Under REPEATABLE READ this fixes the snapshot, which then hides the reply below.
                 $db->table('posts')->count();
 

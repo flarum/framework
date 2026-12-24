@@ -84,7 +84,7 @@ class MentionRenderingQueriesTest extends TestCase
 
         // As the admin, who can edit the replies, so their source is unparsed
         // as well as their HTML rendered.
-        $queries = $this->queriesDuring(function () use (&$response) {
+        $queries = $this->queriesDuring(function () use (&$response): void {
             $response = $this->send(
                 $this->request('GET', '/api/posts', ['authenticatedAs' => 1])
                     ->withQueryParams(['filter' => ['id' => '1,2,3,4,5,6']])
@@ -115,7 +115,7 @@ class MentionRenderingQueriesTest extends TestCase
         $post = $this->freshPost(13);
         $html = null;
 
-        $queries = $this->queriesDuring(function () use ($post, &$html) {
+        $queries = $this->queriesDuring(function () use ($post, &$html): void {
             $html = $post->formatContent();
         });
 
@@ -136,7 +136,7 @@ class MentionRenderingQueriesTest extends TestCase
         $post = $this->freshPost(13);
         $content = null;
 
-        $queries = $this->queriesDuring(function () use ($post, &$content) {
+        $queries = $this->queriesDuring(function () use ($post, &$content): void {
             $content = $post->content;
         });
 
@@ -178,7 +178,7 @@ class MentionRenderingQueriesTest extends TestCase
         $listening = true;
 
         $this->app()->getContainer()->make(ConnectionInterface::class)
-            ->listen(function ($query) use (&$queries, &$listening) {
+            ->listen(function ($query) use (&$queries, &$listening): void {
                 if ($listening) {
                     $queries[] = $query->sql;
                 }

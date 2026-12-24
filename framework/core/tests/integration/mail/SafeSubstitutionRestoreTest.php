@@ -46,7 +46,7 @@ class SafeSubstitutionRestoreTest extends TestCase
 
         /** @var \Illuminate\Contracts\Events\Dispatcher $events */
         $events = $this->app()->getContainer()->make('events');
-        $events->listen(MessageSent::class, function (MessageSent $event) {
+        $events->listen(MessageSent::class, function (MessageSent $event): void {
             $this->sent = $event->message;
         });
 
@@ -56,7 +56,7 @@ class SafeSubstitutionRestoreTest extends TestCase
         $mailer->send(
             ['text' => $textView, 'html' => $htmlView],
             $data,
-            function (Message $message) {
+            function (Message $message): void {
                 $message->to('recipient@example.com');
                 $message->subject('Test');
             }

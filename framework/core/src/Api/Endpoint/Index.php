@@ -203,7 +203,7 @@ class Index extends Endpoint
 
                 return compact('models', 'meta', 'pagination', 'total', 'more');
             })
-            ->beforeSerialization(function (Context $context, array $results) {
+            ->beforeSerialization(function (Context $context, array $results): void {
                 // @phpstan-ignore-next-line
                 $this->loadRelations(Collection::make($results['models']), $context, $this->getInclude($context));
             })

@@ -49,7 +49,7 @@ class DiscussionResourceFields
                     return $context->updating()
                         && $context->getActor()->can('sticky', $discussion);
                 })
-                ->set(function (Discussion $discussion, bool $isSticky, Context $context) {
+                ->set(function (Discussion $discussion, bool $isSticky, Context $context): void {
                     $actor = $context->getActor();
 
                     if ($discussion->is_sticky === $isSticky) {

@@ -11,7 +11,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         if ($schema->hasTable('audit_log')) {
             return;
         }
@@ -28,7 +28,7 @@ return [
             return;
         }
 
-        $schema->create('audit_log', function (Blueprint $table) {
+        $schema->create('audit_log', function (Blueprint $table): void {
             $table->increments('id');
             $table->unsignedInteger('actor_id')->nullable()->index();
             $table->string('client')->index();
@@ -40,7 +40,7 @@ return [
             // actor_id has no foreign constraints on purpose. We want to preserve deleted user IDs.
         });
     },
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // Don't delete the table, as it would be an easy way for an attacker to erase all logs.
         // Instead, the `audit:clear --reset` console command should be used to delete the data.
     },

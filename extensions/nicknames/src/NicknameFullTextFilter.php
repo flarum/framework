@@ -48,7 +48,7 @@ class NicknameFullTextFilter extends AbstractFulltextFilter
                 $this->getUserSearchSubQuery($value)
             );
 
-        $state->setDefaultSort(function (Builder $query) use ($value) {
+        $state->setDefaultSort(function (Builder $query) use ($value): void {
             $grammar = $query->getGrammar();
             $username = $grammar->wrap('users.username');
             $nickname = $grammar->wrap('users.nickname');

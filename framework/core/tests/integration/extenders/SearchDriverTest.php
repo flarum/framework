@@ -140,7 +140,7 @@ class SearchDriverTest extends TestCase
     {
         $this->extend(
             (new Extend\SearchDriver(DatabaseSearchDriver::class))
-                ->addMutator(DiscussionSearcher::class, function (DatabaseSearchState $search) {
+                ->addMutator(DiscussionSearcher::class, function (DatabaseSearchState $search): void {
                     $search->getQuery()->whereRaw('1=0');
                 })
         );

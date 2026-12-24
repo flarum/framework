@@ -71,7 +71,7 @@ class RecompileFrontendAssetsTest extends TestCase
         $makeCompiler = function (string $class) use (&$order) {
             $compiler = m::mock($class);
             $compiler->shouldNotReceive('flush');
-            $compiler->shouldReceive('commit')->andReturnUsing(function () use (&$order) {
+            $compiler->shouldReceive('commit')->andReturnUsing(function () use (&$order): void {
                 $order[] = 'commit';
             });
 
@@ -94,7 +94,7 @@ class RecompileFrontendAssetsTest extends TestCase
 
         $dispatcher = m::mock(Dispatcher::class);
         $dispatcher->shouldReceive('dispatch')->once()->with(m::type(AssetsRecompiled::class))
-            ->andReturnUsing(function () use (&$order) {
+            ->andReturnUsing(function () use (&$order): void {
                 $order[] = 'event';
             });
 
@@ -167,7 +167,7 @@ class RecompileFrontendAssetsTest extends TestCase
         $makeCompiler = function (string $class) use (&$order) {
             $compiler = m::mock($class);
             $compiler->shouldNotReceive('flush');
-            $compiler->shouldReceive('commit')->andReturnUsing(function () use (&$order) {
+            $compiler->shouldReceive('commit')->andReturnUsing(function () use (&$order): void {
                 $order[] = 'commit';
             });
 
@@ -188,13 +188,13 @@ class RecompileFrontendAssetsTest extends TestCase
         $settings = m::mock(SettingsRepositoryInterface::class);
         $settings->shouldReceive('get')->with('assets_dirty.forum')->andReturn(1);
         $settings->shouldReceive('delete')->once()->with('assets_dirty.forum')
-            ->andReturnUsing(function () use (&$order) {
+            ->andReturnUsing(function () use (&$order): void {
                 $order[] = 'clear';
             });
 
         $dispatcher = m::mock(Dispatcher::class);
         $dispatcher->shouldReceive('dispatch')->once()->with(m::type(AssetsRecompiled::class))
-            ->andReturnUsing(function () use (&$order) {
+            ->andReturnUsing(function () use (&$order): void {
                 $order[] = 'event';
             });
 
@@ -247,15 +247,15 @@ class RecompileFrontendAssetsTest extends TestCase
         $order = [];
 
         $css = m::mock(LessCompiler::class);
-        $css->shouldReceive('commit')->andReturnUsing(function () use (&$order) {
+        $css->shouldReceive('commit')->andReturnUsing(function () use (&$order): void {
             $order[] = 'commit';
         });
         $js = m::mock(JsCompiler::class);
-        $js->shouldReceive('commit')->andReturnUsing(function () use (&$order) {
+        $js->shouldReceive('commit')->andReturnUsing(function () use (&$order): void {
             $order[] = 'commit';
         });
         $jsDir = m::mock(JsDirectoryCompiler::class);
-        $jsDir->shouldReceive('commit')->andReturnUsing(function () use (&$order) {
+        $jsDir->shouldReceive('commit')->andReturnUsing(function () use (&$order): void {
             $order[] = 'commit';
         });
 
@@ -281,7 +281,7 @@ class RecompileFrontendAssetsTest extends TestCase
         $lock->shouldReceive('get')->once()->andReturn(true);
         // Released even though this rebuild succeeded — and, being in a
         // finally, released just as surely when a compiler throws.
-        $lock->shouldReceive('release')->once()->andReturnUsing(function () use (&$order) {
+        $lock->shouldReceive('release')->once()->andReturnUsing(function () use (&$order): void {
             $order[] = 'release';
         });
 

@@ -41,13 +41,13 @@ class UnreadFilter implements FilterInterface
         if ($actor->exists) {
             $readIds = $this->discussions->getReadIdsQuery($actor);
 
-            $query->where(function (Builder $query) use ($readIds, $negate, $actor) {
+            $query->where(function (Builder $query) use ($readIds, $negate, $actor): void {
                 if (! $negate) {
-                    $query->whereNotIn('id', $readIds)->when($actor->marked_all_as_read_at, function (Builder $query) use ($actor) {
+                    $query->whereNotIn('id', $readIds)->when($actor->marked_all_as_read_at, function (Builder $query) use ($actor): void {
                         $query->where('last_posted_at', '>', $actor->marked_all_as_read_at);
                     });
                 } else {
-                    $query->whereIn('id', $readIds)->when($actor->marked_all_as_read_at, function (Builder $query) use ($actor) {
+                    $query->whereIn('id', $readIds)->when($actor->marked_all_as_read_at, function (Builder $query) use ($actor): void {
                         $query->orWhere('last_posted_at', '<=', $actor->marked_all_as_read_at);
                     });
                 }

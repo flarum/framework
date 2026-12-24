@@ -32,7 +32,7 @@ class ConditionalMigrationTest extends TestCase
         $manager = new Manager();
         $manager->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
         $this->db = $manager->getConnection();
-        $this->db->getSchemaBuilder()->create('migrations', function ($table) {
+        $this->db->getSchemaBuilder()->create('migrations', function ($table): void {
             $table->increments('id');
             $table->string('migration');
             $table->string('extension')->nullable();
@@ -113,17 +113,17 @@ PHP);
     public function every_factory_can_defer_and_later_apply_its_migration(string $factory, string $table, string $column, bool $exists = true): void
     {
         $schema = $this->db->getSchemaBuilder();
-        $schema->create('records', function ($table) {
+        $schema->create('records', function ($table): void {
             $table->increments('id');
             $table->integer('old');
         });
         $schema->create('groups', fn ($table) => $table->integer('id'));
         $this->db->table('groups')->insert(['id' => 3]);
-        $schema->create('settings', function ($table) {
+        $schema->create('settings', function ($table): void {
             $table->string('key')->primary();
             $table->string('value')->nullable();
         });
-        $schema->create('group_permission', function ($table) {
+        $schema->create('group_permission', function ($table): void {
             $table->integer('group_id');
             $table->string('permission');
         });
@@ -324,7 +324,7 @@ PHP);
     protected function assertInstallerCondition(?string $condition, ?string $extenders = null, ?string $earlierMigration = null): void
     {
         $schema = $this->db->getSchemaBuilder();
-        $schema->create('settings', function ($table) {
+        $schema->create('settings', function ($table): void {
             $table->string('key')->primary();
             $table->string('value')->nullable();
         });

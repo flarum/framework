@@ -11,8 +11,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->create('tags', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->create('tags', function (Blueprint $table): void {
             $table->increments('id');
             $table->string('name', 100);
             $table->string('slug', 100);
@@ -41,7 +41,7 @@ return [
         ]);
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         $schema->drop('tags');
     }
 ];

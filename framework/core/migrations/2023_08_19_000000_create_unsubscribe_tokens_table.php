@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTable(
     'unsubscribe_tokens',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->id();
         $table->unsignedInteger('user_id');
         $table->string('email_type');

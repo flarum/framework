@@ -51,10 +51,10 @@ class ClientConnectionTest extends TestCase
 
         $this->backlog = new Backlog(4 * 1024 * 1024);
         $this->connection = new ClientConnection(new Connection($server, $this->loop), $this->backlog, 0.1);
-        $this->connection->on('data', function (string $data) {
+        $this->connection->on('data', function (string $data): void {
             $this->received .= $data;
         });
-        $this->connection->on('close', function () {
+        $this->connection->on('close', function (): void {
             $this->closed = true;
         });
     }
@@ -76,7 +76,7 @@ class ClientConnectionTest extends TestCase
     private function readAll(int $length): string
     {
         $read = '';
-        $timer = $this->loop->addPeriodicTimer(0.001, function () use (&$read, $length) {
+        $timer = $this->loop->addPeriodicTimer(0.001, function () use (&$read, $length): void {
             $read .= stream_get_contents($this->client);
 
             if (strlen($read) >= $length) {
@@ -141,7 +141,7 @@ class ClientConnectionTest extends TestCase
         $this->connection->write('small');
 
         $read = '';
-        $this->loop->addPeriodicTimer(0.005, function () use (&$read) {
+        $this->loop->addPeriodicTimer(0.005, function () use (&$read): void {
             $read .= fread($this->client, 32 * 1024);
         });
         $start = microtime(true);
@@ -198,7 +198,7 @@ class ClientConnectionTest extends TestCase
 
         [$server, $client] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $connection = null;
-        $app->method('onOpen')->willReturnCallback(function (ConnectionInterface $opened) use (&$connection) {
+        $app->method('onOpen')->willReturnCallback(function (ConnectionInterface $opened) use (&$connection): void {
             $connection = $opened;
         });
 

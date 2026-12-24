@@ -45,7 +45,7 @@ class MentionsDuringSavingTest extends TestCase
 
         $this->extend(
             (new Extend\Event())
-                ->listen(Saving::class, function (Saving $event) {
+                ->listen(Saving::class, function (Saving $event): void {
                     // Reading content here triggers unparse() while the post's
                     // mention pivots are not yet synced — the #4823 scenario.
                     $this->observedContent = $event->post->content;

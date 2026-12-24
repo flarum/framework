@@ -12,8 +12,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('gdpr_erasure', function (Blueprint $table) use ($schema) {
+    'up' => function (Builder $schema): void {
+        $schema->table('gdpr_erasure', function (Blueprint $table) use ($schema): void {
             if (! $schema->hasColumn('gdpr_erasure', 'auto_attempts')) {
                 $table->unsignedInteger('auto_attempts')->default(0);
             }
@@ -42,8 +42,8 @@ return [
             ->whereNotNull('processed_at')
             ->update(['processed_at' => null]);
     },
-    'down' => function (Builder $schema) {
-        $schema->table('gdpr_erasure', function (Blueprint $table) use ($schema) {
+    'down' => function (Builder $schema): void {
+        $schema->table('gdpr_erasure', function (Blueprint $table) use ($schema): void {
             if ($schema->hasColumn('gdpr_erasure', 'previous_state')) {
                 $table->dropColumn('previous_state');
             }

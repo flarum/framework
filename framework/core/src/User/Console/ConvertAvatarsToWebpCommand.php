@@ -61,7 +61,7 @@ class ConvertAvatarsToWebpCommand extends AbstractCommand
         $failed = 0;
         $missing = 0;
 
-        $query->chunkById(100, function ($users) use ($progress, &$converted, &$failed, &$missing) {
+        $query->chunkById(100, function ($users) use ($progress, &$converted, &$failed, &$missing): void {
             foreach ($users as $user) {
                 $oldPath = $user->getRawOriginal('avatar_url');
 

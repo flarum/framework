@@ -78,7 +78,7 @@ class ConnectionTester
 
             $reply = (new TestAgent())->stream(TestAgent::PROMPT, [], $name, $model);
 
-            $usage = ReplyEvents::relay($reply, function (string $type, array $data = []) use ($send, $start, &$firstText) {
+            $usage = ReplyEvents::relay($reply, function (string $type, array $data = []) use ($send, $start, &$firstText): void {
                 $firstText ??= intdiv(hrtime(true) - $start, 1_000_000);
                 $send($type, $data);
             });

@@ -199,7 +199,7 @@ class PostResource extends AbstractDatabaseResource
                     return ! ($post instanceof CommentPost)
                         || $context->getActor()->can('edit', $post);
                 })
-                ->set(function (Post $post, string $value, Context $context) {
+                ->set(function (Post $post, string $value, Context $context): void {
                     if ($post instanceof CommentPost) {
                         if ($context->creating()) {
                             $post->setContentAttribute($value, $context->getActor());
@@ -266,7 +266,7 @@ class PostResource extends AbstractDatabaseResource
                     return $context->updating()
                         && $context->getActor()->can('hide', $post);
                 })
-                ->set(function (Post $post, bool $value, Context $context) {
+                ->set(function (Post $post, bool $value, Context $context): void {
                     if ($post instanceof CommentPost) {
                         if ($value) {
                             $post->hide($context->getActor());

@@ -42,7 +42,7 @@ class EmptyDiscussionAccessTest extends TestCase
         // Stands in for an extension such as fof/byobu, which shows a private discussion to its recipients.
         $this->extend(
             (new Extend\ModelVisibility(Discussion::class))
-                ->scope(function (User $actor, Builder $query) {
+                ->scope(function (User $actor, Builder $query): void {
                     if (in_array($actor->id, [3, 4])) {
                         $query->orWhereIn('discussions.id', [1, 4, 7]);
                     }

@@ -51,7 +51,7 @@ class SettingsValidator extends AbstractValidator
 
         // Built only when it's saved: it looks at the forum's routes.
         if (array_key_exists('app_start_page', $rules)) {
-            $rules['app_start_page'][] = function (string $attribute, mixed $value, Closure $fail) {
+            $rules['app_start_page'][] = function (string $attribute, mixed $value, Closure $fail): void {
                 if (! is_string($value) || ! $this->container->make(WebManifest::class)->isStartPage($value)) {
                     $fail('validation.in')->translate();
                 }

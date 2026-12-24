@@ -101,7 +101,7 @@ class NotificationSearcher extends AbstractSearcher
                 // The first condition is redundant, but lets the database start
                 // the index scan there rather than filter from the newest row.
                 $query->where('notifications.created_at', '<=', $last->created_at)
-                    ->where(function (Builder $query) use ($last) {
+                    ->where(function (Builder $query) use ($last): void {
                         $query->where('notifications.created_at', '<', $last->created_at)
                             ->orWhere('notifications.id', '<', $last->id);
                     });

@@ -38,24 +38,24 @@ class TerminateRevokedConnections
     {
         // Log out everywhere deletes its own token as a model first, then the
         // others in bulk, so it needs a termination once they're all gone.
-        $events->listen(LoggedOut::class, function (LoggedOut $event) {
+        $events->listen(LoggedOut::class, function (LoggedOut $event): void {
             if ($event->isGlobal) {
                 $this->terminateUser($event->user->id);
             }
         });
-        $events->listen(PasswordChanged::class, function (PasswordChanged $event) {
+        $events->listen(PasswordChanged::class, function (PasswordChanged $event): void {
             $this->terminateUser($event->user->id);
         });
-        $events->listen(OtherSessionsTerminated::class, function (OtherSessionsTerminated $event) {
+        $events->listen(OtherSessionsTerminated::class, function (OtherSessionsTerminated $event): void {
             $this->terminateUser($event->user->id);
         });
         // From flarum/suspend; never dispatched without it.
-        $events->listen(SessionsTerminated::class, function (SessionsTerminated $event) {
+        $events->listen(SessionsTerminated::class, function (SessionsTerminated $event): void {
             $this->terminateUser($event->user->id);
         });
         // Token types are subclasses, and Eloquent names its events after the
         // concrete class.
-        $events->listen('eloquent.deleted: *', function (string $event, array $payload) {
+        $events->listen('eloquent.deleted: *', function (string $event, array $payload): void {
             $model = $payload[0] ?? null;
 
             if ($model instanceof AccessToken) {

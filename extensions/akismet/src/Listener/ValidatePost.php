@@ -70,7 +70,7 @@ class ValidatePost
         if ($result['proTip'] === 'discard' && $this->settings->get('flarum-akismet.delete_blatant_spam')) {
             $post->hide();
 
-            $post->afterSave(function ($post) {
+            $post->afterSave(function ($post): void {
                 if ($post->number == 1) {
                     $post->discussion->hide();
                 }
@@ -78,7 +78,7 @@ class ValidatePost
         } else {
             $post->is_approved = false;
 
-            $post->afterSave(function ($post) {
+            $post->afterSave(function ($post): void {
                 if ($post->number == 1) {
                     $post->discussion->is_approved = false;
                     $post->discussion->save();

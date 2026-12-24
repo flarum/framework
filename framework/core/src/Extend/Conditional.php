@@ -112,7 +112,7 @@ class Conditional implements ExtenderInterface
      */
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $this->forEachExtender($container, function ($extender) use ($container, $extension) {
+        $this->forEachExtender($container, function ($extender) use ($container, $extension): void {
             if ($extender instanceof Settings) {
                 $extender->extendDeclaration($container, $extension);
             } else {

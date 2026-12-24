@@ -29,7 +29,7 @@ class UnsubscribeTest extends TestCase
 
         // The messages are written in Markdown, which flarum/markdown provides.
         $this->extend(
-            (new Extend\Formatter)->configure(function (Configurator $configurator) {
+            (new Extend\Formatter)->configure(function (Configurator $configurator): void {
                 $configurator->Litedown;
             })
         );

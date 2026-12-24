@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTable(
     'dialog_message_mentions_group',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->unsignedInteger('dialog_message_id');
         $table->unsignedInteger('mentions_group_id');
         $table->dateTime('created_at')->nullable()->useCurrent();

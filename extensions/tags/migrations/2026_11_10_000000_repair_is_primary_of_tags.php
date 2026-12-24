@@ -18,7 +18,7 @@ use Illuminate\Database\Schema\Builder;
 // positions in each list (the primary tags, and each one's children) again,
 // keeping their order and breaking ties by creation.
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $db = $schema->getConnection();
 
         $db->table('tags')->whereNotNull('position')->update(['is_primary' => true]);
@@ -30,7 +30,7 @@ return [
             ->orderBy('id')
             ->get(['id', 'parent_id', 'position'])
             ->groupBy('parent_id')
-            ->each(function ($tags) use ($db) {
+            ->each(function ($tags) use ($db): void {
                 foreach ($tags->values() as $position => $tag) {
                     if ((int) $tag->position !== $position) {
                         $db->table('tags')->where('id', $tag->id)->update(['position' => $position]);
@@ -38,7 +38,7 @@ return [
                 }
             });
     },
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // The flags and positions it replaced were wrong, so there is nothing
         // to restore.
     },

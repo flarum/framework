@@ -146,7 +146,7 @@ class ReadAllTest extends TestCase
         $readAt = Carbon::now()->addSecond()->toDateTimeString();
         $interleaved = false;
         // Inject the concurrent write after the bulk search, immediately before its INSERT.
-        $connection->beforeExecuting(function (string $sql) use ($connection, $key, $readAt, &$interleaved) {
+        $connection->beforeExecuting(function (string $sql) use ($connection, $key, $readAt, &$interleaved): void {
             if (! $interleaved && str_starts_with(strtolower($sql), 'insert into') && str_contains($sql, 'discussion_user')) {
                 $interleaved = true;
                 $connection->table('discussion_user')->updateOrInsert($key, [

@@ -124,10 +124,10 @@ class QueuePauseTest extends ConsoleTestCase
         $events = $container->make('events');
 
         $seen = [];
-        $events->listen(QueuePaused::class, function () use (&$seen) {
+        $events->listen(QueuePaused::class, function () use (&$seen): void {
             $seen[] = 'paused';
         });
-        $events->listen(QueueResumed::class, function () use (&$seen) {
+        $events->listen(QueueResumed::class, function () use (&$seen): void {
             $seen[] = 'resumed';
         });
 

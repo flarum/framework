@@ -40,19 +40,19 @@ class SendMessageNotificationsJob extends AbstractJob
         }
 
         // $marked is the member's mark-all watermark as SQL; it differs between the two queries.
-        $eligible = function ($query, string $marked) {
+        $eligible = function ($query, string $marked): void {
             $query->where('dialog_user.last_read_message_id', '<', $this->message->id)
                 ->whereRaw("$marked < ?", [$this->message->id])
-                ->where(function ($query) use ($marked) {
+                ->where(function ($query) use ($marked): void {
                     $query->where('dialog_user.last_notified_message_id', 0)
                         ->orWhere('dialog_user.last_notified_message_id', $this->message->id)
                         // Reading only part of an unread period must not start another email.
-                        ->orWhere(function ($query) use ($marked) {
-                            $query->where(function ($query) use ($marked) {
+                        ->orWhere(function ($query) use ($marked): void {
+                            $query->where(function ($query) use ($marked): void {
                                 $query->whereNull('dialog_user.last_notified_message_id')
                                     ->orWhereColumn('dialog_user.last_notified_message_id', '<=', 'dialog_user.last_read_message_id')
                                     ->orWhereRaw($query->getGrammar()->wrap('dialog_user.last_notified_message_id')." <= $marked");
-                            })->whereNotExists(function (Builder $query) use ($marked) {
+                            })->whereNotExists(function (Builder $query) use ($marked): void {
                                 $query->selectRaw('1')->from('dialog_messages')
                                     ->where('dialog_messages.dialog_id', $this->message->dialog_id)
                                     ->where('dialog_messages.type', DialogMessage::COMMENT)
@@ -72,14 +72,14 @@ class SendMessageNotificationsJob extends AbstractJob
         DialogAudience::users($this->message->dialog)
             ->select('users.*')
             ->when($this->recipientIds !== null, fn ($query) => $query->whereIntegerInRaw('users.id', $this->recipientIds))
-            ->leftJoin('dialog_user', function ($join) {
+            ->leftJoin('dialog_user', function ($join): void {
                 $join->on('dialog_user.user_id', '=', 'users.id')
                     ->where('dialog_user.dialog_id', $this->message->dialog_id);
             })
             ->where(fn ($query) => $query->whereNull('dialog_user.id')->orWhere(fn ($query) => $eligible($query, $joinedMark)))
             ->where('users.id', '!=', $this->message->user_id)
             ->with('groups')
-            ->chunkById(500, function ($batch) use ($eligible, $lookedUpMark, $notifications, $blueprint) {
+            ->chunkById(500, function ($batch) use ($eligible, $lookedUpMark, $notifications, $blueprint): void {
                 $users = $batch
                     ->filter(fn (User $user) => ! $this->message->user || $this->message->user->can('message', $user))
                     ->all();

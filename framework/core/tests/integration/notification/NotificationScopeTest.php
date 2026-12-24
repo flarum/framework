@@ -90,7 +90,7 @@ class NotificationScopeTest extends TestCase
     {
         $container = $this->app()->getContainer();
         $failed = [];
-        $container->make(Dispatcher::class)->listen(JobFailed::class, function (JobFailed $event) use (&$failed) {
+        $container->make(Dispatcher::class)->listen(JobFailed::class, function (JobFailed $event) use (&$failed): void {
             $failed[] = $event->exception->getMessage();
         });
 
@@ -254,7 +254,7 @@ class NotificationScopeTest extends TestCase
         $syncer = $this->app()->getContainer()->make(NotificationSyncer::class);
         $post = Post::query()->find(1);
 
-        $syncer->onePerUser(function () use ($syncer, $post) {
+        $syncer->onePerUser(function () use ($syncer, $post): void {
             $syncer->sync(new FollowedBlueprint($post), [User::query()->find(2)]);
             $syncer->sync(new MentionedBlueprint($post), [User::query()->find(2)]);
         });
@@ -270,10 +270,10 @@ class NotificationScopeTest extends TestCase
         $syncer = $this->app()->getContainer()->make(NotificationSyncer::class);
         $post = Post::query()->find(1);
 
-        NotificationScope::run(function () use ($syncer, $post) {
+        NotificationScope::run(function () use ($syncer, $post): void {
             $syncer->sync(new FollowedBlueprint($post), [User::query()->find(2)]);
 
-            $syncer->onePerUser(function () use ($syncer, $post) {
+            $syncer->onePerUser(function () use ($syncer, $post): void {
                 $syncer->sync(new MentionedBlueprint($post), [User::query()->find(2)]);
             });
         });

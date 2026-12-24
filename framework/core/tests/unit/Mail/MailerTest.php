@@ -74,7 +74,7 @@ class MailerTest extends TestCase
     {
         $this->logger->shouldNotReceive('error');
 
-        $this->makeMailer()->send(['html' => 'view.html', 'text' => 'view.text'], [], function () {});
+        $this->makeMailer()->send(['html' => 'view.html', 'text' => 'view.text'], [], function (): void {});
     }
 
     #[Test]
@@ -101,7 +101,7 @@ class MailerTest extends TestCase
         $this->makeMailer($exception)->send(
             ['html' => 'view.html', 'text' => 'view.text'],
             ['userEmail' => 'user@example.com', 'username' => 'Jane Doe'],
-            function () {}
+            function (): void {}
         );
     }
 
@@ -140,7 +140,7 @@ class MailerTest extends TestCase
         $mailer->send(
             ['html' => 'view.html', 'text' => 'view.text'],
             ['userEmail' => 'user@example.com', 'username' => 'Jane Doe'],
-            function () {}
+            function (): void {}
         );
     }
 
@@ -163,7 +163,7 @@ class MailerTest extends TestCase
 
         $this->expectException(RuntimeException::class);
 
-        $this->makeMailer($exception)->send(['html' => 'view.html', 'text' => 'view.text'], [], function () {});
+        $this->makeMailer($exception)->send(['html' => 'view.html', 'text' => 'view.text'], [], function (): void {});
     }
 
     #[Test]
@@ -175,7 +175,7 @@ class MailerTest extends TestCase
         $this->logger->shouldReceive('error')->once();
 
         try {
-            $this->makeMailer($exception)->send(['html' => 'view.html', 'text' => 'view.text'], ['userEmail' => 'x@x.com'], function () {});
+            $this->makeMailer($exception)->send(['html' => 'view.html', 'text' => 'view.text'], ['userEmail' => 'x@x.com'], function (): void {});
             $this->fail('Expected exception was not thrown');
         } catch (RuntimeException $caught) {
             $this->assertSame($exception, $caught, 'The exact original exception instance must be re-thrown');
@@ -246,6 +246,6 @@ class MailerTest extends TestCase
 
         $this->expectException(RuntimeException::class);
 
-        $mailer->send(['html' => 'view.html', 'text' => 'view.text'], $data, function () {});
+        $mailer->send(['html' => 'view.html', 'text' => 'view.text'], $data, function (): void {});
     }
 }

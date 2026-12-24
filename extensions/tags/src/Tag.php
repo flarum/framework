@@ -74,13 +74,13 @@ class Tag extends AbstractModel
     {
         parent::boot();
 
-        static::saved(function (self $tag) {
+        static::saved(function (self $tag): void {
             if ($tag->wasUnrestricted()) {
                 $tag->deletePermissions();
             }
         });
 
-        static::creating(function (self $tag) {
+        static::creating(function (self $tag): void {
             if ($tag->is_primary) {
                 $tag->position = static::query()
                     ->when($tag->parent_id, fn ($query) => $query->where('parent_id', $tag->parent_id))
@@ -89,7 +89,7 @@ class Tag extends AbstractModel
             }
         });
 
-        static::deleted(function (self $tag) {
+        static::deleted(function (self $tag): void {
             $tag->deletePermissions();
         });
     }
@@ -196,7 +196,7 @@ class Tag extends AbstractModel
     public function scopeWithStateFor(Builder $query, User $user): Builder
     {
         return $query->with([
-            'state' => function ($query) use ($user) {
+            'state' => function ($query) use ($user): void {
                 $query->where('user_id', $user->id);
             }
         ]);
@@ -235,7 +235,7 @@ class Tag extends AbstractModel
             return;
         }
 
-        $base->where(function ($query) use ($tagIdsWithPermission) {
+        $base->where(function ($query) use ($tagIdsWithPermission): void {
             $query
                 ->where('perm_tags.is_restricted', true)
                 ->whereIn('perm_tags.id', $tagIdsWithPermission);
@@ -284,18 +284,18 @@ class Tag extends AbstractModel
         $tagIdsWithPermission = $grantedTagIds ?? static::idsGrantedTo($user, $currPermission);
 
         return $query
-            ->where(function ($query) use ($isAdmin, $hasGlobalPermission, $tagIdsWithPermission, $openParents) {
+            ->where(function ($query) use ($isAdmin, $hasGlobalPermission, $tagIdsWithPermission, $openParents): void {
                 $query
-                    ->whereIn('tags.id', function ($query) use ($isAdmin, $hasGlobalPermission, $tagIdsWithPermission) {
+                    ->whereIn('tags.id', function ($query) use ($isAdmin, $hasGlobalPermission, $tagIdsWithPermission): void {
                         static::buildPermissionSubquery($query, $isAdmin, $hasGlobalPermission, $tagIdsWithPermission);
                     })
                     ->where(
                         fn ($query) => $query
-                            ->whereIn('tags.parent_id', function ($query) use ($isAdmin, $hasGlobalPermission, $tagIdsWithPermission) {
+                            ->whereIn('tags.parent_id', function ($query) use ($isAdmin, $hasGlobalPermission, $tagIdsWithPermission): void {
                                 static::buildPermissionSubquery($query, $isAdmin, $hasGlobalPermission, $tagIdsWithPermission);
                             })
                             ->orWhereNull('tags.parent_id')
-                            ->when($openParents, fn ($query) => $query->orWhereIn('tags.parent_id', function ($query) {
+                            ->when($openParents, fn ($query) => $query->orWhereIn('tags.parent_id', function ($query): void {
                                 $query->select('open_parents.id')->from('tags as open_parents')->where('open_parents.is_restricted', false);
                             }))
                     );

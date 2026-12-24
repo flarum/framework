@@ -31,7 +31,7 @@ use Illuminate\Database\Schema\Blueprint;
  */
 return Migration::createTable(
     'post_mentions_tag',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->unsignedInteger('post_id');
         $table->foreign('post_id')
             ->references('id')

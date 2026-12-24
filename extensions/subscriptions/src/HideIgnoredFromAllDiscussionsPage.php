@@ -20,7 +20,7 @@ class HideIgnoredFromAllDiscussionsPage
         if (count($state->getListFilters()) === 0 && ! $state->isFulltextSearch()) {
             // TODO: might be better as `id IN (subquery)`?
             $actor = $state->getActor();
-            $state->getQuery()->whereNotExists(function ($query) use ($actor) {
+            $state->getQuery()->whereNotExists(function ($query) use ($actor): void {
                 $query->selectRaw(1)
                     ->from('discussion_user')
                     ->whereColumn('discussions.id', 'discussion_id')

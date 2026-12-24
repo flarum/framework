@@ -17,7 +17,7 @@ $settingsKeys = [
 ];
 
 return [
-    'up' => function (Builder $schema) use ($settingsKeys) {
+    'up' => function (Builder $schema) use ($settingsKeys): void {
         $db = $schema->getConnection();
 
         foreach ($settingsKeys as $setting) {
@@ -26,7 +26,7 @@ return [
                 ->update(['key' => "flarum-gdpr.$setting"]);
         }
     },
-    'down' => function (Builder $schema) use ($settingsKeys) {
+    'down' => function (Builder $schema) use ($settingsKeys): void {
         $db = $schema->getConnection();
 
         foreach ($settingsKeys as $setting) {

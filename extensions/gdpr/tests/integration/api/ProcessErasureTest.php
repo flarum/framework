@@ -305,7 +305,7 @@ class ProcessErasureTest extends TestCase
         }
 
         // Mimic an extension (e.g. fof/gamification) adding columns to `users`.
-        $this->database()->getSchemaBuilder()->table('users', function (Blueprint $table) {
+        $this->database()->getSchemaBuilder()->table('users', function (Blueprint $table): void {
             $table->integer('test_votes')->default(0);
             $table->string('test_bio')->nullable();
         });

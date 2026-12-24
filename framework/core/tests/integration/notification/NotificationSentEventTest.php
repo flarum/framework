@@ -50,7 +50,7 @@ class NotificationSentEventTest extends TestCase
 
         $this->app()->getContainer()->make(Dispatcher::class)->listen(
             Sent::class,
-            function (Sent $event) use (&$captured, &$rowExisted) {
+            function (Sent $event) use (&$captured, &$rowExisted): void {
                 $captured[] = $event;
                 // The whole point: the row must already exist when the event fires.
                 $rowExisted[] = Notification::matchingBlueprint($event->blueprint)->exists();
@@ -70,7 +70,7 @@ class NotificationSentEventTest extends TestCase
         $blueprint = new SentEventTestBlueprint();
         $recipient = User::find(3);
 
-        [$captured, $rowExisted] = $this->listenAndRun(function () use ($blueprint, $recipient) {
+        [$captured, $rowExisted] = $this->listenAndRun(function () use ($blueprint, $recipient): void {
             (new SendNotificationsJob($blueprint, [$recipient]))->handle();
         });
 
@@ -93,7 +93,7 @@ class NotificationSentEventTest extends TestCase
 
         // Second run is an idempotent no-op (the dedup skips the already-inserted recipient),
         // so no Sent event should fire.
-        [$captured] = $this->listenAndRun(function () use ($blueprint, $recipient) {
+        [$captured] = $this->listenAndRun(function () use ($blueprint, $recipient): void {
             (new SendNotificationsJob($blueprint, [$recipient]))->handle();
         });
 

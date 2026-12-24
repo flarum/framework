@@ -73,7 +73,7 @@ class AfterCommitTest extends TestCase
         $connection = $this->connection();
 
         try {
-            $connection->afterCommit(function () {
+            $connection->afterCommit(function (): void {
                 // no-op
             });
         } catch (RuntimeException $e) {
@@ -91,7 +91,7 @@ class AfterCommitTest extends TestCase
         // The test harness runs after-commit callbacks inline (see
         // InlineTransactionsManager) so they don't get discarded with the
         // harness's rolled-back transaction. See flarum/framework#4814.
-        $this->connection()->afterCommit(function () use (&$ran) {
+        $this->connection()->afterCommit(function () use (&$ran): void {
             $ran = true;
         });
 

@@ -110,7 +110,7 @@ class ErasureJob extends GdprJob
                 $locales,
                 $mailer,
                 $view
-            ) {
+            ): void {
                 /** @var ErasureRequest|null $request */
                 $request = ErasureRequest::query()
                     ->lockForUpdate()
@@ -493,7 +493,7 @@ class ErasureJob extends GdprJob
         $mailer->send(
             $blueprint->getEmailViews(),
             $blueprint->getData(),
-            function (Message $message) use ($username, $email, $blueprint, $translator) {
+            function (Message $message) use ($username, $email, $blueprint, $translator): void {
                 $message->to($email, $username)
                     ->subject($blueprint->getEmailSubject($translator));
             }

@@ -153,7 +153,7 @@ class LogoUploadTest extends TestCase
         $frames = [$this->pngFile(400, 100), $this->pngFile(400, 100)];
 
         $this->app()->getContainer()->make(ImageManager::class)
-            ->animate(function ($animation) use ($frames) {
+            ->animate(function ($animation) use ($frames): void {
                 foreach ($frames as $frame) {
                     $animation->add($frame, 0.5);
                 }

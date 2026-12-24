@@ -88,7 +88,7 @@ class ClientMetadataDocumentTest extends TestCase
         $this->http = new MockHandler();
         $stack = HandlerStack::create($this->http);
         $stack->push(Middleware::history($this->history));
-        $stack->push(Middleware::tap(function () {
+        $stack->push(Middleware::tap(function (): void {
             if ($callback = array_shift($this->beforeSend)) {
                 $callback();
             }

@@ -148,7 +148,7 @@ class ReadReceipts
             ->orderByDesc('id')
             ->limit(self::MAX_SIGNALLED)
             ->get(['id', 'user_id'])
-            ->each(function (DialogMessage $message) use (&$latest) {
+            ->each(function (DialogMessage $message) use (&$latest): void {
                 $latest[$message->user_id] ??= $message->id;
             });
 

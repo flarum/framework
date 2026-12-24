@@ -140,7 +140,7 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
                 ->description('Write-only: share the messages around the reported one with moderators.')
                 ->writableOnCreate()
                 ->hidden()
-                ->set(function (DialogMessageFlag $flag, ?bool $value) {
+                ->set(function (DialogMessageFlag $flag, ?bool $value): void {
                     if ($value) {
                         $this->withContext ??= new WeakMap();
                         $this->withContext[$flag] = true;
@@ -158,7 +158,7 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
                 ->type('dialog-messages')
                 ->writableOnCreate()
                 ->requiredOnCreate()
-                ->set(function (DialogMessageFlag $flag, ?DialogMessage $message, Context $context) {
+                ->set(function (DialogMessageFlag $flag, ?DialogMessage $message, Context $context): void {
                     // The message was found among those the reporter can see.
                     if (! $message || ! $context->getActor()->can('flag', $message)) {
                         throw new PermissionDeniedException();
