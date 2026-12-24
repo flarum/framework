@@ -24,8 +24,8 @@ use Psr\Http\Server\RequestHandlerInterface;
  * Core processes the actual reset on a queued job (to avoid leaking whether an email exists),
  * so the worker-side token-creation hook can't see the originating request — the audit entry
  * it produces has no IP and a CLI client. This middleware captures the request itself, with the
- * real IP, and logs every attempt (including ones for unknown emails, which never reach the job)
- * so password-reset abuse and probing are visible.
+ * real IP, and logs every accepted attempt that gets past core's throttle (including ones for
+ * unknown emails, which get no token) so password-reset abuse and probing are visible.
  *
  * This is a distinct event from `user.password_change_requested` (logged by the worker when a
  * token is actually issued for a valid user): this is the *attempt*, that is the *fulfillment*.

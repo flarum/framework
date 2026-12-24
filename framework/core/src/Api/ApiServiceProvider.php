@@ -101,6 +101,7 @@ class ApiServiceProvider extends AbstractServiceProvider
                 HttpMiddleware\CheckCsrfToken::class,
                 Middleware\ThrottleApi::class,
                 Middleware\RecordFailedLogins::class,
+                Middleware\RecordPasswordResetRequests::class,
                 HttpMiddleware\PopulateWithActor::class,
             ];
         });

@@ -4,6 +4,7 @@ import Button from '../../common/components/Button';
 import Mithril from 'mithril';
 import ItemList from '../../common/utils/ItemList';
 import Form from '../../common/components/Form';
+import RequestError from '../../common/utils/RequestError';
 
 /**
  * The `ChangePasswordModal` component shows a modal dialog which allows the
@@ -53,11 +54,20 @@ export default class ChangePasswordModal<CustomAttrs extends IFormModalAttrs = I
         method: 'POST',
         url: app.forum.attribute('apiUrl') + '/forgot',
         body: this.requestBody(),
+        errorHandler: this.onerror.bind(this),
       })
       .then(this.hide.bind(this), this.loaded.bind(this));
   }
 
   requestBody() {
     return { email: app.session.user!.email() };
+  }
+
+  onerror(error: RequestError) {
+    if (error.status === 429 && error.alert) {
+      error.alert.content = app.translator.trans('core.forum.change_password.too_many_requests_message');
+    }
+
+    super.onerror(error);
   }
 }
