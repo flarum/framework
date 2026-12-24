@@ -31,6 +31,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * @property string|null $last_ip_address
  * @property string|null $last_user_agent
  * @property-read \Flarum\User\User|null $user
+ * @property-read \Flarum\User\User|null $owner
  */
 class AccessToken extends AbstractModel
 {
@@ -161,6 +162,15 @@ class AccessToken extends AbstractModel
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The same user as `user`, for policies. `user` is an API field, so an endpoint
+     * loads only the owners the actor can see; a policy needs the owner regardless.
+     */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     /**

@@ -10,11 +10,15 @@
 namespace Flarum\Tests\integration\api\access_tokens;
 
 use Carbon\Carbon;
+use Flarum\Extend;
 use Flarum\Group\Group;
 use Flarum\Http\AccessToken;
+use Flarum\Testing\integration\RepeatedQueryDetector;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\Access\AbstractPolicy;
 use Flarum\User\User;
+use Illuminate\Database\Eloquent\Builder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -136,6 +140,38 @@ class ListWithUserTest extends TestCase
         }
     }
 
+    #[Test]
+    #[DataProvider('includes')]
+    public function a_policy_decides_on_owners_the_actor_cannot_see(array $query)
+    {
+        $this->extend(
+            (new Extend\Policy())->modelPolicy(User::class, ProtectedOwnerPolicy::class),
+            (new Extend\ModelVisibility(User::class))->scope(
+                fn (User $actor, Builder $query) => $query->whereKeyNot(ProtectedOwnerPolicy::OWNER)
+            )
+        );
+
+        [$status, $body, $raw] = $this->list(5, $query);
+
+        $this->assertSame(200, $status, $raw);
+
+        $canDelete = array_column(array_column($body['data'], 'attributes'), 'canDelete', 'userId');
+
+        $this->assertFalse($canDelete[ProtectedOwnerPolicy::OWNER]);
+        $this->assertTrue($canDelete[20]);
+
+        $owners = array_column(array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'users'), 'id');
+
+        $this->assertNotContains((string) ProtectedOwnerPolicy::OWNER, $owners);
+        $this->assertSame(isset($query['include']), in_array('20', $owners, true));
+    }
+
+    public static function includes(): iterable
+    {
+        yield 'without owners' => [[]];
+        yield 'with owners' => [['include' => 'user']];
+    }
+
     public static function listings(): iterable
     {
         yield 'admin' => [1, []];
@@ -149,15 +185,15 @@ class ListWithUserTest extends TestCase
     public function the_query_count_does_not_grow_with_the_tokens(int $actor, array $query)
     {
         // The first request also fills caches that later ones read.
-        $this->countQueries($actor, $query, 2);
+        $this->queriesFor($actor, $query, 2);
 
-        $this->assertSame(
-            $this->countQueries($actor, $query, 2),
-            $this->countQueries($actor, $query, self::OWNER_COUNT)
-        );
+        $few = $this->queriesFor($actor, $query, 2);
+        $many = $this->queriesFor($actor, $query, self::OWNER_COUNT);
+
+        $this->assertSame(count($few), count($many), "These queries grew with the tokens:\n".$this->describeGrowth($few, $many));
     }
 
-    private function countQueries(int $actor, array $query, int $limit): int
+    private function queriesFor(int $actor, array $query, int $limit): array
     {
         $db = $this->database();
         $db->flushQueryLog();
@@ -166,14 +202,33 @@ class ListWithUserTest extends TestCase
         // The oldest tokens each have an owner of their own.
         [$status, $body, $raw] = $this->list($actor, $query + ['sort' => 'createdAt', 'page' => ['limit' => $limit]]);
 
-        $count = count($db->getQueryLog());
+        $queries = $db->getQueryLog();
         $db->disableQueryLog();
 
         $this->assertSame(200, $status, $raw);
         $this->assertCount($limit, $body['data']);
         $this->assertCount($limit, array_unique(array_column(array_column($body['data'], 'attributes'), 'userId')));
 
-        return $count;
+        return $queries;
+    }
+
+    private function describeGrowth(array $few, array $many): string
+    {
+        $shapes = fn (array $queries) => array_count_values(array_map(
+            fn (array $query) => RepeatedQueryDetector::normalise($query['query']),
+            $queries
+        ));
+
+        $before = $shapes($few);
+        $lines = [];
+
+        foreach ($shapes($many) as $shape => $count) {
+            if ($count !== ($before[$shape] ?? 0)) {
+                $lines[] = sprintf('  %d -> %d: %s', $before[$shape] ?? 0, $count, $shape);
+            }
+        }
+
+        return implode("\n", $lines);
     }
 
     #[Test]
@@ -186,5 +241,15 @@ class ListWithUserTest extends TestCase
         foreach (['token', 'lastIpAddress', 'last_user_agent', 'userId', 'type'] as $sort) {
             $this->assertSame(400, $this->list(2, ['sort' => $sort])[0], $sort);
         }
+    }
+}
+
+class ProtectedOwnerPolicy extends AbstractPolicy
+{
+    public const int OWNER = 3;
+
+    public function moderateAccessTokens(User $actor, User $user): ?string
+    {
+        return $user->id === self::OWNER ? $this->deny() : null;
     }
 }
