@@ -72,6 +72,10 @@ flarum-gdpr:
                     data_export:
                         button: Export
                         tooltip: Export data for {username}
+            delete:
+                anonymization_confirmation: "{name} will be anonymized."
+                anonymization_confirmation_title: "{count, plural, one {Anonymize this user?} other {Anonymize # users?}}"
+                deletion_confirmation: The user's posts will be deleted too.
 
     lib:
         data:

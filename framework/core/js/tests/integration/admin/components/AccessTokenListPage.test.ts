@@ -251,7 +251,7 @@ describe('AccessTokenListPage', () => {
     } as any);
 
     expect(modal.first('.App-titleControl').textContent).toBe(app.translator.trans('core.admin.access_tokens.revoke.confirmation_title', {}, true));
-    expect(modal.first('.ResourceDeleteModal-confirmation').textContent).toBe(
+    expect(modal.first('.Modal-body').textContent).toBe(
       app.translator.trans('core.admin.access_tokens.revoke.confirmation', { name: 'Backup script', username: 'normal' }, true)
     );
     expect(modal).toHaveElement('.AccessTokenRevokeModal-submit');

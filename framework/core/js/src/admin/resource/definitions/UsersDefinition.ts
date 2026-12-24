@@ -2,6 +2,7 @@ import app from '../../app';
 import Group from '../../../common/models/Group';
 import type Model from '../../../common/Model';
 import type User from '../../../common/models/User';
+import type { ResourceAction } from '../../../common/resource/actions';
 import { patchFilter } from '../../../common/resource/fieldsFromDescriptor';
 import ResourceDefinition from '../../../common/resource/ResourceDefinition';
 import type { FieldDescriptor, FilterDescriptor, FilterResolver } from '../../../common/resource/types';
@@ -24,6 +25,23 @@ export default class UsersDefinition extends ResourceDefinition<User> {
    */
   canExport(): boolean {
     return !!app.session.user?.isAdmin() && super.canExport();
+  }
+
+  resourceActions(): ItemList<ResourceAction<User>> {
+    const items = super.resourceActions();
+
+    if (items.has('delete')) {
+      items.setContent('delete', {
+        ...items.get('delete'),
+        confirm: [
+          app.translator.trans('core.admin.users.delete_confirmation'),
+          ' ',
+          app.translator.trans('core.lib.resource.bulk.delete_confirmation'),
+        ],
+      });
+    }
+
+    return items;
   }
 
   filterInput(filter: FilterDescriptor, descriptor: FieldDescriptor | null, resolvers?: ItemList<FilterResolver>) {

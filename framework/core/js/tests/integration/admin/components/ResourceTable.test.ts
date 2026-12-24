@@ -15,7 +15,16 @@ import ResourceDefinition from '../../../../src/common/resource/ResourceDefiniti
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
 import { ConcurrentBulkRunner, type BulkRunner, type BulkSummary } from '../../../../src/common/resource/BulkRunner';
 import ResourceListState from '../../../../src/common/resource/ResourceListState';
-import { BulkDeleteDefinition, bootAdmin, descriptor, fd, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
+import {
+  BulkDeleteDefinition,
+  bootAdmin,
+  descriptor,
+  fd,
+  modalAttrs,
+  modalClass,
+  occurrences,
+  schemaDocument,
+} from '../../../unit/common/resource/fixtures';
 
 class Thing extends Model {}
 
@@ -986,6 +995,43 @@ describe('ResourceTable', () => {
       expect(dialog).toContainRaw(app.translator.trans('core.lib.resource.bulk.delete_confirmation_title', { count: 1 }, true));
       expect(attrs.models.map((model: Thing) => model.id())).toEqual(['1']);
       expect(dialog).not.toHaveElement('.ResourceActionModal-skipped');
+    });
+
+    test.each([
+      ['the built-in delete', () => {}],
+      ['a removed delete', (items: ItemList<any>) => items.remove('delete')],
+      ['a delete without a confirm text', (items: ItemList<any>) => items.setContent('delete', { ...items.get('delete'), confirm: undefined })],
+    ])('with %s, the delete modal says once that it cannot be undone', async (_case, change) => {
+      class ChangedDefinition extends ResourceDefinition<Thing> {
+        resourceActions() {
+          const items = super.resourceActions();
+          change(items);
+
+          return items;
+        }
+      }
+
+      const definition = await new ChangedDefinition('things').load();
+      const dialog = mq(ResourceDeleteModal, modalAttrs({ definition, model: thing('1') }));
+
+      expect(dialog.first('.ResourceDeleteModal-confirmation strong').textContent).toBe('Thing 1');
+      expect(occurrences(dialog, 'core.lib.resource.bulk.delete_confirmation')).toBe(1);
+    });
+
+    test("the delete modal shows the delete action's confirm text for one record", async () => {
+      class CountedDefinition extends ResourceDefinition<Thing> {
+        resourceActions() {
+          const items = super.resourceActions();
+
+          return items.setContent('delete', { ...items.get('delete'), confirm: (count) => `Frees ${count} slot.` });
+        }
+      }
+
+      const definition = await new CountedDefinition('things').load();
+      const dialog = mq(ResourceDeleteModal, modalAttrs({ definition, model: thing('1') }));
+
+      expect(dialog).toContainRaw('Frees 1 slot.');
+      expect(occurrences(dialog, 'core.lib.resource.bulk.delete_confirmation')).toBe(0);
     });
 
     test("a custom action's fields are collected in the modal and passed to run()", async () => {

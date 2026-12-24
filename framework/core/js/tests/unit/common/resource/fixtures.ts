@@ -97,6 +97,10 @@ export async function render<T>(component: any, attrs: Record<string, unknown>):
   return { out, modal };
 }
 
+export function occurrences(out: any, key: string): number {
+  return out.rootEl.textContent.split(app.translator.trans(key, {}, true)).length - 1;
+}
+
 /** Offers the built-in delete on the selection too. */
 export class BulkDeleteDefinition<M extends Model = Model> extends ResourceDefinition<M> {
   resourceActions() {

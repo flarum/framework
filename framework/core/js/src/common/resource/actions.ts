@@ -26,7 +26,11 @@ export interface ResourceAction<M extends Model = Model> {
   destructive?: boolean;
   /** The question, kept short ("Delete 3 entries?"). Without one, the label is the title and `confirm` asks it. */
   confirmTitle?: Mithril.Children | ((count: number) => Mithril.Children);
-  /** What confirming will do, or the question itself without a `confirmTitle`; a function gets the count of applicable records. */
+  /**
+   * What confirming will do and what it leaves alone, or the question itself without a
+   * `confirmTitle`; a function gets the count of applicable records. The `delete` action's also
+   * shows when deleting a row, below the record's name.
+   */
   confirm?: Mithril.Children | ((count: number) => Mithril.Children);
   /** Per-record applicability; records failing it are `skipped`. Default: all. */
   applies?(model: M): boolean;

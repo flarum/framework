@@ -731,7 +731,7 @@ core:
         result_unknown_error: Something went wrong.
       delete:
         cancel_button: Cancel
-        confirmation: "{name} will be deleted. This action cannot be undone."
+        confirmation: "{name} will be deleted."
         confirmation_title: Delete this entry?
         submit_button: => core.ref.delete
       form:
@@ -814,6 +814,7 @@ core:
     # These translations are used for the users list on the admin dashboard.
     users:
       create_user_button: New User
+      delete_confirmation: => core.forum.user_controls.delete_confirmation
       description: A paginated list of all users on your forum.
 
       grid:

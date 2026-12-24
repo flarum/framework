@@ -71,7 +71,15 @@ export default class GroupsDefinition extends ResourceDefinition<Group> {
     const items = super.resourceActions();
 
     if (items.has('delete')) {
-      items.setContent('delete', { ...items.get('delete'), scope: 'both' });
+      items.setContent('delete', {
+        ...items.get('delete'),
+        scope: 'both',
+        confirm: [
+          app.translator.trans('core.admin.edit_group.delete_confirmation'),
+          ' ',
+          app.translator.trans('core.lib.resource.bulk.delete_confirmation'),
+        ],
+      });
     }
 
     return items;

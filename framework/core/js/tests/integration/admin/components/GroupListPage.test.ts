@@ -13,7 +13,7 @@ import extractText from '../../../../src/common/utils/extractText';
 import RequestError from '../../../../src/common/utils/RequestError';
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
-import { awaitTables, bootAdmin, modalAttrs, modalClass, render, schemaDocument } from '../../../unit/common/resource/fixtures';
+import { awaitTables, bootAdmin, modalAttrs, modalClass, occurrences, render, schemaDocument } from '../../../unit/common/resource/fixtures';
 import { groupsDescriptor } from '../fixtures/groupsDescriptor';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -180,10 +180,25 @@ describe('GroupListPage', () => {
     expect(dialog.first('.App-titleControl').textContent).toBe(
       app.translator.trans('core.lib.resource.bulk.delete_confirmation_title', { count: 2 }, true)
     );
-    expect(dialog.first('.ResourceActionModal-confirmation').textContent).toBe(
-      app.translator.trans('core.lib.resource.bulk.delete_confirmation', {}, true)
-    );
     expect(dialog).not.toHaveElement('.ResourceActionModal-skipped');
+  });
+
+  test('deleting on a row and on the selection both say that the members stay and that it cannot be undone', async () => {
+    const out = await rendered();
+
+    out.find('.ResourceTable-delete')[0].click();
+    out.first('.ResourceTable-selectAll').checked = true;
+    out.trigger('.ResourceTable-selectAll', 'change');
+    out.click('.ResourceTable-batchBar .ResourceTable-bulkDelete');
+
+    const [[, rowAttrs], [, bulkAttrs]] = (app.modal.show as jest.Mock<any>).mock.calls as [unknown, any][];
+    const { out: row } = await render(ResourceDeleteModal, modalAttrs(rowAttrs));
+    const { out: bulk } = await render(ResourceActionModal, modalAttrs(bulkAttrs));
+
+    [row, bulk].forEach((dialog) => {
+      expect(occurrences(dialog, 'core.admin.edit_group.delete_confirmation')).toBe(1);
+      expect(occurrences(dialog, 'core.lib.resource.bulk.delete_confirmation')).toBe(1);
+    });
   });
 
   test('the page takes its definition from app.resources: the registered subclass, else a plain one', async () => {

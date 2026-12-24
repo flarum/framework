@@ -21,7 +21,7 @@ import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import type ItemList from '../../../../src/common/utils/ItemList';
 import type { ResourceDescriptor } from '../../../../src/common/resource/types';
-import { awaitTables, bootAdmin, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
+import { awaitTables, bootAdmin, modalAttrs, modalClass, occurrences, schemaDocument } from '../../../unit/common/resource/fixtures';
 import { usersDescriptor } from '../fixtures/usersDescriptor';
 
 // Core's bundle exposes dayjs as a global (the join date column uses it); the jest setup doesn't.
@@ -641,6 +641,27 @@ describe('UserListPage', () => {
     await flush();
 
     expect(find.mock.calls.length).toBe(calls + 1);
+  });
+
+  test('deleting on a row and on the selection both say that the posts stay and that it cannot be undone', async () => {
+    patch(UserResourceDefinition.prototype, 'resourceActions');
+    extend(UserResourceDefinition.prototype, 'resourceActions', function (items) {
+      items.setContent('delete', { ...items.get('delete'), scope: 'both' });
+    });
+
+    const { out } = await rendered();
+
+    out.click('tr[data-user-id="2"] .ResourceTable-delete');
+    out.first('.ResourceTable-selectAll').checked = true;
+    out.trigger('.ResourceTable-selectAll', 'change');
+    out.click('.ResourceTable-batchBar .ResourceTable-bulkDelete');
+
+    const [[, rowAttrs], [, bulkAttrs]] = (app.modal.show as jest.Mock).mock.calls as [unknown, any][];
+
+    [mq(ResourceDeleteModal, modalAttrs(rowAttrs)), mq(ResourceActionModal, modalAttrs(bulkAttrs))].forEach((dialog) => {
+      expect(occurrences(dialog, 'core.admin.users.delete_confirmation')).toBe(1);
+      expect(occurrences(dialog, 'core.lib.resource.bulk.delete_confirmation')).toBe(1);
+    });
   });
 
   test('a bulk delete where one row fails deletes the others and names the failed row', async () => {

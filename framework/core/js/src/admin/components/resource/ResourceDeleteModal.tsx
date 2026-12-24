@@ -3,6 +3,7 @@ import Button from '../../../common/components/Button';
 import FormModal, { type IFormModalAttrs } from '../../../common/components/FormModal';
 import type Model from '../../../common/Model';
 import ItemList from '../../../common/utils/ItemList';
+import { actionConfirmation } from '../../../common/resource/runAction';
 import type ResourceDefinition from '../../../common/resource/ResourceDefinition';
 import type Mithril from 'mithril';
 
@@ -39,9 +40,14 @@ export default class ResourceDeleteModal<
     ];
   }
 
-  /** `confirmation`, naming the record. */
+  /**
+   * `confirmation`, naming the record, and `consequence`, the `delete` action's `confirm` text, the
+   * generic one without it.
+   */
   bodyItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
+    const actions = this.attrs.definition.resourceActions();
+    const action = actions.has('delete') ? actions.get('delete') : null;
 
     items.add(
       'confirmation',
@@ -51,6 +57,14 @@ export default class ResourceDeleteModal<
         })}
       </p>,
       100
+    );
+
+    items.add(
+      'consequence',
+      <p className="ResourceDeleteModal-consequence">
+        {action?.confirm != null ? actionConfirmation(action, 1) : app.translator.trans('core.lib.resource.bulk.delete_confirmation')}
+      </p>,
+      90
     );
 
     return items;
