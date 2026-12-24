@@ -500,27 +500,27 @@ class DescriptorPrivacyTest extends TestCase
     public function the_parameters_of_a_closure_built_rule_are_published_nowhere()
     {
         $constraints = [
-            'regex'            => fn () => 'regex:/^closurevalue$/',
-            'regexObject'      => fn () => new Rules\Regex('/^closurevalue$/'),
-            'max'              => fn () => 'max:7391',
-            'between'          => fn () => 'between:7391,7392',
-            'size'             => fn () => 'size:7391',
-            'digits'           => fn () => 'digits:7391',
-            'digitsBetween'    => fn () => 'digits_between:7391,7392',
-            'multipleOf'       => fn () => 'multiple_of:7391',
-            'numericObject'    => fn () => Rule::numeric()->between(7391, 7392),
+            'regex' => fn () => 'regex:/^closurevalue$/',
+            'regexObject' => fn () => new Rules\Regex('/^closurevalue$/'),
+            'max' => fn () => 'max:7391',
+            'between' => fn () => 'between:7391,7392',
+            'size' => fn () => 'size:7391',
+            'digits' => fn () => 'digits:7391',
+            'digitsBetween' => fn () => 'digits_between:7391,7392',
+            'multipleOf' => fn () => 'multiple_of:7391',
+            'numericObject' => fn () => Rule::numeric()->between(7391, 7392),
             'stringableObject' => fn () => new ScratchStringableRule('min:7391'),
-            'in'               => fn () => 'in:closurevalue',
-            'arrayForm'        => fn () => ['max', 7391],
+            'in' => fn () => 'in:closurevalue',
+            'arrayForm' => fn () => ['max', 7391],
         ];
         $conditions = [
-            'requiredIf'           => fn () => 'required_if:closurevalue,7391',
-            'requiredUnless'       => fn () => 'required_unless:closurevalue,7391',
-            'requiredWith'         => fn () => 'required_with:closurevalue',
-            'requiredWithoutAll'   => fn () => 'required_without_all:closurevalue,closurevalue2',
-            'requiredWithObject'   => fn () => new Rules\RequiredWith('closurevalue'),
+            'requiredIf' => fn () => 'required_if:closurevalue,7391',
+            'requiredUnless' => fn () => 'required_unless:closurevalue,7391',
+            'requiredWith' => fn () => 'required_with:closurevalue',
+            'requiredWithoutAll' => fn () => 'required_without_all:closurevalue,closurevalue2',
+            'requiredWithObject' => fn () => new Rules\RequiredWith('closurevalue'),
             'requiredIfStringable' => fn () => new ScratchStringableRule('required_if:closurevalue,7391'),
-            'requiredIfArrayForm'  => fn () => ['required_if', 'closurevalue', '7391'],
+            'requiredIfArrayForm' => fn () => ['required_if', 'closurevalue', '7391'],
         ];
 
         $this->extend(

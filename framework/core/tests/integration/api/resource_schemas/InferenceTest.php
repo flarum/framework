@@ -339,16 +339,16 @@ class InferenceTest extends TestCase
             Schema\Relationship\ToOne::make('relation')->type('groups')->writable(),
         ];
         $cases = [
-            'attribute, bare attribute'               => [Schema\Str::class, 'attribute', 'attribute'],
-            'attribute, prefixed relationship'        => [Schema\Str::class, 'relationships.relation', 'relation'],
-            'attribute, prefixed attribute'           => [Schema\Str::class, 'attributes.attribute', null],
-            'attribute, bare relationship'            => [Schema\Str::class, 'relation', null],
-            'attribute, attribute as relationship'    => [Schema\Str::class, 'relationships.attribute', null],
-            'attribute, value in an attribute'        => [Schema\Str::class, 'attribute.key', null],
-            'relationship, bare relationship'         => [Schema\Relationship\ToOne::class, 'relation', 'relation'],
-            'relationship, prefixed attribute'        => [Schema\Relationship\ToOne::class, 'attributes.attribute', 'attribute'],
-            'relationship, prefixed relationship'     => [Schema\Relationship\ToOne::class, 'relationships.relation', null],
-            'relationship, bare attribute'            => [Schema\Relationship\ToOne::class, 'attribute', null],
+            'attribute, bare attribute' => [Schema\Str::class, 'attribute', 'attribute'],
+            'attribute, prefixed relationship' => [Schema\Str::class, 'relationships.relation', 'relation'],
+            'attribute, prefixed attribute' => [Schema\Str::class, 'attributes.attribute', null],
+            'attribute, bare relationship' => [Schema\Str::class, 'relation', null],
+            'attribute, attribute as relationship' => [Schema\Str::class, 'relationships.attribute', null],
+            'attribute, value in an attribute' => [Schema\Str::class, 'attribute.key', null],
+            'relationship, bare relationship' => [Schema\Relationship\ToOne::class, 'relation', 'relation'],
+            'relationship, prefixed attribute' => [Schema\Relationship\ToOne::class, 'attributes.attribute', 'attribute'],
+            'relationship, prefixed relationship' => [Schema\Relationship\ToOne::class, 'relationships.relation', null],
+            'relationship, bare attribute' => [Schema\Relationship\ToOne::class, 'attribute', null],
         ];
 
         foreach (array_values($cases) as $i => [$class, $reference]) {

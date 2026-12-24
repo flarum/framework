@@ -589,32 +589,32 @@ class RuleHintsTest extends TestCase
     public static function acceptedOnlyByPcre(): array
     {
         return [
-            '\w under u'                      => ['/^\w+$/u', 'é'],
-            '\d under u'                      => ['/^\d+$/u', '٣'],
-            '\s under u'                      => ['/^\s$/u', "\u{85}"],
-            '\W under u'                      => ['/^\W$/u', "\u{2028}"],
-            '\S under u'                      => ['/^\S$/u', "\u{feff}"],
-            '\b under u'                      => ['/^é\b/u', 'é'],
-            '\w in a class under u'           => ['/^[\w-]+$/u', 'é'],
-            'dot'                             => ['/^.{2,}$/', 'é'],
-            'negated class'                   => ['/^[^<>]{2}$/', 'é'],
-            '\D'                              => ['/^\D{2}$/', 'é'],
-            '\W'                              => ['/^\W{2}$/', 'é'],
-            '\S'                              => ['/^\S{2}$/', 'é'],
-            '\D in a class'                   => ['/^[\D]{2}$/', 'é'],
-            '\W in a class'                   => ['/^[\W_]{2}$/', 'é'],
-            '\S in a class'                   => ['/^[\S]{2}$/', 'é'],
-            '\B inside a character'           => ['/\B/', 'aéb'],
-            'non-ASCII in a class'            => ['/^[éè]{2}$/', 'é'],
-            'high byte'                       => ['/^[\x80-\xff]+$/', '日'],
-            '\b under i'                      => ['/^s\b/i', "s\u{17f}"],
-            'lookahead for a letter under i'  => ['/^a(?!s)/i', "a\u{17f}"],
+            '\w under u' => ['/^\w+$/u', 'é'],
+            '\d under u' => ['/^\d+$/u', '٣'],
+            '\s under u' => ['/^\s$/u', "\u{85}"],
+            '\W under u' => ['/^\W$/u', "\u{2028}"],
+            '\S under u' => ['/^\S$/u', "\u{feff}"],
+            '\b under u' => ['/^é\b/u', 'é'],
+            '\w in a class under u' => ['/^[\w-]+$/u', 'é'],
+            'dot' => ['/^.{2,}$/', 'é'],
+            'negated class' => ['/^[^<>]{2}$/', 'é'],
+            '\D' => ['/^\D{2}$/', 'é'],
+            '\W' => ['/^\W{2}$/', 'é'],
+            '\S' => ['/^\S{2}$/', 'é'],
+            '\D in a class' => ['/^[\D]{2}$/', 'é'],
+            '\W in a class' => ['/^[\W_]{2}$/', 'é'],
+            '\S in a class' => ['/^[\S]{2}$/', 'é'],
+            '\B inside a character' => ['/\B/', 'aéb'],
+            'non-ASCII in a class' => ['/^[éè]{2}$/', 'é'],
+            'high byte' => ['/^[\x80-\xff]+$/', '日'],
+            '\b under i' => ['/^s\b/i', "s\u{17f}"],
+            'lookahead for a letter under i' => ['/^a(?!s)/i', "a\u{17f}"],
             'lookbehind for a letter under i' => ['/(?<!k)a/i', "\u{212a}a"],
-            'lookahead for \w under i'        => ['/^a(?!\w)/i', "a\u{17f}"],
-            'lookahead for a range under i'   => ['/^a(?![ -~])/i', "a\u{17f}"],
-            'nested lookahead under i'        => ['/^a(?!(?:-)?s)/i', "a\u{17f}"],
-            'lookahead for $ under m'         => ['/^a(?!$)/m', "a\rb"],
-            'lookbehind for ^ under m'        => ['/(?<!^)a/m', "\ra"],
+            'lookahead for \w under i' => ['/^a(?!\w)/i', "a\u{17f}"],
+            'lookahead for a range under i' => ['/^a(?![ -~])/i', "a\u{17f}"],
+            'nested lookahead under i' => ['/^a(?!(?:-)?s)/i', "a\u{17f}"],
+            'lookahead for $ under m' => ['/^a(?!$)/m', "a\rb"],
+            'lookbehind for ^ under m' => ['/(?<!^)a/m', "\ra"],
         ];
     }
 
@@ -723,8 +723,8 @@ class RuleHintsTest extends TestCase
     public static function numericSpellings(): array
     {
         return [
-            'alias'      => [['int', 'min:3']],
-            'capital'    => [['Numeric', 'Min:3']],
+            'alias' => [['int', 'min:3']],
+            'capital' => [['Numeric', 'Min:3']],
             'whitespace' => [[' numeric', 'min :3']],
         ];
     }
