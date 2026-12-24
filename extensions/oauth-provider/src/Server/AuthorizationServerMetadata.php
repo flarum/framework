@@ -77,6 +77,7 @@ class AuthorizationServerMetadata
                 'auth_time',
                 'nonce',
                 'name',
+                'preferred_username',
                 'picture',
                 'email',
                 'email_verified',

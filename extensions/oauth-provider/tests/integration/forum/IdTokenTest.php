@@ -200,6 +200,20 @@ class IdTokenTest extends TestCase
 
         $this->assertArrayHasKey('name', $claims);
         $this->assertEquals('normal', $claims['name']);
+        $this->assertEquals('normal', $claims['preferred_username']);
+    }
+
+    #[Test]
+    public function userinfo_includes_preferred_username_when_profile_scope_granted(): void
+    {
+        $code = $this->getAuthCode('openid profile');
+        $tokens = $this->exchange($code);
+
+        $response = $this->send($this->request('GET', '/oauth/userinfo')->withHeader('Authorization', 'Bearer '.$tokens['access_token']));
+        $body = json_decode((string) $response->getBody(), true);
+
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertEquals('normal', $body['preferred_username']);
     }
 
     #[Test]

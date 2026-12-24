@@ -72,6 +72,7 @@ class UserInfoController implements RequestHandlerInterface
 
         if (in_array('profile', $scopes, true)) {
             $payload['name'] = $user->display_name;
+            $payload['preferred_username'] = $user->username;
             $payload['picture'] = $user->avatar_url;
 
             // Non-standard extension: srcset string for HiDPI variants when the
