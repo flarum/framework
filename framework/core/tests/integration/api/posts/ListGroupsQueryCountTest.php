@@ -151,6 +151,47 @@ class ListGroupsQueryCountTest extends TestCase
     }
 
     #[Test]
+    public function groups_of_editors_and_hiders_are_batch_loaded_for_a_token_moderator()
+    {
+        $this->prepareDatabase([
+            'group_permission' => [
+                ['group_id' => Group::MEMBER_ID, 'permission' => 'moderateAccessTokens'],
+                ['group_id' => Group::MEMBER_ID, 'permission' => 'discussion.hidePosts'],
+            ],
+        ]);
+
+        $this->app();
+
+        $db = $this->database();
+
+        // Each post is edited by the next post's author, and hidden by the one after.
+        foreach (range(0, self::AUTHOR_COUNT - 1) as $i) {
+            $db->table('posts')->where('id', 100 + $i)->update([
+                'edited_at' => Carbon::now(),
+                'edited_user_id' => 10 + ($i + 1) % self::AUTHOR_COUNT,
+                'hidden_at' => Carbon::now(),
+                'hidden_user_id' => 10 + ($i + 2) % self::AUTHOR_COUNT,
+            ]);
+        }
+
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+
+        $body = $this->listPostsForDiscussion();
+
+        $individualLoads = array_filter($db->getQueryLog(), fn (array $query) => stripos($query['query'], 'group_user') !== false
+            && stripos($query['query'], ' in (') === false
+            && array_filter($query['bindings'], fn ($binding) => (int) $binding >= 10));
+
+        $db->disableQueryLog();
+
+        $this->assertCount(self::AUTHOR_COUNT, $body['data']);
+        $this->assertNotEmpty($body['data'][0]['relationships']['editedUser']['data'] ?? null);
+        $this->assertNotEmpty($body['data'][0]['relationships']['hiddenUser']['data'] ?? null);
+        $this->assertCount(0, $individualLoads);
+    }
+
+    #[Test]
     public function hidden_groups_are_still_filtered_for_many_users()
     {
         $body = $this->listPostsForDiscussion();

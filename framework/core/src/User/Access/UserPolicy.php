@@ -55,4 +55,18 @@ class UserPolicy extends AbstractPolicy
 
         return $this->allow();
     }
+
+    public function moderateAccessTokens(User $actor, User $user): ?string
+    {
+        // Permission first, as in `editCredentials`: $user->isAdmin() loads groups.
+        if (! $actor->hasPermission('moderateAccessTokens')) {
+            return null;
+        }
+
+        if (! $actor->isAdmin() && $user->isAdmin()) {
+            return $this->deny();
+        }
+
+        return $this->allow();
+    }
 }
