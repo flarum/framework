@@ -40,6 +40,7 @@ beforeAll(() => {
   app.translator.addTranslations(flatten(jsYaml.load(readFileSync(resolve(testDir, '../../../../resources/locale/en.yml'), 'utf8'))) as any);
 
   // The bundle registers a lazy module once its chunk has loaded.
+  flarum.reg.add('core', 'admin/components/resource/ResourceActionModal', ResourceActionModal);
   flarum.reg.add('core', 'admin/components/resource/ResourceDeleteModal', ResourceDeleteModal);
 });
 
@@ -161,6 +162,7 @@ describe('the delete dialogs of the user list', () => {
     expect(submit(rowDialog())).toEqual([]);
     expect(rowDialog()).toHaveElement('.ResourceDeleteModal-cancel');
     expect(sentences(bulkDialog(), 2)).toEqual([NOT_ENABLED]);
+    expect(submit(bulkDialog())).toEqual([]);
   });
 
   it('follow a setting saved since the page was loaded, and its undoing when saving fails', async () => {
@@ -186,5 +188,10 @@ describe('the delete dialogs of the user list', () => {
     expect(submit(rowDialog('groups'))).toEqual([deleteLabel()]);
     expect(sentences(bulkDialog('groups'))).toEqual([IRREVERSIBLE]);
     expect(title(bulkDialog('groups'))).not.toBe(anonymizeTitle(2));
+
+    app.data.settings = setting('anonymization', '0', '0') as any;
+
+    expect(submit(rowDialog('groups'))).toHaveLength(1);
+    expect(submit(bulkDialog('groups'))).toHaveLength(1);
   });
 });

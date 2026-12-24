@@ -3,6 +3,7 @@ import { extend, override } from 'flarum/common/extend';
 import UsersDefinition from 'flarum/admin/resource/definitions/UsersDefinition';
 import defaultErasureMode from './utils/defaultErasureMode';
 
+import type ResourceActionModal from 'flarum/admin/components/resource/ResourceActionModal';
 import type ResourceDeleteModal from 'flarum/admin/components/resource/ResourceDeleteModal';
 
 const DELETE_MODAL = 'flarum/admin/components/resource/ResourceDeleteModal';
@@ -60,6 +61,12 @@ export default function extendUserDeletion() {
 
   extend<ResourceDeleteModal, 'footerItems'>(DELETE_MODAL, 'footerItems', function (items) {
     if (erasureMode(this) === null) items.remove('submit');
+  });
+
+  extend<ResourceActionModal, 'footerItems'>('flarum/admin/components/resource/ResourceActionModal', 'footerItems', function (items) {
+    const { definition, action } = this.attrs;
+
+    if (definition.type === 'users' && action.key === 'delete' && defaultErasureMode() === null) items.remove('submit');
   });
 
   extend<ResourceDeleteModal, 'bodyItems'>(DELETE_MODAL, 'bodyItems', function (items) {
