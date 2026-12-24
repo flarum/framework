@@ -167,6 +167,31 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
     });
   }
 
+  /**
+   * Leave out the discussions already listed when adding a page to the list.
+   *
+   * Pages are requested by offset, and a new post moves its discussion to the
+   * top. When it comes from below what is loaded, everything after it is one
+   * further down on the server, so the next page starts with a discussion the
+   * list already ends with.
+   *
+   * Only when there are pages to add to: a reload starts from none, and
+   * `revalidate()` settles what realtime added against the new first page.
+   */
+  protected parseResults(pg: number, results: ApiResponsePlural<Discussion>): void {
+    if (this.pages.length) {
+      const listed = new Set(this.getAllItems().map((discussion) => discussion.id()));
+
+      // The payload holds the links that tell whether there are more pages.
+      results = Object.assign(
+        results.filter((discussion) => !listed.has(discussion.id())),
+        { payload: results.payload }
+      );
+    }
+
+    super.parseResults(pg, results);
+  }
+
   protected getAllItems(): Discussion[] {
     // `getPages()` already prepends `extraDiscussions`, and `super` flattens
     // that — concatenating them again here would count them twice.
