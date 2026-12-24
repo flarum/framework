@@ -288,11 +288,22 @@
     background: var(--control-bg) !important;
   }
 
+  // Stays in view when the columns are wider than the table; the header, hovered and selected
+  // backgrounds above win over this one.
   &-actions {
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
     width: 1%;
     white-space: nowrap;
     text-align: end !important;
     padding-block: 0 !important;
+    background: var(--body-bg);
+
+    // Each sticky cell is a stacking context: lift the one with the open menu over the rows below.
+    &:has(.Dropdown.open) {
+      z-index: var(--zindex-dropdown);
+    }
   }
 
   &-rowMenuToggle {
