@@ -80,6 +80,10 @@ class ListQueriesTest extends TestCase
         $body = json_decode((string) $response->getBody(), true);
         $this->assertCount(7, $body['data']);
 
+        foreach ($body['data'] as $dialog) {
+            $this->assertTrue($dialog['attributes']['canSendMessage']);
+        }
+
         $lastMessages = array_filter($body['included'], fn (array $item) => $item['type'] === 'dialog-messages');
         $this->assertCount(7, $lastMessages);
 
@@ -94,11 +98,46 @@ class ListQueriesTest extends TestCase
             'Each last message reads the dialog it was listed under.'
         );
 
+        $this->assertVisibilityNotCheckedAgain($queries);
+
         // Alice's own groups are looked up once; everyone else's with the page.
         $this->assertLessThanOrEqual(
             1,
             count(array_filter($queries, fn (string $sql) => str_contains($sql, 'from "groups" inner join "group_user"') && str_contains($sql, '"group_user"."user_id" = ?'))),
             'The authors of the last messages come with their groups.'
+        );
+    }
+
+    #[Test]
+    public function listing_groups_does_not_check_again_that_each_is_the_members(): void
+    {
+        $this->setting('flarum-messages.allow_group_names', '1');
+
+        $db = $this->database();
+        $db->table('dialogs')->update(['type' => Dialog::GROUP, 'user_id' => 3]);
+        $db->enableQueryLog();
+
+        $response = $this->send($this->request('GET', '/api/dialogs', ['authenticatedAs' => 3]));
+        $body = json_decode((string) $response->getBody(), true);
+
+        $this->assertCount(7, $body['data']);
+
+        foreach ($body['data'] as $dialog) {
+            foreach (['canRename', 'canAddMembers', 'canRemoveMembers', 'canSendMessage'] as $flag) {
+                $this->assertTrue($dialog['attributes'][$flag], $flag);
+            }
+        }
+
+        $this->assertVisibilityNotCheckedAgain(array_column($db->getQueryLog(), 'query'));
+    }
+
+    /** @param string[] $queries */
+    protected function assertVisibilityNotCheckedAgain(array $queries): void
+    {
+        $this->assertEmpty(
+            // The table prefix, if there is one, is part of the alias.
+            array_filter($queries, fn (string $sql) => str_starts_with($sql, 'select exists(') && str_contains($sql, 'dialog_audience')),
+            'What the member may do in each conversation is decided without checking again that it is theirs.'
         );
     }
 }

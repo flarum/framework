@@ -17,6 +17,7 @@ use Flarum\Api\Sort\SortColumn;
 use Flarum\Bus\Dispatcher;
 use Flarum\Group\Group;
 use Flarum\Locale\Translator;
+use Flarum\Messages\Access\DialogPolicy;
 use Flarum\Messages\Access\MessagingPermission;
 use Flarum\Messages\Api\LoadNoticeSubjects;
 use Flarum\Messages\Command\AddDialogMembers;
@@ -148,7 +149,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
                 ->nullable()
                 ->maxLength(GroupNames::MAX_LENGTH)
                 ->get(fn (Dialog $dialog) => $this->names->of($dialog))
-                ->writable(fn (Dialog $dialog, Context $context) => $context->updating() && $this->names->canRename($context->getActor(), $dialog))
+                ->writable(fn (Dialog $dialog, Context $context) => $context->updating() && $this->canRename($dialog, $context))
                 ->set(function (Dialog $dialog, ?string $value, Context $context) {
                     $name = trim((string) $value) ?: null;
 
@@ -167,15 +168,15 @@ class DialogResource extends Resource\AbstractDatabaseResource
                 }),
             Schema\Boolean::make('canRename')
                 ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
-                ->get(fn (Dialog $dialog, Context $context) => $this->names->canRename($context->getActor(), $dialog)),
+                ->get(fn (Dialog $dialog, Context $context) => $this->canRename($dialog, $context)),
             Schema\Boolean::make('canAddMembers')
                 ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
-                ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canAddMembersTo($context->getActor(), $dialog)),
+                ->get(fn (Dialog $dialog, Context $context) => $this->allows('addMembers', $dialog, $context)),
             Schema\Boolean::make('canRemoveMembers')
                 ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
-                ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canRemoveMembersFrom($context->getActor(), $dialog)),
+                ->get(fn (Dialog $dialog, Context $context) => $this->allows('removeMembers', $dialog, $context)),
             Schema\Boolean::make('canRemoveAdministrators')
-                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self && MessagingPermission::canRemoveMembersFrom($context->getActor(), $dialog))
+                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self && $this->allows('removeMembers', $dialog, $context))
                 ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canRemoveAdministrators($context->getActor())),
             Schema\Str::make('type')
                 ->description('The dialog type. direct is a conversation between members.')
@@ -213,14 +214,13 @@ class DialogResource extends Resource\AbstractDatabaseResource
             Schema\Boolean::make('anyoneCanReply')
                 ->description('Whether members without messaging permission may reply.')
                 ->get(fn (Dialog $dialog) => (bool) $dialog->anyone_can_reply),
-            // Without the policy's own visibility query: a dialog serialised to
-            // the actor is already one of theirs. Only where dialogs are what
-            // was asked for, whose endpoints load the members' groups; a dialog
-            // included with each of its messages would look them up every time.
+            // Only where dialogs are what was asked for, whose endpoints load
+            // the members' groups; a dialog included with each of its messages
+            // would look them up every time.
             Schema\Boolean::make('canSendMessage')
                 ->description('Whether you can send a message in this dialog.')
                 ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
-                ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canSendIn($context->getActor(), $dialog)),
+                ->get(fn (Dialog $dialog, Context $context) => $this->allows('sendMessage', $dialog, $context)),
             Schema\Integer::make('lastReadMessageId')
                 ->description('ID of the last message you have read. Set it to mark the dialog as read up to that message.')
                 ->get(function (Dialog $dialog) {
@@ -282,6 +282,20 @@ class DialogResource extends Resource\AbstractDatabaseResource
                 ->type('users')
                 ->includable(),
         ];
+    }
+
+    /** No policy can allow a name where there can't be one. */
+    protected function canRename(Dialog $dialog, Context $context): bool
+    {
+        return $this->names->allowedFor($dialog) && $this->allows('rename', $dialog, $context);
+    }
+
+    /** Whether the policies allow it, in a dialog the endpoint has already found among the actor's. */
+    protected function allows(string $ability, Dialog $dialog, Context $context): bool
+    {
+        $actor = $context->getActor();
+
+        return DialogPolicy::whileVisible($actor, $dialog, fn () => $actor->can($ability, $dialog));
     }
 
     /**

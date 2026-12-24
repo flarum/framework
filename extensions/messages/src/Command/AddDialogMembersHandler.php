@@ -13,7 +13,6 @@ use Carbon\Carbon;
 use Flarum\Foundation\ValidationException;
 use Flarum\Group\Group;
 use Flarum\Locale\Translator;
-use Flarum\Messages\Access\MessagingPermission;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\Dialog\Event\MembersAdded;
 use Flarum\Messages\DialogEventMessages;
@@ -105,7 +104,7 @@ class AddDialogMembersHandler
 
             // Someone who left, or was taken out, isn't brought straight back by
             // whoever they left behind.
-            if ($states->contains(fn (UserDialogState $state) => $state->left_at !== null) && ! MessagingPermission::canRemoveMembersFrom($actor, $dialog)) {
+            if ($states->contains(fn (UserDialogState $state) => $state->left_at !== null) && $actor->cannot('removeMembers', $dialog)) {
                 throw new ValidationException([
                     'users' => $this->translator->trans('flarum-messages.lib.cannot_bring_back_message'),
                 ]);
