@@ -107,9 +107,9 @@ class ValidateCustomLess
         $versioner = $this->container->make(VersionerInterface::class);
         $this->container->instance(VersionerInterface::class, new FileVersioner($dummyDir));
 
-        $this->settings->delete('custom_less_error');
-
         try {
+            $this->settings->delete('custom_less_error');
+
             $this->assets->makeCss()->commit();
 
             foreach ($this->locales->getLocales() as $locale => $name) {
@@ -118,15 +118,14 @@ class ValidateCustomLess
         } catch (Less_Exception_Parser $e) {
             throw new ValidationException(['custom_less' => $e->getMessage()]);
         } finally {
+            $this->assets->setAssetsDir($assetsDir);
             $this->container->instance(VersionerInterface::class, $versioner);
+            $this->container->instance(SettingsRepositoryInterface::class, $settings);
         }
 
         if (! empty($this->settings->get('custom_less_error'))) {
             throw new ValidationException(['custom_less' => $this->settings->get('custom_less_error')]);
         }
-
-        $this->assets->setAssetsDir($assetsDir);
-        $this->container->instance(SettingsRepositoryInterface::class, $settings);
     }
 
     /**

@@ -9,6 +9,7 @@
 
 namespace Flarum\Tests\integration\forum;
 
+use Flarum\Frontend\Compiler\VersionerInterface;
 use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -21,6 +22,8 @@ class CustomLessRevisionTest extends TestCase
         // Compiling the full stylesheet (and its source map) needs more than
         // the default limit an isolated test process gets.
         ini_set('memory_limit', '512M');
+
+        $this->config('debug', false);
     }
 
     private function forumCssRevision(): ?string
@@ -54,5 +57,25 @@ class CustomLessRevisionTest extends TestCase
 
         $this->assertNotEquals($revision, $this->forumCssRevision());
         $this->assertEquals($this->forumCssHash(), $this->forumCssRevision());
+    }
+
+    #[Test]
+    public function a_rejected_save_does_not_record_a_revision()
+    {
+        $this->setting('custom_less', '.Test { color: red; }');
+
+        $this->send($this->request('GET', '/'));
+
+        $revision = $this->forumCssRevision();
+        $versioner = $this->app()->getContainer()->make(VersionerInterface::class);
+
+        $response = $this->send($this->request('POST', '/api/settings', [
+            'authenticatedAs' => 1,
+            'json' => ['custom_less' => '.Test { color: @undefined; }'],
+        ]));
+
+        $this->assertEquals(422, $response->getStatusCode());
+        $this->assertEquals($revision, $this->forumCssRevision());
+        $this->assertSame($versioner, $this->app()->getContainer()->make(VersionerInterface::class));
     }
 }
