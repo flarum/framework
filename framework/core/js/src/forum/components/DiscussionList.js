@@ -35,7 +35,11 @@ export default class DiscussionList extends Component {
       );
     }
 
-    if (state.isEmpty()) {
+    const pages = this.shownPages(state);
+    const hasRows = pages.some((discussions) => discussions.length);
+
+    // An extension can hide everything loaded so far while there is more to load.
+    if (!hasRows && (state.isEmpty() || !loading)) {
       const text = app.translator.trans('core.forum.discussion_list.empty_text');
       return (
         <div className="DiscussionList">
@@ -49,7 +53,7 @@ export default class DiscussionList extends Component {
     return (
       <div className={classList('DiscussionList', { 'DiscussionList--searchResults': state.isSearchResults() })}>
         <ul role="feed" aria-busy={isLoading} className="DiscussionList-discussions">
-          {this.shownPages(state).map((discussions) =>
+          {pages.map((discussions) =>
             discussions.map((discussion) => (
               <li key={discussion.id()} data-id={discussion.id()} role="article" aria-setsize="-1" aria-posinset={++position}>
                 <DiscussionListItem discussion={discussion} params={params} />
@@ -63,13 +67,12 @@ export default class DiscussionList extends Component {
   }
 
   /**
-   * The discussions to show from each loaded page.
+   * The discussions to show from each loaded page, in new arrays that are safe
+   * to change.
    *
-   * Pages are requested by offset, and a new post moves its discussion to the
-   * top. When it comes from below what is loaded, the next page starts with
-   * discussions an earlier page already has, which are left out here. The
-   * state's own pages stay whole: a list can work out its next offset from what
-   * they hold.
+   * Pages are requested by offset, so when a new post moves a discussion up,
+   * the next page can repeat some already listed. They are left out here and
+   * not in the state, whose pages a list can work out its next offset from.
    *
    * @param {import('../states/DiscussionListState').default} state
    * @return {import('../../common/models/Discussion').default[][]}
