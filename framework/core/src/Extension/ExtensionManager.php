@@ -44,7 +44,7 @@ class ExtensionManager
 
     protected ?string $enabledSetting = null;
 
-    /** @var string[] The installed ids in $enabledSetting. */
+    /** @var string[] The installed ids in. */
     protected array $enabledIdsFromSetting = [];
 
     public function __construct(
