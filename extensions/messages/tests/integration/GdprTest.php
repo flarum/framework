@@ -76,6 +76,23 @@ class GdprTest extends TestCase
     }
 
     #[Test]
+    public function exports_every_message_once_when_many_share_a_timestamp(): void
+    {
+        $now = Carbon::now();
+
+        foreach (array_chunk(range(1001, 4000), 100) as $ids) {
+            $this->database()->table('dialog_messages')->insert(array_map(fn (int $id) => [
+                'id' => $id, 'dialog_id' => 102, 'user_id' => 4, 'content' => 'Hi', 'number' => $id, 'created_at' => $now,
+            ], $ids));
+        }
+
+        $this->assertEqualsCanonicalizing(
+            array_map(fn (int $id) => "messages/message-$id.json", [102, ...range(1001, 4000)]),
+            array_map(array_key_first(...), $this->gdprDataType(Messages::class, 4)->export())
+        );
+    }
+
+    #[Test]
     public function anonymising_removes_the_members_addresses_and_keeps_the_rest(): void
     {
         $this->gdprDataType(Messages::class, 4)->anonymize();
