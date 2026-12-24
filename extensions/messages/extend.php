@@ -102,6 +102,10 @@ return [
 
     (new Extend\Event())
         ->listen(MessageSending::class, Listener\CheckMessageEmailAccess::class)
+        // Before the emails, which can fail on the sync queue. Not a
+        // subscriber: those are registered after every listener.
+        ->listen(DialogMessage\Event\Created::class, [Listener\RecordSending::class, 'whenMessageCreated'])
+        ->listen(Dialog\Event\MembersAdded::class, [Listener\RecordSending::class, 'whenMembersAdded'])
         ->listen(DialogMessage\Event\Created::class, Listener\SendNotificationWhenMessageSent::class)
         ->listen(DialogMessage\Event\Created::class, Listener\UpdateMentionsMetadataWhenVisible::class)
         ->listen(DialogMessage\Event\Revised::class, Listener\UpdateMentionsMetadataWhenVisible::class)

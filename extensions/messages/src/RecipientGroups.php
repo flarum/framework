@@ -36,4 +36,26 @@ class RecipientGroups
             && in_array($group->id, $this->ids(), true)
             && (! $group->is_hidden || $actor->can('viewHiddenGroups'));
     }
+
+    /**
+     * How many members the Groups have, besides the actor, counting only those
+     * the actor may address: others are refused anyway, and their size isn't
+     * the actor's to learn from being throttled or not.
+     *
+     * @param int[] $groupIds
+     */
+    public function countMembers(array $groupIds, User $actor): int
+    {
+        $groupIds = array_intersect(array_unique($groupIds), $this->ids());
+
+        if (! $groupIds || ! $actor->hasPermission(self::PERMISSION)) {
+            return 0;
+        }
+
+        return (int) UserDialogState::query()->getConnection()->table('group_user')
+            ->whereIn('group_id', $groupIds)
+            ->where('user_id', '!=', $actor->id)
+            ->distinct()
+            ->count('user_id');
+    }
 }
