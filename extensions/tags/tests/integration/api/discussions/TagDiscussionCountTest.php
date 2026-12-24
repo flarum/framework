@@ -153,7 +153,7 @@ class TagDiscussionCountTest extends TestCase
         $data = [
             'relationships' => [
                 'tags' => [
-                    'data' => array_map(fn (int $id) => ['type' => 'tags', 'id' => $id], $tagIds),
+                    'data' => array_map(fn (int $id): array => ['type' => 'tags', 'id' => $id], $tagIds),
                 ],
             ],
         ];
@@ -247,7 +247,7 @@ class TagDiscussionCountTest extends TestCase
         $actual = Tag::query()
             ->whereIn('id', array_keys($expected))
             ->pluck('discussion_count', 'id')
-            ->map(fn ($count) => (int) $count)
+            ->map(fn ($count): int => (int) $count)
             ->all();
 
         ksort($actual);

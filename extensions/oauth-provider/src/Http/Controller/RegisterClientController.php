@@ -77,7 +77,7 @@ class RegisterClientController implements RequestHandlerInterface
             'logo_uri' => $client->logo_uri,
             'client_uri' => $client->client_uri,
             'scope' => $client->scopes ? implode(' ', $client->scopes) : null,
-        ], fn ($value) => $value !== null), 201, ['Cache-Control' => 'no-store']);
+        ], fn ($value): bool => $value !== null), 201, ['Cache-Control' => 'no-store']);
     }
 
     /**

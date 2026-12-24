@@ -31,9 +31,9 @@ class WritablePaths implements PrerequisiteInterface
     private function getMissingPaths(): Collection
     {
         return $this->paths
-            ->reject(function ($path) {
+            ->reject(function ($path): bool {
                 return file_exists($path);
-            })->map(function ($path) {
+            })->map(function ($path): array {
                 return [
                     'message' => 'The '.$this->getAbsolutePath($path).' directory doesn\'t exist',
                     'detail' => 'This directory is necessary for the installation. Please create the folder.',
@@ -44,9 +44,9 @@ class WritablePaths implements PrerequisiteInterface
     private function getNonWritablePaths(): Collection
     {
         return $this->paths
-            ->filter(function ($path) {
+            ->filter(function ($path): bool {
                 return file_exists($path) && ! is_writable($path);
-            })->map(function ($path, $index) {
+            })->map(function ($path, $index): array {
                 return [
                     'message' => 'The '.$this->getAbsolutePath($path).' directory is not writable.',
                     'detail' => 'Please make sure your web server/PHP user has write access to this directory'.(in_array($index, $this->wildcards) ? ' and its contents' : '').'. Read the <a href="https://docs.flarum.org/install/#folder-ownership">installation documentation</a> for a detailed explanation and steps to resolve this error.'

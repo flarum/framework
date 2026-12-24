@@ -193,7 +193,7 @@ abstract class Controller implements HttpServerInterface
 
     protected function contentLength(array $headers): int
     {
-        $value = (string) (collect($headers)->first(function ($values, $header) {
+        $value = (string) (collect($headers)->first(function ($values, $header): bool {
             return \strtolower($header) === 'content-length';
         })[0] ?? '0');
 

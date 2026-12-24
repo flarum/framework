@@ -46,7 +46,7 @@ class Repositories
     public function all(): array
     {
         return array_map(
-            fn (array $repo) => array_merge($repo, ['name' => self::redact($repo['name']), 'url' => self::redact($repo['url'])]),
+            fn (array $repo): array => array_merge($repo, ['name' => self::redact($repo['name']), 'url' => self::redact($repo['url'])]),
             $this->unredacted()
         );
     }
@@ -253,7 +253,7 @@ class Repositories
 
         if ($query !== '') {
             $query = '?'.implode('&', array_map(
-                fn (string $pair) => $pair === '' ? '' : (str_contains($pair, '=') ? strstr($pair, '=', true).'=***' : '***'),
+                fn (string $pair): string => $pair === '' ? '' : (str_contains($pair, '=') ? strstr($pair, '=', true).'=***' : '***'),
                 explode('&', substr($query, 1))
             ));
         }
@@ -268,6 +268,6 @@ class Repositories
      */
     public static function redactUrls(string $text): string
     {
-        return (string) preg_replace_callback('#[a-z][a-z0-9+.-]*://[^\s"\'<>]+#i', fn (array $m) => self::redact($m[0]), $text);
+        return (string) preg_replace_callback('#[a-z][a-z0-9+.-]*://[^\s"\'<>]+#i', fn (array $m): string => self::redact($m[0]), $text);
     }
 }

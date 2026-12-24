@@ -218,7 +218,7 @@ class RunStore
             }
         }
 
-        usort($runs, fn (Run $a, Run $b) => $b->startedAt <=> $a->startedAt);
+        usort($runs, fn (Run $a, Run $b): int => $b->startedAt <=> $a->startedAt);
 
         return $runs;
     }
@@ -247,8 +247,8 @@ class RunStore
             'packages' => array_values(array_filter((array) ($manifest['packages'] ?? []), 'is_string')),
             'mode' => (string) ($manifest['mode'] ?? 'update'),
             // The database changes undoing would reverse; see MigrationLedger.
-            'migrations' => array_values(array_map(fn ($m) => (string) ($m['migration'] ?? ''), (array) $migrations)),
-            'abandoned' => array_values(array_filter((array) ($plan['abandoned'] ?? []), fn ($a) => is_array($a) && is_string($a['package'] ?? null))),
+            'migrations' => array_values(array_map(fn ($m): string => (string) ($m['migration'] ?? ''), (array) $migrations)),
+            'abandoned' => array_values(array_filter((array) ($plan['abandoned'] ?? []), fn ($a): bool => is_array($a) && is_string($a['package'] ?? null))),
             'undoable' => $this->undoable($run),
         ];
     }

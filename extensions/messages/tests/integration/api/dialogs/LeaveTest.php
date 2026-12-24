@@ -44,7 +44,7 @@ class LeaveTest extends TestCase
         $this->extension('flarum-messages');
 
         $this->extend(
-            (new Extend\Event())->listen(UserLeft::class, fn (UserLeft $event) => self::$left[] = $event)
+            (new Extend\Event())->listen(UserLeft::class, fn (UserLeft $event): UserLeft => self::$left[] = $event)
         );
 
         $this->prepareDatabase([

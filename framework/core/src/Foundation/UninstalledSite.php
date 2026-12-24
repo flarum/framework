@@ -22,6 +22,7 @@ use Illuminate\Filesystem\FilesystemServiceProvider;
 use Illuminate\Validation\ValidationServiceProvider;
 use Illuminate\View\Engines\EngineResolver;
 use Illuminate\View\Engines\PhpEngine;
+use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
 use Monolog\Formatter\LineFormatter;
 use Monolog\Handler\StreamHandler;
@@ -72,7 +73,7 @@ class UninstalledSite implements SiteInterface
             UninstalledSettingsRepository::class
         );
 
-        $app->singleton('view', function ($app) {
+        $app->singleton('view', function ($app): Factory {
             $engines = new EngineResolver();
             $engines->register('php', function () use ($app) {
                 return $app->make(PhpEngine::class);
@@ -117,7 +118,7 @@ class UninstalledSite implements SiteInterface
 
         // Register Laravel's Log Context Repository for Laravel 12 compatibility.
         // Note: Using string instead of ::class because this class only exists in laravel/framework.
-        $container->singleton('Illuminate\Log\Context\Repository', function () {
+        $container->singleton('Illuminate\Log\Context\Repository', function (): \Flarum\Log\Context\Repository {
             return new \Flarum\Log\Context\Repository();
         });
     }

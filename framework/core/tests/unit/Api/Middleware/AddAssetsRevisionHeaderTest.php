@@ -35,7 +35,7 @@ class AddAssetsRevisionHeaderTest extends TestCase
         $order = [];
 
         $revision = m::mock(AssetsRevision::class);
-        $revision->shouldReceive('token')->once()->andReturnUsing(function () use (&$order) {
+        $revision->shouldReceive('token')->once()->andReturnUsing(function () use (&$order): string {
             $order[] = 'token';
 
             return 'abc123';

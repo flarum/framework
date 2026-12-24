@@ -65,7 +65,7 @@ $steps = new class($plan, $logPath, $killInside) implements Steps {
 };
 
 $store = new RunStore(EnglishTranslator::make(), $dir);
-$runner = new StepRunner(EnglishTranslator::make(), $store, $steps, fn () => time(), $dir.'/locks');
+$runner = new StepRunner(EnglishTranslator::make(), $store, $steps, fn (): int => time(), $dir.'/locks');
 
 if ($store->load($runId) === null) {
     $runner->begin($runId);

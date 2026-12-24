@@ -243,7 +243,7 @@ class AdminConnections
                 'guardrail_id' => $guardrailId,
                 'guardrail_version' => $guardrailVersion,
             ],
-            fn ($value) => $value !== null && $value !== ''
+            fn ($value): bool => $value !== null && $value !== ''
         );
     }
 

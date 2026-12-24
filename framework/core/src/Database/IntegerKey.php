@@ -39,13 +39,13 @@ class IntegerKey
      */
     public static function filter(Model $model, array $ids, ?string $column = null): array
     {
-        $ids = array_filter($ids, fn ($id) => ctype_digit((string) $id));
+        $ids = array_filter($ids, fn ($id): bool => ctype_digit((string) $id));
 
         if ($model->getConnection()->getDriverName() !== 'pgsql') {
             return $ids;
         }
 
-        $outOfRange = array_filter($ids, fn ($id) => ! self::atMost((string) $id, self::INT_MAX));
+        $outOfRange = array_filter($ids, fn ($id): bool => ! self::atMost((string) $id, self::INT_MAX));
 
         if ($outOfRange === []) {
             return $ids;
@@ -57,7 +57,7 @@ class IntegerKey
             default => null,
         };
 
-        return array_filter($ids, fn ($id) => $max === null || self::atMost((string) $id, $max));
+        return array_filter($ids, fn ($id): bool => $max === null || self::atMost((string) $id, $max));
     }
 
     /**

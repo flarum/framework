@@ -48,7 +48,7 @@ class LocaleManagerClearCacheTest extends TestCase
 
         // Report every warning, and escalate it as some error handlers do.
         $reporting = error_reporting(E_ALL);
-        set_error_handler(function (int $level, string $message, string $file, int $line) {
+        set_error_handler(function (int $level, string $message, string $file, int $line): bool {
             if (error_reporting() & $level) {
                 throw new \ErrorException($message, 0, $level, $file, $line);
             }

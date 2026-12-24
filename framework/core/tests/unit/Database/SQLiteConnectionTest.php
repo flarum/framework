@@ -19,7 +19,7 @@ class SQLiteConnectionTest extends TestCase
     #[Test]
     public function the_casefold_function_exists_on_a_lazily_opened_connection(): void
     {
-        $connection = new SQLiteConnection(fn () => $this->pdo());
+        $connection = new SQLiteConnection(fn (): PDO => $this->pdo());
 
         $this->assertSame('über', $this->fold($connection->getPdo()));
     }
@@ -37,7 +37,7 @@ class SQLiteConnectionTest extends TestCase
     public function the_casefold_function_exists_on_the_read_connection(): void
     {
         $connection = new SQLiteConnection($this->pdo());
-        $connection->setReadPdo(fn () => $this->pdo());
+        $connection->setReadPdo(fn (): PDO => $this->pdo());
 
         $this->assertSame('über', $this->fold($connection->getReadPdo()));
     }
@@ -72,7 +72,7 @@ class SQLiteConnectionTest extends TestCase
     public function the_casefold_function_exists_on_the_direct_connection(): void
     {
         $connection = new SQLiteConnection($this->pdo());
-        $connection->setDirectPdo(fn () => $this->pdo());
+        $connection->setDirectPdo(fn (): PDO => $this->pdo());
 
         $this->assertSame('über', $this->fold($connection->getDirectPdo()));
     }

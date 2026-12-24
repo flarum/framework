@@ -178,7 +178,7 @@ class CoreOverrides
 
         preg_match_all('/^\s*(?:(?:final|abstract|readonly)\s+)*(?:class|interface|trait|enum)\s+([A-Za-z_][A-Za-z0-9_]*)/m', $head, $m);
 
-        return array_map(fn (string $class) => $ns[1].'\\'.$class, $m[1]);
+        return array_map(fn (string $class): string => $ns[1].'\\'.$class, $m[1]);
     }
 
     protected static function isFlarums(string $namespace): bool

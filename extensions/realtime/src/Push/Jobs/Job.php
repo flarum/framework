@@ -86,7 +86,7 @@ abstract class Job extends AbstractJob
 
         if ($visible) {
             /** @var Collection&iterable<User> */
-            return $users->filter(function (User $user) use ($visible) {
+            return $users->filter(function (User $user) use ($visible): bool {
                 return $this->visibleTo($visible, $user);
             })->values();
         }

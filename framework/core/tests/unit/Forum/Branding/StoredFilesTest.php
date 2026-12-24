@@ -28,7 +28,7 @@ class StoredFilesTest extends TestCase
 
         $stored = [];
         $disk = m::mock(Cloud::class);
-        $disk->shouldReceive('put')->andReturnUsing(function (string $path, string $contents, array $options = []) use (&$stored) {
+        $disk->shouldReceive('put')->andReturnUsing(function (string $path, string $contents, array $options = []) use (&$stored): bool {
             $stored[pathinfo($path, PATHINFO_EXTENSION)] = $options;
 
             return true;

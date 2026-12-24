@@ -27,8 +27,8 @@ class PostResourceFields
             Schema\Boolean::make('isLiked')
                 ->description('Write-only: set to true to like the post as you, false to unlike it.')
                 ->visible(false)
-                ->writable(fn (Post $post, Context $context) => $context->getActor()->can('like', $post))
-                ->set(function (Post $post, bool $liked, Context $context) {
+                ->writable(fn (Post $post, Context $context): bool => $context->getActor()->can('like', $post))
+                ->set(function (Post $post, bool $liked, Context $context): void {
                     $actor = $context->getActor();
 
                     $currentlyLiked = $post->likes()->where('user_id', $actor->id)->exists();
@@ -45,7 +45,7 @@ class PostResourceFields
                 }),
 
             Schema\Boolean::make('canLike')
-                ->get(fn (Post $post, Context $context) => $context->getActor()->can('like', $post)),
+                ->get(fn (Post $post, Context $context): bool => $context->getActor()->can('like', $post)),
             Schema\Integer::make('likesCount')
                 ->description('Number of users who liked the post.')
                 ->countRelation('likes'),
@@ -54,7 +54,7 @@ class PostResourceFields
                 ->description('Some of the users who liked the post, you first when you did.')
                 ->type('users')
                 ->includable()
-                ->scope(function (BelongsToMany $query, Context $context) {
+                ->scope(function (BelongsToMany $query, Context $context): void {
                     $actor = $context->getActor();
                     $grammar = $query->getQuery()->getGrammar();
 

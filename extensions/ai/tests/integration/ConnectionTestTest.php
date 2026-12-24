@@ -42,7 +42,7 @@ class ConnectionTestTest extends TestCase
 
     protected function fakeReply(): void
     {
-        $event = fn (string $type, array $data) => "event: $type\ndata: ".json_encode(['type' => $type] + $data)."\n\n";
+        $event = fn (string $type, array $data): string => "event: $type\ndata: ".json_encode(['type' => $type] + $data)."\n\n";
 
         Http::fake(['api.anthropic.test/*' => Http::response(
             $event('message_start', ['message' => ['id' => 'msg_1', 'model' => 'claude-test', 'usage' => ['input_tokens' => 12, 'output_tokens' => 0]]])
@@ -76,7 +76,7 @@ class ConnectionTestTest extends TestCase
         ob_start();
         $response->getBody()->getContents();
 
-        return array_map(fn (string $line) => json_decode($line, true), explode("\n", trim((string) ob_get_clean())));
+        return array_map(fn (string $line): mixed => json_decode($line, true), explode("\n", trim((string) ob_get_clean())));
     }
 
     protected function sentToProvider(): array

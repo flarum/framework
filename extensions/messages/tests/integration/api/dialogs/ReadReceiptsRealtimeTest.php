@@ -72,7 +72,7 @@ class ReadReceiptsRealtimeTest extends TestCase
             'private-user=4' => new stdClass(),
             'private-user=5' => new stdClass(),
         ]]);
-        $pusher->method('trigger')->willReturnCallback(function ($channels, $event, $data) {
+        $pusher->method('trigger')->willReturnCallback(function ($channels, $event, $data): \stdClass {
             $this->pushed[] = [$channels, $event, $data];
 
             return new stdClass();

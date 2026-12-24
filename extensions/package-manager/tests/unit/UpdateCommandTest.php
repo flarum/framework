@@ -509,7 +509,7 @@ class UpdateCommandTest extends TestCase
         $this->assertNull($this->store()->latest(), 'nothing was started');
 
         // Asking again finds the same candidate, which is still refused.
-        $tester = $this->runCommand(['packages' => ['a/thing'], '--repin' => true], recheck: fn () => null);
+        $tester = $this->runCommand(['packages' => ['a/thing'], '--repin' => true], recheck: fn (): null => null);
 
         $this->assertSame(1, $tester->getStatusCode());
         $this->assertStringContainsString('a/thing is pinned at 1.0.0 and no newer version was found', $tester->getDisplay());
@@ -613,7 +613,7 @@ class UpdateCommandTest extends TestCase
     {
         $store = $this->store();
 
-        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir), fn (): int => time()), $recheck ?? fn () => throw new \LogicException('No re-check expected.')) extends UpdateCommand {
+        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir), fn (): int => time()), $recheck ?? fn (): never => throw new \LogicException('No re-check expected.')) extends UpdateCommand {
             /** @var callable():void */
             private $recheckWith;
 

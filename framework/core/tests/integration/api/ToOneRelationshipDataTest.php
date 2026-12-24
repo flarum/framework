@@ -34,7 +34,7 @@ class ToOneRelationshipDataTest extends TestCase
         ]);
 
         $this->extend(
-            (new Extend\ApiResource(UserResource::class))->fields(fn () => [
+            (new Extend\ApiResource(UserResource::class))->fields(fn (): array => [
                 $this->relationship('single')->type('users'),
                 $this->relationship('polymorphic')->type(['users', 'groups']),
                 $this->relationship('custom')->type('users')->deserialize(fn (mixed $value) => $value),
@@ -127,8 +127,8 @@ class ToOneRelationshipDataTest extends TestCase
         return ToOne::make($name)
             ->nullable()
             ->writable()
-            ->get(fn () => null)
-            ->set(function (User $user, mixed $value) {
+            ->get(fn (): null => null)
+            ->set(function (User $user, mixed $value): void {
                 $this->received = $value;
             });
     }

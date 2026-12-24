@@ -41,10 +41,10 @@ class RelatedRecordsTest extends TestCase
         $this->setting('flarum-audit.limitedActions', '');
 
         $date = '2022-01-01 12:00:00';
-        $discussion = fn (int $id, string $title, array $attributes = []) => [
+        $discussion = fn (int $id, string $title, array $attributes = []): array => [
             'id' => $id, 'title' => $title, 'user_id' => 3, 'created_at' => $date, 'comment_count' => 1, ...$attributes,
         ];
-        $post = fn (int $id, int $discussionId, int $number, string $content, array $attributes = []) => [
+        $post = fn (int $id, int $discussionId, int $number, string $content, array $attributes = []): array => [
             'id' => $id, 'discussion_id' => $discussionId, 'number' => $number, 'user_id' => 3, 'type' => 'comment',
             'content' => "<t><p>$content</p></t>", 'created_at' => $date, ...$attributes,
         ];
@@ -101,7 +101,7 @@ class RelatedRecordsTest extends TestCase
         $this->app();
         $this->database()->table('group_permission')->where('group_id', Group::MODERATOR_ID)->delete();
         $this->database()->table('group_permission')->insert(array_map(
-            fn (string $permission) => ['group_id' => Group::MODERATOR_ID, 'permission' => $permission],
+            fn (string $permission): array => ['group_id' => Group::MODERATOR_ID, 'permission' => $permission],
             $permissions
         ));
     }
@@ -122,7 +122,7 @@ class RelatedRecordsTest extends TestCase
 
         return [
             'entries' => Arr::keyBy($document['data'], 'id'),
-            'included' => array_map(fn (array $record) => $record['type'].'/'.$record['id'], $document['included'] ?? []),
+            'included' => array_map(fn (array $record): string => $record['type'].'/'.$record['id'], $document['included'] ?? []),
             'body' => $body,
         ];
     }
@@ -273,7 +273,7 @@ class RelatedRecordsTest extends TestCase
         // The first request also loads settings and permissions, which are then cached.
         $this->fetchLog();
 
-        $few = $this->countQueries(fn () => $this->fetchLog(2, ['page' => ['limit' => 50]]));
+        $few = $this->countQueries(fn (): array => $this->fetchLog(2, ['page' => ['limit' => 50]]));
 
         $rows = [];
         foreach (range(1, 20) as $i) {

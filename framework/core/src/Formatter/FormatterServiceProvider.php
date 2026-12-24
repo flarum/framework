@@ -22,7 +22,7 @@ class FormatterServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.formatter', function (Container $container) {
+        $this->container->singleton('flarum.formatter', function (Container $container): Formatter {
             return new Formatter(
                 new Repository($container->make('cache.filestore')),
                 $container[Paths::class]->storage.'/formatter',

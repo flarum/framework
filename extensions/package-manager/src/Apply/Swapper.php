@@ -44,7 +44,7 @@ class Swapper
      */
     public static function order(array $plan): array
     {
-        usort($plan, fn (Change $a, Change $b) => (int) ($a->package === 'flarum/core') <=> (int) ($b->package === 'flarum/core'));
+        usort($plan, fn (Change $a, Change $b): int => (int) ($a->package === 'flarum/core') <=> (int) ($b->package === 'flarum/core'));
 
         return $plan;
     }
@@ -79,7 +79,7 @@ class Swapper
      */
     public function admit(array $plan, bool $here = false): void
     {
-        $packages = fn (array $changes): array => array_column(array_map(fn (Change $c) => [$c->package, $c->relativePath()], array_filter($changes, fn (Change $c) => $c->package !== self::OWN_PACKAGE)), 1, 0);
+        $packages = fn (array $changes): array => array_column(array_map(fn (Change $c): array => [$c->package, $c->relativePath()], array_filter($changes, fn (Change $c): bool => $c->package !== self::OWN_PACKAGE)), 1, 0);
 
         try {
             $files = AutoloadFiles::admit($this->vendorDir, $packages($plan));
@@ -91,7 +91,7 @@ class Swapper
             return;
         }
 
-        $added = AutoloadFiles::admit($this->vendorDir, $packages(array_filter($plan, fn (Change $c) => $c->op === Change::ADD)));
+        $added = AutoloadFiles::admit($this->vendorDir, $packages(array_filter($plan, fn (Change $c): bool => $c->op === Change::ADD)));
 
         foreach (array_intersect_key($files, $added) as $id => $file) {
             if (empty($GLOBALS['__composer_autoload_files'][$id])) {
@@ -120,7 +120,7 @@ class Swapper
 
             return AutoloadFiles::withdraw(
                 $this->vendorDir,
-                array_map(fn (Change $c) => $c->relativePath(), $plan),
+                array_map(fn (Change $c): string => $c->relativePath(), $plan),
                 rtrim($this->vendorDir, '/').'/'.self::OWN_BOOTSTRAP
             ) !== [] || $redirected;
         } catch (\RuntimeException $e) {
@@ -137,7 +137,7 @@ class Swapper
      */
     public function protectOwnBootstrap(array $plan): bool
     {
-        $own = array_values(array_filter($plan, fn (Change $c) => $c->package === self::OWN_PACKAGE));
+        $own = array_values(array_filter($plan, fn (Change $c): bool => $c->package === self::OWN_PACKAGE));
 
         if ($own === []) {
             return false;

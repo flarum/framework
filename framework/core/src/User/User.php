@@ -483,7 +483,7 @@ class User extends AbstractModel
      */
     public function getPreferencesAttribute(?string $value): array
     {
-        $defaults = array_map(function ($value) {
+        $defaults = array_map(function (array $value) {
             return $value['default'];
         }, static::$preferences);
 

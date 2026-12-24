@@ -96,7 +96,7 @@ class MarkConversationsReadTool extends Tool
         }
 
         if (! $marked) {
-            throw new ToolError(implode("\n", array_map(fn (array $failure) => "{$failure['id']}: {$failure['error']}", $failed)));
+            throw new ToolError(implode("\n", array_map(fn (array $failure): string => "{$failure['id']}: {$failure['error']}", $failed)));
         }
 
         return array_filter(['marked' => $marked, 'failed' => $failed]);

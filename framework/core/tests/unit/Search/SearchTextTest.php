@@ -57,12 +57,12 @@ class SearchTextTest extends TestCase
     #[Test]
     public function limits_how_many_parts_there_are()
     {
-        $repeated = new SearchText(implode(' ', array_map(fn (int $i) => "word$i \"red\"", range(1, 500))));
+        $repeated = new SearchText(implode(' ', array_map(fn (int $i): string => "word$i \"red\"", range(1, 500))));
 
         $this->assertSame(['red'], $repeated->phrases);
         $this->assertLessThanOrEqual(SearchText::MAX_PHRASES + 1, count($repeated->segments));
 
-        $different = new SearchText(implode(' ', array_map(fn (int $i) => "\"phrase $i\"", range(1, 500))));
+        $different = new SearchText(implode(' ', array_map(fn (int $i): string => "\"phrase $i\"", range(1, 500))));
 
         $this->assertCount(SearchText::MAX_PHRASES, $different->phrases);
     }

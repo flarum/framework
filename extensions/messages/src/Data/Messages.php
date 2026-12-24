@@ -113,7 +113,7 @@ class Messages extends Type
                 if ($flag && $this->holdsCopies($flag)) {
                     $flag->snapshot = ['messages' => array_values(array_filter(
                         $flag->snapshot['messages'] ?? [],
-                        fn (array $message) => ($message['userId'] ?? null) !== $this->user->id
+                        fn (array $message): bool => ($message['userId'] ?? null) !== $this->user->id
                     ))];
                     $flag->save();
                 }

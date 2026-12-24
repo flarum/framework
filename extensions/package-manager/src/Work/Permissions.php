@@ -98,7 +98,7 @@ class Permissions
         return $this->translator->trans('flarum-extension-manager.api.permissions.blocked', ['count' => count($blocked), 'user' => $user])
             ."\n  chown -R $user ".escapeshellarg($this->vendorPath).' '
             .escapeshellarg($this->storagePath)."\n"
-            .implode("\n", array_map(fn ($p) => '  '.$p, $shown))
+            .implode("\n", array_map(fn ($p): string => '  '.$p, $shown))
             .($more > 0 ? "\n  ".$this->translator->trans('flarum-extension-manager.api.permissions.and_more', ['count' => $more]) : '');
     }
 
@@ -123,7 +123,7 @@ class Permissions
             $items = new RecursiveIteratorIterator(
                 new RecursiveCallbackFilterIterator(
                     new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
-                    fn ($item) => ! StaleCache::isSetAside($item->getFilename())
+                    fn ($item): bool => ! StaleCache::isSetAside($item->getFilename())
                 ),
                 RecursiveIteratorIterator::SELF_FIRST
             );

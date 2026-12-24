@@ -27,7 +27,7 @@ class AddTranslations
 
     public function forFrontend(string $name): static
     {
-        $this->filter = function (string $id) use ($name) {
+        $this->filter = function (string $id) use ($name): int|false {
             return preg_match('/^.+(?:\.|::)(?:'.$name.'|lib)\./', $id);
         };
 
@@ -36,8 +36,8 @@ class AddTranslations
 
     public function to(Assets $assets): void
     {
-        $assets->localeJs(function (SourceCollector $sources, string $locale) {
-            $sources->addString(function () use ($locale) {
+        $assets->localeJs(function (SourceCollector $sources, string $locale): void {
+            $sources->addString(function () use ($locale): string {
                 $translations = $this->getTranslations($locale);
 
                 return 'app.translator.addTranslations('.json_encode($translations).')';

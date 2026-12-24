@@ -81,7 +81,7 @@ class SendMessageNotificationsJob extends AbstractJob
             ->with('groups')
             ->chunkById(500, function ($batch) use ($eligible, $lookedUpMark, $notifications, $blueprint) {
                 $users = $batch
-                    ->filter(fn (User $user) => ! $this->message->user || $this->message->user->can('message', $user))
+                    ->filter(fn (User $user): bool => ! $this->message->user || $this->message->user->can('message', $user))
                     ->all();
                 if (! $users) {
                     return;
@@ -89,7 +89,7 @@ class SendMessageNotificationsJob extends AbstractJob
 
                 // State alone never grants individual access.
                 UserDialogState::query()->getConnection()->table('dialog_user')->insertOrIgnore(array_map(
-                    fn (User $user) => ['dialog_id' => $this->message->dialog_id, 'user_id' => $user->id, 'joined_at' => Carbon::now(), 'is_recipient' => false, 'last_notified_message_id' => 0],
+                    fn (User $user): array => ['dialog_id' => $this->message->dialog_id, 'user_id' => $user->id, 'joined_at' => Carbon::now(), 'is_recipient' => false, 'last_notified_message_id' => 0],
                     $users
                 ));
 
@@ -101,7 +101,7 @@ class SendMessageNotificationsJob extends AbstractJob
                 $claimed = array_fill_keys(UserDialogState::query()->where('dialog_id', $this->message->dialog_id)
                     ->whereIntegerInRaw('user_id', $ids)->where('last_notified_message_id', $this->message->id)
                     ->pluck('user_id')->all(), true);
-                $users = array_values(array_filter($users, fn (User $user) => isset($claimed[$user->id])));
+                $users = array_values(array_filter($users, fn (User $user): bool => isset($claimed[$user->id])));
 
                 // This notification is email-only, so sync has no alert records to reconcile across batches.
                 $notifications->sync($blueprint, $users);

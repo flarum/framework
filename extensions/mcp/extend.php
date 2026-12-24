@@ -51,7 +51,7 @@ return [
     new Scope(McpContext::SCOPE_WRITE, 'Post and make changes as you through AI assistants and other MCP clients'),
 
     new OAuthResource(
-        fn (UrlGenerator $url) => $url->to('forum')->route('mcp'),
+        fn (UrlGenerator $url): string => $url->to('forum')->route('mcp'),
         [McpContext::SCOPE_READ, McpContext::SCOPE_WRITE],
     ),
 
@@ -120,7 +120,7 @@ return [
     // Bundled integrations. Capabilities go through the same extender third
     // parties use, each registered on behalf of the extension it integrates.
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-tags', fn () => [
+        ->whenExtensionEnabled('flarum-tags', fn (): array => [
             (new Mcp('flarum-tags'))
                 ->tool(Integration\Tags\ListTagsTool::class)
                 ->extendTool('search_discussions', schema: Integration\Tags\TagArguments::searchSchema(...), handler: Integration\Tags\TagArguments::searchHandler(...))
@@ -128,26 +128,26 @@ return [
                 ->instructions(new Integration\Tags\TagsInstructions())
                 ->describe('tags', 'Tags that discussions are filed under. Primary tags are ordered and can have child tags; secondary tags are not. list_tags shows the tree.'),
         ])
-        ->whenExtensionEnabled('flarum-likes', fn () => [
+        ->whenExtensionEnabled('flarum-likes', fn (): array => [
             (new Mcp('flarum-likes'))
                 ->tool(Integration\Likes\LikePostTool::class)
                 ->tool(Integration\Likes\UnlikePostTool::class),
         ])
-        ->whenExtensionEnabled('flarum-subscriptions', fn () => [
+        ->whenExtensionEnabled('flarum-subscriptions', fn (): array => [
             (new Mcp('flarum-subscriptions'))
                 ->tool(Integration\Subscriptions\FollowDiscussionTool::class),
         ])
-        ->whenExtensionEnabled('flarum-lock', fn () => [
+        ->whenExtensionEnabled('flarum-lock', fn (): array => [
             (new Mcp('flarum-lock'))
                 ->ability('discussion.lock', 'Lock discussions')
                 ->instructions(new Integration\Lock\LockInstructions()),
         ])
-        ->whenExtensionEnabled('flarum-sticky', fn () => [
+        ->whenExtensionEnabled('flarum-sticky', fn (): array => [
             (new Mcp('flarum-sticky'))
                 ->ability('discussion.sticky', 'Sticky discussions')
                 ->instructions(new Integration\Sticky\StickyInstructions()),
         ])
-        ->whenExtensionEnabled('flarum-messages', fn () => [
+        ->whenExtensionEnabled('flarum-messages', fn (): array => [
             (new Mcp('flarum-messages'))
                 // Listing marks reports seen, as with flags.
                 ->hideEndpoint('dialog-message-flags', 'index')
@@ -162,28 +162,28 @@ return [
                 ->describe('dialogs', 'Your private conversations (dialogs) with other members. list_conversations and read_conversation read them.')
                 ->describe('dialog-messages', 'Messages in private conversations. send_message sends one.'),
         ])
-        ->whenExtensionEnabled('flarum-mentions', fn () => [
+        ->whenExtensionEnabled('flarum-mentions', fn (): array => [
             (new Mcp('flarum-mentions'))
                 ->instructions(new Integration\Mentions\MentionInstructions()),
         ])
-        ->when(fn (ExtensionManager $extensions) => $extensions->isEnabled('flarum-mentions') && $extensions->isEnabled('flarum-tags'), fn () => [
+        ->when(fn (ExtensionManager $extensions): bool => $extensions->isEnabled('flarum-mentions') && $extensions->isEnabled('flarum-tags'), fn (): array => [
             (new Mcp('flarum-mentions'))
                 ->instructions('#tag-slug links a tag.'),
         ])
-        ->whenExtensionEnabled('flarum-suspend', fn () => [
+        ->whenExtensionEnabled('flarum-suspend', fn (): array => [
             // Core already allows these; the fields' own gates decide.
             (new Mcp('flarum-suspend'))
                 ->allowWrites('users', ['update'])
                 ->ability('user.suspend', 'Suspend members')
                 ->instructions(new Integration\Suspend\SuspendInstructions()),
         ])
-        ->whenExtensionEnabled('flarum-approval', fn () => [
+        ->whenExtensionEnabled('flarum-approval', fn (): array => [
             (new Mcp('flarum-approval'))
                 ->allowWrites('posts', ['update'])
                 ->ability('discussion.approvePosts', 'Approve posts')
                 ->instructions(new Integration\Approval\ApprovalInstructions()),
         ])
-        ->whenExtensionEnabled('flarum-flags', fn () => [
+        ->whenExtensionEnabled('flarum-flags', fn (): array => [
             (new Mcp('flarum-flags'))
                 // Listing marks flags seen; list_flags reads without that side effect.
                 ->hideEndpoint('flags', 'index')
@@ -193,15 +193,15 @@ return [
                 ->tool(Integration\Flags\DismissFlagsTool::class)
                 ->describe('flags', 'Flags members raised on posts for the moderators, with the reason. flag_post raises one; dismiss_flags clears a post\'s.'),
         ])
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new Extend\Event())
                 ->listen(Event\Authenticated::class, Integration\Audit\RecordMcpActor::class),
         ])
-        ->whenExtensionEnabled('flarum-gdpr', fn () => [
+        ->whenExtensionEnabled('flarum-gdpr', fn (): array => [
             (new Mcp('flarum-gdpr'))
                 ->tool(Integration\Gdpr\RequestDataExportTool::class),
         ])
-        ->whenExtensionEnabled('flarum-nicknames', fn () => [
+        ->whenExtensionEnabled('flarum-nicknames', fn (): array => [
             (new Mcp('flarum-nicknames'))
                 ->instructions(new Integration\Nicknames\NicknameInstructions()),
         ]),

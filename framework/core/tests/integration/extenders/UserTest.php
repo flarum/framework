@@ -136,8 +136,8 @@ class UserTest extends TestCase
     #[Test]
     public function processor_can_restrict_user_groups()
     {
-        $this->extend((new Extend\User)->permissionGroups(function (User $user, array $groupIds) {
-            return array_filter($groupIds, function ($id) {
+        $this->extend((new Extend\User)->permissionGroups(function (User $user, array $groupIds): array {
+            return array_filter($groupIds, function ($id): bool {
                 return $id != 3;
             });
         }));
@@ -216,7 +216,7 @@ class CustomGroupProcessorClass
 {
     public function __invoke(User $user, array $groupIds)
     {
-        return array_filter($groupIds, function ($id) {
+        return array_filter($groupIds, function ($id): bool {
             return $id != 3;
         });
     }

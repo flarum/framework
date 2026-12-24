@@ -40,11 +40,11 @@ return [
         ->cast('is_locked', 'bool'),
 
     (new Extend\ApiResource(Resource\DiscussionResource::class))
-        ->fields(fn () => [
+        ->fields(fn (): array => [
             Schema\Boolean::make('isLocked')
                 ->description('Whether the discussion is locked, so only those allowed to reply to locked discussions can reply.')
-                ->writable(fn (Discussion $discussion, Context $context) => $context->getActor()->can('lock', $discussion))
-                ->set(function (Discussion $discussion, bool $isLocked, Context $context) {
+                ->writable(fn (Discussion $discussion, Context $context): bool => $context->getActor()->can('lock', $discussion))
+                ->set(function (Discussion $discussion, bool $isLocked, Context $context): void {
                     $actor = $context->getActor();
 
                     if ($discussion->is_locked === $isLocked) {
@@ -60,7 +60,7 @@ return [
                     );
                 }),
             Schema\Boolean::make('canLock')
-                ->get(fn (Discussion $discussion, Context $context) => $context->getActor()->can('lock', $discussion)),
+                ->get(fn (Discussion $discussion, Context $context): bool => $context->getActor()->can('lock', $discussion)),
         ]),
 
     (new Extend\Post())
@@ -77,7 +77,7 @@ return [
         ->addFilter(DiscussionSearcher::class, LockedFilter::class),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-realtime', fn () => [
+        ->whenExtensionEnabled('flarum-realtime', fn (): array => [
             (new RealtimeExtend())
                 ->broadcastModelEvent(
                     [DiscussionWasLocked::class, DiscussionWasUnlocked::class],
@@ -86,10 +86,10 @@ return [
                     'lockedEvent'
                 ),
         ])
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new \Flarum\Audit\Extend\Audit())
                 ->group('flarum-lock')
-                ->listen(DiscussionWasLocked::class, 'discussion.locked', fn ($e) => ['discussion_id' => $e->discussion->id])
-                ->listen(DiscussionWasUnlocked::class, 'discussion.unlocked', fn ($e) => ['discussion_id' => $e->discussion->id]),
+                ->listen(DiscussionWasLocked::class, 'discussion.locked', fn ($e): array => ['discussion_id' => $e->discussion->id])
+                ->listen(DiscussionWasUnlocked::class, 'discussion.unlocked', fn ($e): array => ['discussion_id' => $e->discussion->id]),
         ]),
 ];

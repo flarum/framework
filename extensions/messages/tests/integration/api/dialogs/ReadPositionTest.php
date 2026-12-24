@@ -41,7 +41,7 @@ class ReadPositionTest extends TestCase
 
         $this->extension('flarum-messages');
 
-        $this->extend((new Extend\Event())->listen(UserRead::class, fn (UserRead $event) => static::$raised[] = $event));
+        $this->extend((new Extend\Event())->listen(UserRead::class, fn (UserRead $event): UserRead => static::$raised[] = $event));
 
         // An hour ago, so that replying isn't throttled as flooding.
         $now = Carbon::now()->subHour();

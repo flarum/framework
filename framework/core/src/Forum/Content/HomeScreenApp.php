@@ -40,7 +40,7 @@ class HomeScreenApp
 
         if ($links = $this->splashScreen->links()) {
             $document->head['apple-touch-startup-image'] = implode("\n", array_map(
-                fn (array $link) => '<link rel="apple-touch-startup-image" href="'.e($link['href']).'" media="'.e($link['media']).'">',
+                fn (array $link): string => '<link rel="apple-touch-startup-image" href="'.e($link['href']).'" media="'.e($link['media']).'">',
                 $links
             ));
         }

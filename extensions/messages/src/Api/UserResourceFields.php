@@ -28,23 +28,23 @@ class UserResourceFields
             // for every user in every response.
             Schema\Boolean::make('canSendAnyMessage')
                 ->description('Whether the user can send private messages.')
-                ->visible(fn (User $user, Context $context) => $context->getActor()->is($user) || $context->getActor()->can('sendAnyMessage'))
-                ->get(fn (User $user, Context $context) => $user->can('sendAnyMessage')),
+                ->visible(fn (User $user, Context $context): bool => $context->getActor()->is($user) || $context->getActor()->can('sendAnyMessage'))
+                ->get(fn (User $user, Context $context): bool => $user->can('sendAnyMessage')),
             // Whether the actor may write to this member at all; another
             // extension can rule them out (flarum/gdpr does for anonymised
             // accounts). Only on user lists and profiles: the recipient picker
             // and the profile's button are what need it.
             Schema\Boolean::make('canMessage')
                 ->description('Whether you can send this user a private message.')
-                ->visible(fn (User $user, Context $context) => $context->collection instanceof UserResource && $context->getActor()->can('sendAnyMessage'))
-                ->get(fn (User $user, Context $context) => $context->getActor()->can('message', $user)),
+                ->visible(fn (User $user, Context $context): bool => $context->collection instanceof UserResource && $context->getActor()->can('sendAnyMessage'))
+                ->get(fn (User $user, Context $context): bool => $context->getActor()->can('message', $user)),
             Schema\Boolean::make('refusesNewMessages')
                 ->description('Whether this user turns away new private conversations from you.')
-                ->visible(fn (User $user, Context $context) => $context->collection instanceof UserResource && $context->getActor()->can('sendAnyMessage'))
-                ->get(fn (User $user, Context $context) => NewRecipients::refuses($user, $context->getActor())),
+                ->visible(fn (User $user, Context $context): bool => $context->collection instanceof UserResource && $context->getActor()->can('sendAnyMessage'))
+                ->get(fn (User $user, Context $context): bool => NewRecipients::refuses($user, $context->getActor())),
             Schema\Boolean::make('canMessageUsersWithoutPermission')
                 ->visible(fn (User $user, Context $context) => $context->getActor()->is($user))
-                ->get(fn (User $user) => MessagingPermission::canMessageUsersWithoutPermission($user)),
+                ->get(fn (User $user): bool => MessagingPermission::canMessageUsersWithoutPermission($user)),
             // How many of the member's conversations have something unread: the
             // badge on the header's messages icon. Conversations, not messages.
             // Uses current access, including Group members without read state.

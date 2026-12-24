@@ -35,7 +35,7 @@ class UserResourceDeleteEndpoint
 
     public function __invoke(Endpoint\Delete $endpoint): Endpoint\Delete
     {
-        return $endpoint->action(function (Context $context) use ($endpoint) {
+        return $endpoint->action(function (Context $context) use ($endpoint): null {
             $model = $context->model;
 
             /** @var AbstractResource $resource */

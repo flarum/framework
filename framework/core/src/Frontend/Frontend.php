@@ -47,7 +47,7 @@ class Frontend
     {
         $content = $this->content;
 
-        usort($content, function ($a, $b) {
+        usort($content, function (array $a, array $b): int {
             return $b['priority'] <=> $a['priority'];
         });
 

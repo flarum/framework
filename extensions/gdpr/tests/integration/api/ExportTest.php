@@ -214,7 +214,7 @@ class ExportTest extends TestCase
 
         $this->assertEquals(201, $this->makeExportRequest(3, 2)->getStatusCode());
 
-        $toUser = array_values(array_filter((array) $sent, fn (Email $email) => $email->getTo()[0]->getAddress() === 'normal@machine.local'));
+        $toUser = array_values(array_filter((array) $sent, fn (Email $email): bool => $email->getTo()[0]->getAddress() === 'normal@machine.local'));
 
         $this->assertCount(1, $toUser);
         $this->assertSame('Your data has been exported', $toUser[0]->getSubject());
@@ -549,7 +549,7 @@ class ExportTest extends TestCase
         }
 
         // Check for dynamic expected files
-        $accessTokenFiles = array_filter($actualFiles, function ($fileName) {
+        $accessTokenFiles = array_filter($actualFiles, function ($fileName): bool {
             return strpos($fileName, 'tokens/token-AccessToken-') === 0 && preg_match('/tokens\/token-AccessToken-\d+\.json/', $fileName);
         });
 

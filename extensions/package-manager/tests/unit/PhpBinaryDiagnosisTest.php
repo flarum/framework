@@ -98,7 +98,7 @@ class PhpBinaryDiagnosisTest extends TestCase
     public function test_cpanel_gets_the_multiphp_fix(): void
     {
         $cli = '/opt/cpanel/ea-php85/root/usr/bin/php';
-        $php = new PhpBinary(EnglishTranslator::make(), null, [$cli], '/home/me/:/tmp/', fn () => ['code' => 127, 'out' => '', 'err' => ''], '/opt/cpanel/ea-php85/root/usr/sbin/php-fpm', 'fpm-fcgi', '');
+        $php = new PhpBinary(EnglishTranslator::make(), null, [$cli], '/home/me/:/tmp/', fn (): array => ['code' => 127, 'out' => '', 'err' => ''], '/opt/cpanel/ea-php85/root/usr/sbin/php-fpm', 'fpm-fcgi', '');
 
         $keys = array_column($this->phpRow($php)['whyKeys'], 'key');
         $this->assertContains('host.php_hidden_fix_cpanel', $keys);
@@ -111,7 +111,7 @@ class PhpBinaryDiagnosisTest extends TestCase
         chmod($bin, 0755);
 
         try {
-            $php = new PhpBinary(EnglishTranslator::make(), null, [$bin], null, fn () => ['code' => 255, 'out' => '', 'err' => "PHP Fatal error: Unable to load dynamic library 'ioncube'\nmore"], self::PLESK_FPM, 'fpm-fcgi', '');
+            $php = new PhpBinary(EnglishTranslator::make(), null, [$bin], null, fn (): array => ['code' => 255, 'out' => '', 'err' => "PHP Fatal error: Unable to load dynamic library 'ioncube'\nmore"], self::PLESK_FPM, 'fpm-fcgi', '');
 
             $row = $this->phpRow($php);
             $this->assertSame('host.php_fails', $row['whatKey']);
@@ -214,8 +214,8 @@ class PhpBinaryDiagnosisTest extends TestCase
         preg_match_all("/'(host\.[a-z_]+)'/", $capability, $host);
         preg_match_all("/return \\[?'([a-z_]+)', \\[|\\? \\['([a-z_]+)', \\[|: \\['([a-z_]+)', \\[/", $override, $php);
         $keys = array_merge(
-            array_map(fn ($k) => 'admin.'.$k, $host[1]),
-            array_map(fn ($k) => 'api.php_path.'.$k, array_filter(array_merge($php[1], $php[2], $php[3])))
+            array_map(fn ($k): string => 'admin.'.$k, $host[1]),
+            array_map(fn ($k): string => 'api.php_path.'.$k, array_filter(array_merge($php[1], $php[2], $php[3])))
         );
         $this->assertNotEmpty($host[1]);
         $this->assertCount(6, array_unique(array_filter(array_merge($php[1], $php[2], $php[3]))), 'every refusal PhpOverride can give');

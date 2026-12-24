@@ -73,7 +73,7 @@ class Collection extends BaseCollection
         }
 
         // @phpstan-ignore-next-line
-        $models->filter(fn ($model) => ! is_null($model) && ! $model->relationLoaded($name))->load($relation);
+        $models->filter(fn ($model): bool => ! is_null($model) && ! $model->relationLoaded($name))->load($relation);
 
         if (empty($path)) {
             return;

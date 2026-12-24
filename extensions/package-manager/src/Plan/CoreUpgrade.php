@@ -96,8 +96,8 @@ class CoreUpgrade
             'target' => $target,
             'verdicts' => $rows,
             'pending' => $ask,
-            'blocked' => count(array_filter($rows, fn ($r) => $r['state'] === self::BLOCKED)),
-            'updating' => count(array_filter($rows, fn ($r) => $r['state'] === self::NEEDS_UPDATE)),
+            'blocked' => count(array_filter($rows, fn (array $r): bool => $r['state'] === self::BLOCKED)),
+            'updating' => count(array_filter($rows, fn (array $r): bool => $r['state'] === self::NEEDS_UPDATE)),
         ];
     }
 
@@ -138,8 +138,8 @@ class CoreUpgrade
 
         return [
             'verdicts' => $rows,
-            'blocked' => count(array_filter($rows, fn ($r) => $r['state'] === self::BLOCKED)),
-            'updating' => count(array_filter($rows, fn ($r) => $r['state'] === self::NEEDS_UPDATE)),
+            'blocked' => count(array_filter($rows, fn (array $r): bool => $r['state'] === self::BLOCKED)),
+            'updating' => count(array_filter($rows, fn (array $r): bool => $r['state'] === self::NEEDS_UPDATE)),
         ];
     }
 
@@ -160,7 +160,7 @@ class CoreUpgrade
     {
         $order = [self::BLOCKED => 0, self::UNKNOWN => 1, self::NEEDS_UPDATE => 2, self::READY => 3];
 
-        usort($rows, function (array $a, array $b) use ($order) {
+        usort($rows, function (array $a, array $b) use ($order): int {
             $byState = ($order[$a['state']] ?? 9) <=> ($order[$b['state']] ?? 9);
 
             return $byState !== 0 ? $byState : strcasecmp($a['package'], $b['package']);

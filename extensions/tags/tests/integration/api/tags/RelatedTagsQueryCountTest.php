@@ -38,14 +38,14 @@ class RelatedTagsQueryCountTest extends TestCase
 
         $this->prepareDatabase([
             Tag::class => array_map(
-                fn (array $tag) => $tag + ['last_posted_discussion_id' => $lastPosted[$tag['id']] ?? null],
+                fn (array $tag): array => $tag + ['last_posted_discussion_id' => $lastPosted[$tag['id']] ?? null],
                 $this->tags()
             ),
-            Discussion::class => array_map(fn (int $id) => [
+            Discussion::class => array_map(fn (int $id): array => [
                 'id' => $id, 'title' => "Discussion $id", 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(),
                 'user_id' => 1, 'first_post_id' => $id, 'comment_count' => 1,
             ], [1, 2, 3, 4]),
-            Post::class => array_map(fn (int $id) => [
+            Post::class => array_map(fn (int $id): array => [
                 'id' => $id, 'number' => 1, 'discussion_id' => $id, 'created_at' => Carbon::now(),
                 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Text</p></t>',
             ], [1, 2, 3, 4]),

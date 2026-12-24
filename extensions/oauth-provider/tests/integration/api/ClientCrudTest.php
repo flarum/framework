@@ -145,7 +145,7 @@ class ClientCrudTest extends TestCase
         $body = json_decode($response->getBody()->getContents(), true);
         $this->assertGreaterThanOrEqual(1, count($body['data']));
 
-        $names = array_map(fn ($row) => $row['attributes']['name'], $body['data']);
+        $names = array_map(fn (array $row) => $row['attributes']['name'], $body['data']);
         $this->assertContains('Existing', $names);
     }
 

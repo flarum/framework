@@ -72,8 +72,8 @@ class McpController implements RequestHandlerInterface
         // 401/403 challenge it needs to sign in or step up.
         return $this->servers->cors()->process($request, new CallbackHandler(
             fn (ServerRequestInterface $request) => $this->servers->originAndHostChecks()->process($request, new CallbackHandler(
-                fn (ServerRequestInterface $request) => $this->authenticate->process($request, new CallbackHandler(
-                    fn (ServerRequestInterface $request) => $this->serve($request)
+                fn (ServerRequestInterface $request): ResponseInterface => $this->authenticate->process($request, new CallbackHandler(
+                    fn (ServerRequestInterface $request): ResponseInterface => $this->serve($request)
                 ))
             ))
         ));

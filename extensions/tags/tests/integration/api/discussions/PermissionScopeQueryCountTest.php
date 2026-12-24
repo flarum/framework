@@ -143,7 +143,7 @@ class PermissionScopeQueryCountTest extends TestCase
         // without an `id`-restricting WHERE clause counts.
         $tagEnumerations = array_filter(
             $log,
-            function (array $q) {
+            function (array $q): bool {
                 if (! preg_match('/^select .* from [`"]tags[`"](?:\s|$)/i', $q['query'])) {
                     return false;
                 }
@@ -160,7 +160,7 @@ class PermissionScopeQueryCountTest extends TestCase
         // bounded.
         $regressionShapeQueries = array_filter(
             $tagEnumerations,
-            fn (array $q) => preg_match('/^select\s+(?:[`"]id[`"]\s*,\s*[`"]is_restricted[`"]|\*)\s+from\s+[`"]tags[`"]\s*$/i', $q['query']) === 1
+            fn (array $q): bool => preg_match('/^select\s+(?:[`"]id[`"]\s*,\s*[`"]is_restricted[`"]|\*)\s+from\s+[`"]tags[`"]\s*$/i', $q['query']) === 1
         );
 
         $this->assertLessThanOrEqual(

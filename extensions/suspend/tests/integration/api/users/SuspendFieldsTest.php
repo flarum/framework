@@ -89,7 +89,7 @@ class SuspendFieldsTest extends TestCase
         foreach ([null, 2] as $actor) {
             $queries = $this->listPostsWithEditors($actor)['queries'];
 
-            $editorGroupLookups = array_filter($queries, fn (array $query) => str_contains($query['query'], 'group_user')
+            $editorGroupLookups = array_filter($queries, fn (array $query): bool => str_contains($query['query'], 'group_user')
                 && array_intersect(array_map('intval', $query['bindings']), self::EDITORS));
 
             $this->assertSame([], array_column($editorGroupLookups, 'query'), 'Viewer '.($actor ?? 'guest').' looked up editors\' groups.');

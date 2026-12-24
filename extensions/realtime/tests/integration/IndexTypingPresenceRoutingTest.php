@@ -63,7 +63,7 @@ class IndexTypingPresenceRoutingTest extends TestCase
                 ['id' => 8, 'name' => 'Announcements', 'slug' => 'announcements', 'is_restricted' => true],
             ],
             'discussions' => [
-                ...array_map(fn (int $id, array $attributes) => $attributes + ['id' => $id, 'title' => "Discussion $id", 'slug' => "discussion-$id", 'created_at' => Carbon::now()->toDateTimeString(), 'user_id' => 1, 'first_post_id' => 0, 'comment_count' => 1, 'is_private' => 0, 'hidden_at' => null], range(3, 11), [
+                ...array_map(fn (int $id, array $attributes): array => $attributes + ['id' => $id, 'title' => "Discussion $id", 'slug' => "discussion-$id", 'created_at' => Carbon::now()->toDateTimeString(), 'user_id' => 1, 'first_post_id' => 0, 'comment_count' => 1, 'is_private' => 0, 'hidden_at' => null], range(3, 11), [
                     [], // 3: Members
                     ['hidden_at' => Carbon::now()->toDateTimeString()], // 4: Members, hidden
                     ['is_private' => 1], // 5: Members, private
@@ -122,7 +122,7 @@ class IndexTypingPresenceRoutingTest extends TestCase
             $channel = $this->createStub(Channel::class);
 
             $channel->method('hasConnections')->willReturn(true);
-            $channel->method('broadcast')->willReturnCallback(function (object $payload) use ($broadcasts) {
+            $channel->method('broadcast')->willReturnCallback(function (object $payload) use ($broadcasts): bool {
                 $broadcasts->append($payload);
 
                 return true;

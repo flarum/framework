@@ -68,7 +68,7 @@ class DiscussionReader
         // Where the page starts: the API works it out for `near`.
         $start = (int) ($postsResult->meta()['page']['offset'] ?? $page['offset'] ?? 0);
 
-        $posts = array_map(fn (array $post) => $this->post($postsDocument, $post, $url), $postsDocument->many());
+        $posts = array_map(fn (array $post): array => $this->post($postsDocument, $post, $url), $postsDocument->many());
 
         $lastPostNumber = (int) Document::attribute($discussion, 'lastPostNumber');
 
@@ -85,7 +85,7 @@ class DiscussionReader
                 'canReply' => Document::attribute($discussion, 'canReply'),
                 'isLocked' => Document::attribute($discussion, 'isLocked'),
                 'isSticky' => Document::attribute($discussion, 'isSticky'),
-            ], fn ($value) => $value !== null),
+            ], fn ($value): bool => $value !== null),
             'posts' => $posts,
         ];
 
@@ -151,6 +151,6 @@ class DiscussionReader
             'isHidden' => Document::attribute($post, 'isHidden') ?: null,
             'content' => ApiResult::truncate(is_string($html) ? HtmlToText::convert($html) : (string) Document::attribute($post, 'content')),
             'url' => $discussionUrl.'/'.$number,
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 }

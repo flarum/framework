@@ -31,8 +31,8 @@ class StickyExcerptMentionVisibilityTest extends TestCase
         $this->extension('flarum-sticky', 'flarum-mentions');
 
         $now = Carbon::now();
-        $discussion = fn (int $id, array $attributes = []) => $attributes + ['id' => $id, 'title' => "Discussion $id", 'created_at' => $now, 'last_posted_at' => $now, 'user_id' => 1, 'first_post_id' => $id, 'comment_count' => 1, 'is_sticky' => true, 'last_post_number' => 1];
-        $post = fn (int $id, string $content, array $attributes = []) => $attributes + ['id' => $id, 'discussion_id' => $id, 'created_at' => $now, 'user_id' => 1, 'type' => 'comment', 'number' => 1, 'content' => $content];
+        $discussion = fn (int $id, array $attributes = []): array => $attributes + ['id' => $id, 'title' => "Discussion $id", 'created_at' => $now, 'last_posted_at' => $now, 'user_id' => 1, 'first_post_id' => $id, 'comment_count' => 1, 'is_sticky' => true, 'last_post_number' => 1];
+        $post = fn (int $id, string $content, array $attributes = []): array => $attributes + ['id' => $id, 'discussion_id' => $id, 'created_at' => $now, 'user_id' => 1, 'type' => 'comment', 'number' => 1, 'content' => $content];
 
         $this->prepareDatabase([
             User::class => [

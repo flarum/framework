@@ -136,7 +136,7 @@ class SessionTest extends McpTestCase
     {
         $this->rpcResult($this->modern('tools/list', [], $this->bearer($this->developerToken(2))));
 
-        $this->assertNotEmpty(array_filter(static::$logged, fn ($message) => str_starts_with($message, '[mcp] ')));
+        $this->assertNotEmpty(array_filter(static::$logged, fn ($message): bool => str_starts_with($message, '[mcp] ')));
     }
 
     /**

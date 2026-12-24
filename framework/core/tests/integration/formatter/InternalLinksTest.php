@@ -65,7 +65,7 @@ class InternalLinksTest extends TestCase
         $db->flushQueryLog();
         $html = $formatter->render($xml);
         $table = $db->getQueryGrammar()->wrapTable('discussions');
-        $lookups = array_filter($db->getQueryLog(), fn (array $query) => str_contains($query['query'], 'from '.$table));
+        $lookups = array_filter($db->getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'from '.$table));
 
         $this->assertCount(1, $lookups);
         $this->assertStringContainsString('>First discussion</span>', $html);
@@ -77,7 +77,7 @@ class InternalLinksTest extends TestCase
     public function an_extension_can_set_a_title_after_stored_titles_are_removed()
     {
         $this->extend((new \Flarum\Extend\Formatter())->render(function ($renderer, $context, string $xml) {
-            return \s9e\TextFormatter\Utils::replaceAttributes($xml, 'URL', function (array $attributes) {
+            return \s9e\TextFormatter\Utils::replaceAttributes($xml, 'URL', function (array $attributes): array {
                 $attributes['discussiontitle'] = 'Extension title';
 
                 return $attributes;
@@ -489,7 +489,7 @@ class InternalLinksTest extends TestCase
         $this->extend(
             (new \Flarum\Extend\Formatter())
                 ->render(function ($renderer, $context, string $xml) {
-                    return \s9e\TextFormatter\Utils::replaceAttributes($xml, 'URL', function (array $attributes) {
+                    return \s9e\TextFormatter\Utils::replaceAttributes($xml, 'URL', function (array $attributes): array {
                         $attributes['rel'] = 'author';
 
                         return $attributes;

@@ -160,7 +160,7 @@ class InProcess
 
     protected static function currentErrorHandler(): mixed
     {
-        $current = set_error_handler(static fn () => false);
+        $current = set_error_handler(static fn (): bool => false);
         restore_error_handler();
 
         return $current;
@@ -168,7 +168,7 @@ class InProcess
 
     protected static function currentExceptionHandler(): mixed
     {
-        $current = set_exception_handler(static fn () => null);
+        $current = set_exception_handler(static fn (): null => null);
         restore_exception_handler();
 
         return $current;

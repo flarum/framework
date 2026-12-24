@@ -73,7 +73,7 @@ class ColoredHeaderTextButtonTest extends TestCase
         $background = $colours->colour($scheme, 'var(--header-bg)', $local);
         $rest = $colours->colour($scheme, $this->colour($colours, "$prefix .Button--link"), $local);
 
-        $selectors = array_map(fn (string $state) => "$prefix .Button--link$state", self::STATES);
+        $selectors = array_map(fn (string $state): string => "$prefix .Button--link$state", self::STATES);
         $selectors[] = "$prefix .open > .Dropdown-toggle.Button--link";
 
         foreach ($selectors as $selector) {
@@ -102,7 +102,7 @@ class ColoredHeaderTextButtonTest extends TestCase
         $colours = $this->compiled('default');
         $prefix = "[data-colored-header=true] $container .Dropdown-menu";
 
-        $selectors = array_map(fn (string $state) => "$prefix .Button--link$state", self::STATES);
+        $selectors = array_map(fn (string $state): string => "$prefix .Button--link$state", self::STATES);
         $selectors[] = "$prefix .open > .Dropdown-toggle.Button--link";
 
         foreach ($selectors as $selector) {
@@ -144,7 +144,7 @@ class ColoredHeaderTextButtonTest extends TestCase
         }
 
         // The overflow menu's toggle is only an icon, with no label to underline.
-        $toggles = array_map(fn (string $state) => "$item .OverflowingList-dropdown > .Dropdown-toggle.Button--link$state", self::STATES);
+        $toggles = array_map(fn (string $state): string => "$item .OverflowingList-dropdown > .Dropdown-toggle.Button--link$state", self::STATES);
         $toggles[] = "$item .OverflowingList-dropdown.open > .Dropdown-toggle.Button--link";
 
         foreach ($toggles as $selector) {

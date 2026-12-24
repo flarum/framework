@@ -32,9 +32,9 @@ class PendingPostAccessWithTagsTest extends TestCase
 
         $this->extension('flarum-tags', 'flarum-flags', 'flarum-approval');
 
-        $discussion = fn (int $id) => ['id' => $id, 'title' => "Discussion $id", 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 1, 'first_post_id' => $id, 'last_post_id' => $id, 'last_post_number' => 1, 'comment_count' => 1];
-        $firstPost = fn (int $id) => ['id' => $id, 'discussion_id' => $id, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Approved</p></t>', 'number' => 1];
-        $pendingReply = fn (int $discussionId) => ['id' => static::replyId($discussionId), 'discussion_id' => $discussionId, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>Pending</p></t>', 'number' => 2, 'is_approved' => 0, 'is_private' => 1];
+        $discussion = fn (int $id): array => ['id' => $id, 'title' => "Discussion $id", 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 1, 'first_post_id' => $id, 'last_post_id' => $id, 'last_post_number' => 1, 'comment_count' => 1];
+        $firstPost = fn (int $id): array => ['id' => $id, 'discussion_id' => $id, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Approved</p></t>', 'number' => 1];
+        $pendingReply = fn (int $discussionId): array => ['id' => static::replyId($discussionId), 'discussion_id' => $discussionId, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>Pending</p></t>', 'number' => 2, 'is_approved' => 0, 'is_private' => 1];
 
         $this->prepareDatabase([
             Tag::class => [

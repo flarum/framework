@@ -208,7 +208,7 @@ class Unfinished
 
         // The map spells vendor/ its own way ("vendor/composer/../symfony/…").
         $mapped = array_values(array_map(
-            fn (ClassLoader $loader) => (string) preg_replace('#/[^/]+/\.\.(?=/)#', '', $loader->getClassMap()[$class] ?? ''),
+            fn (ClassLoader $loader): string => (string) preg_replace('#/[^/]+/\.\.(?=/)#', '', $loader->getClassMap()[$class] ?? ''),
             ClassLoader::getRegisteredLoaders()
         ));
         $inUse = $other = [];
@@ -277,7 +277,7 @@ class Unfinished
         $started = fn (string $file): int => (int) (json_decode((string) @file_get_contents($file), true)['startedAt'] ?? 0);
         $own = $started($runs.$this->runId.'.json');
 
-        return $own > 0 && array_filter(glob($runs.'*.json') ?: [], fn (string $file) => $started($file) > $own) !== [];
+        return $own > 0 && array_filter(glob($runs.'*.json') ?: [], fn (string $file): bool => $started($file) > $own) !== [];
     }
 
     /**
@@ -302,7 +302,7 @@ class Unfinished
         SwapFinisher::preload();
 
         $finisher = $this->finisher();
-        $movesCore = (bool) array_filter((array) $plan, fn (Change $c) => $c->package === 'flarum/core' && $c->op === Change::REPLACE);
+        $movesCore = (bool) array_filter((array) $plan, fn (Change $c): bool => $c->package === 'flarum/core' && $c->op === Change::REPLACE);
 
         if ($finisher->putBackDone() || $direction === Swapping::BACK) {
             $finisher->resumePutBack($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $compose, fn () => $this->restoreVersion($work->root(), $compose));
@@ -325,7 +325,7 @@ class Unfinished
         try {
             // Its migrations are still to run, and the command line that drove it is gone.
             @unlink($work->root().'/'.Continuation::CLI_DRIVEN);
-            $finisher->finishOrPutBack((array) $plan, $movesCore && $compose ? fn () => $this->bridge() : null);
+            $finisher->finishOrPutBack((array) $plan, $movesCore && $compose ? fn (): string => $this->bridge() : null);
         } catch (Reverted) {
             return 'put back';
         }
@@ -415,7 +415,7 @@ class Unfinished
             return null;
         }
 
-        return array_map(fn (array $row) => Change::fromArray($row), array_values($data['changes']));
+        return array_map(fn (array $row): Change => Change::fromArray($row), array_values($data['changes']));
     }
 
     protected function finisher(): SwapFinisher
@@ -429,7 +429,7 @@ class Unfinished
             $this->storagePath,
             $this->runId,
             $this->composer($base),
-            fn () => (new Opcache($this->translator))->clear(),
+            fn (): array => (new Opcache($this->translator))->clear(),
         );
     }
 

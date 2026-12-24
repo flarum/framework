@@ -60,11 +60,11 @@ return [
     (new Extend\Conditional())
         // The applications a member connected are personal data: exported
         // with the member, disconnected when they are anonymised or erased.
-        ->whenExtensionEnabled('flarum-gdpr', fn () => [
+        ->whenExtensionEnabled('flarum-gdpr', fn (): array => [
             (new GdprUserData())
                 ->addType(Data\ConnectedApplications::class),
         ])
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new Audit())
                 ->group('flarum-oauth-provider')
                 ->using(new AuditIntegration()),

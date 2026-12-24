@@ -153,7 +153,7 @@ class OpenSearchDescription
             return [];
         }
 
-        return $this->cache->remember('flarum.opensearch.favicon.'.md5($path), 86400, function () use ($path) {
+        return $this->cache->remember('flarum.opensearch.favicon.'.md5($path), 86400, function () use ($path): array {
             $budget = self::MAX_IMAGE_BYTES;
             $images = [];
 

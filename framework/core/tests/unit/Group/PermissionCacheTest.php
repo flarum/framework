@@ -53,36 +53,36 @@ class PermissionCacheTest extends TestCase
     {
         $cache = new PermissionCache();
 
-        $cache->remember([2], 'verdict', fn () => 'guest');
-        $cache->remember([2, 3], 'verdict', fn () => 'member');
-        $cache->remember([2], 'other', fn () => 'other');
+        $cache->remember([2], 'verdict', fn (): string => 'guest');
+        $cache->remember([2, 3], 'verdict', fn (): string => 'member');
+        $cache->remember([2], 'other', fn (): string => 'other');
 
-        $this->assertSame('guest', $cache->remember([2], 'verdict', fn () => 'again'));
-        $this->assertSame('member', $cache->remember([2, 3], 'verdict', fn () => 'again'));
-        $this->assertSame('other', $cache->remember([2], 'other', fn () => 'again'));
+        $this->assertSame('guest', $cache->remember([2], 'verdict', fn (): string => 'again'));
+        $this->assertSame('member', $cache->remember([2, 3], 'verdict', fn (): string => 'again'));
+        $this->assertSame('other', $cache->remember([2], 'other', fn (): string => 'again'));
     }
 
     #[Test]
     public function flushing_forgets_remembered_values()
     {
         $cache = new PermissionCache();
-        $cache->remember([2], 'verdict', fn () => 'before');
+        $cache->remember([2], 'verdict', fn (): string => 'before');
 
         $cache->flush();
 
-        $this->assertSame('after', $cache->remember([2], 'verdict', fn () => 'after'));
+        $this->assertSame('after', $cache->remember([2], 'verdict', fn (): string => 'after'));
     }
 
     #[Test]
     public function forgetting_a_group_forgets_the_values_of_sets_containing_it()
     {
         $cache = new PermissionCache();
-        $cache->remember([2], 'verdict', fn () => 'guest before');
-        $cache->remember([2, 3], 'verdict', fn () => 'member before');
+        $cache->remember([2], 'verdict', fn (): string => 'guest before');
+        $cache->remember([2, 3], 'verdict', fn (): string => 'member before');
 
         $cache->forgetGroup(3);
 
-        $this->assertSame('guest before', $cache->remember([2], 'verdict', fn () => 'guest after'));
-        $this->assertSame('member after', $cache->remember([2, 3], 'verdict', fn () => 'member after'));
+        $this->assertSame('guest before', $cache->remember([2], 'verdict', fn (): string => 'guest after'));
+        $this->assertSame('member after', $cache->remember([2, 3], 'verdict', fn (): string => 'member after'));
     }
 }

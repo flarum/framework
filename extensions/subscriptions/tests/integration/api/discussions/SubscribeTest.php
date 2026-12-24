@@ -144,7 +144,7 @@ class SubscribeTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->field('subscription', fn (Str $field) => $field->set(fn () => null))
+                ->field('subscription', fn (Str $field) => $field->set(fn (): null => null))
         );
 
         $response = $this->send(

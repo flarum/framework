@@ -31,7 +31,7 @@ class ForumResourceFields
     {
         return [
             Schema\Arr::make('aiFeatures')
-                ->get(fn (object $forum, Context $context) => $this->ai->availableTo($context->getActor())),
+                ->get(fn (object $forum, Context $context): array => $this->ai->availableTo($context->getActor())),
         ];
     }
 }

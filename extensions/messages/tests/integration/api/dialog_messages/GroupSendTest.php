@@ -137,7 +137,7 @@ class GroupSendTest extends TestCase
 
         $subjects = array_map(
             fn (Email $email) => $email->getSubject(),
-            array_values(array_filter($this->sent->getArrayCopy(), fn ($message) => $message instanceof Email && $message->getTo()[0]->getAddress() === 'bob@machine.local'))
+            array_values(array_filter($this->sent->getArrayCopy(), fn ($message): bool => $message instanceof Email && $message->getTo()[0]->getAddress() === 'bob@machine.local'))
         );
 
         // Bob, carol and dave: bob and two others.
@@ -154,7 +154,7 @@ class GroupSendTest extends TestCase
 
         $this->reply(3);
 
-        $subjects = array_map(fn (Email $email) => $email->getSubject(), array_values(array_filter($this->sent->getArrayCopy(), fn ($message) => $message instanceof Email)));
+        $subjects = array_map(fn (Email $email) => $email->getSubject(), array_values(array_filter($this->sent->getArrayCopy(), fn ($message): bool => $message instanceof Email)));
 
         $this->assertEquals(['alice sent you a message'], $subjects);
     }

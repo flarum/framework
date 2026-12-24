@@ -37,7 +37,7 @@ class DatabaseServiceProvider extends AbstractServiceProvider
         $this->registerBuilderMacros();
         $this->registerSQLiteDriver();
 
-        $this->container->singleton(Manager::class, function (ContainerImplementation $container) {
+        $this->container->singleton(Manager::class, function (ContainerImplementation $container): Manager {
             $manager = new Manager($container);
 
             $config = $container['flarum']->config('database');
@@ -67,7 +67,7 @@ class DatabaseServiceProvider extends AbstractServiceProvider
         // configuration (Illuminate's DatabaseManager::configure() attaches it
         // whenever `db.transactions` is bound). Without it, Connection::afterCommit()
         // throws. See flarum/framework#4787.
-        $this->container->singleton('db.transactions', function () {
+        $this->container->singleton('db.transactions', function (): DatabaseTransactionsManager {
             return new DatabaseTransactionsManager;
         });
 
@@ -93,18 +93,18 @@ class DatabaseServiceProvider extends AbstractServiceProvider
         $this->container->alias(ConnectionInterface::class, 'db.connection');
         $this->container->alias(ConnectionInterface::class, 'flarum.db');
 
-        $this->container->singleton(MigrationRepositoryInterface::class, function (Container $container) {
+        $this->container->singleton(MigrationRepositoryInterface::class, function (Container $container): DatabaseMigrationRepository {
             return new DatabaseMigrationRepository($container['flarum.db'], 'migrations');
         });
 
-        $this->container->singleton('flarum.database.model_private_checkers', function () {
+        $this->container->singleton('flarum.database.model_private_checkers', function (): array {
             return [];
         });
     }
 
     protected function registerSQLiteDriver(): void
     {
-        Connection::resolverFor('sqlite', static function ($connection, string $database, string $prefix, array $config) {
+        Connection::resolverFor('sqlite', static function ($connection, string $database, string $prefix, array $config): SQLiteConnection {
             return new SQLiteConnection($connection, $database, $prefix, $config);
         });
     }
@@ -175,7 +175,7 @@ class DatabaseServiceProvider extends AbstractServiceProvider
         AbstractModel::setConnectionResolver($container->make(ConnectionResolverInterface::class));
         AbstractModel::setEventDispatcher($container->make('events'));
 
-        Factory::guessFactoryNamesUsing(function (string $modelName) {
+        Factory::guessFactoryNamesUsing(function (string $modelName): string {
             return $modelName.'Factory';
         });
         Factory::guessModelNamesUsing(function (Factory $factory) {

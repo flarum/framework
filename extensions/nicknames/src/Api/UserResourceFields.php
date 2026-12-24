@@ -43,7 +43,7 @@ class UserResourceFields
             Schema\Str::make('nickname')
                 ->description('Write-only: the name to show instead of the username; null resets it.')
                 ->visible(false)
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->getActor()->can('editNickname', $user);
                 })
                 ->nullable()
@@ -65,7 +65,7 @@ class UserResourceFields
                     $user->nickname = $user->username === $nickname ? null : $nickname;
                 }),
             Schema\Boolean::make('canEditNickname')
-                ->get(fn (User $user, Context $context) => $context->getActor()->can('editNickname', $user)),
+                ->get(fn (User $user, Context $context): bool => $context->getActor()->can('editNickname', $user)),
         ];
     }
 

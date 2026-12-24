@@ -27,7 +27,7 @@ class DialogMessageLikeFields
     {
         return [
             Schema\Boolean::make('canLike')
-                ->get(fn (DialogMessage $message, Context $context) => $context->getActor()->can('like', $message)),
+                ->get(fn (DialogMessage $message, Context $context): bool => $context->getActor()->can('like', $message)),
             Schema\Integer::make('likesCount')
                 ->description('Number of members who liked the message.')
                 ->countRelation('likes'),

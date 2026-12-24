@@ -22,7 +22,7 @@ class DialogMessageFlagFields
     {
         return [
             Schema\Boolean::make('canFlag')
-                ->get(fn (DialogMessage $message, Context $context) => $context->getActor()->can('flag', $message)),
+                ->get(fn (DialogMessage $message, Context $context): bool => $context->getActor()->can('flag', $message)),
         ];
     }
 
@@ -30,10 +30,10 @@ class DialogMessageFlagFields
     {
         return [
             Schema\Boolean::make('canViewMessageFlags')
-                ->get(fn (object $model, Context $context) => $context->getActor()->hasPermission(DialogMessageFlag::VIEW_PERMISSION)),
+                ->get(fn (object $model, Context $context): bool => $context->getActor()->hasPermission(DialogMessageFlag::VIEW_PERMISSION)),
             Schema\Integer::make('messageFlagCount')
-                ->visible(fn (object $model, Context $context) => $context->getActor()->hasPermission(DialogMessageFlag::VIEW_PERMISSION))
-                ->get(fn (object $model, Context $context) => MessageFlagCounts::total($context->getActor())),
+                ->visible(fn (object $model, Context $context): bool => $context->getActor()->hasPermission(DialogMessageFlag::VIEW_PERMISSION))
+                ->get(fn (object $model, Context $context): int => MessageFlagCounts::total($context->getActor())),
         ];
     }
 
@@ -41,8 +41,8 @@ class DialogMessageFlagFields
     {
         return [
             Schema\Integer::make('newMessageFlagCount')
-                ->visible(fn (User $user, Context $context) => $context->getActor()->id === $user->id && $user->hasPermission(DialogMessageFlag::VIEW_PERMISSION))
-                ->get(fn (User $user) => MessageFlagCounts::new($user)),
+                ->visible(fn (User $user, Context $context): bool => $context->getActor()->id === $user->id && $user->hasPermission(DialogMessageFlag::VIEW_PERMISSION))
+                ->get(fn (User $user): int => MessageFlagCounts::new($user)),
         ];
     }
 }

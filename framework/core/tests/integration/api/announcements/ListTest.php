@@ -148,7 +148,7 @@ class StubAnnouncementsProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->bind(AnnouncementsFetcher::class, fn (Container $container) => new StubAnnouncementsFetcher(
+        $this->container->bind(AnnouncementsFetcher::class, fn (Container $container): StubAnnouncementsFetcher => new StubAnnouncementsFetcher(
             $container->make(\Flarum\Foundation\ApplicationInfoProvider::class)
         ));
     }
@@ -158,7 +158,7 @@ class FailingAnnouncementsProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->bind(AnnouncementsFetcher::class, fn (Container $container) => new FailingAnnouncementsFetcher(
+        $this->container->bind(AnnouncementsFetcher::class, fn (Container $container): FailingAnnouncementsFetcher => new FailingAnnouncementsFetcher(
             $container->make(\Flarum\Foundation\ApplicationInfoProvider::class)
         ));
     }

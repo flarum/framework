@@ -39,7 +39,7 @@ class ModerateTest extends TestCase
 
         $this->extend(
             (new Extend\Event())
-                ->listen(Dismissed::class, fn (Dismissed $event) => self::$events[] = $event)
+                ->listen(Dismissed::class, fn (Dismissed $event): Dismissed => self::$events[] = $event)
         );
 
         $this->prepareDatabase([
@@ -85,7 +85,7 @@ class ModerateTest extends TestCase
     /** @param list<array{int, int, string, bool}> $messages */
     protected function snapshot(array $messages): string
     {
-        return json_encode(['messages' => array_map(fn (array $message) => [
+        return json_encode(['messages' => array_map(fn (array $message): array => [
             'id' => $message[0],
             'number' => $message[0] - 300,
             'userId' => $message[1],
@@ -112,7 +112,7 @@ class ModerateTest extends TestCase
         $this->assertCount(2, $body['data']);
         $this->assertEqualsCanonicalizing(
             ['301', '303'],
-            array_map(fn ($flag) => $flag['relationships']['message']['data']['id'] ?? null, $body['data'])
+            array_map(fn (array $flag) => $flag['relationships']['message']['data']['id'] ?? null, $body['data'])
         );
         $this->assertArrayNotHasKey('messages', $body['data'][0]['attributes'], 'Not the copies, which only the report itself shows.');
         $this->assertNotEmpty($body['data'][0]['attributes']['excerpt']);
@@ -149,7 +149,7 @@ class ModerateTest extends TestCase
             $flags[] = ['id' => 20 + $i, 'dialog_message_id' => 310, 'user_id' => 22 + $i, 'reason' => 'spam', 'snapshot' => $this->snapshot([[310, 20, 'M0', true], [311 + $i, 21 + $i, 'X', false]]), 'excerpt' => 'M0', 'created_at' => Carbon::now()->subMinute()];
         }
 
-        $this->prepareDatabase([User::class => $users, DialogMessage::class => $messages, DialogMessageFlag::class => array_values(array_filter($flags, fn ($flag) => $flag['id'] !== 20))]);
+        $this->prepareDatabase([User::class => $users, DialogMessage::class => $messages, DialogMessageFlag::class => array_values(array_filter($flags, fn (array $flag): bool => $flag['id'] !== 20))]);
 
         [$status, $body] = $this->get('/api/dialog-message-flags', 1);
         $this->assertEquals(200, $status, json_encode($body));
@@ -192,7 +192,7 @@ class ModerateTest extends TestCase
         $this->assertEquals('4', $body['data']['relationships']['author']['data']['id']);
         $this->assertEqualsCanonicalizing(['4', '5'], array_column($body['data']['relationships']['snapshotUsers']['data'], 'id'));
 
-        $included = array_map(fn ($resource) => $resource['type'], $body['included']);
+        $included = array_map(fn (array $resource) => $resource['type'], $body['included']);
         $this->assertNotContains('dialog-messages', $included);
         $this->assertNotContains('dialogs', $included);
     }

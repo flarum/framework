@@ -128,7 +128,7 @@ class MigrationsTest extends TestCase
         $kept = ['auth.json', 'composer.json.extension-manager-backup', 'auth.json.millwright-backup-dir', 'xauth.json.millwright-backup'];
 
         // Only what this test creates is cleaned up afterwards.
-        $kept = array_values(array_filter($kept, fn ($name) => ! file_exists($base.'/'.$name)));
+        $kept = array_values(array_filter($kept, fn (string $name): bool => ! file_exists($base.'/'.$name)));
 
         try {
             foreach (array_merge($old, $kept) as $name) {

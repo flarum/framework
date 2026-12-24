@@ -88,7 +88,7 @@ class MailerTest extends TestCase
             ->once()
             ->with(
                 'Failed to send email.',
-                m::on(function (array $context) use ($exception) {
+                m::on(function (array $context) use ($exception): bool {
                     return $context['recipient_email'] === 'user@example.com'
                         && $context['recipient_name'] === 'Jane Doe'
                         && $context['reason'] === $exception->getMessage()
@@ -117,7 +117,7 @@ class MailerTest extends TestCase
         $dispatcher->shouldReceive('until')->andReturn(null);
         $dispatcher->shouldReceive('dispatch')
             ->once()
-            ->with(m::on(function (EmailSendFailed $event) use ($user) {
+            ->with(m::on(function (EmailSendFailed $event) use ($user): bool {
                 return $event->recipient === $user
                     && $event->recipientEmail === 'user@example.com';
             }));
@@ -155,7 +155,7 @@ class MailerTest extends TestCase
             ->once()
             ->with(
                 'Failed to send email.',
-                m::on(function (array $context) {
+                m::on(function (array $context): bool {
                     return $context['recipient_email'] === null
                         && $context['recipient_name'] === null;
                 })
@@ -229,7 +229,7 @@ class MailerTest extends TestCase
         $dispatcher->shouldReceive('until')->andReturn(null);
         $dispatcher->shouldReceive('dispatch')
             ->once()
-            ->with(m::on(fn (EmailSendFailed $event) => $event->recipient === $user));
+            ->with(m::on(fn (EmailSendFailed $event): bool => $event->recipient === $user));
 
         $mailer = m::mock(Mailer::class, [
             'flarum',

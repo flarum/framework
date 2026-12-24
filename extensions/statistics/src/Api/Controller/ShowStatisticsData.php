@@ -107,14 +107,14 @@ class ShowStatisticsData implements RequestHandlerInterface
 
     private function getLifetimeStatistics(): array
     {
-        return $this->cache->remember('flarum-statistics.lifetime_stats', self::$lifetimeStatsCacheTtl, function () {
+        return $this->cache->remember('flarum-statistics.lifetime_stats', self::$lifetimeStatsCacheTtl, function (): array {
             return array_map(fn (string $model) => $this->query($model)->count(), array_combine(array_keys($this->entities), array_keys($this->entities)));
         });
     }
 
     private function getTimedStatistics(string $model): array
     {
-        return $this->cache->remember("flarum-statistics.timed_stats.$model", self::$timedStatsCacheTtl, function () use ($model) {
+        return $this->cache->remember("flarum-statistics.timed_stats.$model", self::$timedStatsCacheTtl, function () use ($model): array {
             return $this->getTimedCounts($this->query($model), $this->entities[$model]['column']);
         });
     }

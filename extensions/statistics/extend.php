@@ -34,9 +34,9 @@ return [
     // Which statistics there are, so the widgets can lay them out before
     // their numbers arrive. Only admins can see statistics at all.
     (new Extend\ApiResource(ForumResource::class))
-        ->fields(fn () => [
+        ->fields(fn (): array => [
             Schema\Arr::make('statisticsEntities')
-                ->visible(fn (object $model, Context $context) => $context->getActor()->isAdmin())
-                ->get(fn () => array_keys(resolve('flarum-statistics.entities'))),
+                ->visible(fn (object $model, Context $context): bool => $context->getActor()->isAdmin())
+                ->get(fn (): array => array_keys(resolve('flarum-statistics.entities'))),
         ]),
 ];

@@ -28,7 +28,7 @@ class ValidationExceptionHandler
 
     private function buildDetails(array $messages, string $pointer): array
     {
-        return array_map(function ($path, $detail) use ($pointer) {
+        return array_map(function ($path, $detail) use ($pointer): array {
             return [
                 'detail' => $detail,
                 'source' => ['pointer' => $pointer.'/'.$path]

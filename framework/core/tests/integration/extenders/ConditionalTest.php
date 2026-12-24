@@ -27,11 +27,11 @@ class ConditionalTest extends TestCase
     {
         $this->extend(
             (new Extend\Conditional())
-                ->when(true, fn () => [
+                ->when(true, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -54,11 +54,11 @@ class ConditionalTest extends TestCase
     {
         $this->extend(
             (new Extend\Conditional())
-                ->when(false, fn () => [
+                ->when(false, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -81,11 +81,11 @@ class ConditionalTest extends TestCase
     {
         $this->extend(
             (new Extend\Conditional())
-                ->when(fn () => true, fn () => [
+                ->when(fn (): bool => true, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -108,11 +108,11 @@ class ConditionalTest extends TestCase
     {
         $this->extend(
             (new Extend\Conditional())
-                ->when(fn () => false, fn () => [
+                ->when(fn (): bool => false, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -141,11 +141,11 @@ class ConditionalTest extends TestCase
                     if (! $extensions) {
                         throw new Exception('ExtensionManager not injected');
                     }
-                }, fn () => [
+                }, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -383,11 +383,11 @@ class ConditionalTest extends TestCase
     {
         $this->extend(
             (new Extend\Conditional())
-                ->when(false, fn () => [
+                ->when(false, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -410,11 +410,11 @@ class ConditionalTest extends TestCase
     {
         $this->extend(
             (new Extend\Conditional())
-                ->when(true, fn () => [
+                ->when(true, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -458,11 +458,11 @@ class ConditionalTest extends TestCase
 
         $this->extend(
             (new Extend\Conditional())
-                ->whenSetting('test_setting', 'expected_value', fn () => [
+                ->whenSetting('test_setting', 'expected_value', fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -487,11 +487,11 @@ class ConditionalTest extends TestCase
 
         $this->extend(
             (new Extend\Conditional())
-                ->whenSetting('test_setting', 'expected_value', fn () => [
+                ->whenSetting('test_setting', 'expected_value', fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -514,11 +514,11 @@ class ConditionalTest extends TestCase
     {
         $this->extend(
             (new Extend\Conditional())
-                ->whenSetting('nonexistent_setting', 'expected_value', fn () => [
+                ->whenSetting('nonexistent_setting', 'expected_value', fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -566,11 +566,11 @@ class ConditionalTest extends TestCase
 
         $this->extend(
             (new Extend\Conditional())
-                ->whenSetting('test_boolean', true, fn () => [
+                ->whenSetting('test_boolean', true, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -595,11 +595,11 @@ class ConditionalTest extends TestCase
 
         $this->extend(
             (new Extend\Conditional())
-                ->whenSetting('test_setting', 'exact_value', fn () => [
+                ->whenSetting('test_setting', 'exact_value', fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ], strict: true)
         );
@@ -624,11 +624,11 @@ class ConditionalTest extends TestCase
 
         $this->extend(
             (new Extend\Conditional())
-                ->whenSetting('test_number', 1, fn () => [
+                ->whenSetting('test_number', 1, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ], strict: true)
         );
@@ -653,11 +653,11 @@ class ConditionalTest extends TestCase
 
         $this->extend(
             (new Extend\Conditional())
-                ->whenSetting('test_number', 1, fn () => [
+                ->whenSetting('test_number', 1, fn (): array => [
                     (new Extend\ApiResource(ForumResource::class))
-                        ->fields(fn () => [
+                        ->fields(fn (): array => [
                             Boolean::make('customConditionalAttribute')
-                                ->get(fn () => true)
+                                ->get(fn (): bool => true)
                         ])
                 ])
         );
@@ -682,9 +682,9 @@ class TestExtender
     {
         return [
             (new Extend\ApiResource(ForumResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Boolean::make('customConditionalAttribute')
-                        ->get(fn () => true)
+                        ->get(fn (): bool => true)
                 ])
         ];
     }

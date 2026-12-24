@@ -45,7 +45,7 @@ class DiscussionResourceFields
         return [
             Schema\Boolean::make('isSticky')
                 ->description('Whether the discussion is pinned to the top of discussion lists.')
-                ->writable(function (Discussion $discussion, Context $context) {
+                ->writable(function (Discussion $discussion, Context $context): bool {
                     return $context->updating()
                         && $context->getActor()->can('sticky', $discussion);
                 })
@@ -65,15 +65,15 @@ class DiscussionResourceFields
                     );
                 }),
             Schema\Boolean::make('canSticky')
-                ->get(fn (Discussion $discussion, Context $context) => $context->getActor()->can('sticky', $discussion)),
+                ->get(fn (Discussion $discussion, Context $context): bool => $context->getActor()->can('sticky', $discussion)),
             Schema\Str::make('firstPostExcerpt')
                 ->description('Plain-text start of the first post. Only on sticky discussions, when the forum shows excerpts.')
                 ->nullable()
-                ->visible(function (Discussion $discussion) {
+                ->visible(function (Discussion $discussion): bool {
                     return $discussion->is_sticky
                         && (bool) resolve(SettingsRepositoryInterface::class)->get('flarum-sticky.enable_display_excerpt');
                 })
-                ->get(function (Discussion $discussion, Context $context) {
+                ->get(function (Discussion $discussion, Context $context): \Closure {
                     // Batch the sticky rows' first posts through the
                     // relationship buffer: one query per page, non-sticky
                     // rows untouched. Pre-loading the relation at the
@@ -88,7 +88,7 @@ class DiscussionResourceFields
                     $mentions = $this->pendingMentions[$actor] ??= new ExcerptMentions($actor);
                     $mentions->add($discussion);
 
-                    return function () use ($discussion, $context, $actor, $mentions) {
+                    return function () use ($discussion, $context, $actor, $mentions): ?string {
                         // Rows added later start a new batch, so names don't
                         // stay cached for as long as the actor object lives.
                         if (($this->pendingMentions[$actor] ?? null) === $mentions) {
@@ -106,7 +106,7 @@ class DiscussionResourceFields
                             $resource = $context->api->getResource('discussions');
 
                             /** @var Schema\Relationship\ToOne|null $relationship */
-                            $relationship = collect($context->fields($resource))->first(fn ($field) => $field->name === 'firstPost');
+                            $relationship = collect($context->fields($resource))->first(fn ($field): bool => $field->name === 'firstPost');
 
                             EloquentBuffer::load($discussion, 'firstPost', $relationship, $context);
                         }

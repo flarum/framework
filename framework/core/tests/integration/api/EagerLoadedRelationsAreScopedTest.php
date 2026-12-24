@@ -159,7 +159,7 @@ class EagerLoadedRelationsAreScopedTest extends TestCase
             (new Extend\Model(Discussion::class))
                 ->belongsTo('linked', Discussion::class, 'last_post_number'),
             (new Extend\ApiResource(DiscussionResource::class))
-                ->fields(fn () => [ToOne::make('linked')->type('discussions')->includable()])
+                ->fields(fn (): array => [ToOne::make('linked')->type('discussions')->includable()])
                 ->endpoint(Endpoint\Show::class, fn (Endpoint\Show $endpoint) => $constrained
                     ? $endpoint->eagerLoadWhere('linked.firstPost', fn ($query) => $query->where('posts.id', '!=', 84))
                     : $endpoint->eagerLoad(['linked.firstPost']))
@@ -224,7 +224,7 @@ class EagerLoadedRelationsAreScopedTest extends TestCase
                     }
 
                     $field = collect($this->fieldsOf($api, $owner))
-                        ->first(fn ($field) => ($field instanceof ToOne || $field instanceof ToMany)
+                        ->first(fn ($field): bool => ($field instanceof ToOne || $field instanceof ToMany)
                             && (($field->property ?? $field->name) === $segment || $field->name === $segment));
 
                     if (! $field) {
@@ -244,7 +244,7 @@ class EagerLoadedRelationsAreScopedTest extends TestCase
                     if ($this->isSerialisable($field)) {
                         $scopable = array_filter(
                             $types,
-                            fn ($t) => ($api->resources[$t] ?? null) instanceof AbstractDatabaseResource
+                            fn ($t): bool => ($api->resources[$t] ?? null) instanceof AbstractDatabaseResource
                         );
 
                         if (! $scopable) {

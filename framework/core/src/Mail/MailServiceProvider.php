@@ -34,7 +34,7 @@ class MailServiceProvider extends AbstractServiceProvider
     {
         $this->container->bind(TransportFactoryInterface::class, EsmtpTransportFactory::class);
 
-        $this->container->singleton('mail.supported_drivers', function () {
+        $this->container->singleton('mail.supported_drivers', function (): array {
             return [
                 'mail' => SendmailDriver::class,
                 'mailgun' => MailgunDriver::class,

@@ -40,7 +40,7 @@ class ResourceIndicatorTest extends TestCase
             new Scope('mcp:read', 'Read the forum'),
             new Scope('mcp:write', 'Post to the forum'),
             new Scope('tasks:read', 'Read tasks'),
-            new Resource(fn (UrlGenerator $url) => $url->to('forum')->base().'/mcp', ['mcp:read', 'mcp:write']),
+            new Resource(fn (UrlGenerator $url): string => $url->to('forum')->base().'/mcp', ['mcp:read', 'mcp:write']),
         );
 
         $this->extension('flarum-oauth-provider');

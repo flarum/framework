@@ -28,6 +28,6 @@ class ContentFilter
 {
     public static function applied(TextResponse $response): bool
     {
-        return $response->steps->contains(fn (Step $step) => $step->finishReason === FinishReason::ContentFilter);
+        return $response->steps->contains(fn (Step $step): bool => $step->finishReason === FinishReason::ContentFilter);
     }
 }

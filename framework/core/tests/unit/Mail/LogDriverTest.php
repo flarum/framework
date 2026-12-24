@@ -113,7 +113,7 @@ class LogDriverTest extends TestCase
 
         $this->logger->shouldReceive('info')
             ->once()
-            ->with(m::on(function (string $logged) {
+            ->with(m::on(function (string $logged): bool {
                 return str_contains($logged, 'élève');
             }));
 

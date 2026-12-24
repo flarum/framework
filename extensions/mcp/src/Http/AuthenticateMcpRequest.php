@@ -61,7 +61,7 @@ class AuthenticateMcpRequest implements MiddlewareInterface
         $authentication = $this->authenticate($request);
 
         if (! $authentication) {
-            return $this->unauthorized('invalid_token', $this->challengeScope($messages, fn () => $this->resolver->resolve(new Guest())));
+            return $this->unauthorized('invalid_token', $this->challengeScope($messages, fn (): ResolvedCapabilities => $this->resolver->resolve(new Guest())));
         }
 
         // An OAuth token minted for this resource with only unrelated scopes
@@ -74,7 +74,7 @@ class AuthenticateMcpRequest implements MiddlewareInterface
 
         if (! $actor->can(static::PERMISSION)) {
             return $actor->isGuest()
-                ? $this->unauthorized(null, $this->challengeScope($messages, fn () => $this->resolver->resolve($actor)))
+                ? $this->unauthorized(null, $this->challengeScope($messages, fn (): ResolvedCapabilities => $this->resolver->resolve($actor)))
                 : new JsonResponse([
                     'error' => 'forbidden',
                     'error_description' => $this->translator->trans('flarum-mcp.api.forbidden_description'),

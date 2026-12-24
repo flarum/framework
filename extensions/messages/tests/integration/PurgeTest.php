@@ -72,7 +72,7 @@ class PurgeTest extends TestCase
         $this->extensions()->migrateDown($extension);
 
         $this->assertTrue($this->database()->getSchemaBuilder()->hasTable('dialog_messages'));
-        $migrations->clone()->insert($older->map(fn (string $migration) => ['migration' => $migration, 'extension' => 'flarum-messages'])->all());
+        $migrations->clone()->insert($older->map(fn (string $migration): array => ['migration' => $migration, 'extension' => 'flarum-messages'])->all());
 
         $this->extensions()->migrate($extension);
         $this->extensions()->migrateDown($extension);

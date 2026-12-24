@@ -101,7 +101,7 @@ class EndpointTool extends Tool
                 'id' => isset($arguments['id']) ? (string) $arguments['id'] : null,
                 'attributes' => $arguments['attributes'] ?? null,
                 'relationships' => $arguments['relationships'] ?? null,
-            ], fn ($value) => $value !== null && $value !== []);
+            ], fn ($value): bool => $value !== null && $value !== []);
 
             $body = ['data' => $data];
         }

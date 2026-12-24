@@ -32,7 +32,7 @@ class DiscussionIncludedPostsTest extends TestCase
                 ['id' => 1, 'title' => 'Forty-one comments', 'user_id' => 1, 'first_post_id' => 1, 'last_post_id' => 41, 'comment_count' => 41, 'last_post_number' => 41],
             ],
             Post::class => array_map(
-                fn (int $number) => ['id' => $number, 'discussion_id' => 1, 'number' => $number, 'user_id' => 1, 'type' => 'comment', 'content' => "<t><p>Post $number</p></t>"],
+                fn (int $number): array => ['id' => $number, 'discussion_id' => 1, 'number' => $number, 'user_id' => 1, 'type' => 'comment', 'content' => "<t><p>Post $number</p></t>"],
                 range(1, 41)
             ),
         ]);
@@ -42,7 +42,7 @@ class DiscussionIncludedPostsTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('highlightedPosts')
                         ->type('posts')
                         ->includable()
@@ -50,14 +50,14 @@ class DiscussionIncludedPostsTest extends TestCase
                 ])
                 ->endpoint(Endpoint\Show::class, fn (Endpoint\Show $endpoint) => $endpoint->addDefaultInclude(['highlightedPosts', 'highlightedPosts.fans'])),
             (new Extend\ApiResource(PostResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('listed')
-                        ->get(fn (Post $post, Context $context) => $context->listing(PostResource::class) ? 'yes' : 'no'),
+                        ->get(fn (Post $post, Context $context): string => $context->listing(PostResource::class) ? 'yes' : 'no'),
                     Schema\Relationship\ToMany::make('fans')
                         ->type('users')
                         ->includable()
-                        ->meta([Schema\Integer::make('count')->get(fn () => 1)])
-                        ->get(fn (Post $post) => [$post->user]),
+                        ->meta([Schema\Integer::make('count')->get(fn (): int => 1)])
+                        ->get(fn (Post $post): array => [$post->user]),
                 ])
         );
     }
@@ -83,7 +83,7 @@ class DiscussionIncludedPostsTest extends TestCase
      */
     private function posts(array $apiDocument): array
     {
-        return array_values(array_filter($apiDocument['included'], fn (array $resource) => $resource['type'] === 'posts'));
+        return array_values(array_filter($apiDocument['included'], fn (array $resource): bool => $resource['type'] === 'posts'));
     }
 
     /**

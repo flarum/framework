@@ -62,7 +62,7 @@ class FrontendDocumentAttributesTest extends TestCase
     public function extra_document_classes_accept_a_callable()
     {
         $this->extend(
-            (new Frontend('forum'))->extraDocumentClasses(function (ServerRequestInterface $request) {
+            (new Frontend('forum'))->extraDocumentClasses(function (ServerRequestInterface $request): string {
                 return 'from-callable';
             })
         );
@@ -99,7 +99,7 @@ class FrontendDocumentAttributesTest extends TestCase
     {
         $this->extend(
             (new Frontend('forum'))->extraDocumentAttributes([
-                'data-test' => function (ServerRequestInterface $request) {
+                'data-test' => function (ServerRequestInterface $request): string {
                     return 'from-callable';
                 },
             ])

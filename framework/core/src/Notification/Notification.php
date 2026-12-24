@@ -145,7 +145,7 @@ class Notification extends AbstractModel
      */
     public function scopeWhereSubjectModel(Builder $query, string $class): Builder
     {
-        $notificationTypes = array_filter(self::getSubjectModels(), function (string $modelClass) use ($class) {
+        $notificationTypes = array_filter(self::getSubjectModels(), function (string $modelClass) use ($class): bool {
             return $modelClass === $class || is_subclass_of($class, $modelClass);
         });
 
@@ -203,7 +203,7 @@ class Notification extends AbstractModel
         $now = Carbon::now()->toDateTimeString();
 
         static::insert(
-            array_map(function (User $user) use ($attributes, $now) {
+            array_map(function (User $user) use ($attributes, $now): array {
                 return $attributes + [
                     'user_id' => $user->id,
                     'created_at' => $now

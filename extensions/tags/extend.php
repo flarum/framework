@@ -61,7 +61,7 @@ return [
     new Extend\ApiResource(Api\Resource\TagResource::class),
 
     (new Extend\ApiResource(Resource\ForumResource::class))
-        ->fields(fn () => [
+        ->fields(fn (): array => [
             Schema\Relationship\ToMany::make('tags')
                 ->description('The primary tags and the most used secondary tags you can see.')
                 ->includable()
@@ -88,7 +88,7 @@ return [
                 }),
             Schema\Boolean::make('canBypassTagCounts')
                 ->description('Whether you can start discussions without the required number of tags.')
-                ->get(fn ($model, Context $context) => $context->getActor()->can('bypassTagCounts')),
+                ->get(fn ($model, Context $context): bool => $context->getActor()->can('bypassTagCounts')),
         ])
         ->endpoint(Endpoint\Show::class, function (Endpoint\Show $endpoint) {
             return $endpoint->addDefaultInclude(['tags', 'tags.parent']);
@@ -100,7 +100,7 @@ return [
         }),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-flags', fn () => [
+        ->whenExtensionEnabled('flarum-flags', fn (): array => [
             (new Extend\ApiResource(FlagResource::class))
                 ->endpoint(Endpoint\Index::class, function (Endpoint\Index $endpoint) {
                     return $endpoint->eagerLoadWhenIncluded(['post.discussion' => ['post.discussion.tags']]);
@@ -180,7 +180,7 @@ return [
         }),
 
     (new Extend\ApiResource(Resource\PostResource::class))
-        ->fields(fn () => [
+        ->fields(fn (): array => [
             Schema\Relationship\ToMany::make('eventPostMentionsTags')
                 ->type('tags')
                 ->includable(),
@@ -191,7 +191,7 @@ return [
         }),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-realtime', fn () => [
+        ->whenExtensionEnabled('flarum-realtime', fn (): array => [
             (new RealtimeExtend())
                 ->broadcastModelEvent(
                     [DiscussionWasTagged::class],
@@ -200,10 +200,10 @@ return [
                     'taggedEvent'
                 ),
         ])
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new \Flarum\Audit\Extend\Audit())
                 ->group('flarum-tags')
-                ->listen(DiscussionWasTagged::class, 'discussion.tagged', fn ($e) => [
+                ->listen(DiscussionWasTagged::class, 'discussion.tagged', fn ($e): array => [
                     'discussion_id' => $e->discussion->id,
                     'old_tags' => \Illuminate\Support\Arr::pluck($e->oldTags, 'slug'),
                     // The event only carries the old tags; query the relation fresh for the
@@ -217,7 +217,7 @@ return [
             (new Extend\Model(\Flarum\Audit\AuditLog::class))
                 ->belongsTo('tag', Tag::class, 'tag_id'),
             (new Extend\ApiResource(\Flarum\Audit\Api\Resource\AuditLogResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToOne::make('tag')
                         ->type('tags')
                         ->includable(),
@@ -231,7 +231,7 @@ return [
                         'post' => ['post.discussion.tags.parent'],
                     ])),
         ])
-        ->whenExtensionEnabled('flarum-gdpr', fn () => [
+        ->whenExtensionEnabled('flarum-gdpr', fn (): array => [
             (new Extend\Event())
                 ->listen(\Flarum\Gdpr\Events\Erased::class, Listener\RefreshLastPostedDiscussionsAfterErasure::class),
         ]),

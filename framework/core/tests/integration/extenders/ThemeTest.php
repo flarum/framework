@@ -107,10 +107,10 @@ class ThemeTest extends TestCase
             (new Extend\Frontend('forum'))
                 ->css(__DIR__.'/../../fixtures/less/custom_function.less'),
             (new Extend\Theme)
-                ->addCustomLessFunction('is-flarum', function ($text) {
+                ->addCustomLessFunction('is-flarum', function ($text): string|int {
                     return strtolower($text) === 'flarum' ? 'true' : 100;
                 })
-                ->addCustomLessFunction('is-gt', function ($a, $b) {
+                ->addCustomLessFunction('is-gt', function ($a, $b): bool {
                     return $a > $b;
                 })
         );
@@ -135,7 +135,7 @@ class ThemeTest extends TestCase
             (new Extend\Frontend('forum'))
                 ->css(__DIR__.'/../../fixtures/less/custom_variable.less'),
             (new Extend\Theme)
-                ->addCustomLessVariable('doesnt-exist', function () {
+                ->addCustomLessVariable('doesnt-exist', function (): string {
                     return 'it does';
                 })
         );

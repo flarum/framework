@@ -260,7 +260,7 @@ class ThemeImages
 
         foreach ($state as $image => $entry) {
             try {
-                $missing = array_values(array_filter($entry['paths'], fn (string $path) => ! $this->assets->exists($path)));
+                $missing = array_values(array_filter($entry['paths'], fn (string $path): bool => ! $this->assets->exists($path)));
             } catch (Throwable) {
                 // The disk can't tell: asked again in a minute rather than on every request.
                 return;
@@ -452,7 +452,7 @@ class ThemeImages
         return md5(json_encode([
             self::VERSIONS[$image] ?? self::VERSION,
             $image,
-            array_map(fn (string $file) => $this->contents($file), $files),
+            array_map(fn (string $file): ?string => $this->contents($file), $files),
             $image === 'app_icon' ? $this->background($options) : null,
             in_array($image, ['logo', 'logo_dark_mode'], true) ? $this->container->make('flarum.forum.logo') : null,
         ]));
@@ -507,7 +507,7 @@ class ThemeImages
 
         return $this->container->make(Repository::class)->rememberForever(
             'theme-image.'.md5($file.'|'.filesize($file).'|'.filemtime($file)),
-            fn () => md5_file($file)
+            fn (): string|false => md5_file($file)
         );
     }
 

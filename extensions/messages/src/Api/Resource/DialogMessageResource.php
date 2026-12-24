@@ -152,7 +152,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 // Whether each message can be edited or deleted turns on its
                 // conversation, and whether its members can still be written
                 // to: included or not, once for the page, not per message.
-                ->eagerLoad(function () {
+                ->eagerLoad(function (): array {
                     $relations = ['dialog.directMembers.groups'];
 
                     if (! $this->extensions->isEnabled('flarum-mentions')) {
@@ -216,24 +216,24 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 ->description('"comment" for a member\'s message, or a notice: "userLeft", "renamed", "usersAdded", "usersRemoved", "groupsAdded" or "groupsRemoved".'),
             Schema\Arr::make('eventData')
                 ->description('Details of a notice: the new name, or the IDs of the people (users) or groups brought in or taken out. Absent on comments.')
-                ->visible(fn (DialogMessage $message) => ! $message->isComment())
-                ->get(fn (DialogMessage $message, Context $context) => $this->eventData($message, $context)),
+                ->visible(fn (DialogMessage $message): bool => ! $message->isComment())
+                ->get(fn (DialogMessage $message, Context $context): array => $this->eventData($message, $context)),
             Schema\Str::make('content')
                 ->description('The message, in the forum\'s input format (Markdown or BBCode, as enabled). Shown only to those who can edit it.')
                 ->requiredOnCreate()
-                ->writable(function (DialogMessage $message, Context $context) {
+                ->writable(function (DialogMessage $message, Context $context): bool {
                     return $context->creating() || (
                         $context->updating()
                         && $message->isComment()
                         && $context->getActor()->can('edit', $message)
                     );
                 })
-                ->visible(fn (DialogMessage $message, Context $context) => $message->isComment() && $context->getActor()->can('edit', $message))
+                ->visible(fn (DialogMessage $message, Context $context): bool => $message->isComment() && $context->getActor()->can('edit', $message))
                 ->minLength(1)
                 // Blank strings skip minLength; an edit can't empty a message.
-                ->rule('filled', fn (Context $context) => $context->updating())
+                ->rule('filled', fn (Context $context): bool => $context->updating())
                 ->maxLength(63000)
-                ->set(function (DialogMessage $message, string $value, Context $context) {
+                ->set(function (DialogMessage $message, string $value, Context $context): void {
                     if ($context->creating()) {
                         $message->setContentAttribute($value, $context->getActor());
                     } else {
@@ -242,7 +242,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 }),
             Schema\Str::make('contentHtml')
                 ->description('The message rendered as HTML. Absent on a deleted message, except for its author and those who can restore it.')
-                ->visible(fn (DialogMessage $message, Context $context) => $message->isComment() && $this->canSeeContent($message, $context->getActor()))
+                ->visible(fn (DialogMessage $message, Context $context): bool => $message->isComment() && $this->canSeeContent($message, $context->getActor()))
                 ->get(function (DialogMessage $post, Context $context) {
                     try {
                         $rendered = $post->formatContent($context->request);
@@ -261,39 +261,39 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 ->description('When the message was last edited, or null if it never was.'),
             Schema\Boolean::make('isHidden')
                 ->description('Whether the message is deleted, in a way that can be undone. Set to true to delete it, false to restore it.')
-                ->get(fn (DialogMessage $message) => $message->isHidden())
+                ->get(fn (DialogMessage $message): bool => $message->isHidden())
                 // A notice records what happened, whoever may hide messages.
-                ->writable(fn (DialogMessage $message, Context $context) => $context->updating() && $message->isComment() && $context->getActor()->can('hide', $message))
-                ->set(function (DialogMessage $message, bool $value, Context $context) {
+                ->writable(fn (DialogMessage $message, Context $context): bool => $context->updating() && $message->isComment() && $context->getActor()->can('hide', $message))
+                ->set(function (DialogMessage $message, bool $value, Context $context): void {
                     $value ? $message->hide($context->getActor()) : $message->restore($context->getActor());
                 }),
             Schema\DateTime::make('hiddenAt')
-                ->visible(fn (DialogMessage $message) => $message->isHidden()),
+                ->visible(fn (DialogMessage $message): bool => $message->isHidden()),
             Schema\Str::make('ipAddress')
                 ->description('The IP address the message was sent from. Only visible to those allowed to view IP addresses.')
-                ->visible(fn (DialogMessage $message, Context $context) => $context->getActor()->can('dialog.viewIps')),
+                ->visible(fn (DialogMessage $message, Context $context): bool => $context->getActor()->can('dialog.viewIps')),
 
             // Write-only.
             Schema\Arr::make('users')
                 ->description('Write-only, to start a new dialog: the recipients, as a list of {id} objects. Give users and/or groups, or the dialog relationship.')
                 ->writableOnCreate()
                 ->hidden()
-                ->set(fn () => null),
+                ->set(fn (): null => null),
 
             Schema\Arr::make('groups')
                 ->writableOnCreate()
                 ->hidden()
-                ->set(fn () => null),
+                ->set(fn (): null => null),
 
             // Read-only.
             Schema\Boolean::make('canDelete')
-                ->get(function (DialogMessage $message, Context $context) {
+                ->get(function (DialogMessage $message, Context $context): bool {
                     return $context->getActor()->can('delete', $message);
                 }),
             Schema\Boolean::make('canEdit')
-                ->get(fn (DialogMessage $message, Context $context) => $context->getActor()->can('edit', $message)),
+                ->get(fn (DialogMessage $message, Context $context): bool => $context->getActor()->can('edit', $message)),
             Schema\Boolean::make('canHide')
-                ->get(fn (DialogMessage $message, Context $context) => $context->getActor()->can('hide', $message)),
+                ->get(fn (DialogMessage $message, Context $context): bool => $context->getActor()->can('hide', $message)),
 
             Schema\Relationship\ToOne::make('user')
                 ->type('users')
@@ -306,7 +306,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 ->description('Who deleted the message.')
                 ->type('users')
                 ->includable()
-                ->visible(fn (DialogMessage $message) => $message->isHidden()),
+                ->visible(fn (DialogMessage $message): bool => $message->isHidden()),
             Schema\Relationship\ToOne::make('dialog')
                 ->description('The dialog the message is in. When sending, give this or the users/groups attributes.')
                 ->type('dialogs')
@@ -316,31 +316,31 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                 ->description('The people a notice says were brought in or taken out.')
                 ->type('users')
                 ->includable()
-                ->visible(fn (DialogMessage $message) => ! $message->isComment())
-                ->get(fn (DialogMessage $message, Context $context) => $this->noticeSubjects($message, $context, 'eventUsers')),
+                ->visible(fn (DialogMessage $message): bool => ! $message->isComment())
+                ->get(fn (DialogMessage $message, Context $context): array => $this->noticeSubjects($message, $context, 'eventUsers')),
             Schema\Relationship\ToMany::make('eventGroups')
                 ->description('The recipient Groups a notice says were brought in or taken out.')
                 ->type('groups')
                 ->includable()
-                ->visible(fn (DialogMessage $message) => ! $message->isComment())
-                ->get(fn (DialogMessage $message, Context $context) => $this->noticeSubjects($message, $context, 'eventGroups')),
+                ->visible(fn (DialogMessage $message): bool => ! $message->isComment())
+                ->get(fn (DialogMessage $message, Context $context): array => $this->noticeSubjects($message, $context, 'eventGroups')),
             // What a deleted message mentioned is part of what it said.
             Schema\Relationship\ToMany::make('mentionsUsers')
                 ->type('users')
                 ->includable()
-                ->visible(fn (DialogMessage $message, Context $context) => $this->canSeeContent($message, $context->getActor())),
+                ->visible(fn (DialogMessage $message, Context $context): bool => $this->canSeeContent($message, $context->getActor())),
             Schema\Relationship\ToMany::make('mentionsPosts')
                 ->type('posts')
                 ->includable()
-                ->visible(fn (DialogMessage $message, Context $context) => $this->canSeeContent($message, $context->getActor())),
+                ->visible(fn (DialogMessage $message, Context $context): bool => $this->canSeeContent($message, $context->getActor())),
             Schema\Relationship\ToMany::make('mentionsGroups')
                 ->type('groups')
                 ->includable()
-                ->visible(fn (DialogMessage $message, Context $context) => $this->canSeeContent($message, $context->getActor())),
+                ->visible(fn (DialogMessage $message, Context $context): bool => $this->canSeeContent($message, $context->getActor())),
             Schema\Relationship\ToMany::make('mentionsTags')
                 ->type('tags')
                 ->includable()
-                ->visible(fn (DialogMessage $message, Context $context) => $this->canSeeContent($message, $context->getActor())),
+                ->visible(fn (DialogMessage $message, Context $context): bool => $this->canSeeContent($message, $context->getActor())),
 
         ];
     }
@@ -372,7 +372,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
 
             $users = array_values(array_unique(array_map(
                 'intval',
-                array_filter(Arr::pluck($data['attributes']['users'] ?? [], 'id'), fn (mixed $id) => $id && (int) $id !== $actor->id)
+                array_filter(Arr::pluck($data['attributes']['users'] ?? [], 'id'), fn (mixed $id): bool => $id && (int) $id !== $actor->id)
             )));
 
             $groups = $this->newRecipients->groupIds($actor, $data['attributes']['groups'] ?? []);
@@ -552,7 +552,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
     {
         $this->deletedFrom ??= new WeakMap();
         $this->deletedFrom[$model] = $model->dialog
-            ? DialogAudience::users($model->dialog)->pluck('users.id')->map(fn ($id) => (int) $id)->all()
+            ? DialogAudience::users($model->dialog)->pluck('users.id')->map(fn ($id): int => (int) $id)->all()
             : [];
 
         $this->events->dispatch(

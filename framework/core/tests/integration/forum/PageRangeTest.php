@@ -39,7 +39,7 @@ class PageRangeTest extends TestCase
     private function posts(int $from, int $to, array $attributes = []): array
     {
         return array_map(
-            fn (int $number) => ['id' => $number, 'discussion_id' => 1, 'number' => $number, 'user_id' => 1, 'type' => 'comment', 'content' => "<t><p>Post $number</p></t>", ...$attributes],
+            fn (int $number): array => ['id' => $number, 'discussion_id' => 1, 'number' => $number, 'user_id' => 1, 'type' => 'comment', 'content' => "<t><p>Post $number</p></t>", ...$attributes],
             range($from, $to)
         );
     }
@@ -47,7 +47,7 @@ class PageRangeTest extends TestCase
     private function addPosts(int $from, int $to, array $attributes = []): void
     {
         $this->database()->table('posts')->insert(array_map(
-            fn (array $post) => [...$post, 'created_at' => '2020-01-01 00:00:00'],
+            fn (array $post): array => [...$post, 'created_at' => '2020-01-01 00:00:00'],
             $this->posts($from, $to, $attributes)
         ));
     }
@@ -305,7 +305,7 @@ class PageRangeTest extends TestCase
     public function a_later_page_of_the_discussion_list_with_discussions_is_found()
     {
         $this->database()->table('discussions')->insert(array_map(
-            fn (int $id) => ['id' => $id, 'title' => "Discussion $id", 'slug' => "discussion-$id", 'user_id' => 1, 'comment_count' => 1, 'created_at' => '2020-01-01 00:00:00', 'last_posted_at' => '2020-01-01 00:00:00'],
+            fn (int $id): array => ['id' => $id, 'title' => "Discussion $id", 'slug' => "discussion-$id", 'user_id' => 1, 'comment_count' => 1, 'created_at' => '2020-01-01 00:00:00', 'last_posted_at' => '2020-01-01 00:00:00'],
             range(3, 25)
         ));
 

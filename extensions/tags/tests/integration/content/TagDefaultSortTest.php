@@ -99,7 +99,7 @@ class TagDefaultSortTest extends TestCase
             fn (array $d) => $d['attributes']['title'],
             array_filter(
                 $payload['apiDocument']['data'] ?? [],
-                fn (array $d) => $d['type'] === 'discussions'
+                fn (array $d): bool => $d['type'] === 'discussions'
             )
         );
     }

@@ -92,7 +92,7 @@ class AbandonedExtensionsFetcher
 
         $filtered = array_filter(
             $map,
-            function (string $name) use ($installed) {
+            function (string $name) use ($installed): bool {
                 return isset($installed[$name]);
             },
             ARRAY_FILTER_USE_KEY

@@ -192,7 +192,7 @@ class TerminateRevokedConnectionsTest extends TestCase
         $response = $this->send($this->request('DELETE', '/api/users/2', ['authenticatedAs' => 1]));
 
         $this->assertSame(204, $response->getStatusCode());
-        $this->assertSame([['users', '2']], array_map(fn ($t) => [$t[0], $t[1]], $this->terminated));
+        $this->assertSame([['users', '2']], array_map(fn (array $t): array => [$t[0], $t[1]], $this->terminated));
     }
 
     #[Test]
@@ -204,7 +204,7 @@ class TerminateRevokedConnectionsTest extends TestCase
         // As GDPR erasure does: the model is deleted, and its Deleted event never dispatched.
         User::query()->findOrFail(2)->delete();
 
-        $this->assertSame([['users', '2']], array_map(fn ($t) => [$t[0], $t[1]], $this->terminated));
+        $this->assertSame([['users', '2']], array_map(fn (array $t): array => [$t[0], $t[1]], $this->terminated));
     }
 
     #[Test]
@@ -215,7 +215,7 @@ class TerminateRevokedConnectionsTest extends TestCase
 
         ApiKey::query()->findOrFail(30)->delete();
 
-        $this->assertSame([['api_keys', '30']], array_map(fn ($t) => [$t[0], $t[1]], $this->terminated));
+        $this->assertSame([['api_keys', '30']], array_map(fn (array $t): array => [$t[0], $t[1]], $this->terminated));
     }
 
     #[Test]

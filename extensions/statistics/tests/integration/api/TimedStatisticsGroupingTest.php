@@ -33,7 +33,7 @@ class TimedStatisticsGroupingTest extends TestCase
 
         $this->extension('flarum-statistics');
 
-        $discussion = fn (int $id, Carbon $at) => ['id' => $id, 'title' => __CLASS__, 'created_at' => $at, 'last_posted_at' => $at, 'user_id' => 1, 'comment_count' => 1];
+        $discussion = fn (int $id, Carbon $at): array => ['id' => $id, 'title' => __CLASS__, 'created_at' => $at, 'last_posted_at' => $at, 'user_id' => 1, 'comment_count' => 1];
 
         $this->prepareDatabase([
             Discussion::class => [

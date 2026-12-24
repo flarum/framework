@@ -81,7 +81,7 @@ class ApiResult
 
         $payload = [
             'data' => match (true) {
-                $this->isList() => array_map(fn (array $resource) => static::simplifyResource($resource, $limit), $data),
+                $this->isList() => array_map(fn (array $resource): array => static::simplifyResource($resource, $limit), $data),
                 is_array($data) => static::simplifyResource($data, $limit),
                 default => null,
             },
@@ -130,7 +130,7 @@ class ApiResult
             $relationships[$name] = match (true) {
                 $linkage === null => null,
                 is_array($linkage) && array_is_list($linkage) => array_map(
-                    fn ($identifier) => ['type' => $identifier['type'] ?? null, 'id' => $identifier['id'] ?? null],
+                    fn ($identifier): array => ['type' => $identifier['type'] ?? null, 'id' => $identifier['id'] ?? null],
                     $linkage
                 ),
                 is_array($linkage) => ['type' => $linkage['type'] ?? null, 'id' => $linkage['id'] ?? null],
@@ -151,7 +151,7 @@ class ApiResult
      */
     public static function normaliseAttributes(array $attributes, ?int $limit = self::MAX_STRING_LENGTH): array
     {
-        $truncate = fn (string $value) => $limit === null ? $value : static::truncate($value, $limit);
+        $truncate = fn (string $value): string => $limit === null ? $value : static::truncate($value, $limit);
 
         $normalised = [];
 
@@ -242,13 +242,13 @@ class ApiResult
 
         $candidates = array_filter(
             $resource,
-            fn ($value, $key) => is_string($value) && ! in_array($key, ['type', 'id'], true),
+            fn ($value, $key): bool => is_string($value) && ! in_array($key, ['type', 'id'], true),
             ARRAY_FILTER_USE_BOTH
         );
 
         // Encoded lengths: escaping makes a string longer in the payload than as text.
         $encoded = array_map(
-            fn (string $value) => mb_strlen((string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) - 2,
+            fn (string $value): int => mb_strlen((string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) - 2,
             $candidates
         );
 
@@ -316,7 +316,7 @@ class ApiResult
 
         $payload['included'] = array_values(array_filter(
             $payload['included'],
-            fn (array $resource) => isset($referenced[$resource['type'].':'.$resource['id']])
+            fn (array $resource): bool => isset($referenced[$resource['type'].':'.$resource['id']])
         ));
 
         return $payload;

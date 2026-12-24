@@ -67,7 +67,7 @@ class TypingActivityTest extends TestCase
     private function activity(bool $subscribed, bool $discloseOnline, array $canSee = [], array $seesHidden = [], array $tags = []): TypingActivity
     {
         $channel = $this->createStub(Channel::class);
-        $channel->method('connections')->willReturnCallback(fn () => $this->connections);
+        $channel->method('connections')->willReturnCallback(fn (): array => $this->connections);
 
         $manager = $this->createStub(Manager::class);
         $manager->method('find')->willReturn($subscribed ? $channel : null);

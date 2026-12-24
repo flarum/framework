@@ -20,11 +20,11 @@ class PostResourceFields
         return [
             Schema\Boolean::make('isApproved')
                 ->description('Whether the post has been approved. Set to true to approve it, if you may approve posts.')
-                ->writable(fn (Post $post, Context $context) => $context->getActor()->can('approve', $post))
+                ->writable(fn (Post $post, Context $context): bool => $context->getActor()->can('approve', $post))
                 // set by the ApproveContent listener.
-                ->set(fn () => null),
+                ->set(fn (): null => null),
             Schema\Boolean::make('canApprove')
-                ->get(fn (Post $post, Context $context) => $context->getActor()->can('approvePosts', $post->discussion)),
+                ->get(fn (Post $post, Context $context): bool => $context->getActor()->can('approvePosts', $post->discussion)),
         ];
     }
 }

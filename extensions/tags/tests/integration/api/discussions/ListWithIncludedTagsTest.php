@@ -76,7 +76,7 @@ class ListWithIncludedTagsTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
 
         $data = json_decode($response->getBody()->getContents(), true);
-        $children = array_filter($data['included'] ?? [], fn (array $record) => $record['type'] === 'tags' && $record['id'] > 200);
+        $children = array_filter($data['included'] ?? [], fn (array $record): bool => $record['type'] === 'tags' && $record['id'] > 200);
 
         // Answering this is what needs each child's parent.
         $this->assertCount(6, $children);
@@ -86,7 +86,7 @@ class ListWithIncludedTagsTest extends TestCase
 
         // One parent at a time, as a lazy `$tag->parent` fetches it, whatever
         // the driver's quoting or the table prefix.
-        $parentLookups = array_filter($log, fn (array $query) => preg_match(
+        $parentLookups = array_filter($log, fn (array $query): int|false => preg_match(
             '/^select \* from \w*tags where \w*tags\.id = \? limit 1$/',
             str_replace(['`', '"'], '', $query['query'])
         ));

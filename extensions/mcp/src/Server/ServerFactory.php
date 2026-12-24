@@ -112,7 +112,7 @@ class ServerFactory
         // The SDK validates each definition (a tool's name, an object input
         // schema, ...): one an extension got wrong is reported and left out.
         foreach ($capabilities->tools as $name => $tool) {
-            $definition = $failures->attempt(fn () => $this->toolDefinition($tool, $capabilities->isReadOnly($name), $context));
+            $definition = $failures->attempt(fn (): ToolDefinition => $this->toolDefinition($tool, $capabilities->isReadOnly($name), $context));
 
             if ($definition) {
                 $builder->add($definition, new ToolHandler($tool, $context, $invoker));
@@ -120,7 +120,7 @@ class ServerFactory
         }
 
         foreach ($capabilities->resources as $resource) {
-            $definition = $failures->attempt(fn () => $this->resourceDefinition($resource));
+            $definition = $failures->attempt(fn (): ResourceDefinition => $this->resourceDefinition($resource));
 
             if ($definition) {
                 $builder->add($definition, new ResourceHandler($resource, $context, $invoker));
@@ -128,7 +128,7 @@ class ServerFactory
         }
 
         foreach ($capabilities->resourceTemplates as $template) {
-            $definition = $failures->attempt(fn () => $this->templateDefinition($template));
+            $definition = $failures->attempt(fn (): ResourceTemplateDefinition => $this->templateDefinition($template));
 
             if ($definition) {
                 $builder->add($definition, new ResourceTemplateHandler($template, $context, $invoker));
@@ -136,7 +136,7 @@ class ServerFactory
         }
 
         foreach ($capabilities->prompts as $prompt) {
-            $definition = $failures->attempt(fn () => $this->promptDefinition($prompt));
+            $definition = $failures->attempt(fn (): PromptDefinition => $this->promptDefinition($prompt));
 
             if ($definition) {
                 $builder->add($definition, new PromptHandler($prompt, $context, $invoker));

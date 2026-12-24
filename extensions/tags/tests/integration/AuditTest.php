@@ -159,7 +159,7 @@ class AuditTest extends TestCase
             'group_permission' => [
                 ['group_id' => Group::MEMBER_ID, 'permission' => 'flarum-audit.viewLimited'],
             ],
-            'audit_log' => array_map(fn (int $id, array $payload) => [
+            'audit_log' => array_map(fn (int $id, array $payload): array => [
                 'id' => $id,
                 'actor_id' => 1,
                 'client' => 'session',

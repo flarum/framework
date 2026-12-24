@@ -39,6 +39,6 @@ class TokenUsage
         AccessToken::query()->where('id', $token->id)->update(array_filter([
             'last_used_at' => $now,
             'last_ip_address' => $ipAddress,
-        ], fn ($value) => $value !== null));
+        ], fn ($value): bool => $value !== null));
     }
 }

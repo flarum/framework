@@ -232,7 +232,7 @@ class AbandonedPackagesTest extends TestCase
             ['name' => 'a/dev', 'version' => '1.0.0', 'abandoned' => 'b/dev-new'],
         ]];
 
-        $changes = array_map(fn (string $name) => new Change(Change::ADD, $name, null, '1.0.0'), ['a/named', 'a/true', 'a/empty', 'a/false', 'a/fine', 'a/self', 'a/dev']);
+        $changes = array_map(fn (string $name): Change => new Change(Change::ADD, $name, null, '1.0.0'), ['a/named', 'a/true', 'a/empty', 'a/false', 'a/fine', 'a/self', 'a/dev']);
         $changes[] = new Change(Change::REMOVE, 'a/removed', '1.0.0', null);
 
         $this->assertSame([
@@ -255,7 +255,7 @@ class AbandonedPackagesTest extends TestCase
             ['name' => 'acme/fine', 'version' => '1.0.0'],
         ]];
 
-        $changes = array_map(fn (string $name) => new Change(Change::ADD, $name, null, '1.0.0'), ['acme/unflagged', 'acme/forked', 'acme/premium', 'acme/fine']);
+        $changes = array_map(fn (string $name): Change => new Change(Change::ADD, $name, null, '1.0.0'), ['acme/unflagged', 'acme/forked', 'acme/premium', 'acme/fine']);
         $changes[] = new Change(Change::REMOVE, 'acme/removed', '1.0.0', null);
 
         $list = AbandonedList::fromMap([
@@ -290,7 +290,7 @@ class AbandonedPackagesTest extends TestCase
             ['name' => 'acme/odd', 'version' => '1.0.0', 'abandoned' => true, 'dist' => ['url' => ['not', 'a', 'string']]],
         ]];
 
-        $changes = array_map(fn (string $name) => new Change(Change::REPLACE, $name, '0.9.0', '1.0.0'), ['acme/premium', 'acme/premium-old', 'acme/free', 'acme/odd']);
+        $changes = array_map(fn (string $name): Change => new Change(Change::REPLACE, $name, '0.9.0', '1.0.0'), ['acme/premium', 'acme/premium-old', 'acme/free', 'acme/odd']);
 
         $this->assertSame([
             ['package' => 'acme/free', 'replacement' => null],
@@ -316,7 +316,7 @@ class AbandonedPackagesTest extends TestCase
         $zip->addFromString('README', 'fixture');
         $zip->close();
 
-        $package = fn (string $name, string $version, array $extra = []) => [
+        $package = fn (string $name, string $version, array $extra = []): array => [
             'name' => $name, 'version' => $version, 'dist' => ['type' => 'zip', 'url' => $dist],
         ] + $extra;
 
@@ -392,7 +392,7 @@ class AbandonedPackagesTest extends TestCase
             new \GuzzleHttp\Client(),
             $packages,
             $mode,
-            abandonedList: $list ? fn () => $list : null,
+            abandonedList: $list ? fn (): AbandonedList => $list : null,
         );
     }
 

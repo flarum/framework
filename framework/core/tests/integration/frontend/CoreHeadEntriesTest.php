@@ -178,7 +178,7 @@ class CoreHeadEntriesTest extends TestCase
     {
         $this->assertNotEmpty($needles);
 
-        return array_map(fn (string $needle) => $this->positionOf($needle, $body), $needles);
+        return array_map(fn (string $needle): int => $this->positionOf($needle, $body), $needles);
     }
 
     /**

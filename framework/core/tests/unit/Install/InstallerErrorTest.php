@@ -55,7 +55,7 @@ class InstallerErrorTest extends TestCase
         $app = $site->bootApp();
 
         // Whoops only shows its HTML page, with the server's variables, on a web server.
-        $app->getContainer()->bind(WhoopsFormatter::class, fn () => new WhoopsFormatter(m::mock(ViewFormatter::class), 'fpm-fcgi'));
+        $app->getContainer()->bind(WhoopsFormatter::class, fn (): WhoopsFormatter => new WhoopsFormatter(m::mock(ViewFormatter::class), 'fpm-fcgi'));
 
         return $app->getRequestHandler()->handle(
             (new ServerRequest([], [], 'http://localhost/', $method))->withHeader('Accept', 'text/html')->withParsedBody($body)

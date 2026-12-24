@@ -305,7 +305,7 @@ class ThemeImagesTest extends TestCase
 
         $log = new TestHandler();
         $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
-        $assets = $this->failingDisk(['put' => fn () => false]);
+        $assets = $this->failingDisk(['put' => fn (): bool => false]);
 
         $this->assertNotNull($this->logoUrl());
         $this->restoreDisk($assets);
@@ -330,7 +330,7 @@ class ThemeImagesTest extends TestCase
         $this->assets()->delete($path);
         $this->app()->getContainer()->make(Repository::class)->flush();
 
-        $assets = $this->failingDisk(['exists' => fn () => throw new UnableToCheckExistence('The disk is down.')]);
+        $assets = $this->failingDisk(['exists' => fn (): never => throw new UnableToCheckExistence('The disk is down.')]);
 
         $this->assertSame($url, $this->logoUrl());
         $this->restoreDisk($assets);
@@ -458,7 +458,7 @@ class ThemeImagesTest extends TestCase
     #[Test]
     public function an_image_a_callable_leaves_unset_is_the_admins_to_set(): void
     {
-        $this->extend((new Extend\Theme())->logo(fn () => null)->appIcon($this->png('icon.png', 512, 512)));
+        $this->extend((new Extend\Theme())->logo(fn (): null => null)->appIcon($this->png('icon.png', 512, 512)));
 
         $file = $this->png('upload.png', 400, 100);
 
@@ -478,7 +478,7 @@ class ThemeImagesTest extends TestCase
     #[Test]
     public function a_callable_naming_a_missing_file_is_logged_and_left_out(): void
     {
-        $this->extend((new Extend\Theme())->logo(fn () => $this->dir.'/missing.png'));
+        $this->extend((new Extend\Theme())->logo(fn (): string => $this->dir.'/missing.png'));
 
         $log = new TestHandler();
         $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
@@ -493,8 +493,8 @@ class ThemeImagesTest extends TestCase
     {
         $this->extend(
             (new Extend\Theme())
-                ->favicon($this->png('favicon.png', 64, 64), svg: fn () => $this->svg('favicon.svg'))
-                ->appIcon($this->png('icon.png', 512, 400), background: fn () => '#123456')
+                ->favicon($this->png('favicon.png', 64, 64), svg: fn (): string => $this->svg('favicon.svg'))
+                ->appIcon($this->png('icon.png', 512, 400), background: fn (): string => '#123456')
         );
 
         $apple = imagecreatefromstring($this->stored($this->forum()['appleTouchIconUrl']));
@@ -508,8 +508,8 @@ class ThemeImagesTest extends TestCase
     {
         $this->extend(
             (new Extend\Theme())
-                ->favicon($this->png('favicon.png', 64, 64), svg: fn () => $this->png('not-an-svg.png', 64, 64))
-                ->appIcon(fn () => $this->svg('icon.svg'))
+                ->favicon($this->png('favicon.png', 64, 64), svg: fn (): string => $this->png('not-an-svg.png', 64, 64))
+                ->appIcon(fn (): string => $this->svg('icon.svg'))
         );
 
         $log = new TestHandler();

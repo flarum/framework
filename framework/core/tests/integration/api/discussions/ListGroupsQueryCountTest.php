@@ -145,7 +145,7 @@ class ListGroupsQueryCountTest extends TestCase
 
         $body = $this->listDiscussions()['body'];
 
-        $users = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'users');
+        $users = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'users');
 
         $this->assertNotEmpty($users, 'No users were included in the discussion list.');
 
@@ -159,7 +159,7 @@ class ListGroupsQueryCountTest extends TestCase
 
         // The groups themselves have to be in the document, not just named by
         // the relationship, or the frontend has nothing to resolve them to.
-        $groups = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'groups');
+        $groups = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'groups');
 
         $this->assertNotEmpty($groups, 'Groups were referenced but not included in the document.');
     }
@@ -175,7 +175,7 @@ class ListGroupsQueryCountTest extends TestCase
 
         $groupIds = array_map(
             fn (array $r) => $r['id'],
-            array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'groups')
+            array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'groups')
         );
 
         $this->assertNotContains('101', $groupIds, 'A hidden group was exposed in the discussion list.');

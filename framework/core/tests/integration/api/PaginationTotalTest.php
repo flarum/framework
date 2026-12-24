@@ -62,7 +62,7 @@ class PaginationTotalTest extends TestCase
 
         $body = $this->list(['limit' => 2, 'total' => '0']);
 
-        $counts = array_filter($db->getQueryLog(), fn (array $query) => str_contains($query['query'], 'count(*)') && str_contains($query['query'], '`discussions`'));
+        $counts = array_filter($db->getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'count(*)') && str_contains($query['query'], '`discussions`'));
 
         $this->assertArrayNotHasKey('total', $body['meta']['page'] ?? []);
         $this->assertSame([], array_values($counts));

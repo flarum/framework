@@ -92,7 +92,7 @@ class PublishAssetsTest extends TestCase
 
         $published = $this->filesystem->allFiles($this->assetPath.'/fonts');
         $extensions = array_unique(array_map(
-            fn ($f) => pathinfo($f, PATHINFO_EXTENSION),
+            fn ($f): string => pathinfo($f, PATHINFO_EXTENSION),
             $published
         ));
 

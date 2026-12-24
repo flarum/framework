@@ -149,7 +149,7 @@ class KnownQueuesServiceProvider extends \Flarum\Foundation\AbstractServiceProvi
 {
     public function register(): void
     {
-        $this->container->extend('flarum.queue.queues', function ($queues) {
+        $this->container->extend('flarum.queue.queues', function ($queues): array {
             return array_values(array_unique(array_merge((array) $queues, ['media'])));
         });
     }

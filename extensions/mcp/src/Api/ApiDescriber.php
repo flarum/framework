@@ -79,7 +79,7 @@ class ApiDescriber
             'relationships' => $relationships,
             'filters' => isset($operations['index']) ? $this->filters($resource) : [],
             'sorts' => isset($operations['index']) ? $this->sorts($resource, $actor) : [],
-        ], fn ($value) => $value !== null && $value !== []);
+        ], fn ($value): bool => $value !== null && $value !== []);
     }
 
     /**
@@ -103,10 +103,10 @@ class ApiDescriber
                     'includable' => $field->includable,
                     'description' => $field->description,
                     'writable' => $this->writable($field, $create, $update, $this->registry->isRelationshipWriteDenied($resource->type(), $field->name)),
-                ], fn ($value) => $value !== null);
+                ], fn ($value): bool => $value !== null);
             } else {
                 $schema = $field instanceof Attribute && $field->type ? $field->type->schema() : [];
-                $schema = array_filter([...$schema, ...$field->getSchema()], fn ($value) => $value !== null);
+                $schema = array_filter([...$schema, ...$field->getSchema()], fn ($value): bool => $value !== null);
                 unset($schema['description'], $schema['nullable']);
 
                 $attributes[] = array_filter([
@@ -115,7 +115,7 @@ class ApiDescriber
                     'description' => $field->description,
                     'nullable' => $field->nullable,
                     'writable' => $this->writable($field, $create, $update, $this->registry->isAttributeWriteDenied($resource->type(), $field->name)),
-                ], fn ($value) => $value !== null);
+                ], fn ($value): bool => $value !== null);
             }
         }
 

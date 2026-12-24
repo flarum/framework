@@ -177,8 +177,8 @@ class VisibilityRealtimeTest extends TestCase
         $discussion->save();
         $subscriber->discussionHidden(new DiscussionHidden($discussion, $admin));
 
-        $removal = array_values(array_filter($pushed, fn ($job) => $job instanceof SendRemovalJob))[0];
-        $trigger = array_values(array_filter($pushed, fn ($job) => $job instanceof SendTriggerJob))[0];
+        $removal = array_values(array_filter($pushed, fn ($job): bool => $job instanceof SendRemovalJob))[0];
+        $trigger = array_values(array_filter($pushed, fn ($job): bool => $job instanceof SendTriggerJob))[0];
 
         // Guests could see it beforehand, so everyone connected who can't now is told.
         $removal->handle($this->pusher(), $this->audience([1, 2, 3]));

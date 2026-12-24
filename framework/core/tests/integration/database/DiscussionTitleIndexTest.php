@@ -51,10 +51,10 @@ class DiscussionTitleIndexTest extends TestCase
     public function the_sorting_index_is_not_the_fulltext_one()
     {
         $indexes = collect($this->schema()->getIndexes('discussions'))
-            ->filter(fn (array $index) => $index['columns'] === ['title']);
+            ->filter(fn (array $index): bool => $index['columns'] === ['title']);
 
         $this->assertTrue(
-            $indexes->contains(fn (array $index) => $index['type'] !== 'fulltext'),
+            $indexes->contains(fn (array $index): bool => $index['type'] !== 'fulltext'),
             'The only index on discussions.title is a FULLTEXT one, which cannot satisfy ORDER BY.'
         );
     }

@@ -59,6 +59,6 @@ abstract class LikeTool extends Tool
             'postId' => (string) $post['id'],
             'liked' => $this->liked(),
             'likesCount' => Document::attribute($post, 'likesCount'),
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 }

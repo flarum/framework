@@ -126,7 +126,7 @@ class ForumAttributes
             $canSearchIp = (bool) $settings->get('flarum-audit.limitedIpAddress');
         }
 
-        return array_values(array_filter(AuditGambits::$filters, function (array $filter) use ($canSearchIp) {
+        return array_values(array_filter(AuditGambits::$filters, function (array $filter) use ($canSearchIp): bool {
             return $filter['key'] !== 'ip' || $canSearchIp;
         }));
     }
@@ -149,7 +149,7 @@ class ForumAttributes
         foreach (AuditLogger::$registeredActions as $extension => $actions) {
             $visible = $allowed === null
                 ? $actions
-                : array_values(array_filter($actions, function (string $action) use ($allowed) {
+                : array_values(array_filter($actions, function (string $action) use ($allowed): bool {
                     return $this->actionAllowed($action, $allowed);
                 }));
 

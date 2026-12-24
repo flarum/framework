@@ -255,7 +255,7 @@ PHP);
     private function plan(string ...$packages): void
     {
         file_put_contents($this->dir.'/work/plan.json', json_encode([
-            'changes' => array_map(fn ($p) => ['op' => 'replace', 'package' => $p, 'from' => '1.0.0', 'to' => '1.1.0'], $packages),
+            'changes' => array_map(fn ($p): array => ['op' => 'replace', 'package' => $p, 'from' => '1.0.0', 'to' => '1.1.0'], $packages),
         ]));
     }
 

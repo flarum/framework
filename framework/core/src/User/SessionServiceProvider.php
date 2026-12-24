@@ -21,11 +21,11 @@ class SessionServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.session.drivers', function () {
+        $this->container->singleton('flarum.session.drivers', function (): array {
             return [];
         });
 
-        $this->container->singleton('session', function (Container $container) {
+        $this->container->singleton('session', function (Container $container): SessionManager {
             $manager = new SessionManager($container);
             $drivers = $container->make('flarum.session.drivers');
             $settings = $container->make(SettingsRepositoryInterface::class);

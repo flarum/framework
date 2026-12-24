@@ -119,7 +119,7 @@ class LikeNotificationTest extends TestCase
         $this->assertEquals(['type' => 'dialog-messages', 'id' => '201'], $notification['relationships']['subject']['data']);
         $this->assertEquals(['type' => 'users', 'id' => '3'], $notification['relationships']['fromUser']['data']);
 
-        $message = collect($body['included'])->first(fn ($item) => $item['type'] === 'dialog-messages' && $item['id'] === '201');
+        $message = collect($body['included'])->first(fn ($item): bool => $item['type'] === 'dialog-messages' && $item['id'] === '201');
         $this->assertNotNull($message, json_encode($body['included']));
         $this->assertEquals(['type' => 'dialogs', 'id' => '201'], $message['relationships']['dialog']['data'] ?? null, json_encode($message));
     }
@@ -198,7 +198,7 @@ class LikeNotificationTest extends TestCase
             '<r><p><USERMENTION displayname="carol" id="5">@carol</USERMENTION> <POSTMENTION discussionid="50" displayname="carol" id="50" number="1">@carol#50</POSTMENTION> <POSTMENTION discussionid="51" displayname="carol" id="51" number="1">@carol#51</POSTMENTION></p></r>',
             ['dialog_message_mentions_user' => ['mentions_user_id' => 5], 'dialog_message_mentions_post' => ['mentions_post_id' => 50]]
         );
-        $this->database()->table('dialog_message_mentions_post')->insert(array_map(fn ($i) => ['dialog_message_id' => 300 + $i, 'mentions_post_id' => 51], range(0, 5)));
+        $this->database()->table('dialog_message_mentions_post')->insert(array_map(fn (int $i): array => ['dialog_message_id' => 300 + $i, 'mentions_post_id' => 51], range(0, 5)));
 
         [$one, $six] = $this->queriesListingOneThenSix();
 
@@ -231,7 +231,7 @@ class LikeNotificationTest extends TestCase
 
         $body = $this->showNotificationWithConversation(5);
 
-        $this->assertEmpty(array_filter($body['included'] ?? [], fn ($item) => $item['type'] === 'dialogs'), json_encode($body));
+        $this->assertEmpty(array_filter($body['included'] ?? [], fn (array $item): bool => $item['type'] === 'dialogs'), json_encode($body));
     }
 
     #[Test]

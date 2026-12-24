@@ -129,7 +129,7 @@ class Settings implements ExtenderInterface
     public function extend(Container $container, ?Extension $extension = null): void
     {
         if (! empty($this->defaults)) {
-            $container->extend('flarum.settings.default', function (Collection $defaults) use ($container, $extension) {
+            $container->extend('flarum.settings.default', function (Collection $defaults) use ($container, $extension): Collection {
                 foreach ($this->defaults as $key => $value) {
                     if ($defaults->has($key)) {
                         throw new \RuntimeException("Cannot modify immutable default setting $key.");
@@ -161,7 +161,7 @@ class Settings implements ExtenderInterface
 
         if (! empty($this->settings)) {
             (new ApiResource(ForumResource::class))
-                ->fields(function () use ($container) {
+                ->fields(function () use ($container): array {
                     $settings = $container->make(SettingsRepositoryInterface::class);
                     $fields = [];
 
@@ -182,7 +182,7 @@ class Settings implements ExtenderInterface
         }
 
         if (! empty($this->lessConfigs)) {
-            $container->extend('flarum.less.config', function (array $existingConfig, Container $container) {
+            $container->extend('flarum.less.config', function (array $existingConfig, Container $container): array {
                 $config = $this->lessConfigs;
 
                 foreach ($config as $var => $data) {

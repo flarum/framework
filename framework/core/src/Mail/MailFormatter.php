@@ -66,11 +66,11 @@ class MailFormatter
 
         $paragraphs = array_filter(
             preg_split('/\R{2,}/', trim($content)) ?: [],
-            fn (string $paragraph) => trim($paragraph) !== ''
+            fn (string $paragraph): bool => trim($paragraph) !== ''
         );
 
         return implode("\n", array_map(
-            fn (string $paragraph) => '<p>'.nl2br($this->linkUrls(trim($paragraph)), false).'</p>',
+            fn (string $paragraph): string => '<p>'.nl2br($this->linkUrls(trim($paragraph)), false).'</p>',
             $paragraphs
         ));
     }

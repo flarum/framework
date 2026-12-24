@@ -101,7 +101,7 @@ class NumberingTest extends TestCase
         $this->assertEquals(201, $response->getStatusCode(), $body);
         $this->assertEquals(5, json_decode($body, true)['data']['attributes']['number']);
 
-        $insert = array_key_first(array_filter($queries, fn (string $sql) => (bool) preg_match('/^insert into ["`]\w*posts["`]/', $sql)));
+        $insert = array_key_first(array_filter($queries, fn (string $sql): bool => (bool) preg_match('/^insert into ["`]\w*posts["`]/', $sql)));
 
         $this->assertNotNull($insert);
         $this->assertMatchesRegularExpression('/from ["`]\w*discussions["`] .*for update/', $queries[$insert - 1]);

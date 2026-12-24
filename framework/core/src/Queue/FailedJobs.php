@@ -37,7 +37,7 @@ class FailedJobs
      */
     public function all(): array
     {
-        return array_map(function ($job) {
+        return array_map(function ($job): array {
             $payload = json_decode($job->payload, true);
 
             return [

@@ -126,7 +126,7 @@ trait ExtractsListingParams
             ->pluck('name')
             ->toArray();
 
-        $desc = array_map(fn ($field) => "-$field", $asc);
+        $desc = array_map(fn ($field): string => "-$field", $asc);
 
         return array_merge($asc, $desc);
     }

@@ -95,11 +95,11 @@ class ListNotificationsTool extends Tool
                 'from' => $notification->fromUser?->username,
                 'subject' => $subjectType && $notification->subject_id ? ['type' => $subjectType, 'id' => (string) $notification->subject_id] : null,
                 'content' => $notification->data,
-            ], fn ($value) => $value !== null);
+            ], fn ($value): bool => $value !== null);
         }
 
         // Stable: within each group the newest-first order is kept.
-        usort($notifications, fn (array $a, array $b) => $a['isRead'] <=> $b['isRead']);
+        usort($notifications, fn (array $a, array $b): int => $a['isRead'] <=> $b['isRead']);
 
         return ['data' => $notifications];
     }

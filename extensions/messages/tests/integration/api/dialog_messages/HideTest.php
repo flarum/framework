@@ -149,7 +149,7 @@ class HideTest extends TestCase
             ],
         ]);
 
-        $deleted = fn (int $id) => (int) $this->database()->table('notifications')->where('id', $id)->value('is_deleted');
+        $deleted = fn (int $id): int => (int) $this->database()->table('notifications')->where('id', $id)->value('is_deleted');
 
         $this->setHidden(103, 3, true);
         $this->assertSame(1, $deleted(1));

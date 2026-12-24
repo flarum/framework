@@ -112,7 +112,7 @@ class PermissionCache
     {
         return array_filter(
             $entries,
-            fn (int|string $key) => ! in_array((string) $groupId, explode(',', (string) $key), true),
+            fn (int|string $key): bool => ! in_array((string) $groupId, explode(',', (string) $key), true),
             ARRAY_FILTER_USE_KEY
         );
     }

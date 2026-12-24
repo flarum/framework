@@ -66,7 +66,7 @@ return [
     (new Audit())
         ->group(null)
         ->register('cache_cleared')
-        ->listen(ClearingCache::class, 'cache_cleared', function () {
+        ->listen(ClearingCache::class, 'cache_cleared', function (): array {
             return [];
         }),
 
@@ -79,42 +79,42 @@ return [
         ->group(null)
         ->register('queue.paused')
         ->register('queue.resumed')
-        ->listen(QueuePaused::class, 'queue.paused', function ($event) {
+        ->listen(QueuePaused::class, 'queue.paused', function ($event): array {
             return ['connection' => $event->connection, 'queue' => $event->queue];
         })
-        ->listen(QueueResumed::class, 'queue.resumed', function ($event) {
+        ->listen(QueueResumed::class, 'queue.resumed', function ($event): array {
             return ['connection' => $event->connection, 'queue' => $event->queue];
         }),
 
     (new Audit())
         ->group(null)
         ->register('extension.disabled', 'extension.enabled', 'extension.uninstalled')
-        ->listen(ExtensionEvent\Disabled::class, 'extension.disabled', function ($e) {
+        ->listen(ExtensionEvent\Disabled::class, 'extension.disabled', function ($e): array {
             return ['package' => $e->extension->name];
         })
-        ->listen(ExtensionEvent\Enabled::class, 'extension.enabled', function ($e) {
+        ->listen(ExtensionEvent\Enabled::class, 'extension.enabled', function ($e): array {
             return ['package' => $e->extension->name];
         })
-        ->listen(ExtensionEvent\Uninstalled::class, 'extension.uninstalled', function ($e) {
+        ->listen(ExtensionEvent\Uninstalled::class, 'extension.uninstalled', function ($e): array {
             return ['package' => $e->extension->name];
         }),
 
     (new Audit())
         ->group(null)
         ->register('discussion.created', 'discussion.deleted', 'discussion.hidden', 'discussion.renamed', 'discussion.restored')
-        ->listen(DiscussionEvent\Started::class, 'discussion.created', function ($e) {
+        ->listen(DiscussionEvent\Started::class, 'discussion.created', function ($e): array {
             return ['discussion_id' => $e->discussion->id];
         })
-        ->listen(DiscussionEvent\Deleted::class, 'discussion.deleted', function ($e) {
+        ->listen(DiscussionEvent\Deleted::class, 'discussion.deleted', function ($e): array {
             return ['discussion_id' => $e->discussion->id];
         })
-        ->listen(DiscussionEvent\Hidden::class, 'discussion.hidden', function ($e) {
+        ->listen(DiscussionEvent\Hidden::class, 'discussion.hidden', function ($e): array {
             return ['discussion_id' => $e->discussion->id];
         })
-        ->listen(DiscussionEvent\Restored::class, 'discussion.restored', function ($e) {
+        ->listen(DiscussionEvent\Restored::class, 'discussion.restored', function ($e): array {
             return ['discussion_id' => $e->discussion->id];
         })
-        ->listen(DiscussionEvent\Renamed::class, 'discussion.renamed', function ($e) {
+        ->listen(DiscussionEvent\Renamed::class, 'discussion.renamed', function ($e): array {
             return [
                 'discussion_id' => $e->discussion->id,
                 'old_title' => $e->oldTitle,
@@ -125,20 +125,20 @@ return [
     (new Audit())
         ->group(null)
         ->register('post.created', 'post.deleted', 'post.hidden', 'post.restored', 'post.revised')
-        ->listen(PostEvent\Deleted::class, 'post.deleted', function ($e) {
+        ->listen(PostEvent\Deleted::class, 'post.deleted', function ($e): array {
             return ['discussion_id' => $e->post->discussion->id, 'post_id' => $e->post->id];
         })
-        ->listen(PostEvent\Hidden::class, 'post.hidden', function ($e) {
+        ->listen(PostEvent\Hidden::class, 'post.hidden', function ($e): array {
             return ['discussion_id' => $e->post->discussion->id, 'post_id' => $e->post->id];
         })
-        ->listen(PostEvent\Restored::class, 'post.restored', function ($e) {
+        ->listen(PostEvent\Restored::class, 'post.restored', function ($e): array {
             return ['discussion_id' => $e->post->discussion->id, 'post_id' => $e->post->id];
         })
-        ->listen(PostEvent\Revised::class, 'post.revised', function ($e) {
+        ->listen(PostEvent\Revised::class, 'post.revised', function ($e): array {
             return ['discussion_id' => $e->post->discussion->id, 'post_id' => $e->post->id];
         })
         // Not logging the first post. There's always going to be one created alongside the discussion.
-        ->listen(PostEvent\Posted::class, 'post.created', function ($e) {
+        ->listen(PostEvent\Posted::class, 'post.created', function ($e): ?array {
             return $e->post->number === 1 ? null : ['discussion_id' => $e->post->discussion->id, 'post_id' => $e->post->id];
         }),
 
@@ -155,17 +155,17 @@ return [
         ->register('group.created', 'group.renamed', 'group.deleted')
         // Group CRUD is request-scoped, so the acting admin is the ambient logger actor
         // (the events themselves carry no actor — same as the discussion/post listeners above).
-        ->listen(GroupEvent\Created::class, 'group.created', function ($e) {
+        ->listen(GroupEvent\Created::class, 'group.created', function ($e): array {
             return ['group_id' => $e->group->id, 'name' => $e->group->name_singular];
         })
-        ->listen(GroupEvent\Renamed::class, 'group.renamed', function ($e) {
+        ->listen(GroupEvent\Renamed::class, 'group.renamed', function ($e): array {
             return [
                 'group_id' => $e->group->id,
                 'old_name' => $e->oldNameSingular,
                 'new_name' => $e->group->name_singular,
             ];
         })
-        ->listen(GroupEvent\Deleted::class, 'group.deleted', function ($e) {
+        ->listen(GroupEvent\Deleted::class, 'group.deleted', function ($e): array {
             return ['group_id' => $e->group->id, 'name' => $e->group->name_singular];
         }),
 
@@ -174,14 +174,14 @@ return [
         ->register('developer_token_created')
         // Logs the issuance of a long-lived developer API token. The raw token value is
         // deliberately never logged — only the owner and the human-readable title.
-        ->listen(DeveloperTokenCreated::class, 'developer_token_created', function ($e) {
+        ->listen(DeveloperTokenCreated::class, 'developer_token_created', function ($e): array {
             return ['user_id' => $e->token->user_id, 'title' => $e->token->title];
         }),
 
     (new Audit())
         ->group(null)
         ->register('settings_reset')
-        ->listen(SettingsEvent\Reset::class, 'settings_reset', function ($e) {
+        ->listen(SettingsEvent\Reset::class, 'settings_reset', function ($e): array {
             return ['extension' => $e->extensionId, 'keys' => $e->keys];
         }),
 

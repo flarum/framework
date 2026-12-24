@@ -53,15 +53,15 @@ class Rollback
     public function changes(): array
     {
         return array_values(array_map(
-            fn (array $entry) => Change::fromArray((array) $entry['change']),
-            array_filter($this->journal->entries(), fn (array $entry) => isset($entry['change']))
+            fn (array $entry): Change => Change::fromArray((array) $entry['change']),
+            array_filter($this->journal->entries(), fn (array $entry): bool => isset($entry['change']))
         ));
     }
 
     /** @return list<string> those packages for the run's record, newest first */
     public function describe(): array
     {
-        return array_map(fn (Change $change) => $change->describe($this->translator), array_reverse($this->changes()));
+        return array_map(fn (Change $change): string => $change->describe($this->translator), array_reverse($this->changes()));
     }
 
     /**
@@ -112,7 +112,7 @@ class Rollback
             }
         }
 
-        $blocked = array_values(array_unique(array_filter($blocked, fn (string $path) => file_exists($path) && ! is_writable($path))));
+        $blocked = array_values(array_unique(array_filter($blocked, fn (string $path): bool => file_exists($path) && ! is_writable($path))));
 
         if ($blocked !== []) {
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.not_writable', ['paths' => implode("\n", array_slice($blocked, 0, 10))]), 'not_writable');

@@ -90,7 +90,7 @@ class GlobalPolicyRequestCostTest extends TestCase
         $queries = $db->getQueryLog();
         $db->disableQueryLog();
 
-        return count(array_filter($queries, fn (array $query) => str_contains($query['query'], 'primary_count')));
+        return count(array_filter($queries, fn (array $query): bool => str_contains($query['query'], 'primary_count')));
     }
 
     #[Test]

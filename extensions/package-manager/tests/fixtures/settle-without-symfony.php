@@ -24,7 +24,7 @@ $vendor = $argv[1];
 $loader->setPsr4('Flarum\\', [$vendor.'/flarum/core/src']);
 $loader->setPsr4('Symfony\\Component\\Translation\\', [$vendor.'/symfony/translation']);
 
-echo Unfinished::respond($vendor, [], fn (array $marker) => new class(EarlyTranslator::make(), $vendor, $marker['storage'], $marker['run']) extends Unfinished {
+echo Unfinished::respond($vendor, [], fn (array $marker): object => new class(EarlyTranslator::make(), $vendor, $marker['storage'], $marker['run']) extends Unfinished {
     protected function composer(string $base): ComposerRunner
     {
         return new class($this->translator, $base) extends ComposerRunner {

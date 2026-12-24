@@ -122,7 +122,7 @@ class AbandonedExtensionsFullMapTest extends TestCase
     #[Test]
     public function a_failed_fetch_does_not_overwrite_a_sync_that_finished_while_it_waited(): void
     {
-        $fetcher = $this->fetcher([function () {
+        $fetcher = $this->fetcher([function (): Response {
             $this->cache->put(AbandonedExtensionsFetcher::LIST_CACHE_KEY, self::LIST, 60);
 
             return new Response(503);
@@ -139,7 +139,7 @@ class AbandonedExtensionsFullMapTest extends TestCase
         mkdir($dir, 0555);
 
         // FileStore warns when it cannot write; the warnings are expected here.
-        set_error_handler(fn () => true, E_WARNING);
+        set_error_handler(fn (): bool => true, E_WARNING);
 
         try {
             $this->cache = new Repository(new FileStore(new Filesystem(), $dir.'/store'));

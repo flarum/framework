@@ -33,13 +33,13 @@ class DiscussionResourceFields
     {
         return [
             Schema\Boolean::make('canTag')
-                ->get(fn (Discussion $discussion, Context $context) => $context->getActor()->can('tag', $discussion)),
+                ->get(fn (Discussion $discussion, Context $context): bool => $context->getActor()->can('tag', $discussion)),
             Schema\Relationship\ToMany::make('tags')
                 ->description('The discussion\'s tags. Creating a discussion may require a number of primary and secondary tags.')
                 ->includable()
                 ->writable()
-                ->required(fn (Context $context, Discussion $discussion) => $context->creating() && ! $context->getActor()->hasPermission('bypassTagCounts'))
-                ->set(function (Discussion $discussion, array $newTags, Context $context) {
+                ->required(fn (Context $context, Discussion $discussion): bool => $context->creating() && ! $context->getActor()->hasPermission('bypassTagCounts'))
+                ->set(function (Discussion $discussion, array $newTags, Context $context): void {
                     $actor = $context->getActor();
 
                     $newTagIds = array_map(fn (Tag $tag) => $tag->id, $newTags);
@@ -89,7 +89,7 @@ class DiscussionResourceFields
                         $this->validateTagCount('secondary', $secondaryOrPrimaryChildCount);
                     }
 
-                    $discussion->afterSave(function ($discussion) use ($newTagIds) {
+                    $discussion->afterSave(function ($discussion) use ($newTagIds): void {
                         $discussion->tags()->sync($newTagIds);
                         $discussion->unsetRelation('tags');
                     });

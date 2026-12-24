@@ -476,7 +476,7 @@ class KeyStorageTest extends TestCase
 
         // Nested directories were added after their parent.
         foreach (array_reverse($this->keyDirectories) as $directory) {
-            array_map(fn (string $file) => is_file($file) && chmod($file, 0600) && unlink($file), glob($directory.'/{,.}*[!.]*', GLOB_BRACE) ?: []);
+            array_map(fn (string $file): bool => is_file($file) && chmod($file, 0600) && unlink($file), glob($directory.'/{,.}*[!.]*', GLOB_BRACE) ?: []);
             @rmdir($directory);
         }
 

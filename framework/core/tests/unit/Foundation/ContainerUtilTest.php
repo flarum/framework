@@ -31,7 +31,7 @@ class ContainerUtilTest extends TestCase
     #[Test]
     public function it_works_with_closures()
     {
-        $callback = ContainerUtil::wrapCallback(function ($array) {
+        $callback = ContainerUtil::wrapCallback(function ($array): string {
             $array['key'] = 'newValue';
 
             return 'return';
@@ -98,7 +98,7 @@ class ContainerUtilTest extends TestCase
     #[Test]
     public function it_allows_passing_args_by_reference_on_closures()
     {
-        $callback = ContainerUtil::wrapCallback(function (&$array) {
+        $callback = ContainerUtil::wrapCallback(function (&$array): string {
             $array['key'] = 'newValue3';
 
             return 'return3';

@@ -35,14 +35,14 @@ class DialogMessageLikeEndpoints
                 ->authenticated()
                 ->can('like')
                 ->defaultInclude(['likes'])
-                ->action(fn (Context $context) => $this->like($context->model, $context)),
+                ->action(fn (Context $context): DialogMessage => $this->like($context->model, $context)),
             // No ability: whoever can still see the message can take back a
             // like they gave before the forum stopped letting them like.
             Endpoint\Endpoint::make('unlike')
                 ->route('DELETE', '/{id}/like')
                 ->authenticated()
                 ->defaultInclude(['likes'])
-                ->action(fn (Context $context) => $this->unlike($context->model, $context)),
+                ->action(fn (Context $context): DialogMessage => $this->unlike($context->model, $context)),
         ];
     }
 

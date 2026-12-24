@@ -40,7 +40,7 @@ class Resource implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend(ResourceRegistry::class, function (ResourceRegistry $registry) {
+        $container->extend(ResourceRegistry::class, function (ResourceRegistry $registry): ResourceRegistry {
             $registry->register($this->url, $this->scopes);
 
             return $registry;

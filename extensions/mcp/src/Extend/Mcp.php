@@ -260,7 +260,7 @@ class Mcp implements ExtenderInterface
 
         $extensionId = $this->extensionId ?? $extension?->getId();
 
-        $container->extend(CapabilityRegistry::class, function (CapabilityRegistry $registry) use ($extensionId) {
+        $container->extend(CapabilityRegistry::class, function (CapabilityRegistry $registry) use ($extensionId): CapabilityRegistry {
             foreach ($this->operations as $operation) {
                 $operation($registry, $extensionId);
             }

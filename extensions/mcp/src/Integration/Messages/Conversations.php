@@ -52,7 +52,7 @@ class Conversations
             'lastMessageAt' => Document::attribute($dialog, 'lastMessageAt'),
             'canSendMessage' => Document::attribute($dialog, 'canSendMessage'),
             'url' => static::url($context, (string) $dialog['id']),
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 
     /**
@@ -73,7 +73,7 @@ class Conversations
                 'id' => (string) $message['id'],
                 'event' => trim(($document->username($message) ?? 'Someone').' '.$type.(is_array($data) && $data ? ': '.Json::encode($data) : '')),
                 'createdAt' => Document::attribute($message, 'createdAt'),
-            ], fn ($value) => $value !== null);
+            ], fn ($value): bool => $value !== null);
         }
 
         $html = Document::attribute($message, 'contentHtml');
@@ -88,7 +88,7 @@ class Conversations
             'editedAt' => Document::attribute($message, 'editedAt'),
             // Deleted, in a way that can be undone: only its author sees what it said.
             'deleted' => Document::attribute($message, 'isHidden') ? true : null,
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 
     public static function url(McpContext $context, string $id): string

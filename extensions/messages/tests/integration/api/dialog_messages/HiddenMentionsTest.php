@@ -65,7 +65,7 @@ class HiddenMentionsTest extends TestCase
         $body = $this->show(4);
 
         $this->assertArrayNotHasKey('mentionsUsers', $body['data']['relationships'] ?? []);
-        $this->assertNotContains('5', array_column(array_filter($body['included'] ?? [], fn ($item) => $item['type'] === 'users'), 'id'));
+        $this->assertNotContains('5', array_column(array_filter($body['included'] ?? [], fn (array $item): bool => $item['type'] === 'users'), 'id'));
     }
 
     #[Test]

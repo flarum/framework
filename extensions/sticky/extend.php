@@ -56,7 +56,7 @@ return [
         ->addMutator(DiscussionSearcher::class, PinStickiedDiscussionsToTop::class),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-realtime', fn () => [
+        ->whenExtensionEnabled('flarum-realtime', fn (): array => [
             (new RealtimeExtend())
                 ->broadcastModelEvent(
                     [DiscussionWasStickied::class, DiscussionWasUnstickied::class],
@@ -65,10 +65,10 @@ return [
                     'stickiedEvent'
                 ),
         ])
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new \Flarum\Audit\Extend\Audit())
                 ->group('flarum-sticky')
-                ->listen(DiscussionWasStickied::class, 'discussion.stickied', fn ($e) => ['discussion_id' => $e->discussion->id])
-                ->listen(DiscussionWasUnstickied::class, 'discussion.unstickied', fn ($e) => ['discussion_id' => $e->discussion->id]),
+                ->listen(DiscussionWasStickied::class, 'discussion.stickied', fn ($e): array => ['discussion_id' => $e->discussion->id])
+                ->listen(DiscussionWasUnstickied::class, 'discussion.unstickied', fn ($e): array => ['discussion_id' => $e->discussion->id]),
         ]),
 ];

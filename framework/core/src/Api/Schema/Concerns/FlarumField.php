@@ -20,7 +20,7 @@ trait FlarumField
      */
     public function writableOnCreate(): static
     {
-        $this->writable = fn ($model, Context $context) => $context->creating();
+        $this->writable = fn ($model, Context $context): bool => $context->creating();
 
         return $this;
     }
@@ -30,7 +30,7 @@ trait FlarumField
      */
     public function writableOnUpdate(): static
     {
-        $this->writable = fn ($model, Context $context) => $context->updating();
+        $this->writable = fn ($model, Context $context): bool => $context->updating();
 
         return $this;
     }

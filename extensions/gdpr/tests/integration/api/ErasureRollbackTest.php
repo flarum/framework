@@ -520,7 +520,7 @@ class ErasureRollbackTest extends TestCase
         $this->assertEquals(ErasureRequest::STATUS_PROCESSED, ErasureRequest::find(1)->status);
         $this->assertNotEmpty(array_filter(
             $records,
-            fn (array $entry) => $entry['level'] === 'error' && str_contains($entry['message'], 'SMTP connection refused.')
+            fn (array $entry): bool => $entry['level'] === 'error' && str_contains($entry['message'], 'SMTP connection refused.')
         ));
     }
 
@@ -602,7 +602,7 @@ class ErasureRollbackTest extends TestCase
         };
         $container->instance(LoggerInterface::class, $logger);
 
-        $container->make('events')->listen(Erased::class, function () {
+        $container->make('events')->listen(Erased::class, function (): never {
             throw new RuntimeException('Audit listener failed.');
         });
 
@@ -618,7 +618,7 @@ class ErasureRollbackTest extends TestCase
         $this->assertSame(1, $sentCount, 'Confirmation email must still be sent when an Erased listener throws.');
         $this->assertNotEmpty(array_filter(
             $records,
-            fn (array $entry) => $entry['level'] === 'error' && str_contains($entry['message'], 'Audit listener failed.')
+            fn (array $entry): bool => $entry['level'] === 'error' && str_contains($entry['message'], 'Audit listener failed.')
         ));
 
         // Even if failed() were invoked on a fresh unserialized copy after commit,

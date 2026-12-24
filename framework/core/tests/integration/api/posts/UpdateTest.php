@@ -78,7 +78,7 @@ class UpdateTest extends TestCase
         $post->revise('<t><p>new content</p></t>', $actor);
 
         $events = $post->releaseEvents();
-        $revised = array_filter($events, fn ($e) => $e instanceof Revised);
+        $revised = array_filter($events, fn ($e): bool => $e instanceof Revised);
 
         $this->assertCount(1, $revised, 'Revised event was not raised.');
         $this->assertSame('', array_values($revised)[0]->oldContent, 'oldContent should be coalesced to empty string when the original was null.');

@@ -26,7 +26,7 @@ class PostResourceFields
     {
         return [
             Schema\Boolean::make('canFlag')
-                ->get(function (Post $post, Context $context) {
+                ->get(function (Post $post, Context $context): bool {
                     $actor = $context->getActor();
 
                     return $actor->can('flag', $post) && (

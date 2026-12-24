@@ -83,7 +83,7 @@ class AuditLogResource extends AbstractDatabaseResource
             Schema\Str::make('client'),
             Schema\Str::make('ipAddress')
                 ->nullable()
-                ->get(fn (AuditLog $log, FlarumContext $context) => $this->ipAddress($log, $context)),
+                ->get(fn (AuditLog $log, FlarumContext $context): ?string => $this->ipAddress($log, $context)),
             Schema\Str::make('action'),
             Schema\Arr::make('payload'),
             Schema\DateTime::make('createdAt')

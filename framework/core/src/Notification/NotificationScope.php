@@ -103,7 +103,7 @@ class NotificationScope
         sort($userIds);
 
         foreach (array_chunk($userIds, 200) as $chunk) {
-            $inserted += $this->db->table('notification_scope_claims')->insertOrIgnore(array_map(fn (int $userId) => [
+            $inserted += $this->db->table('notification_scope_claims')->insertOrIgnore(array_map(fn (int $userId): array => [
                 'scope' => $scope,
                 'user_id' => $userId,
                 'channel' => $channel,
@@ -130,7 +130,7 @@ class NotificationScope
                 ->where('channel', $channel)
                 ->where('claimed_by', $claimedBy)
                 ->pluck('user_id')
-                ->map(fn ($id) => (int) $id)
+                ->map(fn ($id): int => (int) $id)
                 ->all());
         }
 
@@ -188,7 +188,7 @@ class NotificationScope
     {
         // Payload hooks are static and outlive the app, which tests boot many times.
         if (! static::$payloadHookAdded) {
-            Queue::createPayloadUsing(fn () => static::addToPayload());
+            Queue::createPayloadUsing(fn (): array => static::addToPayload());
             static::$payloadHookAdded = true;
         }
 

@@ -133,7 +133,7 @@ class GeneratorTest extends TestCase
     private function addLocaleField(): void
     {
         $this->extend(
-            (new Extend\ApiResource(DiscussionResource::class))->fields(fn () => [
+            (new Extend\ApiResource(DiscussionResource::class))->fields(fn (): array => [
                 Schema\Str::make('testLocale')->get(fn () => resolve(LocaleManager::class)->getLocale()),
             ])
         );
@@ -180,7 +180,7 @@ class GeneratorTest extends TestCase
         $this->assertSame('discussions', $payload['data']['type']);
         // The post itself should appear in included
         $included = collect($payload['included'] ?? []);
-        $this->assertTrue($included->contains(fn ($item) => $item['type'] === 'posts' && $item['id'] === '1'));
+        $this->assertTrue($included->contains(fn ($item): bool => $item['type'] === 'posts' && $item['id'] === '1'));
     }
 
     /**
@@ -204,7 +204,7 @@ class GeneratorTest extends TestCase
         $payload = $generator(Post::find(2), User::find(3));
 
         $this->assertNotNull($payload);
-        $this->assertTrue(collect($payload['included'] ?? [])->contains(fn ($item) => $item['type'] === 'posts' && $item['id'] === '2'));
+        $this->assertTrue(collect($payload['included'] ?? [])->contains(fn ($item): bool => $item['type'] === 'posts' && $item['id'] === '2'));
     }
 
     #[Test]
@@ -217,7 +217,7 @@ class GeneratorTest extends TestCase
         // Found by identity: the post's own included records follow it, so
         // its position in the list is not fixed.
         $post = collect($payload['included'] ?? [])
-            ->first(fn ($item) => $item['type'] === 'posts' && $item['id'] === '2');
+            ->first(fn ($item): bool => $item['type'] === 'posts' && $item['id'] === '2');
 
         $this->assertNotNull($post);
         $this->assertArrayHasKey('likes', $post['relationships']);
@@ -235,7 +235,7 @@ class GeneratorTest extends TestCase
         $payload = $this->generator()(Post::find(1), User::find(1));
 
         $post = collect($payload['included'] ?? [])
-            ->first(fn ($item) => $item['type'] === 'posts' && $item['id'] === '1');
+            ->first(fn ($item): bool => $item['type'] === 'posts' && $item['id'] === '1');
 
         $this->assertNotNull($post);
         $this->assertArrayHasKey('flags', $post['relationships']);
@@ -277,7 +277,7 @@ class GeneratorTest extends TestCase
 
         $included = collect($payload['included'] ?? []);
 
-        $post = $included->first(fn ($item) => $item['type'] === 'posts' && $item['id'] === '4');
+        $post = $included->first(fn ($item): bool => $item['type'] === 'posts' && $item['id'] === '4');
 
         $this->assertNotNull($post);
 
@@ -288,7 +288,7 @@ class GeneratorTest extends TestCase
         // The record the relationship points at must be present, or the client
         // cannot resolve it.
         $this->assertTrue(
-            $included->contains(fn ($item) => $item['type'] === $editedUser['type'] && $item['id'] === $editedUser['id']),
+            $included->contains(fn ($item): bool => $item['type'] === $editedUser['type'] && $item['id'] === $editedUser['id']),
             "the payload links {$editedUser['type']}:{$editedUser['id']} but does not include it"
         );
     }
