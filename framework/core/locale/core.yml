@@ -724,10 +724,7 @@ core:
         label_other: Access tokens
       bulk:
         close_button: => core.ref.okay
-        result_deleted: "{count, plural, one {# entry deleted.} other {# entries deleted.}}"
         result_failed: "{count, plural, one {# entry could not be deleted:} other {# entries could not be deleted:}}"
-        result_skipped: "{count, plural, one {# entry was skipped because you may not delete it:} other {# entries were skipped because you may not delete them:}}"
-        result_title: Bulk delete
         result_unknown_error: Something went wrong.
       delete:
         cancel_button: Cancel
@@ -1384,6 +1381,9 @@ core:
         delete_confirmation: This action cannot be undone.
         delete_confirmation_title: "{count, plural, one {Delete # entry?} other {Delete # entries?}}"
         delete_label: => core.ref.delete
+        delete_result: "{count, plural, one {# entry deleted.} other {# entries deleted.}}"
+        delete_result_skipped: "{count, plural, one {# entry was skipped because you may not delete it:} other {# entries were skipped because you may not delete them:}}"
+        delete_result_title: Bulk delete
         edit_label: => core.ref.edit
         progress: "Processing… {done} of {total}"
         result_failed_group: "{count, plural, one {# entry not processed: {reason}} other {# entries not processed: {reason}}}"

@@ -112,7 +112,10 @@ describe('resource UI with markup in data and descriptor strings', () => {
     error.response = { errors: [{ status: '422', detail: MARKUP }] } as any;
     const out = mq(
       BulkResultModal,
-      modalAttrs({ summary: { ok: [], failed: [{ model: thing('9', { name: MARKUP }), error }], skipped: [thing('8', { name: MARKUP })] } })
+      modalAttrs({
+        action: deleteAction<Thing>('canDelete', 'bulk'),
+        summary: { ok: [], failed: [{ model: thing('9', { name: MARKUP }), error }], skipped: [thing('8', { name: MARKUP })] },
+      })
     );
 
     expect((out.rootEl as Element).textContent).toContain('<img src=x onerror=');

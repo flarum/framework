@@ -4,6 +4,7 @@ import BulkResultModal from 'flarum/admin/components/resource/BulkResultModal';
 import ResourceActionModal from 'flarum/admin/components/resource/ResourceActionModal';
 import ResourceDeleteModal from 'flarum/admin/components/resource/ResourceDeleteModal';
 import saveSettings from 'flarum/admin/utils/saveSettings';
+import type { ResourceAction } from 'flarum/common/resource/actions';
 import type ResourceDefinition from 'flarum/common/resource/ResourceDefinition';
 import { jest } from '@jest/globals';
 import flatten from 'flat';
@@ -69,13 +70,13 @@ function rowDialog(type = 'users') {
   return mq(ResourceDeleteModal as any, { ...modalAttrs, definition: definition(type), model: record(type, '7') });
 }
 
-function bulkDialog(type = 'users') {
+function bulkDialog(type = 'users', action?: ResourceAction) {
   const users = definition(type);
 
   return mq(ResourceActionModal as any, {
     ...modalAttrs,
     definition: users,
-    action: users.resourceActions().get('delete'),
+    action: action ?? users.resourceActions().get('delete'),
     models: [record(type, '7'), record(type, '8')],
     context: {},
   });
@@ -83,7 +84,7 @@ function bulkDialog(type = 'users') {
 
 function resultDialog() {
   const users = definition('users');
-  const summary = { ok: [record('users', '7'), record('users', '8')], failed: [], skipped: [] };
+  const summary = { ok: [record('users', '7'), record('users', '8')], failed: [], skipped: [record('users', '9')] };
 
   return mq(BulkResultModal as any, { ...modalAttrs, definition: users, action: users.resourceActions().get('delete'), summary });
 }
@@ -102,6 +103,8 @@ const deleteLabel = () => app.translator.trans('core.lib.resource.bulk.delete_la
 
 const title = (dialog: any) => dialog.first('.App-titleControl').textContent;
 const anonymizeTitle = (count: number) => app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymization_confirmation_title', { count }, true);
+
+const notAvailableTitle = () => app.translator.trans('flarum-gdpr.admin.userlist.delete.default_not_enabled_title', {}, true);
 
 describe('the delete dialogs of the user list', () => {
   it.each([
@@ -125,6 +128,19 @@ describe('the delete dialogs of the user list', () => {
     expect(submit(bulkDialog())).toEqual([anonymizeLabel()]);
     expect(title(resultDialog())).toBe(anonymizeLabel());
     expect(resultDialog().rootEl.textContent).toContain(app.translator.trans('core.lib.resource.bulk.result_processed', { count: 2 }, true));
+    expect(resultDialog().rootEl.textContent).toContain(app.translator.trans('core.lib.resource.bulk.result_skipped', { count: 1 }, true));
+  });
+
+  it('in anonymization mode, keep the action the built-in delete under another icon', () => {
+    const action = () => definition('users').resourceActions().get('delete');
+
+    app.data.settings = setting('deletion', '0', '1') as any;
+    const deletion = action();
+
+    app.data.settings = setting('anonymization', '1', '0') as any;
+
+    expect(action().key).toBe(deletion.key);
+    expect(action().icon).not.toBe(deletion.icon);
   });
 
   it('in deletion mode, keep the wording of a deletion', () => {
@@ -132,8 +148,8 @@ describe('the delete dialogs of the user list', () => {
 
     expect(submit(rowDialog())).toEqual([deleteLabel()]);
     expect(submit(bulkDialog())).toEqual([deleteLabel()]);
-    expect(title(resultDialog())).toBe(app.translator.trans('core.admin.resource.bulk.result_title', {}, true));
-    expect(resultDialog().rootEl.textContent).toContain(app.translator.trans('core.admin.resource.bulk.result_deleted', { count: 2 }, true));
+    expect(title(resultDialog())).toBe(app.translator.trans('core.lib.resource.bulk.delete_result_title', {}, true));
+    expect(resultDialog().rootEl.textContent).toContain(app.translator.trans('core.lib.resource.bulk.delete_result', { count: 2 }, true));
   });
 
   it.each([
@@ -161,8 +177,19 @@ describe('the delete dialogs of the user list', () => {
     expect(sentences(rowDialog())).toEqual([NOT_ENABLED]);
     expect(submit(rowDialog())).toEqual([]);
     expect(rowDialog()).toHaveElement('.ResourceDeleteModal-cancel');
+    expect(title(rowDialog())).toBe(notAvailableTitle());
     expect(sentences(bulkDialog(), 2)).toEqual([NOT_ENABLED]);
     expect(submit(bulkDialog())).toEqual([]);
+    expect(title(bulkDialog())).toBe(notAvailableTitle());
+  });
+
+  it('with the default not enabled, leave the other actions on users alone', () => {
+    app.data.settings = setting('deletion', '1', '0') as any;
+
+    const dialog = bulkDialog('users', { key: 'suspend', label: 'Suspend', confirmTitle: 'Suspend them?' });
+
+    expect(title(dialog)).toBe('Suspend them?');
+    expect(submit(dialog)).toEqual(['Suspend']);
   });
 
   it('follow a setting saved since the page was loaded, and its undoing when saving fails', async () => {
@@ -191,6 +218,8 @@ describe('the delete dialogs of the user list', () => {
 
     app.data.settings = setting('anonymization', '0', '0') as any;
 
+    expect(title(rowDialog('groups'))).not.toBe(notAvailableTitle());
+    expect(title(bulkDialog('groups'))).not.toBe(notAvailableTitle());
     expect(submit(rowDialog('groups'))).toHaveLength(1);
     expect(submit(bulkDialog('groups'))).toHaveLength(1);
   });

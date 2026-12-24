@@ -10,6 +10,7 @@ import ResourceDeleteModal from '../../../../src/admin/components/resource/Resou
 import RequestError from '../../../../src/common/utils/RequestError';
 import Model from '../../../../src/common/Model';
 import ItemList from '../../../../src/common/utils/ItemList';
+import { deleteAction, type ResourceAction } from '../../../../src/common/resource/actions';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
@@ -1109,6 +1110,41 @@ describe('ResourceTable', () => {
 
       expect(run).toHaveBeenCalledTimes(2);
       expect(await modalClass(lastModal()[0])).toBe(BulkResultModal);
+    });
+
+    describe('BulkResultModal', () => {
+      const result = (action: ResourceAction<Thing>) =>
+        mq(BulkResultModal, modalAttrs({ action, summary: { ok: [thing('1'), thing('2'), thing('3')], failed: [], skipped: [thing('4')] } }));
+      const title = (out: any) => out.first('.App-titleControl').textContent;
+      const text = (key: string, count: number) => app.translator.trans(`core.lib.resource.bulk.${key}`, { count }, true);
+
+      test('speaks of deleting after the built-in delete', () => {
+        const out = result(deleteAction<Thing>('canDelete', 'bulk'));
+
+        expect(title(out)).toBe(text('delete_result_title', 3));
+        expect(out).toContainRaw(text('delete_result', 3));
+        expect(out).toContainRaw(text('delete_result_skipped', 1));
+      });
+
+      test('says what the action says, for the number of records', () => {
+        const out = result({
+          key: 'suspend',
+          label: 'Suspend',
+          result: { title: 'Suspension', done: (count) => `${count} users suspended.`, skipped: (count) => `${count} is an admin.` },
+        });
+
+        expect(title(out)).toBe('Suspension');
+        expect(out).toContainRaw('3 users suspended.');
+        expect(out).toContainRaw('1 is an admin.');
+      });
+
+      test.each(['tag', 'delete'])('is generic, under the label, for an action without a result, whatever its key (%s)', (key) => {
+        const out = result({ key, label: (count) => `Tag ${count}`, result: undefined });
+
+        expect(title(out)).toBe('Tag 3');
+        expect(out).toContainRaw(text('result_processed', 3));
+        expect(out).toContainRaw(text('result_skipped', 1));
+      });
     });
 
     test('BulkResultModal groups failures by error code, then detail, one line each with the records', () => {

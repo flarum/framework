@@ -40,7 +40,7 @@ export interface BulkActionContext<M extends Model = Model> {
   list: ResourceListState<M>;
   runner: BulkRunner;
   /** Show the outcome of an action; the admin `ResourceTable` opens `BulkResultModal`. */
-  showResult(summary: BulkSummary<M>, action?: ResourceAction<M>): void;
+  showResult(summary: BulkSummary<M>, action: ResourceAction<M>): void;
   /**
    * Confirm (when the action asks to) and run an action over `models`, see
    * `ResourceTable.runAction()`. Resolves to the summary, or null when cancelled.

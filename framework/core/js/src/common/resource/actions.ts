@@ -16,6 +16,7 @@ import type { Field } from './types';
  * A row uses `open` when given, the selection always uses `run`, so a `bulk`/`both` action needs `run`.
  */
 export interface ResourceAction<M extends Model = Model> {
+  /** Its identity, the same as its key in `resourceActions()`; no text depends on it. */
   key: string;
   /** A function gets the number of records it would run for: 1 on a row, the selection's size on the toolbar. */
   label: Mithril.Children | ((count: number) => Mithril.Children);
@@ -32,6 +33,8 @@ export interface ResourceAction<M extends Model = Model> {
    * shows when deleting a row, below the record's name.
    */
   confirm?: Mithril.Children | ((count: number) => Mithril.Children);
+  /** What the result dialog says; see `ResourceActionResult`. */
+  result?: ResourceActionResult;
   /** Per-record applicability; records failing it are `skipped`. Default: all. */
   applies?(model: M): boolean;
   /** Extra inputs collected in the confirmation modal (same Field/InputSpec machinery as forms). Values passed to run(). */
@@ -45,6 +48,20 @@ export interface ResourceAction<M extends Model = Model> {
   open?(model: M, context: ResourceActionContext<M>): void;
   /** Whether to offer it on rows (`row`), on the selection (`bulk`), or both. Default both. */
   scope?: 'row' | 'bulk' | 'both';
+}
+
+/**
+ * The texts of an action's result, each optional; a function gets the number of records it is about.
+ * An action built from another one (`{ ...deleteAction(…) }`) replaces them, or drops them with
+ * `result: undefined`.
+ */
+export interface ResourceActionResult {
+  /** Default: the action's `label`. */
+  title?: Mithril.Children | ((count: number) => Mithril.Children);
+  /** The records it succeeded for ("3 users suspended."). Default: a generic "3 entries processed." */
+  done?: Mithril.Children | ((count: number) => Mithril.Children);
+  /** The selected records it did not apply to. Default: a generic text. */
+  skipped?: Mithril.Children | ((count: number) => Mithril.Children);
 }
 
 /**
@@ -86,6 +103,11 @@ export function deleteAction<M extends Model>(attribute: string, scope: Resource
     scope,
     confirmTitle: (count) => app.translator.trans('core.lib.resource.bulk.delete_confirmation_title', { count }),
     confirm: app.translator.trans('core.lib.resource.bulk.delete_confirmation'),
+    result: {
+      title: app.translator.trans('core.lib.resource.bulk.delete_result_title'),
+      done: (count) => app.translator.trans('core.lib.resource.bulk.delete_result', { count }),
+      skipped: (count) => app.translator.trans('core.lib.resource.bulk.delete_result_skipped', { count }),
+    },
     applies: (model) => !!model.attribute(attribute),
     run: (model) => model.delete({}, { errorHandler: () => {} }),
     open: (model, context) => context.delete(model),

@@ -23,10 +23,11 @@ export default function extendUserDeletion() {
       case 'anonymization':
         items.setContent('delete', {
           ...action,
-          // Not `delete`, so the result doesn't speak of deleted entries.
-          key: 'anonymize',
           label: app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymize_button'),
+          icon: 'fas fa-user-secret',
           confirmTitle: (count) => app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymization_confirmation_title', { count }),
+          // Without it, the result speaks of processed entries, not of deleted ones.
+          result: undefined,
         });
         break;
       case 'deletion':
@@ -42,15 +43,21 @@ export default function extendUserDeletion() {
       case null:
         items.setContent('delete', {
           ...action,
+          confirmTitle: app.translator.trans('flarum-gdpr.admin.userlist.delete.default_not_enabled_title'),
           confirm: (count) => app.translator.trans('flarum-gdpr.admin.userlist.delete.default_not_enabled', { count }),
         });
     }
   });
 
   override<ResourceDeleteModal, 'title'>(DELETE_MODAL, 'title', function (original) {
-    if (erasureMode(this) !== 'anonymization') return original();
-
-    return app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymization_confirmation_title', { count: 1 });
+    switch (erasureMode(this)) {
+      case 'anonymization':
+        return app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymization_confirmation_title', { count: 1 });
+      case null:
+        return app.translator.trans('flarum-gdpr.admin.userlist.delete.default_not_enabled_title');
+      default:
+        return original();
+    }
   });
 
   override<ResourceDeleteModal, 'submitLabel'>(DELETE_MODAL, 'submitLabel', function (original) {

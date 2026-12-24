@@ -13,7 +13,8 @@ export function isBulkAction<M extends Model>(action: ResourceAction<M>): boolea
   return action.scope !== 'row' && !!action.run;
 }
 
-function forCount(text: ResourceAction['label'], count: number): Mithril.Children {
+/** An action's text for `count` records. */
+export function forCount(text: ResourceAction['label'], count: number): Mithril.Children {
   return typeof text === 'function' ? text(count) : text;
 }
 

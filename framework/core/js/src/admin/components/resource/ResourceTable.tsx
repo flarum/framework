@@ -333,7 +333,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return {
       list: this.list,
       runner: this.bulkRunner(),
-      showResult: (summary: BulkSummary<M>, action?: ResourceAction<M>) =>
+      showResult: (summary: BulkSummary<M>, action: ResourceAction<M>) =>
         app.modal.show(() => import('./BulkResultModal'), { summary, definition: this.attrs.definition, action }),
       runAction: (action: ResourceAction<M>, models: M[]) => this.runAction(action, models),
     };

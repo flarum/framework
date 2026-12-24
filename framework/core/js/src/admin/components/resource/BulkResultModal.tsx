@@ -5,7 +5,7 @@ import type Model from '../../../common/Model';
 import ItemList from '../../../common/utils/ItemList';
 import RequestError from '../../../common/utils/RequestError';
 import type { ResourceAction } from '../../../common/resource/actions';
-import { actionLabel } from '../../../common/resource/runAction';
+import { forCount } from '../../../common/resource/runAction';
 import type { BulkSummary } from '../../../common/resource/BulkRunner';
 import type Mithril from 'mithril';
 import type ResourceDefinition from '../../../common/resource/ResourceDefinition';
@@ -15,8 +15,8 @@ export interface BulkResultModalAttrs<M extends Model = Model> extends IInternal
   summary: BulkSummary<M>;
   /** Names the records through `definition.recordLabel()`; without it, the default label. */
   definition?: ResourceDefinition<M>;
-  /** The action that ran; without it (or for the built-in `delete`), the summary speaks of deleting. */
-  action?: ResourceAction<M>;
+  /** The action that ran; its `result` says what the summary reads. */
+  action: ResourceAction<M>;
 }
 
 /**
@@ -39,15 +39,10 @@ export default class BulkResultModal<M extends Model = Model, Attrs extends Bulk
     return 'BulkResultModal Modal--small';
   }
 
-  /** Whether the summary is of a delete (no action, or the built-in `delete`). */
-  isDelete(): boolean {
-    return !this.attrs.action || this.attrs.action.key === 'delete';
-  }
-
   title(): Mithril.Children {
-    if (!this.isDelete()) return actionLabel(this.attrs.action!, this.attrs.summary.ok.length);
+    const { action, summary } = this.attrs;
 
-    return app.translator.trans('core.admin.resource.bulk.result_title');
+    return forCount(action.result?.title ?? action.label, summary.ok.length);
   }
 
   content(): Mithril.Children {
@@ -72,14 +67,12 @@ export default class BulkResultModal<M extends Model = Model, Attrs extends Bulk
   bodyItems(): ItemList<Mithril.Children> {
     const { ok, failed, skipped } = this.attrs.summary;
     const items = new ItemList<Mithril.Children>();
-    const remove = this.isDelete();
+    const result = this.attrs.action.result;
 
     items.add(
       'deleted',
       <p className="BulkResultModal-deleted" data-count={ok.length}>
-        {remove
-          ? app.translator.trans('core.admin.resource.bulk.result_deleted', { count: ok.length })
-          : app.translator.trans('core.lib.resource.bulk.result_processed', { count: ok.length })}
+        {forCount(result?.done, ok.length) ?? app.translator.trans('core.lib.resource.bulk.result_processed', { count: ok.length })}
       </p>,
       100
     );
@@ -106,9 +99,7 @@ export default class BulkResultModal<M extends Model = Model, Attrs extends Bulk
         <div className="BulkResultModal-skipped" data-count={skipped.length}>
           {this.groupView(
             skipped,
-            remove
-              ? app.translator.trans('core.admin.resource.bulk.result_skipped', { count: skipped.length })
-              : app.translator.trans('core.lib.resource.bulk.result_skipped', { count: skipped.length })
+            forCount(result?.skipped, skipped.length) ?? app.translator.trans('core.lib.resource.bulk.result_skipped', { count: skipped.length })
           )}
         </div>,
         80
