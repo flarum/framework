@@ -20,6 +20,7 @@ use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\ExcludeIf;
+use Illuminate\Validation\Rules\ExcludeUnless;
 use Illuminate\Validation\Rules\RequiredWith;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -43,7 +44,7 @@ class RuleHintsTest extends TestCase
             'max:30',
             'min:3',
             'in:a,b',
-            'regex:/^(?![0-9]*$)[a-z0-9_-]+$/i',
+            'regex:/^(?![0-9]*$)[a-z0-9_-]+$/iD',
         ]);
 
         $this->assertSame([
@@ -60,7 +61,7 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function min_and_max_map_to_minimum_and_maximum_for_integers()
     {
-        $this->assertSame(['minimum' => 1, 'maximum' => 9], RuleHints::parse(['integer', 'min:1', 'max:9'], 'integer'));
+        $this->assertSame(['integer' => true, 'minimum' => 1, 'maximum' => 9], RuleHints::parse(['integer', 'min:1', 'max:9'], 'integer'));
     }
 
     #[Test]
@@ -124,15 +125,15 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function a_regex_with_a_non_slash_delimiter_is_stripped()
     {
-        $this->assertSame(['pattern' => '^a$'], RuleHints::parse(['regex:#^a$#']));
-        $this->assertSame(['pattern' => '^a/b$', 'patternFlags' => 'i'], RuleHints::parse(['regex:~^a/b$~i']));
+        $this->assertSame(['pattern' => '^a$'], RuleHints::parse(['regex:#^a$#D']));
+        $this->assertSame(['pattern' => '^a/b$', 'patternFlags' => 'i'], RuleHints::parse(['regex:~^a/b$~iD']));
     }
 
     #[Test]
     public function a_regex_with_bracket_delimiters_is_stripped()
     {
-        $this->assertSame(['pattern' => '^a$'], RuleHints::parse(['regex:{^a$}']));
-        $this->assertSame(['pattern' => '^(a)$', 'patternFlags' => 'i'], RuleHints::parse(['regex:(^(a)$)i']));
+        $this->assertSame(['pattern' => '^a$'], RuleHints::parse(['regex:{^a$}D']));
+        $this->assertSame(['pattern' => '^(a)$', 'patternFlags' => 'i'], RuleHints::parse(['regex:(^(a)$)iD']));
     }
 
     #[Test]
@@ -297,7 +298,7 @@ class RuleHintsTest extends TestCase
     public function size_sets_both_bounds_per_kind()
     {
         $this->assertSame(['minLength' => 4, 'maxLength' => 4], RuleHints::parse(['size:4']));
-        $this->assertSame(['minimum' => 4, 'maximum' => 4], RuleHints::parse(['integer', 'size:4'], 'integer'));
+        $this->assertSame(['integer' => true, 'minimum' => 4, 'maximum' => 4], RuleHints::parse(['integer', 'size:4'], 'integer'));
         $this->assertSame(['minItems' => 2, 'maxItems' => 2], RuleHints::parse(['size:2'], 'array'));
     }
 
@@ -313,7 +314,7 @@ class RuleHintsTest extends TestCase
     public function a_numeric_rule_makes_size_rules_value_bounds_on_a_string_field()
     {
         $this->assertSame(['minimum' => 1, 'maximum' => 9], RuleHints::parse(['numeric', 'min:1', 'max:9']));
-        $this->assertSame(['minimum' => 3, 'maximum' => 3], RuleHints::parse(['size:3', 'integer']));
+        $this->assertSame(['minimum' => 3, 'maximum' => 3, 'integer' => true], RuleHints::parse(['size:3', 'integer']));
     }
 
     #[Test]
@@ -333,15 +334,21 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
-    public function comparisons_on_a_string_are_whole_lengths()
+    public function comparisons_without_a_numeric_rule_are_left_to_the_server()
     {
-        $this->assertSame(['minLength' => 3, 'maxLength' => 9], RuleHints::parse(['gt:2', 'lt:10']));
+        // The value counts, not the length.
+        $this->assertTrue($this->validator(['x' => '7'], ['x' => ['gt:2', 'lt:10']])->passes());
+        $this->assertTrue($this->validator(['x' => 'abcd'], ['x' => ['gt:2']])->fails());
+        $this->assertSame([], RuleHints::parse(['gt:2', 'gte:3', 'lt:10', 'lte:9']));
+
+        $this->assertTrue($this->validator(['x' => ['a', 'b', 'c']], ['x' => ['gt:2']])->fails());
+        $this->assertSame([], RuleHints::parse(['gt:2', 'gte:3', 'lt:10', 'lte:9'], 'array'));
     }
 
     #[Test]
     public function comparisons_against_another_field_are_ignored()
     {
-        $this->assertSame([], RuleHints::parse(['integer', 'gt:other', 'lte:attributes.max'], 'integer'));
+        $this->assertSame([], RuleHints::parse(['numeric', 'gt:other', 'lte:attributes.max'], 'integer'));
     }
 
     #[Test]
@@ -431,9 +438,22 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
-    public function distinct_and_multiple_of_map_to_their_keywords()
+    public function the_integer_check_comes_from_the_rule_and_not_the_kind()
     {
-        $this->assertSame(['uniqueItems' => true], RuleHints::parse(['distinct'], 'array'));
+        $this->assertSame(['integer' => true], RuleHints::parse(['integer'], 'number'));
+        $this->assertSame([], RuleHints::parse(['numeric'], 'integer'));
+    }
+
+    #[Test]
+    public function distinct_is_left_to_the_server_as_it_checks_nothing_on_the_array_itself()
+    {
+        $this->assertTrue($this->validator(['x' => ['a', 'a']], ['x' => ['distinct']])->passes());
+        $this->assertSame([], RuleHints::parse(['distinct'], 'array'));
+    }
+
+    #[Test]
+    public function multiple_of_maps_to_its_keyword()
+    {
         $this->assertSame(['multipleOf' => 5], RuleHints::parse(['multiple_of:5'], 'integer'));
     }
 
@@ -481,7 +501,7 @@ class RuleHintsTest extends TestCase
     {
         $this->assertSame(
             ['patterns' => [['pattern' => '^a', 'flags' => 'i'], ['pattern' => 'b$']]],
-            RuleHints::parse(['regex:/^a/i', 'regex:/b$/'])
+            RuleHints::parse(['regex:/^a/i', 'regex:/b$/D'])
         );
     }
 
@@ -497,7 +517,7 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function string_anchors_are_translated()
     {
-        $this->assertSame(['pattern' => '^a+$', 'patternFlags' => 'u'], RuleHints::parse(['regex:/\Aa+\z/u']));
+        $this->assertSame(['pattern' => '^a+(?=$)', 'patternFlags' => 'u'], RuleHints::parse(['regex:/\Aa+\z/u']));
         // An escaped backslash before `A` is a literal backslash and `A`.
         $this->assertSame(['pattern' => '\\\\A'], RuleHints::parse(['regex:/\\\\A/']));
     }
@@ -541,11 +561,76 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
+    public function a_dollar_that_also_matches_before_a_final_newline_still_does()
+    {
+        $this->assertSame(1, preg_match('/^a$/', "a\n"));
+        $this->assertSame(['pattern' => '^a(?=\n?$)'], RuleHints::parse(['regex:/^a$/']));
+        $this->assertSame(['pattern' => '^(?!b(?=\n?$))[$]\$'], RuleHints::parse(['regex:/^(?!b$)[$]\$/']));
+
+        $this->assertSame(0, preg_match('/^a$/D', "a\n"));
+        $this->assertSame(['pattern' => '^a$'], RuleHints::parse(['regex:/^a$/D']));
+        $this->assertSame(['pattern' => '^a$', 'patternFlags' => 'm'], RuleHints::parse(['regex:/^a$/mD']));
+    }
+
+    #[Test]
+    public function a_dot_and_whitespace_match_the_same_characters_as_in_pcre()
+    {
+        $this->assertSame(1, preg_match('/^.+$/u', "a\r\u{2028}"));
+        $this->assertSame(['pattern' => '^[^\n]{3,}(?=\n?$)', 'patternFlags' => 'u'], RuleHints::parse(['regex:/^.{3,}$/u']));
+        $this->assertSame(['pattern' => '^.+(?=\n?$)', 'patternFlags' => 'su'], RuleHints::parse(['regex:/^.+$/su']));
+
+        $this->assertSame(1, preg_match('/^(?![a-z]*\s)/', "a\u{a0}b"));
+        $this->assertSame(['pattern' => '^(?![a-z]*[ \t-\r])[a-z \t-\r-]'], RuleHints::parse(['regex:/^(?![a-z]*\s)[a-z\s-]/']));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function acceptedOnlyByPcre(): array
+    {
+        return [
+            '\w under u'                      => ['/^\w+$/u', 'é'],
+            '\d under u'                      => ['/^\d+$/u', '٣'],
+            '\s under u'                      => ['/^\s$/u', "\u{85}"],
+            '\W under u'                      => ['/^\W$/u', "\u{2028}"],
+            '\S under u'                      => ['/^\S$/u', "\u{feff}"],
+            '\b under u'                      => ['/^é\b/u', 'é'],
+            '\w in a class under u'           => ['/^[\w-]+$/u', 'é'],
+            'dot'                             => ['/^.{2,}$/', 'é'],
+            'negated class'                   => ['/^[^<>]{2}$/', 'é'],
+            '\D'                              => ['/^\D{2}$/', 'é'],
+            '\W'                              => ['/^\W{2}$/', 'é'],
+            '\S'                              => ['/^\S{2}$/', 'é'],
+            '\D in a class'                   => ['/^[\D]{2}$/', 'é'],
+            '\W in a class'                   => ['/^[\W_]{2}$/', 'é'],
+            '\S in a class'                   => ['/^[\S]{2}$/', 'é'],
+            '\B inside a character'           => ['/\B/', 'aéb'],
+            'non-ASCII in a class'            => ['/^[éè]{2}$/', 'é'],
+            'high byte'                       => ['/^[\x80-\xff]+$/', '日'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('acceptedOnlyByPcre')]
+    public function a_regex_that_js_reads_more_strictly_is_left_to_the_server(string $regex, string $value)
+    {
+        $this->assertSame(1, preg_match($regex, $value));
+        $this->assertSame([], RuleHints::parse(["regex:$regex"]));
+    }
+
+    #[Test]
+    public function ascii_patterns_are_kept_without_u_and_wider_ones_with_it()
+    {
+        $this->assertSame(['pattern' => '^[\w.-]{2,}(?=\n?$)'], RuleHints::parse(['regex:/^[\w.-]{2,}$/']));
+        $this->assertSame(['pattern' => '^[^<>é]{2}(?=\n?$)', 'patternFlags' => 'u'], RuleHints::parse(['regex:/^[^<>é]{2}$/u']));
+    }
+
+    #[Test]
     public function js_compatible_groups_and_quantifiers_are_kept()
     {
         $regex = '^(?:a|b)(?=c)(?!d)(?<=e)(?<!f)(?<name>g)[+*?]a+?b*c{2}$';
 
-        $this->assertSame(['pattern' => $regex], RuleHints::parse(["regex:/$regex/"]));
+        $this->assertSame(['pattern' => $regex], RuleHints::parse(["regex:/$regex/D"]));
     }
 
     #[Test]
@@ -561,6 +646,17 @@ class RuleHintsTest extends TestCase
             ['rule' => 'with', 'fields' => ['a', 'b', 'c']],
             ['rule' => 'if', 'fields' => ['type'], 'values' => ['x']],
         ], RuleHints::requirements(['required_with:attributes.a,relationships.b,c', 'required_if:attributes.type,x'])['when']);
+    }
+
+    #[Test]
+    public function a_condition_on_a_field_that_does_not_resolve_is_undescribable()
+    {
+        $resolves = fn (string $reference) => $reference !== 'attributes.a';
+
+        $this->assertSame(
+            ['always' => false, 'when' => [['rule' => 'with', 'fields' => ['b']]], 'undescribable' => true],
+            RuleHints::requirements(['required_with:b,attributes.a', 'required_if:attributes.a,x', 'required_with:relationships.b'], $resolves)
+        );
     }
 
     #[Test]
@@ -591,7 +687,6 @@ class RuleHintsTest extends TestCase
 
         $this->assertTrue($this->validator(['x' => '7'], ['x' => [$numeric, 'min:3']])->passes());
         $this->assertSame([], RuleHints::parse([$numeric, 'min:3']));
-        $this->assertSame(['pattern' => '^a'], RuleHints::parse(['size:3', 'regex:/^a/', $numeric]));
         $this->assertSame([], RuleHints::parse(['integer', 'max:3', Rule::when(true, ['nullable'])], 'integer'));
     }
 
@@ -612,7 +707,7 @@ class RuleHintsTest extends TestCase
     public function rule_names_are_read_in_every_spelling_laravel_accepts(array $rules)
     {
         $this->assertTrue($this->validator(['x' => '7'], ['x' => $rules])->passes());
-        $this->assertSame(['minimum' => 3], RuleHints::parse($rules));
+        $this->assertSame(3, RuleHints::parse($rules)['minimum'] ?? null);
     }
 
     #[Test]
@@ -623,7 +718,7 @@ class RuleHintsTest extends TestCase
         $this->assertTrue($this->validator([], ['x' => ['Required']])->fails());
         $this->assertTrue(RuleHints::requirements(['Required'])['always']);
         $this->assertSame([['rule' => 'if', 'fields' => ['type'], 'values' => [' A b']]], RuleHints::requirements(['requiredIf:type, A b'])['when']);
-        $this->assertSame(['pattern' => '^A{1,2}$'], RuleHints::parse(['Regex:/^A{1,2}$/']));
+        $this->assertSame(['pattern' => '^A{1,2}$'], RuleHints::parse(['Regex:/^A{1,2}$/D']));
         $this->assertSame(['integer', 'boolean'], RuleHints::ruleNames(['int', 'bool:strict']));
     }
 
@@ -641,6 +736,19 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
+    public function nothing_is_described_when_the_server_may_drop_the_field_or_add_rules()
+    {
+        $rules = ['email', 'regex:/^a/', 'in:a,b', 'filled', 'max:1'];
+
+        foreach (['exclude_if:type,a', new ExcludeIf(true), new ExcludeIf(fn () => true), new ExcludeUnless(false), Rule::when(true, ['exclude'])] as $rule) {
+            $this->assertTrue($this->validator(['x' => 'zzz', 'type' => 'a'], ['x' => [$rule, ...$rules]])->passes());
+            $this->assertSame([], RuleHints::parse([...$rules, $rule]));
+        }
+
+        $this->assertSame(['maxLength' => 1], RuleHints::parse([new ExcludeIf(false), 'max:1']));
+    }
+
+    #[Test]
     public function an_exclude_if_object_with_a_boolean_is_resolved()
     {
         $this->assertTrue(RuleHints::requirements([new ExcludeIf(false), 'required'])['always']);
@@ -650,15 +758,15 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function js_compatible_escapes_are_kept()
     {
-        $regex = '^\\d\\w\\s\\.\\/\\(\\)[\\-\\]\\b]\\x41\\cJ\\0(a)\\1(?<n>b)\\k<n>\\bz$';
+        $regex = '^\\d\\w\\.\\/\\(\\)[\\-\\]\\b]\\x41\\cJ\\0(a)\\1(?<n>b)\\k<n>\\bz$';
 
-        $this->assertSame(['pattern' => $regex], RuleHints::parse(["regex:/$regex/"]));
+        $this->assertSame(['pattern' => $regex], RuleHints::parse(["regex:/$regex/D"]));
     }
 
     #[Test]
     public function unicode_property_escapes_are_kept_with_the_u_flag()
     {
-        $this->assertSame(['pattern' => '^\\p{L}\\P{Lu}$', 'patternFlags' => 'u'], RuleHints::parse(['regex:/^\\p{L}\\P{Lu}$/u']));
+        $this->assertSame(['pattern' => '^\\p{L}\\P{Lu}(?=$)', 'patternFlags' => 'u'], RuleHints::parse(['regex:/^\\p{L}\\P{Lu}$/uD']));
     }
 
     #[Test]
@@ -711,6 +819,9 @@ class RuleHintsTest extends TestCase
         $this->assertSame([], RuleHints::constraintKeys('required_array_keys'));
         $this->assertSame(['pattern'], RuleHints::constraintKeys('regex'));
         $this->assertSame(['maxLength', 'maximum', 'maxItems'], RuleHints::constraintKeys('max'));
+        $this->assertSame(['exclusiveMaximum'], RuleHints::constraintKeys('lt'));
+        $this->assertSame(['maximum'], RuleHints::constraintKeys('lte'));
+        $this->assertSame(['integer'], RuleHints::constraintKeys('integer'));
         $this->assertSame(['format'], RuleHints::constraintKeys('email'));
         $this->assertSame(['enum', 'items'], RuleHints::constraintKeys('in'));
         $this->assertSame([], RuleHints::constraintKeys('unique'));

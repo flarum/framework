@@ -1,7 +1,6 @@
 import app from '../app';
 import fireDebugWarning from '../helpers/fireDebugWarning';
 import { constraintsFor, isAbsent, isRequired } from './constraints';
-import { snapshot } from './field';
 import type { FieldConstraints, FieldDescriptor, FormMode } from './types';
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
@@ -133,6 +132,11 @@ function isMultipleOf(value: number, step: number): boolean {
   return Math.abs(ratio - Math.round(ratio)) <= 1e-9 * Math.max(1, Math.abs(ratio));
 }
 
+/** A number field's text is sent as a number, so `1e3` and `2.0` are whole there. */
+function isInteger(field: FieldDescriptor, value: string | number): boolean {
+  return field.kind === 'string' ? INTEGER.test(String(value)) : Number.isInteger(Number(value));
+}
+
 function patternErrors(field: FieldDescriptor, constraints: FieldConstraints, value: string): boolean {
   const list = [
     ...(constraints.pattern !== undefined ? [{ pattern: constraints.pattern, flags: constraints.patternFlags }] : []),
@@ -191,7 +195,7 @@ export function validateValue(field: FieldDescriptor, value: unknown, mode: Form
 
   if (constraints.enum && scalar && !constraints.enum.includes(String(value))) errors.push(ruleMessage(constraints, 'enum', 'enum'));
 
-  if (field.kind === 'integer' && ((typeof value === 'number' && !Number.isInteger(value)) || (typeof value === 'string' && !INTEGER.test(value)))) {
+  if (constraints.integer && scalar && !isInteger(field, value)) {
     errors.push(ruleMessage(constraints, 'integer', 'integer'));
   }
 
@@ -223,10 +227,6 @@ export function validateValue(field: FieldDescriptor, value: unknown, mode: Form
     }
     if (constraints.maxItems !== undefined && value.length > constraints.maxItems) {
       errors.push(ruleMessage(constraints, 'maxItems', 'max_items', { count: constraints.maxItems }));
-    }
-
-    if (constraints.uniqueItems && new Set(value.map((item) => snapshot(item))).size < value.length) {
-      errors.push(ruleMessage(constraints, 'uniqueItems', 'unique_items'));
     }
 
     const allowed = constraints.items?.enum;

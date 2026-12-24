@@ -5,6 +5,7 @@ import Model from '../../../../src/common/Model';
 import RequestError from '../../../../src/common/utils/RequestError';
 import type ItemList from '../../../../src/common/utils/ItemList';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
+import { patchInput } from '../../../../src/common/resource/field';
 import { patchField } from '../../../../src/common/resource/fieldsFromDescriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import ResourceForm, { focusFirstControl } from '../../../../src/common/resource/ResourceForm';
@@ -509,7 +510,8 @@ describe('ResourceForm', () => {
     await flush();
     out.redraw();
 
-    expect(out).toHaveElementAttr('input[name=title]', 'maxlength', '120');
+    // Counted in UTF-16 units, it would cut off text the server accepts.
+    expect(out).not.toHaveElementAttr('input[name=title]', 'maxlength');
     expect(out).toHaveElementAttr('input[name=title]', 'required');
     expect(out).toHaveElement('input[name=price][type=number]');
     expect(out).not.toHaveElement('[name=meta]');
@@ -758,7 +760,7 @@ describe('ResourceForm rendering hints', () => {
 
   test('native attributes follow the constraints of the mode', async () => {
     const d = descriptor([
-      fd('title', 'string', { constraints: { minLength: 2, maxLength: 10 }, constraintsOnUpdate: { maxLength: 20 } }),
+      fd('title', 'string', { constraints: { minLength: 2 }, constraintsOnUpdate: { minLength: 1 } }),
       fd('count', 'integer', { constraints: { minimum: 1, maximum: 9 } }),
       fd('price', 'number', { constraints: { multipleOf: 0.5 } }),
       fd('ratio', 'number'),
@@ -767,7 +769,6 @@ describe('ResourceForm rendering hints', () => {
     const { out } = await renderForm(d);
 
     expect(out).toHaveElementAttr('input[name=title]', 'minlength', '2');
-    expect(out).toHaveElementAttr('input[name=title]', 'maxlength', '10');
     expect(out).toHaveElementAttr('input[name=count]', 'min', '1');
     expect(out).toHaveElementAttr('input[name=count]', 'max', '9');
     expect(out).toHaveElementAttr('input[name=count]', 'step', '1');
@@ -779,7 +780,61 @@ describe('ResourceForm rendering hints', () => {
     const thing = app.store.pushObject<Thing>({ type: 'things', id: '7', attributes: { title: 'x' } } as any)!;
     const editing = await renderForm(d, thing);
 
-    expect(editing.out).toHaveElementAttr('input[name=title]', 'maxlength', '20');
+    expect(editing.out).toHaveElementAttr('input[name=title]', 'minlength', '1');
+  });
+
+  test('an enum follows the mode: its choices, or a plain input in the mode without one', async () => {
+    const enums = (create?: string[], update?: string[]) => ({
+      constraints: create ? { enum: create } : { minLength: 1 },
+      constraintsOnUpdate: update ? { enum: update } : { format: 'email' },
+    });
+    const d = descriptor([
+      fd('state', 'string', enums(['draft'], ['live', 'archived'])),
+      fd('open', 'string', enums(['a'], undefined)),
+      fd('closed', 'string', enums(undefined, ['b'])),
+    ]);
+    const options = (out: any, name: string) =>
+      out
+        .find(`select[name=${name}] option`)
+        .map((option: any) => option.getAttribute('value'))
+        .filter((value: string) => value);
+
+    const { out } = await renderForm(d);
+
+    expect(options(out, 'state')).toEqual(['draft']);
+    expect(options(out, 'open')).toEqual(['a']);
+    expect(out).toHaveElement('input[name=closed][type=text]');
+
+    clearDescriptorCache();
+    const editing = await renderForm(d, app.store.pushObject<Thing>({ type: 'things', id: '8', attributes: { state: 'live' } } as any)!);
+
+    expect(options(editing.out, 'state')).toEqual(['live', 'archived']);
+    expect(editing.out).toHaveElement('input[name=open][type=email]');
+    expect(options(editing.out, 'closed')).toEqual(['b']);
+  });
+
+  test("a definition's own choices stay in both modes, with its other changes to an inferred input", async () => {
+    class PatchedDefinition extends ResourceDefinition<Thing> {
+      fields() {
+        const fields = super.fields();
+        patchInput(fields, 'state', { choices: [['mine', 'Mine']] });
+        patchInput(fields, 'kind', { placeholder: 'Pick one' });
+
+        return fields;
+      }
+    }
+
+    clearDescriptorCache();
+    const field = (name: string) => fd(name, 'string', { constraints: { enum: ['a'] }, constraintsOnUpdate: { enum: ['b'] } });
+    serve(descriptor([field('state'), field('kind')]));
+    const model = app.store.pushObject<Thing>({ type: 'things', id: '9', attributes: { state: 'x', kind: null } } as any)!;
+    const out = mq(ResourceForm, { definition: new PatchedDefinition('things'), model });
+    await flush();
+    out.redraw();
+    const labels = (name: string) => out.find(`select[name=${name}] option`).map((option: any) => option.textContent.trim());
+
+    expect(labels('state')).toEqual(['', 'Mine']);
+    expect(labels('kind')).toEqual(['Pick one', 'b']);
   });
 
   test('ui.group renders fieldsets after the ungrouped fields, in first-appearance order', async () => {

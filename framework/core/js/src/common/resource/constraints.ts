@@ -15,19 +15,15 @@ export function constraintsFor(descriptor: FieldDescriptor, mode: FormMode): Fie
   return (mode === 'update' ? descriptor.constraintsOnUpdate : undefined) ?? descriptor.constraints ?? {};
 }
 
-const ACCEPTED = ['yes', 'on', '1', 'true'];
-const DECLINED = ['no', 'off', '0', 'false'];
+const ACCEPTED: Array<string | null> = ['yes', 'on', '1', 'true'];
+const DECLINED: Array<string | null> = ['no', 'off', '0', 'false'];
 
 /**
- * A value as Laravel compares it in `required_if` / `unless`: booleans match `'1'`/`'true'` and
- * `'0'`/`'false'`, everything else its string form.
+ * A value as Laravel compares it in `required_if` / `unless`: a boolean matches `'true'` or
+ * `'false'` only, a missing value null, everything else its string form.
  */
-function comparable(value: unknown): string[] {
-  if (value === true) return ['1', 'true'];
-  if (value === false) return ['0', 'false'];
-  if (value === null || value === undefined) return [];
-
-  return [String(value)];
+function comparable(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value);
 }
 
 /**
@@ -40,12 +36,7 @@ export function conditionHolds(condition: RequiredCondition, values: Record<stri
   const present = (name: string) => !isAbsent(values[name]);
   const [first] = condition.fields;
   const value = comparable(values[first]);
-  const matches = (list: string[]) => value.some((item) => list.includes(item.toLowerCase()));
-  const equals = () => {
-    const list = condition.values ?? [];
-
-    return value.some((item) => list.includes(item)) || (list.includes(null) && (values[first] === null || values[first] === undefined));
-  };
+  const equals = () => (condition.values ?? []).includes(value);
 
   switch (condition.rule) {
     case 'with':
@@ -61,9 +52,9 @@ export function conditionHolds(condition: RequiredCondition, values: Record<stri
     case 'unless':
       return !equals();
     case 'ifAccepted':
-      return matches(ACCEPTED);
+      return ACCEPTED.includes(value);
     case 'ifDeclined':
-      return matches(DECLINED);
+      return DECLINED.includes(value);
     default:
       return false;
   }

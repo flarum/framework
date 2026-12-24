@@ -9,6 +9,7 @@ import classList from '../utils/classList';
 import RequestError from '../utils/RequestError';
 import type Mithril from 'mithril';
 import { constraintsFor } from './constraints';
+import { snapshot } from './field';
 import type InputFactory from './inputs/InputFactory';
 import type ResourceDefinition from './ResourceDefinition';
 import ResourceFormState from './ResourceFormState';
@@ -47,19 +48,17 @@ export function renderFieldError(error: string, id?: string): Mithril.Children {
 }
 
 /**
- * The native input attributes a field's constraints in `mode` imply: `minlength` / `maxlength` for
+ * The native input attributes a field's constraints in `mode` imply: `minlength` for
  * strings, `min` / `max` / `step` for numbers (`step` from `multipleOf`, else 1 for integers and
  * `any` for other numbers). Resource forms are `novalidate`, so these only shape the control (and
- * what assistive technology announces); they never block a submit the server would accept.
+ * what assistive technology announces); they never block a submit the server would accept. No
+ * `maxlength`: it counts UTF-16 units and cuts text off, where the server counts characters.
  */
 export function nativeAttrs(descriptor: FieldDescriptor, mode: FormMode): Record<string, string | number> {
   const constraints = constraintsFor(descriptor, mode);
   const attrs: Record<string, string | number> = {};
 
-  if (descriptor.kind === 'string') {
-    if (constraints.minLength !== undefined) attrs.minlength = constraints.minLength;
-    if (constraints.maxLength !== undefined) attrs.maxlength = constraints.maxLength;
-  }
+  if (descriptor.kind === 'string' && constraints.minLength !== undefined) attrs.minlength = constraints.minLength;
 
   if (descriptor.kind === 'integer' || descriptor.kind === 'number') {
     if (constraints.minimum !== undefined) attrs.min = constraints.minimum;
@@ -89,6 +88,25 @@ function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefine
   });
 
   return { ...attrs, ...own };
+}
+
+/**
+ * An inferred input on update, inferred again from `constraintsOnUpdate`, so a select offers that
+ * mode's `enum` and a field without one gets a plain input. What a definition changed on the spec
+ * stays; with a type or choices of its own, the whole spec does.
+ */
+function inputInMode<M extends Model>(spec: InputSpec, descriptor: FieldDescriptor | undefined, state: ResourceFormState<M>): InputSpec {
+  if (!descriptor?.constraintsOnUpdate || state.isCreating()) return spec;
+
+  const created = state.definition.fieldInput(descriptor)?.input;
+  const updated = state.definition.fieldInput({ ...descriptor, constraints: descriptor.constraintsOnUpdate })?.input;
+
+  if (typeof created !== 'object' || typeof updated !== 'object') return spec;
+  if (spec.type !== created.type || snapshot(spec.choices) !== snapshot(created.choices)) return spec;
+
+  const own = Object.entries(spec).filter(([key, value]) => snapshot(value) !== snapshot(created[key]));
+
+  return { ...updated, ...Object.fromEntries(own) };
 }
 
 /**
@@ -124,7 +142,7 @@ export function renderFormField<M extends Model>(
     );
   }
 
-  const input = withNativeAttrs(field.input as InputSpec, descriptor, state.mode());
+  const input = withNativeAttrs(inputInMode(field.input as InputSpec, descriptor, state), descriptor, state.mode());
 
   return (
     <div className={className} onfocusout={() => state.validateField(key)}>
@@ -203,7 +221,7 @@ export interface ResourceFormAttrs<M extends Model> extends ComponentAttrs {
 
 /**
  * An inline form for one record. Loads the definition, then renders every visible field: input specs
- * through the form's `InputFactory` (with required/maxlength/min/max/options hints), function inputs
+ * through the form's `InputFactory` (with required/minlength/min/max/options hints), function inputs
  * through `input(ctx)`, grouped fields in fieldsets (see `groupFormItems()`). Field errors show under
  * their field; unmatched ones above the submit button. Only changed fields are sent. The form is
  * `novalidate`: the native attributes guide the user, validation is the form state's.

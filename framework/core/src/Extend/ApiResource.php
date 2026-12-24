@@ -244,6 +244,11 @@ class ApiResource implements ExtenderInterface
      * left out, and only the name of a rule that a closure built counts, such as
      * `required` or `numeric`.
      *
+     * A rule's condition runs against a blank record and an empty request, so one
+     * that reads either must return false when `$context instanceof DescribeContext`,
+     * or throw when its rule relaxes the others (`sometimes`, `numeric`), which
+     * leaves the whole field to the server.
+     *
      * Create fills in a missing field's default before validating, so a required
      * field with a non-empty static default is described as optional on create.
      * The server decides when the default is a closure, or when a create condition

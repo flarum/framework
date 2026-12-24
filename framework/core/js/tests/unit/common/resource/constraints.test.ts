@@ -29,13 +29,15 @@ describe('field constraints', () => {
     expect(holds('without', ['a'], {})).toBe(true);
   });
 
-  test('if / unless compare as strings, booleans as 1/0 and true/false', () => {
+  test('if / unless compare as strings, a boolean as true/false only', () => {
     expect(holds('if', ['type'], { type: 'admin' }, ['admin', 'mod'])).toBe(true);
     expect(holds('if', ['type'], { type: 'member' }, ['admin', 'mod'])).toBe(false);
     expect(holds('if', ['n'], { n: 2 }, ['2'])).toBe(true);
-    expect(holds('if', ['flag'], { flag: true }, ['1'])).toBe(true);
+    expect(holds('if', ['flag'], { flag: true }, ['true'])).toBe(true);
+    expect(holds('if', ['flag'], { flag: true }, ['1'])).toBe(false);
     expect(holds('if', ['flag'], { flag: false }, ['false'])).toBe(true);
-    expect(holds('if', ['flag'], { flag: false }, ['1'])).toBe(false);
+    expect(holds('if', ['flag'], { flag: false }, ['0'])).toBe(false);
+    expect(holds('unless', ['flag'], { flag: true }, ['1'])).toBe(true);
     expect(holds('unless', ['type'], { type: 'admin' }, ['admin'])).toBe(false);
     expect(holds('unless', ['type'], { type: 'member' }, ['admin'])).toBe(true);
     expect(holds('unless', ['type'], {}, ['admin'])).toBe(true);
@@ -77,8 +79,8 @@ describe('field constraints', () => {
     expect(constraintsFor(fd('c', 'string'), 'create')).toEqual({});
   });
 
-  test('ifAccepted / ifDeclined accept the string and boolean forms', () => {
-    for (const value of ['yes', 'on', '1', 'true', 1, true, 'YES']) {
+  test('ifAccepted / ifDeclined accept the string and boolean forms, in lower case', () => {
+    for (const value of ['yes', 'on', '1', 'true', 1, true]) {
       expect(holds('ifAccepted', ['terms'], { terms: value })).toBe(true);
       expect(holds('ifDeclined', ['terms'], { terms: value })).toBe(false);
     }
@@ -88,6 +90,8 @@ describe('field constraints', () => {
       expect(holds('ifAccepted', ['terms'], { terms: value })).toBe(false);
     }
 
+    expect(holds('ifAccepted', ['terms'], { terms: 'YES' })).toBe(false);
+    expect(holds('ifDeclined', ['terms'], { terms: 'No' })).toBe(false);
     expect(holds('ifAccepted', ['terms'], {})).toBe(false);
     expect(holds('ifDeclined', ['terms'], {})).toBe(false);
   });

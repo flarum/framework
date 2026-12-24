@@ -1427,7 +1427,6 @@ core:
         pattern: This value has an invalid format.
         required: This field is required.
         ulid: Enter a valid ULID.
-        unique_items: Each value may only be chosen once.
         url: Enter a valid URL.
         uuid: Enter a valid UUID.
 

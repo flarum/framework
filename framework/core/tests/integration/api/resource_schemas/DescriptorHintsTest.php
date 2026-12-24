@@ -253,7 +253,7 @@ class ScratchHintedResource extends AbstractDatabaseResource
             Schema\Str::make('placeholderMessage')
                 ->rule('size:4')
                 ->rule('in:abcd,wxyz')
-                ->rule('required_with:attributes.colour')
+                ->rule('required_with:colour')
                 ->rule('regex:/^[a-z]+$/')
                 ->validationMessages([
                     'placeholderMessage.size' => ':Attribute must be :size long (:min-:max).',

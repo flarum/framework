@@ -144,32 +144,26 @@ describe('validateValue', () => {
     for (const value of [true, 'yes', 1]) expect(validateValue(declined, value, 'create')).toEqual([t('declined')]);
   });
 
-  test('minItems, maxItems, uniqueItems and items.enum', () => {
-    const field = fd('tags', 'array', { constraints: { minItems: 2, maxItems: 3, uniqueItems: true, items: { enum: ['a', 'b', 'c', 'd'] } } });
+  test('minItems, maxItems and items.enum', () => {
+    const field = fd('tags', 'array', { constraints: { minItems: 2, maxItems: 3, items: { enum: ['a', 'b', 'c', 'd'] } } });
 
     expect(validateValue(field, ['a', 'b'], 'create')).toEqual([]);
     expect(validateValue(field, ['a'], 'create')).toEqual([t('min_items', { count: 2 })]);
     expect(validateValue(field, ['a', 'b', 'c', 'd'], 'create')).toEqual([t('max_items', { count: 3 })]);
-    expect(validateValue(field, ['a', 'a'], 'create')).toEqual([t('unique_items')]);
+    expect(validateValue(field, ['a', 'a'], 'create')).toEqual([]);
     expect(validateValue(field, ['a', 'x'], 'create')).toEqual([t('items_enum')]);
   });
 
-  test('uniqueItems compares models by identity, not their serialized data', () => {
-    const field = fd('owners', 'array', { constraints: { uniqueItems: true } });
-    app.store.models.things = Thing;
-    const a = app.store.pushObject<Thing>({ type: 'things', id: '41', attributes: { name: 'A' } } as any)!;
-    const b = app.store.pushObject<Thing>({ type: 'things', id: '42', attributes: { name: 'A' } } as any)!;
+  test('only the integer constraint refuses a non-integer, judged by what is sent', () => {
+    const rank = fd('rank', 'integer', { constraints: { integer: true } });
+    const code = fd('code', 'string', { constraints: { integer: true } });
 
-    expect(validateValue(field, [a, b], 'create')).toEqual([]);
-    expect(validateValue(field, [a, a], 'create')).toEqual([t('unique_items')]);
-  });
+    for (const value of [3, -2, '42', ' 7 ', '+1', '1e3', '2.0']) expect(validateValue(rank, value, 'create')).toEqual([]);
+    for (const value of [1.5, '1.5', 'abc']) expect(validateValue(rank, value, 'create')).toEqual([t('integer')]);
+    for (const value of ['1e3', '2.0', 'abc']) expect(validateValue(code, value, 'create')).toEqual([t('integer')]);
 
-  test('an integer field holds an integer; numeric strings count', () => {
-    const field = fd('rank', 'integer');
-
-    for (const value of [3, -2, '42', ' 7 ', '+1']) expect(validateValue(field, value, 'create')).toEqual([]);
-    for (const value of [1.5, '1.5', 'abc', '1e3']) expect(validateValue(field, value, 'create')).toEqual([t('integer')]);
-    expect(validateValue(fd('ratio', 'number'), 1.5, 'create')).toEqual([]);
+    expect(validateValue(code, '42', 'create')).toEqual([]);
+    expect(validateValue(fd('rank', 'integer'), 1.5, 'create')).toEqual([]);
   });
 
   test('constraintsOnUpdate replaces constraints in update mode', () => {

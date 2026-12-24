@@ -77,7 +77,7 @@ export default class ResourceFormModal<
   }
 
   /**
-   * The modal's form, `novalidate`: native attributes such as `required` or `maxlength` guide the
+   * The modal's form, `novalidate`: native attributes such as `required` or `minlength` guide the
    * user, while validation is the form state's (and the server's), so the browser never blocks a
    * submit the server would accept.
    */

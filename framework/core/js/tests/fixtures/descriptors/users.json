@@ -216,7 +216,7 @@
             },
             "constraints": {
                 "maxLength": 50,
-                "pattern": "^[a-z0-9-]+$",
+                "pattern": "^[a-z0-9-]+(?=\\n?$)",
                 "patternFlags": "i"
             },
             "ui": {

@@ -37,9 +37,10 @@ export interface FieldConstraints {
   /** The value must be less than this. */
   exclusiveMaximum?: number;
   multipleOf?: number;
+  /** The value must be a whole number; `kind` alone does not say so. */
+  integer?: boolean;
   minItems?: number;
   maxItems?: number;
-  uniqueItems?: boolean;
   /** Each array item must be one of `enum`. */
   items?: { enum?: string[] };
   /** The value must be one of `true`, `'yes'`, `'on'`, `1`, `'1'`, `'true'`. */

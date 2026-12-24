@@ -27,8 +27,8 @@ function single(d: ReturnType<typeof fd>) {
 describe('fieldsFromDescriptor', () => {
   beforeAll(() => bootAdmin());
 
-  test('string → text input with maxlength', () => {
-    expect(inputOf(single(fd('title', 'string', { constraints: { maxLength: 120 } })))).toMatchObject({ type: 'text', maxlength: 120 });
+  test('string → text input', () => {
+    expect(inputOf(single(fd('title', 'string', { constraints: { maxLength: 120 } })))).toEqual({ type: 'text' });
   });
 
   test('constraints.enum → enum input over the values, in order', () => {
@@ -207,10 +207,7 @@ describe('fieldsFromDescriptor', () => {
 
   test('another ui.widget value is the input type, for a renderer an extension registers', () => {
     expect(inputOf(single(fd('bio', 'string', { writable: { update: true }, constraints: { maxLength: 500 }, ui: { widget: 'markdown' } })))).toEqual(
-      {
-        type: 'markdown',
-        maxlength: 500,
-      }
+      { type: 'markdown' }
     );
   });
 

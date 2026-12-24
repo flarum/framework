@@ -626,7 +626,7 @@ class DescriptorPrivacyTest extends TestCase
                 Schema\Str::make('conditional')
                     ->writable()
                     ->rule('max:100', $admin)
-                    ->rule('regex:/^[a-z]+$/', $admin)
+                    ->rule('regex:/^[a-z]+$/D', $admin)
                     ->rule('required_if:staticDefault,a', $admin),
             ])
         );

@@ -236,7 +236,7 @@ class InferenceTest extends TestCase
     {
         $field = $this->field($this->describe(), 'rank');
 
-        $this->assertSame(['minimum' => 1, 'maximum' => 9], $field['constraints']);
+        $this->assertSame(['integer' => true, 'minimum' => 1, 'maximum' => 9], $field['constraints']);
     }
 
     #[Test]
@@ -329,12 +329,70 @@ class InferenceTest extends TestCase
     }
 
     #[Test]
-    public function prefixed_field_references_are_reported_by_name()
+    public function a_condition_is_described_only_when_the_server_resolves_its_reference()
     {
-        $this->assertSame(
-            ['create' => [['rule' => 'with', 'fields' => ['flavour', 'untyped']]], 'update' => [['rule' => 'with', 'fields' => ['flavour', 'untyped']]]],
-            $this->field($this->describe(), 'prefixedReference')['requiredWhen'] ?? null
+        $fields = [
+            Schema\Str::make('attribute')->writable(),
+            Schema\Relationship\ToOne::make('relation')->type('groups')->writable(),
+        ];
+        $cases = [
+            'attribute, bare attribute'               => [Schema\Str::class, 'attribute', 'attribute'],
+            'attribute, prefixed relationship'        => [Schema\Str::class, 'relationships.relation', 'relation'],
+            'attribute, prefixed attribute'           => [Schema\Str::class, 'attributes.attribute', null],
+            'attribute, bare relationship'            => [Schema\Str::class, 'relation', null],
+            'attribute, attribute as relationship'    => [Schema\Str::class, 'relationships.attribute', null],
+            'attribute, value in an attribute'        => [Schema\Str::class, 'attribute.key', null],
+            'relationship, bare relationship'         => [Schema\Relationship\ToOne::class, 'relation', 'relation'],
+            'relationship, prefixed attribute'        => [Schema\Relationship\ToOne::class, 'attributes.attribute', 'attribute'],
+            'relationship, prefixed relationship'     => [Schema\Relationship\ToOne::class, 'relationships.relation', null],
+            'relationship, bare attribute'            => [Schema\Relationship\ToOne::class, 'attribute', null],
+        ];
+
+        foreach (array_values($cases) as $i => [$class, $reference]) {
+            $fields[] = $class::make("case$i")->rule("required_without:$reference")->writable();
+        }
+
+        $this->extend((new Extend\ApiResource(ScratchGroupResource::class))->fields(fn () => $fields));
+
+        $descriptor = $this->describe();
+
+        foreach (array_keys($cases) as $i => $case) {
+            $field = $this->field($descriptor, "case$i");
+            $name = $cases[$case][2];
+            $condition = [['rule' => 'without', 'fields' => [$name]]];
+
+            $this->assertSame($name ? ['create' => $condition, 'update' => $condition] : null, $field['requiredWhen'] ?? null, $case);
+            $this->assertSame($name === null, $field['requiredConditional'] ?? false, $case);
+        }
+    }
+
+    #[Test]
+    public function the_server_accepts_what_an_unresolved_condition_would_require()
+    {
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => [
+                Schema\Str::make('secret')
+                    ->rule('required_with:attributes.nameSingular')
+                    ->set(fn () => null)
+                    ->writable(),
+            ])
         );
+
+        $this->assertArrayNotHasKey('requiredWhen', $this->field($this->describe('groups'), 'secret'));
+
+        $response = $this->createGroup(['nameSingular' => 'Ratio', 'namePlural' => 'Ratios']);
+
+        $this->assertSame(201, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
+    public function a_rule_condition_that_throws_leaves_the_field_to_the_server()
+    {
+        $field = $this->field($this->describe(), 'conditionThrows');
+
+        $this->assertTrue($field['requiredConditional'] ?? false);
+        $this->assertArrayNotHasKey('required', $field);
+        $this->assertArrayNotHasKey('constraints', $field);
     }
 
     #[Test]
@@ -409,7 +467,7 @@ class InferenceTest extends TestCase
     {
         return [
             'closure default' => ['closureDefaultOptional', true],
-            'static default of a kind that is not published' => ['defaultRelationship', true],
+            'static default of a kind that is not published' => ['relationships.defaultRelationship', true],
             'default of a field that is not described' => ['defaultUndescribed', true],
             'default of a field without an input' => ['defaultWithoutInput', true],
             'default of a field the form can hide' => ['defaultVisibleWhen', true],
@@ -421,17 +479,17 @@ class InferenceTest extends TestCase
 
     #[Test]
     #[DataProvider('namedDefaults')]
-    public function the_server_decides_a_create_condition_on_a_default_the_client_does_not_hold(string $name, bool $serverDecides)
+    public function the_server_decides_a_create_condition_on_a_default_the_client_does_not_hold(string $reference, bool $serverDecides)
     {
         $this->extend(
             (new Extend\ApiResource(ScratchGroupResource::class))->fields(fn () => [
                 Schema\Str::make('dependent')
-                    ->requiredWithout([$name], true)
+                    ->requiredWithout([$reference], true)
                     ->writable(),
             ])
         );
 
-        $without = [['rule' => 'without', 'fields' => [$name]]];
+        $without = [['rule' => 'without', 'fields' => [str_replace('relationships.', '', $reference)]]];
         $field = $this->field($this->describe(), 'dependent');
 
         $this->assertSame($serverDecides ? ['update' => $without] : ['create' => $without, 'update' => $without], $field['requiredWhen']);
@@ -549,7 +607,7 @@ class InferenceTest extends TestCase
     public function regex_flags_are_reported_as_pattern_flags()
     {
         $this->assertSame(
-            ['pattern' => '^[a-z]+$', 'patternFlags' => 'i'],
+            ['pattern' => '^[a-z]+(?=\n?$)', 'patternFlags' => 'i'],
             $this->field($this->describe(), 'slug')['constraints']
         );
     }
@@ -990,8 +1048,10 @@ class ScratchGroupResource extends AbstractDatabaseResource
             Schema\Number::make('ratio')
                 ->type(Type\Number::make()->minimum(0, true)->maximum(1, true)->multipleOf(0.25))
                 ->writable(),
-            Schema\Str::make('prefixedReference')
-                ->rule('required_with:attributes.flavour,relationships.untyped')
+            Schema\Str::make('conditionThrows')
+                ->required()
+                ->rule('max:5')
+                ->rule('sometimes', fn () => throw new RuntimeException('row dependent'))
                 ->writable(),
             Schema\Str::make('sometimesRequired')
                 ->rule('sometimes')

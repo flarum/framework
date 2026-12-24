@@ -51,9 +51,20 @@ class RuleHints
      * Escapes that a JS `RegExp` in unicode mode (the client always compiles with `u`)
      * reads the same way as PCRE. Everything else is either PCRE-only (`\Z`, `\h`,
      * `\R`, `\v`, `\N`, `\e`, `\a`, ...) or an identity escape that `u` mode rejects.
-     * `\p`, `\x`, `\c`, `\k`, digits, `\b`/`\B` and `-` are checked separately.
+     * `\D`, `\W`, `\s`, `\p`, `\x`, `\c`, `\k`, digits, `\b` and `-` are checked separately;
+     * without `u`, `\B` also holds inside a non-ASCII character.
      */
-    protected const string JS_ESCAPES = 'dDwWsSfnrt^$\\.*+?()[]{}|/';
+    protected const string JS_ESCAPES = 'dwfnrt^$\\.*+?()[]{}|/';
+
+    /**
+     * Escapes that PHP's `u` flag makes Unicode-aware, and JS's does not.
+     */
+    protected const string UNICODE_ESCAPES = 'dDwWsSb';
+
+    /**
+     * The members of `\s` without `u`; JS's `\s` has more.
+     */
+    protected const string ASCII_WHITESPACE = ' \t-\r';
 
     /**
      * Group openers after `(?` that JS reads the same way.
@@ -109,8 +120,8 @@ class RuleHints
     protected const array NOT_REQUIRED_RULES = ['required_array_keys'];
 
     /**
-     * Rules that drop the field from validated input, so the client cannot
-     * predict whether a required rule next to them applies.
+     * Rules that may drop the field from validated input, so the client cannot
+     * predict whether the rules next to them apply.
      */
     protected const string EXCLUDE_PREFIX = 'exclude';
 
@@ -122,22 +133,29 @@ class RuleHints
     /**
      * Size rules (`min`, `max`, `size`, `between`, `gt`, ...) are read as Laravel
      * does: an item count for arrays, a value next to a `numeric`/`integer` rule, a
-     * length for strings. Other kinds get none, as does any field with a
-     * `Rule::when()`, which may add such a rule. `gt`/`lt` against another field are
-     * not described.
+     * length for strings. Other kinds get none. `gt`, `gte`, `lt` and `lte` are only
+     * described as a value: Laravel never compares them with a length or a count.
+     * Those against another field are not described.
+     *
+     * Nothing is described next to an `exclude_*` rule or a `Rule::when()`: the
+     * server may drop the field, or add a rule that changes how others are read.
      *
      * @param iterable<mixed>|string $rules
      * @param string $kind the descriptor field kind
-     * @return array{required?: true, nullable?: true, filled?: true, present?: true, accepted?: true, declined?: true, format?: string, minLength?: int, maxLength?: int, minimum?: int|float, maximum?: int|float, exclusiveMinimum?: int|float, exclusiveMaximum?: int|float, multipleOf?: int|float, minItems?: int, maxItems?: int, uniqueItems?: true, items?: array{enum: list<string>}, enum?: list<string>, pattern?: string, patternFlags?: string, patterns?: list<array{pattern: string, flags?: string}>}
+     * @return array{required?: true, nullable?: true, filled?: true, present?: true, accepted?: true, declined?: true, format?: string, minLength?: int, maxLength?: int, minimum?: int|float, maximum?: int|float, exclusiveMinimum?: int|float, exclusiveMaximum?: int|float, multipleOf?: int|float, integer?: true, minItems?: int, maxItems?: int, items?: array{enum: list<string>}, enum?: list<string>, pattern?: string, patternFlags?: string, patterns?: list<array{pattern: string, flags?: string}>}
      */
     public static function parse(iterable|string $rules, string $kind = 'string'): array
     {
-        $normalized = static::normalize($rules);
-        $rules = array_filter($normalized, 'is_string');
+        $rules = static::normalize($rules);
+
+        if (array_filter($rules, static::leavesFieldToServer(...))) {
+            return [];
+        }
+
+        $rules = array_filter($rules, 'is_string');
         $names = static::ruleNames($rules);
 
         $space = match (true) {
-            array_filter($normalized, fn (mixed $rule) => $rule instanceof ConditionalRules) !== [] => null,
             $kind === 'array' => 'items',
             array_intersect(self::NUMERIC_RULES, $names) !== [] => 'value',
             $kind === 'string' => 'length',
@@ -160,13 +178,8 @@ class RuleHints
                 case 'present':
                 case 'accepted':
                 case 'declined':
+                case 'integer':
                     $hints[$name] = true;
-                    break;
-
-                case 'distinct':
-                    if ($kind === 'array') {
-                        $hints['uniqueItems'] = true;
-                    }
                     break;
 
                 case 'multiple_of':
@@ -293,9 +306,12 @@ class RuleHints
      * absent one: Laravel skips `required_if` when the other field is not sent.
      *
      * @param iterable<mixed>|string $rules evaluated rules for one mode
+     * @param (callable(string): bool)|null $resolves whether the server finds the field a condition names;
+     *                                                a condition with one it does not find is undescribable
+     *
      * @return array{always: bool, when: list<array{rule: string, fields: list<string>, values?: list<string|null>}>, undescribable: bool}
      */
-    public static function requirements(iterable|string $rules): array
+    public static function requirements(iterable|string $rules, ?callable $resolves = null): array
     {
         $always = false;
         $when = [];
@@ -304,20 +320,15 @@ class RuleHints
         $sometimes = false;
 
         foreach (static::normalize($rules) as $rule) {
-            if ($rule instanceof ConditionalRules) {
-                $undescribable = $serverDecides = true;
+            if (static::leavesFieldToServer($rule)) {
+                $serverDecides = true;
+                $undescribable = $undescribable || $rule instanceof ConditionalRules;
 
                 continue;
             }
 
             if ($rule instanceof RequiredIf || $rule instanceof RequiredUnless) {
                 $undescribable = true;
-
-                continue;
-            }
-
-            if ($rule instanceof ExcludeIf || $rule instanceof ExcludeUnless) {
-                $serverDecides = true;
 
                 continue;
             }
@@ -347,12 +358,6 @@ class RuleHints
                 continue;
             }
 
-            if (str_starts_with($name, self::EXCLUDE_PREFIX)) {
-                $serverDecides = true;
-
-                continue;
-            }
-
             if (! str_starts_with($name, 'required_') || in_array($name, self::NOT_REQUIRED_RULES, true)) {
                 continue;
             }
@@ -366,14 +371,18 @@ class RuleHints
                 continue;
             }
 
-            if (in_array($condition, self::VALUE_CONDITIONS, true)) {
-                $entry = ['rule' => $condition, 'fields' => [static::fieldName($parameters[0])]];
+            $references = in_array($condition, self::VALUE_CONDITIONS, true) ? [$parameters[0]] : $parameters;
 
-                if (in_array($condition, self::VALUES_CONDITIONS, true)) {
-                    $entry['values'] = array_map(fn (string $value) => $value === 'null' ? null : $value, array_slice($parameters, 1));
-                }
-            } else {
-                $entry = ['rule' => $condition, 'fields' => array_map(static::fieldName(...), $parameters)];
+            if ($resolves && array_filter($references, $resolves) !== $references) {
+                $undescribable = true;
+
+                continue;
+            }
+
+            $entry = ['rule' => $condition, 'fields' => array_map(static::fieldName(...), $references)];
+
+            if (in_array($condition, self::VALUES_CONDITIONS, true)) {
+                $entry['values'] = array_map(fn (string $value) => $value === 'null' ? null : $value, array_slice($parameters, 1));
             }
 
             $when[] = $entry;
@@ -444,27 +453,29 @@ class RuleHints
             // `parse()` reports it as `filled` next to `sometimes`.
             'required' => ['required', 'filled'],
             'regex', 'digits', 'digits_between' => ['pattern'],
-            'min', 'gte' => $lower,
-            'max', 'lte' => $upper,
-            'gt' => ['minLength', 'exclusiveMinimum', 'minItems'],
-            'lt' => ['maxLength', 'exclusiveMaximum', 'maxItems'],
+            'min' => $lower,
+            'max' => $upper,
+            'gte' => ['minimum'],
+            'lte' => ['maximum'],
+            'gt' => ['exclusiveMinimum'],
+            'lt' => ['exclusiveMaximum'],
             'size', 'between' => [...$lower, ...$upper],
             'in', 'enum' => ['enum', 'items'],
             'multiple_of' => ['multipleOf'],
-            'distinct' => ['uniqueItems'],
-            'accepted', 'declined', 'filled' => [$rule],
+            'accepted', 'declined', 'filled', 'integer' => [$rule],
             default => isset(self::FORMATS[$rule]) ? ['format'] : [],
         };
     }
 
     /**
      * Turns a PCRE pattern body into one a JS `RegExp` (in unicode mode) reads the
-     * same way: `\A` and `\z` become `^` and `$`. Returns null when the pattern
-     * uses a construct JS has no equivalent for (`\Z`, `\h`, `\R`, possessive
-     * quantifiers, atomic groups, inline modifiers, POSIX classes, ...).
-     *
-     * PCRE's `$` also matches before a trailing newline, JS's does not: JS is
-     * stricter only for such input, which the server then rejects anyway.
+     * same way: `\A` and `\z` become `^` and `$`, a `$` that also matches before a
+     * final newline becomes `(?=\n?$)`, and `.` and `\s` the characters PCRE means by
+     * them. Returns null when JS could refuse a value that PCRE accepts, or when the
+     * pattern uses a construct JS has no equivalent for (`\Z`, `\h`, `\R`, possessive
+     * quantifiers, atomic groups, inline modifiers, POSIX classes, ...). Without `u`,
+     * that is any pattern that can match a non-ASCII character, which PCRE reads as
+     * several.
      *
      * @param string $flags the PCRE modifiers
      */
@@ -476,6 +487,13 @@ class RuleHints
         $quantified = false;
         $multiline = str_contains($flags, 'm');
         $unicode = str_contains($flags, 'u');
+
+        // V8 misses an emoji before a plain `$`, as in `/[^b]$/u`.
+        $end = $unicode ? '(?=$)' : '$';
+
+        if (! $unicode && preg_match('/[^\x00-\x7F]/', $pattern)) {
+            return null;
+        }
 
         for ($i = 0; $i < $length; $i++) {
             $char = $pattern[$i];
@@ -491,7 +509,17 @@ class RuleHints
                         return null;
                     }
 
-                    $out .= $next === 'A' ? '^' : '$';
+                    $out .= $next === 'A' ? '^' : $end;
+
+                    continue;
+                }
+
+                if ($unicode && str_contains(self::UNICODE_ESCAPES, $next) && ! ($inClass && $next === 'b')) {
+                    return null;
+                }
+
+                if ($next === 's') {
+                    $out .= $inClass ? self::ASCII_WHITESPACE : '['.self::ASCII_WHITESPACE.']';
 
                     continue;
                 }
@@ -520,6 +548,10 @@ class RuleHints
                 $out .= $char;
 
                 continue;
+            }
+
+            if (! $unicode && ($char === '.' || ($char === '[' && ($pattern[$i + 1] ?? '') === '^'))) {
+                return null;
             }
 
             if ($char === '[') {
@@ -555,7 +587,12 @@ class RuleHints
 
             $quantified = in_array($char, ['*', '+', '?', '}'], true)
                 && ! ($char === '?' && $i > 0 && $pattern[$i - 1] === '(');
-            $out .= $char;
+            $out .= match (true) {
+                $char === '$' && ! $multiline => str_contains($flags, 'D') ? $end : '(?=\n?$)',
+                // JS's `.` also leaves out `\r`, U+2028 and U+2029.
+                $char === '.' && ! str_contains($flags, 's') => '[^\n]',
+                default => $char,
+            };
         }
 
         return $out;
@@ -581,10 +618,10 @@ class RuleHints
         return match (true) {
             $next === '-' => $inClass ? $next : null,
             $next === 'b' => $next,
-            $next === 'B' => $inClass ? null : $next,
             // Without `u`, PCRE matches `\p{..}` against bytes; JS (always `u`) against code points.
             $next === 'p' || $next === 'P' => $unicode && preg_match('/^[pP]\{\^?[A-Za-z_]+(=[A-Za-z_]+)?\}/', $rest, $m) ? $m[0] : null,
-            $next === 'x' => preg_match('/^x[0-9A-Fa-f]{2}/', $rest, $m) ? $m[0] : null,
+            // Without `u`, `\x80` and up are bytes in PCRE.
+            $next === 'x' => preg_match($unicode ? '/^x[0-9A-Fa-f]{2}/' : '/^x[0-7][0-9A-Fa-f]/', $rest, $m) ? $m[0] : null,
             $next === 'c' => preg_match('/^c[A-Za-z]/', $rest, $m) ? $m[0] : null,
             $next === 'k' => ! $inClass && preg_match('/^k<[A-Za-z_][A-Za-z0-9_]*>/', $rest, $m) ? $m[0] : null,
             // `\0` is NUL in both, unless an octal escape follows; `\1`.. are backreferences outside a class.
@@ -699,13 +736,20 @@ class RuleHints
     }
 
     /**
+     * Whether the rule may drop the field, or add rules that the client cannot see.
+     */
+    protected static function leavesFieldToServer(mixed $rule): bool
+    {
+        return $rule instanceof ConditionalRules || $rule instanceof ExcludeIf || $rule instanceof ExcludeUnless
+            || (is_string($rule) && str_starts_with(static::split($rule)[0], self::EXCLUDE_PREFIX));
+    }
+
+    /**
      * @param 'value'|'length'|'items'|null $space
      * @param 'min'|'gte'|'gt'|'max'|'lte'|'lt' $rule
      */
     protected static function bound(array &$hints, ?string $space, string $rule, int|float $value): void
     {
-        $lower = in_array($rule, ['min', 'gte', 'gt'], true);
-
         if ($space === 'value') {
             $key = match ($rule) {
                 'min', 'gte' => 'minimum',
@@ -719,19 +763,12 @@ class RuleHints
             return;
         }
 
-        if ($space === null) {
+        if ($space === null || ! in_array($rule, ['min', 'max'], true)) {
             return;
         }
 
-        // Lengths and counts are whole numbers: `gt:2` is at least 3.
-        $count = match ($rule) {
-            'min', 'gte' => (int) ceil($value),
-            'max', 'lte' => (int) floor($value),
-            'gt' => (int) floor($value) + 1,
-            'lt' => (int) ceil($value) - 1,
-        };
-
-        $hints[$space === 'items' ? ($lower ? 'minItems' : 'maxItems') : ($lower ? 'minLength' : 'maxLength')] = $count;
+        // Lengths and counts are whole numbers.
+        $hints[$rule.($space === 'items' ? 'Items' : 'Length')] = (int) ($rule === 'min' ? ceil($value) : floor($value));
     }
 
     public static function fieldName(string $field): string
@@ -776,10 +813,9 @@ class RuleHints
             return null;
         }
 
-        // `D` makes `$` match only at the very end, as it always does in JS; PCRE ignores it under `m`.
-        $modifiers = str_replace('D', '', substr($regex, $end + 1));
+        $modifiers = substr($regex, $end + 1);
 
-        if (array_diff(str_split($modifiers, 1), self::JS_FLAGS, ['']) !== []) {
+        if (array_diff(str_split($modifiers, 1), self::JS_FLAGS, ['', 'D']) !== []) {
             return null;
         }
 

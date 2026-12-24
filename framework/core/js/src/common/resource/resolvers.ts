@@ -12,10 +12,6 @@ const TEXTAREA_THRESHOLD = 255;
 
 const empty = (value: unknown): boolean => value === '' || value === null || value === undefined;
 
-function stringAttrs(descriptor: FieldDescriptor): Record<string, unknown> {
-  return descriptor.constraints?.maxLength !== undefined ? { maxlength: descriptor.constraints.maxLength } : {};
-}
-
 /**
  * A field's serializer: a value goes through `convert`; an empty one is sent as `emptyValue` when
  * the field is not nullable and has one (strings: ""), else as null. Only a changed field is
@@ -116,7 +112,7 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
       if (descriptor.kind !== 'string' || typeof widget !== 'string' || widget === '' || widget === 'hidden') return null;
 
       return {
-        input: { type: WIDGET_ALIASES[widget] ?? widget, ...stringAttrs(descriptor) },
+        input: { type: WIDGET_ALIASES[widget] ?? widget },
         value: (model) => model?.attribute(descriptor.name) ?? (model?.exists ? null : descriptor.default) ?? '',
         serialize: serializer(descriptor, (value) => value, ''),
       };
@@ -223,7 +219,7 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
       const max = descriptor.constraints?.maxLength;
 
       return descriptor.kind === 'string' && max !== undefined && max > TEXTAREA_THRESHOLD
-        ? { input: { type: 'textarea', ...stringAttrs(descriptor) }, serialize: serializer(descriptor, (value) => value, '') }
+        ? { input: { type: 'textarea' }, serialize: serializer(descriptor, (value) => value, '') }
         : null;
     },
     20
@@ -237,7 +233,7 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
       const format = descriptor.constraints?.format;
       const type = format === 'email' ? 'email' : format === 'uri' ? 'url' : 'text';
 
-      return { input: { type, ...stringAttrs(descriptor) }, serialize: serializer(descriptor, (value) => value, '') };
+      return { input: { type }, serialize: serializer(descriptor, (value) => value, '') };
     },
     10
   );

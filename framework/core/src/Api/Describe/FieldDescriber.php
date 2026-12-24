@@ -50,7 +50,7 @@ use Tobyz\JsonApiServer\Schema\Type\Number;
  *     filled?: true, present?: true, accepted?: true, declined?: true, format?: string,
  *     minLength?: int, maxLength?: int, minimum?: int|float, maximum?: int|float,
  *     exclusiveMinimum?: int|float, exclusiveMaximum?: int|float, multipleOf?: int|float,
- *     minItems?: int, maxItems?: int, uniqueItems?: true, items?: array{enum: list<string>},
+ *     integer?: true, minItems?: int, maxItems?: int, items?: array{enum: list<string>},
  *     enum?: list<string>,
  *     pattern?: string, patternFlags?: string, patterns?: list<array{pattern: string, flags?: string}>,
  *     messages?: array<string, string>
@@ -154,7 +154,7 @@ class FieldDescriber
 
                 $requirements = $rules[$mode] === null
                     ? ['always' => false, 'when' => [], 'undescribable' => true]
-                    : RuleHints::requirements($rules[$mode]);
+                    : RuleHints::requirements($rules[$mode], fn (string $reference) => $this->resolves($reference, $field, $resource));
 
                 if ($mode === 'create' && $rules[$mode] !== null && ($filledIn = $this->createFillsIn($field)) !== false) {
                     $requirements = [
@@ -439,6 +439,32 @@ class FieldDescriber
 
         // Read once: a rule object may give another text on the next cast.
         return array_merge(...array_map(fn (array $entry) => RuleHints::read($entry['rule'], $entry['computed']), $evaluated));
+    }
+
+    /**
+     * Whether the server finds the field that a condition on `$field` names: by its bare
+     * name when both are attributes or both relationships, else with a prefix. A name of
+     * no field is absent on the client as well.
+     *
+     * @see \Flarum\Api\Endpoint\Concerns\SavesAndValidatesData::assertDataValid()
+     */
+    protected function resolves(string $reference, Field $field, AbstractDatabaseResource $resource): bool
+    {
+        $prefix = $field instanceof Relationship ? 'attributes.' : 'relationships.';
+        $isPrefixed = str_starts_with($reference, $prefix);
+        $name = $isPrefixed ? substr($reference, strlen($prefix)) : $reference;
+
+        if (str_contains($name, '.')) {
+            return false;
+        }
+
+        foreach ($resource->resolveFields() as $other) {
+            if ($other->name === $name) {
+                return $isPrefixed === (($other instanceof Relationship) !== ($field instanceof Relationship));
+            }
+        }
+
+        return true;
     }
 
     /**
