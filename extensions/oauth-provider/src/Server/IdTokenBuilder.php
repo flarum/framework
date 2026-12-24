@@ -83,6 +83,7 @@ class IdTokenBuilder
             if (in_array('profile', $scopes, true)) {
                 $builder = $builder
                     ->withClaim('name', $user->display_name)
+                    ->withClaim('preferred_username', $user->username)
                     ->withClaim('picture', $user->avatar_url);
             }
 
