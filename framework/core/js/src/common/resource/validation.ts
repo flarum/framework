@@ -137,6 +137,13 @@ function isInteger(field: FieldDescriptor, value: string | number): boolean {
   return field.kind === 'string' ? INTEGER.test(String(value)) : Number.isInteger(Number(value));
 }
 
+/** Compared by value for a number field, whose text is sent as a number: `1.0` is a listed `1`. */
+function isListed(field: FieldDescriptor, value: string | number, listed: string[]): boolean {
+  if (field.kind !== 'integer' && field.kind !== 'number') return listed.includes(String(value));
+
+  return listed.some((item) => Number(item) === Number(value));
+}
+
 function patternErrors(field: FieldDescriptor, constraints: FieldConstraints, value: string): boolean {
   const list = [
     ...(constraints.pattern !== undefined ? [{ pattern: constraints.pattern, flags: constraints.patternFlags }] : []),
@@ -193,7 +200,7 @@ export function validateValue(field: FieldDescriptor, value: unknown, mode: Form
     }
   }
 
-  if (constraints.enum && scalar && !constraints.enum.includes(String(value))) errors.push(ruleMessage(constraints, 'enum', 'enum'));
+  if (constraints.enum && scalar && !isListed(field, value, constraints.enum)) errors.push(ruleMessage(constraints, 'enum', 'enum'));
 
   if (constraints.integer && scalar && !isInteger(field, value)) {
     errors.push(ruleMessage(constraints, 'integer', 'integer'));

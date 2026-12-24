@@ -29,6 +29,11 @@ export function serializer(
   };
 }
 
+/** Whether the input offers an empty choice: also where only the server knows if one is accepted. */
+export function isClearable(descriptor: FieldDescriptor): boolean {
+  return !!(descriptor.nullable || descriptor.requiredConditional);
+}
+
 /**
  * `[value, label]` pairs in the given order, each labelled by `labels[value]` (the descriptor's
  * server-translated `enumLabels`), else by the raw value.
@@ -136,7 +141,7 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
           related: type,
           multiple: descriptor.kind === 'toMany',
           ...(descriptor.ui?.display ? { display: descriptor.ui.display } : {}),
-          nullable: !!descriptor.nullable,
+          nullable: isClearable(descriptor),
         },
       };
     },
@@ -149,7 +154,7 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
       if (descriptor.kind !== 'string' || !descriptor.constraints?.enum) return null;
 
       return {
-        input: { type: 'enum', choices: choices(descriptor.constraints.enum, descriptor.enumLabels), nullable: !!descriptor.nullable },
+        input: { type: 'enum', choices: choices(descriptor.constraints.enum, descriptor.enumLabels), nullable: isClearable(descriptor) },
         serialize: serializer(descriptor, (value) => value, ''),
       };
     },

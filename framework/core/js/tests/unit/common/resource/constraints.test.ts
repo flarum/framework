@@ -29,6 +29,11 @@ describe('field constraints', () => {
     expect(holds('without', ['a'], {})).toBe(true);
   });
 
+  test("blank is what PHP's trim() strips: NUL is, a Unicode space is not", () => {
+    for (const value of ['\0', ' \t\n\r\v\0']) expect(holds('with', ['a'], { a: value })).toBe(false);
+    for (const value of ['\u00a0', '\u2003\u3000', '\f']) expect(holds('with', ['a'], { a: value })).toBe(true);
+  });
+
   test('if / unless compare as strings, a boolean as 1/0 or true/false', () => {
     expect(holds('if', ['type'], { type: 'admin' }, ['admin', 'mod'])).toBe(true);
     expect(holds('if', ['type'], { type: 'member' }, ['admin', 'mod'])).toBe(false);
@@ -71,6 +76,14 @@ describe('field constraints', () => {
     expect(required('if', '1.5a', '1.5')).toBe(false);
     expect(required('if', 'Infinity', '1e999')).toBe(false);
     expect(required('if', '0x10', '16')).toBe(false);
+  });
+
+  test('a number matches by value around the whitespace PHP allows in a numeric string, no other', () => {
+    const required = (value: string) =>
+      isRequired(fd('a', 'string', { requiredWhen: { create: [{ rule: 'if', fields: ['b'], values: ['1'] }] } }), 'create', { b: value });
+
+    for (const space of [' ', '\t', '\n', '\r', '\v', '\f']) expect([required(`${space}1`), required(`1${space}`)]).toEqual([true, true]);
+    for (const space of ['\u00a0', '\u2003', '\ufeff']) expect([required(`${space}1`), required(`1${space}`)]).toEqual([false, false]);
   });
 
   test('a null in if / unless values matches a null or missing value', () => {

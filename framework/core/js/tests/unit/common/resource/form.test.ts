@@ -822,6 +822,56 @@ describe('ResourceForm rendering hints', () => {
     expect(out).toHaveElement('textarea[name=body]');
   });
 
+  describe('a field that may be nullable, which only the server decides', () => {
+    const stored = () =>
+      app.store.pushPayload<Thing>({
+        data: {
+          type: 'things',
+          id: '11',
+          attributes: { state: 'draft', kind: 'a', code: 'x' },
+          relationships: { owner: { data: { type: 'things', id: '12' } }, editor: { data: { type: 'things', id: '12' } } },
+        },
+        included: [{ type: 'things', id: '12', attributes: { name: 'Toby' } }],
+      } as any);
+    const undecided = { nullable: false, requiredConditional: true };
+    const pickable = (out: any, name: string) => out.find(`select[name=${name}] option[value=""]:not([disabled])`).length > 0;
+
+    test('offers the empty choice for a relation and an enum; one that is never nullable does not', async () => {
+      const { out } = await renderForm(
+        descriptor([
+          fd('owner', 'toOne', { relationship: { types: ['things'] }, ...undecided }),
+          fd('editor', 'toOne', { relationship: { types: ['things'] }, nullable: false }),
+          fd('state', 'string', { constraints: { enum: ['draft'] }, ...undecided }),
+          fd('kind', 'string', { constraints: { enum: ['a'] }, nullable: false }),
+          fd('code', 'string', { constraints: { minLength: 1 }, constraintsOnUpdate: { enum: ['x'] }, ...undecided }),
+        ]),
+        stored()
+      );
+
+      expect(['owner', 'editor', 'state', 'kind', 'code'].filter((name) => pickable(out, name))).toEqual(['owner', 'state', 'code']);
+    });
+
+    test('sends a cleared relation as null, a cleared string as an empty string', async () => {
+      const { out, state } = await renderForm(
+        descriptor([
+          fd('owner', 'toOne', { relationship: { types: ['things'] }, ...undecided }),
+          fd('state', 'string', { constraints: { enum: ['draft'] }, ...undecided }),
+          fd('code', 'string', undecided),
+        ]),
+        stored()
+      );
+
+      out.setValue('select[name=owner]', '');
+      out.trigger('select[name=owner]', 'change');
+      out.setValue('select[name=state]', '');
+      out.trigger('select[name=state]', 'change');
+      state.stream('code')('');
+
+      expect(state.validate()).toEqual({});
+      expect(state.buildSaveData()).toEqual({ relationships: { owner: null }, state: '', code: '' });
+    });
+  });
+
   test("a definition's own choices stay in both modes, with its other changes to an inferred input", async () => {
     class PatchedDefinition extends ResourceDefinition<Thing> {
       fields() {

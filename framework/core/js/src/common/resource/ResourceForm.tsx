@@ -11,7 +11,7 @@ import type Mithril from 'mithril';
 import { constraintsFor } from './constraints';
 import { snapshot } from './field';
 import type InputFactory from './inputs/InputFactory';
-import { choices } from './resolvers';
+import { choices, isClearable } from './resolvers';
 import type ResourceDefinition from './ResourceDefinition';
 import ResourceFormState from './ResourceFormState';
 import type { Field, FieldContext, FieldDescriptor, FormMode, InputSpec } from './types';
@@ -98,13 +98,13 @@ function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefine
 function inputInMode<M extends Model>(spec: InputSpec, descriptor: FieldDescriptor | undefined, state: ResourceFormState<M>): InputSpec {
   if (!descriptor?.constraintsOnUpdate || state.isCreating()) return spec;
 
-  const { constraints, constraintsOnUpdate, enumLabels, ui, nullable } = descriptor;
+  const { constraints, constraintsOnUpdate, enumLabels, ui } = descriptor;
   const updated = constraintsOnUpdate.enum && choices(constraintsOnUpdate.enum, enumLabels);
 
   if (!constraints?.enum) {
     const inferred = descriptor.kind === 'string' && !ui?.widget && ['text', 'email', 'url', 'textarea'].includes(spec.type);
 
-    return updated && inferred ? { ...spec, type: 'enum', choices: updated, nullable: !!nullable } : spec;
+    return updated && inferred ? { ...spec, type: 'enum', choices: updated, nullable: isClearable(descriptor) } : spec;
   }
 
   if (spec.type !== 'enum' || snapshot(spec.choices) !== snapshot(choices(constraints.enum, enumLabels))) return spec;

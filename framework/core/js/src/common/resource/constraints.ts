@@ -1,11 +1,14 @@
 import type { FieldConstraints, FieldDescriptor, FormMode, RequiredCondition } from './types';
 
+/** Only what PHP's `trim()` strips; JS's also strips Unicode spaces. */
+const BLANK = /^[ \n\r\t\v\0]*$/;
+
 /**
  * Whether a value counts as absent, as Laravel's `required` sees it: `null`, `undefined`, a blank
  * string or an empty array. As on the server, only the required rules apply to an absent value.
  */
 export function isAbsent(value: unknown): boolean {
-  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && !value.length);
+  return value === null || value === undefined || (typeof value === 'string' && BLANK.test(value)) || (Array.isArray(value) && !value.length);
 }
 
 /**
@@ -18,8 +21,8 @@ export function constraintsFor(descriptor: FieldDescriptor, mode: FormMode): Fie
 const ACCEPTED: Array<string | null> = ['yes', 'on', '1', 'true'];
 const DECLINED: Array<string | null> = ['no', 'off', '0', 'false'];
 
-/** PHP's numeric strings. */
-const NUMERIC = /^\s*[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i;
+/** PHP's numeric strings; JS's `\s` also matches Unicode spaces. */
+const NUMERIC = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?[ \t\n\r\v\f]*$/i;
 
 type Matches = (value: unknown, listed: string | null) => boolean;
 

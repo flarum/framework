@@ -176,6 +176,20 @@ describe('validateValue', () => {
     expect(validateValue(field, '', 'create')).toEqual([t('required')]);
   });
 
+  test('enum compares a number by the value that is sent, a string as typed', () => {
+    for (const kind of ['integer', 'number'] as const) {
+      const rank = fd('rank', kind, { constraints: { enum: ['1', '2'] } });
+
+      for (const value of [1, '1', '1.0', '2']) expect(validateValue(rank, value, 'create')).toEqual([]);
+      for (const value of [3, '3', '1.5']) expect(validateValue(rank, value, 'create')).toEqual([t('enum')]);
+    }
+
+    const version = fd('version', 'string', { constraints: { enum: ['1', '2'] } });
+
+    expect(validateValue(version, '1', 'create')).toEqual([]);
+    expect(validateValue(version, '1.0', 'create')).toEqual([t('enum')]);
+  });
+
   test('enum and minimum', () => {
     expect(validateValue(fd('status', 'string', { constraints: { enum: ['a', 'b'] } }), 'c', 'create')).toEqual([t('enum')]);
     expect(validateValue(fd('rank', 'integer', { constraints: { minimum: 1 } }), 0, 'create')).toEqual([t('minimum', { min: 1 })]);
