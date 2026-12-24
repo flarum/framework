@@ -19,7 +19,9 @@ use Flarum\Testing\unit\TestCase;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Collection;
 use PHPUnit\Framework\Attributes\Test;
+use ReflectionProperty;
 
 class ExtensionManagerManifestTest extends TestCase
 {
@@ -188,6 +190,41 @@ class ExtensionManagerManifestTest extends TestCase
         $this->settings->set('extensions_enabled', '["flarum-mentions"]');
 
         $this->assertSame(['flarum-mentions'], $manager->getEnabled());
+    }
+
+    /**
+     * Language packs ask about every one of their files on every request.
+     */
+    #[Test]
+    public function the_enabled_list_is_not_rebuilt_while_the_setting_is_unchanged(): void
+    {
+        $manager = $this->manager(json_encode(['packages' => [
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Tags']]],
+            ['name' => 'flarum/markdown', 'type' => 'flarum-extension', 'extra' => ['flarum-extension' => ['title' => 'Markdown']]],
+        ]]));
+
+        $extensions = new class($manager->getExtensions()) extends Collection {
+            public int $lookups = 0;
+
+            public function has($key)
+            {
+                $this->lookups++;
+
+                return parent::has($key);
+            }
+        };
+        (new ReflectionProperty(ExtensionManager::class, 'extensions'))->setValue($manager, $extensions);
+
+        $this->assertSame(['flarum-tags', 'flarum-markdown'], $manager->getEnabled());
+
+        $extensions->lookups = 0;
+
+        $this->assertSame(['flarum-tags', 'flarum-markdown'], $manager->getEnabled());
+        $this->assertFalse($manager->isEnabled('flarum-mentions'));
+        $this->assertSame(0, $extensions->lookups);
+
+        $this->assertTrue($manager->isEnabled('flarum-tags'));
+        $this->assertSame(1, $extensions->lookups);
     }
 
     /**
