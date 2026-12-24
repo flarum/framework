@@ -57,6 +57,18 @@ class DialogMessageFlag extends AbstractModel
         'created_at' => 'datetime',
     ];
 
+    /** Whether the table exists: it is only created with flarum/flags. */
+    public static function stored(): bool
+    {
+        return (new self())->getConnection()->getSchemaBuilder()->hasTable('dialog_message_flags');
+    }
+
+    public static function existIn(Dialog $dialog): bool
+    {
+        return self::stored()
+            && self::query()->whereIn('dialog_message_id', $dialog->messages()->select('id')->toBase())->exists();
+    }
+
     public function message(): BelongsTo
     {
         return $this->belongsTo(DialogMessage::class, 'dialog_message_id');
