@@ -66,6 +66,7 @@ class FlarumFieldUiTest extends TestCase
         $this->assertSame([['rule' => 'withAll', 'fields' => ['a', 'b']]], FieldDescriber::conditions(['with_all:a,b']));
         $this->assertSame([['rule' => 'with', 'fields' => ['a']]], FieldDescriber::conditions(['rule' => 'with', 'fields' => ['a']]));
         $this->assertSame([['rule' => 'if', 'fields' => ['a'], 'values' => ['1', null]]], FieldDescriber::conditions([['rule' => 'if', 'fields' => ['a'], 'values' => [1, null]]]));
+        $this->assertSame([['rule' => 'if', 'fields' => ['a'], 'values' => ['true', 'false']]], FieldDescriber::conditions(['rule' => 'if', 'fields' => ['a'], 'values' => [true, false]]));
         $this->assertSame([], FieldDescriber::conditions([['nonsense' => true], 42]));
         $this->assertSame([], FieldDescriber::conditions(null));
     }

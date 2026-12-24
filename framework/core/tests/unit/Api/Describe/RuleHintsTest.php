@@ -607,6 +607,12 @@ class RuleHintsTest extends TestCase
             '\B inside a character'           => ['/\B/', 'aéb'],
             'non-ASCII in a class'            => ['/^[éè]{2}$/', 'é'],
             'high byte'                       => ['/^[\x80-\xff]+$/', '日'],
+            '\b under i'                      => ['/^s\b/i', "s\u{17f}"],
+            'lookahead for a letter under i'  => ['/^a(?!s)/i', "a\u{17f}"],
+            'lookbehind for a letter under i' => ['/(?<!k)a/i', "\u{212a}a"],
+            'lookahead for \w under i'        => ['/^a(?!\w)/i', "a\u{17f}"],
+            'lookahead for a range under i'   => ['/^a(?![ -~])/i', "a\u{17f}"],
+            'nested lookahead under i'        => ['/^a(?!(?:-)?s)/i', "a\u{17f}"],
         ];
     }
 
@@ -623,6 +629,13 @@ class RuleHintsTest extends TestCase
     {
         $this->assertSame(['pattern' => '^[\w.-]{2,}(?=\n?$)'], RuleHints::parse(['regex:/^[\w.-]{2,}$/']));
         $this->assertSame(['pattern' => '^[^<>é]{2}(?=\n?$)', 'patternFlags' => 'u'], RuleHints::parse(['regex:/^[^<>é]{2}$/u']));
+    }
+
+    #[Test]
+    public function a_negative_lookaround_js_folds_the_same_way_is_kept_under_i()
+    {
+        $this->assertSame(['pattern' => '^(?!-)(?![0-9]+-)[a-z0-9-]+$', 'patternFlags' => 'i'], RuleHints::parse(['regex:/^(?!-)(?![0-9]+-)[a-z0-9-]+$/iD']));
+        $this->assertSame(['pattern' => '^(?!s)a', 'patternFlags' => 'iu'], RuleHints::parse(['regex:/^(?!s)a/iu']));
     }
 
     #[Test]

@@ -331,7 +331,7 @@ class FieldDescriber
                 $entry = ['rule' => $condition['rule'], 'fields' => array_values(array_map('strval', $condition['fields']))];
 
                 if (isset($condition['values']) && is_array($condition['values'])) {
-                    $entry['values'] = array_values(array_map(fn ($v) => $v === null ? null : (string) $v, $condition['values']));
+                    $entry['values'] = array_values(array_map(fn ($v) => is_bool($v) ? var_export($v, true) : ($v === null ? null : (string) $v), $condition['values']));
                 }
 
                 $conditions[] = $entry;

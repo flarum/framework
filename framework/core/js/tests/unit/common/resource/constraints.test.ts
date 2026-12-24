@@ -29,18 +29,48 @@ describe('field constraints', () => {
     expect(holds('without', ['a'], {})).toBe(true);
   });
 
-  test('if / unless compare as strings, a boolean as true/false only', () => {
+  test('if / unless compare as strings, a boolean as 1/0 or true/false', () => {
     expect(holds('if', ['type'], { type: 'admin' }, ['admin', 'mod'])).toBe(true);
     expect(holds('if', ['type'], { type: 'member' }, ['admin', 'mod'])).toBe(false);
     expect(holds('if', ['n'], { n: 2 }, ['2'])).toBe(true);
-    expect(holds('if', ['flag'], { flag: true }, ['true'])).toBe(true);
-    expect(holds('if', ['flag'], { flag: true }, ['1'])).toBe(false);
-    expect(holds('if', ['flag'], { flag: false }, ['false'])).toBe(true);
-    expect(holds('if', ['flag'], { flag: false }, ['0'])).toBe(false);
-    expect(holds('unless', ['flag'], { flag: true }, ['1'])).toBe(true);
     expect(holds('unless', ['type'], { type: 'admin' }, ['admin'])).toBe(false);
     expect(holds('unless', ['type'], { type: 'member' }, ['admin'])).toBe(true);
     expect(holds('unless', ['type'], {}, ['admin'])).toBe(true);
+
+    for (const listed of ['1', 'true']) {
+      expect(holds('if', ['flag'], { flag: true }, [listed])).toBe(true);
+      expect(holds('if', ['flag'], { flag: false }, [listed])).toBe(false);
+    }
+
+    for (const listed of ['0', 'false']) {
+      expect(holds('if', ['flag'], { flag: false }, [listed])).toBe(true);
+      expect(holds('if', ['flag'], { flag: true }, [listed])).toBe(false);
+    }
+  });
+
+  test('a required if / unless compares as Laravel: a boolean with true/false only, numbers by value', () => {
+    const required = (rule: 'if' | 'unless', value: unknown, listed: string) =>
+      isRequired(fd('a', 'string', { requiredWhen: { create: [{ rule, fields: ['b'], values: [listed] }] } }), 'create', { b: value });
+
+    expect(required('if', true, 'true')).toBe(true);
+    expect(required('if', true, '1')).toBe(false);
+    expect(required('unless', true, '1')).toBe(true);
+    expect(required('if', false, 'false')).toBe(true);
+    expect(required('if', false, '0')).toBe(false);
+
+    for (const [value, listed] of [
+      ['1.50', '1.5'],
+      [1.5, '1.50'],
+      ['1e1', '10'],
+      ['10', ' 10'],
+    ]) {
+      expect(required('if', value, listed as string)).toBe(true);
+      expect(required('unless', value, listed as string)).toBe(false);
+    }
+
+    expect(required('if', '1.5a', '1.5')).toBe(false);
+    expect(required('if', 'Infinity', '1e999')).toBe(false);
+    expect(required('if', '0x10', '16')).toBe(false);
   });
 
   test('a null in if / unless values matches a null or missing value', () => {

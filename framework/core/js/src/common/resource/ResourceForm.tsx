@@ -11,6 +11,7 @@ import type Mithril from 'mithril';
 import { constraintsFor } from './constraints';
 import { snapshot } from './field';
 import type InputFactory from './inputs/InputFactory';
+import { choices } from './resolvers';
 import type ResourceDefinition from './ResourceDefinition';
 import ResourceFormState from './ResourceFormState';
 import type { Field, FieldContext, FieldDescriptor, FormMode, InputSpec } from './types';
@@ -91,22 +92,27 @@ function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefine
 }
 
 /**
- * An inferred input on update, inferred again from `constraintsOnUpdate`, so a select offers that
- * mode's `enum` and a field without one gets a plain input. What a definition changed on the spec
- * stays; with a type or choices of its own, the whole spec does.
+ * An inferred input with the `enum` of `constraintsOnUpdate` on update: a select with its choices, or
+ * a plain input without one. A type or choices the definition set itself stay.
  */
 function inputInMode<M extends Model>(spec: InputSpec, descriptor: FieldDescriptor | undefined, state: ResourceFormState<M>): InputSpec {
   if (!descriptor?.constraintsOnUpdate || state.isCreating()) return spec;
 
-  const created = state.definition.fieldInput(descriptor)?.input;
-  const updated = state.definition.fieldInput({ ...descriptor, constraints: descriptor.constraintsOnUpdate })?.input;
+  const { constraints, constraintsOnUpdate, enumLabels, ui, nullable } = descriptor;
+  const updated = constraintsOnUpdate.enum && choices(constraintsOnUpdate.enum, enumLabels);
 
-  if (typeof created !== 'object' || typeof updated !== 'object') return spec;
-  if (spec.type !== created.type || snapshot(spec.choices) !== snapshot(created.choices)) return spec;
+  if (!constraints?.enum) {
+    const inferred = descriptor.kind === 'string' && !ui?.widget && ['text', 'email', 'url', 'textarea'].includes(spec.type);
 
-  const own = Object.entries(spec).filter(([key, value]) => snapshot(value) !== snapshot(created[key]));
+    return updated && inferred ? { ...spec, type: 'enum', choices: updated, nullable: !!nullable } : spec;
+  }
 
-  return { ...updated, ...Object.fromEntries(own) };
+  if (spec.type !== 'enum' || snapshot(spec.choices) !== snapshot(choices(constraints.enum, enumLabels))) return spec;
+  if (updated) return { ...spec, choices: updated };
+
+  const { choices: _choices, nullable: _nullable, ...own } = spec;
+
+  return { ...own, type: 'text' };
 }
 
 /**

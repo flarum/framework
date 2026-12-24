@@ -809,8 +809,17 @@ describe('ResourceForm rendering hints', () => {
     const editing = await renderForm(d, app.store.pushObject<Thing>({ type: 'things', id: '8', attributes: { state: 'live' } } as any)!);
 
     expect(options(editing.out, 'state')).toEqual(['live', 'archived']);
-    expect(editing.out).toHaveElement('input[name=open][type=email]');
+    expect(editing.out).toHaveElement('input[name=open][type=text]');
     expect(options(editing.out, 'closed')).toEqual(['b']);
+  });
+
+  test('an input stays multi-line on update, whatever its length limit there', async () => {
+    const { out } = await renderForm(
+      descriptor([fd('body', 'string', { constraints: { maxLength: 1000 }, constraintsOnUpdate: { maxLength: 100 } })]),
+      app.store.pushObject<Thing>({ type: 'things', id: '10', attributes: { body: 'a\nb' } } as any)!
+    );
+
+    expect(out).toHaveElement('textarea[name=body]');
   });
 
   test("a definition's own choices stay in both modes, with its other changes to an inferred input", async () => {

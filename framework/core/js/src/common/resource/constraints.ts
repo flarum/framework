@@ -18,13 +18,29 @@ export function constraintsFor(descriptor: FieldDescriptor, mode: FormMode): Fie
 const ACCEPTED: Array<string | null> = ['yes', 'on', '1', 'true'];
 const DECLINED: Array<string | null> = ['no', 'off', '0', 'false'];
 
-/**
- * A value as Laravel compares it in `required_if` / `unless`: a boolean matches `'true'` or
- * `'false'` only, a missing value null, everything else its string form.
- */
+/** PHP's numeric strings. */
+const NUMERIC = /^\s*[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i;
+
+type Matches = (value: unknown, listed: string | null) => boolean;
+
+/** A value as conditions compare it: null when missing, else its string form. */
 function comparable(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value);
 }
+
+/** A listed value in `ui.visibleWhen`; a boolean may be listed as `'1'` / `'0'` too. */
+const matchesVisible: Matches = (value, listed) => listed === comparable(value) || (typeof value === 'boolean' && listed === (value ? '1' : '0'));
+
+/** As Laravel's `required_if` / `required_unless`: a boolean is `'true'` / `'false'` only, numbers match by value. */
+const matchesRequired: Matches = (value, listed) => {
+  const own = comparable(value);
+
+  if (own === listed) return true;
+  if (own === null || listed === null || !NUMERIC.test(own) || !NUMERIC.test(listed)) return false;
+
+  // PHP compares integers beyond this exactly.
+  return Number(own) === Number(listed) && Math.abs(Number(own)) <= Number.MAX_SAFE_INTEGER;
+};
 
 /**
  * Whether one `requiredWhen` or `ui.visibleWhen` condition holds for the given form values, keyed
@@ -32,11 +48,11 @@ function comparable(value: unknown): string | null {
  * follows Laravel: not null, not a blank string, not an empty array. A `null` in the `values` of
  * `if` / `unless` matches a null or missing value; `isRequired()` leaves such an `if` to the server.
  */
-export function conditionHolds(condition: RequiredCondition, values: Record<string, unknown>): boolean {
+export function conditionHolds(condition: RequiredCondition, values: Record<string, unknown>, matches: Matches = matchesVisible): boolean {
   const present = (name: string) => !isAbsent(values[name]);
   const [first] = condition.fields;
   const value = comparable(values[first]);
-  const equals = () => (condition.values ?? []).includes(value);
+  const equals = () => (condition.values ?? []).some((listed) => matches(values[first], listed));
 
   switch (condition.rule) {
     case 'with':
@@ -71,6 +87,6 @@ export function isRequired(descriptor: FieldDescriptor, mode: FormMode, values: 
 
   return (descriptor.requiredWhen?.[mode] ?? []).some(
     // Laravel skips `required_if` when the other field is not sent, as an untouched null is not.
-    (condition) => !(condition.rule === 'if' && (values[condition.fields[0]] ?? null) === null) && conditionHolds(condition, values)
+    (condition) => !(condition.rule === 'if' && (values[condition.fields[0]] ?? null) === null) && conditionHolds(condition, values, matchesRequired)
   );
 }

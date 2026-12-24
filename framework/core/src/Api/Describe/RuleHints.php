@@ -51,8 +51,9 @@ class RuleHints
      * Escapes that a JS `RegExp` in unicode mode (the client always compiles with `u`)
      * reads the same way as PCRE. Everything else is either PCRE-only (`\Z`, `\h`,
      * `\R`, `\v`, `\N`, `\e`, `\a`, ...) or an identity escape that `u` mode rejects.
-     * `\D`, `\W`, `\s`, `\p`, `\x`, `\c`, `\k`, digits, `\b` and `-` are checked separately;
-     * without `u`, `\B` also holds inside a non-ASCII character.
+     * `\p`, `\x`, `\c`, `\k`, digits, `\b` and `-` are checked separately. `\s` is written out
+     * as PCRE's characters. `\D`, `\W`, `\S` and `\B` are left out: without `u`, they also
+     * match inside a non-ASCII character.
      */
     protected const string JS_ESCAPES = 'dwfnrt^$\\.*+?()[]{}|/';
 
@@ -65,6 +66,12 @@ class RuleHints
      * The members of `\s` without `u`; JS's `\s` has more.
      */
     protected const string ASCII_WHITESPACE = ' \t-\r';
+
+    /**
+     * What JS could refuse under `i` without `u`, as it (always `u`) also reads U+017F as `s` and
+     * U+212A as `k`: `\b`, and a negative lookaround for more than digits and hyphens.
+     */
+    protected const string FOLDED = '/\\\\b|\(\?<?!(?!(?:(?:\[[0-9-]+\]|[0-9-])[*+?]?)*\$?\))/';
 
     /**
      * Group openers after `(?` that JS reads the same way.
@@ -492,6 +499,10 @@ class RuleHints
         $end = $unicode ? '(?=$)' : '$';
 
         if (! $unicode && preg_match('/[^\x00-\x7F]/', $pattern)) {
+            return null;
+        }
+
+        if (! $unicode && str_contains($flags, 'i') && preg_match(self::FOLDED, $pattern)) {
             return null;
         }
 
