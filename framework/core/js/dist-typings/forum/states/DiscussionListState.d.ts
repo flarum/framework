@@ -36,11 +36,8 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
      *
      * `refresh()` empties `extraDiscussions`, because it routes through
      * `clear()`. `revalidate()` deliberately does not clear anything before it
-     * asks the API, so it rebuilds `pages` and leaves `extraDiscussions` alone —
-     * and the first page it gets back contains exactly the discussions realtime
-     * put there, since a new post is what moved them to the top. Left unhandled
-     * they render from both places at once, which is what a reader coming back
-     * to an idle tab sees as a duplicate.
+     * asks the API, so a discussion realtime added can be in the new `pages` too.
+     * Its added copy goes, or it would stay at the top whatever the API's order.
      *
      * Only the ids the new pages actually contain are dropped. A revalidation
      * that failed resolves rather than rejecting and leaves `pages` untouched,
