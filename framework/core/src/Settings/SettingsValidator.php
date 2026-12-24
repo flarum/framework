@@ -15,6 +15,7 @@ use Flarum\Forum\Branding\SplashScreen;
 use Flarum\Forum\Branding\WebManifest;
 use Flarum\Foundation\AbstractValidator;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\Mail\EmailLogo;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\Validator;
@@ -29,6 +30,7 @@ class SettingsValidator extends AbstractValidator
     protected array $rules = [
         'forum_short_name' => ['max:'.ShortName::MAX_LENGTH],
         'splash_screen_background' => ['nullable', 'regex:'.SplashScreen::BACKGROUND_PATTERN],
+        EmailLogo::HEIGHT_KEY => ['integer', 'between:'.EmailLogo::MIN_DISPLAY_HEIGHT.','.EmailLogo::MAX_DISPLAY_HEIGHT],
         'search_min_length' => ['required', 'integer', 'min:1'],
         'app_start_page' => ['nullable'],
     ];

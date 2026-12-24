@@ -86,7 +86,7 @@ export default class AppearancePage extends AdminPage {
       {
         id: 'appearance-logos',
         description: app.translator.trans('core.admin.appearance.sections.logos.description'),
-        items: ['logo', 'logo-dark-mode', 'email-logo', 'favicon', 'app-icon', 'app-icon-background', 'splash-screen'],
+        items: ['logo', 'logo-dark-mode', 'email-logo', 'email-logo-height', 'favicon', 'app-icon', 'app-icon-background', 'splash-screen'],
       },
       {
         id: 'appearance-custom-code',
@@ -158,6 +158,20 @@ export default class AppearancePage extends AdminPage {
         />
       </div>,
       95
+    );
+
+    items.add(
+      'email-logo-height',
+      this.buildSettingComponent({
+        type: 'number',
+        setting: 'email_logo_height',
+        label: app.translator.trans('core.admin.appearance.email_logo_height_label'),
+        help: app.translator.trans('core.admin.appearance.email_logo_height_help'),
+        placeholder: '60',
+        min: 20,
+        max: 100,
+      }),
+      94
     );
 
     items.add(
@@ -557,6 +571,11 @@ export default class AppearancePage extends AdminPage {
         id: 'email_logo_heading',
         label: app.translator.trans('core.admin.appearance.email_logo_heading', {}, true),
         help: app.translator.trans('core.admin.appearance.email_logo_text', {}, true),
+      },
+      {
+        id: 'email_logo_height',
+        label: app.translator.trans('core.admin.appearance.email_logo_height_label', {}, true),
+        help: app.translator.trans('core.admin.appearance.email_logo_height_help', {}, true),
       },
       {
         id: 'favicon_heading',

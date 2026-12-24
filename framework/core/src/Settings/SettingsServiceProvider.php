@@ -10,6 +10,7 @@
 namespace Flarum\Settings;
 
 use Flarum\Foundation\AbstractServiceProvider;
+use Flarum\Mail\EmailLogo;
 use Flarum\Settings\Event\Saving;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -47,6 +48,7 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'allow_user_color_scheme' => true,
             'disabled_color_schemes' => '[]',
             'mail_format' => 'multipart',
+            EmailLogo::HEIGHT_KEY => (string) EmailLogo::DISPLAY_HEIGHT,
             'app_icon_background' => '#ffffff',
             'open_as_app' => true,
             'app_start_page' => '',
