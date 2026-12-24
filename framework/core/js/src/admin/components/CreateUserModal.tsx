@@ -209,20 +209,33 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
 
     this.loading = true;
 
+    let shownError: unknown;
+
     app.store
       .createRecord<User>('users', {})
       .save(this.submitData(), {
-        errorHandler: this.onerror.bind(this),
+        errorHandler: (error) => {
+          const result = this.onerror(error);
+          // A dismissed modal shows nothing, also while it still fades out.
+          if (this.element.isConnected && !this.element.classList.contains('out')) shownError = error;
+          return result;
+        },
       })
-      .then((createdUser) => {
-        if (this.bulkAdd()) {
-          this.resetData();
-        } else {
-          this.hide();
+      .then(
+        (createdUser) => {
+          if (this.bulkAdd()) {
+            this.resetData();
+          } else {
+            this.hide();
+          }
+          this.attrs.onCreated?.(createdUser);
+          this.alertAttrs = null;
+        },
+        // `save()` also rejects when storing the response or `onerror` throws, which nothing has shown.
+        (error) => {
+          if (error !== shownError) throw error;
         }
-        this.attrs.onCreated?.(createdUser);
-        this.alertAttrs = null;
-      })
+      )
       .finally(() => {
         this.bulkAdd(false);
         this.loaded();
