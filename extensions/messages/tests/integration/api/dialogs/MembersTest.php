@@ -19,6 +19,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\ResponseInterface;
 
 class MembersTest extends TestCase
@@ -583,6 +584,39 @@ class MembersTest extends TestCase
         $this->assertEquals(4, Dialog::query()->findOrFail($dialogId)->user_id);
         $this->assertOk($this->remove($dialogId, 4, users: [5]));
         $this->assertRefused(403, $this->remove($dialogId, 6, users: [4]));
+    }
+
+    #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function whoever_started_the_group_cannot_take_anyone_out_without_permission_to_send_messages(bool $anyoneCanReply): void
+    {
+        $this->app();
+        // Only the Guest group's permissions, as for a suspended member.
+        User::query()->whereKey(3)->update(['is_email_confirmed' => false]);
+        Dialog::query()->whereKey([90, 94])->update(['anyone_can_reply' => $anyoneCanReply]);
+
+        $attributes = $this->dialog(90, 3)['attributes'];
+        $this->assertSame($anyoneCanReply, $attributes['canSendMessage']);
+        $this->assertFalse($attributes['canRemoveMembers']);
+
+        $this->assertRefused(403, $this->remove(90, 3, users: [4, 5, 7, 9]));
+        $this->assertRefused(403, $this->remove(94, 3, groups: [10]));
+
+        $this->assertEquals(204, $this->send($this->request('POST', '/api/dialogs/90/leave', ['authenticatedAs' => 3]))->getStatusCode());
+        $this->assertEquals(200, $this->showStatus(90, 4));
+        $this->assertEquals(200, $this->showStatus(94, 10));
+    }
+
+    #[Test]
+    public function only_moderators_can_take_someone_out_when_members_may_not_send_messages(): void
+    {
+        $this->app();
+        $this->database()->table('group_permission')->where('permission', 'dialog.sendMessage')->delete();
+
+        $this->assertRefused(403, $this->remove(90, 3, users: [4]));
+        $this->assertOk($this->remove(90, 7, users: [4]));
+        $this->assertEquals(404, $this->showStatus(90, 4));
     }
 
     #[Test]
