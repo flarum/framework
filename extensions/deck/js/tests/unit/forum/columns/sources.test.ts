@@ -409,31 +409,6 @@ describe('loading more of a column that has shrunk', () => {
     expect(find.mock.calls[0][1].page.offset).toBe(2);
   });
 
-  // Others were posted in without the column being told, so the page after
-  // what it holds brings back what it holds.
-  it('moves on from a page of discussions it already held', async () => {
-    const source = new DiscussionListSource({});
-    const held = [discussion('64'), discussion('65')];
-    const find = jest.spyOn(app.store, 'find').mockResolvedValue(page(held, true) as any);
-    await source.state.refresh();
-
-    await source.state.loadNext();
-    expect(shownIds(source)).toEqual(['64', '65']);
-
-    find.mockResolvedValue(page([discussion('66')]) as any);
-    await source.state.loadNext();
-
-    expect(find.mock.calls.map(([, params]: any) => params.page.offset)).toEqual([0, 2, 4]);
-    expect(shownIds(source)).toEqual(['64', '65', '66']);
-
-    // What was repeated before a reload says nothing about the pages after it.
-    find.mockResolvedValue(page(held, true) as any);
-    await source.state.refresh();
-    await source.state.loadNext();
-
-    expect(find.mock.calls.at(-1)![1].page.offset).toBe(2);
-  });
-
   it('leaves the first page’s offset alone', async () => {
     const source = new DiscussionListSource({});
     const find = jest.spyOn(app.store, 'find').mockResolvedValue(page([]) as any);

@@ -113,13 +113,12 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
 
     if (id == null) return;
 
+    // Every page, not only the first that has it: a later one can repeat it
+    // (see DiscussionList), and would bring it back.
     for (const page of this.pages) {
       const index = page.items.findIndex((d) => d.id() === id);
 
-      if (index !== -1) {
-        page.items.splice(index, 1);
-        break;
-      }
+      if (index !== -1) page.items.splice(index, 1);
     }
 
     const index = this.extraDiscussions.findIndex((d) => d.id() === id);
@@ -165,31 +164,6 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
 
       this.extraDiscussions = this.extraDiscussions.filter((discussion) => !listed.has(discussion.id()));
     });
-  }
-
-  /**
-   * Leave out the discussions already listed when adding a page to the list.
-   *
-   * Pages are requested by offset, and a new post moves its discussion to the
-   * top. When it comes from below what is loaded, everything after it is one
-   * further down on the server, so the next page starts with a discussion the
-   * list already ends with.
-   *
-   * Only when there are pages to add to: a reload starts from none, and
-   * `revalidate()` settles what realtime added against the new first page.
-   */
-  protected parseResults(pg: number, results: ApiResponsePlural<Discussion>): void {
-    if (this.pages.length) {
-      const listed = new Set(this.getAllItems().map((discussion) => discussion.id()));
-
-      // The payload holds the links that tell whether there are more pages.
-      results = Object.assign(
-        results.filter((discussion) => !listed.has(discussion.id())),
-        { payload: results.payload }
-      );
-    }
-
-    super.parseResults(pg, results);
   }
 
   protected getAllItems(): Discussion[] {

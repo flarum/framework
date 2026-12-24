@@ -2,8 +2,7 @@ import DiscussionListState from 'flarum/forum/states/DiscussionListState';
 import PostListState from 'flarum/forum/states/PostListState';
 import type PaginatedListState from 'flarum/common/states/PaginatedListState';
 import type { PaginatedListRequestParams } from 'flarum/common/states/PaginatedListState';
-import type { ApiQueryParamsPlural, ApiResponsePlural } from 'flarum/common/Store';
-import type Discussion from 'flarum/common/models/Discussion';
+import type { ApiQueryParamsPlural } from 'flarum/common/Store';
 
 /**
  * Deck never shows a total, and counting every match can cost far more than
@@ -35,17 +34,15 @@ export function asQuery(params: PaginatedListRequestParams): ApiQueryParamsPlura
  * whose flags are cleared leaves Flagged. The same thing leaves the server's
  * list, so everything after it moves up, and a page asked for by number
  * would skip as many as have gone. Items the column moved to the top itself
- * (realtime) are ahead on the server too, so they count. So do `repeated`
- * ones, which a page brought but the column already held: without them, a page
- * of nothing else would be asked for again and again.
+ * (realtime) are ahead on the server too, so they count.
  */
-function nextPageFromHeld(state: PaginatedListState<any>, params: ApiQueryParamsPlural, page: number, repeated: number = 0): ApiQueryParamsPlural {
+function nextPageFromHeld(state: PaginatedListState<any>, params: ApiQueryParamsPlural, page: number): ApiQueryParamsPlural {
   const location = (state as any).location as { page: number };
 
   if (page > location.page && !params.page?.near) {
     const held = state.getPages().reduce((count, held) => count + held.items.length, 0);
 
-    params.page = { ...params.page, offset: held + repeated };
+    params.page = { ...params.page, offset: held };
   }
 
   return params;
@@ -73,26 +70,12 @@ export function refillIfEmpty(state: PaginatedListState<any>): Promise<void> {
  */
 
 export class DeckDiscussionListState extends DiscussionListState {
-  /** How many discussions the loaded pages brought that were already held. */
-  protected repeated: number = 0;
-
   requestParams(): PaginatedListRequestParams {
     return withoutTotal(super.requestParams());
   }
 
   protected mutateRequestParams(params: ApiQueryParamsPlural, page: number): ApiQueryParamsPlural {
-    return nextPageFromHeld(this, super.mutateRequestParams(params, page), page, this.repeated);
-  }
-
-  protected parseResults(pg: number, results: ApiResponsePlural<Discussion>): void {
-    // A reload starts from no pages.
-    if (!this.pages.length) this.repeated = 0;
-
-    const before = this.getAllItems().length;
-
-    super.parseResults(pg, results);
-
-    this.repeated += results.length - (this.getAllItems().length - before);
+    return nextPageFromHeld(this, super.mutateRequestParams(params, page), page);
   }
 
   revalidate(): Promise<void> {
