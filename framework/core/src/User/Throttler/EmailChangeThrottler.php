@@ -9,19 +9,28 @@
 
 namespace Flarum\User\Throttler;
 
-use Carbon\Carbon;
 use Flarum\Http\RequestUtil;
 use Flarum\User\EmailToken;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Users can request an email change,
  * this throttler applies a timeout of 5 minutes between requests.
+ *
+ * Every email token issued to the user counts, for activation too. They are
+ * counted apart from their rows, which logging out everywhere, changing the
+ * password and confirming an address delete.
  */
 class EmailChangeThrottler
 {
     public static int $timeout = 300;
+
+    public function __construct(
+        protected RateLimiter $limiter
+    ) {
+    }
 
     public function __invoke(ServerRequestInterface $request): ?bool
     {
@@ -35,11 +44,24 @@ class EmailChangeThrottler
 
         $actor = RequestUtil::getActor($request);
 
-        // Check that an email token was not already created recently (last 5 minutes).
-        if (EmailToken::query()->where('user_id', $actor->id)->where('created_at', '>=', Carbon::now()->subSeconds(self::$timeout))->exists()) {
+        if ($this->limiter->tooManyAttempts($this->key((int) $actor->id), 1)) {
             return true;
         }
 
         return null;
+    }
+
+    public function recordRequest(EmailToken $token): void
+    {
+        $key = $this->key($token->user_id);
+
+        // A hit alone doesn't extend a wait that has already started.
+        $this->limiter->clear($key);
+        $this->limiter->hit($key, static::$timeout);
+    }
+
+    protected function key(int $userId): string
+    {
+        return 'email-change:'.$userId;
     }
 }

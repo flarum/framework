@@ -151,6 +151,13 @@ class UserServiceProvider extends AbstractServiceProvider
         $events->subscribe(UserMetadataUpdater::class);
         $events->subscribe(TokensClearer::class);
 
+        // Every confirmation email has a token, saved before the email is queued:
+        // on the sync queue a failed email throws, and has to count all the same.
+        EmailToken::created(function (EmailToken $token) use ($container) {
+            $container->make(EmailChangeThrottler::class)->recordRequest($token);
+            $container->make(EmailActivationThrottler::class)->recordRequest($token);
+        });
+
         User::registerPreference('discloseOnline', 'boolval', true);
         User::registerPreference('indexProfile', 'boolval', true);
         User::registerPreference('locale', function (mixed $locale) use ($container): ?string {

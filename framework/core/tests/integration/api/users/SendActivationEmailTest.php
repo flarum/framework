@@ -38,6 +38,9 @@ class SendActivationEmailTest extends TestCase
     #[Test]
     public function users_can_send_confirmation_emails_in_moderate_intervals()
     {
+        // We don't want to delay tests too long.
+        EmailActivationThrottler::$timeout = 1;
+
         for ($i = 0; $i < 2; $i++) {
             $response = $this->send(
                 $this->request('POST', '/api/users/3/send-confirmation', [
@@ -45,8 +48,6 @@ class SendActivationEmailTest extends TestCase
                 ])
             );
 
-            // We don't want to delay tests too long.
-            EmailActivationThrottler::$timeout = 1;
             sleep(EmailActivationThrottler::$timeout + 1);
         }
 
