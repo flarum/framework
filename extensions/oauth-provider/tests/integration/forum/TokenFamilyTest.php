@@ -20,13 +20,14 @@ use Flarum\OAuthProvider\Testing\InteractsWithOAuth;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 
 /**
  * The tokens issued from one authorization code, through every refresh, form
  * a family: one-time use of codes and refresh tokens is enforced atomically,
- * and a replay revokes that family and nothing else.
+ * and a replay or a revocation revokes that family and nothing else.
  */
 class TokenFamilyTest extends TestCase
 {
@@ -48,7 +49,10 @@ class TokenFamilyTest extends TestCase
 
         $this->prepareDatabase([
             User::class => [$this->normalUser()],
-            'oauth_provider_clients' => [$this->clientRow('public-client', false)],
+            'oauth_provider_clients' => [
+                $this->clientRow('public-client', false),
+                $this->clientRow('other-client', false),
+            ],
         ]);
     }
 
@@ -269,6 +273,102 @@ class TokenFamilyTest extends TestCase
         $this->assertSame(400, $reused->getStatusCode());
         $this->assertStringContainsString('already been used', $this->oauthJson($reused)['hint']);
         $this->assertArrayHasKey('access_token', $tokens);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function tokenTypes(): array
+    {
+        return ['access token' => ['access_token'], 'refresh token' => ['refresh_token']];
+    }
+
+    #[Test]
+    #[DataProvider('tokenTypes')]
+    public function revoking_a_rotated_token_revokes_its_successors(string $type): void
+    {
+        $first = $this->publicClientTokens('public-client');
+        $current = $this->oauthJson($this->refresh('public-client', $first['refresh_token']));
+        $otherSession = $this->publicClientTokens('public-client');
+        $this->assertSame(200, $this->userInfoStatus($current['access_token']));
+
+        $this->revokeToken($first[$type]);
+
+        $this->assertSame(401, $this->userInfoStatus($current['access_token']));
+        $this->assertGrantRevoked($this->refresh('public-client', $current['refresh_token']));
+
+        $this->assertSame(200, $this->userInfoStatus($otherSession['access_token']), 'Another sign-in of the same user and client must survive');
+        $this->assertSame(200, $this->refresh('public-client', $otherSession['refresh_token'])->getStatusCode());
+    }
+
+    #[Test]
+    #[DataProvider('tokenTypes')]
+    public function another_client_revoking_a_rotated_token_revokes_nothing(string $type): void
+    {
+        $first = $this->publicClientTokens('public-client');
+        $current = $this->oauthJson($this->refresh('public-client', $first['refresh_token']));
+
+        $this->revokeToken($first[$type], 'other-client');
+
+        $this->assertSame(200, $this->userInfoStatus($current['access_token']));
+        $this->assertSame(200, $this->refresh('public-client', $current['refresh_token'])->getStatusCode());
+    }
+
+    #[Test]
+    #[DataProvider('tokenTypes')]
+    public function a_token_revoked_while_its_successor_is_being_issued_revokes_it_too(string $type): void
+    {
+        $tokens = $this->publicClientTokens('public-client');
+
+        $this->app()->getContainer()->instance(RefreshTokenRepository::class, new class(fn () => $this->revokeToken($tokens[$type]), $this->access()) extends RefreshTokenRepository {
+            public function __construct(protected ?\Closure $afterConsume, MemberAccess $access)
+            {
+                parent::__construct($access);
+            }
+
+            public function consumeRefreshToken(string $tokenId): bool
+            {
+                $consumed = parent::consumeRefreshToken($tokenId);
+                $hook = $this->afterConsume;
+                $this->afterConsume = null;
+                $hook && $hook();
+
+                return $consumed;
+            }
+        });
+
+        $this->assertGrantRevoked($this->refresh('public-client', $tokens['refresh_token']));
+        $this->assertSame(0, AccessToken::query()->where('revoked', false)->count());
+        $this->assertSame(0, RefreshToken::query()->where('revoked', false)->count());
+    }
+
+    #[Test]
+    #[DataProvider('tokenTypes')]
+    public function revoking_a_token_that_records_no_grant_revokes_its_pair(string $type): void
+    {
+        $tokens = $this->publicClientTokens('public-client');
+        $unrelated = $this->publicClientTokens('public-client');
+        AccessToken::query()->update(['grant_id' => null]);
+        RefreshToken::query()->update(['grant_id' => null]);
+
+        $this->revokeToken($tokens[$type]);
+
+        $this->assertFamilyRevoked($tokens['access_token']);
+        $this->assertFalse($this->accessTokenRow($unrelated['access_token'])->revoked);
+    }
+
+    protected function revokeToken(string $token, string $clientId = 'public-client'): void
+    {
+        $response = $this->send($this->request('POST', '/oauth/revoke', ['json' => ['token' => $token, 'client_id' => $clientId]]));
+
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    protected function userInfoStatus(string $accessToken): int
+    {
+        return $this->send(
+            $this->request('GET', '/oauth/userinfo')->withHeader('Authorization', 'Bearer '.$accessToken)
+        )->getStatusCode();
     }
 
     protected function assertGrantRevoked(ResponseInterface $response): void
