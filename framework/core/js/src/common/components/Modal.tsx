@@ -62,6 +62,14 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
   oncreate(vnode: Mithril.VnodeDOM<ModalAttrs, this>) {
     super.oncreate(vnode);
 
+    const wrapper = this.element.closest('.ModalManager');
+    const title = this.element.querySelector('.Modal-header h3');
+
+    if (wrapper && title) {
+      title.id ||= `Modal-${wrapper.getAttribute('data-modal-key')}-title`;
+      wrapper.setAttribute('aria-labelledby', title.id);
+    }
+
     this.attrs.animateShow(() => this.onready());
   }
 
