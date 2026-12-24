@@ -160,10 +160,18 @@ class ListWithUserTest extends TestCase
         $this->assertFalse($canDelete[ProtectedOwnerPolicy::OWNER]);
         $this->assertTrue($canDelete[20]);
 
-        $owners = array_column(array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'users'), 'id');
+        $owners = array_column(array_filter($body['included'] ?? [], fn (array $resource) => $resource['type'] === 'users'), 'id');
 
         $this->assertNotContains((string) ProtectedOwnerPolicy::OWNER, $owners);
         $this->assertSame(isset($query['include']), in_array('20', $owners, true));
+
+        $this->assertSame(404, $this->delete(5, 101));
+        $this->assertSame(204, $this->delete(5, 200));
+    }
+
+    private function delete(int $actor, int $token): int
+    {
+        return $this->send($this->request('DELETE', "/api/access-tokens/$token", ['authenticatedAs' => $actor]))->getStatusCode();
     }
 
     public static function includes(): iterable
@@ -185,50 +193,34 @@ class ListWithUserTest extends TestCase
     public function the_query_count_does_not_grow_with_the_tokens(int $actor, array $query)
     {
         // The first request also fills caches that later ones read.
-        $this->queriesFor($actor, $query, 2);
+        $this->countQueries($actor, $query, 2);
 
-        $few = $this->queriesFor($actor, $query, 2);
-        $many = $this->queriesFor($actor, $query, self::OWNER_COUNT);
-
-        $this->assertSame(count($few), count($many), "These queries grew with the tokens:\n".$this->describeGrowth($few, $many));
+        $this->assertEquals(
+            $this->countQueries($actor, $query, 2),
+            $this->countQueries($actor, $query, self::OWNER_COUNT)
+        );
     }
 
-    private function queriesFor(int $actor, array $query, int $limit): array
+    /**
+     * @return array<string, int> how often each query shape ran
+     */
+    private function countQueries(int $actor, array $query, int $limit): array
     {
-        $db = $this->database();
-        $db->flushQueryLog();
-        $db->enableQueryLog();
+        $database = $this->database();
+        $database->flushQueryLog();
+        $database->enableQueryLog();
 
         // The oldest tokens each have an owner of their own.
         [$status, $body, $raw] = $this->list($actor, $query + ['sort' => 'createdAt', 'page' => ['limit' => $limit]]);
 
-        $queries = $db->getQueryLog();
-        $db->disableQueryLog();
+        $queries = array_column($database->getQueryLog(), 'query');
+        $database->disableQueryLog();
 
         $this->assertSame(200, $status, $raw);
         $this->assertCount($limit, $body['data']);
         $this->assertCount($limit, array_unique(array_column(array_column($body['data'], 'attributes'), 'userId')));
 
-        return $queries;
-    }
-
-    private function describeGrowth(array $few, array $many): string
-    {
-        $shapes = fn (array $queries) => array_count_values(array_map(
-            fn (array $query) => RepeatedQueryDetector::normalise($query['query']),
-            $queries
-        ));
-
-        $before = $shapes($few);
-        $lines = [];
-
-        foreach ($shapes($many) as $shape => $count) {
-            if ($count !== ($before[$shape] ?? 0)) {
-                $lines[] = sprintf('  %d -> %d: %s', $before[$shape] ?? 0, $count, $shape);
-            }
-        }
-
-        return implode("\n", $lines);
+        return array_count_values(array_map(RepeatedQueryDetector::normalise(...), $queries));
     }
 
     #[Test]

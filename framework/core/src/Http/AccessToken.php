@@ -164,10 +164,7 @@ class AccessToken extends AbstractModel
         return $this->belongsTo(User::class);
     }
 
-    /**
-     * The same user as `user`, for policies. `user` is an API field, so an endpoint
-     * loads only the owners the actor can see; a policy needs the owner regardless.
-     */
+    /** Unlike the API field `user`, never loaded under the actor's visibility scope: policies need every owner. */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
