@@ -113,13 +113,12 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
 
     if (id == null) return;
 
+    // Every page, not only the first that has it: a later one can repeat it
+    // (see DiscussionList), and would bring it back.
     for (const page of this.pages) {
       const index = page.items.findIndex((d) => d.id() === id);
 
-      if (index !== -1) {
-        page.items.splice(index, 1);
-        break;
-      }
+      if (index !== -1) page.items.splice(index, 1);
     }
 
     const index = this.extraDiscussions.findIndex((d) => d.id() === id);

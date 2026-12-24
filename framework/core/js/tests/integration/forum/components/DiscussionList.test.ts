@@ -1,0 +1,145 @@
+import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import app from 'flarum/forum/app';
+import mq from 'mithril-query';
+import { extend } from '../../../../src/common/extend';
+import DiscussionList from '../../../../src/forum/components/DiscussionList';
+import DiscussionListState from '../../../../src/forum/states/DiscussionListState';
+import type Discussion from '../../../../src/common/models/Discussion';
+import { makeDiscussion } from '../../../factory';
+
+beforeAll(() => {
+  bootstrapForum();
+  app.boot();
+});
+
+beforeEach(() => {
+  app.store.data = {};
+});
+
+/**
+ * A list of two discussions per page, loaded from a "server" whose order can
+ * change between two requests, as it does when someone posts.
+ */
+class TestState extends DiscussionListState {
+  public server: Discussion[] = [];
+
+  protected loadPage(page: number = 1): Promise<any> {
+    const start = (page - 1) * 2;
+    const links = this.server.length > start + 2 ? { next: 'next' } : {};
+
+    return Promise.resolve(Object.assign(this.server.slice(start, start + 2), { payload: { links, meta: {} } }));
+  }
+
+  /** Someone posts in the discussion: the server now lists it first. */
+  public bump(discussion: Discussion): void {
+    this.server = [discussion, ...this.server.filter((other) => other !== discussion)];
+  }
+}
+
+describe('DiscussionList shows a discussion once', () => {
+  let state: TestState;
+  let discussions: Discussion[];
+
+  const rows = () => Array.from(mq(DiscussionList, { state }).rootEl.querySelectorAll('.DiscussionList-discussions > li')) as HTMLElement[];
+  const ids = () => rows().map((row) => row.getAttribute('data-id'));
+  const positions = () => rows().map((row) => row.getAttribute('aria-posinset'));
+
+  beforeEach(async () => {
+    discussions = ['1', '2', '3', '4', '5', '6'].map((id) => app.store.pushObject<Discussion>(makeDiscussion({ id }))!);
+    state = new TestState({});
+    state.server = discussions.slice();
+
+    await state.refresh();
+  });
+
+  test('all of them when the order did not change', async () => {
+    await state.loadNext();
+    await state.loadNext();
+
+    expect(ids()).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(positions()).toEqual(['1', '2', '3', '4', '5', '6']);
+  });
+
+  test('after realtime moved one up from below the loaded pages', async () => {
+    state.bump(discussions[4]);
+    state.addDiscussion(discussions[4]);
+
+    await state.loadNext();
+    expect(ids()).toEqual(['5', '1', '2', '3']);
+
+    await state.loadNext();
+    expect(ids()).toEqual(['5', '1', '2', '3', '4', '6']);
+    expect(positions()).toEqual(['1', '2', '3', '4', '5', '6']);
+  });
+
+  test('after one moved up without the list being told', async () => {
+    state.bump(discussions[4]);
+
+    await state.loadNext();
+
+    expect(ids()).toEqual(['1', '2', '3']);
+    expect(positions()).toEqual(['1', '2', '3']);
+  });
+
+  test('when a whole page repeats the one before it', async () => {
+    state.bump(discussions[5]);
+    state.bump(discussions[4]);
+
+    await state.loadNext();
+    expect(ids()).toEqual(['1', '2']);
+
+    await state.loadNext();
+    expect(ids()).toEqual(['1', '2', '3', '4']);
+  });
+
+  test('when the store has a fresh instance of it', async () => {
+    app.store.data = {};
+    state.server = [discussions[4], discussions[0], app.store.pushObject<Discussion>(makeDiscussion({ id: '2' }))!, discussions[2]];
+
+    await state.loadNext();
+
+    expect(ids()).toEqual(['1', '2', '3']);
+  });
+
+  test('and not at all once it is deleted', async () => {
+    state.bump(discussions[4]);
+    await state.loadNext();
+
+    state.removeDiscussion(discussions[1]);
+
+    expect(ids()).toEqual(['1', '3']);
+  });
+
+  // A list that works out its next offset from what its pages hold (Deck)
+  // would otherwise ask for the same page again.
+  test('while its pages keep what the server sent', async () => {
+    state.bump(discussions[4]);
+
+    await state.loadNext();
+
+    expect(state.getPages().map((page) => page.items.length)).toEqual([2, 2]);
+  });
+
+  test('and lets an extension change which ones', async () => {
+    const original = DiscussionList.prototype.shownPages;
+
+    try {
+      // Hide one, and move the last one of the second page to the top.
+      extend(DiscussionList.prototype, 'shownPages', (pages: Discussion[][]) => {
+        pages[0].splice(0, 1);
+        pages[0].unshift(pages[1].pop()!);
+      });
+
+      await state.loadNext();
+
+      expect(ids()).toEqual(['4', '2', '3']);
+      expect(positions()).toEqual(['1', '2', '3']);
+      expect(state.getPages().map((page) => page.items.map((discussion) => discussion.id()))).toEqual([
+        ['1', '2'],
+        ['3', '4'],
+      ]);
+    } finally {
+      DiscussionList.prototype.shownPages = original;
+    }
+  });
+});
