@@ -259,9 +259,8 @@ class ApiResource implements ExtenderInterface
      * The server decides when the default is a closure, or when a create condition
      * names a field whose default the form does not start from. If a closure
      * default always yields a value, describe the field as optional on create with
-     * `->rule('sometimes', fn (Context $context) => $context->creating())`. Neither
-     * settles it next to a `Rule::when()`, which may also decide whether the value can
-     * be empty: that stays with the server.
+     * `->rule('sometimes', fn (Context $context) => $context->creating())`. Next
+     * to a `Rule::when()`, the server still decides: it may make the value nullable.
      *
      * "Can write" is the field's own `writable()`, and only for the modes open
      * to the actor: create when the Create endpoint admits them, update when

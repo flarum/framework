@@ -16,7 +16,7 @@ import type { Field } from './types';
  * A row uses `open` when given, the selection always uses `run`, so a `bulk`/`both` action needs `run`.
  */
 export interface ResourceAction<M extends Model = Model> {
-  /** Its identity, the same as its key in `resourceActions()`; no text depends on it. */
+  /** Its identity, the same as its key in `resourceActions()`. */
   key: string;
   /** A function gets the number of records it would run for: 1 on a row, the selection's size on the toolbar. */
   label: Mithril.Children | ((count: number) => Mithril.Children);
@@ -33,7 +33,7 @@ export interface ResourceAction<M extends Model = Model> {
    * shows when deleting a row, below the record's name.
    */
   confirm?: Mithril.Children | ((count: number) => Mithril.Children);
-  /** What the result dialog says; see `ResourceActionResult`. */
+  /** What the result dialog says. Default: generic texts, titled with the `label`. */
   result?: ResourceActionResult;
   /** Per-record applicability; records failing it are `skipped`. Default: all. */
   applies?(model: M): boolean;
@@ -51,7 +51,7 @@ export interface ResourceAction<M extends Model = Model> {
 }
 
 /**
- * The texts of an action's result, each optional; a function gets the number of records it is about.
+ * The texts of an action's result; a function gets the number of records it is about.
  * An action built from another one (`{ ...deleteAction(…) }`) replaces them, or drops them with
  * `result: undefined`.
  */

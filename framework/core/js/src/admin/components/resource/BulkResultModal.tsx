@@ -15,7 +15,7 @@ export interface BulkResultModalAttrs<M extends Model = Model> extends IInternal
   summary: BulkSummary<M>;
   /** Names the records through `definition.recordLabel()`; without it, the default label. */
   definition?: ResourceDefinition<M>;
-  /** The action that ran; its `result` says what the summary reads. */
+  /** The action that ran; its `result` gives the texts. */
   action: ResourceAction<M>;
 }
 

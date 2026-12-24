@@ -607,22 +607,6 @@ class InferenceTest extends TestCase
     }
 
     /**
-     * @return array<string, array<string, mixed>> fields by name, as sent to the admin
-     */
-    private function requestFields(string $type): array
-    {
-        $response = $this->send(
-            $this->request('GET', "/api/resource-schemas/$type", ['authenticatedAs' => 1])
-        );
-
-        $body = (string) $response->getBody();
-
-        $this->assertSame(200, $response->getStatusCode(), $body);
-
-        return array_column(json_decode($body, true)['data']['attributes']['fields'], null, 'name');
-    }
-
-    /**
      * @param array<string, mixed> $field
      */
     private function assertLeftToServer(array $field): void
@@ -670,7 +654,7 @@ class InferenceTest extends TestCase
         $log = new TestHandler();
         $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
 
-        $fields = $this->requestFields('groups');
+        $fields = array_column($this->describe('groups')['fields'], null, 'name');
 
         foreach (['trimmed', 'leader', 'members'] as $name) {
             $this->assertLeftToServer($fields[$name]);
@@ -720,7 +704,7 @@ class InferenceTest extends TestCase
             ])
         );
 
-        $fields = $this->requestFields('groups');
+        $fields = array_column($this->describe('groups')['fields'], null, 'name');
         $names = ['nameSingular' => 'Tester', 'namePlural' => 'Testers'];
 
         foreach (['plainOptional', 'plainDefault'] as $name) {
@@ -781,7 +765,7 @@ class InferenceTest extends TestCase
             ])
         );
 
-        $secret = $this->requestFields('groups')['secret'];
+        $secret = $this->field($this->describe('groups'), 'secret');
         $color = ['rule' => 'with', 'fields' => ['color']];
         $condition = ['rule' => 'with', 'fields' => [str_replace('relationships.', '', $reference)]];
 
@@ -813,7 +797,7 @@ class InferenceTest extends TestCase
             ])
         );
 
-        $secret = $this->requestFields('groups')['secret'];
+        $secret = $this->field($this->describe('groups'), 'secret');
 
         $this->assertArrayNotHasKey('requiredWhen', $secret);
         $this->assertTrue($secret['requiredConditional']);
@@ -841,14 +825,14 @@ class InferenceTest extends TestCase
     #[Test]
     public function a_resource_that_changes_its_data_before_validation_is_left_to_the_server()
     {
-        $fields = $this->requestFields('scratch-mutating-groups');
+        $fields = array_column($this->describe('scratch-mutating-groups')['fields'], null, 'name');
         $writable = array_filter($fields, fn (array $field) => isset($field['writable']));
 
         $this->assertArrayHasKey('nameSingular', $writable);
         $this->assertArrayHasKey('code', $writable);
         array_map($this->assertLeftToServer(...), $writable);
 
-        $this->assertSame(['create' => true], $this->requestFields('groups')['nameSingular']['required']);
+        $this->assertSame(['create' => true], $this->field($this->describe('groups'), 'nameSingular')['required']);
 
         // The raw value is not in the list; the one the resource makes of it is.
         $response = $this->createGroup(
