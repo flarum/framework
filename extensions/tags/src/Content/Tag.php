@@ -96,7 +96,7 @@ class Tag
         } else {
             $document->meta['description'] = $this->translator->trans('flarum-tags.forum.tag.meta_description_text', ['{tag}' => $tag->name]);
         }
-        $document->content = $this->view->make('tags::frontend.content.tag', compact('apiDocument', 'page', 'tag'));
+        $document->content = $this->view->make('tags::frontend.content.tag', ['apiDocument' => $apiDocument, 'page' => $page, 'tag' => $tag]);
         $document->payload['apiDocument'] = $apiDocument;
 
         return $document;

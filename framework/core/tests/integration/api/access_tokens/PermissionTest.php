@@ -47,7 +47,7 @@ class PermissionTest extends TestCase
     public function user_with_permission_has_access(int $authenticatedAs): void
     {
         $response = $this->send(
-            $this->request('GET', '/api', compact('authenticatedAs'))
+            $this->request('GET', '/api', ['authenticatedAs' => $authenticatedAs])
         );
 
         $this->assertEquals(200, $response->getStatusCode());
@@ -65,7 +65,7 @@ class PermissionTest extends TestCase
     public function user_without_permission_has_no_access(?int $authenticatedAs): void
     {
         $response = $this->send(
-            $this->request('GET', '/api', compact('authenticatedAs'))
+            $this->request('GET', '/api', ['authenticatedAs' => $authenticatedAs])
         );
 
         $this->assertEquals(200, $response->getStatusCode());

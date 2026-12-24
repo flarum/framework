@@ -75,7 +75,7 @@ class User implements ExtenderInterface
      */
     public function registerPreference(string $key, ?callable $transformer = null, mixed $default = null): self
     {
-        $this->preferences[$key] = compact('transformer', 'default');
+        $this->preferences[$key] = ['transformer' => $transformer, 'default' => $default];
 
         return $this;
     }

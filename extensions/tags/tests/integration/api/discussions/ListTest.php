@@ -218,7 +218,7 @@ class ListTest extends TestCase
     public function can_filter_by_authorized_tags(int $authenticatedAs, string $tags, array $expectedDiscussionIds)
     {
         $response = $this->send(
-            $this->request('GET', '/api/discussions', compact('authenticatedAs'))
+            $this->request('GET', '/api/discussions', ['authenticatedAs' => $authenticatedAs])
                 ->withQueryParams([
                     'filter' => [
                         'tag' => $tags

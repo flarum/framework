@@ -330,14 +330,14 @@ class LoginThrottleTest extends TestCase
         return (new ServerRequest(['REMOTE_ADDR' => '127.0.0.1'], [], '/login', 'POST'))
             ->withHeader('Accept', 'text/html')
             ->withHeader('Content-Type', 'application/x-www-form-urlencoded')
-            ->withParsedBody(compact('identification', 'password'));
+            ->withParsedBody(['identification' => $identification, 'password' => $password]);
     }
 
     protected function logInRequest(string $identification, string $password, string $ip = '127.0.0.1', string $path = '/api/token'): ServerRequestInterface
     {
         return $this->requestWithJsonBody(
             new ServerRequest(['REMOTE_ADDR' => $ip], [], $path, 'POST'),
-            compact('identification', 'password')
+            ['identification' => $identification, 'password' => $password]
         );
     }
 }

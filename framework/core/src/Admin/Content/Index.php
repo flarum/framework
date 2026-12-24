@@ -36,7 +36,7 @@ class Index
 
         $document->content = $this->view->make(
             'flarum.admin::frontend.content.admin',
-            compact('extensions', 'extensionsEnabled', 'csrfToken', 'flarumVersion', 'phpVersion', 'dbVersion', 'dbDriver')
+            ['extensions' => $extensions, 'extensionsEnabled' => $extensionsEnabled, 'csrfToken' => $csrfToken, 'flarumVersion' => $flarumVersion, 'phpVersion' => $phpVersion, 'dbVersion' => $dbVersion, 'dbDriver' => $dbDriver]
         );
 
         return $document;

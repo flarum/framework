@@ -201,7 +201,7 @@ class CapabilityRegistry
 
     public function addEndpointTool(string $type, string $endpoint, string $name, string $title, string $description, ?string $extension): void
     {
-        $this->endpointTools[] = compact('type', 'endpoint', 'name', 'title', 'description', 'extension');
+        $this->endpointTools[] = ['type' => $type, 'endpoint' => $endpoint, 'name' => $name, 'title' => $title, 'description' => $description, 'extension' => $extension];
     }
 
     public function addAbility(string $ability, string $label): void

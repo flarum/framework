@@ -136,7 +136,7 @@ class DeckLayout
         $name = $column['name'] ?? null;
         $name = is_string($name) ? trim(mb_substr(trim($name), 0, static::MAX_NAME_LENGTH)) : '';
 
-        return compact('id', 'type', 'width', 'row', 'params') + ($name === '' ? [] : ['name' => $name]);
+        return ['id' => $id, 'type' => $type, 'width' => $width, 'row' => $row, 'params' => $params] + ($name === '' ? [] : ['name' => $name]);
     }
 
     /**

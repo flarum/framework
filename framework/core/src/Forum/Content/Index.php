@@ -65,7 +65,7 @@ class Index
         $defaultRoute = $this->settings->get('default_route');
 
         $document->title = $this->translator->trans('core.forum.index.meta_title_text');
-        $document->content = $this->view->make('flarum.forum::frontend.content.index', compact('apiDocument', 'page'));
+        $document->content = $this->view->make('flarum.forum::frontend.content.index', ['apiDocument' => $apiDocument, 'page' => $page]);
         $document->payload['apiDocument'] = $apiDocument;
 
         $document->canonicalUrl = $this->url->to('forum')->base().($defaultRoute === '/all' ? '' : $request->getUri()->getPath());

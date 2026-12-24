@@ -57,7 +57,7 @@ class DeleteTest extends TestCase
         $this->assertEquals(2, User::query()->find($authenticatedAs)->notifications()->count());
 
         $response = $this->send(
-            $this->request('DELETE', '/api/notifications', compact('authenticatedAs')),
+            $this->request('DELETE', '/api/notifications', ['authenticatedAs' => $authenticatedAs]),
         );
 
         $this->assertEquals(204, $response->getStatusCode());

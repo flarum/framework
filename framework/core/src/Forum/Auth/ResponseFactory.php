@@ -51,7 +51,7 @@ class ResponseFactory
         $provided = $registration->getProvided();
 
         if ($user = $this->findUserToLink($provider, $identifier, $provided)) {
-            $user->loginProviders()->create(compact('provider', 'identifier'));
+            $user->loginProviders()->create(['provider' => $provider, 'identifier' => $identifier]);
 
             // Append _flarum_linked so the frontend can show a confirmation modal.
             $separator = str_contains($returnTo, '?') ? '&' : '?';
