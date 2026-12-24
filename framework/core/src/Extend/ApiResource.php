@@ -244,6 +244,11 @@ class ApiResource implements ExtenderInterface
      * left out, and only the name of a rule that a closure built counts, such as
      * `required` or `numeric`.
      *
+     * The rules of a field with its own `->deserialize()`, and of every field of a
+     * resource that overrides `mutateDataBeforeValidation()`, are not published: they
+     * check a value the client does not have, so the server decides. The same goes for
+     * another field's condition on such a field (`required_with:thatField`).
+     *
      * A rule's condition runs against a blank record and an empty request, so one
      * that reads either must return false when `$context instanceof DescribeContext`,
      * or throw when its rule relaxes the others (`sometimes`, `numeric`), which
@@ -254,7 +259,9 @@ class ApiResource implements ExtenderInterface
      * The server decides when the default is a closure, or when a create condition
      * names a field whose default the form does not start from. If a closure
      * default always yields a value, describe the field as optional on create with
-     * `->rule('sometimes', fn (Context $context) => $context->creating())`.
+     * `->rule('sometimes', fn (Context $context) => $context->creating())`. Neither
+     * settles it next to a `Rule::when()`, which may also decide whether the value can
+     * be empty: that stays with the server.
      *
      * "Can write" is the field's own `writable()`, and only for the modes open
      * to the actor: create when the Create endpoint admits them, update when

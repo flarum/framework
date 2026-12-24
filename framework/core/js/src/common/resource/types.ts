@@ -125,7 +125,10 @@ export interface FieldDescriptor {
   constraints?: FieldConstraints;
   /** When present, replaces `constraints` in update mode; read both through `constraintsFor()`. */
   constraintsOnUpdate?: FieldConstraints;
-  /** Server-translated label per enum value; values without one show as-is. */
+  /**
+   * Server-translated label per value, also sent without `constraints.enum`; values without one
+   * show as-is.
+   */
   enumLabels?: Record<string, string>;
   /** Relationships only. */
   relationship?: { types: string[] };

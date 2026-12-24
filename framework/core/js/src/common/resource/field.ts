@@ -116,8 +116,8 @@ export function snapshot(value: unknown): string {
 }
 
 /**
- * Render a column cell: the column's renderer, else the value as text (relations by their
- * `ui.display` attribute, else `relatedRecordLabel()`'s fallbacks).
+ * Render a column cell: the column's renderer, else the value as text (labelled by the descriptor's
+ * `enumLabels`, relations by their `ui.display` attribute, else `relatedRecordLabel()`'s fallbacks).
  */
 export function renderColumn<M extends Model>(key: string, field: Field<M>, model: M): Mithril.Children {
   if (field.column && field.column.render) {
@@ -131,7 +131,7 @@ export function renderColumn<M extends Model>(key: string, field: Field<M>, mode
     if (item === null || item === undefined) return '';
     if (typeof item === 'object') return JSON.stringify(item);
 
-    return String(item);
+    return field.descriptor?.enumLabels?.[String(item)] ?? String(item);
   };
 
   return Array.isArray(value) ? value.map(text).join(', ') : text(value);

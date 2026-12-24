@@ -28,6 +28,7 @@ use Laminas\Diactoros\ServerRequest;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
+use Tobyz\JsonApiServer\Schema\Type;
 
 class DescriptorHintsTest extends TestCase
 {
@@ -102,6 +103,33 @@ class DescriptorHintsTest extends TestCase
         $this->assertSame(['r', 'g', 'b'], $colour['constraints']['enum']);
         // `b` has no translation: the client shows the raw value.
         $this->assertSame(['r' => 'Red', 'g' => 'Green'], $colour['enumLabels']);
+    }
+
+    #[Test]
+    public function the_values_a_type_lists_get_labels_but_are_no_constraint()
+    {
+        $descriptor = $this->describe();
+
+        foreach (['typedReadOnly', 'typedWritable', 'typedItems'] as $name) {
+            $field = $this->field($descriptor, $name);
+
+            $this->assertSame(['r' => 'Red'], $field['enumLabels'] ?? null, $name);
+            $this->assertArrayNotHasKey('constraints', $field, $name);
+            // `untranslated` has no label, and is not published as a raw value either.
+            $this->assertStringNotContainsString('untranslated', json_encode($field), $name);
+        }
+    }
+
+    #[Test]
+    public function the_values_a_type_lists_get_no_labels_when_the_actor_cannot_see_the_field()
+    {
+        $this->assertArrayNotHasKey('enumLabels', $this->field($this->describe(), 'typedUnseen'));
+    }
+
+    #[Test]
+    public function the_values_of_a_rule_get_no_labels_when_the_server_checks_a_changed_value()
+    {
+        $this->assertArrayNotHasKey('enumLabels', $this->field($this->describe(), 'deserialized'));
     }
 
     #[Test]
@@ -278,6 +306,21 @@ class ScratchHintedResource extends AbstractDatabaseResource
                 ->visibleWhen([['rule' => 'with', 'fields' => ['code']], 'required_without:colour']),
             Schema\Str::make('typo')
                 ->ui(['colum' => 1]),
+            Schema\Str::make('typedReadOnly')
+                ->type(Type\Str::make()->enum(['r', 'untranslated'])),
+            Schema\Str::make('typedWritable')
+                ->type(Type\Str::make()->enum(['r', 'untranslated']))
+                ->writable(),
+            Schema\Arr::make('typedItems')
+                ->type(Type\Arr::make()->items(Type\Str::make()->enum(['r', 'untranslated']))),
+            Schema\Str::make('typedUnseen')
+                ->type(Type\Str::make()->enum(['r']))
+                ->hidden()
+                ->writable(),
+            Schema\Str::make('deserialized')
+                ->in(['r'])
+                ->deserialize(fn (string $value) => strtolower($value))
+                ->writable(),
             Schema\Boolean::make('canEdit')
                 ->get(fn () => true),
             Schema\Boolean::make('canDelete')

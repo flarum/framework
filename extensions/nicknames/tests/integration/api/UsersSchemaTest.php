@@ -78,11 +78,20 @@ class UsersSchemaTest extends TestCase
     }
 
     #[Test]
-    public function the_configured_regex_is_a_pattern_for_admins_only()
+    public function the_configured_rules_are_left_to_the_server_and_sent_to_nobody()
     {
         $this->setting('flarum-nicknames.regex', '^CONFIGURED_REGEX[a-z]+$');
+        $this->setting('flarum-nicknames.min', 5);
+        $this->setting('flarum-nicknames.max', 40);
 
-        $this->assertStringContainsString('CONFIGURED_REGEX', json_encode($this->fields(1)['nickname']['constraints'] ?? []));
+        $fields = $this->fields(1);
+
+        // The nickname's deserializer changes the value before the rules see it.
+        $this->assertTrue($fields['nickname']['requiredConditional']);
+        $this->assertArrayNotHasKey('constraints', $fields['nickname']);
+        $this->assertArrayNotHasKey('constraintsOnUpdate', $fields['nickname']);
+
+        $this->assertStringNotContainsString('CONFIGURED_REGEX', json_encode($fields));
         $this->assertStringNotContainsString('CONFIGURED_REGEX', json_encode($this->fields(2)));
     }
 

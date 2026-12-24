@@ -217,7 +217,7 @@ class ResourceDescriber
     protected function describeFields(AbstractDatabaseResource $resource, array $contexts, array $sortable, array $writeModes): array
     {
         $fields = [];
-        $serverFilled = [];
+        $serverDecided = ['create' => [], 'update' => []];
 
         foreach ($resource->resolveFields() as $field) {
             try {
@@ -238,35 +238,47 @@ class ResourceDescriber
                 && ! isset($description['ui']['visibleWhen']);
 
             if (! $inForm && $this->fields->createFillsIn($field) !== false) {
-                $serverFilled[] = $field->name;
+                $serverDecided['create'][] = $field->name;
+            }
+
+            if ($this->fields->changesBeforeValidation($field, $resource)) {
+                // Only a value that is sent, or that create fills in, is deserialized.
+                foreach (array_keys(($description['writable'] ?? []) + ($field->default ? ['create' => true] : [])) as $mode) {
+                    $serverDecided[$mode][] = $field->name;
+                }
             }
         }
 
-        return array_map(fn (array $description) => $this->leaveConditionsToServer($description, $serverFilled), $fields);
+        return array_map(fn (array $description) => $this->leaveConditionsToServer($description, $serverDecided), $fields);
     }
 
     /**
-     * Create fills in defaults before validating, so only the server can judge a
-     * create condition on a field whose default the client does not hold.
+     * Create fills in defaults, and both modes deserialize, before validating, so only
+     * the server can judge a condition on a field whose final value the client does not hold.
      *
      * @param FieldDescription $description
-     * @param list<string> $serverFilled
+     * @param array{create: list<string>, update: list<string>} $serverDecided field names by write mode
      * @return FieldDescription
      */
-    protected function leaveConditionsToServer(array $description, array $serverFilled): array
+    protected function leaveConditionsToServer(array $description, array $serverDecided): array
     {
-        $conditions = $description['requiredWhen']['create'] ?? [];
-        $kept = array_values(array_filter($conditions, fn (array $condition) => ! array_intersect($condition['fields'], $serverFilled)));
+        foreach ($description['requiredWhen'] ?? [] as $mode => $conditions) {
+            $kept = array_values(array_filter($conditions, fn (array $condition) => ! array_intersect($condition['fields'], $serverDecided[$mode])));
 
-        if ($kept === $conditions) {
-            return $description;
+            if ($kept === $conditions) {
+                continue;
+            }
+
+            $description['requiredConditional'] = true;
+
+            if ($kept) {
+                $description['requiredWhen'][$mode] = $kept;
+            } else {
+                unset($description['requiredWhen'][$mode]);
+            }
         }
 
-        $description['requiredConditional'] = true;
-        $description['requiredWhen']['create'] = $kept;
-        $description['requiredWhen'] = array_filter($description['requiredWhen']);
-
-        if (! $description['requiredWhen']) {
+        if (empty($description['requiredWhen'])) {
             unset($description['requiredWhen']);
         }
 

@@ -45,6 +45,10 @@ describe('fieldsFromDescriptor', () => {
     });
   });
 
+  test('enumLabels without constraints.enum only label the values: the input stays a text input', () => {
+    expect(inputOf(single(fd('status', 'string', { enumLabels: { draft: 'Draft' } })))).toEqual({ type: 'text' });
+  });
+
   test('nullable enum offers an empty choice first, even before integer-like values', () => {
     const input = inputOf(single(fd('status', 'string', { constraints: { enum: ['1', '0'] } })));
     const out = mq({ view: () => new InputFactory(defaultFormInputs()).render(input, { name: 'status', label: 'Status', stream: Stream(null) }) });

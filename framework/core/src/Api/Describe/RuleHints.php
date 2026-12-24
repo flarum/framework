@@ -301,12 +301,13 @@ class RuleHints
      * - `always`: the plain `required` rule (or `Rule::requiredIf(true)`);
      * - `when`: Laravel's conditional required rules; the field is required when any holds;
      * - `undescribable`: a required-type rule the client cannot evaluate, such as
-     *   `Rule::requiredIf(closure)`, `Rule::when()`, an implicit rule object, a
-     *   conditional rule read by name only, or any required rule next to an
-     *   `exclude_*` rule or a `Rule::when()`. The server decides.
+     *   `Rule::requiredIf(closure)`, an implicit rule object, a conditional rule
+     *   read by name only, or any required rule next to an `exclude_*` rule; or a
+     *   `Rule::when()`, which may also add `nullable`. The server decides.
      *
      * Next to `sometimes`, nothing is required: the rules only run when the field
-     * is sent (`parse()` reports `required` as `filled` then).
+     * is sent (`parse()` reports `required` as `filled` then). Only a `Rule::when()`
+     * still counts, as it may decide whether a sent value can be empty.
      *
      * Field names are passed through, without core's `attributes.` / `relationships.`
      * prefix. A `null` compared value matches a null field and, for `unless` only, an
@@ -320,16 +321,16 @@ class RuleHints
      */
     public static function requirements(iterable|string $rules, ?callable $resolves = null): array
     {
+        $rules = static::normalize($rules);
         $always = false;
         $when = [];
-        $undescribable = false;
+        $undescribable = $hasConditionalRules = static::hasConditionalRules($rules);
         $serverDecides = false;
         $sometimes = false;
 
-        foreach (static::normalize($rules) as $rule) {
+        foreach ($rules as $rule) {
             if (static::leavesFieldToServer($rule)) {
                 $serverDecides = true;
-                $undescribable = $undescribable || $rule instanceof ConditionalRules;
 
                 continue;
             }
@@ -396,7 +397,7 @@ class RuleHints
         }
 
         if ($sometimes) {
-            return ['always' => false, 'when' => [], 'undescribable' => false];
+            return ['always' => false, 'when' => [], 'undescribable' => $hasConditionalRules];
         }
 
         if ($serverDecides && ($always || $when)) {
@@ -405,6 +406,16 @@ class RuleHints
 
         // An unconditional requirement makes the conditions moot.
         return ['always' => $always, 'when' => $always ? [] : $when, 'undescribable' => $undescribable];
+    }
+
+    /**
+     * Whether a `Rule::when()` is among the rules.
+     *
+     * @param list<mixed> $rules
+     */
+    public static function hasConditionalRules(array $rules): bool
+    {
+        return array_filter($rules, fn (mixed $rule) => $rule instanceof ConditionalRules) !== [];
     }
 
     /**

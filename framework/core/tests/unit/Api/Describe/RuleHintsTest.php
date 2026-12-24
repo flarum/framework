@@ -694,6 +694,18 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
+    public function rule_when_is_left_to_the_server_next_to_sometimes_too()
+    {
+        $nullable = Rule::when(true, ['nullable']);
+
+        $this->assertTrue($this->validator(['x' => null], ['x' => ['sometimes', 'string', $nullable]])->passes());
+        $this->assertTrue($this->validator(['x' => null], ['x' => ['sometimes', 'string']])->fails());
+
+        $this->assertSame(['always' => false, 'when' => [], 'undescribable' => true], RuleHints::requirements(['sometimes', 'string', $nullable]));
+        $this->assertFalse(RuleHints::requirements(['sometimes', Rule::requiredIf(fn () => true)])['undescribable']);
+    }
+
+    #[Test]
     public function size_rules_next_to_rule_when_are_left_to_the_server()
     {
         $numeric = Rule::when(true, ['numeric']);

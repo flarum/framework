@@ -108,6 +108,8 @@ class GroupsSchemaTest extends TestCase
 
         $this->assertSame('icon', $fields['icon']['ui']['widget']);
         $this->assertTrue($fields['icon']['nullable']);
+        // Its deserializer changes the value before the rules see it.
+        $this->assertTrue($fields['icon']['requiredConditional']);
 
         $this->assertSame('boolean', $fields['isHidden']['kind']);
         $this->assertTrue($fields['isHidden']['sortable']);

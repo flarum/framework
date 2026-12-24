@@ -2,7 +2,7 @@ import { app } from '../../../../src/admin';
 import Model from '../../../../src/common/Model';
 import m from 'mithril';
 import ItemList from '../../../../src/common/utils/ItemList';
-import { fieldSave, fieldValue, mergeSaveData, patchInput } from '../../../../src/common/resource/field';
+import { fieldSave, fieldValue, mergeSaveData, patchInput, renderColumn } from '../../../../src/common/resource/field';
 import type { Field } from '../../../../src/common/resource/types';
 import { bootAdmin, fd } from './fixtures';
 
@@ -79,6 +79,30 @@ describe('field defaults', () => {
     mergeSaveData(first, { translations: { de: { url: 'u' } } });
 
     expect(first).toEqual({ translations: { de: { name: 'A' } } });
+  });
+});
+
+describe('renderColumn', () => {
+  beforeAll(() => {
+    bootAdmin();
+    app.store.models.things = Thing;
+  });
+
+  test('shows the label of a value, alone or in a list, and a value without one as it is', () => {
+    const enumLabels = { live: 'Published', '2': 'Second' };
+    const thing = app.store.pushObject<Thing>({
+      type: 'things',
+      id: '1',
+      attributes: { state: 'live', rank: 2, states: ['live', 'draft'], other: 'draft', none: null },
+    } as any)!;
+    const cell = (name: string, kind: 'string' | 'integer' | 'array') =>
+      renderColumn(name, { label: name, descriptor: fd(name, kind, { writable: undefined, enumLabels }) }, thing);
+
+    expect(cell('state', 'string')).toBe('Published');
+    expect(cell('rank', 'integer')).toBe('Second');
+    expect(cell('states', 'array')).toBe('Published, draft');
+    expect(cell('other', 'string')).toBe('draft');
+    expect(cell('none', 'string')).toBe('');
   });
 });
 

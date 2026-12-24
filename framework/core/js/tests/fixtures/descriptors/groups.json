@@ -86,6 +86,7 @@
             "name": "icon",
             "kind": "string",
             "label": "Icon",
+            "requiredConditional": true,
             "writable": {
                 "create": true,
                 "update": true

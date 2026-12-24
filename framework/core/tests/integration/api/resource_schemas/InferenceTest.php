@@ -31,6 +31,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Laminas\Diactoros\ServerRequest;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
@@ -55,6 +57,7 @@ class InferenceTest extends TestCase
             (new Extend\ApiResource(ScratchUpdateRefusedGroupResource::class))->describable(),
             (new Extend\ApiResource(ScratchRowEditableGroupResource::class))->describable(),
             (new Extend\ApiResource(ScratchRequestRecordingGroupResource::class))->describable(),
+            (new Extend\ApiResource(ScratchMutatingGroupResource::class))->describable(),
         );
 
         ScratchRequestRecordingGroupResource::$seen = [];
@@ -593,14 +596,267 @@ class InferenceTest extends TestCase
         $this->assertSame('/data/attributes/namePlural', json_decode($body, true)['errors'][0]['source']['pointer']);
     }
 
-    private function createGroup(array $attributes): ResponseInterface
+    private function createGroup(array $attributes, string $type = 'groups'): ResponseInterface
     {
         return $this->send(
-            $this->request('POST', '/api/groups', [
+            $this->request('POST', "/api/$type", [
                 'authenticatedAs' => 1,
-                'json' => ['data' => ['type' => 'groups', 'attributes' => $attributes]],
+                'json' => ['data' => ['type' => $type, 'attributes' => $attributes]],
             ])
         );
+    }
+
+    /**
+     * @return array<string, array<string, mixed>> fields by name, as sent to the admin
+     */
+    private function requestFields(string $type): array
+    {
+        $response = $this->send(
+            $this->request('GET', "/api/resource-schemas/$type", ['authenticatedAs' => 1])
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertSame(200, $response->getStatusCode(), $body);
+
+        return array_column(json_decode($body, true)['data']['attributes']['fields'], null, 'name');
+    }
+
+    /**
+     * @param array<string, mixed> $field
+     */
+    private function assertLeftToServer(array $field): void
+    {
+        $this->assertTrue($field['requiredConditional'] ?? false, $field['name']);
+
+        foreach (['required', 'requiredWhen', 'constraints', 'constraintsOnUpdate'] as $key) {
+            $this->assertArrayNotHasKey($key, $field, $field['name']);
+        }
+    }
+
+    #[Test]
+    public function a_field_with_its_own_deserializer_is_left_to_the_server()
+    {
+        $code = fn (string $name) => Schema\Str::make($name)
+            ->requiredOnCreate()
+            ->maxLength(5)
+            ->validationMessages(["$name.max" => 'Too long'])
+            ->nullable()
+            ->default('abc')
+            ->column()
+            ->set(fn () => null)
+            ->writable();
+
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => [
+                $code('raw'),
+                $code('trimmed')->deserialize(fn (string $value) => trim($value)),
+                Schema\Relationship\ToOne::make('leader')
+                    ->type('users')
+                    ->required()
+                    ->deserialize(fn (mixed $value) => $value)
+                    ->writable(),
+                Schema\Relationship\ToMany::make('members')
+                    ->type('users')
+                    ->required()
+                    ->deserialize(fn (mixed $value) => $value)
+                    ->writable(),
+                Schema\DateTime::make('startsAt')
+                    ->requiredOnCreate()
+                    ->writable(),
+            ])
+        );
+
+        $log = new TestHandler();
+        $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
+
+        $fields = $this->requestFields('groups');
+
+        foreach (['trimmed', 'leader', 'members'] as $name) {
+            $this->assertLeftToServer($fields[$name]);
+        }
+
+        $this->assertSame(5, $fields['raw']['constraints']['maxLength']);
+        $this->assertSame(['create' => true], $fields['startsAt']['required']);
+
+        foreach (['kind', 'writable', 'nullable', 'default', 'ui'] as $key) {
+            $this->assertSame($fields['raw'][$key], $fields['trimmed'][$key], $key);
+        }
+
+        $this->assertSame(['users'], $fields['leader']['relationship']['types']);
+        $this->assertFalse($log->hasWarningRecords());
+    }
+
+    #[Test]
+    public function create_validates_what_a_deserializer_returns()
+    {
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => array_map(
+                fn (Schema\Str $field) => $field->maxLength(5)->set(fn () => null)->writable(),
+                [Schema\Str::make('raw'), Schema\Str::make('trimmed')->deserialize(fn (string $value) => trim($value))]
+            ))
+        );
+
+        $names = ['nameSingular' => 'Tester', 'namePlural' => 'Testers'];
+
+        $this->assertSame(422, $this->createGroup($names + ['raw' => '  abc  '])->getStatusCode());
+        $this->assertSame(201, $this->createGroup($names + ['trimmed' => '  abc  '])->getStatusCode());
+    }
+
+    #[Test]
+    public function rule_when_leaves_it_to_the_server_whether_a_field_may_be_empty()
+    {
+        $nullableByWhen = fn (Schema\Str $field) => $field->rule(fn () => Rule::when(true, ['nullable']));
+        $optional = fn (string $name) => Schema\Str::make($name)->rule('sometimes')->set(fn () => null)->writable();
+        $default = fn (string $name) => Schema\Str::make($name)->default('x')->set(fn () => null)->writable();
+
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => [
+                $optional('plainOptional'),
+                $default('plainDefault'),
+                $nullableByWhen($optional('whenOptional')),
+                $nullableByWhen($default('whenDefault')),
+                $nullableByWhen($default('whenDefaultOnCreate'))->writableOnCreate(),
+            ])
+        );
+
+        $fields = $this->requestFields('groups');
+        $names = ['nameSingular' => 'Tester', 'namePlural' => 'Testers'];
+
+        foreach (['plainOptional', 'plainDefault'] as $name) {
+            $this->assertArrayNotHasKey('requiredConditional', $fields[$name], $name);
+            $this->assertSame(422, $this->createGroup($names + [$name => null])->getStatusCode(), $name);
+        }
+
+        foreach (['whenOptional', 'whenDefault', 'whenDefaultOnCreate'] as $name) {
+            $this->assertTrue($fields[$name]['requiredConditional'] ?? false, $name);
+            $this->assertArrayNotHasKey('nullable', $fields[$name], $name);
+            $this->assertSame(201, $this->createGroup($names + [$name => null])->getStatusCode(), $name);
+        }
+    }
+
+    /**
+     * @return array<string, array{string, list<string>}>
+     */
+    public static function conditionsOnDeserializedFields(): array
+    {
+        return [
+            'writable' => ['kind', []],
+            'relationship' => ['relationships.leader', []],
+            'writable on create only' => ['createKind', ['update']],
+            // Nobody can send it, so there is nothing to deserialize.
+            'not writable' => ['lockedKind', ['create', 'update']],
+            // Create fills in the default and deserializes that.
+            'not writable, with an empty default' => ['lockedDefaultKind', ['update']],
+            'without a deserializer' => ['plainKind', ['create', 'update']],
+        ];
+    }
+
+    /**
+     * @param list<string> $keptModes
+     */
+    #[Test]
+    #[DataProvider('conditionsOnDeserializedFields')]
+    public function a_condition_on_a_field_the_server_deserializes_is_left_to_the_server(string $reference, array $keptModes)
+    {
+        $kind = fn (string $name) => Schema\Str::make($name)
+            ->hidden()
+            ->deserialize(fn (?string $value) => $value === 'none' ? null : $value);
+
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => [
+                $kind('kind')->writable(),
+                $kind('createKind')->writableOnCreate(),
+                $kind('lockedKind'),
+                $kind('lockedDefaultKind')->default(''),
+                Schema\Str::make('plainKind')->writable(),
+                Schema\Relationship\ToOne::make('leader')
+                    ->type('users')
+                    ->deserialize(fn (mixed $value) => $value)
+                    ->writable(),
+                Schema\Str::make('secret')
+                    ->requiredWith([$reference], true)
+                    ->requiredWith(['color'], true)
+                    ->writable(),
+            ])
+        );
+
+        $secret = $this->requestFields('groups')['secret'];
+        $color = ['rule' => 'with', 'fields' => ['color']];
+        $condition = ['rule' => 'with', 'fields' => [str_replace('relationships.', '', $reference)]];
+
+        foreach (['create', 'update'] as $mode) {
+            $this->assertSame(
+                in_array($mode, $keptModes, true) ? [$condition, $color] : [$color],
+                $secret['requiredWhen'][$mode],
+                $mode
+            );
+        }
+
+        $this->assertSame(count($keptModes) < 2, $secret['requiredConditional'] ?? false);
+    }
+
+    #[Test]
+    public function the_server_checks_a_condition_against_the_deserialized_value()
+    {
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => [
+                Schema\Str::make('kind')
+                    ->deserialize(fn (string $value) => $value === 'none' ? null : $value)
+                    ->nullable()
+                    ->set(fn () => null)
+                    ->writable(),
+                Schema\Str::make('secret')
+                    ->requiredWith(['kind'], true)
+                    ->set(fn () => null)
+                    ->writable(),
+            ])
+        );
+
+        $secret = $this->requestFields('groups')['secret'];
+
+        $this->assertArrayNotHasKey('requiredWhen', $secret);
+        $this->assertTrue($secret['requiredConditional']);
+
+        $names = ['nameSingular' => 'Tester', 'namePlural' => 'Testers'];
+
+        $this->assertSame(422, $this->createGroup($names + ['kind' => 'developer'])->getStatusCode());
+
+        $response = $this->createGroup($names + ['kind' => 'none']);
+        $body = (string) $response->getBody();
+
+        $this->assertSame(201, $response->getStatusCode(), $body);
+
+        $id = json_decode($body, true)['data']['id'];
+        $response = $this->send(
+            $this->request('PATCH', "/api/groups/$id", [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'groups', 'id' => $id, 'attributes' => ['kind' => 'none']]],
+            ])
+        );
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
+    public function a_resource_that_changes_its_data_before_validation_is_left_to_the_server()
+    {
+        $fields = $this->requestFields('scratch-mutating-groups');
+        $writable = array_filter($fields, fn (array $field) => isset($field['writable']));
+
+        $this->assertArrayHasKey('nameSingular', $writable);
+        $this->assertArrayHasKey('code', $writable);
+        array_map($this->assertLeftToServer(...), $writable);
+
+        $this->assertSame(['create' => true], $this->requestFields('groups')['nameSingular']['required']);
+
+        // The raw value is not in the list; the one the resource makes of it is.
+        $response = $this->createGroup(
+            ['nameSingular' => 'Tester', 'namePlural' => 'Testers', 'code' => 'ABC'],
+            'scratch-mutating-groups'
+        );
+
+        $this->assertSame(201, $response->getStatusCode(), (string) $response->getBody());
     }
 
     #[Test]
@@ -1169,6 +1425,34 @@ class ScratchGroupResource extends AbstractDatabaseResource
                 ->description('Free text, not a key'),
             Schema\DateTime::make('joinTime'),
         ];
+    }
+}
+
+class ScratchMutatingGroupResource extends GroupResource
+{
+    public function type(): string
+    {
+        return 'scratch-mutating-groups';
+    }
+
+    public function fields(): array
+    {
+        return [
+            ...parent::fields(),
+            Schema\Str::make('code')
+                ->in(['abc'])
+                ->set(fn () => null)
+                ->writable(),
+        ];
+    }
+
+    public function mutateDataBeforeValidation(\Tobyz\JsonApiServer\Context $context, array $data): array
+    {
+        if (isset($data['attributes']['code'])) {
+            $data['attributes']['code'] = strtolower($data['attributes']['code']);
+        }
+
+        return $data;
     }
 }
 

@@ -15,6 +15,7 @@ use Flarum\Foundation\Config;
 use Flarum\Locale\TranslatorInterface;
 use Illuminate\Support\Str as StrHelper;
 use Psr\Log\LoggerInterface;
+use ReflectionMethod;
 use stdClass;
 use Symfony\Component\Translation\TranslatorBagInterface;
 use Throwable;
@@ -32,16 +33,19 @@ use Tobyz\JsonApiServer\Schema\Type\Number;
 /**
  * Describes a single field against synthetic contexts.
  *
- * Visibility fails closed: a field is visible only when a read mode says so,
- * and a check that throws counts as "not visible". Writability fails open and
- * is flagged `conditional`. Requirements are described per write
- * mode: `required` when unconditional, `requiredWhen` for Laravel's conditional
- * required rules, and `requiredConditional` when a required-type rule cannot
- * be described, so the server decides. Create fills in the default of a missing
- * field before validating: a non-empty static default lifts the requirement, a
- * closure default leaves it to the server. Constraints come from the same
- * evaluated rules: `constraints` for create (or update, when the field cannot
- * be created), and `constraintsOnUpdate` when update's differ.
+ * Visibility fails closed: a field is visible only when a read mode says so, and
+ * a check that throws counts as "not visible". Writability fails open and is
+ * flagged `conditional`. Requirements are described per write mode: `required`
+ * when unconditional, `requiredWhen` for Laravel's conditional required rules,
+ * and `requiredConditional` when a required-type rule cannot be described, or a
+ * `Rule::when()` may require the field or make it nullable, so the server
+ * decides. Create fills in the default of a missing field before validating: a
+ * non-empty static default lifts the requirement, a closure default leaves it to
+ * the server, and so does a `Rule::when()` next to either. Constraints come from
+ * the same evaluated rules: `constraints` for create (or update, when the field
+ * cannot be created), and `constraintsOnUpdate` when update's differ. A field
+ * whose value the server changes before validating it has neither, and no
+ * condition on it is described: the server decides.
  *
  * @internal Not part of the extension API; use the extenders.
  *
@@ -113,7 +117,7 @@ class FieldDescriber
     public function describe(Field $field, AbstractDatabaseResource $resource, array $contexts, array $sortable, array $writeModes = ['create', 'update']): ?array
     {
         try {
-            return $this->describeField($field, $resource, $contexts, $sortable, $writeModes, true);
+            return $this->describeField($field, $resource, $contexts, $sortable, $writeModes, ! $this->changesBeforeValidation($field, $resource));
         } catch (Throwable $e) {
             // Fail closed on rules that cannot be inspected: the field is still
             // described, but the server decides what it requires and accepts.
@@ -121,6 +125,17 @@ class FieldDescriber
 
             return $this->describeField($field, $resource, $contexts, $sortable, $writeModes, false);
         }
+    }
+
+    /**
+     * Whether the rules may see another value than the one the client sent.
+     *
+     * @see \Flarum\Api\Endpoint\Create::setUp()
+     */
+    public function changesBeforeValidation(Field $field, AbstractDatabaseResource $resource): bool
+    {
+        return $field->deserializer !== null
+            || (new ReflectionMethod($resource, 'mutateDataBeforeValidation'))->class !== AbstractDatabaseResource::class;
     }
 
     /**
@@ -160,7 +175,7 @@ class FieldDescriber
                     $requirements = [
                         'always' => false,
                         'when' => [],
-                        'undescribable' => $filledIn === null && array_filter($requirements) !== [],
+                        'undescribable' => ($filledIn === null && array_filter($requirements) !== []) || RuleHints::hasConditionalRules($rules[$mode]),
                     ];
 
                     // The client only needs to check a value it sends, as next to `sometimes`.
@@ -228,7 +243,7 @@ class FieldDescriber
 
             $description += $this->constraintsByMode($field, $kind, $rules, $contexts, $requiredModes, $description['label']);
 
-            if ($enumLabels = $this->enumLabels($resource->type(), $field->name, $this->enumValues($description))) {
+            if ($enumLabels = $this->enumLabels($resource->type(), $field->name, $this->enumValues($field, $description))) {
                 $description['enumLabels'] = $enumLabels;
             }
 
@@ -342,19 +357,24 @@ class FieldDescriber
     }
 
     /**
-     * The enum values the field accepts, in any write mode.
+     * The enum values to label: those the field accepts in any write mode, and those its
+     * type lists when the actor can see the field. The server does not enforce the latter.
      *
      * @param array<string, mixed> $description
      * @return list<string>
      */
-    protected function enumValues(array $description): array
+    protected function enumValues(Field $field, array $description): array
     {
+        $schemas = [(array) ($description['constraints'] ?? []), (array) ($description['constraintsOnUpdate'] ?? [])];
+
+        if ($field instanceof Attribute && $field->type && ($description['visible'] ?? true)) {
+            $schemas[] = $field->type->schema();
+        }
+
         $values = [];
 
-        foreach (['constraints', 'constraintsOnUpdate'] as $key) {
-            $constraints = (array) ($description[$key] ?? []);
-
-            array_push($values, ...($constraints['enum'] ?? []), ...($constraints['items']['enum'] ?? []));
+        foreach ($schemas as $schema) {
+            array_push($values, ...($schema['enum'] ?? []), ...($schema['items']['enum'] ?? []));
         }
 
         return array_values(array_unique(array_map('strval', $values)));
