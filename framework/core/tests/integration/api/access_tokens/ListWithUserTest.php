@@ -15,6 +15,7 @@ use Flarum\Http\AccessToken;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -27,7 +28,7 @@ class ListWithUserTest extends TestCase
 
     private const int HIDDEN_GROUP = 10;
     private const int TOKEN_MODERATORS = 11;
-    private const int OWNER_COUNT = 6;
+    private const int OWNER_COUNT = 12;
 
     protected function setUp(): void
     {
@@ -48,7 +49,7 @@ class ListWithUserTest extends TestCase
         for ($i = 0; $i < self::OWNER_COUNT; $i++) {
             $userId = 20 + $i;
             $users[] = ['id' => $userId, 'username' => 'owner'.$userId, 'email' => 'owner'.$userId.'@machine.local', 'is_email_confirmed' => 1];
-            $tokens[] = ['id' => 200 + $i, 'token' => 'token'.$userId, 'user_id' => $userId, 'type' => 'developer', 'last_activity_at' => $time, 'created_at' => $time];
+            $tokens[] = ['id' => 200 + $i, 'token' => 'token'.$userId, 'user_id' => $userId, 'type' => 'developer', 'last_activity_at' => $time, 'created_at' => $time->copy()->subDay()];
         }
 
         $this->prepareDatabase([
@@ -135,44 +136,44 @@ class ListWithUserTest extends TestCase
         }
     }
 
-    /**
-     * Serializing each included owner checks `editCredentials` for the email field, which asks
-     * `isAdmin()` and so reads the owner's groups: they are eager loaded, not one query per owner.
-     */
-    #[Test]
-    public function owners_groups_are_loaded_in_one_query()
+    public static function listings(): iterable
     {
-        $this->app();
+        yield 'admin' => [1, []];
+        yield 'admin, with owners' => [1, ['include' => 'user']];
+        yield 'token moderator' => [5, []];
+        yield 'token moderator, with owners' => [5, ['include' => 'user']];
+    }
 
+    #[Test]
+    #[DataProvider('listings')]
+    public function the_query_count_does_not_grow_with_the_tokens(int $actor, array $query)
+    {
+        // The first request also fills caches that later ones read.
+        $this->countQueries($actor, $query, 2);
+
+        $this->assertSame(
+            $this->countQueries($actor, $query, 2),
+            $this->countQueries($actor, $query, self::OWNER_COUNT)
+        );
+    }
+
+    private function countQueries(int $actor, array $query, int $limit): int
+    {
         $db = $this->database();
         $db->flushQueryLog();
         $db->enableQueryLog();
 
-        [$status, $body, $raw] = $this->list(1, ['include' => 'user']);
+        // The oldest tokens each have an owner of their own.
+        [$status, $body, $raw] = $this->list($actor, $query + ['sort' => 'createdAt', 'page' => ['limit' => $limit]]);
 
-        $log = $db->getQueryLog();
+        $count = count($db->getQueryLog());
         $db->disableQueryLog();
 
         $this->assertSame(200, $status, $raw);
+        $this->assertCount($limit, $body['data']);
+        $this->assertCount($limit, array_unique(array_column(array_column($body['data'], 'attributes'), 'userId')));
 
-        $owners = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'users' && (int) $r['id'] >= 20);
-        $this->assertCount(self::OWNER_COUNT, $owners);
-
-        $perOwner = 0;
-
-        foreach ($log as $query) {
-            if (stripos($query['query'], 'group_user') === false || stripos($query['query'], ' in (') !== false) {
-                continue;
-            }
-
-            foreach ($query['bindings'] as $binding) {
-                if ((int) $binding >= 20) {
-                    $perOwner++;
-                }
-            }
-        }
-
-        $this->assertSame(0, $perOwner, "Token owners' groups were loaded one owner at a time ($perOwner queries).");
+        return $count;
     }
 
     #[Test]

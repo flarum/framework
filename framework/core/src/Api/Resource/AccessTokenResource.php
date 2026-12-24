@@ -73,8 +73,8 @@ class AccessTokenResource extends AbstractDatabaseResource
                 ->authenticated(),
             Endpoint\Index::make()
                 ->authenticated()
-                // Serializing an included owner checks `editCredentials`, which reads their groups.
-                ->eagerLoadWhenIncluded(['user' => ['user.groups']])
+                // `canDelete` asks the policy about each token's owner, which reads their groups.
+                ->eagerLoad(['user.groups'])
                 ->paginate(),
         ];
     }
