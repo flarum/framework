@@ -11,6 +11,8 @@ namespace Flarum\Forum;
 
 use Flarum\Foundation\ValidationException;
 use Flarum\Frontend\Assets;
+use Flarum\Frontend\Compiler\FileVersioner;
+use Flarum\Frontend\Compiler\VersionerInterface;
 use Flarum\Frontend\RecompileFrontendAssets;
 use Flarum\Locale\LocaleManager;
 use Flarum\Settings\Event\Saved;
@@ -21,8 +23,8 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Filesystem\FilesystemAdapter;
 use League\Flysystem\Filesystem;
 use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
-use Less_Exception_Parser;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use Throwable;
 
 /**
  * @internal
@@ -84,8 +86,8 @@ class ValidateCustomLess
         // recompile of the CSS to see if this custom LESS will break
         // anything. In order to do that, we will temporarily override the
         // settings repository with the new settings so that the recompile
-        // is effective. We will also use a dummy filesystem so that nothing
-        // is actually written yet.
+        // is effective. We will also use a dummy filesystem and versioner so
+        // that nothing is actually written yet.
 
         $settings = $this->container->make(SettingsRepositoryInterface::class);
 
@@ -99,26 +101,27 @@ class ValidateCustomLess
         $assetsDir = $this->assets->getAssetsDir();
 
         $adapter = new InMemoryFilesystemAdapter();
-        $this->assets->setAssetsDir(new FilesystemAdapter(new Filesystem($adapter), $adapter));
+        $dummyDir = new FilesystemAdapter(new Filesystem($adapter), $adapter);
+        $this->assets->setAssetsDir($dummyDir);
 
-        $this->settings->delete('custom_less_error');
+        $versioner = $this->container->make(VersionerInterface::class);
+        $this->container->instance(VersionerInterface::class, new FileVersioner($dummyDir));
 
         try {
-            $this->assets->makeCss()->commit();
+            $css = $this->assets->makeCss();
+            $css->rejectInvalidCustomLess();
+            $css->commit();
 
             foreach ($this->locales->getLocales() as $locale => $name) {
                 $this->assets->makeLocaleCss($locale)->commit();
             }
-        } catch (Less_Exception_Parser $e) {
+        } catch (Throwable $e) {
             throw new ValidationException(['custom_less' => $e->getMessage()]);
+        } finally {
+            $this->assets->setAssetsDir($assetsDir);
+            $this->container->instance(VersionerInterface::class, $versioner);
+            $this->container->instance(SettingsRepositoryInterface::class, $settings);
         }
-
-        if (! empty($this->settings->get('custom_less_error'))) {
-            throw new ValidationException(['custom_less' => $this->settings->get('custom_less_error')]);
-        }
-
-        $this->assets->setAssetsDir($assetsDir);
-        $this->container->instance(SettingsRepositoryInterface::class, $settings);
     }
 
     /**
@@ -145,6 +148,9 @@ class ValidateCustomLess
         if (! isset($event->settings['custom_less']) && ! $this->hasDirtyCustomLessSettings($event)) {
             return;
         }
+
+        // The trial compile has just passed with these settings.
+        $this->settings->delete('custom_less_error');
 
         // Flag rather than delete, so the stylesheets already referenced by
         // served pages keep resolving until their replacements exist. The

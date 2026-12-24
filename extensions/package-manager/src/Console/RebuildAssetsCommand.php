@@ -50,11 +50,8 @@ class RebuildAssetsCommand extends AbstractCommand
         $markDirty = (bool) $this->input->getOption('mark-dirty');
 
         /*
-         * A custom LESS error recorded during the update window is retried,
-         * not trusted. Flarum leaves the custom LESS out for as long as the
-         * flag is set, and the flag was written by a request that compiled new
-         * LESS with old PHP. Cleared here, it is set again by the compile below
-         * only if the custom LESS genuinely fails, and then this says so.
+         * Core 2.1.0 leaves the custom LESS out for as long as an error is
+         * recorded, even one from a request that ran mid-update.
          */
         $hadError = (string) $settings->get('custom_less_error', '');
 

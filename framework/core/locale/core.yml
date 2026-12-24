@@ -186,6 +186,8 @@ core:
       edit_footer_button: => core.ref.custom_footer_title
       edit_header_button: => core.ref.custom_header_title
       email_logo_heading: Email logo
+      email_logo_height_help: "How tall the logo is in emails, in pixels, from 20 to 100. Very wide logos are shown less tall, so they fit. If the logo doesn't get taller, or looks blurry, upload it again."
+      email_logo_height_label: Email logo height
       email_logo_text: "Upload an image to be displayed at the top of emails. It's saved in a format every email client can show. If you don't upload one, emails use a copy of your logo. If your emails show the forum title instead of your logo, upload your logo again."
       enter_hex_message: Please enter a hexadecimal color code.
       app_icon_background_help: "Fills the transparent parts of the app icon on iPhones and iPads, the space around it on Android, and the splash screen."
@@ -865,6 +867,7 @@ core:
       send_button: Send Password Reset Email
       text: Click the button below and check your email for a link to change your password.
       title: => core.ref.change_password
+      too_many_requests_message: => core.ref.too_many_password_reset_requests_message
 
     # These translations are used by the composer controls.
     composer:
@@ -934,6 +937,7 @@ core:
       submit_button: Recover Password
       text: Enter your email address and we will send you a link to reset your password.
       title: Forgot Password
+      too_many_requests_message: => core.ref.too_many_password_reset_requests_message
 
     # These translations are used in the header and session dropdown menu.
     header:
@@ -1434,6 +1438,7 @@ core:
       gambit_plus_button_a11y_label: Add a positive filter
       gambit_minus_button_a11y_label: Add a negative filter
       title: Search
+      failed_text: Something went wrong with this search.
       no_results_text: It looks like there are no results here.
       no_search_text: You have not searched for anything yet.
       options_heading: Search options
@@ -1744,6 +1749,7 @@ core:
     title_az: Title (A–Z)
     title_za: Title (Z–A)
     too_many_login_attempts_message: Too many failed attempts to log in. Please wait a few minutes, then try again.
+    too_many_password_reset_requests_message: Too many password reset requests. Please wait a few minutes, then try again.
     top: Top
     username: Username
     username_or_email_placeholder: Username or Email

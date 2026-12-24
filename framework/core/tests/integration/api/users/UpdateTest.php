@@ -259,6 +259,9 @@ class UpdateTest extends TestCase
     #[Test]
     public function users_can_request_email_change_in_moderate_intervals()
     {
+        // We don't want to delay tests too long.
+        EmailChangeThrottler::$timeout = 1;
+
         for ($i = 0; $i < 2; $i++) {
             $response = $this->send(
                 $this->request('PATCH', '/api/users/3', [
@@ -276,8 +279,6 @@ class UpdateTest extends TestCase
                 ])
             );
 
-            // We don't want to delay tests too long.
-            EmailChangeThrottler::$timeout = 1;
             sleep(EmailChangeThrottler::$timeout + 1);
         }
 

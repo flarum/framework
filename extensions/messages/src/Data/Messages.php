@@ -10,6 +10,7 @@
 namespace Flarum\Messages\Data;
 
 use Flarum\Gdpr\Data\Type;
+use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogMessage;
 use Flarum\Messages\DialogMessageFlag;
 use Flarum\Messages\UserDialogState;
@@ -35,8 +36,7 @@ class Messages extends Type
 
         DialogMessage::query()
             ->where('user_id', $this->user->id)
-            ->orderBy('created_at')
-            ->each(function (DialogMessage $message) use (&$export) {
+            ->eachById(function (DialogMessage $message) use (&$export) {
                 $export[] = [
                     "messages/message-{$message->id}.json" => $this->encodeForExport(
                         Arr::only($message->toArray(), ['content', 'created_at', 'ip_address', 'dialog_id'])
@@ -67,13 +67,24 @@ class Messages extends Type
     {
         $messages = DialogMessage::query()->where('user_id', $this->user->id);
 
+        // Reports go with the messages they are of.
+        if (DialogMessageFlag::stored()) {
+            Dialog::deleteDesertedAfter(
+                $this->user,
+                DialogMessageFlag::query()->whereIn('dialog_message_id', (clone $messages)->select('id'))
+            );
+        }
+
         // In one statement up front, rather than one per message below.
         DialogMessage::deleteNotificationsAbout((clone $messages)->select('id')->toBase());
 
         // One at a time, so each repairs its conversation's pointers.
-        DialogMessage::withoutDeletingNotifications(
-            fn () => $messages->each(fn (DialogMessage $message) => $message->delete())
-        );
+        DialogMessage::withoutDeletingNotifications(function () use ($messages) {
+            // By ID: paging by offset skips rows as those before them are deleted.
+            foreach ($messages->lazyById() as $message) {
+                $message->delete();
+            }
+        });
 
         $this->deleteFromReports();
     }
@@ -86,7 +97,7 @@ class Messages extends Type
      */
     protected function deleteFromReports(): void
     {
-        if (! (new DialogMessageFlag())->getConnection()->getSchemaBuilder()->hasTable('dialog_message_flags')) {
+        if (! DialogMessageFlag::stored()) {
             return;
         }
 

@@ -157,8 +157,8 @@ class LessParseCacheTest extends TestCase
     #[Test]
     public function every_parser_is_released_when_bad_custom_less_makes_the_compile_retry(): void
     {
-        // Custom LESS that fails to compile sends compile() into itself without
-        // it, with a second parser. Neither attempt's parser may outlive the
+        // Custom LESS that fails to compile is left out of a second attempt,
+        // with a second parser. Neither attempt's parser may outlive the
         // compile.
         $parsers = [];
 

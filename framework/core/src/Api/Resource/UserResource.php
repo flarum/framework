@@ -459,6 +459,10 @@ class UserResource extends AbstractDatabaseResource
                 ->get(function (User $user, Context $context) {
                     return $context->getActor()->can('editGroups', $user);
                 }),
+            Schema\Boolean::make('canModerateAccessTokens')
+                ->get(function (User $user, Context $context) {
+                    return $context->getActor()->can('moderateAccessTokens', $user);
+                }),
             Schema\Boolean::make('canDelete')
                 ->get(function (User $user, Context $context) {
                     return $context->getActor()->can('delete', $user);

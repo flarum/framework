@@ -30,6 +30,11 @@ class DialogServiceProvider extends AbstractServiceProvider
         // key would otherwise cascade and delete the messages outright.
         User::deleting(function (User $user) {
             DialogMessage::query()->where('user_id', $user->id)->update(['user_id' => null]);
+
+            // A member's reports go with their account, by the foreign key.
+            if (DialogMessageFlag::stored()) {
+                Dialog::deleteDesertedAfter($user, DialogMessageFlag::query()->where('user_id', $user->id));
+            }
         });
     }
 }

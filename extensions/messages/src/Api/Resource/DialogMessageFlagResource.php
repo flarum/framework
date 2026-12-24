@@ -225,8 +225,18 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
     public function delete(object $model, OriginalContext $context): void
     {
         $message = $model->message;
+        // Read outside the transaction, which would otherwise not see a member
+        // who leaves while it waits for the conversation's lock.
+        $dialog = $message?->dialog;
 
-        $count = DialogMessageFlag::query()->where('dialog_message_id', $model->dialog_message_id)->delete();
+        // Together, and before anyone is told: once its last report is gone,
+        // nothing comes back for a conversation nobody is in any more.
+        $count = $model->getConnection()->transaction(function () use ($model, $dialog): int {
+            $count = DialogMessageFlag::query()->where('dialog_message_id', $model->dialog_message_id)->delete();
+            $dialog?->deleteIfDeserted();
+
+            return $count;
+        });
 
         if ($count) {
             $this->events->dispatch(new Dismissed($model->dialog_message_id, $message?->dialog_id, $message?->user_id, $count, $context->getActor()));

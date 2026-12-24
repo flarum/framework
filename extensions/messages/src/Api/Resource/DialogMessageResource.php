@@ -442,6 +442,11 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
     {
         $dialog = ! $groups && count($users) === 1 ? Dialog::for($model, $users) : Dialog::startGroup($actor);
 
+        // The endpoint only checks this for a request that names the dialog.
+        if (! $dialog->wasRecentlyCreated) {
+            $actor->assertCan('sendMessage', $dialog);
+        }
+
         $dialog->groups()->attach($groups);
 
         // Only members not yet in the dialog are added: syncing them all

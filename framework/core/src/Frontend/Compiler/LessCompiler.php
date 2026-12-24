@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Less_Exception_Parser;
 use Less_Parser;
 use Less_Tree;
+use Throwable;
 
 /**
  * @internal
@@ -26,6 +27,7 @@ class LessCompiler extends RevisionCompiler
     protected ?Collection $lessImportOverrides = null;
     protected ?Collection $fileSourceOverrides = null;
     protected ?string $fontsDir = null;
+    protected bool $rejectsInvalidCustomLess = false;
 
     public function getCacheDir(): string
     {
@@ -72,6 +74,15 @@ class LessCompiler extends RevisionCompiler
     }
 
     /**
+     * Throw when the custom LESS does not compile, rather than leave it out and
+     * record the error. For trying out a value that isn't saved.
+     */
+    public function rejectInvalidCustomLess(): void
+    {
+        $this->rejectsInvalidCustomLess = true;
+    }
+
+    /**
      * Resolve an `@import` against the permitted directories, and refuse it
      * otherwise.
      *
@@ -93,8 +104,8 @@ class LessCompiler extends RevisionCompiler
      * path and `$_SERVER['DOCUMENT_ROOT']` for an absolute one. The first that
      * holds a file wins, and the path is joined on unresolved, so `/../..`
      * climbs out of either. Custom LESS has no directory of its own, as it is
-     * a string source, and compile() empties the other two, so this is the
-     * only resolver a path written in custom LESS can reach.
+     * a string source, and compileSources() empties the other two, so this is
+     * the only resolver a path written in custom LESS can reach.
      *
      * That does not extend to a path written in a trusted file. A
      * `data-uri()`, an image function or an `@import "@{var}"` there resolves
@@ -158,16 +169,58 @@ class LessCompiler extends RevisionCompiler
     }
 
     /**
+     * A recorded `custom_less_error` is only a message for the admin, never a
+     * reason to skip the custom LESS: what broke it may be gone, such as a
+     * variable from an extension that was disabled.
+     *
      * @throws \Less_Exception_Parser
      */
     protected function compile(array $sources): string
     {
-        if (! count($sources)) {
-            return '';
+        if (! isset($sources['custom_less']) || $this->rejectsInvalidCustomLess) {
+            return $this->compileSources($sources);
         }
 
-        if (! empty($this->settings->get('custom_less_error'))) {
+        $error = null;
+
+        try {
+            $compiled = $this->compileSources($sources);
+        } catch (Throwable $e) {
+            // Not only Less_Exception_Parser: less.php lets a DivisionByZeroError
+            // and some plain exceptions through.
             unset($sources['custom_less']);
+
+            $compiled = $this->compileSources($sources);
+            $error = $e->getMessage();
+        }
+
+        $this->recordCustomLessError($error);
+
+        return $compiled;
+    }
+
+    protected function recordCustomLessError(?string $error): void
+    {
+        $recorded = $this->settings->get('custom_less_error') ?: null;
+
+        if ($error === $recorded) {
+            return;
+        }
+
+        if ($error === null) {
+            $this->settings->delete('custom_less_error');
+        } else {
+            $this->settings->set('custom_less_error', $error);
+        }
+    }
+
+    /**
+     * @throws \Less_Exception_Parser
+     */
+    protected function compileSources(array $sources): string
+    {
+        if (! count($sources)) {
+            return '';
         }
 
         $maxNestingLevel = ini_get('xdebug.max_nesting_level');
@@ -222,31 +275,7 @@ class LessCompiler extends RevisionCompiler
                 $parser->registerFunction($name, $callback);
             }
 
-            try {
-                $compiled = $this->finalize($parser->getCss());
-
-                if (isset($sources['custom_less']) && $this->settings->get('custom_less_error')) {
-                    $this->settings->delete('custom_less_error');
-                }
-
-                return $compiled;
-                // Less_Exception_Compiler extends Less_Exception_Parser, so this
-                // covers both: a refused import (containImports()) raises the
-                // latter, and must drop the offending custom LESS like any other
-                // bad value rather than taking the whole forum down with it.
-            } catch (Less_Exception_Parser $e) {
-                if (isset($sources['custom_less'])) {
-                    unset($sources['custom_less']);
-
-                    $compiled = $this->compile($sources);
-
-                    $this->settings->set('custom_less_error', $e->getMessage());
-
-                    return $compiled;
-                }
-
-                throw $e;
-            }
+            return $this->finalize($parser->getCss());
         } finally {
             // less.php keeps the last parser, with its whole tree, in a static,
             // so one compile's memory is still held when the next one begins.

@@ -162,6 +162,7 @@ class PostResource extends AbstractDatabaseResource
                     'discussion'
                 ])
                 ->eagerLoad(['user.groups', 'discussion.state'])
+                ->eagerLoadWhenIncluded(['editedUser' => ['editedUser.groups'], 'hiddenUser' => ['hiddenUser.groups']])
                 ->defaultSort('number')
                 ->paginate(static::$defaultLimit),
         ];

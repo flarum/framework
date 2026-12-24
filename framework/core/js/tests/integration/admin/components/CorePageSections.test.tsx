@@ -101,6 +101,7 @@ describe('core admin pages in tabs', () => {
     const logos = mq(AppearancePage, { tab: 'logos' });
 
     expect(logos).toHaveElement('#appearance-logos .acme-near-logos');
+    expect(logos).toHaveElement('#appearance-logos input[type="number"][min="20"][max="100"]');
     expect(logos).toHaveElement('#appearance-logos .acme-after-splash');
 
     const code = mq(AppearancePage, { tab: 'custom-code' });

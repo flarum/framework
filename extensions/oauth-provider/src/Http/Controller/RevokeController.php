@@ -12,6 +12,7 @@ namespace Flarum\OAuthProvider\Http\Controller;
 use Defuse\Crypto\Crypto;
 use Flarum\OAuthProvider\KeyManager;
 use Flarum\OAuthProvider\Models\AccessToken;
+use Flarum\OAuthProvider\Models\AuthCode;
 use Flarum\OAuthProvider\Models\RefreshToken;
 use Flarum\OAuthProvider\Server\AccessTokenVerifier;
 use Flarum\OAuthProvider\Server\Repository\ClientRepository;
@@ -22,9 +23,10 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * OAuth 2.0 Token Revocation (RFC 7009). Revoking either token of a grant
- * revokes its pair too. Unknown tokens, and tokens of other clients, get the
- * same 200 so the endpoint can't be used to probe tokens.
+ * OAuth 2.0 Token Revocation (RFC 7009). Revoking any token of a grant, even
+ * one already rotated, revokes the whole grant: whoever rotated it may not have
+ * been the client. Unknown tokens, and tokens of other clients, get the same
+ * 200 so the endpoint can't be used to probe tokens.
  */
 class RevokeController implements RequestHandlerInterface
 {
@@ -67,11 +69,7 @@ class RevokeController implements RequestHandlerInterface
             return false;
         }
 
-        $updated = AccessToken::query()->where('id', $tokenId)->where('client_id', $clientId)->update(['revoked' => true]);
-
-        if ($updated > 0) {
-            RefreshToken::query()->where('access_token_id', $tokenId)->update(['revoked' => true]);
-        }
+        $this->revokeGrantOf($tokenId, $clientId);
 
         return true;
     }
@@ -92,13 +90,33 @@ class RevokeController implements RequestHandlerInterface
             return false;
         }
 
-        RefreshToken::query()->where('id', $payload['refresh_token_id'])->update(['revoked' => true]);
+        $accessTokenId = RefreshToken::query()->useWritePdo()->whereKey($payload['refresh_token_id'])->value('access_token_id');
 
-        if (isset($payload['access_token_id'])) {
-            AccessToken::query()->where('id', $payload['access_token_id'])->where('client_id', $clientId)->update(['revoked' => true]);
+        if (is_string($accessTokenId)) {
+            $this->revokeGrantOf($accessTokenId, $clientId);
         }
 
         return true;
+    }
+
+    protected function revokeGrantOf(string $accessTokenId, string $clientId): void
+    {
+        // A read replica may not have a token issued moments ago yet.
+        /** @var AccessToken|null $accessToken */
+        $accessToken = AccessToken::query()->useWritePdo()->whereKey($accessTokenId)->where('client_id', $clientId)->first();
+
+        if ($accessToken === null) {
+            return;
+        }
+
+        if ($accessToken->grant_id !== null) {
+            AuthCode::revokeFamily($accessToken->grant_id);
+
+            return;
+        }
+
+        AccessToken::query()->whereKey($accessToken->id)->update(['revoked' => true]);
+        RefreshToken::query()->where('access_token_id', $accessToken->id)->update(['revoked' => true]);
     }
 
     /**
