@@ -117,6 +117,7 @@ describe('DiscussionList shows a discussion once', () => {
 
     await state.loadNext();
 
+    expect(ids()).toEqual(['1', '2', '3']);
     expect(state.getPages().map((page) => page.items.length)).toEqual([2, 2]);
   });
 
@@ -141,5 +142,83 @@ describe('DiscussionList shows a discussion once', () => {
     } finally {
       DiscussionList.prototype.shownPages = original;
     }
+  });
+});
+
+describe('DiscussionList says it is empty', () => {
+  const original = DiscussionList.prototype.shownPages;
+  let state: TestState;
+
+  const list = () => {
+    const root = mq(DiscussionList, { state }).rootEl;
+
+    return {
+      rows: root.querySelectorAll('.DiscussionList-discussions > li').length,
+      placeholder: !!root.querySelector('.Placeholder'),
+      loadMore: !!root.querySelector('.DiscussionList-loadMore .Button'),
+    };
+  };
+
+  const load = (ids: string[]) => {
+    state = new TestState({});
+    state.server = ids.map((id) => app.store.pushObject<Discussion>(makeDiscussion({ id }))!);
+
+    return state.refresh();
+  };
+
+  const hideAll = () => extend(DiscussionList.prototype, 'shownPages', (pages: Discussion[][]) => pages.forEach((page) => page.splice(0)));
+
+  afterEach(() => {
+    DiscussionList.prototype.shownPages = original;
+  });
+
+  test('when there are no discussions', async () => {
+    await load([]);
+
+    expect(list()).toEqual({ rows: 0, placeholder: true, loadMore: false });
+  });
+
+  test('but not before it has loaded', async () => {
+    const loaded = load([]);
+
+    expect(list()).toEqual({ rows: 0, placeholder: false, loadMore: false });
+
+    await loaded;
+  });
+
+  test('when an extension hides all of them', async () => {
+    await load(['1', '2']);
+    hideAll();
+
+    expect(list()).toEqual({ rows: 0, placeholder: true, loadMore: false });
+  });
+
+  test('but not while there are more to load', async () => {
+    await load(['1', '2', '3']);
+    hideAll();
+
+    expect(list()).toEqual({ rows: 0, placeholder: false, loadMore: true });
+
+    await state.loadNext();
+
+    expect(list()).toEqual({ rows: 0, placeholder: true, loadMore: false });
+  });
+
+  // Deck empties a column this way before it loads the next discussions.
+  test('when all of them are taken out, even with more to load', async () => {
+    await load(['1', '2', '3']);
+    state.getPages()[0].items.splice(0);
+
+    expect(state.hasNext()).toBe(true);
+    expect(list()).toEqual({ rows: 0, placeholder: true, loadMore: false });
+  });
+
+  test('but not when an extension adds one', async () => {
+    await load([]);
+
+    const added = app.store.pushObject<Discussion>(makeDiscussion({ id: '9' }))!;
+    extend(DiscussionList.prototype, 'shownPages', (pages: Discussion[][]) => pages.unshift([added]));
+
+    expect(list()).toEqual({ rows: 1, placeholder: false, loadMore: false });
   });
 });
