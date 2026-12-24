@@ -95,7 +95,7 @@ class DialogMessageThrottler
 
         // A message with no dialog opens one, unless the pair already talk
         // directly. A group always opens one.
-        $reaching = $dialogId ? 0 : $this->recipientsOfNewDialog($actor->id, $attributes);
+        $reaching = $dialogId ? 0 : $this->recipientsOfNewDialog($actor, $attributes);
 
         if ($reaching || (! $dialogId && ! empty($attributes['groups']))) {
             // Conversations they opened themselves, by their first messages:
@@ -172,26 +172,22 @@ class DialogMessageThrottler
      * How many people a message with no dialog would open one with: none when
      * it continues the pair's direct conversation.
      */
-    private function recipientsOfNewDialog(int $actorId, array $attributes): int
+    private function recipientsOfNewDialog(User $actor, array $attributes): int
     {
+        $actorId = $actor->id;
         $recipients = array_unique(array_map('intval', array_filter(
             Arr::pluck($attributes['users'] ?? [], 'id'),
             fn (mixed $id) => $id && (int) $id !== $actorId
         )));
 
-        $groups = array_values(array_unique(array_filter(
-            Arr::pluck($attributes['groups'] ?? [], 'id'),
-            fn (mixed $id) => is_int($id) || is_string($id)
-        )));
-        if ($groups && count($groups) <= RecipientGroups::LIMIT) {
-            $actor = User::find($actorId);
-            $allowed = $this->recipientGroups->ids();
-            if ($actor && $actor->hasPermission(RecipientGroups::PERMISSION) && ! array_diff($groups, $allowed)) {
-                return User::query()->where('users.id', '!=', $actorId)
-                    ->where(function ($query) use ($recipients, $groups) {
-                        $query->whereIn('users.id', $recipients)->orWhereHas('groups', fn ($query) => $query->whereIn('groups.id', $groups));
-                    })->count();
-            }
+        $groups = NewRecipients::ids($attributes['groups'] ?? []) ?? [];
+
+        // Unless they may address them all, the message is refused.
+        if ($groups && count($groups) <= RecipientGroups::LIMIT && count($this->recipientGroups->addressable($actor, $groups)) === count($groups)) {
+            return User::query()->where('users.id', '!=', $actorId)
+                ->where(function ($query) use ($recipients, $groups) {
+                    $query->whereIn('users.id', $recipients)->orWhereHas('groups', fn ($query) => $query->whereIn('groups.id', $groups));
+                })->count();
         }
 
         // A group is always new.
