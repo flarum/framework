@@ -38,17 +38,37 @@ class RecipientGroups
     }
 
     /**
-     * How many members the Groups have, besides the actor, counting only those
-     * the actor may address: others are refused anyway, and their size isn't
-     * the actor's to learn from being throttled or not.
+     * Those of the Groups the actor may address. Hidden ones are left out like
+     * missing ones, so neither a refusal nor being throttled reveals them.
+     *
+     * @param int[] $groupIds
+     * @return int[]
+     */
+    public function addressable(User $actor, array $groupIds): array
+    {
+        $groupIds = array_intersect(array_unique($groupIds), $this->ids());
+
+        if (! $groupIds) {
+            return [];
+        }
+
+        return Group::whereVisibleTo($actor)->whereIn('id', $groupIds)->get()
+            ->filter(fn (Group $group) => $this->canAddress($actor, $group))
+            ->map(fn (Group $group) => $group->id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * How many members the Groups the actor may address have, besides the actor.
      *
      * @param int[] $groupIds
      */
     public function countMembers(array $groupIds, User $actor): int
     {
-        $groupIds = array_intersect(array_unique($groupIds), $this->ids());
+        $groupIds = $this->addressable($actor, $groupIds);
 
-        if (! $groupIds || ! $actor->hasPermission(self::PERMISSION)) {
+        if (! $groupIds) {
             return 0;
         }
 

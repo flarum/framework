@@ -10,7 +10,6 @@
 namespace Flarum\Messages;
 
 use Flarum\Foundation\ValidationException;
-use Flarum\Group\Group;
 use Flarum\Locale\Translator;
 use Flarum\Messages\Access\MessagingPermission;
 use Flarum\User\User;
@@ -104,19 +103,28 @@ class NewRecipients
         $groups = self::ids($input) ?? throw new ValidationException(['groups' => $this->translator->trans('flarum-messages.lib.groups_unavailable_message')]);
         $groups = array_values(array_diff($groups, $existing));
 
-        if (count($groups) + ($total ?? count($existing)) > RecipientGroups::LIMIT) {
-            throw new ValidationException(['groups' => $this->translator->trans('flarum-messages.lib.too_many_groups_message', ['count' => RecipientGroups::LIMIT])]);
-        }
+        $this->assertWithinGroupLimit(count($groups));
 
         if ($groups) {
             $actor->assertCan(RecipientGroups::PERMISSION);
-            $found = Group::whereVisibleTo($actor)->whereIn('id', $groups)->get();
-            if ($found->count() !== count($groups) || $found->contains(fn ($group) => ! $this->groups->canAddress($actor, $group))) {
+
+            if (count($this->groups->addressable($actor, $groups)) !== count($groups)) {
                 throw new ValidationException(['groups' => $this->translator->trans('flarum-messages.lib.groups_unavailable_message')]);
             }
         }
 
+        // Counts hidden Groups too, so only for Groups the actor may address:
+        // made-up IDs would otherwise do to find out how many there are.
+        $this->assertWithinGroupLimit(count($groups) + ($total ?? count($existing)));
+
         return $groups;
+    }
+
+    protected function assertWithinGroupLimit(int $count): void
+    {
+        if ($count > RecipientGroups::LIMIT) {
+            throw new ValidationException(['groups' => $this->translator->trans('flarum-messages.lib.too_many_groups_message', ['count' => RecipientGroups::LIMIT])]);
+        }
     }
 
     /**
