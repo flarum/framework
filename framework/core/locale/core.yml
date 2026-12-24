@@ -1256,6 +1256,7 @@ core:
       gambit_plus_button_a11y_label: Add a positive filter
       gambit_minus_button_a11y_label: Add a negative filter
       title: Search
+      failed_text: Something went wrong with this search.
       no_results_text: It looks like there are no results here.
       no_search_text: You have not searched for anything yet.
       options_heading: Search options
