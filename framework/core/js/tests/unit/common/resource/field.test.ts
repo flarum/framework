@@ -93,7 +93,7 @@ describe('renderColumn', () => {
     const thing = app.store.pushObject<Thing>({
       type: 'things',
       id: '1',
-      attributes: { state: 'live', rank: 2, states: ['live', 'draft'], other: 'draft', none: null },
+      attributes: { state: 'live', rank: 2, states: ['live', 'draft'], other: 'constructor', none: null },
     } as any)!;
     const cell = (name: string, kind: 'string' | 'integer' | 'array') =>
       renderColumn(name, { label: name, descriptor: fd(name, kind, { writable: undefined, enumLabels }) }, thing);
@@ -101,7 +101,7 @@ describe('renderColumn', () => {
     expect(cell('state', 'string')).toBe('Published');
     expect(cell('rank', 'integer')).toBe('Second');
     expect(cell('states', 'array')).toBe('Published, draft');
-    expect(cell('other', 'string')).toBe('draft');
+    expect(cell('other', 'string')).toBe('constructor');
     expect(cell('none', 'string')).toBe('');
   });
 });

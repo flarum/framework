@@ -667,7 +667,7 @@ describe('ResourceTable', () => {
 
       const modal = mq(BulkResultModal, { state: {}, animateShow: (cb: () => void) => cb(), animateHide: jest.fn(), ...summary });
 
-      expect(modal).toHaveElementAttr('.BulkResultModal-deleted', 'data-count', '2');
+      expect(modal).toHaveElementAttr('.BulkResultModal-done', 'data-count', '2');
       expect(modal).not.toHaveElement('.BulkResultModal-skipped');
       expect(modal).not.toHaveElement('.BulkResultModal-failed');
 

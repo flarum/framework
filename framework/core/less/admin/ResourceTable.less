@@ -284,12 +284,15 @@
     }
   }
 
+  &-row {
+    background: var(--body-bg);
+  }
+
   &-row.is-selected td {
     background: var(--control-bg) !important;
   }
 
-  // Stays in view when the columns are wider than the table; the header, hovered and selected
-  // backgrounds above win over this one.
+  // Stays in view when the columns are wider than the table, over the row's own background.
   &-actions {
     position: sticky;
     inset-inline-end: 0;
@@ -298,11 +301,20 @@
     white-space: nowrap;
     text-align: end !important;
     padding-block: 0 !important;
-    background: var(--body-bg);
+    background: inherit;
 
     // Each sticky cell is a stacking context: lift the one with the open menu over the rows below.
     &:has(.Dropdown.open) {
       z-index: var(--zindex-dropdown);
+    }
+
+    // Stay lifted while the closing menu sheet slides out.
+    @media @phone {
+      transition: z-index 0s 0.3s;
+
+      &:has(.Dropdown.open) {
+        transition-delay: 0s;
+      }
     }
   }
 

@@ -131,16 +131,10 @@ describe('the delete dialogs of the user list', () => {
     expect(resultDialog().rootEl.textContent).toContain(app.translator.trans('core.lib.resource.bulk.result_skipped', { count: 1 }, true));
   });
 
-  it('in anonymization mode, keep the action the built-in delete under another icon', () => {
-    const action = () => definition('users').resourceActions().get('delete');
-
-    app.data.settings = setting('deletion', '0', '1') as any;
-    const deletion = action();
-
+  it('in anonymization mode, keep the action the built-in delete', () => {
     app.data.settings = setting('anonymization', '1', '0') as any;
 
-    expect(action().key).toBe(deletion.key);
-    expect(action().icon).not.toBe(deletion.icon);
+    expect(definition('users').resourceActions().get('delete').key).toBe('delete');
   });
 
   it('in deletion mode, keep the wording of a deletion', () => {

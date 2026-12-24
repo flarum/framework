@@ -783,7 +783,37 @@ describe('ResourceForm rendering hints', () => {
     expect(editing.out).toHaveElementAttr('input[name=title]', 'minlength', '1');
   });
 
-  test('an enum follows the mode: its choices, or a plain input in the mode without one', async () => {
+  test('a native attribute of create constraints only is not on the edit form; one the definition set is', async () => {
+    class PatchedDefinition extends ResourceDefinition<Thing> {
+      fields() {
+        const fields = super.fields();
+        patchInput(fields, 'price', { min: 5 });
+
+        return fields;
+      }
+    }
+
+    const constraints = { minimum: 1, maximum: 9, multipleOf: 0.5 };
+
+    serve(
+      descriptor([
+        fd('title', 'string', { constraints: { minLength: 2 }, constraintsOnUpdate: {} }),
+        fd('count', 'number', { constraints, constraintsOnUpdate: { filled: true } }),
+        fd('price', 'number', { constraints, constraintsOnUpdate: {} }),
+      ])
+    );
+    const model = app.store.pushObject<Thing>({ type: 'things', id: '13', attributes: { title: 'x', count: 0, price: 6 } } as any)!;
+    const out = mq(ResourceForm, { definition: new PatchedDefinition('things'), model });
+    await flush();
+    out.redraw();
+    const attrs = (name: string) => ['minlength', 'min', 'max', 'step'].map((attr) => out.first(`input[name=${name}]`).getAttribute(attr));
+
+    expect(attrs('title')).toEqual([null, null, null, null]);
+    expect(attrs('count')).toEqual([null, null, null, 'any']);
+    expect(attrs('price')).toEqual([null, '5', null, 'any']);
+  });
+
+  test('an enum follows the mode: its choices, or the input the other constraints imply', async () => {
     const enums = (create?: string[], update?: string[]) => ({
       constraints: create ? { enum: create } : { minLength: 1 },
       constraintsOnUpdate: update ? { enum: update } : { format: 'email' },
@@ -791,6 +821,8 @@ describe('ResourceForm rendering hints', () => {
     const d = descriptor([
       fd('state', 'string', enums(['draft'], ['live', 'archived'])),
       fd('open', 'string', enums(['a'], undefined)),
+      fd('long', 'string', { constraints: { enum: ['a'] }, constraintsOnUpdate: { maxLength: 5000 } }),
+      fd('plain', 'string', { constraints: { enum: ['a'] }, constraintsOnUpdate: {} }),
       fd('closed', 'string', enums(undefined, ['b'])),
     ]);
     const options = (out: any, name: string) =>
@@ -809,7 +841,9 @@ describe('ResourceForm rendering hints', () => {
     const editing = await renderForm(d, app.store.pushObject<Thing>({ type: 'things', id: '8', attributes: { state: 'live' } } as any)!);
 
     expect(options(editing.out, 'state')).toEqual(['live', 'archived']);
-    expect(editing.out).toHaveElement('input[name=open][type=text]');
+    expect(editing.out).toHaveElement('input[name=open][type=email]');
+    expect(editing.out).toHaveElement('textarea[name=long]');
+    expect(editing.out).toHaveElement('input[name=plain][type=text]');
     expect(options(editing.out, 'closed')).toEqual(['b']);
   });
 
@@ -894,6 +928,32 @@ describe('ResourceForm rendering hints', () => {
 
     expect(labels('state')).toEqual(['', 'Mine']);
     expect(labels('kind')).toEqual(['Pick one', 'b']);
+  });
+
+  test('an input the definition set itself stays on update, whichever mode has an enum', async () => {
+    class PatchedDefinition extends ResourceDefinition<Thing> {
+      fields() {
+        const fields = super.fields();
+        patchInput(fields, 'body', { type: 'textarea' });
+        patchInput(fields, 'rank', { type: 'enum', choices: [['1', 'First']] });
+
+        return fields;
+      }
+    }
+
+    serve(
+      descriptor([
+        fd('body', 'string', { constraints: { minLength: 1 }, constraintsOnUpdate: { enum: ['a'] } }),
+        fd('rank', 'integer', { constraints: { enum: ['1'] }, constraintsOnUpdate: { minimum: 1 } }),
+      ])
+    );
+    const model = app.store.pushObject<Thing>({ type: 'things', id: '14', attributes: { body: 'a', rank: 1 } } as any)!;
+    const out = mq(ResourceForm, { definition: new PatchedDefinition('things'), model });
+    await flush();
+    out.redraw();
+
+    expect(out).toHaveElement('textarea[name=body]');
+    expect(out).toHaveElement('select[name=rank] option[value="1"]');
   });
 
   test('ui.group renders fieldsets after the ungrouped fields, in first-appearance order', async () => {

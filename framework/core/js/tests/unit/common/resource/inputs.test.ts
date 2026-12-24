@@ -435,11 +435,12 @@ describe('filter and field resolvers', () => {
     resolveFilterInput(filter, d, defaultFilterResolvers()) as InputSpec;
 
   test('enum choices are labelled by enumLabels, raw values otherwise', () => {
-    const field = fd('status', 'string', { constraints: { enum: ['draft', 'live'] }, enumLabels: { draft: 'Draft' } });
+    const field = fd('status', 'string', { constraints: { enum: ['draft', 'live', 'toString'] }, enumLabels: { draft: 'Draft' } });
 
     expect((resolveInput(field, defaultInputResolvers()).input as InputSpec).choices).toEqual([
       ['draft', 'Draft'],
       ['live', 'live'],
+      ['toString', 'toString'],
     ]);
     expect(filterInput({ key: 'status', kind: 'enum', enum: ['draft', 'live'], enumLabels: { live: 'Live' } }, field).choices).toEqual([
       ['draft', 'draft'],

@@ -34,12 +34,16 @@ export function isClearable(descriptor: FieldDescriptor): boolean {
   return !!(descriptor.nullable || descriptor.requiredConditional);
 }
 
+/** A value's own entry in `labels` (the descriptor's server-translated `enumLabels`), else the value. */
+export function valueLabel(value: string, labels: Record<string, string> = {}): string {
+  return Object.prototype.hasOwnProperty.call(labels, value) ? labels[value] : value;
+}
+
 /**
- * `[value, label]` pairs in the given order, each labelled by `labels[value]` (the descriptor's
- * server-translated `enumLabels`), else by the raw value.
+ * `[value, label]` pairs in the given order, labelled by `valueLabel()`.
  */
 export function choices(values: string[], labels: Record<string, string> = {}): [string, string][] {
-  return values.map((value) => [value, labels[value] ?? value]);
+  return values.map((value) => [value, valueLabel(value, labels)]);
 }
 
 /**

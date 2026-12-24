@@ -4,7 +4,7 @@ import type Mithril from 'mithril';
 import type { ModelIdentifier } from '../Model';
 import type ItemList from '../utils/ItemList';
 import { isRelation } from './descriptor';
-import { relatedRecordLabel } from './resolvers';
+import { relatedRecordLabel, valueLabel } from './resolvers';
 import type { Field, InputSpec, SaveData } from './types';
 
 /**
@@ -131,7 +131,7 @@ export function renderColumn<M extends Model>(key: string, field: Field<M>, mode
     if (item === null || item === undefined) return '';
     if (typeof item === 'object') return JSON.stringify(item);
 
-    return field.descriptor?.enumLabels?.[String(item)] ?? String(item);
+    return valueLabel(String(item), field.descriptor?.enumLabels);
   };
 
   return Array.isArray(value) ? value.map(text).join(', ') : text(value);

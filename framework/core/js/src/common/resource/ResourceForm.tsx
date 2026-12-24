@@ -11,7 +11,6 @@ import type Mithril from 'mithril';
 import { constraintsFor } from './constraints';
 import { snapshot } from './field';
 import type InputFactory from './inputs/InputFactory';
-import { choices, isClearable } from './resolvers';
 import type ResourceDefinition from './ResourceDefinition';
 import ResourceFormState from './ResourceFormState';
 import type { Field, FieldContext, FieldDescriptor, FormMode, InputSpec } from './types';
@@ -82,7 +81,7 @@ function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefine
   const inferred = nativeAttrs(descriptor, 'create');
   const own: InputSpec = { ...spec };
 
-  Object.keys(attrs).forEach((key) => {
+  Object.keys({ ...inferred, ...attrs }).forEach((key) => {
     if (own[key] !== undefined && (own[key] === inferred[key] || (key === 'step' && own.step === (descriptor.kind === 'integer' ? 1 : 'any')))) {
       delete own[key];
     }
@@ -92,27 +91,24 @@ function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefine
 }
 
 /**
- * An inferred input with the `enum` of `constraintsOnUpdate` on update: a select with its choices, or
- * a plain input without one. A type or choices the definition set itself stay.
+ * On update, an inferred input of a field with an `enum` in either mode is inferred again from
+ * `constraintsOnUpdate`, keeping what the definition changed on it. An input whose type or choices
+ * the definition set itself stays, as does any other: a textarea must not turn into a text input.
  */
 function inputInMode<M extends Model>(spec: InputSpec, descriptor: FieldDescriptor | undefined, state: ResourceFormState<M>): InputSpec {
-  if (!descriptor?.constraintsOnUpdate || state.isCreating()) return spec;
+  const constraints = descriptor?.constraintsOnUpdate;
 
-  const { constraints, constraintsOnUpdate, enumLabels, ui } = descriptor;
-  const updated = constraintsOnUpdate.enum && choices(constraintsOnUpdate.enum, enumLabels);
+  if (!constraints || state.isCreating() || !(constraints.enum || descriptor.constraints?.enum)) return spec;
 
-  if (!constraints?.enum) {
-    const inferred = descriptor.kind === 'string' && !ui?.widget && ['text', 'email', 'url', 'textarea'].includes(spec.type);
+  const created = state.definition.fieldInput(descriptor)?.input;
+  const updated = state.definition.fieldInput({ ...descriptor, constraints })?.input;
 
-    return updated && inferred ? { ...spec, type: 'enum', choices: updated, nullable: isClearable(descriptor) } : spec;
-  }
+  if (typeof created !== 'object' || typeof updated !== 'object') return spec;
+  if (spec.type !== created.type || snapshot(spec.choices) !== snapshot(created.choices)) return spec;
 
-  if (spec.type !== 'enum' || snapshot(spec.choices) !== snapshot(choices(constraints.enum, enumLabels))) return spec;
-  if (updated) return { ...spec, choices: updated };
+  const own = Object.entries(spec).filter(([key, value]) => !(key in created) || snapshot(value) !== snapshot(created[key]));
 
-  const { choices: _choices, nullable: _nullable, ...own } = spec;
-
-  return { ...own, type: 'text' };
+  return { ...updated, ...Object.fromEntries(own) };
 }
 
 /**

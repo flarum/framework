@@ -26,7 +26,7 @@ export default function extendUserDeletion() {
           label: app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymize_button'),
           icon: 'fas fa-user-secret',
           confirmTitle: (count) => app.translator.trans('flarum-gdpr.admin.userlist.delete.anonymization_confirmation_title', { count }),
-          // Without it, the result speaks of processed entries, not of deleted ones.
+          // No delete texts, so the result speaks of processed entries.
           result: undefined,
         });
         break;

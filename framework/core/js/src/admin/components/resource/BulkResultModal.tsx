@@ -61,7 +61,7 @@ export default class BulkResultModal<M extends Model = Model, Attrs extends Bulk
   }
 
   /**
-   * `deleted` (the processed count), then `failed` (one line per `failureGroups()` entry) and
+   * `done` (the processed count), then `failed` (one line per `failureGroups()` entry) and
    * `skipped` when they have records.
    */
   bodyItems(): ItemList<Mithril.Children> {
@@ -70,8 +70,8 @@ export default class BulkResultModal<M extends Model = Model, Attrs extends Bulk
     const result = this.attrs.action.result;
 
     items.add(
-      'deleted',
-      <p className="BulkResultModal-deleted" data-count={ok.length}>
+      'done',
+      <p className="BulkResultModal-done" data-count={ok.length}>
         {forCount(result?.done, ok.length) ?? app.translator.trans('core.lib.resource.bulk.result_processed', { count: ok.length })}
       </p>,
       100
