@@ -32,8 +32,7 @@
         "issues": "https://github.com/flarum/framework/issues",
         "source": "https://github.com/flarum/framework",
         "docs": "https://docs.flarum.org",
-        "forum": "https://discuss.flarum.org",
-        "chat": "https://flarum.org/chat"
+        "forum": "https://discuss.flarum.org"
     },
     "autoload": {
         "psr-4": {
