@@ -118,7 +118,7 @@ class AbandonedExtensionsFetcher
             // Scheduled trigger: only notify about those not yet notified.
             $toNotify = $manual ? array_keys($filtered) : $pending;
 
-            if ($toNotify) {
+            if ($toNotify !== []) {
                 try {
                     $this->notifyAdmins($toNotify, $filtered);
                 } catch (Throwable $e) {
@@ -128,7 +128,7 @@ class AbandonedExtensionsFetcher
                 }
             }
 
-            if ($pending) {
+            if ($pending !== []) {
                 $this->settings->set(self::PENDING_NOTIFICATION_KEY, json_encode([]));
             }
         }

@@ -22,7 +22,7 @@ class AiConfigTest extends TestCase
     {
         return new AiConfig(
             new OverrideSettingsRepository(new UninstalledSettingsRepository(), $settings),
-            new Config(['url' => 'https://forum.test', ...($configPhp ? ['ai' => $configPhp] : [])])
+            new Config(['url' => 'https://forum.test', ...($configPhp !== [] ? ['ai' => $configPhp] : [])])
         );
     }
 

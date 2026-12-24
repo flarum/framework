@@ -137,6 +137,6 @@ class SendRemovalJob extends Job
      */
     protected function users(array $ids): \Illuminate\Support\Collection
     {
-        return $ids ? User::query()->whereIn('id', $ids)->get()->toBase() : collect();
+        return $ids !== [] ? User::query()->whereIn('id', $ids)->get()->toBase() : collect();
     }
 }

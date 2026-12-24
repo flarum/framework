@@ -125,7 +125,7 @@ class RemoveDialogMembersHandler
             $this->refuse($actor, 'users');
         }
 
-        if (! $groups) {
+        if ($groups === []) {
             return;
         }
 

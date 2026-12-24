@@ -47,7 +47,7 @@ class SelfDemotionGuard
         });
 
         // As long as the user is still part of the admin group, all is good
-        if ($adminGroups) {
+        if ($adminGroups !== []) {
             return;
         }
 

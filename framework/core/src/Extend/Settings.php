@@ -128,7 +128,7 @@ class Settings implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        if (! empty($this->defaults)) {
+        if ($this->defaults !== []) {
             $container->extend('flarum.settings.default', function (Collection $defaults) use ($container, $extension) {
                 foreach ($this->defaults as $key => $value) {
                     if ($defaults->has($key)) {
@@ -149,7 +149,7 @@ class Settings implements ExtenderInterface
             });
         }
 
-        if (! empty($this->resetWhen)) {
+        if ($this->resetWhen !== []) {
             foreach ($this->resetWhen as $key => $callback) {
                 Arr::set(
                     SetSettingsController::$resetWhen,
@@ -159,7 +159,7 @@ class Settings implements ExtenderInterface
             }
         }
 
-        if (! empty($this->settings)) {
+        if ($this->settings !== []) {
             (new ApiResource(ForumResource::class))
                 ->fields(function () use ($container) {
                     $settings = $container->make(SettingsRepositoryInterface::class);
@@ -181,7 +181,7 @@ class Settings implements ExtenderInterface
                 ->extend($container, $extension);
         }
 
-        if (! empty($this->lessConfigs)) {
+        if ($this->lessConfigs !== []) {
             $container->extend('flarum.less.config', function (array $existingConfig, Container $container) {
                 $config = $this->lessConfigs;
 
@@ -195,7 +195,7 @@ class Settings implements ExtenderInterface
             });
         }
 
-        if (! empty($this->resetJsCacheFor)) {
+        if ($this->resetJsCacheFor !== []) {
             $container->afterResolving(WhenSavingSettings::class, function (WhenSavingSettings $whenSavingSettings) {
                 $whenSavingSettings->resetJsCacheFor($this->resetJsCacheFor);
             });

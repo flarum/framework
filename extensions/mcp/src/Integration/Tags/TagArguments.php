@@ -77,7 +77,7 @@ class TagArguments
             fn (string $slug) => $slug !== ''
         )));
 
-        if (! $slugs) {
+        if ($slugs === []) {
             return $body;
         }
 
@@ -88,7 +88,7 @@ class TagArguments
 
         $unknown = array_diff($slugs, array_keys($ids));
 
-        if ($unknown) {
+        if ($unknown !== []) {
             throw new ToolError('Unknown tag(s): '.implode(', ', $unknown).'. Call list_tags for the available slugs.');
         }
 

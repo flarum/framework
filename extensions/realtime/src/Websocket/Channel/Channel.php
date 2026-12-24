@@ -111,7 +111,7 @@ class Channel
     {
         $socketIds = array_filter((array) $socketIds);
 
-        if (empty($socketIds)) {
+        if ($socketIds === []) {
             return $this->broadcast($payload);
         }
 

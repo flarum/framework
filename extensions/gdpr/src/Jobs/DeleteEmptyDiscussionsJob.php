@@ -75,7 +75,7 @@ class DeleteEmptyDiscussionsJob extends GdprJob
 
         // One job after another, not side by side: each deletion updates its
         // tags' counts, and parallel ones would overwrite each other.
-        if ($remaining) {
+        if ($remaining !== []) {
             $queue->push(new self($remaining, $this->actorId));
         }
     }

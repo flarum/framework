@@ -32,7 +32,7 @@ class SearchIndex implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        if (empty($this->indexers)) {
+        if ($this->indexers === []) {
             return;
         }
 

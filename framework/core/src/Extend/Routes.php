@@ -160,7 +160,7 @@ class Routes implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        if (empty($this->routes) && empty($this->removedRoutes)) {
+        if ($this->routes === [] && $this->removedRoutes === []) {
             return;
         }
 

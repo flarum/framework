@@ -260,7 +260,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
                     $ids = array_column($this->receipts->for($dialog, $context->getActor())['readers'] ?? [], 'userId');
 
                     // Serialising a user reads their groups for those who may edit them.
-                    return $ids ? User::query()->whereVisibleTo($context->getActor())->whereIn('id', $ids)->with('groups')->get()->all() : [];
+                    return $ids !== [] ? User::query()->whereVisibleTo($context->getActor())->whereIn('id', $ids)->with('groups')->get()->all() : [];
                 }),
             // Individually addressed members, not the members of recipient Groups.
             Schema\Relationship\ToMany::make('users')

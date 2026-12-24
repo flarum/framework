@@ -94,7 +94,7 @@ class AuthorizeEndpointTest extends TestCase
      */
     protected function authorizeRequest(string $method, array $query, array $options = []): ServerRequestInterface
     {
-        $path = '/oauth/authorize'.($query ? '?'.http_build_query($query) : '');
+        $path = '/oauth/authorize'.($query !== [] ? '?'.http_build_query($query) : '');
 
         return $this->request($method, $path, $options)
             ->withQueryParams($query)

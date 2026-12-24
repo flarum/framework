@@ -241,7 +241,7 @@ class Message
     protected function authorizeDialogTyping(Channel $channel, int $dialogId, int $senderId, bool $identified): bool
     {
         $connections = $channel->connections();
-        if (! $connections) {
+        if ($connections === []) {
             return true;
         }
 

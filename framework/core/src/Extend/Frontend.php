@@ -225,7 +225,7 @@ class Frontend implements ExtenderInterface
 
     private function registerAssets(Container $container, string $moduleName): void
     {
-        if (empty($this->css) && empty($this->js) && empty($this->jsDirectory)) {
+        if ($this->css === [] && empty($this->js) && $this->jsDirectory === []) {
             return;
         }
 
@@ -252,7 +252,7 @@ class Frontend implements ExtenderInterface
                 });
             }
 
-            if (! empty($this->jsDirectory)) {
+            if ($this->jsDirectory !== []) {
                 $assets->jsDirectory(function (SourceCollector $sources) use ($moduleName) {
                     foreach ($this->jsDirectory as $path) {
                         $sources->addDirectory($path, $moduleName);
@@ -286,7 +286,7 @@ class Frontend implements ExtenderInterface
 
     private function registerRoutes(Container $container): void
     {
-        if (empty($this->routes) && empty($this->removedRoutes)) {
+        if ($this->routes === [] && $this->removedRoutes === []) {
             return;
         }
 
@@ -313,7 +313,7 @@ class Frontend implements ExtenderInterface
 
     private function registerContent(Container $container): void
     {
-        if (empty($this->content)) {
+        if ($this->content === []) {
             return;
         }
 
@@ -329,7 +329,7 @@ class Frontend implements ExtenderInterface
 
     private function registerPreloads(Container $container): void
     {
-        if (empty($this->preloadArrs)) {
+        if ($this->preloadArrs === []) {
             return;
         }
 
@@ -362,7 +362,7 @@ class Frontend implements ExtenderInterface
 
     private function registerDocumentAttributes(Container $container): void
     {
-        if (empty($this->extraDocumentAttributes)) {
+        if ($this->extraDocumentAttributes === []) {
             return;
         }
 

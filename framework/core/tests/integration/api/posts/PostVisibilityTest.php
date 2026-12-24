@@ -161,7 +161,7 @@ class PostVisibilityTest extends TestCase
                 ->scope(DenyOnDiscussionOne::class, $ability)
         );
 
-        if ($discussionOne) {
+        if ($discussionOne !== []) {
             $this->database()->table('discussions')->where('id', 1)->update($discussionOne);
         }
 

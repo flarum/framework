@@ -166,7 +166,7 @@ class IndexTypingPresence
      */
     public function touchTags(int $userId, array $claimedTagIds): void
     {
-        if (! $this->enabled() || ! class_exists(\Flarum\Tags\Tag::class) || empty($claimedTagIds)) {
+        if (! $this->enabled() || ! class_exists(\Flarum\Tags\Tag::class) || $claimedTagIds === []) {
             return;
         }
 
@@ -226,7 +226,7 @@ class IndexTypingPresence
      */
     protected function composeChannels(array $tagIds): array
     {
-        if (! $tagIds) {
+        if ($tagIds === []) {
             return [];
         }
 
@@ -250,7 +250,7 @@ class IndexTypingPresence
      */
     protected function broadcastTagTyping(string $channelName, array $tagIds, bool $typing): void
     {
-        if (! $tagIds) {
+        if ($tagIds === []) {
             return;
         }
 
