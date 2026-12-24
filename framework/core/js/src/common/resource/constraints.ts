@@ -44,8 +44,9 @@ const matchesRequired: Matches = (value, listed) => {
   return Number(own) === Number(listed) && Math.abs(Number(own)) <= Number.MAX_SAFE_INTEGER;
 };
 
-/** A cleared field holds '' in the form, but may be sent as null. */
-const matchesUnless: Matches = (value, listed) => (value === '' && listed === null) || matchesRequired(value, listed);
+/** An empty field holds '' or [] in the form, but may be sent as null or not at all. */
+const matchesUnless: Matches = (value, listed) =>
+  (listed === null && (value === '' || (Array.isArray(value) && !value.length))) || matchesRequired(value, listed);
 
 /**
  * Whether one `requiredWhen` or `ui.visibleWhen` condition holds for the given form values, keyed
@@ -85,15 +86,15 @@ export function conditionHolds(condition: RequiredCondition, values: Record<stri
  * Whether the field is required in `mode`: unconditionally (`required`), or because one of its
  * `requiredWhen` conditions holds for `values` (the form's current values by field name; omitted
  * means an empty form). `requiredConditional` adds nothing here: the server decides those, and
- * whether an `if` on an empty value ('' or null) applies.
+ * whether an `if` on an absent value (see `isAbsent()`) applies.
  */
 export function isRequired(descriptor: FieldDescriptor, mode: FormMode, values: Record<string, unknown> = {}): boolean {
   if (descriptor.required?.[mode]) return true;
 
   return (descriptor.requiredWhen?.[mode] ?? []).some(
-    // An empty value may be sent as '', as null or not at all, which `required_if` tells apart.
+    // An absent value may be sent as it is, as null or not at all, which `required_if` tells apart.
     (condition) =>
-      !(condition.rule === 'if' && (values[condition.fields[0]] ?? '') === '') &&
+      !(condition.rule === 'if' && isAbsent(values[condition.fields[0]])) &&
       conditionHolds(condition, values, condition.rule === 'unless' ? matchesUnless : matchesRequired)
   );
 }

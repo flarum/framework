@@ -753,7 +753,12 @@ class InferenceTest extends TestCase
         $names = ['nameSingular' => 'Tester', 'namePlural' => 'Testers'];
 
         $this->assertSame(201, $this->createGroup($names + ['codes' => ['abc', 'def']])->getStatusCode());
-        $this->assertSame(422, $this->createGroup($names + ['codes' => ['a', 'b', 'c']])->getStatusCode());
+
+        $response = $this->createGroup($names + ['codes' => ['a', 'b', 'c']]);
+        $body = (string) $response->getBody();
+
+        $this->assertSame(422, $response->getStatusCode(), $body);
+        $this->assertSame('/data/attributes/codes', json_decode($body, true)['errors'][0]['source']['pointer']);
     }
 
     #[Test]

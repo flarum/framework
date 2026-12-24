@@ -249,7 +249,8 @@ class ApiResource implements ExtenderInterface
      * are not published: they check a value the client does not have, so the server
      * decides. The same goes for another field's condition on such a field
      * (`required_with:thatField`), and for one that compares the value of a date or an
-     * array (`required_if:date,2026-01-01`), which Laravel never finds equal.
+     * array (`required_if:date,2026-01-01`): the server compares an object or an array
+     * there, which the form can't judge.
      *
      * A rule's condition runs against a blank record and an empty request, so one
      * that reads either must return false when `$context instanceof DescribeContext`,

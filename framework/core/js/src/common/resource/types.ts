@@ -76,9 +76,10 @@ export interface FieldUiHints {
   /** The attribute that labels a related record. */
   display?: string;
   /**
-   * A string field's input: `'hidden'` gives none, `'color'` the colour preview input, `'icon'` the
-   * icon input, any other value is the input type, rendered by the renderer registered for it on
-   * the form's `InputFactory` (else by `FormGroup`).
+   * A string or array field's input: `'hidden'` gives none (for any kind), `'color'` the colour
+   * preview input, `'icon'` the icon input, any other value is the input type, rendered by the
+   * renderer registered for it on the form's `InputFactory` (else by `FormGroup`). An array field
+   * has no input without one.
    */
   widget?: 'hidden' | 'color' | 'icon' | (string & {});
   placeholder?: string;

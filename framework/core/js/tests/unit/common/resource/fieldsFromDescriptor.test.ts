@@ -215,7 +215,20 @@ describe('fieldsFromDescriptor', () => {
     );
   });
 
-  test('ui.widget only applies to strings', () => {
+  test('ui.widget names the input of an array too, which starts and is sent empty as []', () => {
+    const picker = (nullable: boolean) => single(fd('options', 'array', { nullable, ui: { widget: 'my-picker' } }));
+
+    expect(inputOf(picker(false))).toEqual({ type: 'my-picker' });
+    expect(picker(false).value!(null)).toEqual([]);
+    expect(picker(false).serialize!(['a'])).toEqual({ options: ['a'] });
+
+    for (const value of [[], null]) {
+      expect(picker(false).serialize!(value)).toEqual({ options: [] });
+      expect(picker(true).serialize!(value)).toEqual({ options: null });
+    }
+  });
+
+  test('ui.widget applies to no other kind', () => {
     expect(inputOf(single(fd('count', 'integer', { writable: { update: true }, ui: { widget: 'color' } })))).toMatchObject({ type: 'number' });
   });
 

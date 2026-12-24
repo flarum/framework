@@ -101,8 +101,8 @@ class FieldDescriber
         Arr::class, Boolean::class, Date::class, DateTime::class, FlarumArr::class, Number::class, Str::class,
     ];
 
-    /** Kinds that the server never finds equal to the listed value of a condition: it holds an object or an array. */
-    protected const array NEVER_EQUAL_KINDS = ['date', 'datetime', 'array'];
+    /** Kinds that the server compares as an object or an array with a condition's listed value, which the form can't judge. */
+    protected const array SERVER_COMPARED_KINDS = ['date', 'datetime', 'array'];
 
     /**
      * Lookups are memoised: a descriptor asks for the same keys once per field and mode.
@@ -497,7 +497,7 @@ class FieldDescriber
         foreach ($resource->resolveFields() as $other) {
             if ($other->name === $name) {
                 return $isPrefixed === (($other instanceof Relationship) !== ($field instanceof Relationship))
-                    && ! ($byValue && in_array($this->kind($other), self::NEVER_EQUAL_KINDS, true));
+                    && ! ($byValue && in_array($this->kind($other), self::SERVER_COMPARED_KINDS, true));
             }
         }
 

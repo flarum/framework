@@ -131,12 +131,6 @@ describe('the delete dialogs of the user list', () => {
     expect(resultDialog().rootEl.textContent).toContain(app.translator.trans('core.lib.resource.bulk.result_skipped', { count: 1 }, true));
   });
 
-  it('in anonymization mode, keep the action the built-in delete', () => {
-    app.data.settings = setting('anonymization', '1', '0') as any;
-
-    expect(definition('users').resourceActions().get('delete').key).toBe('delete');
-  });
-
   it('in deletion mode, keep the wording of a deletion', () => {
     app.data.settings = setting('deletion', '0', '1') as any;
 

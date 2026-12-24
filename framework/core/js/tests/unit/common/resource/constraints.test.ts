@@ -113,9 +113,12 @@ describe('field constraints', () => {
     expect(isRequired(d('unless'), 'create', { b: 'y' })).toBe(true);
   });
 
-  test('a cleared field, empty in the form, matches a null in the values of a required `unless`, not of an `if`', () => {
+  test.each([
+    ['cleared field', ''],
+    ['relation without records', []],
+  ])('a %s, empty in the form, matches a null in the values of a required `unless`, not of an `if`', (_case, value) => {
     const required = (rule: 'if' | 'unless', listed: string | null) =>
-      isRequired(fd('a', 'string', { requiredWhen: { create: [{ rule, fields: ['b'], values: [listed] }] } }), 'create', { b: '' });
+      isRequired(fd('a', 'string', { requiredWhen: { create: [{ rule, fields: ['b'], values: [listed] }] } }), 'create', { b: value });
 
     expect(required('unless', null)).toBe(false);
     expect(required('unless', '')).toBe(false);
@@ -123,11 +126,12 @@ describe('field constraints', () => {
     expect(required('if', null)).toBe(false);
   });
 
-  test('a required `if` on a cleared field is left to the server, even with an empty value listed', () => {
-    const d = fd('a', 'string', { requiredWhen: { update: [{ rule: 'if', fields: ['b'], values: ['', 'x'] }] } });
+  test('a required `if` on a cleared field or an empty relation is left to the server, even with an empty value listed', () => {
+    const descriptor = fd('a', 'string', { requiredWhen: { update: [{ rule: 'if', fields: ['b'], values: ['', 'x'] }] } });
 
-    expect(isRequired(d, 'update', { b: '' })).toBe(false);
-    expect(isRequired(d, 'update', { b: 'x' })).toBe(true);
+    expect(isRequired(descriptor, 'update', { b: '' })).toBe(false);
+    expect(isRequired(descriptor, 'update', { b: [] })).toBe(false);
+    expect(isRequired(descriptor, 'update', { b: 'x' })).toBe(true);
   });
 
   test('constraintsFor() uses constraintsOnUpdate on update only', () => {

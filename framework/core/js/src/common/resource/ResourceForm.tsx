@@ -91,9 +91,8 @@ function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefine
 }
 
 /**
- * On update, an inferred input of a field with an `enum` in either mode is inferred again from
- * `constraintsOnUpdate`, keeping what the definition changed on it. An input whose type or choices
- * the definition set itself stays, as does any other: a textarea must not turn into a text input.
+ * Only an `enum` makes the input depend on the mode: a lower length limit must not turn a textarea
+ * into a text input. A type or choices the definition set itself stay.
  */
 function inputInMode<M extends Model>(spec: InputSpec, descriptor: FieldDescriptor | undefined, state: ResourceFormState<M>): InputSpec {
   const constraints = descriptor?.constraintsOnUpdate;
