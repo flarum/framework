@@ -9,8 +9,10 @@
 
 namespace Flarum\Http\Access;
 
+use Flarum\Group\Group;
 use Flarum\User\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class ScopeAccessTokenVisibility
 {
@@ -20,6 +22,11 @@ class ScopeAccessTokenVisibility
             $query->whereRaw('FALSE');
         } elseif (! $actor->hasPermission('moderateAccessTokens')) {
             $query->where('user_id', $actor->id);
+        } elseif (! $actor->isAdmin()) {
+            $query->whereNotIn('user_id', fn (QueryBuilder $query) => $query
+                ->select('user_id')
+                ->from('group_user')
+                ->where('group_id', Group::ADMINISTRATOR_ID));
         }
     }
 }

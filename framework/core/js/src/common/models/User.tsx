@@ -99,6 +99,9 @@ export default class User extends Model {
   canEditGroups() {
     return Model.attribute<boolean | undefined>('canEditGroups').call(this);
   }
+  canModerateAccessTokens() {
+    return Model.attribute<boolean | undefined>('canModerateAccessTokens').call(this);
+  }
   canDelete() {
     return Model.attribute<boolean | undefined>('canDelete').call(this);
   }

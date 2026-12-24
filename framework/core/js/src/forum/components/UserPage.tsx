@@ -273,7 +273,7 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
       );
     }
 
-    if (isActor || app.forum.attribute<boolean>('canModerateAccessTokens')) {
+    if (isActor || user.canModerateAccessTokens()) {
       if (!isActor) {
         items.add('security-separator', <Separator />, -90);
       }

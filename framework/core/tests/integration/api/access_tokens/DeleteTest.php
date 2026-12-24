@@ -88,6 +88,40 @@ class DeleteTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('canModerateDataProvider')]
+    public function moderating_a_users_tokens_and_revoking_one_agree(int $actorId, int $userId, bool $canModerate, bool $canRevoke)
+    {
+        $this->app();
+
+        $actor = User::query()->findOrFail($actorId);
+        $user = User::query()->findOrFail($userId);
+
+        $this->assertSame($canModerate, $actor->can('moderateAccessTokens', $user));
+        $this->assertSame($canRevoke, $actor->can('revoke', $user->accessTokens()->firstOrFail()));
+
+        $response = $this->send(
+            $this->request('GET', "/api/users/$userId", ['authenticatedAs' => $actorId])
+        );
+
+        $body = json_decode((string) $response->getBody(), true);
+
+        $this->assertSame($canModerate, $body['data']['attributes']['canModerateAccessTokens']);
+    }
+
+    public static function canModerateDataProvider(): array
+    {
+        return [
+            'admin, own' => [1, 1, true, true],
+            'admin, member' => [1, 2, true, true],
+            'moderator, member' => [4, 2, true, true],
+            'moderator, admin' => [4, 1, false, false],
+            'member, own' => [2, 2, false, true],
+            'member, other member' => [2, 3, false, false],
+            'member, admin' => [2, 1, false, false],
+        ];
+    }
+
+    #[Test]
     public function user_cannot_delete_current_session_token()
     {
         $responseWithSession = $this->send(
@@ -308,8 +342,8 @@ class DeleteTest extends TestCase
             // Admin can delete any user tokens.
             [1, [1, 2, 3, 4, 5, 6]],
 
-            // User with moderateAccessTokens permission can delete any tokens.
-            [4, [1, 2, 3, 4, 5, 6]],
+            // User with moderateAccessTokens permission can delete any tokens, except admins'.
+            [4, [4, 5, 6]],
 
             // Normal users can only delete their own.
             [2, [4, 5]],
@@ -323,6 +357,9 @@ class DeleteTest extends TestCase
             // Normal users cannot delete other users' tokens.
             [2, [1, 2]],
             [3, [1, 4]],
+
+            // User with moderateAccessTokens permission cannot delete admins' tokens.
+            [4, [1, 2, 3]],
         ];
     }
 }

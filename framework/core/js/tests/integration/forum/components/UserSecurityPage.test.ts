@@ -57,6 +57,61 @@ describe('UserSecurityPage', () => {
     jest.restoreAllMocks();
   });
 
+  test.each([
+    ['leaves, asking for no tokens, when the visitor may not moderate this user', false, ['users'], [['/', null, { replace: true }]]],
+    ['loads the tokens of a user the visitor may moderate', true, ['users', 'access-tokens', 'access-tokens'], []],
+  ])('%s', async (_name, canModerateAccessTokens, requests, redirects) => {
+    app.forum.pushAttributes({ canModerateAccessTokens: true });
+    app.session.user = app.store.pushPayload<User>({ data: { type: 'users', id: '2', attributes: { username: 'mod', slug: 'mod' } } } as any);
+    const other = app.store.pushPayload<User>({
+      data: { type: 'users', id: '4', attributes: { username: 'other', slug: 'other', canModerateAccessTokens } },
+    } as any);
+    jest.spyOn(m.route, 'param').mockReturnValue('other' as any);
+    const set = jest.spyOn(m.route, 'set').mockImplementation(() => {});
+    const find = jest.spyOn(app.store, 'find').mockImplementation((async (type: string) => (type === 'users' ? other : [])) as any);
+
+    mq(UserSecurityPage as any, {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(find.mock.calls.map(([type]) => type)).toEqual(requests);
+    expect(set.mock.calls).toEqual(redirects);
+
+    app.forum.pushAttributes({ canModerateAccessTokens: false });
+    jest.restoreAllMocks();
+  });
+
+  test('a member without the permission can open their own', async () => {
+    const user = app.store.pushPayload<User>({
+      data: { type: 'users', id: '6', attributes: { username: 'plain', slug: 'plain', canModerateAccessTokens: false } },
+    } as any);
+    app.session.user = user;
+    app.forum.pushAttributes({ canModerateAccessTokens: false });
+    jest.spyOn(m.route, 'param').mockReturnValue('plain' as any);
+    const set = jest.spyOn(m.route, 'set').mockImplementation(() => {});
+    const find = jest.spyOn(app.store, 'find').mockImplementation((async (type: string) => (type === 'users' ? user : [])) as any);
+
+    mq(UserSecurityPage as any, {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(find.mock.calls.map(([type]) => type)).toEqual(['users', 'access-tokens', 'access-tokens']);
+    expect(set).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
+
+  test.each([
+    [true, true],
+    [false, false],
+  ])('a profile links to it only when the visitor may moderate that user (%s)', (canModerateAccessTokens, linked) => {
+    const page = ownPage();
+    app.forum.pushAttributes({ canModerateAccessTokens: true });
+    page.user = app.store.pushPayload<User>({
+      data: { type: 'users', id: '5', attributes: { username: 'another', slug: 'another', canModerateAccessTokens } },
+    } as any);
+
+    expect(page.navItems().has('security')).toBe(linked);
+    app.forum.pushAttributes({ canModerateAccessTokens: false });
+  });
+
   describe('when the access tokens fail to load', () => {
     afterEach(() => jest.restoreAllMocks());
 
