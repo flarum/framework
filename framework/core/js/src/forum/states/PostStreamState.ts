@@ -1,6 +1,5 @@
 import app from '../../forum/app';
 import { throttle } from 'throttle-debounce';
-import anchorScroll from '../../common/utils/anchorScroll';
 import type Discussion from '../../common/models/Discussion';
 import type Post from '../../common/models/Post';
 
@@ -47,6 +46,31 @@ export default class PostStreamState {
    */
   scrollAdjustment = 0;
 
+  /**
+   * Ask the next PostStream redraw to keep the post being read where it is on
+   * screen. That redraw uses it up.
+   */
+  keepReaderInPlace = false;
+
+  /**
+   * A page of posts has arrived, or a jump has failed. PostStream ignores
+   * scrolling until then, so it checks once for a reader at either end of the page.
+   */
+  pageArrived = false;
+
+  /**
+   * The height of each post unloaded above the window, by post ID, measured
+   * while it was drawn. PostStream keeps that much empty space above the
+   * posts, so unloading them moves nothing on screen, and draws them back
+   * into it when the reader scrolls there. A jump drops it.
+   */
+  keptHeights = new Map<string, number>();
+
+  /**
+   * The sum of `keptHeights`.
+   */
+  keptSpace = 0;
+
   index = 0;
   number = 1;
 
@@ -79,14 +103,22 @@ export default class PostStreamState {
 
   loadPromise: Promise<void> | null = null;
 
+  /**
+   * Counts the jumps, so that one replaced by a later jump leaves the stream
+   * alone when its posts arrive or fail to load.
+   */
+  protected jumps = 0;
+
   loadNext: () => void;
   loadPrevious: () => void;
 
   constructor(discussion: Discussion, includedPosts: Post[] = []) {
     this.discussion = discussion;
 
-    this.loadNext = throttle(300, this._loadNext);
-    this.loadPrevious = throttle(300, this._loadPrevious);
+    // No trailing call: it would run from a timer, and during momentum iOS can drop scroll writes made outside a frame.
+    // While the reader scrolls, the scroll listener calls again in its next frame.
+    this.loadNext = throttle(300, true, this._loadNext);
+    this.loadPrevious = throttle(300, true, this._loadPrevious);
 
     this.show(includedPosts);
   }
@@ -150,8 +182,9 @@ export default class PostStreamState {
     }
 
     this.paused = true;
+    const jump = ++this.jumps;
 
-    this.loadPromise = this.loadNearNumber(number).catch(() => this.loadFailed());
+    this.loadPromise = this.loadNearNumber(number).catch(() => this.loadFailed(jump));
 
     this.needsScroll = true;
     this.targetPost = { number };
@@ -163,7 +196,9 @@ export default class PostStreamState {
     // start scrolling to items. Calling redraw early causes issues.
     // Since this is only used for external navigation to the post stream, the delay
     // before the stream is moved is not an issue.
-    return this.loadPromise.then(() => m.redraw());
+    return this.loadPromise.then(() => {
+      if (jump === this.jumps) m.redraw();
+    });
   }
 
   /**
@@ -171,8 +206,9 @@ export default class PostStreamState {
    */
   goToIndex(index: number, noAnimation = false): Promise<void> {
     this.paused = true;
+    const jump = ++this.jumps;
 
-    this.loadPromise = this.loadNearIndex(index).catch(() => this.loadFailed());
+    this.loadPromise = this.loadNearIndex(index).catch(() => this.loadFailed(jump));
 
     this.needsScroll = true;
     this.targetPost = { index };
@@ -189,13 +225,16 @@ export default class PostStreamState {
    * the stream stops waiting for the jump, so the reader can scroll and the
    * page that asked for it (such as a discussion still loading) can carry on.
    */
-  protected loadFailed(): void {
+  protected loadFailed(jump: number): void {
+    if (jump !== this.jumps) return;
+
     this.paused = false;
     this.needsScroll = false;
+    this.pageArrived = true;
   }
 
   /**
-   * Clear the stream and load posts near a certain number. Returns a promise.
+   * Load posts near a certain number and show those instead. Returns a promise.
    * If the post with the given number is already loaded, the promise will be
    * resolved immediately.
    */
@@ -204,14 +243,23 @@ export default class PostStreamState {
       return Promise.resolve();
     }
 
-    this.reset();
+    // Placeholders while a stream without posts loads its first. Otherwise the reader keeps the posts they have until
+    // the jump's arrive, also when the request fails.
+    if (!this.visibleEnd) this.reset();
+
+    const jump = this.jumps;
 
     return app.store
       .find<Post[]>('posts', {
         filter: { discussion: this.discussion.id() as string },
         page: { near: number },
       })
-      .then(this.show.bind(this));
+      .then((posts) => {
+        if (jump !== this.jumps) return;
+
+        this.reset();
+        this.show(posts);
+      });
   }
 
   /**
@@ -229,7 +277,11 @@ export default class PostStreamState {
 
     this.reset(start, end);
 
-    return this.loadRange(start, end).then(this.show.bind(this));
+    const jump = this.jumps;
+
+    return this.loadRange(start, end).then((posts) => {
+      if (jump === this.jumps) this.show(posts);
+    });
   }
 
   /**
@@ -238,8 +290,11 @@ export default class PostStreamState {
    */
   startAfterLoadingNext(): number {
     const twoPagesAway = this.visibleEnd - PostStreamState.loadCount * 2;
+    const start = twoPagesAway > this.visibleStart && twoPagesAway >= 0 ? twoPagesAway + PostStreamState.loadCount + 1 : this.visibleStart;
 
-    return twoPagesAway > this.visibleStart && twoPagesAway >= 0 ? twoPagesAway + PostStreamState.loadCount + 1 : this.visibleStart;
+    // Never unload a post still on screen, as on a viewport taller than two pages of posts. `index` is the
+    // viewport's top as the scrubber last measured it, counted from 1; 0 before it has.
+    return this.index ? Math.max(this.visibleStart, Math.min(start, Math.floor(this.index) - 1)) : start;
   }
 
   /**
@@ -249,7 +304,10 @@ export default class PostStreamState {
   endAfterLoadingPrevious(): number {
     const twoPagesAway = this.sanitizeIndex(this.visibleStart - PostStreamState.loadCount) + PostStreamState.loadCount * 2;
 
-    return twoPagesAway < this.visibleEnd && twoPagesAway <= this.count() ? twoPagesAway : this.visibleEnd;
+    const end = twoPagesAway < this.visibleEnd && twoPagesAway <= this.count() ? twoPagesAway : this.visibleEnd;
+
+    // Never unload a post still on screen, as in startAfterLoadingNext().
+    return this.index ? Math.min(this.visibleEnd, Math.max(end, Math.ceil(this.index - 1 + this.visible))) : end;
   }
 
   /**
@@ -306,20 +364,29 @@ export default class PostStreamState {
   loadPage(start: number, end: number, backwards = false) {
     this.pagesLoading++;
 
+    const inWindow = () => start >= this.visibleStart && end <= this.visibleEnd;
     const redraw = () => {
-      if (start < this.visibleStart || end > this.visibleEnd) return;
+      // A jump waiting for its posts redraws itself; drawing now would scroll to a target that isn't loaded yet.
+      if (this.needsScroll || !inWindow()) return;
 
-      const anchorIndex = backwards ? this.visibleEnd - 1 : this.visibleStart;
-      const scrollY = window.scrollY;
-      anchorScroll(`.PostStream-item[data-index="${anchorIndex}"]`, m.redraw.sync);
-      this.scrollAdjustment += window.scrollY - scrollY;
+      this.keepReaderInPlace = true;
+      m.redraw.sync();
     };
     redraw();
 
     this.loadPageTimeouts[start] = setTimeout(
       () => {
         this.loadRange(start, end)
-          .then(() => redraw())
+          .then(() => {
+            this.pageArrived = true;
+
+            // Whichever redraw draws these posts first keeps the reader in place.
+            if (inWindow()) this.keepReaderInPlace = true;
+
+            // Ours runs in a frame: during momentum scrolling iOS can drop scroll writes made from other tasks.
+            return new Promise((resolve) => requestAnimationFrame(resolve));
+          })
+          .then(redraw)
           // The request has shown its own error. Scroll loading waits while a
           // page is loading, so the count must come down either way.
           .catch(() => {})
@@ -385,6 +452,8 @@ export default class PostStreamState {
   reset(start?: number, end?: number) {
     this.visibleStart = start || 0;
     this.visibleEnd = this.sanitizeIndex(end || PostStreamState.loadCount);
+    this.keptHeights = new Map();
+    this.keptSpace = 0;
   }
 
   /**

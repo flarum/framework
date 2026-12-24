@@ -1,6 +1,13 @@
 // ------------------------------------
 // Stream
 
+// The space of posts unloaded above the window: nothing to print.
+@media print {
+  .PostStream-space {
+    display: none;
+  }
+}
+
 .PostStream-item {
   &:has( + .PostStream-item) {
     &::after {

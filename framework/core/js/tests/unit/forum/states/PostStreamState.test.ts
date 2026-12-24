@@ -329,38 +329,51 @@ describe('PostStreamState page unloading', () => {
     expect(stream.endAfterLoadingPrevious()).toBe(40);
   });
 
-  it('adds up how far it scrolls the page to keep the reader in place', () => {
+  // A trailing call would run from a timer, and iOS can drop scroll writes made outside a frame during momentum.
+  it.each(['loadNext', 'loadPrevious'] as const)('%s only loads when it is called, never from a timer', (method) => {
     jest.useFakeTimers();
-    const stream = streamOver(0, 60);
-    delete (stream as any).loadPage;
+    const stream = streamOver(40, 80);
+    const loadPage = jest.fn();
+    stream.loadPage = loadPage;
 
-    const item = document.createElement('div');
-    item.className = 'PostStream-item';
-    item.dataset.index = '59';
-    document.body.appendChild(item);
-
-    let scrollY = 1000;
-    let grown = false;
-    const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY');
-    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
-    jest.spyOn($.fn, 'scrollTop').mockImplementation(function (this: JQuery, value?: number) {
-      if (value === undefined) return scrollY;
-      scrollY = value;
-      return this;
-    } as any);
-    jest.spyOn($.fn, 'offset').mockImplementation(() => ({ top: grown ? 5000 : 2000, left: 0 }));
-    jest.spyOn(m.redraw, 'sync').mockImplementation(() => {
-      grown = true;
-    });
-
-    stream.loadPage(0, 20, true);
-
-    expect(stream.scrollAdjustment).toBe(3000);
-
-    jest.clearAllTimers();
+    stream[method]();
+    stream[method]();
+    jest.advanceTimersByTime(1000);
     jest.useRealTimers();
-    jest.restoreAllMocks();
-    if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor);
-    item.remove();
+
+    expect(loadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['loadNext', 'loadPrevious'] as const)('%s keeps loading every 300 ms while the reader keeps scrolling', (method) => {
+    jest.useFakeTimers();
+    const stream = streamOver(40, 80);
+    const loadPage = jest.fn();
+    stream.loadPage = loadPage;
+
+    for (let elapsed = 0; elapsed <= 700; elapsed += 100) {
+      stream[method]();
+      jest.advanceTimersByTime(100);
+    }
+    jest.useRealTimers();
+
+    expect(loadPage.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('unloads no post that is still on screen', () => {
+    const stream = streamOver(0, 60);
+    // The scrubber measured post 31 (index 30) at the top of the viewport.
+    stream.index = 31.5;
+
+    stream._loadNext();
+
+    expect(stream.visibleStart).toBe(30);
+  });
+
+  it('unloads no post that is still on screen when loading the previous page', () => {
+    const stream = streamOver(40, 100);
+    stream.index = 45;
+    stream.visible = 46;
+
+    expect(stream.endAfterLoadingPrevious()).toBe(90);
   });
 });

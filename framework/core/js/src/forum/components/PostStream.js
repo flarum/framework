@@ -7,6 +7,8 @@ import Button from '../../common/components/Button';
 import ItemList from '../../common/utils/ItemList';
 import PostType from './PostType';
 
+const timeGapHeight = (item) => $(item).children('.PostStream-timeGap').outerHeight(true) || 0;
+
 function postFadeIn(vnode) {
   $(vnode.dom).addClass('fadeIn');
   // 500 is the duration of the fadeIn CSS animation + 100ms,
@@ -154,6 +156,11 @@ export default class PostStream extends Component {
 
     this.placeholderHeights = placeholderHeights;
 
+    // The space of the posts unloaded above the window: unloading them moves nothing on screen.
+    if (this.stream.keptSpace) {
+      items.unshift(<div className="PostStream-space" key="space" style={{ height: this.stream.keptSpace + 'px' }} />);
+    }
+
     return (
       <div className="PostStream" role="feed" aria-live="off" aria-busy={this.stream.pagesLoading ? 'true' : 'false'}>
         {items}
@@ -232,11 +239,40 @@ export default class PostStream extends Component {
     return items;
   }
 
+  onbeforeupdate(vnode) {
+    super.onbeforeupdate(vnode);
+
+    // A correction still waiting for the last redraw's microtask goes first: this redraw measures anew.
+    this.restoreReaderPosition();
+
+    const ids = this.discussion.postIds();
+    const drawn = new Set(ids.slice(this.stream.visibleStart, this.stream.visibleEnd));
+
+    // A jump starts a new window; reset() dropped its kept space.
+    if (!this.stream.paused) this.keepSpaceOfUnloadedPosts(ids, drawn);
+
+    // A jump moves the reader on purpose, and settling keeps its target in place, unless that post doesn't exist.
+    const settlingInPlace = this.settling && this.$settlingTargetItem()?.length;
+    this.readerAnchor = this.stream.keepReaderInPlace && !this.stream.paused && !settlingInPlace ? this.itemOnScreen(ids, drawn) : null;
+    this.stream.keepReaderInPlace = false;
+
+    // Once the whole redraw is done, after the posts' own hooks (Mithril runs ours before theirs), before the
+    // browser draws. Queued here, not in onupdate, so a skipped update leaves no stale anchor behind.
+    if (this.readerAnchor) queueMicrotask(() => this.restoreReaderPosition());
+  }
+
   onupdate(vnode) {
     super.onupdate(vnode);
 
     this.triggerScroll();
     this.observeNewPostItems();
+
+    if (this.stream.pageArrived) {
+      this.stream.pageArrived = false;
+      clearTimeout(this.pageArrivedTimeout);
+      // After the throttle of loadNext() and loadPrevious().
+      this.pageArrivedTimeout = setTimeout(() => this.loadPastPageEnds(), 300);
+    }
   }
 
   oncreate(vnode) {
@@ -256,6 +292,194 @@ export default class PostStream extends Component {
     this.scrollListener.stop();
     this.cleanupScrollAnchoring();
     clearTimeout(this.calculatePositionTimeout);
+    clearTimeout(this.pageArrivedTimeout);
+  }
+
+  /**
+   * Measure the posts this redraw unloads above the window while they are
+   * still drawn, and keep their space. By the post ID drawn in the DOM: a post
+   * deleted or added since shifts the indexes. A deleted post keeps its space,
+   * so deleting it moves no one.
+   *
+   * @param {string[]} ids
+   * @param {Set<string>} drawn The IDs this redraw draws.
+   */
+  keepSpaceOfUnloadedPosts(ids, drawn) {
+    const stream = this.stream;
+
+    // Posts drawn again take their own space back; at the top of the discussion only deleted posts' space would be left.
+    for (const [id, height] of stream.keptHeights) {
+      if (drawn.has(id) || !stream.visibleStart) {
+        stream.keptSpace -= height;
+        stream.keptHeights.delete(id);
+      }
+    }
+
+    // A window that doesn't scroll, such as an iframe sized to its content, sends no scroll events to draw them back.
+    if (!this.element || $(window).scrollTop() <= 0) return;
+
+    const items = this.element.querySelectorAll('.PostStream-item[data-index]');
+
+    for (let i = 0; i + 1 < items.length; i++) {
+      const id = this.postIdOf(items[i], ids);
+
+      // Drawing kept posts on screen leaves the old window below the new one.
+      if (drawn.has(id) || ids.indexOf(id) >= stream.visibleStart) break;
+
+      // Item to item, so it covers the items extensions add after a post. A time gap counts with the post above it:
+      // the first post drawn shows none, so the gap comes and goes with the post before it.
+      const next = items[i + 1];
+      const height = next.getBoundingClientRect().top - items[i].getBoundingClientRect().top - timeGapHeight(items[i]) + timeGapHeight(next);
+
+      stream.keptSpace += height - (stream.keptHeights.get(id) ?? 0);
+      stream.keptHeights.set(id, height);
+    }
+  }
+
+  /**
+   * A reader at the top or the end of the page can't scroll on, so no scroll
+   * event loads the posts past it. Not in a window as tall as its page, such as
+   * an embed's: always at both ends, it would load page after page.
+   */
+  loadPastPageEnds() {
+    const { stream } = this;
+    const top = $(window).scrollTop();
+    const below = $(document).height() - $(window).height() - top;
+
+    if (top <= 0) {
+      if (below > 0 && stream.visibleStart > 0) this.scrollListener.loop();
+    } else if (below < 300 && stream.visibleEnd < stream.count() && !stream.paused && !stream.pagesLoading) {
+      // Only the next page: near both edges of the window, the listener would load and unload forever.
+      requestAnimationFrame(() => stream.loadNext());
+    }
+  }
+
+  /**
+   * Whether the kept space reaches below the header, so that no post is at the
+   * top of the screen.
+   *
+   * @return {boolean}
+   */
+  inKeptSpace() {
+    const space = this.stream.keptSpace && this.element?.querySelector('.PostStream-space');
+
+    return !!space && space.getBoundingClientRect().bottom > this.getMarginTop();
+  }
+
+  /**
+   * The reader scrolled into the kept space (a fling, a tap on the status bar,
+   * a scrollbar drag): draw the posts kept there. They take exactly the space
+   * they left, so the reader stays where they are without a scroll write,
+   * unless their height has changed since.
+   */
+  drawKeptPostsOnScreen() {
+    const stream = this.stream;
+    const loadCount = stream.constructor.loadCount;
+    const ids = this.discussion.postIds();
+    let distance = this.element.querySelector('.PostStream-space').getBoundingClientRect().bottom - this.getMarginTop();
+
+    let index = stream.visibleStart;
+    while (distance > 0 && stream.keptHeights.has(ids[index - 1])) distance -= stream.keptHeights.get(ids[--index]);
+
+    // Only deleted posts' space is on screen: nothing to draw.
+    if (index === stream.visibleStart) return;
+
+    let start = index;
+    while (start > index - loadCount / 2 && stream.keptHeights.has(ids[start - 1])) start--;
+    // Posts still on screen stay, as in a window taller than two pages of posts.
+    const onScreen = Array.from(this.element.querySelectorAll('.PostStream-item[data-index]')).filter(
+      (item) => item.getBoundingClientRect().top < $(window).height()
+    ).length;
+    const end = stream.sanitizeIndex(Math.max(start + loadCount * 2, onScreen && stream.visibleStart + onScreen));
+
+    // Kept posts after the new window end up below the reader, where no space is kept.
+    for (const id of ids.slice(end, stream.visibleStart)) {
+      stream.keptSpace -= stream.keptHeights.get(id) ?? 0;
+      stream.keptHeights.delete(id);
+    }
+
+    stream.visibleStart = start;
+    stream.visibleEnd = end;
+    const scrollY = $(window).scrollTop();
+    m.redraw.sync();
+
+    // Their height can have changed since, as after a rotation. A post's own time gap is in the space of the post above it.
+    const item = this.element.querySelector(`.PostStream-item[data-id="${ids[index]}"]`);
+    if (item) this.readerAnchor = { item, id: ids[index], edge: 'top', at: this.getMarginTop() + distance - timeGapHeight(item), scrollY };
+    this.restoreReaderPosition();
+
+    // Kept posts were drawn, so the store has them, unless a request failed or something removed them.
+    if (stream.posts().includes(null)) stream.loadPage(start, end);
+  }
+
+  /**
+   * The ID of the post an item shows. A placeholder has no `data-id`; its index
+   * still matches unless a post was deleted since it was drawn.
+   *
+   * @param {Element} item
+   * @param {string[]} ids
+   * @return {string}
+   */
+  postIdOf(item, ids) {
+    return item.dataset.id ?? ids[item.dataset.index];
+  }
+
+  /**
+   * The first item at least partly below the header that this redraw keeps,
+   * and where it is on screen.
+   *
+   * @param {string[]} ids
+   * @param {Set<string>} drawn
+   */
+  itemOnScreen(ids, drawn) {
+    const marginTop = this.getMarginTop();
+    const scrollY = $(window).scrollTop();
+    let above = null;
+
+    for (const item of this.element.querySelectorAll('.PostStream-item[data-index]')) {
+      const id = this.postIdOf(item, ids);
+
+      // Not one this redraw unloads: there would be nothing left to measure.
+      if (!drawn.has(id)) continue;
+
+      const { top, bottom } = item.getBoundingClientRect();
+
+      // A placeholder reaching above the header grows into its post there: keep the post below it in place instead.
+      if (bottom > marginTop && (top >= marginTop || item.dataset.number)) return { item, id, edge: 'top', at: top, scrollY };
+
+      above = { item, id, edge: 'bottom', at: bottom, scrollY };
+    }
+
+    // Reading below the last post (the reply placeholder, end items): its bottom moves with them.
+    return above;
+  }
+
+  /**
+   * Scroll by as much as the redraw moved the item that was on screen, and
+   * count that as the stream's own scrolling.
+   */
+  restoreReaderPosition() {
+    const anchor = this.readerAnchor;
+    this.readerAnchor = null;
+    if (!anchor || !this.element?.isConnected) return;
+
+    // An item an extension adds after a post turns it into a fragment: a new element for the same post.
+    const item = anchor.item.isConnected ? anchor.item : this.element.querySelector(`.PostStream-item[data-id="${anchor.id}"]`);
+    const moved = item ? item.getBoundingClientRect()[anchor.edge] - anchor.at : 0;
+    const correction = Math.abs(moved) >= 1 ? moved : 0;
+    const y = $(window).scrollTop();
+
+    // What the browser moved itself during the redraw (anchoring, a clamp), plus ours: iOS reports a scrollBy frames later.
+    this.stream.scrollAdjustment += y - anchor.scrollY + correction;
+
+    // Only when it moved: a needless write cuts momentum and smooth scrolls short.
+    if (!correction) return;
+
+    // Relative, because iOS adds it to where it really is, while an absolute position drops what it scrolled during
+    // the redraw. But once the browser moved the page itself (a shorter page cut off at its end), its position is no
+    // base; and Safari before iOS 27 (which brought scroll anchoring) can drop a scrollBy during momentum.
+    if (Math.abs(y - anchor.scrollY) >= 1 || !window.CSS?.supports('overflow-anchor', 'auto')) $(window).scrollTop(y + correction);
+    else window.scrollBy(0, correction);
   }
 
   /**
@@ -279,6 +503,9 @@ export default class PostStream extends Component {
    * @param {number} top
    */
   onscroll(top = window.scrollY) {
+    // Before loading pages: they would load next to the drawn posts, far from the reader.
+    if (!this.stream.paused && this.inKeptSpace()) this.drawKeptPostsOnScreen();
+
     const readerDelta = top - this.lastScrollTop - (this.stream.scrollAdjustment - this.lastScrollAdjustment);
     this.lastScrollTop = top;
     this.lastScrollAdjustment = this.stream.scrollAdjustment;
@@ -372,6 +599,9 @@ export default class PostStream extends Component {
   }
 
   updateScrubber(top = window.scrollY) {
+    // No post is on screen: the scrubber would read the end of the discussion. Drawing the kept posts there updates it.
+    if (this.inKeptSpace()) return;
+
     const marginTop = this.getMarginTop();
     const viewportHeight = $(window).height() - marginTop;
     const viewportTop = top + marginTop;
@@ -441,6 +671,9 @@ export default class PostStream extends Component {
    * @returns {{ startNumber: number|undefined, endNumber: number|undefined }}
    */
   computeVisiblePosition(top = window.scrollY) {
+    // Not the first post drawn, far below the reader.
+    if (this.inKeptSpace()) return { startNumber: undefined, endNumber: undefined };
+
     const marginTop = this.getMarginTop();
     const $window = $(window);
     const viewportHeight = $window.height() - marginTop;
