@@ -190,7 +190,6 @@ class PrivateIndexTest extends TestCase
     {
         $index = $this->index([]);
 
-        $method = (new ReflectionClass($index))->getMethod('fetchIndex');
         $parsed = $this->parse($index, [
             'packages' => [
                 'vendor/paid' => ['1.0.0' => ['version' => '1.0.0'], '1.1.0' => ['version' => '1.1.0']],

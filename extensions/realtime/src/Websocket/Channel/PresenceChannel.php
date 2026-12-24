@@ -34,7 +34,7 @@ class PresenceChannel extends Channel
                     ->then(function ($users) use ($connection) {
                         $hash = [];
 
-                        foreach ($users as $socketId => $user) {
+                        foreach ($users as $user) {
                             $hash[$user->user_id] = $user->user_info ?? [];
                         }
 

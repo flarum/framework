@@ -112,7 +112,7 @@ class AuthTokens
         $basic = $auth['http-basic'][$origin] ?? null;
 
         if (is_array($basic) && isset($basic['username'], $basic['password'])) {
-            return 'Basic '.base64_encode((string) $basic['username'].':'.(string) $basic['password']);
+            return 'Basic '.base64_encode($basic['username'].':'.$basic['password']);
         }
 
         $github = $auth['github-oauth'][$origin] ?? ($origin === 'api.github.com' ? ($auth['github-oauth']['github.com'] ?? null) : null);

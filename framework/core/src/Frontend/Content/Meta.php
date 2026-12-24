@@ -44,7 +44,7 @@ readonly class Meta
         $document->direction = $this->locales->getDirection();
 
         $document->meta = array_merge($document->meta, $this->buildMeta($document));
-        $document->head = array_merge($document->head, $this->buildHead($document));
+        $document->head = array_merge($document->head, $this->buildHead());
     }
 
     private function buildMeta(Document $document): array
@@ -58,7 +58,7 @@ readonly class Meta
         ];
     }
 
-    private function buildHead(Document $document): array
+    private function buildHead(): array
     {
         $head = [];
 

@@ -50,7 +50,7 @@ class RegistrationRateLimiter
                 return (string) inet_ntop(substr($packed, 12));
             }
 
-            return (string) inet_ntop(substr($packed, 0, 8).str_repeat("\0", 8)).'/64';
+            return inet_ntop(substr($packed, 0, 8).str_repeat("\0", 8)).'/64';
         }
 
         return $ip;

@@ -117,7 +117,6 @@ class ListWithTagsTest extends TestCase
 
         $data = json_decode($body, true)['data'];
 
-        $ids = Arr::pluck($data, 'id');
         $this->assertCount(7, $data);
     }
 
@@ -151,7 +150,6 @@ class ListWithTagsTest extends TestCase
 
         $data = json_decode($response->getBody()->getContents(), true)['data'];
 
-        $ids = Arr::pluck($data, 'id');
         // 7 is included, even though mods can't view discussions.
         // This is because the UI doesnt allow discussions.viewFlags without viewDiscussions.
         $this->assertCount(5, $data);

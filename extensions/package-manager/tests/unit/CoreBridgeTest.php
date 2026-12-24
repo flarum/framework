@@ -372,7 +372,7 @@ class CoreBridgeTest extends TestCase
         $journal = new Journal(EnglishTranslator::make(), $this->dir.'/work/journal.jsonl');
         $php = new PhpBinary(EnglishTranslator::make(), PHP_BINARY, null, '', null, PHP_BINARY, 'cli', '');
 
-        $steps = new $class(
+        return new $class(
             EnglishTranslator::make(),
             $this->dir.'/project',
             $this->dir.'/work',
@@ -384,8 +384,6 @@ class CoreBridgeTest extends TestCase
             vendorPath: $this->dir.'/project/vendor',
             storagePath: $storage,
         );
-
-        return $steps;
     }
 }
 

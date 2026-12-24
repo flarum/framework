@@ -157,7 +157,7 @@ class IndexTypingPresenceRoutingTest extends TestCase
         };
 
         $controllable = new class($presence, $clock) extends IndexTypingPresence {
-            public function __construct(private IndexTypingPresence $inner, private object $clock)
+            public function __construct(IndexTypingPresence $inner, private object $clock)
             {
                 // Reuse the already-built presence's Manager.
                 $reflection = new \ReflectionProperty(IndexTypingPresence::class, 'manager');
