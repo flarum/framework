@@ -158,6 +158,8 @@ core:
       edit_footer_button: => core.ref.custom_footer_title
       edit_header_button: => core.ref.custom_header_title
       email_logo_heading: Email logo
+      email_logo_height_help: "How tall the logo is in emails, in pixels, from 20 to 100. Very wide logos are shown less tall, so they fit. If the logo doesn't get taller, or looks blurry, upload it again."
+      email_logo_height_label: Email logo height
       email_logo_text: "Upload an image to be displayed at the top of emails. It's saved in a format every email client can show. If you don't upload one, emails use a copy of your logo. If your emails show the forum title instead of your logo, upload your logo again."
       enter_hex_message: Please enter a hexadecimal color code.
       app_icon_background_help: "Fills the transparent parts of the app icon on iPhones and iPads, the space around it on Android, and the splash screen."

@@ -12,6 +12,7 @@ namespace Flarum\Tests\integration\mail;
 use Flarum\Mail\EmailLogo;
 use Flarum\Testing\integration\TestCase;
 use Illuminate\Contracts\View\Factory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class EmailLogoTest extends TestCase
@@ -76,7 +77,7 @@ class EmailLogoTest extends TestCase
     }
 
     #[Test]
-    public function the_copy_of_the_forum_logo_is_used_at_half_its_stored_size(): void
+    public function the_copy_of_the_forum_logo_is_shown_60px_tall(): void
     {
         $this->setting('logo_path', 'logo-abcdefgh.webp');
         $this->setting('logo_email_copy_path', 'logo-email-abcdefgh.png');
@@ -140,5 +141,72 @@ class EmailLogoTest extends TestCase
         $this->assertStringEndsWith('logo-email-abcdefgh.png', $logo['url']);
         $this->assertNull($logo['width']);
         $this->assertNull($logo['height']);
+    }
+
+    #[Test]
+    public function the_height_setting_changes_the_size_shown(): void
+    {
+        $this->setting('email_logo_path', 'email-logo-abcdefgh.png');
+        $this->setting('email_logo_size', '636x120');
+        $this->setting('email_logo_height', '30');
+
+        $logo = $this->resolve();
+
+        $this->assertSame(159, $logo['width']);
+        $this->assertSame(30, $logo['height']);
+        $this->assertStringContainsString('width="159" height="30"', $this->renderEmail());
+    }
+
+    #[Test]
+    public function the_height_setting_applies_to_the_copy_of_the_forum_logo(): void
+    {
+        $this->setting('logo_email_copy_path', 'logo-email-abcdefgh.png');
+        $this->setting('logo_email_copy_size', '480x120');
+        $this->setting('email_logo_height', '100');
+
+        $logo = $this->resolve();
+
+        $this->assertSame(400, $logo['width']);
+        $this->assertSame(100, $logo['height']);
+    }
+
+    #[Test]
+    public function a_very_narrow_logo_keeps_its_dimensions(): void
+    {
+        $this->setting('email_logo_path', 'email-logo-abcdefgh.png');
+        $this->setting('email_logo_size', '4x200');
+        $this->setting('email_logo_height', '20');
+
+        $this->assertStringContainsString('width="1" height="20"', $this->renderEmail());
+    }
+
+    #[Test]
+    public function the_height_setting_limits_a_logo_whose_size_is_not_known(): void
+    {
+        $this->setting('logo_path', 'logo-abcdefgh.png');
+        $this->setting('email_logo_height', '30');
+
+        $this->assertStringContainsString('max-height: 30px', $this->renderEmail());
+    }
+
+    #[Test]
+    #[DataProvider('unusableHeights')]
+    public function a_height_that_is_out_of_range_or_missing_is_corrected(string $setting, int $expected): void
+    {
+        $this->setting('email_logo_path', 'email-logo-abcdefgh.png');
+        $this->setting('email_logo_size', '200x200');
+        $this->setting('email_logo_height', $setting);
+
+        $this->assertSame($expected, $this->resolve()['height']);
+    }
+
+    public static function unusableHeights(): array
+    {
+        return [
+            'empty' => ['', 60],
+            'not a number' => ['tall', 60],
+            'too small' => ['1', 20],
+            'too large' => ['5000', 100],
+        ];
     }
 }

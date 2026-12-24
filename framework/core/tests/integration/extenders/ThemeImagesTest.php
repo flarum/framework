@@ -373,6 +373,31 @@ class ThemeImagesTest extends TestCase
     }
 
     #[Test]
+    public function the_email_logo_height_setting_applies_to_a_theme_s_email_logo(): void
+    {
+        $this->setting('email_logo_height', '30');
+
+        $this->extend((new Extend\Theme())->emailLogo($this->png('email.png', 300, 100)));
+
+        $logo = $this->app()->getContainer()->make(EmailLogo::class)->resolve();
+
+        $this->assertSame(90, $logo['width']);
+        $this->assertSame(30, $logo['height']);
+    }
+
+    #[Test]
+    public function the_email_logo_height_setting_applies_to_the_copy_of_a_theme_s_logo(): void
+    {
+        $this->setting('email_logo_height', '30');
+
+        $this->extend((new Extend\Theme())->logo($this->png('logo.png', 800, 200)));
+
+        $logo = $this->app()->getContainer()->make(EmailLogo::class)->resolve();
+
+        $this->assertSame([120, 30], [$logo['width'], $logo['height']]);
+    }
+
+    #[Test]
     public function emails_use_the_email_logo_a_theme_sets(): void
     {
         $this->extend(

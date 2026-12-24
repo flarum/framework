@@ -150,7 +150,8 @@ class MailServiceProvider extends AbstractServiceProvider
             // so mail views get the email logo in its place. It's resolved as
             // each view renders rather than once at boot, so a long-running
             // queue worker doesn't keep the logo it started with.
-            $logo = $container->make(EmailLogo::class)->resolve();
+            $emailLogo = $container->make(EmailLogo::class);
+            $logo = $emailLogo->resolve();
 
             $view->with([
                 'translator' => new MailTranslator($container->make(TranslatorInterface::class)),
@@ -158,6 +159,7 @@ class MailServiceProvider extends AbstractServiceProvider
                 'logoUrl' => $logo['url'] ?? null,
                 'logoWidth' => $logo['width'] ?? null,
                 'logoHeight' => $logo['height'] ?? null,
+                'logoMaxHeight' => $emailLogo->displayHeight(),
             ]);
         });
     }
