@@ -102,6 +102,20 @@ class DestroyExportsTest extends ConsoleTestCase
     }
 
     #[Test]
+    public function every_expired_export_is_cleaned_up_in_one_run_however_many()
+    {
+        $export = fn (int $id) => ['id' => $id, 'user_id' => 2, 'actor_id' => 2, 'file' => "data-export-$id", 'created_at' => Carbon::now()->subDays(2), 'destroys_at' => Carbon::now()->subDay()];
+
+        foreach (array_chunk(range(101, 1600), 100) as $ids) {
+            $this->database()->table('gdpr_exports')->insert(array_map($export, $ids));
+        }
+
+        $this->runCommand(['command' => 'gdpr:destroy-exports']);
+
+        $this->assertEquals([3], Export::query()->whereNotNull('file')->pluck('id')->all());
+    }
+
+    #[Test]
     public function fresh_undownloaded_export_is_untouched()
     {
         $this->runCommand(['command' => 'gdpr:destroy-exports']);

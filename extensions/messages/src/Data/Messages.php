@@ -36,8 +36,7 @@ class Messages extends Type
 
         DialogMessage::query()
             ->where('user_id', $this->user->id)
-            ->orderBy('created_at')
-            ->each(function (DialogMessage $message) use (&$export) {
+            ->eachById(function (DialogMessage $message) use (&$export) {
                 $export[] = [
                     "messages/message-{$message->id}.json" => $this->encodeForExport(
                         Arr::only($message->toArray(), ['content', 'created_at', 'ip_address', 'dialog_id'])
