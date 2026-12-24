@@ -83,12 +83,6 @@ use Tobyz\JsonApiServer\Schema\Type\Number;
  */
 class FieldDescriber
 {
-    protected const array CONSTRAINT_KEYS = [
-        'minLength', 'maxLength', 'pattern', 'patternFlags', 'enum', 'format',
-        'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf',
-        'minItems', 'maxItems', 'uniqueItems', 'items',
-    ];
-
     /** Known `ui` hints; others are logged in debug mode as a likely typo. */
     public const array UI_KEYS = [
         'column', 'display', 'label', 'placeholder', 'widget', 'help', 'hidden',
@@ -348,7 +342,7 @@ class FieldDescriber
     }
 
     /**
-     * The enum values the field accepts, in any write mode or by its type.
+     * The enum values the field accepts, in any write mode.
      *
      * @param array<string, mixed> $description
      * @return list<string>
@@ -425,7 +419,9 @@ class FieldDescriber
 
     /**
      * The field's rules evaluated for one write mode, so conditional rules only
-     * count where they apply. Null when they cannot be evaluated: the server decides.
+     * count where they apply, and without the parameters of those a closure built,
+     * which may hold data the actor cannot see. Null when they cannot be evaluated:
+     * the server decides.
      *
      * @return list<mixed>|null
      */
@@ -441,13 +437,8 @@ class FieldDescriber
             return null;
         }
 
-        return array_map(function (array $entry) {
-            // Read once: a rule object may give another text on the next cast.
-            $rule = RuleHints::read($entry['rule']);
-
-            // A value list built by a closure may hold data the actor cannot see: never published.
-            return $entry['computed'] && is_string($rule) && RuleHints::isValueList($rule) ? RuleHints::SERVER_ONLY : $rule;
-        }, $evaluated);
+        // Read once: a rule object may give another text on the next cast.
+        return array_merge(...array_map(fn (array $entry) => RuleHints::read($entry['rule'], $entry['computed']), $evaluated));
     }
 
     /**
@@ -456,7 +447,7 @@ class FieldDescriber
     protected function hasRule(array $rules, string $name): bool
     {
         foreach ($rules as $modeRules) {
-            if (in_array($name, $modeRules ?? [], true)) {
+            if (in_array($name, RuleHints::ruleNames($modeRules ?? []), true)) {
                 return true;
             }
         }
@@ -520,9 +511,8 @@ class FieldDescriber
     }
 
     /**
-     * The `constraints` and `constraintsOnUpdate` keys. A field that is not
-     * writable for the actor only reports its type's constraints, so rules that
-     * would not apply to the actor are never described.
+     * The `constraints` and `constraintsOnUpdate` keys, for the modes in which the
+     * actor can write the field.
      *
      * Each mode's constraints carry `messages`: the field's custom validation
      * messages for that mode, keyed by the constraint they explain.
@@ -534,16 +524,14 @@ class FieldDescriber
      */
     protected function constraintsByMode(Field $field, string $kind, array $rules, array $contexts, array $requiredModes, string $label): array
     {
-        $type = $this->typeConstraints($field);
-
         if (! $rules) {
-            return $type ? ['constraints' => $type] : [];
+            return [];
         }
 
         $byMode = [];
 
         foreach ($rules as $mode => $modeRules) {
-            $constraints = $this->constraints($type, $modeRules ?? [], $kind);
+            $constraints = $this->constraints($modeRules ?? [], $kind);
 
             if ($messages = $this->messages($field, $contexts[$mode], $modeRules ?? [], $constraints, isset($requiredModes[$mode]), $label)) {
                 $constraints['messages'] = $messages;
@@ -564,92 +552,13 @@ class FieldDescriber
     }
 
     /**
-     * The json-api-server type schema, as descriptor constraints: unset and
-     * default values dropped, OpenAPI 3.0 boolean exclusive bounds turned into
-     * JSON Schema 2020 numbers, and only an item enum kept from `items`.
-     *
+     * @param list<mixed> $rules one mode's rules
      * @return array<string, mixed>
      */
-    protected function typeConstraints(Field $field): array
+    protected function constraints(array $rules, string $kind): array
     {
-        if (! $field instanceof Attribute || ! $field->type) {
-            return [];
-        }
-
-        $schema = $field->type->schema();
-        $constraints = array_intersect_key($schema, array_flip(self::CONSTRAINT_KEYS));
-
-        foreach (['minimum' => 'exclusiveMinimum', 'maximum' => 'exclusiveMaximum'] as $bound => $exclusive) {
-            if (($constraints[$exclusive] ?? null) === true && isset($constraints[$bound])) {
-                $constraints[$exclusive] = $constraints[$bound];
-                unset($constraints[$bound]);
-            } elseif (! is_int($constraints[$exclusive] ?? null) && ! is_float($constraints[$exclusive] ?? null)) {
-                unset($constraints[$exclusive]);
-            }
-        }
-
-        $itemEnum = $constraints['items']['enum'] ?? null;
-        unset($constraints['items']);
-
-        if (is_array($itemEnum) && $itemEnum) {
-            $constraints['items'] = ['enum' => array_map('strval', array_values($itemEnum))];
-        }
-
-        if (isset($constraints['enum']) && is_array($constraints['enum'])) {
-            $constraints['enum'] = array_map('strval', array_values($constraints['enum']));
-        }
-
-        if (isset($constraints['pattern'])) {
-            $pattern = RuleHints::jsPattern($constraints['pattern'], (string) ($constraints['patternFlags'] ?? ''));
-
-            if ($pattern === null) {
-                unset($constraints['pattern'], $constraints['patternFlags']);
-            } else {
-                $constraints['pattern'] = $pattern;
-            }
-        }
-
-        // json-api-server types report unset constraints as null, and zero minimums and `false` flags by default.
-        return array_filter($constraints, fn ($value, $key) => $value !== null
-            && $value !== false
-            && $value !== []
-            && ! (in_array($key, ['minLength', 'minItems'], true) && $value === 0), ARRAY_FILTER_USE_BOTH);
-    }
-
-    /**
-     * One mode's constraints: the type's, overridden by what the rules say.
-     *
-     * @param array<string, mixed> $type
-     * @param list<mixed> $rules
-     * @return array<string, mixed>
-     */
-    protected function constraints(array $type, array $rules, string $kind): array
-    {
-        $hints = RuleHints::parse($rules, $kind);
-
         // Requirements and nullability have their own descriptor keys.
-        unset($hints['required'], $hints['nullable']);
-
-        // Every pattern must match, the type's and the rules' alike.
-        $patterns = [];
-
-        foreach ([$type, $hints] as $source) {
-            if (isset($source['pattern'])) {
-                $patterns[] = isset($source['patternFlags'])
-                    ? ['pattern' => $source['pattern'], 'flags' => $source['patternFlags']]
-                    : ['pattern' => $source['pattern']];
-            }
-
-            array_push($patterns, ...($source['patterns'] ?? []));
-        }
-
-        $keys = ['pattern' => null, 'patternFlags' => null, 'patterns' => null];
-
-        return array_merge(
-            array_diff_key($type, $keys),
-            array_diff_key($hints, $keys),
-            RuleHints::patternHints($patterns)
-        );
+        return array_diff_key(RuleHints::parse($rules, $kind), ['required' => true, 'nullable' => true]);
     }
 
     /**

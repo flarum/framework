@@ -78,9 +78,6 @@
             "name": "createdAt",
             "kind": "datetime",
             "label": "Created",
-            "constraints": {
-                "format": "date-time"
-            },
             "sortable": true,
             "ui": {
                 "column": 50
@@ -90,9 +87,6 @@
             "name": "lastActivityAt",
             "kind": "datetime",
             "label": "Last active",
-            "constraints": {
-                "format": "date-time"
-            },
             "sortable": true,
             "ui": {
                 "column": 40

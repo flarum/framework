@@ -12,35 +12,34 @@ namespace Flarum\Api\Describe;
 use BackedEnum;
 use Illuminate\Contracts\Validation\ImplicitRule;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ConditionalRules;
+use Illuminate\Validation\Rules\ArrayRule;
+use Illuminate\Validation\Rules\Date;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Rules\ExcludeUnless;
+use Illuminate\Validation\Rules\Numeric;
 use Illuminate\Validation\Rules\ProhibitedIf;
 use Illuminate\Validation\Rules\ProhibitedUnless;
 use Illuminate\Validation\Rules\RequiredIf;
 use Illuminate\Validation\Rules\RequiredUnless;
+use Illuminate\Validation\Rules\StringRule;
 use Stringable;
 use Throwable;
 
 /**
  * Parses Laravel-style validation rules into descriptor constraint hints.
  *
- * Core's `Str::email()` / `regex()` helpers emit rules rather than type schema,
- * so this parser is the only source for those constraints. Stringable rule
- * objects (`Rule::in()`, `Rule::enum()`, ...) are read through their string
- * form; other rule objects and closures are ignored, except by `requirements()`.
+ * Rules are the only source of constraints: a json-api-server type's own are
+ * never enforced on write. Stringable rule objects (`Rule::in()`, `Rule::enum()`,
+ * ...) are read through their string form; other rule objects and closures are
+ * ignored, except by `requirements()`.
  *
  * @internal Not part of the extension API; use the extenders.
  */
 class RuleHints
 {
-    /**
-     * Stands in for a rule only the server may check: it is never described.
-     * See {@see self::isValueList()}.
-     */
-    public const string SERVER_ONLY = 'flarum_server_only';
-
     /**
      * PCRE modifiers that mean the same thing as a JS `RegExp` flag of the same letter.
      */
@@ -121,10 +120,11 @@ class RuleHints
     protected const array FIELD_PREFIXES = ['attributes.', 'relationships.'];
 
     /**
-     * Size rules (`min`, `max`, `size`, `between`, `gt`, ...) depend on the field
-     * kind, as in Laravel: an item count for arrays, a value when the field is
-     * numeric (by kind or by a `numeric`/`integer` rule), a length for strings.
-     * Other kinds get none. `gt`/`lt` against another field are not described.
+     * Size rules (`min`, `max`, `size`, `between`, `gt`, ...) are read as Laravel
+     * does: an item count for arrays, a value next to a `numeric`/`integer` rule, a
+     * length for strings. Other kinds get none, as does any field with a
+     * `Rule::when()`, which may add such a rule. `gt`/`lt` against another field are
+     * not described.
      *
      * @param iterable<mixed>|string $rules
      * @param string $kind the descriptor field kind
@@ -132,12 +132,14 @@ class RuleHints
      */
     public static function parse(iterable|string $rules, string $kind = 'string'): array
     {
-        $rules = array_filter(static::normalize($rules), 'is_string');
+        $normalized = static::normalize($rules);
+        $rules = array_filter($normalized, 'is_string');
         $names = static::ruleNames($rules);
 
         $space = match (true) {
+            array_filter($normalized, fn (mixed $rule) => $rule instanceof ConditionalRules) !== [] => null,
             $kind === 'array' => 'items',
-            in_array($kind, ['integer', 'number'], true) || array_intersect(self::NUMERIC_RULES, $names) => 'value',
+            array_intersect(self::NUMERIC_RULES, $names) !== [] => 'value',
             $kind === 'string' => 'length',
             default => null,
         };
@@ -254,7 +256,7 @@ class RuleHints
      * @param list<array{pattern: string, flags?: string}> $patterns
      * @return array{pattern?: string, patternFlags?: string, patterns?: list<array{pattern: string, flags?: string}>}
      */
-    public static function patternHints(array $patterns): array
+    protected static function patternHints(array $patterns): array
     {
         if (count($patterns) > 1) {
             return ['patterns' => $patterns];
@@ -279,8 +281,9 @@ class RuleHints
      * - `always`: the plain `required` rule (or `Rule::requiredIf(true)`);
      * - `when`: Laravel's conditional required rules; the field is required when any holds;
      * - `undescribable`: a required-type rule the client cannot evaluate, such as
-     *   `Rule::requiredIf(closure)`, `Rule::when()`, an implicit rule object, or
-     *   any required rule next to an `exclude_*` rule. The server decides.
+     *   `Rule::requiredIf(closure)`, `Rule::when()`, an implicit rule object, a
+     *   conditional rule read by name only, or any required rule next to an
+     *   `exclude_*` rule or a `Rule::when()`. The server decides.
      *
      * Next to `sometimes`, nothing is required: the rules only run when the field
      * is sent (`parse()` reports `required` as `filled` then).
@@ -297,18 +300,24 @@ class RuleHints
         $always = false;
         $when = [];
         $undescribable = false;
-        $excludes = false;
+        $serverDecides = false;
         $sometimes = false;
 
         foreach (static::normalize($rules) as $rule) {
-            if ($rule instanceof RequiredIf || $rule instanceof RequiredUnless || $rule instanceof ConditionalRules) {
+            if ($rule instanceof ConditionalRules) {
+                $undescribable = $serverDecides = true;
+
+                continue;
+            }
+
+            if ($rule instanceof RequiredIf || $rule instanceof RequiredUnless) {
                 $undescribable = true;
 
                 continue;
             }
 
             if ($rule instanceof ExcludeIf || $rule instanceof ExcludeUnless) {
-                $excludes = true;
+                $serverDecides = true;
 
                 continue;
             }
@@ -339,7 +348,7 @@ class RuleHints
             }
 
             if (str_starts_with($name, self::EXCLUDE_PREFIX)) {
-                $excludes = true;
+                $serverDecides = true;
 
                 continue;
             }
@@ -374,7 +383,7 @@ class RuleHints
             return ['always' => false, 'when' => [], 'undescribable' => false];
         }
 
-        if ($excludes && ($always || $when)) {
+        if ($serverDecides && ($always || $when)) {
             return ['always' => false, 'when' => [], 'undescribable' => true];
         }
 
@@ -395,7 +404,7 @@ class RuleHints
     }
 
     /**
-     * The parameters of each string rule, by rule name (the first occurrence wins).
+     * The parameters of each string rule that has some, by rule name (the first occurrence wins).
      *
      * @param iterable<mixed>|string $rules
      * @return array<string, list<string>>
@@ -407,7 +416,9 @@ class RuleHints
         foreach (array_filter(static::normalize($rules), 'is_string') as $rule) {
             [$name, $arguments] = static::split($rule);
 
-            $parameters[$name] ??= $arguments;
+            if ($arguments) {
+                $parameters[$name] ??= $arguments;
+            }
         }
 
         return $parameters;
@@ -447,23 +458,6 @@ class RuleHints
     }
 
     /**
-     * Whether a rule's text, as given by {@see self::read()}, is a list of allowed
-     * or forbidden values (`in`, `not_in`, `enum`). A closure building such a list
-     * may read data the actor cannot see (`Rule::in(Group::pluck(...))`), so the
-     * describer replaces it with {@see self::SERVER_ONLY} rather than publishing it.
-     */
-    public static function isValueList(string $rule): bool
-    {
-        foreach (explode('|', $rule) as $part) {
-            if (in_array(strtolower(static::split($part)[0]), ['in', 'not_in', 'enum'], true)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * Turns a PCRE pattern body into one a JS `RegExp` (in unicode mode) reads the
      * same way: `\A` and `\z` become `^` and `$`. Returns null when the pattern
      * uses a construct JS has no equivalent for (`\Z`, `\h`, `\R`, possessive
@@ -474,7 +468,7 @@ class RuleHints
      *
      * @param string $flags the PCRE modifiers
      */
-    public static function jsPattern(string $pattern, string $flags = ''): ?string
+    protected static function jsPattern(string $pattern, string $flags = ''): ?string
     {
         $out = '';
         $length = strlen($pattern);
@@ -601,34 +595,55 @@ class RuleHints
     }
 
     /**
-     * Reads a rule object through its string form where that is safe; null when
-     * it says nothing.
+     * Reads one rule as Laravel does: a rule object through its string form where
+     * that is safe, as several rules when it holds several. Empty when the rule
+     * says nothing.
      *
      * Objects whose string form runs a closure (`Rule::requiredIf(fn)`,
      * `Rule::excludeIf(fn)`, ...) are kept for `requirements()`, as is
      * `Rule::when()`. `Rule::enum()` is only read for backed enums, the only
-     * ones a submitted value can match.
+     * ones a submitted value can match. A rule in array form (`['max', 5]`) is
+     * always read by name only.
+     *
+     * @return list<mixed>
      */
-    public static function read(mixed $rule): mixed
+    public static function read(mixed $rule, bool $nameOnly = false): array
     {
+        if (is_array($rule)) {
+            $rule = $rule[0] ?? null;
+        }
+
         if ($rule instanceof Enum) {
             $type = (fn () => $this->type)->call($rule);
 
             if (! is_string($type) || ! is_subclass_of($type, BackedEnum::class)) {
-                return null;
+                return [];
             }
         }
 
-        if (! $rule instanceof Stringable || (static::isConditionRule($rule) && ! is_bool($rule->condition))) {
-            return $rule;
+        // As in Laravel's `ValidationRuleParser`: only these hold several rules, separated by `|`.
+        $composite = $rule instanceof ArrayRule || $rule instanceof Date || $rule instanceof Numeric || $rule instanceof StringRule;
+
+        if ($rule instanceof Stringable && ! (static::isConditionRule($rule) && ! is_bool($rule->condition))) {
+            try {
+                $rule = (string) $rule;
+            } catch (Throwable) {
+                return [];
+            }
         }
 
-        try {
-            // `Rule::requiredIf(false)` and friends stringify to nothing.
-            return (string) $rule ?: null;
-        } catch (Throwable) {
-            return null;
+        // `Rule::requiredIf(false)` and friends stringify to nothing.
+        if ($rule === null || $rule === '') {
+            return [];
         }
+
+        if (! is_string($rule)) {
+            return [$rule];
+        }
+
+        $rules = $composite ? explode('|', $rule) : [$rule];
+
+        return $nameOnly ? array_map(fn (string $rule) => static::split($rule)[0], $rules) : $rules;
     }
 
     /**
@@ -644,24 +659,23 @@ class RuleHints
         $normalized = [];
 
         foreach ($rules as $rule) {
-            $rule = static::read($rule);
-
-            if ($rule !== null) {
-                $normalized[] = $rule;
-            }
+            array_push($normalized, ...static::read($rule));
         }
 
         return $normalized;
     }
 
     /**
-     * As Laravel's `ValidationRuleParser` does, a regex is not split at its commas.
+     * As Laravel's `ValidationRuleParser` does: the name may be spelled `Required`,
+     * `required-if` or `int`, and a regex is not split at its commas.
      *
      * @return array{string, list<string>} [name, parameters]
      */
     protected static function split(string $rule): array
     {
         [$name, $arguments] = array_pad(explode(':', $rule, 2), 2, '');
+        $name = Str::snake(Str::studly(trim($name)));
+        $name = ['int' => 'integer', 'bool' => 'boolean'][$name] ?? $name;
 
         return [$name, match (true) {
             $arguments === '' => [],

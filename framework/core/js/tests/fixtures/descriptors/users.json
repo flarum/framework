@@ -154,9 +154,6 @@
                 "update": true
             },
             "nullable": true,
-            "constraints": {
-                "format": "date-time"
-            },
             "ui": {
                 "widget": "hidden"
             }
@@ -258,9 +255,6 @@
             "name": "joinTime",
             "kind": "datetime",
             "label": "Joined",
-            "constraints": {
-                "format": "date-time"
-            },
             "ui": {
                 "column": 80
             }
@@ -281,9 +275,6 @@
             "name": "lastSeenAt",
             "kind": "datetime",
             "label": "Last seen",
-            "constraints": {
-                "format": "date-time"
-            },
             "sortable": true
         },
         {

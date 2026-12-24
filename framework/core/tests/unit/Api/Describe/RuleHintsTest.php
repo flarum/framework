@@ -14,8 +14,13 @@ use Flarum\Api\Describe\RuleHints;
 use Flarum\Testing\unit\TestCase;
 use Illuminate\Contracts\Validation\ImplicitRule;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Translation\ArrayLoader;
+use Illuminate\Translation\Translator;
+use Illuminate\Validation\Factory;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\ExcludeIf;
+use Illuminate\Validation\Rules\RequiredWith;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -24,6 +29,11 @@ use Stringable;
 
 class RuleHintsTest extends TestCase
 {
+    private function validator(array $data, array $rules): Validator
+    {
+        return (new Factory(new Translator(new ArrayLoader, 'en')))->make($data, $rules);
+    }
+
     #[Test]
     public function maps_string_rules_to_hints()
     {
@@ -50,13 +60,21 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function min_and_max_map_to_minimum_and_maximum_for_integers()
     {
-        $this->assertSame(['minimum' => 1, 'maximum' => 9], RuleHints::parse(['min:1', 'max:9'], 'integer'));
+        $this->assertSame(['minimum' => 1, 'maximum' => 9], RuleHints::parse(['integer', 'min:1', 'max:9'], 'integer'));
     }
 
     #[Test]
     public function min_and_max_map_to_minimum_and_maximum_for_numbers()
     {
-        $this->assertSame(['minimum' => 0.5, 'maximum' => 10], RuleHints::parse(['min:0.5', 'max:10'], 'number'));
+        $this->assertSame(['minimum' => 0.5, 'maximum' => 10], RuleHints::parse(['numeric', 'min:0.5', 'max:10'], 'number'));
+    }
+
+    #[Test]
+    public function size_rules_on_a_numeric_kind_without_a_numeric_rule_are_left_to_the_server()
+    {
+        $this->assertTrue($this->validator(['x' => 12], ['x' => ['max:5']])->passes());
+        $this->assertSame([], RuleHints::parse(['max:5'], 'integer'));
+        $this->assertSame([], RuleHints::parse(['between:1,5'], 'number'));
     }
 
     #[Test]
@@ -279,7 +297,7 @@ class RuleHintsTest extends TestCase
     public function size_sets_both_bounds_per_kind()
     {
         $this->assertSame(['minLength' => 4, 'maxLength' => 4], RuleHints::parse(['size:4']));
-        $this->assertSame(['minimum' => 4, 'maximum' => 4], RuleHints::parse(['size:4'], 'integer'));
+        $this->assertSame(['minimum' => 4, 'maximum' => 4], RuleHints::parse(['integer', 'size:4'], 'integer'));
         $this->assertSame(['minItems' => 2, 'maxItems' => 2], RuleHints::parse(['size:2'], 'array'));
     }
 
@@ -287,7 +305,7 @@ class RuleHintsTest extends TestCase
     public function between_sets_both_bounds_per_kind()
     {
         $this->assertSame(['minLength' => 2, 'maxLength' => 5], RuleHints::parse(['between:2,5']));
-        $this->assertSame(['minimum' => 0.5, 'maximum' => 5], RuleHints::parse(['between:0.5,5'], 'number'));
+        $this->assertSame(['minimum' => 0.5, 'maximum' => 5], RuleHints::parse(['numeric', 'between:0.5,5'], 'number'));
         $this->assertSame(['minItems' => 1, 'maxItems' => 3], RuleHints::parse(['between:1,3'], 'array'));
     }
 
@@ -310,7 +328,7 @@ class RuleHintsTest extends TestCase
     {
         $this->assertSame(
             ['exclusiveMinimum' => 0, 'minimum' => 1, 'exclusiveMaximum' => 10, 'maximum' => 9.5],
-            RuleHints::parse(['gt:0', 'gte:1', 'lt:10', 'lte:9.5'], 'number')
+            RuleHints::parse(['numeric', 'gt:0', 'gte:1', 'lt:10', 'lte:9.5'], 'number')
         );
     }
 
@@ -323,7 +341,7 @@ class RuleHintsTest extends TestCase
     #[Test]
     public function comparisons_against_another_field_are_ignored()
     {
-        $this->assertSame([], RuleHints::parse(['gt:other', 'lte:attributes.max'], 'integer'));
+        $this->assertSame([], RuleHints::parse(['integer', 'gt:other', 'lte:attributes.max'], 'integer'));
     }
 
     #[Test]
@@ -334,22 +352,27 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
-    public function the_server_only_marker_is_never_described()
+    public function only_the_name_of_a_computed_rule_is_read()
     {
-        $this->assertSame([], RuleHints::parse([RuleHints::SERVER_ONLY]));
-        $this->assertSame(['always' => false, 'when' => [], 'undescribable' => false], RuleHints::requirements([RuleHints::SERVER_ONLY]));
+        $this->assertSame(['max'], RuleHints::read('max:5', true));
+        $this->assertSame(['regex'], RuleHints::read('regex:/a|required/', true));
+        $this->assertSame(['in'], RuleHints::read(Rule::enum(RuleHintsColour::class), true));
+        $this->assertSame(['required_with'], RuleHints::read(new RequiredWith('other'), true));
+        $this->assertSame(['numeric', 'min'], RuleHints::read(Rule::numeric()->min(5), true));
     }
 
     #[Test]
-    public function value_lists_are_recognised_in_every_form()
+    public function a_rule_object_that_holds_several_rules_is_read_as_each_of_them()
     {
-        foreach (['in:a,b', 'required|not_in:x', 'enum:'.stdClass::class, Rule::in(['a']), Rule::notIn(['a']), Rule::enum(RuleHintsColour::class)] as $rule) {
-            $this->assertTrue(RuleHints::isValueList(RuleHints::read($rule)), is_string($rule) ? $rule : get_class($rule));
-        }
+        $this->assertSame(['minimum' => 5, 'maximum' => 9], RuleHints::parse([Rule::numeric()->min(5), 'max:9']));
+    }
 
-        foreach (['max:5', 'required', 'regex:/in:a/'] as $rule) {
-            $this->assertFalse(RuleHints::isValueList($rule), $rule);
-        }
+    #[Test]
+    public function a_rule_in_array_form_is_read_by_name()
+    {
+        $this->assertSame(['maximum' => 9], RuleHints::parse([['numeric'], 'max:9']));
+        $this->assertTrue(RuleHints::requirements([['required_if', 'type', 'a']])['undescribable']);
+        $this->assertSame([], RuleHints::read([]));
     }
 
     #[Test]
@@ -366,7 +389,7 @@ class RuleHintsTest extends TestCase
             }
         };
 
-        $this->assertSame(['enum' => ['a', 'b']], RuleHints::parse([RuleHints::read($rule)]));
+        $this->assertSame(['enum' => ['a', 'b']], RuleHints::parse(RuleHints::read($rule)));
         $this->assertSame(1, $rule->casts);
     }
 
@@ -380,7 +403,7 @@ class RuleHintsTest extends TestCase
             }
         };
 
-        $this->assertNull(RuleHints::read($rule));
+        $this->assertSame([], RuleHints::read($rule));
         $this->assertSame(['maxLength' => 5], RuleHints::parse([$rule, 'max:5']));
     }
 
@@ -390,7 +413,7 @@ class RuleHintsTest extends TestCase
         $throws = fn () => throw new RuntimeException('evaluated');
 
         foreach ([Rule::requiredIf($throws), Rule::excludeIf($throws), Rule::when($throws, ['in:a'])] as $rule) {
-            $this->assertSame($rule, RuleHints::read($rule));
+            $this->assertSame([$rule], RuleHints::read($rule));
         }
     }
 
@@ -550,12 +573,58 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
-    public function rule_when_leaves_the_decision_to_the_server()
+    public function rule_when_leaves_requirements_to_the_server()
     {
-        $this->assertSame(
-            ['always' => false, 'when' => [], 'undescribable' => true],
-            RuleHints::requirements([Rule::when(fn () => true, ['required'])])
-        );
+        $undescribable = ['always' => false, 'when' => [], 'undescribable' => true];
+        $sometimes = Rule::when(true, ['sometimes']);
+
+        $this->assertTrue($this->validator([], ['x' => [$sometimes, 'required']])->passes());
+        $this->assertSame($undescribable, RuleHints::requirements([$sometimes, 'required']));
+        $this->assertSame($undescribable, RuleHints::requirements(['required_with:y', $sometimes]));
+        $this->assertSame($undescribable, RuleHints::requirements([Rule::when(fn () => true, ['required'])]));
+    }
+
+    #[Test]
+    public function size_rules_next_to_rule_when_are_left_to_the_server()
+    {
+        $numeric = Rule::when(true, ['numeric']);
+
+        $this->assertTrue($this->validator(['x' => '7'], ['x' => [$numeric, 'min:3']])->passes());
+        $this->assertSame([], RuleHints::parse([$numeric, 'min:3']));
+        $this->assertSame(['pattern' => '^a'], RuleHints::parse(['size:3', 'regex:/^a/', $numeric]));
+        $this->assertSame([], RuleHints::parse(['integer', 'max:3', Rule::when(true, ['nullable'])], 'integer'));
+    }
+
+    /**
+     * @return array<string, array{list<string>}>
+     */
+    public static function numericSpellings(): array
+    {
+        return [
+            'alias'      => [['int', 'min:3']],
+            'capital'    => [['Numeric', 'Min:3']],
+            'whitespace' => [[' numeric', 'min :3']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('numericSpellings')]
+    public function rule_names_are_read_in_every_spelling_laravel_accepts(array $rules)
+    {
+        $this->assertTrue($this->validator(['x' => '7'], ['x' => $rules])->passes());
+        $this->assertSame(['minimum' => 3], RuleHints::parse($rules));
+    }
+
+    #[Test]
+    public function a_name_that_laravel_does_not_treat_as_required_is_not_required()
+    {
+        $this->assertTrue($this->validator([], ['x' => ['REQUIRED']])->passes());
+        $this->assertFalse(RuleHints::requirements(['REQUIRED'])['always']);
+        $this->assertTrue($this->validator([], ['x' => ['Required']])->fails());
+        $this->assertTrue(RuleHints::requirements(['Required'])['always']);
+        $this->assertSame([['rule' => 'if', 'fields' => ['type'], 'values' => [' A b']]], RuleHints::requirements(['requiredIf:type, A b'])['when']);
+        $this->assertSame(['pattern' => '^A{1,2}$'], RuleHints::parse(['Regex:/^A{1,2}$/']));
+        $this->assertSame(['integer', 'boolean'], RuleHints::ruleNames(['int', 'bool:strict']));
     }
 
     #[Test]

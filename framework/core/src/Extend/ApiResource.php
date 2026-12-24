@@ -238,11 +238,11 @@ class ApiResource implements ExtenderInterface
      * Any extension can opt in any resource, including one it does not own.
      *
      * A static string, boolean, integer or number default (`->default('x')`) is
-     * published to every actor who can write the field on create. What a rule
-     * holds may be published to every actor who can write the field, even when a
-     * closure built the rule: a regex, bounds, the values a `required_if` compares
-     * with. Always withheld are closure defaults, value lists built by a closure
-     * (`->rule(fn () => Rule::in(...))`) and `not_in` lists.
+     * published to every actor who can write the field on create, and a literal
+     * rule (`->rule('max:100')`), except a `not_in` list, to every such actor it
+     * applies to. What a closure computes is never published: a closure default is
+     * left out, and only the name of a rule that a closure built counts, such as
+     * `required` or `numeric`.
      *
      * Create fills in a missing field's default before validating, so a required
      * field with a non-empty static default is described as optional on create.

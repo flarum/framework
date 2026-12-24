@@ -9,6 +9,7 @@
 
 namespace Flarum\Tests\integration\api\resource_schemas;
 
+use Closure;
 use Flarum\Api\Context;
 use Flarum\Api\Resource\UserResource;
 use Flarum\Api\Schema;
@@ -19,6 +20,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Stringable;
@@ -471,7 +473,7 @@ class DescriptorPrivacyTest extends TestCase
     }
 
     #[Test]
-    public function closure_defaults_and_closure_built_value_lists_are_not_published_but_static_defaults_are()
+    public function closure_defaults_and_closure_built_rules_are_not_published_but_static_defaults_are()
     {
         $descriptor = $this->describe('users', self::ACTORS['member']);
         $fields = $this->fields($descriptor);
@@ -484,14 +486,162 @@ class DescriptorPrivacyTest extends TestCase
             $this->assertArrayNotHasKey('constraints', $fields[$name], $name);
         }
 
-        // The text that is checked is the text that is described.
-        $this->assertSame(['maxLength' => 5], $fields['changingRule']['constraints']);
+        // Read once: no later cast is described either.
+        $this->assertArrayNotHasKey('constraints', $fields['changingRule']);
 
         // `unique` and `exists` name no table or column.
         $json = json_encode($fields['uniqueAndExists']);
         $this->assertStringNotContainsString('name_singular', $json);
         $this->assertStringNotContainsString('groups', $json);
         $this->assertStringNotContainsString('"users"', $json);
+    }
+
+    #[Test]
+    public function the_parameters_of_a_closure_built_rule_are_published_nowhere()
+    {
+        $constraints = [
+            'regex'            => fn () => 'regex:/^closurevalue$/',
+            'regexObject'      => fn () => new Rules\Regex('/^closurevalue$/'),
+            'max'              => fn () => 'max:7391',
+            'between'          => fn () => 'between:7391,7392',
+            'size'             => fn () => 'size:7391',
+            'digits'           => fn () => 'digits:7391',
+            'digitsBetween'    => fn () => 'digits_between:7391,7392',
+            'multipleOf'       => fn () => 'multiple_of:7391',
+            'numericObject'    => fn () => Rule::numeric()->between(7391, 7392),
+            'stringableObject' => fn () => new ScratchStringableRule('min:7391'),
+            'in'               => fn () => 'in:closurevalue',
+            'arrayForm'        => fn () => ['max', 7391],
+        ];
+        $conditions = [
+            'requiredIf'           => fn () => 'required_if:closurevalue,7391',
+            'requiredUnless'       => fn () => 'required_unless:closurevalue,7391',
+            'requiredWith'         => fn () => 'required_with:closurevalue',
+            'requiredWithoutAll'   => fn () => 'required_without_all:closurevalue,closurevalue2',
+            'requiredWithObject'   => fn () => new Rules\RequiredWith('closurevalue'),
+            'requiredIfStringable' => fn () => new ScratchStringableRule('required_if:closurevalue,7391'),
+            'requiredIfArrayForm'  => fn () => ['required_if', 'closurevalue', '7391'],
+        ];
+
+        $this->extend(
+            (new Extend\ApiResource(UserResource::class))->fields(fn () => array_map(
+                fn (string $name, Closure $rule) => Schema\Str::make($name)->rule($rule)->writable(),
+                array_keys($constraints + $conditions),
+                array_values($constraints + $conditions)
+            ))
+        );
+
+        foreach ([self::ACTORS['member'], self::ACTORS['admin']] as $actorId) {
+            [, $descriptor, $body] = $this->describeRaw('users', $actorId);
+            $fields = $this->fields($descriptor);
+
+            $this->assertStringNotContainsString('closurevalue', $body);
+            $this->assertStringNotContainsString('739', $body);
+
+            foreach (array_keys($constraints) as $name) {
+                $this->assertArrayNotHasKey('constraints', $fields[$name], $name);
+                $this->assertArrayNotHasKey('requiredConditional', $fields[$name], $name);
+            }
+
+            foreach (array_keys($conditions) as $name) {
+                $this->assertTrue($fields[$name]['requiredConditional'] ?? false, $name);
+                $this->assertArrayNotHasKey('requiredWhen', $fields[$name], $name);
+                $this->assertArrayNotHasKey('required', $fields[$name], $name);
+            }
+        }
+    }
+
+    #[Test]
+    public function a_custom_message_is_not_filled_in_from_a_closure_built_rule()
+    {
+        $this->extend(
+            (new Extend\ApiResource(UserResource::class))->fields(fn () => [
+                Schema\Str::make('limited')
+                    ->rule(fn () => 'max:7391')
+                    ->rule('max:100')
+                    ->validationMessages(['limited.max' => 'At most :max'])
+                    ->writable(),
+                Schema\Str::make('sized')
+                    ->rule(fn () => 'size:7391')
+                    ->rule('max:100')
+                    ->validationMessages(['sized.size' => 'Exactly :size'])
+                    ->writable(),
+                Schema\Str::make('needed')
+                    ->required()
+                    ->rule(fn () => 'required_if:closurevalue,7391')
+                    ->validationMessages(['needed.required_if' => 'Needed when :other is :value'])
+                    ->writable(),
+            ])
+        );
+
+        [, $descriptor, $body] = $this->describeRaw('users', self::ACTORS['member']);
+        $fields = $this->fields($descriptor);
+
+        $this->assertStringNotContainsString('7391', $body);
+        $this->assertStringNotContainsString('closurevalue', $body);
+        $this->assertSame(['maxLength' => 100, 'messages' => ['maxLength' => 'At most 100']], $fields['limited']['constraints']);
+        $this->assertSame(['maxLength' => 100], $fields['sized']['constraints']);
+        $this->assertSame(['create' => true, 'update' => true], $fields['needed']['required']);
+        $this->assertArrayNotHasKey('constraints', $fields['needed']);
+    }
+
+    #[Test]
+    public function the_name_of_a_closure_built_rule_still_decides_how_literal_rules_are_read()
+    {
+        $this->extend(
+            (new Extend\ApiResource(UserResource::class))->fields(fn () => [
+                Schema\Str::make('numericNext')->writable()->rule(fn () => 'numeric')->rule('max:100'),
+                Schema\Str::make('numericObjectNext')->writable()->rule(fn () => Rule::numeric()->min(7391))->rule('max:100'),
+                Schema\Str::make('sometimesNext')->writable()->rule(fn () => 'sometimes')->required(),
+                Schema\Str::make('excludeNext')->writable()->rule(fn () => 'exclude_if:closurevalue,7391')->required(),
+                Schema\Str::make('requiredByClosure')->writable()->rule(fn () => 'required'),
+                Schema\Str::make('nullableByClosure')->writable()->rule(fn () => 'nullable'),
+                Schema\Str::make('emailByClosure')->writable()->rule(fn () => 'email:rfc,dns'),
+            ])
+        );
+
+        $fields = $this->fields($this->describe('users', self::ACTORS['member']));
+
+        $this->assertSame(['maximum' => 100], $fields['numericNext']['constraints']);
+        $this->assertSame(['maximum' => 100], $fields['numericObjectNext']['constraints']);
+
+        $this->assertArrayNotHasKey('required', $fields['sometimesNext']);
+        $this->assertSame(['filled' => true], $fields['sometimesNext']['constraints']);
+
+        $this->assertArrayNotHasKey('required', $fields['excludeNext']);
+        $this->assertTrue($fields['excludeNext']['requiredConditional'] ?? false);
+
+        $this->assertSame(['create' => true, 'update' => true], $fields['requiredByClosure']['required']);
+        $this->assertTrue($fields['nullableByClosure']['nullable'] ?? false);
+        $this->assertSame(['format' => 'email'], $fields['emailByClosure']['constraints']);
+    }
+
+    #[Test]
+    public function a_literal_rule_under_a_condition_closure_is_published_to_the_actors_it_applies_to()
+    {
+        $admin = fn (Context $context) => $context->getActor()->isAdmin();
+
+        $this->extend(
+            (new Extend\ApiResource(UserResource::class))->fields(fn () => [
+                Schema\Str::make('conditional')
+                    ->writable()
+                    ->rule('max:100', $admin)
+                    ->rule('regex:/^[a-z]+$/', $admin)
+                    ->rule('required_if:staticDefault,a', $admin),
+            ])
+        );
+
+        $field = $this->fields($this->describe('users', self::ACTORS['admin']))['conditional'];
+        $condition = [['rule' => 'if', 'fields' => ['staticDefault'], 'values' => ['a']]];
+
+        $this->assertSame(['maxLength' => 100, 'pattern' => '^[a-z]+$'], $field['constraints']);
+        $this->assertSame(['create' => $condition, 'update' => $condition], $field['requiredWhen']);
+
+        $field = $this->fields($this->describe('users', self::ACTORS['member']))['conditional'];
+
+        $this->assertArrayNotHasKey('constraints', $field);
+        $this->assertArrayNotHasKey('requiredWhen', $field);
+        $this->assertArrayNotHasKey('requiredConditional', $field);
     }
 }
 

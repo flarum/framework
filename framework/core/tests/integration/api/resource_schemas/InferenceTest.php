@@ -37,6 +37,7 @@ use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use stdClass;
 use Tobyz\JsonApiServer\Schema\Field\Relationship;
+use Tobyz\JsonApiServer\Schema\Type;
 
 class InferenceTest extends TestCase
 {
@@ -220,10 +221,14 @@ class InferenceTest extends TestCase
     }
 
     #[Test]
-    public function default_type_schema_values_are_not_reported_as_constraints()
+    public function a_type_gives_the_kind_but_no_constraints()
     {
-        $this->assertArrayNotHasKey('constraints', $this->field($this->describe(), 'createOnly'));
-        $this->assertArrayNotHasKey('constraints', $this->field($this->describe(), 'plain'));
+        $descriptor = $this->describe();
+
+        foreach (['createOnly' => 'string', 'plain' => 'integer', 'joinTime' => 'datetime', 'ratio' => 'number'] as $name => $kind) {
+            $this->assertSame($kind, $this->field($descriptor, $name)['kind'], $name);
+            $this->assertArrayNotHasKey('constraints', $this->field($descriptor, $name), $name);
+        }
     }
 
     #[Test]
@@ -273,19 +278,16 @@ class InferenceTest extends TestCase
     }
 
     #[Test]
-    public function rule_objects_are_reported_but_closure_built_value_lists_are_left_to_the_server()
+    public function rule_objects_are_reported_but_closure_built_ones_are_left_to_the_server()
     {
         $descriptor = $this->describe();
 
-        // A closure may build its list from data the actor cannot see.
-        $enumByClosure = $this->field($descriptor, 'enumByClosure');
-        $this->assertArrayNotHasKey('constraints', $enumByClosure);
+        $this->assertArrayNotHasKey('constraints', $this->field($descriptor, 'enumByClosure'));
 
         $this->assertSame(['enum' => ['x', 'y']], $this->field($descriptor, 'inObject')['constraints']);
 
         // A deny-list is never published.
-        $notInObject = $this->field($descriptor, 'notInObject');
-        $this->assertArrayNotHasKey('constraints', $notInObject);
+        $this->assertArrayNotHasKey('constraints', $this->field($descriptor, 'notInObject'));
     }
 
     #[Test]
@@ -308,12 +310,22 @@ class InferenceTest extends TestCase
     }
 
     #[Test]
-    public function boolean_exclusive_type_bounds_are_reported_as_numbers()
+    public function the_api_accepts_a_value_that_only_the_type_refuses()
     {
-        $this->assertEquals(
-            ['exclusiveMinimum' => 0, 'exclusiveMaximum' => 1, 'multipleOf' => 0.25],
-            $this->field($this->describe(), 'ratio')['constraints']
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))->fields(fn () => [
+                Schema\Number::make('ratio')
+                    ->type(Type\Number::make()->maximum(1))
+                    ->set(fn () => null)
+                    ->writable(),
+            ])
         );
+
+        $this->assertArrayNotHasKey('constraints', $this->field($this->describe('groups'), 'ratio'));
+
+        $response = $this->createGroup(['nameSingular' => 'Ratio', 'namePlural' => 'Ratios', 'ratio' => 5]);
+
+        $this->assertSame(201, $response->getStatusCode(), (string) $response->getBody());
     }
 
     #[Test]
@@ -615,6 +627,7 @@ class InferenceTest extends TestCase
 
         $this->assertTrue($field['nullable'] ?? false);
         $this->assertSame(['filled' => true], $field['constraints'] ?? null);
+        $this->assertTrue($this->field($this->describe(), 'nullableCapital')['nullable'] ?? false);
     }
 
     #[Test]
@@ -841,13 +854,13 @@ class ScratchProtectedConditionRule implements ValidationRule
 
 class ScratchThrowingFieldDescriber extends FieldDescriber
 {
-    protected function constraints(array $type, array $rules, string $kind): array
+    protected function constraints(array $rules, string $kind): array
     {
         if (in_array('required', $rules, true)) {
             throw new RuntimeException('cannot inspect');
         }
 
-        return parent::constraints($type, $rules, $kind);
+        return parent::constraints($rules, $kind);
     }
 }
 
@@ -949,6 +962,9 @@ class ScratchGroupResource extends AbstractDatabaseResource
                 ->rule('nullable')
                 ->rule('filled')
                 ->writable(),
+            Schema\Str::make('nullableCapital')
+                ->rule('Nullable')
+                ->writable(),
             Schema\Str::make('actorConditional')
                 ->rule('max:50')
                 ->rule('max:5', fn (Context $context) => $context->getActor()->id !== 1)
@@ -972,7 +988,7 @@ class ScratchGroupResource extends AbstractDatabaseResource
                 ->rule('max:20', fn (Context $context) => $context->updating())
                 ->writableOnUpdate(),
             Schema\Number::make('ratio')
-                ->type(\Tobyz\JsonApiServer\Schema\Type\Number::make()->minimum(0, true)->maximum(1, true)->multipleOf(0.25))
+                ->type(Type\Number::make()->minimum(0, true)->maximum(1, true)->multipleOf(0.25))
                 ->writable(),
             Schema\Str::make('prefixedReference')
                 ->rule('required_with:attributes.flavour,relationships.untyped')
