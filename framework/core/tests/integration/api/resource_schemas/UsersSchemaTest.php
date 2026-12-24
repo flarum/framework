@@ -188,7 +188,7 @@ class UsersSchemaTest extends TestCase
         $this->assertSame([
             'username', 'email', 'password', 'token', 'colorScheme', 'displayName', 'avatarUrl', 'avatarSrcset',
             'hasUploadedAvatar', 'slug', 'joinTime', 'discussionCount', 'commentCount', 'lastSeenAt',
-            'canEdit', 'canEditAvatar', 'canEditCredentials', 'canEditGroups', 'canDelete', 'groups',
+            'canEdit', 'canEditAvatar', 'canEditCredentials', 'canEditGroups', 'canModerateAccessTokens', 'canDelete', 'groups',
         ], array_keys($fields));
 
         // With sign-up open a member may create an account, so `email` is
