@@ -7,7 +7,8 @@ on:
 env:
   VERSION: ${{ github.event.release.tag_name }}
   PHP_VERSIONS: '8.3 8.4 8.5 8.6'
-  INSTALL_PACKAGES_INPUTS: '{ "flarum_version": "{0}", "php_versions": "{1}" }'
+  # Literal braces are doubled: format() reads single braces as placeholders.
+  INSTALL_PACKAGES_INPUTS: '{{ "flarum_version": "{0}", "php_versions": "{1}" }}'
 
 jobs:
   delay:
@@ -18,6 +19,7 @@ jobs:
 
   build:
     name: Build Installation Packages
+    needs: delay
     runs-on: ubuntu-latest
     steps:
       - name: Trigger build in flarum/installation-packages
