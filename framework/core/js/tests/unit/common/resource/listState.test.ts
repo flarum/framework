@@ -801,6 +801,48 @@ describe('ResourceListState initial view', () => {
     expect(state.isRequired('status')).toBe(false);
   });
 
+  describe('a required filter without a default', () => {
+    beforeEach(async () => {
+      const [status, active, scope] = views.filters!;
+      const filters = [status, active, { ...scope, multiple: true, default: undefined }];
+
+      jest.mocked(app.store.find).mockRestore();
+      clearDescriptorCache();
+      app.request = jest.fn(() => Promise.resolve(schemaDocument({ ...views, filters }, 'views'))) as any;
+      await new ResourceDefinition('views').load();
+      jest.spyOn(app.store, 'find').mockImplementation(find as any);
+    });
+
+    test('is sent without a value on a first visit', async () => {
+      const state = await loaded();
+
+      expect(sentFilter()).toEqual({ status: 'live' });
+      expect(state.getFilter('scope')).toBe('');
+    });
+
+    test('drops a saved value the descriptor no longer offers, on load and on later changes', async () => {
+      window.localStorage.setItem(VIEW, JSON.stringify({ filter: { scope: 'nowhere' } }));
+
+      const state = await loaded();
+
+      expect(state.getFilter('scope')).toBe('');
+      expect(sentFilter()).toEqual({ status: 'live' });
+
+      await state.setFilter('active', '1');
+
+      expect(sentFilter()).toEqual({ status: 'live', active: '1' });
+    });
+
+    test('keeps only the saved values still offered when the URL names other filters', async () => {
+      window.localStorage.setItem(VIEW, JSON.stringify({ filter: { scope: 'all,nowhere' } }));
+      setUrl('filter[active]=1');
+
+      await loaded();
+
+      expect(sentFilter()).toEqual({ status: 'live', active: '1', scope: 'all' });
+    });
+  });
+
   test('throwing storage reads as no saved view and keeps the view in memory', async () => {
     jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('denied');

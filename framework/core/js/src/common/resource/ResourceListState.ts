@@ -193,7 +193,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
         return;
       }
 
-      saved ??= this.persist ? ViewPreferences.load(this.type) : null;
+      saved ??= this.savedView();
       out[key] = saved?.filter?.[key] || item.content.default || '';
     });
 
