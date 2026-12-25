@@ -326,6 +326,18 @@ describe('ResourceFormModal', () => {
       expect(document.activeElement).toBe(control('username'));
     });
 
+    test('of a refused radio group, the chosen option gets the focus', async () => {
+      inputs.username = ({ stream }) =>
+        ['normal', 'renamed'].map((name) =>
+          m('input[type=radio][name=username]', { value: name, checked: stream() === name, onchange: () => stream(name) })
+        );
+      modal.formState!.stream('username')('renamed');
+
+      await submitRefused(422, [{ detail: 'Taken', source: { pointer: '/data/attributes/username' } }]);
+
+      expect(document.activeElement).toBe(root.querySelector('input[value=renamed]'));
+    });
+
     describe('when the first refused field has no control', () => {
       beforeEach(() => {
         inputs.username = () => m('.Swatches');

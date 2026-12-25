@@ -559,6 +559,26 @@ describe('ResourceForm', () => {
     }
   });
 
+  test('focusFirstControl enters the first radio group at its chosen option, not at that of a later group', () => {
+    const root = document.createElement('form');
+    root.innerHTML =
+      '<input type="radio" name="size" value="small"><input type="radio" name="size" value="large">' +
+      '<input type="radio" name="color" value="red"><input type="radio" name="color" value="blue" checked>';
+    document.body.appendChild(root);
+
+    try {
+      focusFirstControl(root);
+      expect(document.activeElement?.getAttribute('value')).toBe('small');
+
+      (document.activeElement as HTMLElement).blur();
+      root.querySelector<HTMLInputElement>('[value=large]')!.checked = true;
+      focusFirstControl(root);
+      expect(document.activeElement?.getAttribute('value')).toBe('large');
+    } finally {
+      root.remove();
+    }
+  });
+
   test('renders field errors under their field and the rest above submit', async () => {
     let state: ResourceFormState<Thing> | null = null;
     const out = mq(ResourceForm, { definition: new ThingDefinition(), onstate: (s: ResourceFormState<Thing>) => (state = s) });
@@ -685,6 +705,16 @@ describe('ResourceForm focus after a save that was not accepted', () => {
     await flush();
 
     expect(document.activeElement).toBe(control('name'));
+  });
+
+  test('of a refused radio group, the chosen option gets the focus', async () => {
+    inputs.title = ({ stream }) =>
+      ['small', 'large'].map((size) => m('input[type=radio][name=title]', { value: size, checked: stream() === size, onchange: () => stream(size) }));
+    state.stream('title')('large');
+
+    await submitRefused(422, [{ detail: 'Sold out', source: { pointer: '/data/attributes/title' } }]);
+
+    expect(document.activeElement).toBe(root.querySelector('input[value=large]'));
   });
 
   describe('when the first refused field has no control', () => {
