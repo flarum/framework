@@ -43,6 +43,16 @@ class KeepActive extends ResourceDefinition<Gadget> {
   }
 }
 
+class ColorList extends ResourceDefinition<Gadget> {
+  filters(): ItemList<Filter> {
+    const filters = super.filters();
+
+    patchFilter(filters, 'color', { input: { type: 'text', multiple: true } });
+
+    return filters;
+  }
+}
+
 const gadgets = descriptor([fd('name', 'string', { sortable: true }), fd('active', 'boolean')], {
   endpoint: '/gadgets',
   sorts: ['name'],
@@ -283,6 +293,52 @@ describe('ResourceTable toolbar', () => {
     expect(out).not.toHaveElement('.ResourceTable-chip');
     expect(out).not.toHaveElement('.ResourceTable-clearFilters');
     expect(out).not.toHaveElement('.ResourceTable-filterTags');
+  });
+
+  test('removing a chip drops the text still being typed into its filter', async () => {
+    window.history.replaceState(null, '', '/admin#/gadgets?filter%5Bcolor%5D=ab');
+
+    const { out } = await rendered();
+    const input = '.ResourceTable-filterGroupItem--color input';
+
+    jest.useFakeTimers();
+
+    try {
+      out.setValue(input, 'abc');
+      out.click('.ResourceTable-chip--color button');
+      await jest.advanceTimersByTimeAsync(0);
+      out.redraw();
+
+      expect(out.first(input).value).toBe('');
+
+      await jest.runAllTimersAsync();
+      out.redraw();
+
+      expect(lastParams()).not.toHaveProperty('filter.color');
+      expect(out).not.toHaveElement('.ResourceTable-chip--color');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a value removed from a typed list does not come back with the text still being typed', async () => {
+    window.history.replaceState(null, '', '/admin#/gadgets?filter%5Bcolor%5D=red,blue');
+
+    const { out } = await rendered({ definition: new ColorList('gadgets') });
+
+    jest.useFakeTimers();
+
+    try {
+      out.setValue('.ResourceTable-filterGroupItem--color input', 'red,blue,gre');
+      out.click('.ResourceTable-chip--color button');
+      await jest.runAllTimersAsync();
+      out.redraw();
+
+      expect(lastParams().filter).toEqual({ color: 'blue' });
+      expect(out.find('.ResourceTable-chip--color')).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('a gambit in the search marks the chip of the same key overridden', async () => {

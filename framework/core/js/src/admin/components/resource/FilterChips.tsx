@@ -72,7 +72,10 @@ export default class FilterChips<
             )}
             deletable={!filter.required}
             deleteLabel={app.translator.trans('core.admin.resource.table.remove_filter_label', { label }, true)}
-            ondelete={() => bar.list.setFilter(key, bar.without(filter, value, item))}
+            ondelete={() => {
+              bar.drafts.discard((draft) => draft === key);
+              bar.list.setFilter(key, bar.without(filter, value, item));
+            }}
           >
             <span className="ResourceTable-chipText" title={note ?? undefined}>
               {app.translator.trans('core.admin.resource.table.filter_label', {
