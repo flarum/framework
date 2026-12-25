@@ -1,0 +1,62 @@
+<?php
+
+/*
+ * This file is part of Flarum.
+ *
+ * For detailed copyright and license information, please view the
+ * LICENSE file that was distributed with this source code.
+ */
+
+namespace Flarum\Api\Endpoint\Concerns;
+
+use Flarum\Api\Context;
+use Flarum\Api\Precognition;
+use Flarum\Api\Resource\AbstractResource;
+use Laminas\Diactoros\Response\EmptyResponse;
+use Psr\Http\Message\ResponseInterface as Response;
+use Tobyz\JsonApiServer\Exception\ForbiddenException;
+use Tobyz\JsonApiServer\Exception\MethodNotAllowedException;
+
+/**
+ * A `204` means that the fields pass their validation rules and the endpoint is
+ * visible to the actor, not that the write would succeed: authorization in
+ * hooks, field setters and `Saving` listeners is skipped.
+ */
+trait HandlesPrecognition
+{
+    /**
+     * Must not have side effects.
+     */
+    abstract protected function validatePrecognitive(Context $context): void;
+
+    /**
+     * @param Context $context
+     */
+    public function handle(\Tobyz\JsonApiServer\Context $context): ?Response
+    {
+        if (! Precognition::active($context->request)) {
+            return parent::handle($context);
+        }
+
+        if (strtolower($context->method()) !== strtolower($this->method)) {
+            throw new MethodNotAllowedException();
+        }
+
+        /** @var AbstractResource $collection */
+        $collection = $context->collection;
+
+        $context = $context->withModelId($collection->id($context));
+
+        if ($context->modelId !== null && $context->modelId !== '') {
+            $context = $context->withModel($this->findResource($context, $context->modelId));
+        }
+
+        if (! $this->isVisible($context)) {
+            throw new ForbiddenException();
+        }
+
+        $this->validatePrecognitive($context);
+
+        return new EmptyResponse(204, [Precognition::SUCCESS_HEADER => 'true']);
+    }
+}

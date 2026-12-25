@@ -9,6 +9,7 @@
 
 namespace Flarum\Api\Middleware;
 
+use Flarum\Api\Precognition;
 use Flarum\Post\Exception\FloodingException;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -17,8 +18,13 @@ use Psr\Http\Server\RequestHandlerInterface as Handler;
 
 class ThrottleApi implements Middleware
 {
+    /**
+     * @param array<string, callable> $throttlers
+     * @param (callable(Request): bool)|null $precognitionThrottler
+     */
     public function __construct(
-        protected array $throttlers
+        protected array $throttlers,
+        protected $precognitionThrottler = null
     ) {
     }
 
@@ -33,6 +39,17 @@ class ThrottleApi implements Middleware
 
     public function throttle(Request $request): bool
     {
+        if (Precognition::active($request)) {
+            if ($request->getAttribute('bypassThrottling')) {
+                return false;
+            }
+
+            // Without a limit, `unique` rules would let anyone enumerate taken usernames and emails.
+            $this->precognitionThrottler ??= resolve('flarum.api.precognition_throttler');
+
+            return ($this->precognitionThrottler)($request) === true;
+        }
+
         $throttle = false;
         foreach ($this->throttlers as $throttler) {
             $result = $throttler($request);
