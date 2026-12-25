@@ -270,8 +270,8 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
 
   /**
    * Loads the first page into `pages`, or appends the next. Only the latest request may land: a slow
-   * earlier response must not overwrite newer results. A failure, which `app.store.find()` already
-   * alerted, is not marked `loaded`, so whatever loads on demand asks again.
+   * earlier response must not overwrite newer results. `app.store.find()` already alerted a failure; a
+   * failed first page clears `loaded`, so whatever loads on demand asks again.
    */
   static async loadPage(
     pages: RelationPages,

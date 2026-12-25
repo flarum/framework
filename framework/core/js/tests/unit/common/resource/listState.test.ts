@@ -70,7 +70,6 @@ describe('ResourceListState', () => {
     return state;
   }
 
-  /** Requests from here on stay open until the test settles them. */
   function holdRequests() {
     const requests: { resolve: (value: unknown) => void; reject: (reason: unknown) => void }[] = [];
     find.mockImplementation(() => new Promise((resolve, reject) => requests.push({ resolve, reject })));
@@ -813,7 +812,7 @@ describe('ResourceListState initial view', () => {
       jest.spyOn(app.store, 'find').mockImplementation(find as any);
     });
 
-    test('is sent without a value on a first visit', async () => {
+    test('is left out of the request on a first visit', async () => {
       const state = await loaded();
 
       expect(sentFilter()).toEqual({ status: 'live' });

@@ -76,6 +76,7 @@ describe('ResourceTable', () => {
     jest.spyOn(app.store, 'find').mockImplementation(find as any);
     app.modal.show = jest.fn() as any;
     ColumnPreferences.clear();
+    ViewPreferences.clear();
     window.localStorage.clear();
   });
 
@@ -252,11 +253,8 @@ describe('ResourceTable', () => {
 
     describe('when a request fails', () => {
       beforeEach(() => {
-        ViewPreferences.clear();
         jest.spyOn(console, 'error').mockImplementation(() => {});
       });
-
-      afterEach(() => ViewPreferences.clear());
 
       test('a failed first list request keeps the toolbar and does not say the list is empty; refresh loads the rows', async () => {
         find.mockImplementationOnce(() => Promise.reject(new Error('500')));
