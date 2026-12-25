@@ -493,7 +493,7 @@ describe('UserListPage', () => {
 
       resolve = deferNext();
       out.setValue('.ResourceTable-toolbarView .ResourceTable-searchGroup input[type=search]', 'user3');
-      await jest.advanceTimersByTimeAsync(300);
+      await jest.runAllTimersAsync();
       out.redraw();
 
       expect(lastParams()).toMatchObject({ filter: { q: 'user3' } });
@@ -534,7 +534,7 @@ describe('UserListPage', () => {
 
       out.setValue('.ResourceTable-toolbarView .ResourceTable-searchGroup input[type=search]', 'user3');
       m.render(out.rootEl, null);
-      await jest.advanceTimersByTimeAsync(1000);
+      await jest.runAllTimersAsync();
 
       expect(find.mock.calls.length).toBe(calls);
     } finally {
@@ -862,11 +862,16 @@ describe('UserListPage', () => {
     test('it keeps the query in the URL', async () => {
       const { out } = await rendered();
 
-      out.setValue('.ResourceTable-toolbarView .ResourceTable-searchGroup input[type=search]', 'group:Mods');
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      await flush();
+      jest.useFakeTimers();
 
-      expect(new URLSearchParams(window.location.hash.split('?')[1]).get('q')).toBe('group:Mods');
+      try {
+        out.setValue('.ResourceTable-toolbarView .ResourceTable-searchGroup input[type=search]', 'group:Mods');
+        await jest.runAllTimersAsync();
+
+        expect(new URLSearchParams(window.location.hash.split('?')[1]).get('q')).toBe('group:Mods');
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     test('it shows every user filter as a chip', async () => {
@@ -889,15 +894,21 @@ describe('UserListPage', () => {
       // domino has no text selection.
       const setSelectionRange = ((searchInput(out) as any).setSelectionRange = jest.fn());
 
-      out.click('.ResourceTable-filterPanel .ResourceTable-searchFilter');
-      out.redraw();
+      jest.useFakeTimers();
 
-      expect(searchInput(out).value).toBe(key + ':');
-      expect(setSelectionRange).toHaveBeenCalledWith(key.length + 1, key.length + 1);
+      try {
+        out.click('.ResourceTable-filterPanel .ResourceTable-searchFilter');
+        out.redraw();
 
-      // A key waits for its value: nothing is sent, even after the search debounce (`Drafts.DELAY`).
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      expect(find.mock.calls.length).toBe(calls);
+        expect(searchInput(out).value).toBe(key + ':');
+        expect(setSelectionRange).toHaveBeenCalledWith(key.length + 1, key.length + 1);
+
+        // A key waits for its value: nothing is sent, even after the search debounce.
+        await jest.runAllTimersAsync();
+        expect(find.mock.calls.length).toBe(calls);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     test('a complete filter chip searches for it, after the text already in the search', async () => {
@@ -922,16 +933,21 @@ describe('UserListPage', () => {
 
       const { out } = await rendered();
 
-      out.click(`.ResourceTable-filterPanel .ResourceTable-searchFilter[data-filter="${chip}"]`);
-      out.redraw();
+      jest.useFakeTimers();
 
-      expect(searchInput(out).value).toBe(`user ${chip}`);
+      try {
+        out.click(`.ResourceTable-filterPanel .ResourceTable-searchFilter[data-filter="${chip}"]`);
+        out.redraw();
 
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      await flush();
+        expect(searchInput(out).value).toBe(`user ${chip}`);
 
-      expect(lastParams().filter).toEqual({ q: `user ${chip}` });
-      expect(new URLSearchParams(window.location.hash.split('?')[1]).get('q')).toBe(`user ${chip}`);
+        await jest.runAllTimersAsync();
+
+        expect(lastParams().filter).toEqual({ q: `user ${chip}` });
+        expect(new URLSearchParams(window.location.hash.split('?')[1]).get('q')).toBe(`user ${chip}`);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     test('the "Filter" panel opens for the search filters alone', async () => {

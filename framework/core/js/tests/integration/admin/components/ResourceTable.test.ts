@@ -421,11 +421,17 @@ describe('ResourceTable', () => {
       const { out, table } = await instance();
       const calls = find.mock.calls.length;
 
-      out.setValue('input.ResourceTable-search', 'knife');
-      table.onremove({} as any);
-      await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY + 50));
+      jest.useFakeTimers();
 
-      expect(find.mock.calls.length).toBe(calls);
+      try {
+        out.setValue('input.ResourceTable-search', 'knife');
+        table.onremove({} as any);
+        await jest.runAllTimersAsync();
+
+        expect(find.mock.calls.length).toBe(calls);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     test('removing the table aborts a running export', async () => {
