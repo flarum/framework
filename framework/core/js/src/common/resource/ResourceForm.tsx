@@ -28,6 +28,15 @@ export function focusFirstControl(root: Element | null | undefined): void {
   (root.querySelector<HTMLElement>(typable) ?? root.querySelector<HTMLElement>(any))?.focus();
 }
 
+/** Focus the first field with an error inside `root` that can take the focus; not every input has a control. */
+export function focusFirstInvalidField(root: Element): void {
+  for (const field of Array.from(root.querySelectorAll('.ResourceForm-field.has-error'))) {
+    focusFirstControl(field);
+
+    if (field.contains(document.activeElement)) return;
+  }
+}
+
 /** `id` is what the field's control points at with `aria-describedby`. */
 export function renderFieldError(error: string, id?: string): Mithril.Children {
   return (
@@ -289,7 +298,7 @@ export default class ResourceForm<M extends Model = Model, Attrs extends Resourc
   }
 
   focusFirstInvalid(): void {
-    focusFirstControl(this.root?.querySelector('.ResourceForm-field.has-error'));
+    if (this.root) focusFirstInvalidField(this.root);
   }
 
   errorView(error: string, id?: string): Mithril.Children {

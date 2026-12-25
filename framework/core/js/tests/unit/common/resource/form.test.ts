@@ -588,10 +588,11 @@ describe('ResourceForm', () => {
 describe('ResourceForm focus after a save that was not accepted', () => {
   class LockedWhileSaving extends ResourceForm<Thing> {
     fieldView(key: string, field: Field<Thing>) {
-      return super.fieldView(key, { ...field, input: { type: 'text', disabled: this.formState!.saving } });
+      return super.fieldView(key, { ...field, input: inputs[key] ?? { type: 'text', disabled: this.formState!.saving } });
     }
   }
 
+  let inputs: Record<string, Field<Thing>['input']>;
   let root: HTMLElement;
   let state: ResourceFormState<Thing>;
 
@@ -605,7 +606,14 @@ describe('ResourceForm focus after a save that was not accepted', () => {
 
   beforeEach(async () => {
     clearDescriptorCache();
-    serve(descriptor([fd('title', 'string'), fd('name', 'string', { constraints: { maxLength: 5 } }), fd('code', 'string')]));
+    inputs = {};
+    serve(
+      descriptor([
+        fd('title', 'string', { constraints: { maxLength: 5 } }),
+        fd('name', 'string', { constraints: { maxLength: 5 } }),
+        fd('code', 'string'),
+      ])
+    );
 
     // In the document, because detached elements can't take focus.
     root = document.body.appendChild(document.createElement('div'));
@@ -677,6 +685,45 @@ describe('ResourceForm focus after a save that was not accepted', () => {
     await flush();
 
     expect(document.activeElement).toBe(control('name'));
+  });
+
+  describe('when the first refused field has no control', () => {
+    const bothRefused = [
+      { detail: 'Taken', source: { pointer: '/data/attributes/title' } },
+      { detail: 'Taken', source: { pointer: '/data/attributes/name' } },
+    ];
+
+    test('the next field the server refused gets the focus', async () => {
+      inputs.title = () => m('.Swatches');
+
+      await submitRefused(422, bothRefused);
+
+      expect(document.activeElement).toBe(control('name'));
+    });
+
+    test("the next field the client's check refused gets the focus", async () => {
+      inputs.title = () => m('.Swatches');
+      state.stream('title')('Too long');
+      state.stream('name')('Too long');
+
+      root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      await flush();
+
+      expect(document.activeElement).toBe(control('name'));
+    });
+
+    test('a multiple relation picker whose options failed to load is passed over', async () => {
+      inputs.title = { type: 'relation', related: 'groups', multiple: true };
+      app.request = jest.fn(() => Promise.reject(new Error('Unavailable'))) as any;
+      m.redraw.sync();
+      await flush();
+      m.redraw.sync();
+      expect(root.querySelector('.ResourceForm-field--title .ResourceRelationInput-retry')).not.toBeNull();
+
+      await submitRefused(422, bothRefused);
+
+      expect(document.activeElement).toBe(control('name'));
+    });
   });
 });
 

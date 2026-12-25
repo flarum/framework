@@ -230,10 +230,13 @@ describe('ResourceFormModal', () => {
   describe('focus after a save that was not accepted', () => {
     class LockedWhileLoading extends ResourceFormModal<User> {
       fieldView(key: string, field: Field<User>) {
-        return super.fieldView(key, typeof field.input === 'object' ? { ...field, input: { ...field.input, disabled: this.loading } } : field);
+        const input = inputs[key] ?? (typeof field.input === 'object' ? { ...field.input, disabled: this.loading } : field.input);
+
+        return super.fieldView(key, { ...field, input });
       }
     }
 
+    let inputs: Record<string, Field<User>['input']>;
     let root: HTMLElement;
     let modal: LockedWhileLoading;
 
@@ -241,6 +244,8 @@ describe('ResourceFormModal', () => {
     const submitButton = () => root.querySelector<HTMLButtonElement>('button[type=submit]')!;
 
     beforeEach(async () => {
+      inputs = {};
+
       // In the document, because detached elements can't take focus.
       root = document.body.appendChild(document.createElement('div'));
       m.mount(root, {
@@ -319,6 +324,32 @@ describe('ResourceFormModal', () => {
       await flush();
 
       expect(document.activeElement).toBe(control('username'));
+    });
+
+    describe('when the first refused field has no control', () => {
+      beforeEach(() => {
+        inputs.username = () => m('.Swatches');
+      });
+
+      test('the next field the server refused gets the focus', async () => {
+        await submitRefused(422, [
+          { detail: 'Taken', source: { pointer: '/data/attributes/username' } },
+          { detail: 'Taken', source: { pointer: '/data/attributes/email' } },
+        ]);
+
+        expect(document.activeElement).toBe(control('email'));
+      });
+
+      test("the next field the client's check refused gets the focus", async () => {
+        modal.formState!.stream('username')('x');
+        modal.formState!.stream('email')('x');
+
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        m.redraw.sync();
+        await flush();
+
+        expect(document.activeElement).toBe(control('email'));
+      });
     });
   });
 

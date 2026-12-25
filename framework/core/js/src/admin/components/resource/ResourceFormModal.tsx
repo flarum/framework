@@ -9,7 +9,7 @@ import RequestError from '../../../common/utils/RequestError';
 import classList from '../../../common/utils/classList';
 import type InputFactory from '../../../common/resource/inputs/InputFactory';
 import type ResourceDefinition from '../../../common/resource/ResourceDefinition';
-import { focusFirstControl, groupFormItems, renderFieldError, renderFormField } from '../../../common/resource/ResourceForm';
+import { focusFirstControl, focusFirstInvalidField, groupFormItems, renderFieldError, renderFormField } from '../../../common/resource/ResourceForm';
 import ResourceFormState from '../../../common/resource/ResourceFormState';
 import type { Field, SaveData } from '../../../common/resource/types';
 import { ValidationError } from '../../../common/resource/validation';
@@ -169,7 +169,7 @@ export default class ResourceFormModal<
         // Fields disabled while loading can't take focus.
         this.loading = false;
         m.redraw.sync();
-        focusFirstControl(this.element.querySelector('.ResourceForm-field.has-error'));
+        focusFirstInvalidField(this.element);
       })
       .finally(() => this.loaded());
   }
