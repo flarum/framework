@@ -17,7 +17,8 @@ class Rememberer
     public const COOKIE_NAME = 'remember';
 
     /**
-     * How long the cookie lasts for a token that never expires, in seconds.
+     * For a token that never expires: a max-age of zero would make the cookie a
+     * session cookie.
      */
     public const NEVER_EXPIRING_COOKIE_LIFETIME = 5 * 365 * 24 * 60 * 60;
 
@@ -42,8 +43,9 @@ class Rememberer
      * How long the browser should keep the remember cookie, or `null` to keep
      * it only until the browser closes.
      *
-     * A token lifetime of zero means the token never expires, but a cookie
-     * max-age of zero would make it a session cookie, so those get a long one.
+     * An override's `null` applies to every remember token, its number (0 for never
+     * expiring) only to core's own: a subclass of {@see RememberAccessToken} keeps
+     * its own lifetime.
      */
     protected function cookieLifetime(): ?int
     {
@@ -54,13 +56,6 @@ class Rememberer
         return RememberAccessToken::lifetime() ?: self::NEVER_EXPIRING_COOKIE_LIFETIME;
     }
 
-    /**
-     * How long the browser should keep the remember cookie for this token.
-     *
-     * Builds on {@see cookieLifetime()}, so an override of it still applies: its
-     * `null` keeps every remember cookie to the browser session, and its value is
-     * the lifetime for core's own token. A token subclass gets its own lifetime.
-     */
     protected function cookieLifetimeFor(RememberAccessToken $token): ?int
     {
         $lifetime = $this->cookieLifetime();

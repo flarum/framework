@@ -90,11 +90,8 @@ class ClientMiddlewarePipe implements MiddlewarePipeInterface
     }
 
     /**
-     * The middleware of a stack an internal API client runs, in stack order.
-     *
-     * Subclasses of an excluded class are excluded too: an extension that
-     * replaces one with its own subclass still relies on the client skipping it.
-     * A container binding name matches only itself.
+     * Drops the excluded middleware and their subclasses from a stack, so that a
+     * replacement extending an excluded middleware is skipped too.
      *
      * @param array<string> $middlewares class names or container binding names
      * @param array<string> $exclude class names or container binding names

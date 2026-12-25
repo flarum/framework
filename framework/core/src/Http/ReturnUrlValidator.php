@@ -14,10 +14,6 @@ use Laminas\Diactoros\Uri;
 
 /**
  * Validates caller-supplied URLs before Flarum redirects a browser to them.
- *
- * Two contracts, because the two places core accepts one differ in shape: an
- * absolute URL checked against `redirectDomains` ({@see validate()}), and a
- * same-origin relative path ({@see validatePath()}).
  */
 class ReturnUrlValidator
 {
@@ -27,8 +23,6 @@ class ReturnUrlValidator
     }
 
     /**
-     * Hosts an absolute return URL is permitted to point at.
-     *
      * @return list<string>
      */
     public function allowedHosts(): array
@@ -40,10 +34,8 @@ class ReturnUrlValidator
     }
 
     /**
-     * Validate an absolute return URL, or null if it is unusable.
-     *
-     * Relative paths have no host to check and are rejected; use
-     * {@see validatePath()} for those.
+     * Returns `null` for a host that is not allowed or a scheme other than http(s).
+     * Relative paths are rejected too; use {@see validatePath()} for those.
      *
      * @param list<string>|null $allowedHosts Overrides {@see allowedHosts()}.
      */
@@ -80,10 +72,8 @@ class ReturnUrlValidator
     /**
      * Validate a same-origin relative path, falling back to `/`.
      *
-     * Control characters are rejected alongside off-origin references, since the
-     * path reaches the browser inside a `Location` header. So are backslashes:
-     * browsers read `\` as `/` in http(s) URLs, which turns `/\host` into the
-     * protocol-relative `//host`.
+     * Backslashes are rejected because browsers read them as slashes, which turns
+     * `/\host` into the protocol-relative `//host`.
      */
     public function validatePath(?string $path, string $fallback = '/'): string
     {

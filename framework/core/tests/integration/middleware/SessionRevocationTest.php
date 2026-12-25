@@ -44,7 +44,6 @@ class SessionRevocationTest extends TestCase
         ]);
     }
 
-    /** The status of an endpoint that is 401 for a guest. */
     protected function requestWithRememberCookie(): int
     {
         return $this->send(
@@ -72,7 +71,6 @@ class SessionRevocationTest extends TestCase
         $this->assertNull(AccessToken::query()->where('token', 'remembered')->first());
         $this->assertEquals($lastSeen, User::query()->find(2)->last_seen_at);
 
-        // The cookie cannot sign the session back in once the token is gone.
         RevokingAuthenticateWithSession::$revoked = [];
         $this->assertEquals(401, $this->requestWithRememberCookie());
     }
@@ -105,7 +103,6 @@ class RevokingAuthenticateWithSession extends AuthenticateWithSession
 {
     public static array $revoked = [];
 
-    /** The token's last activity as stored when acceptance is decided. */
     public static array $storedActivity = [];
 
     protected function acceptsToken(AccessToken $token, ServerRequestInterface $request): bool

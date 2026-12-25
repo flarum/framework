@@ -76,12 +76,9 @@ class Middleware implements ExtenderInterface
     /**
      * Inserts a middleware before an existing middleware.
      *
-     * If another extension replaced the anchor, the middleware is inserted relative
-     * to its replacement. A core middleware registered under a container binding
-     * (such as `ResolveRoute` under `flarum.forum.route_resolver`) can be named
-     * by its class. If the anchor is not in the stack at all, a warning is logged
-     * and the first middleware of the stack stands in for it; use
-     * {@see insertBeforeIfPresent()} to skip the insertion instead.
+     * If the original middleware was replaced, its replacement is used. If neither is
+     * in the stack, a warning is logged and the first middleware is used instead; to
+     * skip the insertion in that case, use {@see insertBeforeIfPresent()}.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
@@ -98,8 +95,8 @@ class Middleware implements ExtenderInterface
     /**
      * Inserts a middleware after an existing middleware.
      *
-     * Missing and replaced anchors are handled as in {@see insertBefore()}; use
-     * {@see insertAfterIfPresent()} to skip the insertion when the anchor is missing.
+     * A replaced or missing original middleware is handled as in {@see insertBefore()};
+     * to skip the insertion when it is missing, use {@see insertAfterIfPresent()}.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
@@ -114,9 +111,9 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * As {@see insertBefore()}, but if the anchor is not in the stack the
-     * insertion is skipped, logged at debug level. Use it for an anchor owned by
-     * an extension that may not be enabled.
+     * Like {@see insertBefore()}, but skips the insertion if neither the original
+     * middleware nor its replacement is in the stack, for example because the
+     * extension that adds it is disabled.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
@@ -131,8 +128,8 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * As {@see insertAfter()}, but if the anchor is not in the stack the
-     * insertion is skipped, logged at debug level.
+     * Like {@see insertAfter()}, but skips the insertion if neither the original
+     * middleware nor its replacement is in the stack.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
@@ -149,8 +146,7 @@ class Middleware implements ExtenderInterface
     public function extend(Container $container, ?Extension $extension = null): void
     {
         $container->extend("flarum.$this->frontend.middleware", function ($existingMiddleware) use ($container) {
-            // An earlier extender's removal leaves gaps in the keys, and the
-            // insertions below need a key to be a position.
+            // remove() leaves gaps in the keys, and the insertions below use keys as offsets.
             $existingMiddleware = array_values($existingMiddleware);
 
             foreach ($this->addMiddlewares as $addMiddleware) {
@@ -162,9 +158,7 @@ class Middleware implements ExtenderInterface
             foreach ($this->replaceMiddlewares as $originalMiddleware => $newMiddleware) {
                 $positions = array_keys($existingMiddleware, $originalMiddleware, true);
 
-                // Only a replacement that happened is recorded: one of an absent
-                // middleware must neither overwrite an earlier mapping nor make
-                // the absent one a valid anchor.
+                // Replacing an absent middleware must not overwrite an earlier replacement of it.
                 if ($positions) {
                     $existingMiddleware = array_replace($existingMiddleware, array_fill_keys($positions, $newMiddleware));
                     $replacements[$originalMiddleware] = $newMiddleware;
@@ -194,11 +188,7 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * Every replacement made to this frontend's stack by extenders applied so far.
-     *
-     * Kept in the container because extenders run in extension order, each seeing
-     * only the stack the previous ones left: an anchor named by a later extender
-     * may already have been swapped out.
+     * The replacements made by earlier extenders, whose originals are gone from the stack.
      *
      * @return array<string, string>
      */
@@ -210,8 +200,7 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * Core middleware the stacks register under a container binding, so their
-     * class names are not in the stack; extensions name them by class.
+     * Core middleware that the stacks list by container binding, not by class name.
      *
      * @return array<class-string<MiddlewareInterface>, string>
      */

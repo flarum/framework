@@ -22,7 +22,7 @@ use Psr\Log\LogLevel;
 
 class MiddlewareTest extends TestCase
 {
-    /** @var array<array{string, string}> Each log entry as [level, message]. */
+    /** @var array<array{string, string}> */
     protected array $logs = [];
 
     protected function container(array $middleware): Container
@@ -262,7 +262,6 @@ class MiddlewareTest extends TestCase
     #[Test]
     public function inserting_after_another_extender_removed_a_middleware_uses_the_anchor_position()
     {
-        // Removal leaves a gap in the keys, which must not be mistaken for an offset.
         $container = $this->container(['a', 'b', 'c']);
 
         (new Extend\Middleware('forum'))->remove('a')->extend($container);
