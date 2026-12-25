@@ -216,8 +216,8 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
       .createRecord<User>('users', {})
       .save(this.submitData(), {
         errorHandler: async (error) => {
-          // A dismissed modal can't show it any more: `false` leaves it to the default handler.
           const dismissed = !this.element.isConnected || this.element.classList.contains('out');
+          // `false` lets the default handler show what a dismissed modal can't.
           const result = dismissed ? false : await this.onerror(error);
           // Only an API error's message reaches the user; anything else must still reach the console.
           shown = error instanceof RequestError;
@@ -235,7 +235,6 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
           this.attrs.onCreated?.(createdUser);
           this.alertAttrs = null;
         },
-        // `save()` also rejects when storing the response or `onerror` throws, which nothing has shown.
         (error) => {
           if (!shown) throw error;
         }

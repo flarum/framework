@@ -34,7 +34,7 @@ describe('CreateUserModal', () => {
     jest.restoreAllMocks();
   });
 
-  // Jest owns the unhandled rejection event, so the end of the modal's promise chain is checked instead.
+  // `onsubmit` doesn't return its promise; `finally` is the last call in the chain.
   function submit(): Promise<void> {
     const chainEnd = jest.spyOn(Promise.prototype, 'finally');
     root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
