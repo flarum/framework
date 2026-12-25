@@ -55,7 +55,7 @@ class HeaderAndRouteTest extends TestCase
     {
         return [
             'upper case' => [['TRUE']],
-            'padded' => [["\t true  "]],
+            'space after comma' => [['true, true']],
             'duplicated header' => [['true', 'true']],
         ];
     }
@@ -146,8 +146,8 @@ class HeaderAndRouteTest extends TestCase
     public function validate_only_does_not_skip_field_authorization()
     {
         $response = $this->send($this->precognitive($this->jsonRequest('PATCH', '/api/users/2', [
-            'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['isEmailConfirmed' => true, 'displayName' => 'x']],
-        ], 2), 'displayName'));
+            'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['isEmailConfirmed' => true, 'preferences' => ['followAfterReply' => true]]],
+        ], 2), 'preferences'));
 
         $this->assertEquals(403, $response->getStatusCode(), (string) $response->getBody());
     }

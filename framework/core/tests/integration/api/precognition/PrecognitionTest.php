@@ -14,6 +14,7 @@ require_once __DIR__.'/PrecognitionTestHelpers.php';
 use Flarum\Extend;
 use Flarum\Group\Event\Saving as GroupSaving;
 use Flarum\Group\Group;
+use Flarum\Http\AccessToken;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\Event\Saving as UserSaving;
@@ -123,7 +124,7 @@ class PrecognitionTest extends TestCase
         // nameSingular is required on create but not listed.
         $response = $this->send($this->precognitive(
             $this->createGroup(['namePlural' => 'flarumites']),
-            'namePlural, unknownField'
+            'unknownField, namePlural'
         ));
 
         $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
@@ -239,6 +240,7 @@ class PrecognitionTest extends TestCase
         $this->assertEquals(400, $response->getStatusCode(), (string) $response->getBody());
         $this->assertEquals('true', $response->getHeaderLine('Precognition'));
         $this->assertEquals('precognition_not_supported', $this->errorCode($response));
+        $this->assertEquals(0, AccessToken::query()->count());
     }
 
     #[Test]

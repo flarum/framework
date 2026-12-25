@@ -19,6 +19,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Tobyz\JsonApiServer\Context;
+use Tobyz\JsonApiServer\Exception\UnprocessableEntityException;
 
 class CustomEndpointTest extends TestCase
 {
@@ -32,7 +33,7 @@ class CustomEndpointTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(GroupResource::class))
                 ->endpoints(fn () => [
-                    Update::make('profile.update')->route('PATCH', '/{id}/profile')->admin(),
+                    Update::make('profile.save')->route('PATCH', '/{id}/profile')->admin(),
                     Update::make('replace')->route('PUT', '/{id}/replace')->admin(),
                     UpdateWithValidationOverride::make('override')->route('PATCH', '/{id}/override')->admin(),
                 ])
@@ -69,6 +70,10 @@ class CustomEndpointTest extends TestCase
     #[Test]
     public function endpoints_overriding_assert_data_valid_keep_working()
     {
+        $rejected = $this->send($this->precognitive($this->jsonRequest('PATCH', '/api/groups/4/override', $this->rename('Reserved'), 1)));
+
+        $this->assertEquals(422, $rejected->getStatusCode(), (string) $rejected->getBody());
+
         $precognitive = $this->send($this->precognitive($this->jsonRequest('PATCH', '/api/groups/4/override', $this->rename('Renamed'), 1)));
 
         $this->assertEquals(204, $precognitive->getStatusCode(), (string) $precognitive->getBody());
@@ -86,5 +91,9 @@ class UpdateWithValidationOverride extends Update
     protected function assertDataValid(Context $context, array $data): void
     {
         parent::assertDataValid($context, $data);
+
+        if ($data['attributes']['nameSingular'] === 'Reserved') {
+            throw new UnprocessableEntityException([['detail' => 'This name is reserved.']]);
+        }
     }
 }

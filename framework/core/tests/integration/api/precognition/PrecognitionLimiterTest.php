@@ -85,6 +85,10 @@ class PrecognitionLimiterTest extends TestCase
         // Every authenticated test request creates its own access token.
         $this->assertEquals(429, $this->send($rename('10.2.0.1'))->getStatusCode());
 
+        $this->assertEquals(204, $this->send($this->precognitive($this->jsonRequest('PATCH', '/api/users/2', [
+            'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['preferences' => ['discloseOnline' => false]]],
+        ], 2)))->getStatusCode());
+
         $this->assertEquals(200, $this->send($this->jsonRequest('PATCH', '/api/users/2', [
             'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['username' => 'renamed']],
         ], 1))->getStatusCode());

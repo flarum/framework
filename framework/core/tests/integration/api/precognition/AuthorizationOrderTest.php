@@ -46,7 +46,7 @@ class AuthorizationOrderTest extends TestCase
     }
 
     /**
-     * Every body is invalid, so the refusal has to come before validation.
+     * Every body is rejected for an actor who may write, so the refusal has to come before validation.
      */
     public static function refusedCases(): array
     {
@@ -56,8 +56,8 @@ class AuthorizationOrderTest extends TestCase
             'member renames another user' => ['PATCH', '/api/users/3', 2, ['data' => ['type' => 'users', 'id' => '3', 'attributes' => ['username' => 'bad name!']]]],
             'member changes admin groups' => ['PATCH', '/api/users/1', 2, ['data' => ['type' => 'users', 'id' => '1', 'relationships' => ['groups' => ['data' => [['type' => 'groups', 'id' => '999']]]]]]],
             'guest updates a user' => ['PATCH', '/api/users/2', null, ['data' => ['type' => 'users', 'id' => '2', 'attributes' => ['username' => 'bad name!']]]],
-            'member renames private discussion' => ['PATCH', '/api/discussions/2', 2, ['data' => ['type' => 'discussions', 'id' => '2', 'attributes' => ['title' => '']]]],
-            'member edits others post' => ['PATCH', '/api/posts/1', 2, ['data' => ['type' => 'posts', 'id' => '1', 'attributes' => ['content' => '']]]],
+            'member renames private discussion' => ['PATCH', '/api/discussions/2', 2, ['data' => ['type' => 'discussions', 'id' => '2', 'attributes' => ['title' => $tooLong]]]],
+            'member edits others post' => ['PATCH', '/api/posts/1', 2, ['data' => ['type' => 'posts', 'id' => '1', 'attributes' => ['content' => str_repeat('x', 63001)]]]],
             'guest starts discussion' => ['POST', '/api/discussions', null, ['data' => ['type' => 'discussions', 'attributes' => ['title' => '', 'content' => '']]]],
             'member creates group' => ['POST', '/api/groups', 2, ['data' => ['type' => 'groups', 'attributes' => ['nameSingular' => $tooLong]]]],
             'member edits group' => ['PATCH', '/api/groups/1', 2, ['data' => ['type' => 'groups', 'id' => '1', 'attributes' => ['nameSingular' => $tooLong]]]],

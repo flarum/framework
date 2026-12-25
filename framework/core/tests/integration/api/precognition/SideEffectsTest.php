@@ -52,7 +52,7 @@ class SideEffectsTest extends TestCase
     {
         $requests = [
             ['POST', '/api/users', null, ['data' => ['type' => 'users', 'attributes' => ['username' => 'newcomer', 'email' => 'newcomer@machine.local', 'password' => 'long-enough-password']]]],
-            ['PATCH', '/api/users/2', 2, ['data' => ['type' => 'users', 'id' => '2', 'attributes' => ['preferences' => ['followAfterReply' => true]]]]],
+            ['PATCH', '/api/users/2', 2, ['data' => ['type' => 'users', 'id' => '2', 'attributes' => ['preferences' => ['discloseOnline' => false]]]]],
             ['PATCH', '/api/users/2', 1, ['data' => ['type' => 'users', 'id' => '2', 'attributes' => ['email' => 'changed@machine.local', 'isEmailConfirmed' => false], 'relationships' => ['groups' => ['data' => [['type' => 'groups', 'id' => '4']]]]]]],
             ['POST', '/api/groups', 1, ['data' => ['type' => 'groups', 'attributes' => ['nameSingular' => 'precog', 'namePlural' => 'precogs']]]],
             ['PATCH', '/api/groups/4', 1, ['data' => ['type' => 'groups', 'id' => '4', 'attributes' => ['nameSingular' => 'Mod', 'namePlural' => 'Mods', 'isHidden' => true]]]],
