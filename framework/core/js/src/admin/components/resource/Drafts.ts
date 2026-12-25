@@ -22,17 +22,21 @@ export default class Drafts {
 
     clearTimeout(this.timers[key]);
 
-    this.timers[key] = setTimeout(() => {
-      delete this.timers[key];
+    const timer = setTimeout(() => {
       commit(value)
         // A failed request has already shown its error.
         .catch(() => {})
         .finally(() => {
-          if (this.values[key] === value) delete this.values[key];
+          if (this.timers[key] === timer) {
+            delete this.timers[key];
+            delete this.values[key];
+          }
           m.redraw();
         });
       m.redraw();
     }, Drafts.DELAY);
+
+    this.timers[key] = timer;
   }
 
   /** Drops the drafts whose key passes `test`, without committing them. */
