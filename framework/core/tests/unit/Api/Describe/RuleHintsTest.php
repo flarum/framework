@@ -638,6 +638,27 @@ class RuleHintsTest extends TestCase
         $this->assertSame(['pattern' => $regex], RuleHints::parse(["regex:/$regex/D"]));
     }
 
+    public static function bracketsInAClass(): array
+    {
+        return [
+            'leading ]' => ['/^[]a]+$/D', ']a', ['pattern' => '^[\]a]+$']],
+            'leading ] under u' => ['/^[]a]+$/uD', ']a', ['pattern' => '^[\]a]+(?=$)', 'patternFlags' => 'u']],
+            'leading ] after ^' => ['/^[^]a]+$/uD', 'b[', ['pattern' => '^[^\]a]+(?=$)', 'patternFlags' => 'u']],
+            'leading ] before [' => ['/^[][a-z]+$/D', 'a[b]', ['pattern' => '^[\][a-z]+$']],
+            'leading ] and [ after ^' => ['/^[^][]$/uD', 'a', ['pattern' => '^[^\][](?=$)', 'patternFlags' => 'u']],
+            'range from a leading ]' => ['/^[]-a]+$/D', ']^_`a', ['pattern' => '^[\]-a]+$']],
+            '[ at the end' => ['/^[a[]+$/D', 'a[', ['pattern' => '^[a[]+$']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('bracketsInAClass')]
+    public function a_bracket_in_a_class_is_a_literal_as_in_pcre(string $regex, string $value, array $hints)
+    {
+        $this->assertSame(1, preg_match($regex, $value));
+        $this->assertSame($hints, RuleHints::parse(["regex:$regex"]));
+    }
+
     #[Test]
     public function only_the_untranslatable_regex_is_dropped()
     {

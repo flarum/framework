@@ -527,10 +527,10 @@ class RuleHints
                 $inClass = true;
                 $out .= $char;
 
-                // A leading `]` (or `^]`) is a literal.
-                foreach (['^', ']'] as $literal) {
-                    if (($pattern[$i + 1] ?? '') === $literal) {
-                        $out .= $literal;
+                // PCRE reads a leading `]` (or `^]`) as a literal; in JS it ends the class unless escaped.
+                foreach (['^' => '^', ']' => '\]'] as $leading => $translated) {
+                    if (($pattern[$i + 1] ?? '') === $leading) {
+                        $out .= $translated;
                         $i++;
                     }
                 }
