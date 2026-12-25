@@ -12,6 +12,7 @@ namespace Flarum\Tests\unit\Api\Schema;
 use Flarum\Api\Describe\FieldDescriber;
 use Flarum\Api\Schema\Str;
 use Flarum\Testing\unit\TestCase;
+use Illuminate\Support\Stringable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -155,6 +156,15 @@ class FlarumFieldUiTest extends TestCase
         $this->assertSame(
             [['rule' => 'if', 'fields' => ['kind'], 'values' => ['event', '2', 'b']]],
             FieldDescriber::conditions(['rule' => 'if', 'fields' => ['kind'], 'values' => [ConditionKind::Event, ConditionLevel::High, 'b']])
+        );
+    }
+
+    #[Test]
+    public function a_stringable_value_is_read_as_its_string()
+    {
+        $this->assertSame(
+            [['rule' => 'if', 'fields' => ['kind'], 'values' => ['event', 'b']]],
+            FieldDescriber::conditions(['rule' => 'if', 'fields' => ['kind'], 'values' => [new Stringable('event'), 'b']])
         );
     }
 

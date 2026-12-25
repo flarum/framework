@@ -20,6 +20,7 @@ use Illuminate\Support\Str as StrHelper;
 use Psr\Log\LoggerInterface;
 use ReflectionMethod;
 use stdClass;
+use Stringable;
 use Symfony\Component\Translation\TranslatorBagInterface;
 use Throwable;
 use Tobyz\JsonApiServer\Schema\Field\Attribute;
@@ -368,7 +369,7 @@ class FieldDescriber
                 if (isset($condition['values']) && is_array($condition['values'])) {
                     $values = array_map(fn (mixed $listed) => $listed instanceof BackedEnum ? $listed->value : $listed, $condition['values']);
 
-                    if (array_filter($values, fn (mixed $listed) => $listed !== null && ! is_scalar($listed))) {
+                    if (array_filter($values, fn (mixed $listed) => $listed !== null && ! is_scalar($listed) && ! $listed instanceof Stringable)) {
                         continue;
                     }
 
