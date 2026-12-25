@@ -22,7 +22,7 @@ export interface RelationPages {
   hasMore: boolean;
   isLoading: boolean;
   loaded: boolean;
-  /** The last load failed. Stays true while it is retried, until a load succeeds. */
+  /** The last load failed. Stays true while it is retried, until a load succeeds or a new search is typed. */
   failed: boolean;
 }
 
