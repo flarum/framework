@@ -158,7 +158,6 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     );
   }
 
-  /** Shown below a multiple picker's list when its first page failed to load. */
   errorView(): Mithril.Children {
     return (
       <div className="ResourceRelationInput-error" role="alert">
