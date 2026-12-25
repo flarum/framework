@@ -444,6 +444,38 @@ describe('RelationInput', () => {
       expect(search).toHaveBeenCalledTimes(1);
       expect(values(out)).toEqual(['9', '3']);
     });
+
+    test('moving to the select after correcting a failed search sends the new search once', async () => {
+      search.mockImplementationOnce(() => Promise.reject(new Error('500')));
+      const out = await loadedPicker();
+
+      out.setValue('.ResourceRelationInput-search', 'x');
+      await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+      search.mockClear();
+
+      out.setValue('.ResourceRelationInput-search', 'xy');
+      await focusSelect(out);
+      await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+      out.redraw();
+
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(values(out)).toEqual(['9', '3']);
+    });
+
+    test.each([
+      ['moving to the select', (out: any) => focusSelect(out)],
+      ['pressing Enter', (out: any) => out.trigger('.ResourceRelationInput-search', 'keydown', { key: 'Enter' })],
+    ])('%s right after typing the first search sends it once', async (_, act) => {
+      const out = mq(RelationInput, { type: 'categories', multiple: false, display: 'name', stream: Stream(model('9')) });
+
+      out.setValue('.ResourceRelationInput-search', 'x');
+      await act(out);
+      await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+      out.redraw();
+
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(values(out)).toEqual(['9', '3']);
+    });
   });
 
   test('a response still in flight when search() starts its debounce is dropped', async () => {

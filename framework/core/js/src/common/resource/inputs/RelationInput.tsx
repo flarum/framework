@@ -182,8 +182,6 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
 
     event.preventDefault();
 
-    if (this.searchTimeout) clearTimeout(this.searchTimeout);
-
     this.loadItems();
   }
 
@@ -258,6 +256,8 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
   }
 
   protected load(append: boolean): Promise<void> {
+    if (!append && this.searchTimeout) clearTimeout(this.searchTimeout);
+
     const request = ++this.requestCount;
 
     return RelationInput.loadPage(
