@@ -381,13 +381,19 @@ describe('RelationInput', () => {
   });
 
   test('a pending search hides "Load more" until its first page lands', () => {
-    const input = new RelationInput();
-    input.attrs = { type: 'categories', multiple: true, display: 'name', stream: Stream([]) } as any;
-    input.hasMore = true;
+    jest.useFakeTimers();
 
-    input.search('dri');
+    try {
+      const input = new RelationInput();
+      input.attrs = { type: 'categories', multiple: true, display: 'name', stream: Stream([]) } as any;
+      input.hasMore = true;
 
-    expect(input.hasMore).toBe(false);
+      input.search('dri');
+
+      expect(input.hasMore).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   describe('searching the single picker', () => {
