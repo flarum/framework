@@ -90,7 +90,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
           />
         )}
         {this.attrs.multiple ? this.multipleView() : this.singleView()}
-        {this.hasMore && this.moreButton()}
+        {this.attrs.multiple && this.failed && !this.loaded ? this.errorView() : this.hasMore && this.moreButton()}
       </div>
     );
   }
@@ -158,6 +158,18 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     );
   }
 
+  /** Shown below a multiple picker's list when its first page failed to load. */
+  errorView(): Mithril.Children {
+    return (
+      <div className="ResourceRelationInput-error" role="alert">
+        <span>{app.translator.trans('core.lib.resource.relation.load_error')}</span>
+        <Button className="Button Button--link ResourceRelationInput-retry" disabled={this.attrs.disabled} onclick={() => this.loadItems()}>
+          {app.translator.trans('core.lib.resource.relation.retry_button')}
+        </Button>
+      </div>
+    );
+  }
+
   itemLabel(item: Model): string {
     return relatedRecordLabel(item, this.attrs.display);
   }
@@ -217,6 +229,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     this.query = query;
     // The loaded rows belong to the previous query; "Load more" would append at their offset.
     this.hasMore = false;
+    this.failed = false;
 
     // Drop any response still in flight for the previous query.
     this.requestCount++;

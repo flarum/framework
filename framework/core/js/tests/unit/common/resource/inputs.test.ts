@@ -515,6 +515,134 @@ describe('RelationInput', () => {
     });
   });
 
+  describe('a first page that fails to load', () => {
+    const fail = () => Promise.reject(new Error('500'));
+    const page = (ids: string[], links = {}) => Promise.resolve(Object.assign(ids.map(model), { payload: { links } }));
+    const labels = (out: any) => out.find('.ResourceRelationInput-item').map((item: any) => item.textContent);
+    let respond: jest.Mock<(params: any) => Promise<any>>;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      respond = jest.fn(() => page(['1', '2']));
+      jest
+        .spyOn(app.store, 'find')
+        .mockImplementation(((type: string, params: any) =>
+          type === 'resource-schemas' ? Promise.reject({ status: 404 }) : respond(params)) as any);
+    });
+
+    afterEach(() => jest.useRealTimers());
+
+    async function settle(out: any, delay = 0) {
+      await jest.advanceTimersByTimeAsync(delay);
+      out.redraw();
+    }
+
+    async function picker(attrs = {}) {
+      const out = mq(RelationInput, { type: 'groups', multiple: true, display: 'name', stream: Stream([]), ...attrs });
+      await settle(out);
+
+      return out;
+    }
+
+    async function failedPicker(attrs = {}) {
+      respond.mockImplementationOnce(fail);
+
+      return picker(attrs);
+    }
+
+    test('is reported below the current selection of a multiple picker, with a retry button', async () => {
+      const out = await failedPicker({ stream: Stream([model('9')]) });
+
+      expect(out).not.toHaveElement('.ResourceRelationInput-search');
+      expect(labels(out)).toEqual(['Item 9']);
+      expect(out.first('.ResourceRelationInput-error[role=alert] span').textContent).toBe(
+        app.translator.trans('core.lib.resource.relation.load_error', {}, true)
+      );
+      expect(out.first('.ResourceRelationInput-error button').textContent).toBe(
+        app.translator.trans('core.lib.resource.relation.retry_button', {}, true)
+      );
+    });
+
+    test('retrying requests the first page and shows its options in place of the error', async () => {
+      const out = await failedPicker();
+      respond.mockClear();
+
+      out.click('.ResourceRelationInput-retry');
+
+      expect(out).not.toHaveElement('.ResourceRelationInput-error');
+      expect(out).toHaveElement('.LoadingIndicator');
+
+      await settle(out);
+
+      expect(respond.mock.calls).toEqual([[{ page: { offset: 0, limit: 20 } }]]);
+      expect(labels(out)).toEqual(['Item 1', 'Item 2']);
+      expect(out).not.toHaveElement('.ResourceRelationInput-error');
+    });
+
+    test('a retry that fails too can be repeated', async () => {
+      const out = await failedPicker();
+      respond.mockImplementationOnce(fail);
+
+      out.click('.ResourceRelationInput-retry');
+      await settle(out);
+
+      expect(out).toHaveElement('.ResourceRelationInput-retry');
+    });
+
+    test('typing a search takes the error away before the search is sent', async () => {
+      const out = await failedPicker({ search: true });
+      expect(out).toHaveElement('.ResourceRelationInput-error');
+
+      out.setValue('.ResourceRelationInput-search', 'x');
+
+      expect(respond).toHaveBeenCalledTimes(1);
+      expect(out).not.toHaveElement('.ResourceRelationInput-error');
+    });
+
+    test('retrying a failed search repeats the search', async () => {
+      const out = await picker({ search: true });
+      respond.mockImplementationOnce(fail);
+
+      out.setValue('.ResourceRelationInput-search', 'x');
+      await settle(out, RelationInput.SEARCH_DELAY);
+      respond.mockImplementationOnce(() => page(['3']));
+      out.click('.ResourceRelationInput-retry');
+      await settle(out);
+
+      expect(respond).toHaveBeenLastCalledWith({ filter: { q: 'x' }, page: { offset: 0, limit: 20 } });
+      expect(labels(out)).toEqual(['Item 3']);
+    });
+
+    test('a disabled picker cannot retry', async () => {
+      const out = await failedPicker({ disabled: true });
+
+      expect(out.first('.ResourceRelationInput-retry').disabled).toBe(true);
+    });
+
+    test('a failed "Load more" keeps its button and shows no error', async () => {
+      respond.mockImplementationOnce(() => page(['1', '2'], { next: '…' })).mockImplementationOnce(fail);
+      const out = await picker();
+
+      out.click('.ResourceRelationInput-more');
+      await settle(out);
+
+      expect(respond).toHaveBeenCalledTimes(2);
+      expect(out).toHaveElement('.ResourceRelationInput-more');
+      expect(out).not.toHaveElement('.ResourceRelationInput-error');
+    });
+
+    test('a single picker shows no error', async () => {
+      respond.mockImplementationOnce(fail);
+      const out = await picker({ multiple: false, stream: Stream(null) });
+
+      out.trigger('select', 'focus', {} as Event);
+      await settle(out);
+
+      expect(respond).toHaveBeenCalledTimes(1);
+      expect(out).not.toHaveElement('.ResourceRelationInput-error');
+    });
+  });
+
   test('a response still in flight when search() starts its debounce is dropped', async () => {
     jest.useFakeTimers();
 
