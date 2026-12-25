@@ -12,7 +12,7 @@ import ResourceDefinition from '../../../../src/common/resource/ResourceDefiniti
 import ResourceForm, { focusFirstControl } from '../../../../src/common/resource/ResourceForm';
 import ResourceFormState from '../../../../src/common/resource/ResourceFormState';
 import type { Field, ResourceDescriptor } from '../../../../src/common/resource/types';
-import { bootAdmin, descriptor, fd, schemaDocument } from './fixtures';
+import { bootAdmin, descriptor, fd, requestError, schemaDocument } from './fixtures';
 
 class Thing extends Model {}
 
@@ -744,7 +744,7 @@ describe('ResourceForm focus after a save that was not accepted', () => {
 
     test('a multiple relation picker whose options failed to load is passed over', async () => {
       inputs.title = { type: 'relation', related: 'groups', multiple: true };
-      app.request = jest.fn(() => Promise.reject(new Error('Unavailable'))) as any;
+      app.request = jest.fn(() => Promise.reject(requestError())) as any;
       m.redraw.sync();
       await flush();
       m.redraw.sync();

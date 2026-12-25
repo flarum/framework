@@ -7,6 +7,7 @@ import type Model from '../../../../src/common/Model';
 import { SCHEMA_VERSION } from '../../../../src/common/resource/descriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import type { FieldDescriptor, ResourceDescriptor } from '../../../../src/common/resource/types';
+import RequestError from '../../../../src/common/utils/RequestError';
 
 export function fd(name: string, kind: FieldDescriptor['kind'], extra: Partial<FieldDescriptor> = {}): FieldDescriptor {
   return {
@@ -34,6 +35,11 @@ export function descriptor(fields: FieldDescriptor[], extra: Partial<ResourceDes
 /** A copy per call: the store merges later pushes into the attributes object it was first given. */
 export function schemaDocument(d: ResourceDescriptor, type: string = 'things') {
   return { data: { type: 'resource-schemas', id: type, attributes: JSON.parse(JSON.stringify(d)) } };
+}
+
+/** What a request answered with a 500 rejects with. */
+export function requestError(): RequestError {
+  return new RequestError(500, '', { url: '/api/things' } as any, {} as any);
 }
 
 export function bootAdmin(forum: Record<string, unknown> = {}): void {

@@ -15,7 +15,7 @@ import ResourceDefinition from '../../../../src/common/resource/ResourceDefiniti
 import { patchFilter } from '../../../../src/common/resource/fieldsFromDescriptor';
 import type { Filter } from '../../../../src/common/resource/types';
 import type ItemList from '../../../../src/common/utils/ItemList';
-import { bootAdmin, descriptor, fd, schemaDocument } from '../../../unit/common/resource/fixtures';
+import { bootAdmin, descriptor, fd, requestError, schemaDocument } from '../../../unit/common/resource/fixtures';
 
 class Gadget extends Model {}
 class Owner extends Model {}
@@ -383,7 +383,7 @@ describe('ResourceTable toolbar', () => {
     const options = table.bar!.relationOptions('owner', 'owners');
 
     const served = find.getMockImplementation()!;
-    find.mockImplementation((type: string, ...rest: unknown[]) => (type === 'owners' ? Promise.reject(new Error('nope')) : served(type, ...rest)));
+    find.mockImplementation((type: string, ...rest: unknown[]) => (type === 'owners' ? Promise.reject(requestError()) : served(type, ...rest)));
     await options.loadItems().catch(() => {});
     find.mockImplementation(served);
     out.redraw();
@@ -417,7 +417,7 @@ describe('ResourceTable toolbar', () => {
 
         return new Promise((resolve, reject) => {
           answer = (response) => {
-            if (response === 'fails') return reject(new Error('500'));
+            if (response === 'fails') return reject(requestError());
 
             const records = response.ids.map((id) => app.store.pushObject({ type: 'owners', id, attributes: { name: `Owner ${id}` } } as any)!);
             resolve(Object.assign(records, { payload: { links: response.next ? { next: '…' } : {} } }));

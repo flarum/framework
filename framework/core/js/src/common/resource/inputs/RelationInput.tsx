@@ -5,6 +5,7 @@ import Icon from '../../components/Icon';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import Switch from '../../components/Switch';
 import type Model from '../../Model';
+import RequestError from '../../utils/RequestError';
 import type Stream from '../../utils/Stream';
 import type Mithril from 'mithril';
 import { relatedRecordLabel } from '../resolvers';
@@ -304,8 +305,9 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
 
   /**
    * Loads the first page into `pages`, or appends the next. Only the latest request may land: a slow
-   * earlier response must not overwrite newer results. `app.store.find()` already alerted a failure; a
-   * failed first page clears `loaded`, so whatever loads on demand asks again.
+   * earlier response must not overwrite newer results. `app.store.find()` already alerted a failed
+   * request; any other error is printed to the console. A failed first page clears `loaded`, so whatever
+   * loads on demand asks again.
    */
   static async loadPage(
     pages: RelationPages,
@@ -325,7 +327,9 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
       pages.hasMore = page.hasMore;
       pages.loaded = true;
       pages.failed = false;
-    } catch {
+    } catch (error) {
+      if (!(error instanceof RequestError)) console.error('RelationInput.loadPage():', error);
+
       if (isLatest()) {
         pages.failed = true;
         if (!append) pages.loaded = false;

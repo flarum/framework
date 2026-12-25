@@ -23,7 +23,7 @@ import {
 } from '../../../../src/common/resource/resolvers';
 import ItemList from '../../../../src/common/utils/ItemList';
 import type { FieldDescriptor, InputContext, InputResolver, InputSpec } from '../../../../src/common/resource/types';
-import { bootAdmin, descriptor, fd, schemaDocument } from './fixtures';
+import { bootAdmin, descriptor, fd, requestError, schemaDocument } from './fixtures';
 
 class Thing extends Model {}
 
@@ -282,7 +282,7 @@ describe('RelationInput', () => {
     input.attrs = { type: 'categories', multiple: false, display: 'name', stream: Stream(null) } as any;
     input.fetchPage = jest
       .fn<() => Promise<{ items: any[]; hasMore: boolean }>>()
-      .mockImplementationOnce(() => Promise.reject(new Error('500')))
+      .mockImplementationOnce(() => Promise.reject(requestError()))
       .mockImplementationOnce(() => Promise.resolve({ items: [record], hasMore: false }));
 
     await input.loadItems();
@@ -423,7 +423,7 @@ describe('RelationInput', () => {
     }
 
     test('focusing the select after a failed search repeats the search and keeps the selection', async () => {
-      search.mockImplementationOnce(() => Promise.reject(new Error('500')));
+      search.mockImplementationOnce(() => Promise.reject(requestError()));
       const out = await loadedPicker();
 
       out.setValue('.ResourceRelationInput-search', 'x');
@@ -447,7 +447,7 @@ describe('RelationInput', () => {
     });
 
     test('moving to the select after correcting a failed search sends the new search once', async () => {
-      search.mockImplementationOnce(() => Promise.reject(new Error('500')));
+      search.mockImplementationOnce(() => Promise.reject(requestError()));
       const out = await loadedPicker();
 
       out.setValue('.ResourceRelationInput-search', 'x');
@@ -485,7 +485,7 @@ describe('RelationInput', () => {
       const out = mq(RelationInput, { type: 'categories', multiple: false, display: 'name', stream: Stream(model('9')) });
 
       if (failedBefore) {
-        search.mockImplementationOnce(() => Promise.reject(new Error('500')));
+        search.mockImplementationOnce(() => Promise.reject(requestError()));
         out.setValue('.ResourceRelationInput-search', 'x');
         await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
         search.mockClear();
@@ -517,7 +517,7 @@ describe('RelationInput', () => {
   });
 
   describe('a first page that fails to load', () => {
-    const fail = () => Promise.reject(new Error('500'));
+    const fail = () => Promise.reject(requestError());
     const page = (ids: string[], links = {}) => Promise.resolve(Object.assign(ids.map(model), { payload: { links } }));
     const labels = (out: any) => out.find('.ResourceRelationInput-item').map((item: any) => item.textContent);
     let respond: jest.Mock<(params: any) => Promise<any>>;
@@ -670,6 +670,38 @@ describe('RelationInput', () => {
       expect(respond).toHaveBeenCalledTimes(1);
       expect(out).not.toHaveElement('.ResourceRelationInput-error');
     });
+
+    test.each([
+      [
+        'throws',
+        (error: Error) => {
+          throw error;
+        },
+      ],
+      ['rejects', (error: Error) => Promise.reject(error)],
+    ])('an overridden fetchPage() that %s has its error printed, and the picker can retry', async (_, breaks) => {
+      const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const error = new TypeError('broken override');
+      jest.spyOn(RelationInput.prototype, 'fetchPage').mockImplementationOnce(() => breaks(error));
+      const out = await picker();
+
+      expect(out).toHaveElement('.ResourceRelationInput-error');
+      expect(logged.mock.calls.flat()).toContain(error);
+
+      out.click('.ResourceRelationInput-retry');
+      await settle(out);
+
+      expect(labels(out)).toEqual(['Item 1', 'Item 2']);
+      expect(out).not.toHaveElement('.ResourceRelationInput-error');
+    });
+
+    test('a failed request, which has shown its own alert, is not printed', async () => {
+      const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const out = await failedPicker();
+
+      expect(out).toHaveElement('.ResourceRelationInput-error');
+      expect(logged).not.toHaveBeenCalled();
+    });
   });
 
   describe('the keyboard focus after a press on "Retry" or "Load more"', () => {
@@ -686,7 +718,7 @@ describe('RelationInput', () => {
         return new Promise((resolve, reject) => {
           answer = (response) =>
             response === 'fails'
-              ? reject(new Error('500'))
+              ? reject(requestError())
               : resolve(Object.assign(response.ids.map(model), { payload: { links: response.next ? { next: '…' } : {} } }));
         });
       }) as any);

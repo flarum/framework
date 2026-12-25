@@ -4,7 +4,7 @@ import RelationInput from '../../../../src/common/resource/inputs/RelationInput'
 import RelationOptions from '../../../../src/common/resource/inputs/RelationOptions';
 import { app } from '../../../../src/admin';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
-import { bootAdmin, descriptor } from './fixtures';
+import { bootAdmin, descriptor, requestError } from './fixtures';
 
 type Page = { items: Model[]; hasMore: boolean };
 
@@ -37,8 +37,8 @@ describe('RelationOptions', () => {
     const options = new RelationOptions('groups');
     const fetchPage = jest
       .spyOn(options, 'fetchPage')
-      .mockImplementationOnce(() => Promise.reject(new Error('500')))
-      .mockImplementationOnce(() => Promise.reject(new Error('500')))
+      .mockImplementationOnce(() => Promise.reject(requestError()))
+      .mockImplementationOnce(() => Promise.reject(requestError()))
       .mockImplementation(() => Promise.resolve({ items: [record('1')], hasMore: false }));
 
     options.ensureLoaded();
@@ -62,6 +62,43 @@ describe('RelationOptions', () => {
 
     options.ensureLoaded();
     expect(fetchPage).toHaveBeenCalledTimes(3);
+  });
+
+  test.each([
+    [
+      'throws',
+      (error: Error) => {
+        throw error;
+      },
+    ],
+    ['rejects', (error: Error) => Promise.reject(error)],
+  ])('an overridden fetchPage() that %s marks the load failed and has its error printed', async (_, breaks) => {
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const error = new TypeError('broken override');
+    const options = new RelationOptions('groups');
+    jest.spyOn(options, 'fetchPage').mockImplementation(() => breaks(error));
+
+    await options.loadItems();
+
+    expect(options.failed).toBe(true);
+    expect(logged.mock.calls.flat()).toContain(error);
+  });
+
+  test('an error of an overridden fetchPage() is printed even once a new search has replaced its load', async () => {
+    jest.useFakeTimers();
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const error = new TypeError('broken override');
+    const options = new RelationOptions('groups');
+    const replaced = deferred();
+    jest.spyOn(options, 'fetchPage').mockImplementationOnce(() => replaced.promise);
+
+    const load = options.loadItems();
+    options.search('mod');
+    replaced.reject(error);
+    await load;
+
+    expect(options.failed).toBe(false);
+    expect(logged.mock.calls.flat()).toContain(error);
   });
 
   test('a response still in flight when search() starts its debounce is dropped', async () => {
@@ -200,7 +237,7 @@ describe('RelationOptions', () => {
 
             failed = true;
 
-            return Promise.reject(new Error('500'));
+            return Promise.reject(requestError());
           }
         );
       }
