@@ -12,6 +12,7 @@ namespace Flarum\Tests\unit\Api\Schema;
 use Flarum\Api\Describe\FieldDescriber;
 use Flarum\Api\Schema\Str;
 use Flarum\Testing\unit\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class FlarumFieldUiTest extends TestCase
@@ -69,5 +70,30 @@ class FlarumFieldUiTest extends TestCase
         $this->assertSame([['rule' => 'if', 'fields' => ['a'], 'values' => ['true', 'false']]], FieldDescriber::conditions(['rule' => 'if', 'fields' => ['a'], 'values' => [true, false]]));
         $this->assertSame([], FieldDescriber::conditions([['nonsense' => true], 42]));
         $this->assertSame([], FieldDescriber::conditions(null));
+    }
+
+    #[Test]
+    #[DataProvider('spellings')]
+    public function every_spelling_of_a_condition_keeps_field_names_and_values(string $condition, array $expected)
+    {
+        $this->assertSame([$expected], FieldDescriber::conditions($condition));
+        $this->assertSame([$expected], FieldDescriber::conditions($expected));
+    }
+
+    public static function spellings(): array
+    {
+        $with = ['rule' => 'with', 'fields' => ['displayName']];
+        $withAll = ['rule' => 'withAll', 'fields' => ['firstName', 'lastName']];
+        $if = ['rule' => 'if', 'fields' => ['postKind'], 'values' => ['inProgress', 'On hold', 'DONE']];
+
+        return [
+            'with' => ['with:displayName', $with],
+            'required_with' => ['required_with:displayName', $with],
+            'with_all' => ['with_all:firstName,lastName', $withAll],
+            'withAll' => ['withAll:firstName,lastName', $withAll],
+            'required_with_all' => ['required_with_all:firstName,lastName', $withAll],
+            'if' => ['if:postKind,inProgress,On hold,DONE', $if],
+            'required_if' => ['required_if:postKind,inProgress,On hold,DONE', $if],
+        ];
     }
 }

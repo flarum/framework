@@ -203,6 +203,14 @@ class DescriptorHintsTest extends TestCase
     }
 
     #[Test]
+    public function a_visible_when_shorthand_points_at_the_field_it_names()
+    {
+        $field = $this->field($this->describe(), 'visibleByShorthand');
+
+        $this->assertSame([['rule' => 'with', 'fields' => ['visibleByShape']]], $field['ui']['visibleWhen']);
+    }
+
+    #[Test]
     public function unknown_ui_keys_are_logged_in_debug_mode()
     {
         $log = new TestHandler();
@@ -304,6 +312,8 @@ class ScratchHintedResource extends AbstractDatabaseResource
                 ->markRequired(),
             Schema\Str::make('visibleByShape')
                 ->visibleWhen([['rule' => 'with', 'fields' => ['code']], 'required_without:colour']),
+            Schema\Str::make('visibleByShorthand')
+                ->visibleWhen('with:visibleByShape'),
             Schema\Str::make('typo')
                 ->ui(['colum' => 1]),
             Schema\Str::make('typedReadOnly')

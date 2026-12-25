@@ -334,7 +334,7 @@ class FieldDescriber
 
         foreach ($value as $condition) {
             if (is_string($condition)) {
-                $rule = str_starts_with($condition, 'required_') ? $condition : 'required_'.StrHelper::snake($condition);
+                $rule = str_starts_with($condition, 'required_') ? $condition : 'required_'.$condition;
                 array_push($conditions, ...RuleHints::requirements([$rule])['when']);
             } elseif (is_array($condition) && is_string($condition['rule'] ?? null) && is_array($condition['fields'] ?? null)) {
                 $entry = ['rule' => $condition['rule'], 'fields' => array_values(array_map('strval', $condition['fields']))];
