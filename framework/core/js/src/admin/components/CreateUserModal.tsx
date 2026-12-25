@@ -216,7 +216,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
       .createRecord<User>('users', {})
       .save(this.submitData(), {
         errorHandler: async (error) => {
-          // A dismissed modal can't show it any more: `false` leaves it to the page alert.
+          // A dismissed modal can't show it any more: `false` leaves it to the default handler.
           const dismissed = !this.element.isConnected || this.element.classList.contains('out');
           const result = dismissed ? false : await this.onerror(error);
           // For any other error the modal shows only a generic message, and the default handler rethrows it.
