@@ -307,15 +307,11 @@ export default class ResourceForm<M extends Model = Model, Attrs extends Resourc
       const model = await state.save();
       this.attrs.onsaved?.(model);
     } catch (error) {
-      if (error instanceof ValidationError) {
-        m.redraw.sync();
-        this.focusFirstInvalid();
-
-        return;
-      }
-
       // Field errors are in `state.errors`; other request errors got core's alert.
-      if (!(error instanceof RequestError)) throw error;
+      if (!(error instanceof ValidationError || error instanceof RequestError)) throw error;
+
+      m.redraw.sync();
+      this.focusFirstInvalid();
     }
   }
 }

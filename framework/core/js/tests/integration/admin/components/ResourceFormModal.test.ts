@@ -227,6 +227,101 @@ describe('ResourceFormModal', () => {
     expect(modal.formState!.fieldErrors('username')).toEqual([expect.objectContaining({ message: 'German name taken', path: 'de' })]);
   });
 
+  describe('focus after a save that was not accepted', () => {
+    class LockedWhileLoading extends ResourceFormModal<User> {
+      fieldView(key: string, field: Field<User>) {
+        return super.fieldView(key, typeof field.input === 'object' ? { ...field, input: { ...field.input, disabled: this.loading } } : field);
+      }
+    }
+
+    let root: HTMLElement;
+    let modal: LockedWhileLoading;
+
+    const control = (name: string) => root.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
+    const submitButton = () => root.querySelector<HTMLButtonElement>('button[type=submit]')!;
+
+    beforeEach(async () => {
+      // In the document, because detached elements can't take focus.
+      root = document.body.appendChild(document.createElement('div'));
+      m.mount(root, {
+        view: () =>
+          m(
+            LockedWhileLoading as any,
+            modalAttrs({
+              definition: new ResourceDefinition<User>('users'),
+              model: user,
+              oncreate: (vnode: any) => (modal = vnode.state),
+            })
+          ),
+      });
+      await flush();
+      await flush();
+
+      modal.formState!.stream('email')('renamed@machine.local');
+      m.redraw.sync();
+      submitButton().focus();
+    });
+
+    afterEach(() => {
+      m.mount(root, null);
+      root.remove();
+    });
+
+    async function submitRefused(status: number, errors: unknown[]) {
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+
+      request.mockImplementation(async (options: any) => {
+        await answered;
+
+        const error = new RequestError(status, JSON.stringify({ errors }), options, {} as XMLHttpRequest);
+        await options.errorHandler?.(error);
+        throw error;
+      });
+
+      root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      m.redraw.sync();
+      expect(control('email').disabled).toBe(true);
+
+      answer();
+      await flush();
+    }
+
+    test('a field the server refused gets the focus, although it was disabled while loading', async () => {
+      await submitRefused(422, [{ detail: 'Taken', source: { pointer: '/data/attributes/email' } }]);
+
+      expect(document.activeElement).toBe(control('email'));
+      expect(control('email').disabled).toBe(false);
+    });
+
+    test('of several refused fields, the first one in the form gets the focus', async () => {
+      await submitRefused(422, [
+        { detail: 'Too weak', source: { pointer: '/data/attributes/password' } },
+        { detail: 'Taken', source: { pointer: '/data/attributes/email' } },
+      ]);
+
+      expect(document.activeElement).toBe(control('email'));
+    });
+
+    test.each([500, 403])('a %i without field errors leaves the focus where it is and allows another submit', async (status) => {
+      await submitRefused(status, []);
+      m.redraw.sync();
+
+      expect(document.activeElement).toBe(submitButton());
+      expect(submitButton().disabled).toBe(false);
+    });
+
+    test("a field the client's check refused gets the focus", async () => {
+      modal.formState!.stream('username')('x');
+
+      root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      m.redraw.sync();
+      await flush();
+
+      expect(document.activeElement).toBe(control('username'));
+    });
+  });
+
   describe('with ui hints', () => {
     function hinted() {
       const descriptor = usersDescriptor();

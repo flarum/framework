@@ -163,15 +163,13 @@ export default class ResourceFormModal<
       .save(this.submitData())
       .then((model) => this.onsaved(model))
       .catch((error) => {
-        if (error instanceof ValidationError) {
-          m.redraw.sync();
-          focusFirstControl(this.element.querySelector('.ResourceForm-field.has-error'));
-
-          return;
-        }
-
         // Field errors are in `formState.errors`; other request errors got core's alert.
-        if (!(error instanceof RequestError)) throw error;
+        if (!(error instanceof ValidationError || error instanceof RequestError)) throw error;
+
+        // Fields disabled while loading can't take focus.
+        this.loading = false;
+        m.redraw.sync();
+        focusFirstControl(this.element.querySelector('.ResourceForm-field.has-error'));
       })
       .finally(() => this.loaded());
   }

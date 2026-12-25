@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import m from 'mithril';
 import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
 import Model from '../../../../src/common/Model';
@@ -581,6 +582,101 @@ describe('ResourceForm', () => {
 
     expect(out).toHaveElement('.ResourceForm--error');
     expect(out).not.toContainRaw('core.lib.resource');
+  });
+});
+
+describe('ResourceForm focus after a save that was not accepted', () => {
+  class LockedWhileSaving extends ResourceForm<Thing> {
+    fieldView(key: string, field: Field<Thing>) {
+      return super.fieldView(key, { ...field, input: { type: 'text', disabled: this.formState!.saving } });
+    }
+  }
+
+  let root: HTMLElement;
+  let state: ResourceFormState<Thing>;
+
+  const control = (name: string) => root.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
+  const submitButton = () => root.querySelector<HTMLButtonElement>('button[type=submit]')!;
+
+  beforeAll(() => {
+    bootAdmin();
+    app.store.models.things = Thing;
+  });
+
+  beforeEach(async () => {
+    clearDescriptorCache();
+    serve(descriptor([fd('title', 'string'), fd('name', 'string', { constraints: { maxLength: 5 } }), fd('code', 'string')]));
+
+    // In the document, because detached elements can't take focus.
+    root = document.body.appendChild(document.createElement('div'));
+    m.mount(root, {
+      view: () =>
+        m(LockedWhileSaving as any, {
+          definition: new ResourceDefinition<Thing>('things'),
+          onstate: (formState: ResourceFormState<Thing>) => (state = formState),
+        }),
+    });
+    await flush();
+
+    state.stream('name')('Knife');
+    m.redraw.sync();
+    submitButton().focus();
+  });
+
+  afterEach(() => {
+    m.mount(root, null);
+    root.remove();
+  });
+
+  async function submitRefused(status: number, errors: unknown[]) {
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+
+    app.request = jest.fn(async (options: any) => {
+      await answered;
+
+      const error = new RequestError(status, JSON.stringify({ errors }), options, {} as XMLHttpRequest);
+      await options.errorHandler?.(error);
+      throw error;
+    }) as any;
+
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    m.redraw.sync();
+    expect(control('name').disabled).toBe(true);
+
+    answer();
+    await flush();
+  }
+
+  test('a field the server refused gets the focus, although it was disabled while saving', async () => {
+    await submitRefused(422, [{ detail: 'Taken', source: { pointer: '/data/attributes/name' } }]);
+
+    expect(document.activeElement).toBe(control('name'));
+    expect(control('name').disabled).toBe(false);
+  });
+
+  test('of several refused fields, the first one in the form gets the focus', async () => {
+    await submitRefused(422, [
+      { detail: 'Taken', source: { pointer: '/data/attributes/code' } },
+      { detail: 'Taken', source: { pointer: '/data/attributes/name' } },
+    ]);
+
+    expect(document.activeElement).toBe(control('name'));
+  });
+
+  test.each([500, 403])('a %i without field errors leaves the focus where it is', async (status) => {
+    await submitRefused(status, []);
+
+    expect(document.activeElement).toBe(submitButton());
+  });
+
+  test("a field the client's check refused gets the focus", async () => {
+    state.stream('name')('Too long');
+
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+
+    expect(document.activeElement).toBe(control('name'));
   });
 });
 
