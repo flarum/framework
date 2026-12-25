@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import m from 'mithril';
 import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
 import Select from '../../../../src/common/components/Select';
@@ -570,8 +571,8 @@ describe('RelationInput', () => {
 
       out.click('.ResourceRelationInput-retry');
 
-      expect(out).not.toHaveElement('.ResourceRelationInput-error');
-      expect(out).toHaveElement('.LoadingIndicator');
+      expect(out).toHaveElement('.ResourceRelationInput-retry .LoadingIndicator');
+      expect(out.find('.LoadingIndicator')).toHaveLength(1);
 
       await settle(out);
 
@@ -668,6 +669,152 @@ describe('RelationInput', () => {
 
       expect(respond).toHaveBeenCalledTimes(1);
       expect(out).not.toHaveElement('.ResourceRelationInput-error');
+    });
+  });
+
+  describe('the keyboard focus after a press on "Retry" or "Load more"', () => {
+    type Response = { ids: string[]; next?: boolean } | 'fails';
+    let root: HTMLElement;
+    let respond: (response: Response) => Promise<void>;
+
+    beforeEach(() => {
+      let answer: (response: Response) => void;
+
+      jest.spyOn(app.store, 'find').mockImplementation(((type: string) => {
+        if (type === 'resource-schemas') return Promise.reject({ status: 404 });
+
+        return new Promise((resolve, reject) => {
+          answer = (response) =>
+            response === 'fails'
+              ? reject(new Error('500'))
+              : resolve(Object.assign(response.ids.map(model), { payload: { links: response.next ? { next: '…' } : {} } }));
+        });
+      }) as any);
+
+      respond = async (response) => {
+        answer(response);
+        await flush();
+        m.redraw.sync();
+      };
+
+      // In the document, because detached elements can't take focus.
+      root = document.body.appendChild(document.createElement('div'));
+    });
+
+    afterEach(() => {
+      m.mount(root, null);
+      root.remove();
+    });
+
+    const find = (name: string) => root.querySelector<HTMLButtonElement>(`.ResourceRelationInput-${name}`)!;
+    const focused = () => document.activeElement!.closest('.ResourceRelationInput-item')?.textContent;
+
+    async function mounted(response: Response, attrs = {}) {
+      m.mount(root, {
+        view: () => m(RelationInput as any, { type: 'groups', multiple: true, display: 'name', stream: Stream([model('9')]), ...attrs }),
+      });
+      root.querySelector('select')?.focus();
+      await flush();
+      await respond(response);
+    }
+
+    async function press(name: string) {
+      const button = find(name);
+      button.focus();
+      button.click();
+      await flush();
+      m.redraw.sync();
+
+      expect(document.activeElement).toBe(button);
+
+      return button;
+    }
+
+    test.each([
+      ['the last page', false],
+      ['a page with more to follow', true],
+    ])('"Retry" that brings %s: on the first option it brought', async (_, next) => {
+      await mounted('fails');
+
+      await press('retry');
+      await respond({ ids: ['1', '2'], next });
+
+      expect(focused()).toBe('Item 1');
+    });
+
+    test('"Retry" that fails again: still on the button', async () => {
+      await mounted('fails');
+
+      const button = await press('retry');
+      await respond('fails');
+
+      expect(document.activeElement).toBe(button);
+      expect(button.isConnected).toBe(true);
+    });
+
+    test('"Load more" that brings the last page: on the first option it brought', async () => {
+      await mounted({ ids: ['1', '2'], next: true });
+
+      await press('more');
+      await respond({ ids: ['2', '3', '4'] });
+
+      expect(focused()).toBe('Item 3');
+    });
+
+    test('"Load more" that brings a middle page: still on the button', async () => {
+      await mounted({ ids: ['1', '2'], next: true });
+
+      const button = await press('more');
+      await respond({ ids: ['3'], next: true });
+
+      expect(document.activeElement).toBe(button);
+    });
+
+    test('"Load more" that fails: still on the button', async () => {
+      await mounted({ ids: ['1', '2'], next: true });
+
+      const button = await press('more');
+      await respond('fails');
+
+      expect(document.activeElement).toBe(button);
+    });
+
+    test('"Load more" of a single picker that brings the last page: on the select', async () => {
+      await mounted({ ids: ['1', '2'], next: true }, { multiple: false, stream: Stream(null), search: true });
+
+      await press('more');
+      await respond({ ids: ['3'] });
+
+      expect(document.activeElement).toBe(root.querySelector('select'));
+    });
+
+    test('a load that brings nothing new: on the last option', async () => {
+      await mounted({ ids: ['1', '2'], next: true });
+
+      await press('more');
+      await respond({ ids: ['2'] });
+
+      expect(focused()).toBe('Item 2');
+    });
+
+    test('a load that leaves no option: on the search box', async () => {
+      await mounted('fails', { stream: Stream([]), search: true });
+
+      await press('retry');
+      await respond({ ids: [] });
+
+      expect(document.activeElement).toBe(find('search'));
+    });
+
+    test('moved on while it loads: left alone', async () => {
+      await mounted('fails');
+
+      await press('retry');
+      const selected = root.querySelector<HTMLInputElement>('.ResourceRelationInput-item input')!;
+      selected.focus();
+      await respond({ ids: ['1', '2'] });
+
+      expect(focused()).toBe('Item 9');
     });
   });
 

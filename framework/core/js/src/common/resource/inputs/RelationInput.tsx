@@ -22,6 +22,7 @@ export interface RelationPages {
   hasMore: boolean;
   isLoading: boolean;
   loaded: boolean;
+  /** The last load failed. Stays true while it is retried, until a load succeeds. */
   failed: boolean;
 }
 
@@ -155,7 +156,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
         className="Button Button--link ResourceRelationInput-more"
         loading={this.isLoading}
         disabled={this.attrs.disabled}
-        onclick={() => this.loadMore()}
+        onclick={(event: MouseEvent) => this.loadFromButton(event, this.loadMore())}
       >
         {app.translator.trans('core.lib.resource.relation.load_more')}
       </Button>
@@ -166,7 +167,12 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     return (
       <div className="ResourceRelationInput-error" role="alert">
         <span>{app.translator.trans('core.lib.resource.relation.load_error')}</span>
-        <Button className="Button Button--link ResourceRelationInput-retry" disabled={this.attrs.disabled} onclick={() => this.loadItems()}>
+        <Button
+          className="Button Button--link ResourceRelationInput-retry"
+          loading={this.isLoading}
+          disabled={this.attrs.disabled}
+          onclick={(event: MouseEvent) => this.loadFromButton(event, this.loadItems())}
+        >
           {app.translator.trans('core.lib.resource.relation.retry_button')}
         </Button>
       </div>
@@ -271,6 +277,18 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     return this.load(true);
   }
 
+  /** Moves the keyboard focus to the first option the load brings, if the pressed button goes with it. */
+  protected loadFromButton(event: MouseEvent, load: Promise<void>): Promise<void> {
+    const known = this.loaded ? this.items.length : 0;
+
+    return RelationInput.keepFocus(event.currentTarget as HTMLElement, load, () => {
+      const options = this.element.querySelectorAll<HTMLElement>('.ResourceRelationInput-item input');
+      const controls = this.element.querySelectorAll<HTMLElement>('input, select');
+
+      return options[options.length - (this.items.length - known)] ?? controls[controls.length - 1];
+    });
+  }
+
   protected load(append: boolean): Promise<void> {
     if (!append && this.searchTimeout) clearTimeout(this.searchTimeout);
 
@@ -296,7 +314,6 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     isLatest: () => boolean
   ): Promise<void> {
     pages.isLoading = true;
-    pages.failed = false;
 
     try {
       const page = await fetchPage(append ? pages.items.length : 0);
@@ -307,6 +324,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
       pages.items = append ? [...pages.items, ...page.items.filter((item) => !known.has(item.id()))] : page.items;
       pages.hasMore = page.hasMore;
       pages.loaded = true;
+      pages.failed = false;
     } catch {
       if (isLatest()) {
         pages.failed = true;
@@ -318,5 +336,16 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
         m.redraw();
       }
     }
+  }
+
+  /** Focuses `next()` when the focused `button` is gone from the page once `load` has settled. */
+  static async keepFocus(button: HTMLElement, load: Promise<void>, next: () => HTMLElement | undefined): Promise<void> {
+    await load;
+
+    if (document.activeElement !== button) return;
+
+    m.redraw.sync();
+
+    if (!button.isConnected) next()?.focus();
   }
 }
