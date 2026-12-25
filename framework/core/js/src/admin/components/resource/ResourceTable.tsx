@@ -120,7 +120,8 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
       })
       .catch((error) => {
         console.error(`ResourceTable(${definition.type}):`, error);
-        this.loadError = true;
+        // A failed list request has already shown its error.
+        this.loadError = !this.bar;
       })
       .finally(() => m.redraw());
   }
@@ -636,7 +637,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     const columns = this.visibleColumns();
     const models = this.list.getItems();
     const loading = this.list.isLoading();
-    const initial = this.list.isInitialLoading() && !models.length;
+    const loaded = this.list.getPages().length > 0;
     const selectable = this.bulkActions().length > 0;
 
     return (
@@ -655,11 +656,9 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
             </tr>
           </thead>
           <tbody>
-            {initial
-              ? null
-              : models.length
-                ? models.map((model) => this.rowView(model, columns, selectable))
-                : this.emptyView(columns.length + (selectable ? 1 : 0))}
+            {models.length
+              ? models.map((model) => this.rowView(model, columns, selectable))
+              : loaded && this.emptyView(columns.length + (selectable ? 1 : 0))}
           </tbody>
         </table>
         {loading && <LoadingIndicator size="large" />}

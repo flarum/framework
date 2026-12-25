@@ -14,6 +14,7 @@ import { deleteAction, type ResourceAction } from '../../../../src/common/resour
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
+import ViewPreferences from '../../../../src/common/resource/ViewPreferences';
 import { ConcurrentBulkRunner, type BulkRunner, type BulkSummary } from '../../../../src/common/resource/BulkRunner';
 import ResourceListState from '../../../../src/common/resource/ResourceListState';
 import {
@@ -247,6 +248,65 @@ describe('ResourceTable', () => {
       expect(out).not.toHaveElement('.ResourceTable-container--loading');
       expect(out.find('tr[data-id]')).toHaveLength(1);
       expect(out).toHaveElement('tr[data-id="3"]');
+    });
+
+    describe('when a request fails', () => {
+      beforeEach(() => {
+        ViewPreferences.clear();
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+      });
+
+      afterEach(() => ViewPreferences.clear());
+
+      test('a failed first list request keeps the toolbar and does not say the list is empty; refresh loads the rows', async () => {
+        find.mockImplementationOnce(() => Promise.reject(new Error('500')));
+
+        const out = await rendered();
+
+        expect(out).toHaveElement('input.ResourceTable-search');
+        expect(out).toHaveElement('.ResourceTable-refresh:not([disabled])');
+        expect(out).toHaveElementAttr('.ResourceTable-container', 'aria-busy', 'false');
+        expect(out).not.toHaveElement('.LoadingIndicator');
+        expect(out).not.toHaveElement('.ResourceTable-empty');
+
+        out.click('.ResourceTable-refresh');
+        await flush();
+        out.redraw();
+
+        expect(out.find('tr[data-id]')).toHaveLength(2);
+      });
+
+      test('a saved filter that the server rejects can be cleared after the table is opened again', async () => {
+        const answer = find.getMockImplementation()!;
+        find.mockImplementation((...args) => ((args[1] as any).filter?.status ? Promise.reject(new Error('422')) : answer(...args)));
+
+        const first = await rendered();
+        first.click('.ResourceTable-filterGroupItem--status button[data-value=live]');
+        await flush();
+
+        window.history.replaceState(null, '', '/admin#/things');
+        const out = await rendered();
+
+        expect(out).toHaveElement('.ResourceTable-chip--status');
+        expect(out).not.toHaveElement('tr[data-id]');
+
+        out.click('.ResourceTable-clearFilters');
+        await flush();
+        out.redraw();
+
+        expect(out).not.toHaveElement('.ResourceTable-chip--status');
+        expect(out.find('tr[data-id]')).toHaveLength(2);
+      });
+
+      test('a failed descriptor request shows the error box in place of the table', async () => {
+        clearDescriptorCache();
+        find.mockImplementation(() => Promise.reject(new Error('403')));
+
+        const out = await rendered();
+
+        expect(out).toHaveElement('.ResourceTable-error');
+        expect(out).not.toHaveElement('.ResourceTable-toolbar');
+      });
     });
   });
 
