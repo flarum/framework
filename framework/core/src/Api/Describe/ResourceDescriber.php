@@ -9,6 +9,7 @@
 
 namespace Flarum\Api\Describe;
 
+use BackedEnum;
 use Flarum\Api\Context;
 use Flarum\Api\Endpoint;
 use Flarum\Api\JsonApi;
@@ -485,9 +486,8 @@ class ResourceDescriber
                     ?? $this->fields->translate("core.admin.resource.$type.filters.$snake")
                     ?? ucfirst(str_replace('_', ' ', $snake)));
 
-            $enum = array_map('strval', $description['enum'] ?? []);
-
-            if ($enum) {
+            if (! empty($description['enum'])) {
+                $enum = $description['enum'] = array_map(fn (mixed $value) => (string) ($value instanceof BackedEnum ? $value->value : $value), $description['enum']);
                 $labels = [];
 
                 foreach ((array) ($description['enumLabels'] ?? []) as $value => $enumLabel) {

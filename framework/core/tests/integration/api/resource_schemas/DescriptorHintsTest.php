@@ -47,6 +47,8 @@ class DescriptorHintsTest extends TestCase
             (new Extend\SearchDriver(DatabaseSearchDriver::class))
                 ->addFilter(GroupSearcher::class, ScratchColourFilter::class)
                 ->addFilter(GroupSearcher::class, ScratchConventionFilter::class)
+                ->addFilter(GroupSearcher::class, ScratchLevelFilter::class)
+                ->addFilter(GroupSearcher::class, ScratchCaseFilter::class)
                 ->addFilter(GroupSearcher::class, ScratchUnlabelledThingFilter::class),
         );
     }
@@ -317,6 +319,24 @@ class DescriptorHintsTest extends TestCase
         $this->assertSame('Conventional filter', $this->filter($descriptor, 'convention')['label']);
         $this->assertSame('Unlabelled thing', $this->filter($descriptor, 'unlabelledThing')['label']);
     }
+
+    #[Test]
+    public function the_values_of_a_filter_are_published_as_strings()
+    {
+        $descriptor = $this->requestDescriptor('scratch-hinted');
+
+        $this->assertSame(['1', '2'], $this->filter($descriptor, 'level')['enum']);
+        $this->assertArrayNotHasKey('enum', $this->filter($descriptor, 'convention'));
+    }
+
+    #[Test]
+    public function the_backed_enum_cases_of_a_filter_are_published_as_their_values()
+    {
+        $case = $this->filter($this->requestDescriptor('scratch-hinted'), 'case');
+
+        $this->assertSame(['r', 'untranslated'], $case['enum']);
+        $this->assertSame(['r' => 'Red'], $case['enumLabels']);
+    }
 }
 
 class ScratchHintedResource extends AbstractDatabaseResource
@@ -520,6 +540,32 @@ class ScratchConventionFilter extends ScratchNoopFilter
     public function describe(User $actor): ?array
     {
         return ['kind' => 'string'];
+    }
+}
+
+class ScratchLevelFilter extends ScratchNoopFilter
+{
+    public function getFilterKey(): string
+    {
+        return 'level';
+    }
+
+    public function describe(User $actor): ?array
+    {
+        return ['kind' => 'enum', 'enum' => [1, 2]];
+    }
+}
+
+class ScratchCaseFilter extends ScratchNoopFilter
+{
+    public function getFilterKey(): string
+    {
+        return 'case';
+    }
+
+    public function describe(User $actor): ?array
+    {
+        return ['kind' => 'enum', 'enum' => HintedColour::cases(), 'enumLabels' => ['r' => 'Red']];
     }
 }
 
