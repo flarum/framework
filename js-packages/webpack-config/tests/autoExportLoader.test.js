@@ -140,3 +140,15 @@ test('Named exports are registered under their whole names, digits and all', asy
   expect(module.value.$field).toBe('field');
   expect(module.value.título).toBe('title');
 });
+
+test('Modules whose file names are not plain letters are registered under their own names', async () => {
+  // `a11y` used to be registered as `common/utils/a11a11y`, and
+  // `my-util` as `common/utils/my-my-util`.
+  const [a11y] = await registered('src/common/utils/a11y.js');
+  expect(a11y.id).toBe('common/utils/a11y');
+  expect(Object.keys(a11y.value)).toEqual(['prepareSkipLinks']);
+
+  const [hyphenated] = await registered('src/common/utils/my-util.js');
+  expect(hyphenated.id).toBe('common/utils/my-util');
+  expect(hyphenated.value).toEqual({ hyphenated: 'hyphenated' });
+});
