@@ -251,6 +251,41 @@ describe('ResourceTable', () => {
       expect(out).toHaveElement('tr[data-id="3"]');
     });
 
+    test('a page past the last one does not say the list is empty while the last page loads', async () => {
+      let resolve!: (value: unknown) => void;
+      window.history.replaceState(null, '', '/admin#/things?page=99');
+      find
+        .mockImplementationOnce(() => Promise.resolve(results([], { page: { total: 45 } })))
+        .mockImplementationOnce(() => new Promise((settle) => (resolve = settle)));
+
+      const out = await rendered();
+
+      expect(out).toHaveElement('.ResourceTable-container--loading');
+      expect(out).not.toHaveElement('.ResourceTable-empty');
+
+      resolve(results([thing('3')], { page: { total: 45 } }));
+      await flush();
+      out.redraw();
+
+      expect(out).not.toHaveElement('.ResourceTable-container--loading');
+      expect(out).toHaveElement('tr[data-id="3"]');
+      expect(window.location.hash).toBe('#/things?page=3');
+    });
+
+    test('an empty list still says so while a filter change loads', async () => {
+      find.mockImplementation(() => Promise.resolve(results([], { page: { total: 0 } })));
+      const out = await rendered();
+
+      expect(out).toHaveElement('.ResourceTable-empty');
+
+      find.mockImplementationOnce(() => new Promise(() => {}));
+      out.click('.ResourceTable-filterGroupItem--status button[data-value=live]');
+      out.redraw();
+
+      expect(out).toHaveElement('.ResourceTable-container--loading');
+      expect(out).toHaveElement('.ResourceTable-empty');
+    });
+
     describe('when a request fails', () => {
       beforeEach(() => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -273,6 +308,24 @@ describe('ResourceTable', () => {
         await flush();
         out.redraw();
 
+        expect(out.find('tr[data-id]')).toHaveLength(2);
+      });
+
+      test('a page past the last one does not say the list is empty when the last page fails; refresh loads it', async () => {
+        window.history.replaceState(null, '', '/admin#/things?page=99');
+        find.mockImplementationOnce(() => Promise.resolve(results([], { page: { total: 45 } }))).mockImplementationOnce(() => failed(500));
+
+        const out = await rendered();
+
+        expect(out).toHaveElement('input.ResourceTable-search');
+        expect(out).not.toHaveElement('.LoadingIndicator');
+        expect(out).not.toHaveElement('.ResourceTable-empty');
+
+        out.click('.ResourceTable-refresh');
+        await flush();
+        out.redraw();
+
+        expect(lastParams(find).page).toEqual({ offset: 40, limit: 20 });
         expect(out.find('tr[data-id]')).toHaveLength(2);
       });
 

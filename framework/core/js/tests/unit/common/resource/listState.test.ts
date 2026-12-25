@@ -422,6 +422,46 @@ describe('ResourceListState', () => {
     expect(urlQuery().get('page')).toBe('3');
   });
 
+  test('the first load lasts until the last page arrives when the URL names a page past it', async () => {
+    setUrl('page=99');
+    const requests = holdRequests();
+    const state = new ResourceListState(new ResourceDefinition<Thing>('things'));
+    const pending = state.load();
+    await settle();
+
+    requests[0].resolve(results({ page: { total: 45 } }));
+    await settle();
+
+    expect(state.getPages()).toEqual([]);
+    expect(state.isInitialLoading()).toBe(true);
+
+    requests[1].resolve(row('last', 45));
+    await pending;
+
+    expect(ids(state)).toEqual(['last']);
+    expect(state.isLoading()).toBe(false);
+  });
+
+  test('going to a page that no longer exists keeps the current rows until the last page arrives', async () => {
+    find.mockImplementation(() => Promise.resolve(row('shown', 100)));
+    const state = await loaded();
+    const requests = holdRequests();
+
+    const pending = state.goto(5);
+    requests[0].resolve(results({ page: { total: 45 } }));
+    await settle();
+
+    expect(ids(state)).toEqual(['shown']);
+    expect(state.isLoading()).toBe(true);
+
+    requests[1].resolve(row('last', 45));
+    await pending;
+
+    expect(ids(state)).toEqual(['last']);
+    expect(state.currentPage()).toBe(3);
+    expect(state.isLoading()).toBe(false);
+  });
+
   test('an empty page above 1 stays put when there is no total', async () => {
     setUrl('page=99');
 

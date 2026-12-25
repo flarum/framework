@@ -309,12 +309,12 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
         .then((results) => {
           if (generation !== this.generation) return undefined;
 
-          this.pages = [];
-          this.parseResults(page, results);
-
           const last = this.pageCount();
 
-          if (page > 1 && last !== null && page > last && !this.getItems().length) return this.goto(last);
+          if (page > 1 && last !== null && page > last && !results.length) return this.goto(last);
+
+          this.pages = [];
+          this.parseResults(page, results);
 
           return undefined;
         })
