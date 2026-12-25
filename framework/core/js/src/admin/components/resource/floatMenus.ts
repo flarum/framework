@@ -1,10 +1,7 @@
 /**
- * Lets the dropdown menus inside a scrolling container escape its clipping. A container that
- * scrolls sideways (the resource table's) also clips vertically, which would cut off a row menu below a
- * short table. An open menu is positioned `fixed` at its toggle instead, and kept there on scroll
- * and resize. Menus that are already fixed (core's phone sheets) are left alone.
- *
- * Returns a function that removes the observer and listeners.
+ * Position an open dropdown menu in `container` as `fixed`, because a container that scrolls sideways
+ * also clips its menus vertically. Core's phone sheets are `fixed` already and left alone. Returns a
+ * function that removes the observer and the listeners.
  */
 export default function floatMenus(container: HTMLElement): () => void {
   const properties = ['position', 'margin', 'top', 'bottom', 'left', 'right'];
@@ -18,7 +15,6 @@ export default function floatMenus(container: HTMLElement): () => void {
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
 
-    // Core's Dropdown has already chosen up or down and left or right for the viewport.
     const up = menu.classList.contains('Dropdown-menu--top') && rect.top >= height;
     const right = menu.classList.contains('Dropdown-menu--right') || rect.left + width > window.innerWidth;
 
@@ -49,10 +45,9 @@ export default function floatMenus(container: HTMLElement): () => void {
     place();
   };
 
-  // A dropdown is open while it has the `open` class. The observer's callback runs after the
-  // `shown.bs.dropdown` handlers, so core's Dropdown has already picked the menu's direction.
   const isOpen = (className: string | null) => /(^|\s)open(\s|$)/.test(className ?? '');
 
+  // The observer runs after the `shown.bs.dropdown` handlers, where core's Dropdown picks the direction.
   const observer = new MutationObserver((records) => {
     records.forEach((record) => {
       const dropdown = record.target as HTMLElement;
@@ -67,10 +62,7 @@ export default function floatMenus(container: HTMLElement): () => void {
     });
   });
 
-  // A container outside the page's DOM (a test renderer's, such as mithril-query's domino) can't be observed.
-  if (container instanceof Node) {
-    observer.observe(container, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
-  }
+  observer.observe(container, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
 
   window.addEventListener('scroll', place, true);
   window.addEventListener('resize', place);

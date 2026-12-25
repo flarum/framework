@@ -158,12 +158,6 @@ class RuleHintsTest extends TestCase
     }
 
     #[Test]
-    public function accepts_pipe_delimited_strings()
-    {
-        $this->assertSame(['required' => true, 'maxLength' => 5], RuleHints::parse('required|max:5'));
-    }
-
-    #[Test]
     public function nullable_filled_and_present_are_hints()
     {
         $this->assertSame(['nullable' => true, 'filled' => true, 'present' => true], RuleHints::parse(['nullable', 'filled', 'present']));
@@ -173,7 +167,6 @@ class RuleHintsTest extends TestCase
     public function the_plain_required_rule_is_always_required()
     {
         $this->assertSame(['always' => true, 'when' => [], 'undescribable' => false], RuleHints::requirements(['required', 'max:5']));
-        $this->assertSame(['always' => true, 'when' => [], 'undescribable' => false], RuleHints::requirements('required|max:5'));
     }
 
     #[Test]
@@ -583,9 +576,6 @@ class RuleHintsTest extends TestCase
         $this->assertSame(['pattern' => '^(?![a-z]*[ \t-\r])[a-z \t-\r-]'], RuleHints::parse(['regex:/^(?![a-z]*\s)[a-z\s-]/']));
     }
 
-    /**
-     * @return array<string, array{string, string}>
-     */
     public static function acceptedOnlyByPcre(): array
     {
         return [
@@ -717,9 +707,6 @@ class RuleHintsTest extends TestCase
         $this->assertSame([], RuleHints::parse(['integer', 'max:3', Rule::when(true, ['nullable'])], 'integer'));
     }
 
-    /**
-     * @return array<string, array{list<string>}>
-     */
     public static function numericSpellings(): array
     {
         return [

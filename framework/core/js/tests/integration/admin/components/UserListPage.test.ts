@@ -1,5 +1,4 @@
 import { jest } from '@jest/globals';
-import dayjs from 'dayjs';
 import m from 'mithril';
 import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
@@ -24,9 +23,6 @@ import type { ResourceDescriptor } from '../../../../src/common/resource/types';
 import { awaitTables, bootAdmin, modalAttrs, modalClass, occurrences, schemaDocument } from '../../../unit/common/resource/fixtures';
 import { usersDescriptor } from '../fixtures/usersDescriptor';
 
-// Core's bundle exposes dayjs as a global (the join date column uses it); the jest setup doesn't.
-(globalThis as any).dayjs ??= dayjs;
-
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 class StubModal extends Modal {
@@ -43,7 +39,6 @@ class StubModal extends Modal {
   }
 }
 
-/** An ItemList's keys and priorities in render order. */
 function entries(list: ItemList<unknown>): [string, number][] {
   return Object.entries(list.toObject())
     .map(([key, item], index) => ({ key, priority: item.priority, index }))
@@ -70,7 +65,6 @@ describe('UserListPage', () => {
   let descriptor: ResourceDescriptor;
   const restore: (() => void)[] = [];
 
-  /** Patch a prototype method for one test; `afterEach` puts the original back. */
   function patch<T extends object>(proto: T, method: keyof T & string): void {
     const original = (proto as any)[method];
     restore.push(() => ((proto as any)[method] = original));
@@ -97,12 +91,10 @@ describe('UserListPage', () => {
     } as any)!;
   }
 
-  /** Answer `users` list requests with `fn`; other types go through the real store. */
   function respond(fn: (params: any) => Promise<unknown>): void {
     find.mockImplementation((type: string, ...args: any[]) => (type === 'users' ? fn(args[0]) : realFind(type, ...args)));
   }
 
-  /** Answer the next `users` list request with a promise the test resolves. */
   function deferNext(): (value: unknown) => void {
     let resolve!: (value: unknown) => void;
     const previous = find.getMockImplementation()!;
@@ -124,7 +116,6 @@ describe('UserListPage', () => {
     return (calls.at(-1) as any)[1];
   }
 
-  /** Render the page; resolves once the descriptor and the first page are loaded. */
   async function rendered(): Promise<{ out: any; page: UserListPage }> {
     const oninit = jest.spyOn(UserListPage.prototype, 'oninit');
     const out = mq(UserListPage);
@@ -157,7 +148,7 @@ describe('UserListPage', () => {
     descriptor = usersDescriptor();
     app.request = jest.fn(() => Promise.resolve(schemaDocument(descriptor, 'users'))) as any;
 
-    // The descriptor loads through the real store (and the stubbed `app.request`); lists are stubbed.
+    // The descriptor loads through the real store, lists are stubbed.
     realFind = app.store.find.bind(app.store) as any;
     find = jest.fn();
     respond(() => Promise.resolve(results([user('2', {}, ['4', '5']), user('3', { canDelete: false, email: 'three@machine.local' })], 3)));
@@ -531,7 +522,6 @@ describe('UserListPage', () => {
       const calls = find.mock.calls.length;
 
       out.setValue('.ResourceTable-toolbarView .ResourceTable-searchGroup input[type=search]', 'user3');
-      // Unmounting the page removes the table, which drops its pending search.
       m.render(out.rootEl, null);
       await jest.advanceTimersByTimeAsync(1000);
 
@@ -570,7 +560,7 @@ describe('UserListPage', () => {
 
       expect(page.createModal()).toBe(CreateUserModal);
 
-      // A lazy loader, so EditUserModal stays its own chunk; it resolves to EditUserModal.
+      // A lazy loader keeps EditUserModal in its own chunk.
       const editModal = page.editModal(second) as any;
       expect(typeof editModal).toBe('function');
       expect(editModal.prototype instanceof Modal).toBe(false);
@@ -833,7 +823,6 @@ describe('UserListPage', () => {
     const filter = (page as any).definition.filters().get('group');
     const exclude = filter.exclude;
 
-    // The `groups` field's display hint, though the filter is named `group`.
     expect(filter.input).toMatchObject({ type: 'relation', related: 'groups', display: 'nameSingular' });
 
     expect(exclude(group('2', 'Guest'))).toBe(true);
@@ -895,7 +884,7 @@ describe('UserListPage', () => {
       expect(searchInput(out).value).toBe(key + ':');
       expect(setSelectionRange).toHaveBeenCalledWith(key.length + 1, key.length + 1);
 
-      // A key waits for its value: nothing is sent.
+      // A key waits for its value: nothing is sent, even after the search debounce (`Drafts.DELAY`).
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(find.mock.calls.length).toBe(calls);
     });

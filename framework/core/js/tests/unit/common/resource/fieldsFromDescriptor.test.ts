@@ -1,5 +1,4 @@
 import { jest } from '@jest/globals';
-import dayjs from 'dayjs';
 import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
 import ItemList from '../../../../src/common/utils/ItemList';
@@ -13,8 +12,6 @@ import RelationInput from '../../../../src/common/resource/inputs/RelationInput'
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import type { Field, Filter, InputResolver } from '../../../../src/common/resource/types';
 import { bootAdmin, descriptor, fd, schemaDocument } from './fixtures';
-
-(globalThis as any).dayjs ??= dayjs;
 
 function inputOf(field: Field<any>): any {
   return field.input;
@@ -198,7 +195,6 @@ describe('fieldsFromDescriptor', () => {
     expect(inputOf(field)).toEqual({ type: 'color-preview' });
     expect(field.serialize!('')).toEqual({ color: null });
     expect(field.serialize!('#aabbcc')).toEqual({ color: '#aabbcc' });
-    // The inputs read a string, so a missing value starts empty.
     expect(field.value!(null)).toBe('');
   });
 

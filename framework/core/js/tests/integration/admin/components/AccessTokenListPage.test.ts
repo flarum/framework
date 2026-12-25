@@ -1,5 +1,4 @@
 import { jest } from '@jest/globals';
-import dayjs from 'dayjs';
 import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
 import AccessTokenListPage, { DEFAULT_ACCESS_TOKEN_SORT } from '../../../../src/admin/components/AccessTokenListPage';
@@ -14,8 +13,6 @@ import ViewPreferences from '../../../../src/common/resource/ViewPreferences';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import { awaitTables, bootAdmin, modalClass, schemaDocument } from '../../../unit/common/resource/fixtures';
 import { accessTokensDescriptor } from '../fixtures/accessTokensDescriptor';
-
-(globalThis as any).dayjs ??= dayjs;
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -177,7 +174,6 @@ describe('AccessTokenListPage', () => {
     expect(out.find('tr .ResourceTable-revoke').length).toBe(2);
     expect(out.find('tr[data-id="1"] .ResourceTable-rowMenu').length).toBe(0);
     expect(out).toHaveElement('tr[data-id="1"] input.ResourceTable-select[disabled]');
-    // The generic delete button is replaced by "Revoke".
     expect(out).not.toHaveElement('.ResourceTable-delete');
   });
 

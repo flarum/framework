@@ -29,58 +29,41 @@ use Stringable;
 use Throwable;
 
 /**
- * Parses Laravel-style validation rules into descriptor constraint hints.
- *
- * Rules are the only source of constraints: a json-api-server type's own are
- * never enforced on write. Stringable rule objects (`Rule::in()`, `Rule::enum()`,
- * ...) are read through their string form; other rule objects and closures are
- * ignored, except by `requirements()`.
+ * Parses Laravel validation rules into the constraints a client can check. Those
+ * of a json-api-server type don't count, as they are never enforced on write.
  *
  * @internal Not part of the extension API; use the extenders.
  */
 class RuleHints
 {
-    /**
-     * PCRE modifiers that mean the same thing as a JS `RegExp` flag of the same letter.
-     */
+    /** PCRE modifiers that mean the same as the JS `RegExp` flag of that letter. */
     protected const array JS_FLAGS = ['i', 'm', 's', 'u'];
 
     protected const array BRACKETS = ['(' => ')', '{' => '}', '[' => ']', '<' => '>'];
 
     /**
-     * Escapes that a JS `RegExp` in unicode mode (the client always compiles with `u`)
-     * reads the same way as PCRE. Everything else is either PCRE-only (`\Z`, `\h`,
-     * `\R`, `\v`, `\N`, `\e`, `\a`, ...) or an identity escape that `u` mode rejects.
-     * `\p`, `\x`, `\c`, `\k`, digits, `\b` and `-` are checked separately. `\s` is written out
-     * as PCRE's characters. `\D`, `\W`, `\S` and `\B` are left out: without `u`, they also
-     * match inside a non-ASCII character.
+     * Escapes that JS always reads as PCRE does; `jsEscape()` checks the ones that depend on
+     * what surrounds them. The client always compiles with `u`, which rejects unknown escapes.
+     * `\D`, `\W`, `\S` and `\B` are missing because without `u`, PCRE also matches them inside
+     * a non-ASCII character.
      */
     protected const string JS_ESCAPES = 'dwfnrt^$\\.*+?()[]{}|/';
 
-    /**
-     * Escapes that PHP's `u` flag makes Unicode-aware, and JS's does not.
-     */
+    /** Escapes that PHP's `u` flag makes Unicode-aware, and JS's does not. */
     protected const string UNICODE_ESCAPES = 'dDwWsSb';
 
-    /**
-     * The members of `\s` without `u`; JS's `\s` has more.
-     */
+    /** What `\s` matches in PCRE without `u`; JS's `\s` matches more. */
     protected const string ASCII_WHITESPACE = ' \t-\r';
 
     /**
-     * What JS could refuse under `i` without `u`, as it (always `u`) also reads U+017F as `s` and
-     * U+212A as `k`: `\b`, and a negative lookaround for more than digits and hyphens.
+     * What JS could refuse under `i` when PCRE has no `u`, as JS (always `u`) also reads U+017F as
+     * `s` and U+212A as `k`: `\b`, and a negative lookaround for more than digits and hyphens.
      */
     protected const string FOLDED = '/\\\\b|\(\?<?!(?!(?:(?:\[[0-9-]+\]|[0-9-])[*+?]?)*\$?\))/';
 
-    /**
-     * Group openers after `(?` that JS reads the same way.
-     */
+    /** Group openers after `(?` that JS reads the same way. */
     protected const array JS_GROUPS = [':', '=', '!', '<=', '<!'];
 
-    /**
-     * Laravel rule => descriptor format.
-     */
     protected const array FORMATS = [
         'email' => 'email',
         'url' => 'uri',
@@ -92,14 +75,9 @@ class RuleHints
         'hex_color' => 'hex-color',
     ];
 
-    /**
-     * Rules under which Laravel compares `min`/`max`/`size`/... against the value rather than a length.
-     */
+    /** Rules next to which Laravel applies `min`, `max`, `size` and `between` to the value, not its length. */
     protected const array NUMERIC_RULES = ['numeric', 'integer', 'decimal'];
 
-    /**
-     * Laravel rule => descriptor condition.
-     */
     protected const array REQUIRED_CONDITIONS = [
         'required_with' => 'with',
         'required_with_all' => 'withAll',
@@ -111,25 +89,14 @@ class RuleHints
         'required_if_declined' => 'ifDeclined',
     ];
 
-    /**
-     * Conditions on the value of one other field: only the first argument names a field.
-     */
+    /** Conditions on the value of one other field: only the first argument names a field. */
     protected const array VALUE_CONDITIONS = ['if', 'unless', 'ifAccepted', 'ifDeclined'];
 
-    /**
-     * Conditions whose remaining arguments are the values compared against.
-     */
+    /** Conditions whose remaining arguments are the values compared against. */
     protected const array VALUES_CONDITIONS = ['if', 'unless'];
 
-    /**
-     * Rules that are not about presence although their name starts with `required_`.
-     */
     protected const array NOT_REQUIRED_RULES = ['required_array_keys'];
 
-    /**
-     * Rules that may drop the field from validated input, so the client cannot
-     * predict whether the rules next to them apply.
-     */
     protected const string EXCLUDE_PREFIX = 'exclude';
 
     /**
@@ -138,20 +105,15 @@ class RuleHints
     protected const array FIELD_PREFIXES = ['attributes.', 'relationships.'];
 
     /**
-     * Size rules (`min`, `max`, `size`, `between`, `gt`, ...) are read as Laravel
-     * does: an item count for arrays, a value next to a `numeric`/`integer` rule, a
-     * length for strings. Other kinds get none. `gt`, `gte`, `lt` and `lte` are only
-     * described as a value: Laravel never compares them with a length or a count.
-     * Those against another field are not described.
+     * `gt`, `gte`, `lt` and `lte` are only described for a value, as Laravel never
+     * compares their number with a length or an item count.
      *
-     * Nothing is described next to an `exclude_*` rule or a `Rule::when()`: the
-     * server may drop the field, or add a rule that changes how others are read.
-     *
-     * @param iterable<mixed>|string $rules
+     * @param iterable<mixed> $rules
      * @param string $kind the descriptor field kind
+     *
      * @return array{required?: true, nullable?: true, filled?: true, present?: true, accepted?: true, declined?: true, format?: string, minLength?: int, maxLength?: int, minimum?: int|float, maximum?: int|float, exclusiveMinimum?: int|float, exclusiveMaximum?: int|float, multipleOf?: int|float, integer?: true, minItems?: int, maxItems?: int, items?: array{enum: list<string>}, enum?: list<string>, pattern?: string, patternFlags?: string, patterns?: list<array{pattern: string, flags?: string}>}
      */
-    public static function parse(iterable|string $rules, string $kind = 'string'): array
+    public static function parse(iterable $rules, string $kind = 'string'): array
     {
         $rules = static::normalize($rules);
 
@@ -270,10 +232,8 @@ class RuleHints
     }
 
     /**
-     * Folds a list of patterns into `pattern` (+ `patternFlags`) when there is
-     * one, or `patterns` when there are several; all must match.
+     * @param list<array{pattern: string, flags?: string}> $patterns all must match
      *
-     * @param list<array{pattern: string, flags?: string}> $patterns
      * @return array{pattern?: string, patternFlags?: string, patterns?: list<array{pattern: string, flags?: string}>}
      */
     protected static function patternHints(array $patterns): array
@@ -296,31 +256,20 @@ class RuleHints
     }
 
     /**
-     * Describes how the given rules require a field, for one write mode.
+     * How the rules require a field: `always`, or `when` any of the conditions holds.
+     * `undescribable` means that only the server knows the rest, as with a
+     * `Rule::when()`, which may also add `nullable`.
      *
-     * - `always`: the plain `required` rule (or `Rule::requiredIf(true)`);
-     * - `when`: Laravel's conditional required rules; the field is required when any holds;
-     * - `undescribable`: a required-type rule the client cannot evaluate, such as
-     *   `Rule::requiredIf(closure)`, an implicit rule object, a conditional rule
-     *   read by name only, or any required rule next to an `exclude_*` rule; or a
-     *   `Rule::when()`, which may also add `nullable`. The server decides.
+     * A `null` compared value matches a null field and, for `unless` only, an absent
+     * one: Laravel skips `required_if` when the other field is not sent.
      *
-     * Next to `sometimes`, nothing is required: the rules only run when the field
-     * is sent (`parse()` reports `required` as `filled` then). Only a `Rule::when()`
-     * still counts, as it may decide whether a sent value can be empty.
-     *
-     * Field names are passed through, without core's `attributes.` / `relationships.`
-     * prefix. A `null` compared value matches a null field and, for `unless` only, an
-     * absent one: Laravel skips `required_if` when the other field is not sent.
-     *
-     * @param iterable<mixed>|string $rules evaluated rules for one mode
+     * @param iterable<mixed> $rules evaluated rules for one mode
      * @param (callable(string, bool): bool)|null $resolves whether the client can judge a condition on the named field,
-     *                                                      by its value (true) or its presence (false); a condition
-     *                                                      with one it cannot judge is undescribable
+     *                                                      by its value (true) or its presence (false)
      *
      * @return array{always: bool, when: list<array{rule: string, fields: list<string>, values?: list<string|null>}>, undescribable: bool}
      */
-    public static function requirements(iterable|string $rules, ?callable $resolves = null): array
+    public static function requirements(iterable $rules, ?callable $resolves = null): array
     {
         $rules = static::normalize($rules);
         $always = false;
@@ -406,13 +355,10 @@ class RuleHints
             return ['always' => false, 'when' => [], 'undescribable' => true];
         }
 
-        // An unconditional requirement makes the conditions moot.
         return ['always' => $always, 'when' => $always ? [] : $when, 'undescribable' => $undescribable];
     }
 
     /**
-     * Whether a `Rule::when()` is among the rules.
-     *
      * @param list<mixed> $rules
      */
     public static function hasConditionalRules(array $rules): bool
@@ -421,10 +367,11 @@ class RuleHints
     }
 
     /**
-     * @param iterable<mixed>|string $rules
+     * @param iterable<mixed> $rules
+     *
      * @return list<string>
      */
-    public static function ruleNames(iterable|string $rules): array
+    public static function ruleNames(iterable $rules): array
     {
         return array_values(array_map(
             fn (string $rule) => static::split($rule)[0],
@@ -433,12 +380,11 @@ class RuleHints
     }
 
     /**
-     * The parameters of each string rule that has some, by rule name (the first occurrence wins).
+     * @param iterable<mixed> $rules
      *
-     * @param iterable<mixed>|string $rules
      * @return array<string, list<string>>
      */
-    public static function ruleParameters(iterable|string $rules): array
+    public static function ruleParameters(iterable $rules): array
     {
         $parameters = [];
 
@@ -454,9 +400,7 @@ class RuleHints
     }
 
     /**
-     * The descriptor constraint keys a Laravel rule produces, so a custom message
-     * for the rule can be sent along with the constraint it explains. The caller
-     * keeps the keys that are present for the field's kind.
+     * The descriptor keys under which a rule's custom message can be sent, whatever the field's kind.
      *
      * @return list<string>
      */
@@ -488,14 +432,10 @@ class RuleHints
     }
 
     /**
-     * Turns a PCRE pattern body into one a JS `RegExp` (in unicode mode) reads the
-     * same way: `\A` and `\z` become `^` and `$`, a `$` that also matches before a
-     * final newline becomes `(?=\n?$)`, and `.` and `\s` the characters PCRE means by
-     * them. Returns null when JS could refuse a value that PCRE accepts, or when the
-     * pattern uses a construct JS has no equivalent for (`\Z`, `\h`, `\R`, possessive
-     * quantifiers, atomic groups, inline modifiers, POSIX classes, ...). Without `u`,
-     * that is any pattern that can match a non-ASCII character, which PCRE reads as
-     * several.
+     * Rewrites a PCRE pattern into one that a JS `RegExp` with the `u` flag reads the same
+     * way, or returns null when JS has no equivalent or could refuse a value that PCRE
+     * accepts. Without `u`, PCRE reads a non-ASCII character as several, so a pattern that
+     * can match one gives null as well.
      *
      * @param string $flags the PCRE modifiers
      */
@@ -628,8 +568,7 @@ class RuleHints
     }
 
     /**
-     * The escape sequence starting at `$i` (just after the backslash), when JS's
-     * unicode mode reads it as PCRE does; null otherwise.
+     * The escape sequence after the backslash, or null when JS doesn't read it as PCRE does.
      */
     protected static function jsEscape(string $pattern, int $i, bool $inClass, bool $unicode): ?string
     {
@@ -661,15 +600,10 @@ class RuleHints
     }
 
     /**
-     * Reads one rule as Laravel does: a rule object through its string form where
-     * that is safe, as several rules when it holds several. Empty when the rule
-     * says nothing.
-     *
-     * Objects whose string form runs a closure (`Rule::requiredIf(fn)`,
-     * `Rule::excludeIf(fn)`, ...) are kept for `requirements()`, as is
-     * `Rule::when()`. `Rule::enum()` is only read for backed enums, the only
-     * ones a submitted value can match. A rule in array form (`['max', 5]`) is
-     * always read by name only.
+     * Reads one rule as Laravel does, which may give none or several. An object whose
+     * string form would run a closure (`Rule::requiredIf(fn)`) stays an object, a rule in
+     * array form (`['max', 5]`) counts by name only, and an enum that isn't backed is
+     * left out, as no submitted value can match it.
      *
      * @return list<mixed>
      */
@@ -698,7 +632,7 @@ class RuleHints
             }
         }
 
-        // `Rule::requiredIf(false)` and friends stringify to nothing.
+        // `Rule::requiredIf(false)` gives an empty string.
         if ($rule === null || $rule === '') {
             return [];
         }
@@ -713,15 +647,12 @@ class RuleHints
     }
 
     /**
-     * @param iterable<mixed>|string $rules
+     * @param iterable<mixed> $rules
+     *
      * @return list<mixed>
      */
-    protected static function normalize(iterable|string $rules): array
+    protected static function normalize(iterable $rules): array
     {
-        if (is_string($rules)) {
-            $rules = explode('|', $rules);
-        }
-
         $normalized = [];
 
         foreach ($rules as $rule) {
@@ -732,8 +663,7 @@ class RuleHints
     }
 
     /**
-     * As Laravel's `ValidationRuleParser` does: the name may be spelled `Required`,
-     * `required-if` or `int`, and a regex is not split at its commas.
+     * As in Laravel's `ValidationRuleParser`, `Required`, `required-if` and `int` are valid spellings.
      *
      * @return array{string, list<string>} [name, parameters]
      */
@@ -751,9 +681,8 @@ class RuleHints
     }
 
     /**
-     * Laravel's rule objects whose string form depends on a public `$condition`
-     * (a closure or a bool). Matched by class: a custom rule's `$condition` may
-     * be protected or uninitialized.
+     * Laravel's rules with a public `$condition`, a closure or a bool. Matched by class, as
+     * a custom rule's `$condition` may be protected or uninitialized.
      *
      * @phpstan-assert-if-true RequiredIf|RequiredUnless|ExcludeIf|ExcludeUnless|ProhibitedIf|ProhibitedUnless $rule
      */
@@ -812,12 +741,7 @@ class RuleHints
     }
 
     /**
-     * Splits a PHP regex into a JSON-schema style pattern and JS flags.
-     *
-     * Any delimiter PCRE accepts works, including paired brackets. Returns null
-     * when the regex is malformed or uses a modifier or construct JS has no
-     * equivalent for, so the client never validates against a pattern with a
-     * different meaning.
+     * Converts a PHP regex for JS; null when it is malformed or JS would read it differently.
      *
      * @return array{string, string}|null [pattern, flags]
      */

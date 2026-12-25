@@ -8,10 +8,6 @@ import { SCHEMA_VERSION } from '../../../../src/common/resource/descriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import type { FieldDescriptor, ResourceDescriptor } from '../../../../src/common/resource/types';
 
-/**
- * A field descriptor as the server sends it: default-valued keys omitted. Writable in both modes
- * unless `extra` says otherwise.
- */
 export function fd(name: string, kind: FieldDescriptor['kind'], extra: Partial<FieldDescriptor> = {}): FieldDescriptor {
   return {
     name,
@@ -35,10 +31,7 @@ export function descriptor(fields: FieldDescriptor[], extra: Partial<ResourceDes
   };
 }
 
-/**
- * The `GET /api/resource-schemas/{type}` document for a descriptor. A fresh copy, as from the wire:
- * the store merges later pushes into the attributes object it was first given.
- */
+/** A copy per call: the store merges later pushes into the attributes object it was first given. */
 export function schemaDocument(d: ResourceDescriptor, type: string = 'things') {
   return { data: { type: 'resource-schemas', id: type, attributes: JSON.parse(JSON.stringify(d)) } };
 }
@@ -51,12 +44,12 @@ export function bootAdmin(forum: Record<string, unknown> = {}): void {
     ],
   });
   app.boot();
+
+  // `ResourceTable` observes its element, which jsdom refuses for mithril-query's DOM (domino).
+  MutationObserver.prototype.observe = () => {};
 }
 
-/**
- * Wait for a mounted list page's table, an async chunk (`admin/components/resource/tables`), and
- * redraw so the table is in the tree. Microtasks only, so it works under fake timers too.
- */
+/** Wait for a list page's async table chunk. Microtasks only, so it works under fake timers too. */
 export async function awaitTables(out: { redraw: () => void }): Promise<void> {
   await import('../../../../src/admin/components/resource/tables');
 
@@ -65,10 +58,7 @@ export async function awaitTables(out: { redraw: () => void }): Promise<void> {
   out.redraw();
 }
 
-/**
- * The modal class an `app.modal.show()` call got: the class itself, or the default export of the
- * loader it was given for an async modal.
- */
+/** The class passed to `app.modal.show()`, or the default export of an async modal's loader. */
 export async function modalClass(modal: unknown): Promise<unknown> {
   if (typeof modal === 'function' && !('prototype' in modal && modal.prototype.view)) {
     return ((await (modal as () => Promise<{ default: unknown }>)()) as { default: unknown }).default;
@@ -77,12 +67,10 @@ export async function modalClass(modal: unknown): Promise<unknown> {
   return modal;
 }
 
-/** The attrs every modal needs to render under mithril-query, plus `extra`. */
 export function modalAttrs(extra: Record<string, unknown>) {
   return { state: {}, animateShow: (cb: () => void) => cb(), animateHide: jest.fn(), ...extra };
 }
 
-/** Render a component and return the output plus the component instance, once loaded. */
 export async function render<T>(component: any, attrs: Record<string, unknown>): Promise<{ out: any; modal: T }> {
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
   const oninit = jest.spyOn(component.prototype, 'oninit');
@@ -101,7 +89,6 @@ export function occurrences(out: any, key: string): number {
   return out.rootEl.textContent.split(app.translator.trans(key, {}, true)).length - 1;
 }
 
-/** Offers the built-in delete on the selection too. */
 export class BulkDeleteDefinition<M extends Model = Model> extends ResourceDefinition<M> {
   resourceActions() {
     const items = super.resourceActions();
