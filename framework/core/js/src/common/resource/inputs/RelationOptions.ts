@@ -31,6 +31,7 @@ export default class RelationOptions implements RelationPages {
     this.query = query;
     this.loaded = false;
     this.hasMore = false;
+    this.failed = false;
 
     // Drop any response still in flight for the previous query.
     this.requestCount++;

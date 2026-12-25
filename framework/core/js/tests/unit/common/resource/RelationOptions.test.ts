@@ -231,6 +231,16 @@ describe('RelationOptions', () => {
         expect(options.failed).toBe(false);
       });
 
+      test('typing a search takes the error away before the search is sent', async () => {
+        const options = await failedSearch();
+        const sent = searchCalls().length;
+
+        options.search('xy');
+
+        expect(options.failed).toBe(false);
+        expect(searchCalls()).toHaveLength(sent);
+      });
+
       test('opening the menu again repeats the search', async () => {
         const options = await failedSearch();
 
