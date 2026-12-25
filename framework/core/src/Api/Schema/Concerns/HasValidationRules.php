@@ -11,13 +11,32 @@ namespace Flarum\Api\Schema\Concerns;
 
 use Flarum\Api\Context;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\ArrayRule;
+use Illuminate\Validation\Rules\Date;
+use Illuminate\Validation\Rules\ExcludeIf;
+use Illuminate\Validation\Rules\ExcludeUnless;
+use Illuminate\Validation\Rules\Numeric;
+use Illuminate\Validation\Rules\ProhibitedIf;
+use Illuminate\Validation\Rules\ProhibitedUnless;
+use Illuminate\Validation\Rules\RequiredIf;
+use Illuminate\Validation\Rules\RequiredUnless;
+use Illuminate\Validation\Rules\StringRule;
+use Illuminate\Validation\ValidationRuleParser;
+use Stringable;
 
 trait HasValidationRules
 {
     /**
-     * @var array<array{rule: string|callable, condition: bool|callable}>
+     * @var array<array{rule: string|callable, condition: bool|callable, amendments?: list<int>}>
      */
     protected array $rules = [];
+
+    /**
+     * Removals (without a `replacement`) and replacements, referred to by index in `$rules`.
+     *
+     * @var list<array{search: string, replacement: string|callable|null, condition: bool|callable}>
+     */
+    protected array $ruleAmendments = [];
 
     /**
      * @var string[]
@@ -65,6 +84,49 @@ trait HasValidationRules
         return $this;
     }
 
+    /**
+     * Remove every matching rule added to this field so far. Rules added later still apply.
+     *
+     * A rule is matched by:
+     * - its name: `max`
+     * - its name and any of its parameters, whatever their position: `unique:users,email`
+     * - the class of a rule object: `Password::class`. `Rule::email()`, `Rule::file()` and
+     *   `Rule::enum()` match this way only. Only stringable rule objects can be passed directly to
+     *   `rule()`: they are stored as strings and match by name only (`Rule::enum()` as `in`), as do
+     *   the rules of `in()` and `notIn()`.
+     *
+     * Fluent type rules (`Rule::numeric()->max(3)`) and conditional rules (`Rule::when()`) can hold
+     * several constraints. As objects, they match by class only and are removed as a whole.
+     *
+     * Removing a type rule such as `string` or `integer` removes the field's only type check.
+     *
+     * @param bool|callable $condition evaluated with the context and the model when validating, as in `rule()`.
+     */
+    public function removeRule(string $rule, bool|callable $condition = true): static
+    {
+        return $this->amendRules($rule, $condition);
+    }
+
+    /**
+     * Replace every matching rule added to this field so far.
+     *
+     * The replacement takes over the position and the condition of the rule it replaces. If no rule
+     * matches, it is not added: use `removeRule()` and `rule()` for a rule that must always apply.
+     *
+     * Return a fluent rule from a closure (`fn () => Rule::numeric()->max(200)`): passed directly,
+     * it is cast to one string that Laravel doesn't split into its constraints.
+     *
+     * @see self::removeRule() for how rules are matched.
+     */
+    public function replaceRule(string $rule, string|callable $replacement, bool|callable $condition = true): static
+    {
+        return $this->amendRules($rule, $condition, $replacement);
+    }
+
+    /**
+     * Removals and replacements that can only be decided when validating are not applied here, but
+     * in `getValidationRules()`. Rebuilding the rules from these entries loses them.
+     */
     public function getRules(): array
     {
         return $this->rules;
@@ -72,13 +134,39 @@ trait HasValidationRules
 
     public function getValidationRules(Context $context): array
     {
-        $rules = array_map(
-            fn ($rule) => $this->evaluate($context, $rule['rule']),
-            array_filter(
-                $this->rules,
-                fn ($rule) => $this->evaluate($context, $rule['condition'])
-            )
-        );
+        $rules = [];
+        $amendmentApplies = [];
+
+        foreach ($this->rules as $entry) {
+            if (! $this->evaluate($context, $entry['condition'])) {
+                continue;
+            }
+
+            $rule = $this->evaluate($context, $entry['rule']);
+
+            foreach ($entry['amendments'] ?? [] as $index) {
+                $amendment = $this->ruleAmendments[$index];
+                $rule = $this->settleCallback($rule);
+
+                if (! $this->ruleMatches($rule, $amendment['search'])) {
+                    continue;
+                }
+
+                $amendmentApplies[$index] ??= (bool) $this->evaluate($context, $amendment['condition']);
+
+                if (! $amendmentApplies[$index]) {
+                    continue;
+                }
+
+                if ($amendment['replacement'] === null) {
+                    continue 2;
+                }
+
+                $rule = $this->evaluate($context, $amendment['replacement']);
+            }
+
+            $rules[] = $rule;
+        }
 
         return [
             $this->name => $rules
@@ -166,6 +254,78 @@ trait HasValidationRules
     public function items(int $count, bool|callable $condition = true): static
     {
         return $this->rule("size:$count", $condition);
+    }
+
+    protected function amendRules(string $search, bool|callable $condition, string|callable|null $replacement = null): static
+    {
+        $index = count($this->ruleAmendments);
+        $this->ruleAmendments[] = compact('search', 'replacement', 'condition');
+
+        $rules = [];
+
+        foreach ($this->rules as $entry) {
+            // What a closure returns or a pending amendment leaves is only known when validating.
+            if (is_string($entry['rule']) && empty($entry['amendments'])) {
+                if (! $this->ruleMatches($entry['rule'], $search)) {
+                    $rules[] = $entry;
+
+                    continue;
+                }
+
+                if ($condition === true) {
+                    if ($replacement !== null) {
+                        $rules[] = ['rule' => $replacement, 'condition' => $entry['condition']];
+                    }
+
+                    continue;
+                }
+            }
+
+            $entry['amendments'][] = $index;
+            $rules[] = $entry;
+        }
+
+        $this->rules = $rules;
+
+        return $this;
+    }
+
+    protected function ruleMatches(mixed $rule, string $search): bool
+    {
+        if ($rule instanceof $search) {
+            return true;
+        }
+
+        // These can hold several constraints, so matching one by name could drop the others.
+        if ($rule instanceof ArrayRule || $rule instanceof Date || $rule instanceof Numeric || $rule instanceof StringRule) {
+            return false;
+        }
+
+        if (! is_string($rule) && ! is_array($rule) && ! $rule instanceof Stringable) {
+            return false;
+        }
+
+        [$name, $parameters] = ValidationRuleParser::parse($rule);
+        [$searchName, $searchParameters] = ValidationRuleParser::parse($search);
+
+        return $name === $searchName && ! array_diff($searchParameters, $parameters);
+    }
+
+    protected function settleCallback(mixed $rule): mixed
+    {
+        $hasCallback = $rule instanceof RequiredIf || $rule instanceof RequiredUnless
+            || $rule instanceof ExcludeIf || $rule instanceof ExcludeUnless
+            || $rule instanceof ProhibitedIf || $rule instanceof ProhibitedUnless;
+
+        if (! $hasCallback || ! is_callable($rule->condition)) {
+            return $rule;
+        }
+
+        // Every string cast runs the callback, and both matching by name and Laravel cast the rule.
+        $settled = clone $rule;
+        $settled->condition = (bool) call_user_func($rule->condition);
+
+        return $settled;
     }
 
     protected function evaluate(Context $context, mixed $callback): mixed
