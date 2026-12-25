@@ -337,7 +337,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
             onkeydown={(e: KeyboardEvent) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                options.cancel();
                 options.loadItems();
               }
             }}

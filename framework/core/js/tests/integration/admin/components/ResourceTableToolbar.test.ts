@@ -10,6 +10,7 @@ import { BooleanGambit } from '../../../../src/common/query/IGambit';
 import ColumnPreferences from '../../../../src/common/resource/ColumnPreferences';
 import ViewPreferences from '../../../../src/common/resource/ViewPreferences';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
+import RelationInput from '../../../../src/common/resource/inputs/RelationInput';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import { patchFilter } from '../../../../src/common/resource/fieldsFromDescriptor';
 import type { Filter } from '../../../../src/common/resource/types';
@@ -435,6 +436,22 @@ describe('ResourceTable toolbar', () => {
     expect(lastParams().filter).toEqual({ owner: '8' });
     expect(out).toContainRaw(chipText('Owner', 'Owner 8'));
     expect(out).toHaveElement('.ResourceTable-filterGroupItem--owner.active button[data-value="8"]');
+  });
+
+  test("Enter in a relationship filter's search sends it once", async () => {
+    const { out } = await rendered();
+    const input = '.ResourceTable-filterGroupItem--owner .ResourceTable-filterSearch input';
+    jest.useFakeTimers();
+
+    try {
+      out.setValue(input, 'kni');
+      out.trigger(input, 'keydown', { key: 'Enter' });
+      await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+
+      expect(find.mock.calls.filter(([type]) => type === 'owners')).toEqual([['owners', { page: { offset: 0, limit: 20 }, filter: { q: 'kni' } }]]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("a relationship filter's exclude leaves records out of its menu", async () => {
