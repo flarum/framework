@@ -13,6 +13,22 @@ export interface IColorPreviewInputAttrs extends ComponentAttrs {
 export default class ColorPreviewInput<
   CustomAttributes extends IColorPreviewInputAttrs = IColorPreviewInputAttrs,
 > extends Component<CustomAttributes> {
+  oncreate(vnode: Mithril.VnodeDOM<CustomAttributes, this>) {
+    super.oncreate(vnode);
+
+    // A Mithril handler would redraw on every key, putting the old value back over what is being typed.
+    (this.element as HTMLElement).addEventListener(
+      'keydown',
+      (event) => {
+        // Safari ends an IME composition before the Enter that commits it, which only keyCode 229 gives away.
+        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+
+        if (event.target === this.textField()) this.correct();
+      },
+      { capture: true }
+    );
+  }
+
   view(vnode: Mithril.Vnode<CustomAttributes, this>) {
     const { className, id, ...otherAttrs } = this.attrs;
 
@@ -20,14 +36,11 @@ export default class ColorPreviewInput<
 
     attrs.type ||= 'text';
 
-    attrs.onblur = () => this.correct(this.attrs.value);
-
-    // `dom` stays undefined when an extension takes the field out of the view.
-    const field: Mithril.Vnode & { dom?: HTMLInputElement } = <input className={classList('FormControl', className)} id={id} {...attrs} />;
+    attrs.onblur = () => this.correct();
 
     return (
-      <div className="ColorInput" oncreate={() => field.dom && this.correctOnEnter(field.dom)}>
-        {field}
+      <div className="ColorInput">
+        <input className={classList('FormControl', className)} id={id} {...attrs} />
 
         <span className="ColorInput-icon" role="presentation">
           <Icon name={'fas fa-exclamation-circle'} />
@@ -38,42 +51,33 @@ export default class ColorPreviewInput<
     );
   }
 
-  protected correctOnEnter(input: HTMLInputElement) {
-    // A Mithril handler would redraw on every key, putting the old value back over what is being typed.
-    input.addEventListener(
-      'keydown',
-      (event) => {
-        if (event.key !== 'Enter' || event.isComposing) return;
-
-        const corrected = this.correct(input.value);
-
-        if (corrected !== input.value) {
-          // The browser's `change`, fired before the submit, would otherwise save the typed text over the correction.
-          input.value = corrected;
-          m.redraw();
-        }
-      },
-      { capture: true }
-    );
+  protected textField(): HTMLInputElement | null {
+    return this.element.querySelector('.ColorInput .FormControl');
   }
 
-  protected correct(value: string): string {
-    // The onchange of `bidi` saves `this.value`, so it has to be called on attrs that hold the corrected value.
-    const attrs = { ...this.attrs, value };
+  protected correct() {
+    const input = this.textField();
 
-    if (attrs.value.length === 4) {
-      attrs.value = attrs.value.replace(/#([a-f0-9])([a-f0-9])([a-f0-9])/i, '#$1$1$2$2$3$3');
-      attrs.onchange?.({ target: { value: attrs.value } });
-    }
+    if (!input) return;
 
-    // An empty field is a valid "no colour" state and must be preserved as
-    // such (stored as an empty string / null), not coerced to a colour. Only
-    // a non-empty value that fails validation is corrected.
-    if (attrs.value !== '' && !/^#[a-f0-9]{6}$/i.test(attrs.value)) {
-      attrs.value = '#000000';
-      attrs.onchange?.({ target: { value: attrs.value } });
-    }
+    const corrected = this.correctedValue(input.value);
 
-    return attrs.value;
+    if (corrected === input.value) return;
+
+    input.value = corrected;
+
+    ['input', 'change'].forEach((type) => {
+      // Not `new Event()`: mithril-query's DOM only takes events that its own document created.
+      const event = input.ownerDocument.createEvent('Event');
+      event.initEvent(type, true);
+      input.dispatchEvent(event);
+    });
+  }
+
+  protected correctedValue(value: string): string {
+    // An empty field is a valid "no colour" state, stored as an empty string or null.
+    if (value === '' || /^#[a-f0-9]{6}$/i.test(value)) return value;
+
+    return /^#[a-f0-9]{3}$/i.test(value) ? value.replace(/[a-f0-9]/gi, '$&$&') : '#000000';
   }
 }
