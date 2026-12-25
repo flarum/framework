@@ -15,7 +15,6 @@ use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\Fetcher;
 use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
-use GuzzleHttp\Middleware;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
@@ -132,7 +131,7 @@ class SourceArchiveTest extends TestCase
         $zip = $this->zip(['b/composer.json' => '{"name":"a/b"}']);
 
         foreach (['https://127.0.0.1/a/b.git', 'https://[::1]/a/b.git', 'https://10.0.0.5/a/b.git', 'https://169.254.169.254/a/b.git', 'https://internal.example/a/b.git'] as $url) {
-            $this->assertNull($this->fetcher(['*' => [200, $zip]], addresses: ['internal.example' => ['192.168.1.20']])->archiveFor($this->git($url)), $url);
+            $this->assertNull($this->fetcher(['*' => [200, $zip]], addresses: ['internal.example' => ['93.184.216.34', '100.64.0.9']])->archiveFor($this->git($url)), $url);
             $this->assertSame([], $this->sent, $url);
         }
     }
@@ -186,19 +185,102 @@ class SourceArchiveTest extends TestCase
         $this->assertRefused('holds ? instead', ['w/README.md' => 'no composer.json']);
     }
 
-    public function test_an_archive_larger_than_the_cap_is_never_kept(): void
+    public function test_an_archive_larger_than_the_cap_stops_while_it_is_written(): void
     {
-        $fetcher = $this->fetcher(['*' => [200, $this->zip(['w/composer.json' => '{"name":"kbexit/warble"}']), ['Content-Length' => (string) (Fetcher::MAX_SOURCE_ARCHIVE + 1)]]]);
+        // No Content-Length, as from a forge that streams: the cap still holds.
+        $before = glob(sys_get_temp_dir().'/mw-*') ?: [];
+        $fetcher = $this->fetcher(['*' => [200, str_repeat('x', 200 * 1024)]], cap: 64 * 1024);
 
         try {
             $fetcher->fetch('kbexit/warble', $this->planned());
 
             throw new Unreached('an archive over the cap should have been refused');
         } catch (RuntimeException $e) {
-            $this->assertStringContainsString('larger than 100 MB', $e->getMessage());
+            $this->assertStringContainsString('Refusing to download', $e->getMessage());
+            $this->assertStringContainsString('it is larger than', $e->getMessage());
         }
 
+        $this->assertLessThanOrEqual(9, $this->chunks, 'stopped at the cap, not after the whole body');
         $this->assertDirectoryDoesNotExist($this->dir.'/staging/kbexit/warble');
+        $this->assertSame($before, glob(sys_get_temp_dir().'/mw-*') ?: [], 'nothing left in the temporary folder');
+    }
+
+    public function test_the_probe_reads_four_bytes_and_stops(): void
+    {
+        $zip = $this->zip(['b/composer.json' => '{"name":"a/b"}']).str_repeat('x', 10 * 1024 * 1024);
+
+        $this->assertNotNull($this->fetcher(['*' => [200, $zip]])->archiveFor($this->git('https://forge.example/a/b.git')));
+        $this->assertSame(1, $this->chunks, 'one chunk of a 10 MB answer, not the whole of it');
+    }
+
+    public function test_a_body_that_fails_after_200_moves_on_to_the_next_address(): void
+    {
+        $zip = $this->zip(['b/composer.json' => '{"name":"a/b"}']);
+        $forgejo = 'https://forge.example/a/b/archive/'.self::COMMIT.'.zip';
+
+        $this->assertSame(
+            'https://forge.example/a/b/-/archive/'.self::COMMIT.'/b-'.self::COMMIT.'.zip',
+            $this->fetcher([$forgejo => [200, null], '*' => [200, $zip]])->archiveFor($this->git('https://forge.example/a/b.git'))
+        );
+    }
+
+    public function test_every_hop_connects_to_the_address_that_was_checked(): void
+    {
+        $zip = $this->zip(['b/composer.json' => '{"name":"a/b"}']);
+        $first = 'https://forge.example/a/b/archive/'.self::COMMIT.'.zip';
+
+        $this->fetcher([$first => [302, '', ['Location' => 'https://cdn.example/a.zip']], '*' => [200, $zip]], addresses: [
+            'forge.example' => ['93.184.216.34'],
+            'cdn.example' => ['2606:4700::6810:84e5'],
+        ])->archiveFor($this->git('https://forge.example/a/b.git'));
+
+        $this->assertSame(['forge.example:443:93.184.216.34'], $this->options[0]['curl'][CURLOPT_RESOLVE]);
+        $this->assertSame(['cdn.example:443:[2606:4700::6810:84e5]'], $this->options[1]['curl'][CURLOPT_RESOLVE]);
+        $this->assertFalse($this->options[0]['allow_redirects'], 'redirects are followed hop by hop, each one checked');
+    }
+
+    public function test_without_curl_the_connection_goes_to_the_checked_address_by_number(): void
+    {
+        $this->fetcher(['*' => [200, $this->zip(['b/composer.json' => '{"name":"a/b"}'])]], addresses: ['forge.example' => ['93.184.216.34']], curl: false)
+            ->archiveFor($this->git('https://forge.example/a/b.git'));
+
+        $this->assertSame('93.184.216.34', $this->sent[0]['request']->getUri()->getHost());
+        $this->assertSame('forge.example', $this->sent[0]['request']->getHeaderLine('Host'));
+        $this->assertSame('forge.example', $this->options[0]['stream_context']['ssl']['peer_name']);
+    }
+
+    public function test_a_refused_redirect_leaves_no_temporary_file(): void
+    {
+        $before = glob(sys_get_temp_dir().'/mw-*') ?: [];
+        $fetcher = $this->fetcher(['*' => [302, '', ['Location' => 'https://10.0.0.1/a.zip']]]);
+
+        try {
+            $fetcher->fetch('kbexit/warble', $this->planned());
+
+            throw new Unreached('a redirect into a private network should have been refused');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('private or local network', $e->getMessage());
+        }
+
+        $this->assertSame($before, glob(sys_get_temp_dir().'/mw-*') ?: []);
+    }
+
+    /** PHP's own filter flags let these through; they are not the public internet. */
+    public function test_addresses_outside_the_public_internet_are_refused(): void
+    {
+        $gaps = ['100.64.0.1', '198.18.0.1', '64:ff9b::a00:1', '2001:db8::1'];
+
+        foreach ($gaps as $ip) {
+            $this->assertNotFalse(filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE), "$ip passes PHP's filter");
+        }
+
+        foreach ([...$gaps, '::ffff:127.0.0.1', '10.0.0.1', '127.0.0.1', '169.254.169.254', '192.168.1.1', '224.0.0.1', '::1', 'fd00::1', 'fe80::1', '2002:a00:1::1'] as $ip) {
+            $this->assertFalse(\Flarum\ExtensionManager\Host\PublicAddress::isPublic($ip), $ip);
+        }
+
+        foreach (['93.184.216.34', '8.8.8.8', '2606:4700::1', '::ffff:8.8.8.8', '64:ff9b::808:808'] as $ip) {
+            $this->assertTrue(\Flarum\ExtensionManager\Host\PublicAddress::isPublic($ip), $ip);
+        }
     }
 
     public function test_an_html_page_in_place_of_the_archive_is_not_unpacked(): void
@@ -271,35 +353,82 @@ class SourceArchiveTest extends TestCase
         return (string) file_get_contents($path);
     }
 
+    /** @var list<array<string,mixed>> the options of each request, for the pinning checks */
+    private array $options = [];
+
+    /** How many chunks the fake server wrote into the sink before it was stopped. */
+    private int $chunks = 0;
+
     /**
      * A Fetcher answering url => [status, body, headers] ('*' for any other
-     * address, 404 if none), with DNS answered from $addresses.
+     * address, 404 if none), with DNS answered from $addresses. The body is
+     * written into the sink in 8 KB chunks, as cURL does, so a full sink stops
+     * it partway. A body of null fails after the headers, like a read that
+     * times out.
      *
-     * @param array<string,array{0:int,1:string,2?:array<string,string>}> $answers
+     * @param array<string,array{0:int,1:?string,2?:array<string,string>}> $answers
      * @param array<string,list<string>> $addresses
      */
-    private function fetcher(array $answers, ?array $auth = null, array $addresses = []): Fetcher
+    private function fetcher(array $answers, ?array $auth = null, array $addresses = [], int $cap = Fetcher::MAX_SOURCE_ARCHIVE, bool $curl = true): Fetcher
     {
         $this->sent = [];
+        $this->options = [];
+        $this->chunks = 0;
         $stack = HandlerStack::create(function (RequestInterface $request, array $options) use ($answers) {
+            $this->options[] = $options;
+            $this->sent[] = ['request' => $request];
             [$status, $body, $headers] = ($answers[(string) $request->getUri()] ?? $answers['*'] ?? [404, 'Not found']) + [2 => []];
-            $response = new Response($status, $headers, $body);
+            $response = new Response($status, $headers);
 
             if (isset($options['on_headers'])) {
-                try {
-                    $options['on_headers']($response);
-                } catch (\Throwable $e) {
-                    return Create::rejectionFor(new \GuzzleHttp\Exception\RequestException('An error was encountered during the on_headers event', $request, $response, $e));
-                }
+                $options['on_headers']($response);
             }
 
-            if (isset($options['sink']) && is_string($options['sink'])) {
+            if ($body === null) {
+                // With a sink, the transfer fails inside the request, as cURL's does;
+                // streamed, the 200 arrives and the read of its body fails.
+                if (isset($options['sink'])) {
+                    return Create::rejectionFor(new \GuzzleHttp\Exception\ConnectException('Operation timed out after 5000 milliseconds', $request));
+                }
+
+                return Create::promiseFor($response->withBody(new class(\GuzzleHttp\Psr7\Utils::streamFor('')) implements \Psr\Http\Message\StreamInterface {
+                        use \GuzzleHttp\Psr7\StreamDecoratorTrait;
+
+                        /** @var \Psr\Http\Message\StreamInterface */
+                        private $stream;
+
+                        public function __construct(\Psr\Http\Message\StreamInterface $stream)
+                        {
+                            $this->stream = $stream;
+                        }
+
+                        public function eof(): bool
+                        {
+                            return false;
+                        }
+
+                        public function read($length): string
+                        {
+                            throw new RuntimeException('cURL error 28: Operation timed out after 5000 milliseconds');
+                        }
+                    }));
+            }
+
+            if (($options['sink'] ?? null) instanceof \Psr\Http\Message\StreamInterface) {
+                foreach (str_split($body, 8192) ?: [] as $chunk) {
+                    $this->chunks++;
+                    $options['sink']->write($chunk);
+                }
+
+                return Create::promiseFor($response->withBody($options['sink']));
+            }
+
+            if (is_string($options['sink'] ?? null)) {
                 file_put_contents($options['sink'], $body);
             }
 
-            return Create::promiseFor($response);
+            return Create::promiseFor($response->withBody(\GuzzleHttp\Psr7\Utils::streamFor($body)));
         });
-        $stack->push(Middleware::history($this->sent));
 
         $authPath = null;
 
@@ -308,15 +437,25 @@ class SourceArchiveTest extends TestCase
             file_put_contents($authPath, json_encode($auth));
         }
 
-        return new class(EnglishTranslator::make(), new Client(['handler' => $stack]), $this->dir.'/staging', $authPath, $addresses) extends Fetcher {
-            public function __construct($translator, $http, $staging, $auth, private array $dns)
+        return new class(EnglishTranslator::make(), new Client(['handler' => $stack]), $this->dir.'/staging', $authPath, $addresses, $cap, $curl) extends Fetcher {
+            public function __construct($translator, $http, $staging, $auth, private array $dns, private int $cap, private bool $curl)
             {
                 parent::__construct($translator, $http, $staging, $auth);
             }
 
             protected function addresses(string $host): array
             {
-                return filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : ($this->dns[$host] ?? ['203.0.113.10']);
+                return filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : ($this->dns[$host] ?? ['93.184.216.34']);
+            }
+
+            protected function maxArchiveBytes(): int
+            {
+                return $this->cap;
+            }
+
+            protected function hasCurl(): bool
+            {
+                return $this->curl;
             }
         };
     }

@@ -77,15 +77,16 @@ class InstalledRecord
                 // stale copy from the old entry would describe the wrong version.
                 unset($entry['version_normalized']);
                 $entry['installation-source'] = isset($locked['dist']) ? 'dist' : 'source';
+                $entry['install-path'] = $old['install-path'] ?? '../'.$name;
 
-                $archive = $fromSource[strtolower($name).'@'.($locked['source']['reference'] ?? '')] ?? null;
+                $archive = $fromSource[self::key($name, (string) ($locked['source']['reference'] ?? ''))] ?? null;
 
-                if (! isset($locked['dist']) && $archive !== null) {
+                // A folder with .git in it is a checkout, whatever was planned:
+                // an undo can put one back at the very commit an archive had.
+                if (! isset($locked['dist']) && $archive !== null && ! is_dir($this->packageDir($entry['install-path']).'/.git')) {
                     $entry['dist'] = $archive;
                     $entry['installation-source'] = 'dist';
                 }
-
-                $entry['install-path'] = $old['install-path'] ?? '../'.$name;
 
                 $packages[] = $entry;
 
@@ -143,7 +144,7 @@ class InstalledRecord
         foreach ([...array_values($existing), ...(array) ($before['packages'] ?? [])] as $entry) {
             if (is_array($entry) && ($entry['installation-source'] ?? null) === 'dist' && isset($entry['name'], $entry['dist']['url'], $entry['source']['reference'])
                 && ! isset($entry['dist']['reference']) && ($entry['dist']['type'] ?? null) === 'zip') {
-                $out[strtolower((string) $entry['name']).'@'.$entry['source']['reference']] = ['type' => 'zip', 'url' => (string) $entry['dist']['url']];
+                $out[self::key((string) $entry['name'], (string) $entry['source']['reference'])] = ['type' => 'zip', 'url' => (string) $entry['dist']['url']];
             }
         }
 
@@ -151,11 +152,23 @@ class InstalledRecord
 
         foreach ((array) ($plan['sources'] ?? []) as $name => $source) {
             if (is_array($source) && ($source['from'] ?? null) === 'source' && isset($source['url'], $source['reference'])) {
-                $out[strtolower((string) $name).'@'.$source['reference']] = ['type' => 'zip', 'url' => (string) $source['url']];
+                $out[self::key((string) $name, (string) $source['reference'])] = ['type' => 'zip', 'url' => (string) $source['url']];
             }
         }
 
         return $out;
+    }
+
+    /** Package and commit, in the case the archive's address uses. */
+    protected static function key(string $name, string $reference): string
+    {
+        return strtolower($name).'@'.strtolower($reference);
+    }
+
+    /** Where Composer's record says a package lives, from vendor/composer. */
+    protected function packageDir(string $installPath): string
+    {
+        return $this->installPath.'/vendor/composer/'.$installPath;
     }
 
     /**

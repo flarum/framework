@@ -134,12 +134,32 @@ class LockDiff
         foreach ($changes as $change) {
             $package = $locked[$change->package] ?? null;
 
-            if ($change->op !== Change::REMOVE && is_array($package) && ! self::hasArchive($package)) {
+            if ($change->op !== Change::REMOVE && is_array($package) && ! self::hasArchive($package) && ! self::isMetapackage($package)) {
                 $out[$change->package] = $package;
             }
         }
 
         return $out;
+    }
+
+    /**
+     * The metapackages in a lock: metadata only, with no files in vendor/.
+     *
+     * @param array<string,mixed> $lock
+     * @return list<string>
+     */
+    public function metapackages(array $lock): array
+    {
+        return array_values(array_map(
+            fn (array $package) => (string) $package['name'],
+            array_filter($this->packages($lock), fn (array $package) => isset($package['name']) && self::isMetapackage($package))
+        ));
+    }
+
+    /** @param array<string,mixed> $package */
+    public static function isMetapackage(array $package): bool
+    {
+        return strtolower((string) ($package['type'] ?? '')) === 'metapackage';
     }
 
     /** @param array<string,mixed> $package */

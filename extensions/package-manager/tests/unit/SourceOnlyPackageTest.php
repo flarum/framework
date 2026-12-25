@@ -46,6 +46,12 @@ class SourceOnlyPackageTest extends TestCase
     /** @var list<string> */
     private array $asked = [];
 
+    /** A Fetcher of the test's own, in place of the one steps() builds. */
+    private ?Fetcher $fetcherAs = null;
+
+    /** @var array<string,string> requirements the run may raise */
+    private array $repin = [];
+
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir().'/em-source-only-'.bin2hex(random_bytes(6));
@@ -93,7 +99,10 @@ class SourceOnlyPackageTest extends TestCase
     {
         $this->project(installed: '2.0.0');
 
-        $this->steps(['kbexit/warble'], 'update', $this->forge())->doItem('plan', 'work out what changes', new Run('r1'));
+        $steps = $this->steps(['kbexit/warble'], 'update', $this->forge());
+        $steps->doItem('plan', 'work out what changes', new Run('r1'));
+        $this->assertSame([], $this->asked, 'the resolve asks no forge: that is the next step');
+        $steps->doItem('plan', ComposerSteps::ARCHIVES, new Run('r1'));
 
         $this->assertSame([
             'url' => 'https://linkrobins.com/KBExit/flarum-warble/archive/'.self::NEW.'.zip',
@@ -111,6 +120,7 @@ class SourceOnlyPackageTest extends TestCase
 
         $steps = $this->steps(['kbexit/warble', 'acme/normal'], 'install', $this->forge());
         $steps->doItem('plan', 'work out what changes', new Run('r1'));
+        $steps->doItem('plan', ComposerSteps::ARCHIVES, new Run('r1'));
 
         $this->assertSame(['acme/normal', 'kbexit/warble'], $steps->itemsFor('fetch', new Run('r1')));
         $this->assertArrayNotHasKey('from', $this->plan()['sources']['acme/normal']);
@@ -124,18 +134,21 @@ class SourceOnlyPackageTest extends TestCase
         $this->project(installed: '2.0.0');
         $lock = (string) file_get_contents($this->dir.'/project/composer.lock');
 
+        $steps = $this->steps(['kbexit/warble'], 'update', fn () => [200, '<html>Not found</html>']);
+        $steps->doItem('plan', 'work out what changes', new Run('r1'));
+
         try {
-            $this->steps(['kbexit/warble'], 'update', fn () => [200, '<html>Not found</html>'])->doItem('plan', 'work out what changes', new Run('r1'));
+            $steps->doItem('plan', ComposerSteps::ARCHIVES, new Run('r1'));
 
             throw new Unreached('the plan should have stopped');
         } catch (RuntimeException $e) {
             $this->assertSame(
-                'kbexit/warble has no download in the lock file, and no archive of its commit could be downloaded from its git host. Nothing was downloaded or changed. Run `composer update kbexit/warble` with Composer on the command line instead.',
+                "kbexit/warble has no download in the lock file, and no archive of its commit\ncould be downloaded from its git host. Nothing was downloaded or changed. To\nmake this change, run these with Composer on the command line instead:\n\ncomposer update kbexit/warble --with-dependencies",
                 $e->getMessage()
             );
         }
 
-        $this->assertFileDoesNotExist($this->dir.'/work/plan.json');
+        $this->assertSame([], array_filter($this->plan()['sources'], fn ($s) => ($s['from'] ?? null) === 'source'));
         $this->assertSame($lock, file_get_contents($this->dir.'/project/composer.lock'), 'the lock is put back');
         $this->assertDirectoryDoesNotExist($this->dir.'/work/staging');
     }
@@ -147,16 +160,114 @@ class SourceOnlyPackageTest extends TestCase
         file_put_contents($local.'/composer.json', json_encode(['name' => 'acme/local', 'version' => '1.0.0']));
         $this->project(extra: [['type' => 'path', 'url' => $local, 'options' => ['symlink' => false]]]);
 
+        $steps = $this->steps(['acme/local'], 'install', $this->forge());
+        $steps->doItem('plan', 'work out what changes', new Run('r1'));
+
         try {
-            $this->steps(['acme/local'], 'install', $this->forge())->doItem('plan', 'work out what changes', new Run('r1'));
+            $steps->doItem('plan', ComposerSteps::ARCHIVES, new Run('r1'));
 
             throw new Unreached('the plan should have stopped');
         } catch (RuntimeException $e) {
             $this->assertStringStartsWith('acme/local comes from a folder on this server (a path repository)', $e->getMessage());
-            $this->assertStringContainsString('`composer require acme/local`', $e->getMessage());
+            $this->assertStringEndsWith("\n\ncomposer require acme/local", $e->getMessage());
         }
 
         $this->assertSame([], $this->asked);
+    }
+
+    /**
+     * A host's kill is a fatal error nothing catches: the request is gone and
+     * archives.json says the ask began and did not end. The next request
+     * carries on from there, with no new resolve.
+     */
+    public function test_a_request_cut_off_while_asking_is_carried_on_and_ends(): void
+    {
+        $this->project(installed: '2.0.0');
+        $this->steps(['kbexit/warble'], 'update', $this->forge())->doItem('plan', 'work out what changes', new Run('r1'));
+        $lock = (string) file_get_contents($this->dir.'/project/composer.lock');
+        $killed = fn (int $times) => file_put_contents($this->dir.'/work/archives.json', json_encode(['kbexit/warble' => ['attempts' => $times, 'done' => false]]));
+
+        $killed(1);
+        $this->steps(['kbexit/warble'], 'update', $this->forge())->doItem('plan', ComposerSteps::ARCHIVES, new Run('r1'));
+        $this->assertSame(1, count($this->asked), 'asked again');
+        $this->assertSame($lock, file_get_contents($this->dir.'/project/composer.lock'), 'no new resolve');
+        $this->assertSame('source', $this->plan()['sources']['kbexit/warble']['from']);
+
+        // Cut off three times: not asked a fourth, and refused by name.
+        $killed(3);
+
+        try {
+            $this->steps(['kbexit/warble'], 'update', $this->forge())->doItem('plan', ComposerSteps::ARCHIVES, new Run('r1'));
+
+            throw new Unreached('the plan should have stopped');
+        } catch (RuntimeException $e) {
+            $this->assertStringStartsWith('kbexit/warble has no download', $e->getMessage());
+        }
+
+        $this->assertSame([], $this->asked);
+    }
+
+    public function test_a_long_list_is_asked_over_several_requests(): void
+    {
+        $this->project(installed: '2.0.0', more: 3);
+        $steps = new class(...$this->stepArgs(['kbexit/warble', 'kbexit/w1', 'kbexit/w2', 'kbexit/w3'], 'update', $this->forge())) extends ComposerSteps {
+            protected function archiveBudget(): float
+            {
+                return 0.0;
+            }
+        };
+        $steps->doItem('plan', 'work out what changes', new Run('r1'));
+
+        $waits = 0;
+
+        while (true) {
+            try {
+                $steps->doItem('plan', ComposerSteps::ARCHIVES, new Run('r1'));
+                break;
+            } catch (\Flarum\ExtensionManager\Run\NotYet $e) {
+                $waits++;
+                $this->assertStringStartsWith('Looked for downloads at git hosts for '.$waits.' of 4 packages', $e->getMessage());
+            }
+        }
+
+        $this->assertSame(3, $waits, 'one package a request');
+        $this->assertCount(4, array_filter($this->plan()['sources'], fn ($s) => ($s['from'] ?? null) === 'source'));
+    }
+
+    public function test_the_way_out_names_what_was_asked_for_with_any_pin_raised(): void
+    {
+        $this->assertSame(['composer update acme/normal --with-dependencies'], ComposerSteps::wayOut('update', ['acme/normal']));
+        $this->assertSame(['composer require --no-update "acme/normal:2.0.0"', 'composer update acme/normal --with-dependencies'], ComposerSteps::wayOut('update', ['acme/normal'], ['acme/normal' => '2.0.0']));
+        $this->assertSame(['composer require acme/a acme/b'], ComposerSteps::wayOut('install', ['acme/a', 'acme/b']));
+
+        // A dependency that only the new version brings in is not what to run Composer on.
+        $this->project(installed: '2.0.0', normalNeedsWarble: true);
+        $this->repin = ['acme/normal' => '2.0.0'];
+        $steps = $this->steps(['acme/normal'], 'update', fn () => [404, 'no']);
+        $steps->doItem('plan', 'work out what changes', new Run('r1'));
+
+        try {
+            $steps->doItem('plan', ComposerSteps::ARCHIVES, new Run('r1'));
+
+            throw new Unreached('the plan should have stopped');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('kbexit/dep has no download', $e->getMessage());
+            $this->assertStringEndsWith("\n\ncomposer require --no-update \"acme/normal:2.0.0\"\ncomposer update acme/normal --with-dependencies", $e->getMessage());
+        }
+    }
+
+    public function test_a_metapackage_moves_in_the_record_and_never_in_vendor(): void
+    {
+        $this->project(installed: '2.0.0', meta: true);
+        $steps = $this->steps(['acme/meta'], 'install', $this->forge());
+        $steps->doItem('plan', 'work out what changes', new Run('r1'));
+        $steps->doItem('plan', ComposerSteps::ARCHIVES, new Run('r1'));
+
+        $this->assertSame([], $this->plan()['changes'], 'no files to swap');
+        $this->assertSame(['acme/meta'], array_column($this->plan()['metadataOnly'], 'package'));
+        $this->assertSame([], $this->asked, 'nothing to download');
+        $this->assertSame([], $steps->itemsFor('apply', new Run('r1')));
+        $this->assertContains('register', $steps->itemsFor('finalise', new Run('r1')), 'the record still learns about it');
     }
 
     // ── Composer afterwards ─────────────────────────────────────────────
@@ -183,6 +294,36 @@ class SourceOnlyPackageTest extends TestCase
 
         $this->project(installed: '2.0.0');
         (new InstalledRecord(EnglishTranslator::make(), $this->dir.'/project', $this->dir.'/work'))->syncFromLock();
+        $this->assertSame('source', $this->recorded('kbexit/warble')['installation-source']);
+        $this->assertArrayNotHasKey('dist', $this->recorded('kbexit/warble'));
+    }
+
+    public function test_a_commit_written_in_capitals_is_still_found(): void
+    {
+        $this->project(installed: '2.0.1', upper: true);
+        file_put_contents($this->dir.'/work/plan.json', json_encode(['sources' => ['kbexit/warble' => [
+            'url' => 'https://linkrobins.com/KBExit/flarum-warble/archive/'.self::NEW.'.zip', 'type' => 'zip', 'reference' => self::NEW, 'shasum' => null, 'from' => 'source',
+        ]]]));
+        mkdir($this->dir.'/project/vendor/composer', 0775, true);
+
+        (new InstalledRecord(EnglishTranslator::make(), $this->dir.'/project', $this->dir.'/work'))->syncFromLock();
+
+        $this->assertSame('dist', $this->recorded('kbexit/warble')['installation-source']);
+        $this->assertSame(strtoupper(self::NEW), $this->recorded('kbexit/warble')['source']['reference'], 'the lock keeps its own spelling');
+    }
+
+    /** A development version from git, updated to a release at the same commit, then undone. */
+    public function test_an_undo_to_a_git_checkout_at_the_same_commit_records_the_checkout(): void
+    {
+        $this->project(installed: '2.0.1');
+        file_put_contents($this->dir.'/work/plan.json', json_encode(['sources' => ['kbexit/warble' => [
+            'url' => 'https://linkrobins.com/KBExit/flarum-warble/archive/'.self::NEW.'.zip', 'type' => 'zip', 'reference' => self::NEW, 'shasum' => null, 'from' => 'source',
+        ]]]));
+        mkdir($this->dir.'/project/vendor/kbexit/warble/.git', 0775, true);
+        mkdir($this->dir.'/project/vendor/composer', 0775, true);
+
+        (new InstalledRecord(EnglishTranslator::make(), $this->dir.'/project', $this->dir.'/work'))->syncFromLock();
+
         $this->assertSame('source', $this->recorded('kbexit/warble')['installation-source']);
         $this->assertArrayNotHasKey('dist', $this->recorded('kbexit/warble'));
     }
@@ -231,7 +372,8 @@ class SourceOnlyPackageTest extends TestCase
             (new InstalledRecord(EnglishTranslator::make(), $this->dir.'/project', $this->dir.'/work'))->syncFromLock();
 
             $dry = $runner->run(['install', '--no-scripts', '--dry-run']);
-            $this->assertSame(0, InstalledRecord::plannedOperations($dry['output']), $label.': '.$dry['output']);
+            $this->assertSame(0, $dry['code'], $label.': '.$dry['output']);
+            $this->assertStringContainsString('Nothing to install, update or remove', $dry['output'], $label);
 
             $this->writeJson('project/composer.json', json_decode((string) file_get_contents($this->dir.'/project/composer.json'), true) + ['minimum-stability' => 'stable']);
             $json = json_decode((string) file_get_contents($this->dir.'/project/composer.json'), true);
@@ -276,24 +418,44 @@ class SourceOnlyPackageTest extends TestCase
      *
      * @param list<array<string,mixed>> $extra more repositories
      */
-    private function project(?string $installed = null, array $extra = []): void
+    private function project(?string $installed = null, array $extra = [], int $more = 0, bool $normalNeedsWarble = false, bool $meta = false, bool $upper = false): void
     {
-        $warble = fn (string $version, string $ref, string $owner) => [
-            'name' => 'kbexit/warble', 'version' => $version,
-            'source' => ['type' => 'git', 'url' => "https://linkrobins.com/$owner/flarum-warble.git", 'reference' => $ref],
+        $warble = fn (string $version, string $ref, string $owner, string $name = 'kbexit/warble') => [
+            'name' => $name, 'version' => $version,
+            'source' => ['type' => 'git', 'url' => "https://linkrobins.com/$owner/flarum-warble.git", 'reference' => $upper ? strtoupper($ref) : $ref],
         ];
         $packages = [
             $warble('2.0.0', self::OLD, 'Karl'),
             $warble('2.0.1', self::NEW, 'KBExit'),
             ['name' => 'acme/normal', 'version' => '1.0.0', 'dist' => ['type' => 'zip', 'url' => 'https://example.test/normal.zip']],
         ];
+        $require = $installed === null ? [] : ['kbexit/warble' => '^2.0'];
+
+        // More packages like it, each needing the next, so one update moves them all.
+        for ($i = 1; $i <= $more; $i++) {
+            $packages[] = $warble('1.0.0', str_repeat((string) $i, 40), 'KBExit', "kbexit/w$i");
+            $packages[] = $warble('1.1.0', str_repeat(dechex(9 + $i), 40), 'KBExit', "kbexit/w$i");
+            $require["kbexit/w$i"] = '^1.0';
+        }
+
+        if ($normalNeedsWarble) {
+            $packages[] = ['name' => 'acme/normal', 'version' => '2.0.0', 'dist' => ['type' => 'zip', 'url' => 'https://example.test/normal2.zip'], 'require' => ['kbexit/dep' => '*']];
+            $packages[] = $warble('1.0.0', self::NEW, 'KBExit', 'kbexit/dep');
+            $require['acme/normal'] = '1.0.0';
+        }
+
+        if ($meta) {
+            $packages[] = ['name' => 'acme/meta', 'version' => '1.0.0', 'type' => 'metapackage', 'source' => ['type' => 'git', 'url' => 'https://linkrobins.com/KBExit/meta.git', 'reference' => self::NEW]];
+        }
 
         $this->writeJson('project/composer.json', [
-            'require' => $installed === null ? (object) [] : ['kbexit/warble' => '^2.0'],
+            'require' => $require === [] ? (object) [] : $require,
             'repositories' => [...$extra, ['type' => 'package', 'package' => $packages], ['packagist.org' => false]],
         ]);
 
-        $locked = array_values(array_filter($packages, fn ($p) => $p['name'] === 'kbexit/warble' && $p['version'] === $installed));
+        $locked = array_values(array_filter($packages, fn ($p) => ($p['name'] === 'kbexit/warble' && $p['version'] === $installed)
+            || ($p['name'] === 'acme/normal' && $normalNeedsWarble && $p['version'] === '1.0.0')
+            || (str_starts_with($p['name'], 'kbexit/w') && $p['name'] !== 'kbexit/warble' && $p['version'] === '1.0.0')));
         $this->writeJson('project/composer.lock', ['packages' => $locked, 'packages-dev' => []]);
     }
 
@@ -303,40 +465,54 @@ class SourceOnlyPackageTest extends TestCase
      */
     private function steps(array $packages, string $mode, callable $answer): ComposerSteps
     {
+        return new ComposerSteps(...$this->stepArgs($packages, $mode, $answer));
+    }
+
+    /**
+     * @param list<string> $packages
+     * @return array<string,mixed> ComposerSteps' arguments by name
+     */
+    private function stepArgs(array $packages, string $mode, callable $answer): array
+    {
         $this->asked = [];
         $http = new Client(['handler' => function (RequestInterface $request, array $options) use ($answer) {
             $this->asked[] = (string) $request->getUri();
             [$status, $body] = $answer((string) $request->getUri());
+            $response = new Response($status);
+            isset($options['on_headers']) && $options['on_headers']($response);
 
-            if (isset($options['sink']) && is_string($options['sink'])) {
+            if (($options['sink'] ?? null) instanceof \Psr\Http\Message\StreamInterface) {
+                $options['sink']->write($body);
+            } elseif (is_string($options['sink'] ?? null)) {
                 file_put_contents($options['sink'], $body);
             }
 
-            return Create::promiseFor(new Response($status, [], $body));
+            return Create::promiseFor($response);
         }]);
 
-        $fetcher = new class(EnglishTranslator::make(), $http, $this->dir.'/work/staging') extends Fetcher {
+        $fetcher = $this->fetcherAs ?? new class(EnglishTranslator::make(), $http, $this->dir.'/work/staging') extends Fetcher {
             protected function addresses(string $host): array
             {
-                return ['203.0.113.10'];
+                return ['93.184.216.34'];
             }
         };
 
         $journal = new Journal(EnglishTranslator::make(), $this->dir.'/work/journal.jsonl');
         $php = new PhpBinary(EnglishTranslator::make(), PHP_BINARY, null, '', null, PHP_BINARY, 'cli', 'proc_open');
 
-        return new ComposerSteps(
-            EnglishTranslator::make(),
-            $this->dir.'/project',
-            $this->dir.'/work',
-            (new ComposerRunner(EnglishTranslator::make(), $this->dir.'/project', __FILE__, $this->dir.'/home'))->withPhp($php),
-            $fetcher,
-            new Applier(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/work/staging', $this->dir.'/work/trash', $journal),
-            $journal,
-            new Client(),
-            $packages,
-            $mode,
-        );
+        return [
+            'translator' => EnglishTranslator::make(),
+            'installPath' => $this->dir.'/project',
+            'workDir' => $this->dir.'/work',
+            'composer' => (new ComposerRunner(EnglishTranslator::make(), $this->dir.'/project', __FILE__, $this->dir.'/home'))->withPhp($php),
+            'fetcher' => $fetcher,
+            'applier' => new Applier(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/work/staging', $this->dir.'/work/trash', $journal),
+            'journal' => $journal,
+            'http' => new Client(),
+            'requested' => $packages,
+            'mode' => $mode,
+            'repin' => $this->repin,
+        ];
     }
 
     /** @return array{0:string,1:string} the two commits */

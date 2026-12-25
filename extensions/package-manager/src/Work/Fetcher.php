@@ -12,12 +12,15 @@ namespace Flarum\ExtensionManager\Work;
 use Flarum\ExtensionManager\Apply\Tree;
 use Flarum\ExtensionManager\Config\AuthTokens;
 use Flarum\ExtensionManager\Config\Repositories;
+use Flarum\ExtensionManager\Host\PublicAddress;
 use Flarum\ExtensionManager\Plan\SourceArchive;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
+use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\UriInterface;
 use RuntimeException;
 use ZipArchive;
 
@@ -41,6 +44,13 @@ class Fetcher
      * stops a wrong address from filling the disk.
      */
     public const MAX_SOURCE_ARCHIVE = 100 * 1024 * 1024;
+
+    /**
+     * Seconds one planning probe may take, per address. Planning asks each
+     * address once and remembers the answer, so this bounds a request, not
+     * the run: see ComposerSteps::findArchives().
+     */
+    public const PROBE_SECONDS = 5;
 
     public function __construct(
         protected TranslatorInterface $translator,
@@ -116,38 +126,29 @@ class Fetcher
 
     protected function answersWithZip(string $url): bool
     {
+        $head = null;
+        // A fresh one per hop: a redirect's own body is not the archive's.
+        $sink = function () use (&$head) {
+            $head?->close();
+            $head = Utils::streamFor(fopen('php://temp', 'w+b'));
+
+            return new CappedStream($head, 4);
+        };
+
         try {
-            $this->refusePrivate($url);
-
-            $response = $this->http->request('GET', $url, [
-                'stream' => true,
-                'timeout' => 60,
-                'connect_timeout' => 20,
-                'http_errors' => false,
-                'allow_redirects' => $this->redirects(true),
-                'headers' => ['User-Agent' => 'The Extension Manager'] + $this->authHeaders($url),
-            ]);
+            $status = $this->sourceGet($url, $sink, self::PROBE_SECONDS)['status'];
+            $head?->rewind();
+            $bytes = $head?->read(4);
         } catch (GuzzleException|RuntimeException) {
-            // Unreachable, refused or a private address: this address does not
-            // answer, and the next one is tried. The plan names the package if
-            // none does.
+            // Unreachable, refused, a private address, or a body that stopped
+            // partway: this address does not answer, and the next one is
+            // tried. The plan names the package if none does.
             return false;
+        } finally {
+            $head?->close();
         }
 
-        if ($response->getStatusCode() !== 200) {
-            return false;
-        }
-
-        $body = $response->getBody();
-        $head = '';
-
-        while (strlen($head) < 4 && ! $body->eof()) {
-            $head .= $body->read(4 - strlen($head));
-        }
-
-        $body->close();
-
-        return $head === "PK\x03\x04";
+        return $status === 200 && $bytes === "PK\x03\x04";
     }
 
     protected function download(string $url, bool $fromSource = false): string
@@ -161,7 +162,7 @@ class Fetcher
         }
 
         if ($fromSource) {
-            $this->refusePrivate($url);
+            return $this->downloadFromSource($url);
         }
 
         $tmp = tempnam(sys_get_temp_dir(), 'mw-');
@@ -173,38 +174,68 @@ class Fetcher
             'timeout' => 300,
             'connect_timeout' => 20,
             'http_errors' => false,
-            'allow_redirects' => $this->redirects($fromSource),
+            /*
+             * Guzzle drops the Authorization header when a redirect leaves
+             * the origin, as GitHub's api.github.com -> codeload.github.com
+             * does, so a token is only ever sent to the host it is for.
+             */
+            'allow_redirects' => ['max' => 5, 'protocols' => ['https'], 'referer' => false],
             'headers' => ['User-Agent' => 'The Extension Manager'] + $headers,
         ];
-
-        if ($fromSource) {
-            $options['on_headers'] = function (ResponseInterface $response) use ($url) {
-                if ((int) $response->getHeaderLine('Content-Length') > self::MAX_SOURCE_ARCHIVE) {
-                    throw $this->tooLarge($url);
-                }
-            };
-        }
 
         try {
             $code = $this->http->request('GET', $url, $options)->getStatusCode();
         } catch (GuzzleException $e) {
-            // Guzzle wraps what on_headers throws; that sentence is the one to show.
-            if ($e->getPrevious() instanceof RuntimeException && ! $e->getPrevious() instanceof GuzzleException) {
-                @unlink($tmp);
-
-                throw $e->getPrevious();
-            }
-
             $err = $e->getMessage();
         }
 
-        // A server that sends no Content-Length is measured after the fact.
-        if ($fromSource && $code > 0 && $code < 400 && (int) @filesize($tmp) > self::MAX_SOURCE_ARCHIVE) {
+        return $this->downloaded($tmp, $url, $code, $headers !== [], $err);
+    }
+
+    /**
+     * An archive worked out from a git source, into a temporary file of at
+     * most MAX_SOURCE_ARCHIVE bytes, counted while it is written.
+     */
+    protected function downloadFromSource(string $url): string
+    {
+        $tmp = (string) tempnam(sys_get_temp_dir(), 'mw-');
+        $code = 0;
+        $err = '';
+        $file = null;
+        // Opened with w+ on every hop, so a redirect's body is overwritten.
+        $sink = function () use (&$file, $tmp) {
+            $file?->close();
+            $file = Utils::streamFor(fopen($tmp, 'w+b'));
+
+            return new CappedStream($file, $this->maxArchiveBytes());
+        };
+
+        try {
+            $hop = $this->sourceGet($url, $sink, 300);
+            $file?->close();
+            $code = $hop['status'];
+
+            if ($hop['full']) {
+                throw $this->tooLarge($url);
+            }
+        } catch (GuzzleException $e) {
+            $err = $e->getMessage();
+        } catch (\Throwable $e) {
+            // A refused address or redirect, or the cap: nothing is kept.
+            $file?->close();
             @unlink($tmp);
 
-            throw $this->tooLarge($url);
+            throw $e;
         }
 
+        $file?->close();
+
+        return $this->downloaded($tmp, $url, $code, $this->authHeaders($url) !== [], $err);
+    }
+
+    /** The temporary file, or the reason the download failed, with the file removed. */
+    protected function downloaded(string $tmp, string $url, int $code, bool $authenticated, string $err): string
+    {
         if ($code === 0 || $code >= 400) {
             @unlink($tmp);
 
@@ -214,7 +245,7 @@ class Fetcher
              * rather than 403. Saying so saves the hour it otherwise costs to
              * work out that the commit is fine and the token is not.
              */
-            $hint = $code === 404 && $headers === []
+            $hint = $code === 404 && ! $authenticated
                 ? ' '.$this->translator->trans('flarum-extension-manager.api.fetch.private_hint')
                 : '';
 
@@ -230,42 +261,112 @@ class Fetcher
     }
 
     /**
-     * HTTPS only, at most five hops. Guzzle drops the Authorization header
-     * when a redirect leaves the origin, as GitHub's api.github.com ->
-     * codeload.github.com does, so a token is only ever sent to the host it
-     * is for. An address worked out from a source is not one Packagist
-     * published, so every hop of it is also kept off private networks.
+     * GET an address worked out from a git source, one hop at a time.
      *
-     * @return array<string,mixed>
+     * Not Guzzle's redirects: every hop, the first included, connects to an
+     * address that was checked, so the check and the connection cannot see
+     * different DNS answers. HTTPS only, at most five redirects, a credential
+     * only for the hop's own host, and a new sink per hop so a redirect's body
+     * is never taken for the archive.
+     *
+     * @param \Closure(): CappedStream $sink
+     * @return array{status:int, full:bool}
      */
-    protected function redirects(bool $fromSource): array
+    protected function sourceGet(string $url, \Closure $sink, int $timeout): array
     {
-        $rules = ['max' => 5, 'protocols' => ['https'], 'referer' => false];
+        for ($hop = 0; $hop <= 5; $hop++) {
+            if (strtolower((string) parse_url($url, PHP_URL_SCHEME)) !== 'https') {
+                throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.not_https', ['url' => Repositories::redactUrls($url)]));
+            }
 
-        if ($fromSource) {
-            $rules['on_redirect'] = function ($request, $response, UriInterface $to) {
-                $this->refusePrivate((string) $to);
-            };
+            $status = 0;
+            $location = '';
+            $full = false;
+            $options = [
+                'sink' => $sink(),
+                'timeout' => $timeout,
+                'connect_timeout' => min($timeout, 20),
+                'http_errors' => false,
+                'allow_redirects' => false,
+                'headers' => ['User-Agent' => 'The Extension Manager'] + $this->authHeaders($url),
+                'on_headers' => function (ResponseInterface $response) use (&$status, &$location) {
+                    $status = $response->getStatusCode();
+                    $location = $response->getHeaderLine('Location');
+                },
+            ];
+            [$target, $options] = $this->pinned($url, $options);
+
+            try {
+                $status = $this->http->request('GET', $target, $options)->getStatusCode();
+            } catch (CappedStreamFull) {
+                $full = true;
+            } catch (GuzzleException $e) {
+                if (! $e->getPrevious() instanceof CappedStreamFull) {
+                    throw $e;
+                }
+
+                $full = true;
+            }
+
+            if (! in_array($status, [301, 302, 303, 307, 308], true) || $location === '') {
+                return ['status' => $status, 'full' => $full];
+            }
+
+            $url = (string) UriResolver::resolve(new Uri($url), new Uri($location));
         }
 
-        return $rules;
+        throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.download_failed', ['url' => Repositories::redactUrls($url), 'code' => 'redirect']));
     }
 
     /**
-     * Refuses an address whose host is, or resolves to, a private, loopback,
-     * link-local or reserved address: a package's source must not be able to
-     * point the server at its own network. An address that does not resolve
-     * is left to fail on its own.
+     * The request bound to one checked public address of its host: cURL is
+     * told the address (CURLOPT_RESOLVE); without cURL, Guzzle's stream
+     * handler connects to the address itself, with the host name kept for the
+     * Host header and the certificate check.
+     *
+     * @param array<string,mixed> $options
+     * @return array{0:string, 1:array<string,mixed>}
      */
-    protected function refusePrivate(string $url): void
+    protected function pinned(string $url, array $options): array
     {
-        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
+        $uri = new Uri($url);
+        $host = trim(strtolower($uri->getHost()), '[]');
+        $ip = $this->publicAddress($host);
+        $port = $uri->getPort() ?? 443;
+        $literal = str_contains($ip, ':') ? "[$ip]" : $ip;
 
-        foreach ($this->addresses($host) as $ip) {
-            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        if ($this->hasCurl()) {
+            $options['curl'] = [CURLOPT_RESOLVE => ["$host:$port:$literal"]];
+
+            return [$url, $options];
+        }
+
+        $options['headers']['Host'] = $uri->getAuthority() === '' ? $host : (string) preg_replace('/^[^@]*@/', '', $uri->getAuthority());
+        $options['stream_context'] = ['ssl' => ['peer_name' => $host]];
+
+        return [(string) $uri->withHost($literal), $options];
+    }
+
+    /**
+     * The first address of a host, once every address it has is public: a
+     * package's source must not be able to point the server at its own
+     * network. A host with no address cannot be connected to either.
+     */
+    protected function publicAddress(string $host): string
+    {
+        $addresses = $this->addresses($host);
+
+        foreach ($addresses as $ip) {
+            if (! PublicAddress::isPublic($ip)) {
                 throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.private_address', ['host' => $host]));
             }
         }
+
+        if ($addresses === []) {
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.download_failed', ['url' => $host, 'code' => 'DNS']));
+        }
+
+        return $addresses[0];
     }
 
     /** @return list<string> */
@@ -281,11 +382,21 @@ class Fetcher
         return array_values(array_merge($v4, $v6));
     }
 
+    protected function maxArchiveBytes(): int
+    {
+        return self::MAX_SOURCE_ARCHIVE;
+    }
+
+    protected function hasCurl(): bool
+    {
+        return extension_loaded('curl');
+    }
+
     protected function tooLarge(string $url): RuntimeException
     {
         return new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.too_large', [
             'url' => Repositories::redactUrls($url),
-            'size' => (string) (self::MAX_SOURCE_ARCHIVE / 1024 / 1024),
+            'size' => (string) round($this->maxArchiveBytes() / 1024 / 1024),
         ]));
     }
 
