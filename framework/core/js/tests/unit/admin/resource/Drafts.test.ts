@@ -22,7 +22,7 @@ describe('Drafts', () => {
     expect(drafts.has('name')).toBe(false);
     expect(drafts.get('email', () => '')).toBe('example');
 
-    jest.advanceTimersByTime(10_000);
+    jest.runAllTimers();
 
     expect(commitName).not.toHaveBeenCalled();
     expect(commitEmail).toHaveBeenCalledTimes(1);
@@ -55,7 +55,7 @@ describe('Drafts', () => {
       const { drafts, commit } = await retypedWhileCommitting();
 
       drafts.discard();
-      await jest.advanceTimersByTimeAsync(10_000);
+      await jest.runAllTimersAsync();
 
       expect(commit).toHaveBeenCalledTimes(1);
     });
