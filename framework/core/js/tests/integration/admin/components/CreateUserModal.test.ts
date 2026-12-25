@@ -120,6 +120,16 @@ describe('CreateUserModal', () => {
     expect(pageAlerts()).toContain(message);
   });
 
+  test('shows no page alert when `onerror` handles the refusal and hides the modal', async () => {
+    jest.spyOn(m, 'request').mockRejectedValue(refusal() as never);
+    modal.onerror = () => modal.hide();
+
+    await expect(submit()).resolves.toBeUndefined();
+
+    expect(root.querySelector('.Modal.out')).not.toBeNull();
+    expect(pageAlerts()).toBe('');
+  });
+
   describe('dismissed while the request is pending', () => {
     let rejectRequest: (reason: unknown) => void;
 
