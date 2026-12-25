@@ -226,7 +226,9 @@ module.exports = function autoExportLoader(source) {
   const pathToModule = path
     .relative(path.resolve(this.rootContext, 'src'), this.resourcePath)
     .replaceAll(path.sep, '/')
-    .replace(/[A-Za-z_]+\.[A-Za-z_]+$/, '');
+    // Strip the file name, whatever characters it contains (digits in
+    // `a11y.ts`, hyphens, extra dots...), leaving the directory.
+    .replace(/[^/]+$/, '');
 
   return addAutoExports(source, pathToModule, moduleName);
 };
