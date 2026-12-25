@@ -70,6 +70,21 @@ describe('ResourceListState', () => {
     return state;
   }
 
+  /** Requests from here on stay open until the test settles them. */
+  function holdRequests() {
+    const requests: { resolve: (value: unknown) => void; reject: (reason: unknown) => void }[] = [];
+    find.mockImplementation(() => new Promise((resolve, reject) => requests.push({ resolve, reject })));
+
+    return requests;
+  }
+
+  function row(id: string, total?: number) {
+    return Object.assign([new Thing({ type: 'things', id, attributes: {} })], results({ page: { total } }));
+  }
+
+  const ids = (state: ResourceListState<Thing>) => state.getItems().map((item) => item.id());
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
   test('an unpaginated type is requested whole, without page parameters, and ?page clamps to 1', async () => {
     jest.restoreAllMocks();
     clearDescriptorCache();
@@ -262,6 +277,86 @@ describe('ResourceListState', () => {
     expect(state.getItems()).toHaveLength(1);
     expect((state.getPages()[0].items as any).n).toBe(3);
     expect(state.totalItems).toBe(300);
+    expect(state.isLoading()).toBe(false);
+  });
+
+  test('changing a filter twice during a slow first load keeps the page size', async () => {
+    const requests = holdRequests();
+    const state = new ResourceListState(new ResourceDefinition<Thing>('things'), { pageSize: 50 });
+    state.load();
+    await settle();
+
+    state.setFilter('brand', 'a');
+    requests[0].resolve(row('1'));
+    await settle();
+    state.setFilter('brand', 'ab');
+
+    expect(find).toHaveBeenLastCalledWith('things', { filter: { brand: 'ab' }, page: { offset: 0, limit: 50 } });
+  });
+
+  test.each(['loadNext', 'revalidate'] as const)('rows of a %s() from before a filter change are dropped', async (method) => {
+    const state = await loaded();
+    const requests = holdRequests();
+
+    const superseded = state[method]();
+    const current = state.setFilter('brand', 'a');
+    requests[1].resolve(row('new'));
+    await current;
+    requests[0].resolve(row('old'));
+    await superseded;
+
+    expect(ids(state)).toEqual(['new']);
+  });
+
+  test('a page change during loadNext() ends the loading once its own page arrives', async () => {
+    const state = await loaded();
+    const requests = holdRequests();
+
+    state.loadNext();
+    const current = state.goto(3);
+    requests[1].resolve(row('3'));
+    await current;
+
+    expect(state.isLoading()).toBe(false);
+  });
+
+  test('a page change that a filter change superseded leaves the rows, total and loading state alone', async () => {
+    find.mockImplementation(() => Promise.resolve(row('shown', 100)));
+    const state = await loaded();
+    const requests = holdRequests();
+
+    const superseded = state.goto(2);
+    const current = state.setFilter('brand', 'a');
+    requests[0].resolve(row('old', 200));
+    await superseded;
+
+    expect(ids(state)).toEqual(['shown']);
+    expect(state.totalItems).toBe(100);
+    expect(state.isLoading()).toBe(true);
+
+    requests[1].resolve(row('new', 1));
+    await current;
+
+    expect(ids(state)).toEqual(['new']);
+    expect(state.totalItems).toBe(1);
+    expect(state.isLoading()).toBe(false);
+  });
+
+  test('a failed request that a newer one superseded does not end its loading state', async () => {
+    const state = await loaded();
+    const requests = holdRequests();
+
+    const superseded = state.setFilter('brand', 'a');
+    const current = state.setFilter('brand', 'ab');
+    requests[0].reject(new Error('failed'));
+    await expect(superseded).rejects.toThrow('failed');
+
+    expect(state.isLoading()).toBe(true);
+
+    requests[1].resolve(row('new'));
+    await current;
+
+    expect(ids(state)).toEqual(['new']);
     expect(state.isLoading()).toBe(false);
   });
 

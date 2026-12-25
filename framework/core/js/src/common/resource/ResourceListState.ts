@@ -1,6 +1,6 @@
 import PaginatedListState, { type PaginatedListRequestParams } from '../states/PaginatedListState';
 import type Model from '../Model';
-import type { ApiQueryParamsPlural, ApiResponsePlural } from '../Store';
+import type { ApiQueryParamsPlural } from '../Store';
 import ItemList from '../utils/ItemList';
 import type ResourceDefinition from './ResourceDefinition';
 import type { Filter, ResourceDescriptor } from './types';
@@ -58,11 +58,6 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
 
   protected filterItems: ItemList<Filter> | null = null;
   protected filtersDescriptor: ResourceDescriptor | null = null;
-
-  /** Bumped by each `goto()`; a response to an older one is dropped. */
-  protected sequence = 0;
-  /** The page size and total of the latest applied response. */
-  protected applied: { pageSize: number | null; totalItems: number | null } = { pageSize: null, totalItems: null };
 
   /** Page-scoped: any page, sort, filter or search change (and a reload) clears it. */
   public selection: ResourceSelection = { ids: new Set() };
@@ -289,9 +284,6 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
 
     if (!this.pages.length) return super.refresh(page);
 
-    this.loadingPrev = false;
-    this.loadingNext = false;
-
     return this.goto(page);
   }
 
@@ -302,8 +294,10 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
   public goto(page: number): Promise<void> {
     if (!this.isPaginated()) page = 1;
 
-    const sequence = ++this.sequence;
+    const generation = ++this.generation;
 
+    this.loadingPrev = false;
+    this.loadingNext = false;
     this.clearSelection();
     this.writeUrl(page);
     this.location = { page };
@@ -313,7 +307,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return this.errorShownByRequest(
       this.loadPage(page)
         .then((results) => {
-          if (sequence !== this.sequence) return undefined;
+          if (generation !== this.generation) return undefined;
 
           this.pages = [];
           this.parseResults(page, results);
@@ -325,7 +319,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
           return undefined;
         })
         .finally(() => {
-          if (sequence !== this.sequence) return;
+          if (generation !== this.generation) return;
 
           this.initialLoading = false;
           this.loadingPage = false;
@@ -404,27 +398,6 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
   /** The API parameters of the current sort, search and filters, without the page. */
   listParams(): PaginatedListRequestParams {
     return this.requestParams();
-  }
-
-  /** A superseded response puts back the page size and total the base class took from it. */
-  protected loadPage(page: number = 1): Promise<ApiResponsePlural<M>> {
-    const sequence = this.sequence;
-
-    return super.loadPage(page).then((results) => {
-      if (sequence !== this.sequence) {
-        this.pageSize = this.applied.pageSize;
-        this.totalItems = this.applied.totalItems;
-
-        return results;
-      }
-
-      const total = results.payload?.meta?.page?.total;
-
-      this.totalItems = typeof total === 'number' ? total : null;
-      this.applied = { pageSize: this.pageSize, totalItems: this.totalItems };
-
-      return results;
-    });
   }
 
   /** Without page parameters the server sends every record of an unpaginated type. */
