@@ -298,6 +298,23 @@ class ComposerSteps implements Steps
          */
         $changes = (new LockDiff())->between($before, $after);
         $sources = (new LockDiff())->sources($after);
+
+        /*
+         * A changed package with no dist archive in the lock (Packagist
+         * builds none for packages hosted outside GitHub/GitLab/Bitbucket)
+         * cannot be fetched, so it can never be staged. Refuse the plan
+         * here, naming the package, rather than letting apply discover the
+         * empty staging area and roll the whole run back. Failing the plan
+         * phase puts the manifests back (see doItem).
+         */
+        $undownloadable = (new LockDiff())->undownloadable($changes, $sources);
+
+        if ($undownloadable !== []) {
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.no_archive', [
+                'packages' => implode(', ', $undownloadable),
+                'count' => count($undownloadable),
+            ]));
+        }
         $reasons = (new LockDiff())->reasons($changes, $after, $this->requested);
         $abandoned = (new LockDiff())->abandoned($changes, $after, $this->abandonedList ? ($this->abandonedList)() : null);
 

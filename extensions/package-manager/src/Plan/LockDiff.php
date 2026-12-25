@@ -93,8 +93,8 @@ class LockDiff
 
             if (! is_array($dist) || empty($dist['url'])) {
                 // A source-only package (a path repo, or one with no archive).
-                // Named rather than skipped silently, so the fetch phase can say
-                // which package it cannot get rather than failing vaguely.
+                // Left out here; undownloadable() names it so the plan phase
+                // can refuse it up front instead of apply failing on it.
                 continue;
             }
 
@@ -104,6 +104,35 @@ class LockDiff
                 'reference' => isset($dist['reference']) ? (string) $dist['reference'] : null,
                 'shasum' => isset($dist['shasum']) && $dist['shasum'] !== '' ? (string) $dist['shasum'] : null,
             ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Changed packages the fetch phase cannot download, because the lock
+     * gives them no dist archive to fetch.
+     *
+     * Packagist only builds dist archives for packages hosted on GitHub,
+     * GitLab and Bitbucket; a package hosted anywhere else is source-only
+     * in the lock. Such a change used to sail through plan and fetch —
+     * downloadable() simply filtered it out — and only fail in apply with
+     * "nothing staged", rolling the whole run back. Naming them here lets
+     * the plan phase refuse the run before anything is downloaded or moved.
+     * Removals need no archive, so they are never listed.
+     *
+     * @param list<Change> $changes
+     * @param array<string,mixed> $sources as returned by sources()
+     * @return list<string> package names, in plan order
+     */
+    public function undownloadable(array $changes, array $sources): array
+    {
+        $out = [];
+
+        foreach ($changes as $change) {
+            if ($change->op !== Change::REMOVE && ! isset($sources[$change->package])) {
+                $out[] = $change->package;
+            }
         }
 
         return $out;

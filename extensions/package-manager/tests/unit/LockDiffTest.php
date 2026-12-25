@@ -122,6 +122,28 @@ class LockDiffTest extends TestCase
         $this->assertArrayNotHasKey('a/local', $sources);
     }
 
+    public function test_source_only_changes_are_named_as_undownloadable(): void
+    {
+        // Packagist builds no dist archive for packages hosted outside
+        // GitHub/GitLab/Bitbucket, so such a change can never be staged.
+        // It must be named at plan time instead of failing in apply with
+        // "nothing staged" and rolling the run back. A removal needs no
+        // archive and is never named.
+        $after = ['packages' => [
+            ['name' => 'a/normal', 'version' => '2.0.0', 'dist' => ['url' => 'https://example.com/a.zip']],
+            ['name' => 'kbexit/warble', 'version' => '2.0.1', 'source' => ['type' => 'git', 'url' => 'https://example.com/warble.git', 'reference' => 'abc']],
+        ]];
+
+        $diff = new LockDiff();
+        $changes = [
+            new Change(Change::REPLACE, 'a/normal', '1.0.0', '2.0.0'),
+            new Change(Change::REPLACE, 'kbexit/warble', '2.0.0', '2.0.1'),
+            new Change(Change::REMOVE, 'a/gone', '1.0.0', null),
+        ];
+
+        $this->assertSame(['kbexit/warble'], $diff->undownloadable($changes, $diff->sources($after)));
+    }
+
     public function test_it_says_why_each_package_is_in_the_plan(): void
     {
         // "You asked for this" and "something you asked for needs it" are
