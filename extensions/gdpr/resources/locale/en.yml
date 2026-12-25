@@ -72,6 +72,13 @@ flarum-gdpr:
                     data_export:
                         button: Export
                         tooltip: Export data for {username}
+            delete:
+                anonymization_confirmation: "{name} will be anonymized."
+                anonymization_confirmation_title: "{count, plural, one {Anonymize this user?} other {Anonymize # users?}}"
+                anonymize_button: Anonymize
+                default_not_enabled: "{count, plural, one {The default erasure mode is not enabled, so the user can't be deleted.} other {The default erasure mode is not enabled, so the users can't be deleted.}}"
+                default_not_enabled_title: Deletion is not available
+                deletion_confirmation: "{count, plural, one {The user's posts will be deleted too.} other {The users' posts will be deleted too.}}"
 
     lib:
         data:

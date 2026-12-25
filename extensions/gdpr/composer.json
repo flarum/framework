@@ -24,7 +24,7 @@
         }
     ],
     "require": {
-        "flarum/core": "^2.1.0",
+        "flarum/core": "^2.1.1",
         "nelexa/zip": "^4.0.2"
     },
     "autoload": {

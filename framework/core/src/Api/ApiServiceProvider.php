@@ -42,8 +42,23 @@ class ApiServiceProvider extends AbstractServiceProvider
                 Resource\AccessTokenResource::class,
                 Resource\MailSettingResource::class,
                 Resource\ExtensionReadmeResource::class,
+                Resource\ResourceSchemaResource::class,
                 Resource\SystemInfoResource::class,
             ];
+        });
+
+        /** @internal Use `Extend\ApiResource::describable()`. */
+        $this->container->singleton('flarum.api.describable_resources', function () {
+            return [
+                Resource\UserResource::class,
+                Resource\AccessTokenResource::class,
+                Resource\GroupResource::class,
+            ];
+        });
+
+        /** @internal Use `Extend\ApiResource::rowAbilities()`. */
+        $this->container->singleton('flarum.api.resource_row_abilities', function () {
+            return [];
         });
 
         $this->container->singleton('flarum.api.resource_handler', function (Container $container) {

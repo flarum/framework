@@ -1,0 +1,29 @@
+core:
+  admin:
+    resource:
+      scratch-hinted:
+        colour:
+          r: Red
+        colour_enum:
+          g: Green
+        deserialized_enum:
+          r: Red
+        filters:
+          colour_enum:
+            b: Blue (filter)
+          convention: Conventional filter
+        group_main: Main settings
+        help_hinted: Some help
+        label_one: Hinted thing
+        label_other: Hinted things
+        message_code: The code must be lowercase letters.
+        typed_cases_enum:
+          r: Red
+        typed_items_enum:
+          r: Red
+        typed_read_only_enum:
+          r: Red
+        typed_unseen_enum:
+          r: Red
+        typed_writable_enum:
+          r: Red

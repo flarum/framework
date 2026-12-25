@@ -365,6 +365,8 @@ abstract class AbstractDatabaseResource extends AbstractResource implements
     }
 
     /**
+     * Change the request data before it is validated. The returned data is what is validated and saved.
+     *
      * @param FlarumContext $context
      */
     public function mutateDataBeforeValidation(Context $context, array $data): array

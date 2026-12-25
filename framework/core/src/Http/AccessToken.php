@@ -31,6 +31,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * @property string|null $last_ip_address
  * @property string|null $last_user_agent
  * @property-read \Flarum\User\User|null $user
+ * @property-read \Flarum\User\User|null $owner
  */
 class AccessToken extends AbstractModel
 {
@@ -161,6 +162,12 @@ class AccessToken extends AbstractModel
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** Unlike the API field `user`, never loaded under the actor's visibility scope: policies need every owner. */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     /**

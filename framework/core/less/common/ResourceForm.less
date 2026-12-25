@@ -1,0 +1,27 @@
+.ResourceForm {
+  // The mark has an empty alternative text, because the control's `required` already says it.
+  &-field--required.Form-group > label,
+  &-field--required > .Form-group > label {
+    &::after {
+      content: " *";
+      content: ~'" *" / ""';
+      color: var(--control-danger-color);
+    }
+  }
+
+  &-group {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+
+    > .FieldSet-label {
+      padding: 0;
+      margin-bottom: 0;
+    }
+
+    > .FieldSet-items {
+      gap: 24px;
+    }
+  }
+}

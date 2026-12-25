@@ -5,6 +5,8 @@ import PermissionsPage from './components/PermissionsPage';
 import AppearancePage from './components/AppearancePage';
 import MailPage from './components/MailPage';
 import UserListPage from './components/UserListPage';
+import AccessTokenListPage from './components/AccessTokenListPage';
+import GroupListPage from './components/GroupListPage';
 import ExtensionPage from './components/ExtensionPage';
 import TabbedPageResolver from './resolvers/TabbedPageResolver';
 import ExtensionPageResolver from './resolvers/ExtensionPageResolver';
@@ -26,6 +28,8 @@ export default function (app: AdminApplication) {
     appearance: { path: '/appearance', component: AppearancePage, resolverClass: TabbedPageResolver },
     mail: { path: '/mail', component: MailPage, resolverClass: TabbedPageResolver },
     users: { path: '/users', component: UserListPage },
+    accessTokens: { path: '/access-tokens', component: AccessTokenListPage },
+    groups: { path: '/groups', component: GroupListPage },
     advanced: { path: '/advanced', component: AdvancedPage, resolverClass: TabbedPageResolver },
     extension: { path: '/extension/:id', component: ExtensionPage, resolverClass: ExtensionPageResolver },
   };

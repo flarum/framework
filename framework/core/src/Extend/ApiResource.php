@@ -34,6 +34,8 @@ class ApiResource implements ExtenderInterface
     private array $sorts = [];
     private array $removeSorts = [];
     private array $sort = [];
+    private bool $describable = false;
+    private array $rowAbilities = [];
 
     public function __construct(
         /**
@@ -229,8 +231,70 @@ class ApiResource implements ExtenderInterface
         return $this;
     }
 
+    /**
+     * Opt the resource in to the `resource-schemas` endpoint, which the generic
+     * admin tables and forms read. It may be another extension's resource.
+     *
+     * Whoever can write a field is sent the limits of its rules (`->rule('max:100')`,
+     * `->in($values)`, but no `not_in` list), and on create its scalar default
+     * (`->default('x')`), also when these were read from a setting. Of what a closure
+     * returns, only the name of a rule is sent. "Can write" means that the field's
+     * `writable()` passes or throws (then without the default), on create if the Create
+     * endpoint admits the actor, and on update if the Update endpoint does or the actor
+     * can see the attribute of the `edit` row ability.
+     *
+     * The rules are left out for a field with its own `->deserialize()` or a custom type
+     * that has one, and for all fields when the resource overrides
+     * `mutateDataBeforeValidation()`.
+     *
+     * A rule's condition runs against a blank record and a request without query or
+     * body. One that reads either must return false when
+     * `$context instanceof DescribeContext`, or, when its rule relaxes the others
+     * (`sometimes`, `numeric`), throw, so that none of the field's rules are sent.
+     *
+     * If a closure default always gives a value, describe the field as optional on create
+     * with `->rule('sometimes', fn (Context $context) => $context->creating())`.
+     */
+    public function describable(): self
+    {
+        $this->describable = true;
+
+        return $this;
+    }
+
+    /**
+     * Name the attributes that say whether a record can be edited or deleted in the
+     * generic admin tables, by default `canEdit` and `canDelete`. A null removes the action.
+     *
+     * @param array<'edit'|'delete', string|null> $abilities
+     */
+    public function rowAbilities(array $abilities): self
+    {
+        $this->rowAbilities = array_merge($this->rowAbilities, $abilities);
+
+        return $this;
+    }
+
     public function extend(Container $container, ?Extension $extension = null): void
     {
+        if ($this->rowAbilities) {
+            $container->extend('flarum.api.resource_row_abilities', function (array $abilities) {
+                $abilities[$this->resourceClass] = array_merge($abilities[$this->resourceClass] ?? [], $this->rowAbilities);
+
+                return $abilities;
+            });
+        }
+
+        if ($this->describable) {
+            $container->extend('flarum.api.describable_resources', function (array $resources) {
+                if (! in_array($this->resourceClass, $resources, true)) {
+                    $resources[] = $this->resourceClass;
+                }
+
+                return $resources;
+            });
+        }
+
         if (! (new ReflectionClass($this->resourceClass))->isAbstract()) {
             $container->extend('flarum.api.resources', function (array $resources) {
                 if (! in_array($this->resourceClass, $resources, true)) {

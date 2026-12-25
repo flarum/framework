@@ -11,20 +11,27 @@ namespace Flarum\Likes\Query;
 
 use Flarum\Post\Post;
 use Flarum\Search\Database\DatabaseSearchState;
+use Flarum\Search\Filter\DescribesFilter;
 use Flarum\Search\Filter\FilterInterface;
 use Flarum\Search\SearchState;
 use Flarum\Search\ValidateFilterTrait;
+use Flarum\User\User;
 
 /**
  * @implements FilterInterface<DatabaseSearchState>
  */
-class LikedFilter implements FilterInterface
+class LikedFilter implements FilterInterface, DescribesFilter
 {
     use ValidateFilterTrait;
 
     public function getFilterKey(): string
     {
         return 'liked';
+    }
+
+    public function describe(User $actor): ?array
+    {
+        return ['kind' => 'relationship', 'related' => 'posts', 'negatable' => true];
     }
 
     public function filter(SearchState $state, string|array $value, bool $negate): void

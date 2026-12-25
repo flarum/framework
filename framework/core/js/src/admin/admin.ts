@@ -26,6 +26,7 @@ import './components/DashboardPage';
 import './components/BasicsPage';
 import './components/FormSectionGroup';
 import './components/UserListPage';
+import './components/AccessTokenListPage';
 import './components/EditCustomHeaderModal';
 import './components/PermissionsPage';
 import './components/PermissionDropdown';
@@ -38,5 +39,12 @@ import './components/AnnouncementsWidget';
 import './components/AnnouncementList';
 import './components/AnnouncementItem';
 
+// For extensions' input renderers; the other input modules load on demand.
+import '../common/resource/inputs/formGroup';
+
+import './resource/definitions/UsersDefinition';
+import './resource/definitions/GroupsDefinition';
+import './resource/definitions/AccessTokensDefinition';
+import './resources';
 import './routes';
 import './AdminApplication';

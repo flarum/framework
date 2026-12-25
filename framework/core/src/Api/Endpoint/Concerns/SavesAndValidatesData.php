@@ -30,14 +30,13 @@ trait SavesAndValidatesData
 
     /**
      * Assert that the field values within a data object pass validation.
+     * Pass the data through {@see self::mutateDataBeforeValidation()} first.
      *
      * @param \Flarum\Api\Context $context
      * @throws UnprocessableEntityException
      */
     protected function assertDataValid(Context $context, array $data): void
     {
-        $this->mutateDataBeforeValidation($context, $data);
-
         $collection = $context->collection;
 
         $rules = [

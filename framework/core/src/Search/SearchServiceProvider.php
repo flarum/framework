@@ -89,6 +89,8 @@ class SearchServiceProvider extends AbstractServiceProvider
                 UserSearcher::class => [
                     UserFilter\EmailFilter::class,
                     UserFilter\GroupFilter::class,
+                    UserFilter\JoinedAtFilter::class,
+                    UserFilter\LastSeenAtFilter::class,
                     UserFilter\BouncedFilter::class,
                 ],
                 GroupSearcher::class => [
@@ -106,6 +108,11 @@ class SearchServiceProvider extends AbstractServiceProvider
         });
 
         $this->container->singleton('flarum.search.mutators', function () {
+            return [];
+        });
+
+        /** @internal Use `Extend\SearchDriver::describeFilter()`. */
+        $this->container->singleton('flarum.search.filter_descriptions', function () {
             return [];
         });
 
