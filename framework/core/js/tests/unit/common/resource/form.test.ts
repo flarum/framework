@@ -9,7 +9,7 @@ import { clearDescriptorCache } from '../../../../src/common/resource/descriptor
 import { patchInput } from '../../../../src/common/resource/field';
 import { patchField } from '../../../../src/common/resource/fieldsFromDescriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
-import ResourceForm, { focusFirstControl } from '../../../../src/common/resource/ResourceForm';
+import ResourceForm, { focusFirstControl, focusFirstInvalidField } from '../../../../src/common/resource/ResourceForm';
 import ResourceFormState from '../../../../src/common/resource/ResourceFormState';
 import type { Field, ResourceDescriptor } from '../../../../src/common/resource/types';
 import { bootAdmin, descriptor, fd, requestError, schemaDocument } from './fixtures';
@@ -559,20 +559,51 @@ describe('ResourceForm', () => {
     }
   });
 
-  test('focusFirstControl enters the first radio group at its chosen option, not at that of a later group', () => {
+  test('a form without a text field opens with the focus on its first radio button, whichever is chosen', async () => {
+    class RadioForm extends ResourceForm<Thing> {
+      fieldView(key: string, field: Field<Thing>) {
+        const input: Field<Thing>['input'] = ({ stream }) =>
+          ['small', 'large'].map((size) => m('input[type=radio][name=size]', { value: size, checked: stream() === size }));
+
+        return super.fieldView(key, { ...field, input });
+      }
+    }
+
+    serve(descriptor([fd('size', 'string', { default: 'large' })]));
+
+    const definition = new ResourceDefinition<Thing>('things');
+    // In the document, because detached elements can't take focus.
+    const root = document.body.appendChild(document.createElement('div'));
+    m.mount(root, { view: () => m(RadioForm as any, { definition, autofocus: true }) });
+
+    try {
+      await flush();
+      m.redraw.sync();
+
+      expect(root.querySelector('input:checked')).toBe(root.querySelector('input[value=large]'));
+      expect(document.activeElement).toBe(root.querySelector('input[value=small]'));
+    } finally {
+      m.mount(root, null);
+      root.remove();
+    }
+  });
+
+  test('focusFirstInvalidField enters the first radio group at its chosen option, not at that of a later group', () => {
     const root = document.createElement('form');
     root.innerHTML =
+      '<div class="ResourceForm-field has-error">' +
       '<input type="radio" name="size" value="small"><input type="radio" name="size" value="large">' +
-      '<input type="radio" name="color" value="red"><input type="radio" name="color" value="blue" checked>';
+      '<input type="radio" name="color" value="red"><input type="radio" name="color" value="blue" checked>' +
+      '</div>';
     document.body.appendChild(root);
 
     try {
-      focusFirstControl(root);
+      focusFirstInvalidField(root);
       expect(document.activeElement?.getAttribute('value')).toBe('small');
 
       (document.activeElement as HTMLElement).blur();
       root.querySelector<HTMLInputElement>('[value=large]')!.checked = true;
-      focusFirstControl(root);
+      focusFirstInvalidField(root);
       expect(document.activeElement?.getAttribute('value')).toBe('large');
     } finally {
       root.remove();

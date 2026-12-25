@@ -16,10 +16,7 @@ import ResourceFormState from './ResourceFormState';
 import type { Field, FieldContext, FieldDescriptor, FormMode, InputSpec } from './types';
 import { ValidationError } from './validation';
 
-/**
- * Focus the first text field inside `root`, else its first control, unless focus is already in one. A
- * radio group is entered at its chosen option, as with Tab.
- */
+/** Focus the first text field inside `root`, else its first control, unless focus is already in one. */
 export function focusFirstControl(root: Element | null | undefined): void {
   const active = document.activeElement;
 
@@ -28,20 +25,30 @@ export function focusFirstControl(root: Element | null | undefined): void {
   const typable = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=search]):not([disabled]), textarea:not([disabled])';
   const any = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
-  const control = root.querySelector<HTMLInputElement>(typable) ?? root.querySelector<HTMLInputElement>(any);
-  const chosen =
-    control?.type === 'radio' &&
-    Array.from(root.querySelectorAll<HTMLInputElement>('input[type=radio]:checked:not([disabled])')).find((radio) => radio.name === control.name);
-
-  (chosen || control)?.focus();
+  (root.querySelector<HTMLElement>(typable) ?? root.querySelector<HTMLElement>(any))?.focus();
 }
 
-/** Focus the first field with an error inside `root` that can take the focus; not every input has a control. */
+/**
+ * Focus the first field with an error inside `root` that can take the focus; not every input has a
+ * control. A radio group is entered at its chosen option, as with Tab.
+ */
 export function focusFirstInvalidField(root: Element): void {
   for (const field of Array.from(root.querySelectorAll('.ResourceForm-field.has-error'))) {
     focusFirstControl(field);
 
-    if (field.contains(document.activeElement)) return;
+    const focused = document.activeElement;
+
+    if (!field.contains(focused)) continue;
+
+    if (focused instanceof HTMLInputElement && focused.type === 'radio') {
+      const chosen = field.querySelectorAll<HTMLInputElement>('input[type=radio]:checked:not([disabled])');
+
+      Array.from(chosen)
+        .find((radio) => radio.name === focused.name)
+        ?.focus();
+    }
+
+    return;
   }
 }
 
