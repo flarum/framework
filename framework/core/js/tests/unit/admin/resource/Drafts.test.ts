@@ -36,7 +36,7 @@ describe('Drafts', () => {
       const commit = jest.fn((value: string) => new Promise<void>((resolve) => (settle = resolve)));
 
       drafts.set('name', 'ab', commit);
-      await jest.advanceTimersByTimeAsync(300);
+      await jest.runAllTimersAsync();
       drafts.set('name', 'abc', commit);
       drafts.set('name', 'ab', commit);
       settle();

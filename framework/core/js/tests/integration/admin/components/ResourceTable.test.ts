@@ -36,9 +36,6 @@ const things = descriptor([fd('name', 'string', { sortable: true }), fd('price',
   rowAbilities: { edit: 'canEdit', delete: 'canDelete' },
 });
 
-/** `Drafts.DELAY`. */
-const SEARCH_DELAY = 300;
-
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function thing(id: string, attributes: Record<string, unknown> = {}): Thing {
@@ -425,12 +422,16 @@ describe('ResourceTable', () => {
       const out = await rendered();
 
       find.mockImplementation(() => Promise.reject(new Error('500')));
-      out.setValue('input.ResourceTable-search', 'knife');
-      await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY + 50));
-      await flush();
-      out.redraw();
+      jest.useFakeTimers();
 
-      expect(lastParams(find)).toMatchObject({ filter: { q: 'knife' } });
+      try {
+        out.setValue('input.ResourceTable-search', 'knife');
+        await jest.runAllTimersAsync();
+
+        expect(lastParams(find)).toMatchObject({ filter: { q: 'knife' } });
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     test('onremove clears the pending search', async () => {
