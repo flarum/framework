@@ -521,7 +521,7 @@ class HasValidationRulesTest extends TestCase
     }
 
     /**
-     * @return string[] the names of the rules the value fails, in validation order.
+     * @return string[]
      */
     private function failedRules(Attribute $field, mixed $value, ?Endpoint $endpoint = null, ?string $takenColumn = null): array
     {

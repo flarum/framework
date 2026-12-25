@@ -32,8 +32,7 @@ trait HasValidationRules
     protected array $rules = [];
 
     /**
-     * An amendment without a `replacement` removes the rule. `$rules` entries refer to these by
-     * index in `amendments`.
+     * Removals (without a `replacement`) and replacements, referred to by index in `$rules`.
      *
      * @var list<array{search: string, replacement: string|callable|null, condition: bool|callable}>
      */
@@ -86,30 +85,22 @@ trait HasValidationRules
     }
 
     /**
-     * Stop a rule that core or another extension put on this field from applying.
+     * Remove every matching rule added to this field so far. Rules added later still apply.
      *
-     * A rule can be matched in three ways:
-     * - by its name: `max`
-     * - by its name and any of its parameters, whatever their position: `required_without:token`
-     *   also matches `required_without:token,nickname`, and `unique:users,id` matches a unique
-     *   rule on another column, as that carries its ID column (`unique:users,email,NULL,id`).
-     * - by the class of a rule object that a closure returns or that was set through `rules()`:
-     *   `Password::class`. Objects without a string form (`Rule::email()`, `Rule::file()`, …) and
-     *   `Rule::enum()` match this way only. `in()` and `notIn()` store their rule as a string, as
-     *   does `rule()` when given an object that can be cast to one, such as `Rule::exists()`, so
-     *   match those by name.
+     * A rule is matched by:
+     * - its name: `max`
+     * - its name and any of its parameters, whatever their position: `unique:users,email`
+     * - the class of a rule object: `Password::class`. `Rule::email()`, `Rule::file()` and
+     *   `Rule::enum()` match this way only. Only stringable rule objects can be passed directly to
+     *   `rule()`: they are stored as strings and match by name only (`Rule::enum()` as `in`), as do
+     *   the rules of `in()` and `notIn()`.
      *
-     * Fluent rules (`Rule::array()`, `Rule::date()`, `Rule::numeric()`, `Rule::string()`) and
-     * conditional ones (`Rule::when()`) can hold several constraints. As an object they match by
-     * class only: neither `numeric` nor `max` matches `Rule::numeric()->max(3)`, and removing it
-     * drops both.
-     *
-     * Every matching rule registered so far is affected. If none matches, nothing happens.
-     * A closure validation rule has no name, so it can't be singled out.
+     * Fluent type rules (`Rule::numeric()->max(3)`) and conditional rules (`Rule::when()`) can hold
+     * several constraints. As objects, they match by class only and are removed as a whole.
      *
      * Removing a type rule such as `string` or `integer` removes the field's only type check.
      *
-     * @param bool|callable $condition where to remove the rule, evaluated when validating like the condition of `rule()`.
+     * @param bool|callable $condition evaluated with the context and the model when validating, as in `rule()`.
      */
     public function removeRule(string $rule, bool|callable $condition = true): static
     {
@@ -117,13 +108,10 @@ trait HasValidationRules
     }
 
     /**
-     * Replace a rule that core or another extension put on this field.
+     * Replace every matching rule added to this field so far.
      *
-     * The replacement keeps the position and the condition of the rule it replaces, whereas
-     * `removeRule()` followed by `rule()` adds the new rule at the end, without the old condition.
-     *
-     * If no rule matches, the replacement is not applied either. For a limit your extension
-     * depends on, use `removeRule()` and `rule()`.
+     * The replacement takes over the position and the condition of the rule it replaces. If no rule
+     * matches, it is not added: use `removeRule()` and `rule()` for a rule that must always apply.
      *
      * Return a fluent rule from a closure (`fn () => Rule::numeric()->max(200)`): passed directly,
      * it is cast to one string that Laravel doesn't split into its constraints.
@@ -136,9 +124,8 @@ trait HasValidationRules
     }
 
     /**
-     * A rule whose removal or replacement is only decided when validating is listed with its
-     * original rule and condition. Adding these entries again from their `rule` and `condition`
-     * loses such a pending removal or replacement.
+     * Removals and replacements that can only be decided when validating are not applied here, but
+     * in `getValidationRules()`. Rebuilding the rules from these entries loses them.
      */
     public function getRules(): array
     {
