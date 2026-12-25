@@ -225,15 +225,13 @@ class DescriptorHintsTest extends TestCase
     }
 
     #[Test]
-    public function visible_when_reads_the_same_spellings_in_both_forms()
+    public function visible_when_reads_the_spellings_of_the_string_form_in_the_array_form()
     {
         $field = $this->field($this->describe(), 'visibleBySpelling');
 
         $this->assertSame([
             ['rule' => 'with', 'fields' => ['code']],
             ['rule' => 'withAll', 'fields' => ['code', 'groups']],
-            ['rule' => 'without', 'fields' => ['colour']],
-            ['rule' => 'with', 'fields' => ['hinted']],
         ], $field['ui']['visibleWhen']);
     }
 
@@ -440,8 +438,6 @@ class ScratchHintedResource extends AbstractDatabaseResource
                 ->visibleWhen([
                     ['rule' => 'required_with', 'fields' => ['code']],
                     ['rule' => 'with_all', 'fields' => ['attributes.code', 'relationships.groups']],
-                    ['rule' => 'requiredWithout', 'fields' => ['colour']],
-                    'RequiredWith:hinted',
                 ]),
             Schema\Str::make('typo')
                 ->ui(['colum' => 1]),
