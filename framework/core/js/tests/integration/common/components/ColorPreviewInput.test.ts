@@ -10,7 +10,32 @@ import type Mithril from 'mithril';
 
 beforeAll(() => bootstrapForum());
 
+let root: HTMLElement;
+
+beforeEach(() => {
+  root = document.body.appendChild(document.createElement('div'));
+});
+
+afterEach(() => {
+  m.mount(root, null);
+  root.remove();
+});
+
 const pendingRedraw = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+function keydown(init: KeyboardEventInit, selector = 'input.FormControl') {
+  root.querySelector(selector)!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+}
+
+async function press(key: string, selector?: string) {
+  keydown({ key }, selector);
+  await pendingRedraw();
+}
+
+async function leave(selector = 'input.FormControl') {
+  root.querySelector(selector)!.dispatchEvent(new FocusEvent('blur'));
+  await pendingRedraw();
+}
 
 describe('ColorPreviewInput displays as expected', () => {
   it('renders', () => {
@@ -27,12 +52,11 @@ describe('ColorPreviewInput displays as expected', () => {
     expect(onchange).toHaveBeenCalledTimes(0);
   });
 
-  it('handles wrong values', () => {
+  it('handles wrong values', async () => {
     const onchange = jest.fn();
-    const input = mq(ColorPreviewInput, { value: '#fe', onchange });
+    m.mount(root, { view: () => m(ColorPreviewInput, { value: '#fe', onchange }) });
 
-    // @ts-ignore
-    input.trigger('input[type=color]', 'blur', { target: {} });
+    await leave('input[type=color]');
     expect(onchange).toHaveBeenCalled();
   });
 
@@ -62,29 +86,20 @@ describe('ColorPreviewInput displays as expected', () => {
 });
 
 describe('ColorPreviewInput saves on Enter what blur would save', () => {
-  const field = 'input.FormControl';
-
-  function render(color: Stream<string>) {
-    return mq({ view: () => bidi(m(ColorPreviewInput), color) });
-  }
-
-  // On Enter, the browser sends `change` and submits before Mithril redraws.
-  function trigger(input: ReturnType<typeof mq>, event: string, data = {}) {
-    input.trigger(field, event, { bubbles: true, redraw: false, ...data });
-  }
-
   it.each([
     ['corrects an invalid value', '#fe', '#000000'],
     ['expands the 3-digit shorthand in its own case', '#aBC', '#aaBBCC'],
     ['keeps an empty value', '', ''],
   ])('%s', (_, typed, saved) => {
     const color = Stream('#123456');
-    const input = render(color);
+    m.mount(root, { view: () => bidi(m(ColorPreviewInput), color) });
 
-    input.first(field).value = typed;
-    trigger(input, 'input');
-    trigger(input, 'keydown', { key: 'Enter' });
-    trigger(input, 'change');
+    const input = root.querySelector<HTMLInputElement>('input.FormControl')!;
+    input.value = typed;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    // On Enter, the browser sends `change` and submits before Mithril redraws.
+    keydown({ key: 'Enter' });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
 
     expect(color()).toBe(saved);
   });
@@ -93,46 +108,26 @@ describe('ColorPreviewInput saves on Enter what blur would save', () => {
     ['another key', { key: 'd' }],
     ['an Enter that commits an IME composition', { key: 'Enter', isComposing: true }],
     ['an Enter that arrives once the IME composition has ended', { key: 'Enter', isComposing: false, keyCode: 229 }],
-  ])('leaves the value alone on %s', (_, data) => {
+  ])('leaves the value alone on %s', (_, init) => {
     const color = Stream('#fe');
+    m.mount(root, { view: () => bidi(m(ColorPreviewInput), color) });
 
-    trigger(render(color), 'keydown', data);
+    keydown(init);
 
     expect(color()).toBe('#fe');
   });
 
   it('does nothing on Enter in the swatch', () => {
     const onchange = jest.fn();
-    const input = mq(ColorPreviewInput, { value: '#fe', onchange });
+    m.mount(root, { view: () => m(ColorPreviewInput, { value: '#fe', onchange }) });
 
-    input.trigger('input[type=color]', 'keydown', { key: 'Enter', bubbles: true });
+    keydown({ key: 'Enter' }, 'input[type=color]');
 
     expect(onchange).not.toHaveBeenCalled();
   });
 });
 
 describe('ColorPreviewInput works with its surroundings', () => {
-  let root: HTMLElement;
-
-  beforeEach(() => {
-    root = document.body.appendChild(document.createElement('div'));
-  });
-
-  afterEach(() => {
-    m.mount(root, null);
-    root.remove();
-  });
-
-  async function press(key: string, selector = 'input.FormControl') {
-    root.querySelector(selector)!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-    await pendingRedraw();
-  }
-
-  async function leave(selector = 'input.FormControl') {
-    root.querySelector(selector)!.dispatchEvent(new FocusEvent('blur'));
-    await pendingRedraw();
-  }
-
   it.each([
     ['Enter', 'oninput', () => press('Enter')],
     ['Enter', 'onchange', () => press('Enter')],

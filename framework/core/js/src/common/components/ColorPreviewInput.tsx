@@ -65,13 +65,8 @@ export default class ColorPreviewInput<
     if (corrected === input.value) return;
 
     input.value = corrected;
-
-    ['input', 'change'].forEach((type) => {
-      // Not `new Event()`: mithril-query's DOM only takes events that its own document created.
-      const event = input.ownerDocument.createEvent('Event');
-      event.initEvent(type, true);
-      input.dispatchEvent(event);
-    });
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   protected correctedValue(value: string): string {
