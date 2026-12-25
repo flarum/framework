@@ -392,26 +392,26 @@ class SourceArchiveTest extends TestCase
                 }
 
                 return Create::promiseFor($response->withBody(new class(\GuzzleHttp\Psr7\Utils::streamFor('')) implements \Psr\Http\Message\StreamInterface {
-                        use \GuzzleHttp\Psr7\StreamDecoratorTrait;
+                    use \GuzzleHttp\Psr7\StreamDecoratorTrait;
 
-                        /** @var \Psr\Http\Message\StreamInterface */
-                        private $stream;
+                    /** @var \Psr\Http\Message\StreamInterface */
+                    private $stream;
 
-                        public function __construct(\Psr\Http\Message\StreamInterface $stream)
-                        {
-                            $this->stream = $stream;
-                        }
+                    public function __construct(\Psr\Http\Message\StreamInterface $stream)
+                    {
+                        $this->stream = $stream;
+                    }
 
-                        public function eof(): bool
-                        {
-                            return false;
-                        }
+                    public function eof(): bool
+                    {
+                        return false;
+                    }
 
-                        public function read($length): string
-                        {
-                            throw new RuntimeException('cURL error 28: Operation timed out after 5000 milliseconds');
-                        }
-                    }));
+                    public function read($length): string
+                    {
+                        throw new RuntimeException('cURL error 28: Operation timed out after 5000 milliseconds');
+                    }
+                }));
             }
 
             if (($options['sink'] ?? null) instanceof \Psr\Http\Message\StreamInterface) {
