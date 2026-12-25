@@ -184,6 +184,82 @@ describe('RelationOptions', () => {
       expect(listCalls()).toHaveLength(2);
     });
 
+    describe('after a failed request', () => {
+      const ids = (options: RelationOptions) => options.items.map((item) => item.id());
+
+      beforeEach(() => jest.useFakeTimers());
+
+      function serveFailingOnce(fails: (params: any) => boolean, rows: (params: any) => any) {
+        let failed = false;
+
+        serve(
+          () => Promise.resolve({ payload: { data: { attributes: descriptor([]) } } }),
+          (params) => {
+            if (failed || !fails(params)) return rows(params);
+
+            failed = true;
+
+            return Promise.reject(new Error('500'));
+          }
+        );
+      }
+
+      async function failedSearch() {
+        serveFailingOnce(
+          (params) => !!params.filter,
+          (params) => (params.filter ? results(['3'], false) : results(['1', '2'], true))
+        );
+        const options = new RelationOptions('users', 2);
+
+        await options.loadItems();
+        options.search('x');
+        await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+
+        expect(options.failed).toBe(true);
+
+        return options;
+      }
+
+      test('retrying a search shows its first page, without the records of the previous query', async () => {
+        const options = await failedSearch();
+
+        await options.retry();
+
+        expect(listCalls().at(-1)).toEqual(['users', { page: { offset: 0, limit: 2 }, filter: { q: 'x' } }]);
+        expect(ids(options)).toEqual(['3']);
+        expect(options.failed).toBe(false);
+      });
+
+      test('opening the menu again repeats the search', async () => {
+        const options = await failedSearch();
+
+        options.ensureLoaded();
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(ids(options)).toEqual(['3']);
+        expect(options.failed).toBe(false);
+      });
+
+      test('retrying "Load more" on search results adds the next page', async () => {
+        serveFailingOnce(
+          (params) => params.page.offset === 2,
+          (params) => (params.page.offset === 0 ? results(['1', '2'], true) : results(['3'], false))
+        );
+        const options = new RelationOptions('users', 2);
+
+        options.search('x');
+        await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+        await options.loadMore();
+
+        expect(options.failed).toBe(true);
+        expect(ids(options)).toEqual(['1', '2']);
+
+        await options.retry();
+
+        expect(ids(options)).toEqual(['1', '2', '3']);
+      });
+    });
+
     test('RelationInput pages through the same request', async () => {
       serve(
         () => Promise.resolve({ payload: { data: { attributes: descriptor([], { pagination: undefined }) } } }),
