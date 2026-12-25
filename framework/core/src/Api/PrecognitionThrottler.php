@@ -22,9 +22,6 @@ class PrecognitionThrottler
     ) {
     }
 
-    /**
-     * @return bool whether the request must be throttled
-     */
     public function __invoke(Request $request): bool
     {
         $actor = RequestUtil::getActor($request);

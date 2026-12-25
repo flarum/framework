@@ -21,11 +21,6 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Server\MiddlewareInterface as Middleware;
 use Psr\Http\Server\RequestHandlerInterface as Handler;
 
-/**
- * A `Precognition` request to anything but a resource's create or update
- * endpoint, or with a value other than `true`, fails with a 400: running it
- * normally would perform the write the client only meant to validate.
- */
 class HandlePrecognitiveRequests implements Middleware
 {
     public function __construct(
@@ -42,6 +37,7 @@ class HandlePrecognitiveRequests implements Middleware
         if (Precognition::wellFormed($request) && $this->supportsPrecognition($request)) {
             $request = $request->withAttribute(Precognition::ATTRIBUTE, true);
         } else {
+            // Running the request normally would write what the client only meant to validate.
             $handler = new class implements Handler {
                 public function handle(Request $request): Response
                 {
@@ -66,7 +62,7 @@ class HandlePrecognitiveRequests implements Middleware
             return false;
         }
 
-        // Resource routes are named `[prefix.]{type}.{endpoint}`, and endpoint names may contain dots.
+        // Endpoint names may contain dots, so the route name can't be split into type and endpoint.
         foreach ($this->container->make(JsonApi::class)->resources as $resource) {
             if (! $resource instanceof AbstractResource) {
                 continue;

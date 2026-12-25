@@ -20,11 +20,6 @@ use Flarum\User\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-/**
- * A precognitive request is refused before validation whenever the normal one
- * would be, so a 422 or 204 leaks nothing about what the actor can't reach.
- * Each case sends an invalid body.
- */
 class AuthorizationOrderTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
@@ -51,7 +46,7 @@ class AuthorizationOrderTest extends TestCase
     }
 
     /**
-     * [method, path, actor (null = guest), invalid body].
+     * Every body is invalid, so the refusal has to come before validation.
      */
     public static function refusedCases(): array
     {

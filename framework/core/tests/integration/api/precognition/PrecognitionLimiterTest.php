@@ -23,10 +23,6 @@ use Illuminate\Cache\Repository;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
 
-/**
- * The precognition limiter counts per user, or per REMOTE_ADDR for guests,
- * and can't be sidestepped through request headers.
- */
 class PrecognitionLimiterTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
@@ -86,7 +82,7 @@ class PrecognitionLimiterTest extends TestCase
             $this->assertEquals(204, $this->send($rename("10.1.0.$i"))->getStatusCode());
         }
 
-        // A new token (each request creates one) from a new address: still limited.
+        // Every authenticated test request creates its own access token.
         $this->assertEquals(429, $this->send($rename('10.2.0.1'))->getStatusCode());
 
         $this->assertEquals(200, $this->send($this->jsonRequest('PATCH', '/api/users/2', [

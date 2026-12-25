@@ -12,13 +12,9 @@ namespace Flarum\Api;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 /**
- * Validate-only requests: a create or update request sent with
- * `Precognition: true` (optionally `Precognition-Validate-Only: name,email`)
- * is authorized and validated but never saved, and answers `204` with
- * `Precognition-Success: true`.
- *
- * Only {@see Middleware\HandlePrecognitiveRequests} reads the header; everything
- * downstream checks the {@see self::ATTRIBUTE} attribute it sets.
+ * A create or update request sent with `Precognition: true` is validated but
+ * not saved, and answers `204` with `Precognition-Success: true` when valid.
+ * `Precognition-Validate-Only: name,email` limits validation to those fields.
  */
 final class Precognition
 {
@@ -33,11 +29,9 @@ final class Precognition
         return trim($request->getHeaderLine(self::HEADER)) !== '';
     }
 
-    /**
-     * Every value must be `true`, so a duplicated header (`true, true`) passes.
-     */
     public static function wellFormed(Request $request): bool
     {
+        // A header sent twice arrives as `true, true`.
         foreach (explode(',', $request->getHeaderLine(self::HEADER)) as $value) {
             if (strtolower(trim($value)) !== 'true') {
                 return false;

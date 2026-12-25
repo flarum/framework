@@ -120,7 +120,7 @@ class PrecognitionTest extends TestCase
     #[Test]
     public function validate_only_limits_validation_to_listed_fields()
     {
-        // nameSingular is required on create but not listed, so it is not validated.
+        // nameSingular is required on create but not listed.
         $response = $this->send($this->precognitive(
             $this->createGroup(['namePlural' => 'flarumites']),
             'namePlural, unknownField'

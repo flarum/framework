@@ -163,7 +163,7 @@ class ApiServiceProvider extends AbstractServiceProvider
                 // would do it inside a long-running queue worker, from the
                 // sources it booted with (see RecompileFrontendAssets::markDirty()).
                 Middleware\AddAssetsRevisionHeader::class,
-                // Internal calls never carry the browser's `Precognition` header.
+                // Internal calls inherit the browser's headers, `Precognition` included.
                 Middleware\HandlePrecognitiveRequests::class,
             ];
         });

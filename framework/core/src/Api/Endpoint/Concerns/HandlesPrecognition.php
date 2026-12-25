@@ -18,14 +18,9 @@ use Tobyz\JsonApiServer\Exception\ForbiddenException;
 use Tobyz\JsonApiServer\Exception\MethodNotAllowedException;
 
 /**
- * The endpoint's action is never invoked for a precognitive request, so its
- * hooks, the field setters, the resource's saving hooks and events never run,
- * even when an extension replaced the action. A `204` means the fields are
- * valid and the endpoint is visible to the actor, not that the write would
- * succeed: authorization that lives in hooks or setters (e.g. the
- * `editCredentials` check on `UserResource`'s email setter) is skipped.
- *
- * @see Precognition
+ * A `204` means that the fields pass their validation rules and the endpoint is
+ * visible to the actor, not that the write would succeed: authorization in
+ * hooks, field setters and `Saving` listeners is skipped.
  */
 trait HandlesPrecognition
 {
@@ -43,7 +38,6 @@ trait HandlesPrecognition
             return parent::handle($context);
         }
 
-        // Mirrors Endpoint::handle() up to the action call.
         if (strtolower($context->method()) !== strtolower($this->method)) {
             throw new MethodNotAllowedException();
         }

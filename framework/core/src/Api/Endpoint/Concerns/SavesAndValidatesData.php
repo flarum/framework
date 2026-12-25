@@ -72,7 +72,7 @@ trait SavesAndValidatesData
         $only = $this->precognitiveFields($context);
 
         if ($only !== null && array_intersect($only, $fieldNames)) {
-            // A rule key belongs to the field named by its first segment: `groups.*` stays with `groups`.
+            // An overridden `getValidationRules()` may add nested keys such as `name.*`.
             $rules = array_map(fn (array $typeRules) => array_filter(
                 $typeRules,
                 fn (string $key) => in_array(explode('.', $key, 2)[0], $only, true),
@@ -104,10 +104,8 @@ trait SavesAndValidatesData
     }
 
     /**
-     * The fields a precognitive request limits validation to; null, or a list
-     * naming no field of the resource, validates every field.
-     *
      * @param \Flarum\Api\Context $context
+     *
      * @return string[]|null
      */
     protected function precognitiveFields(Context $context): ?array

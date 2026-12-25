@@ -97,9 +97,6 @@ class HeaderAndRouteTest extends TestCase
         $this->assertEquals(0, Group::query()->where('name_singular', 'precog')->count());
     }
 
-    /**
-     * [method, path, actor, body, headers].
-     */
     public static function unsupportedRoutes(): array
     {
         return [
@@ -145,10 +142,6 @@ class HeaderAndRouteTest extends TestCase
         $this->assertEquals('csrf_token_mismatch', $this->errorCode($response));
     }
 
-    /**
-     * Validate-Only narrows validation, not authorization: a field the actor
-     * can't write is refused even when it isn't listed.
-     */
     #[Test]
     public function validate_only_does_not_skip_field_authorization()
     {

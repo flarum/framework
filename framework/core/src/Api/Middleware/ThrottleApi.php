@@ -20,9 +20,7 @@ class ThrottleApi implements Middleware
 {
     /**
      * @param array<string, callable> $throttlers
-     * @param (callable(Request): bool)|null $precognitionThrottler defaults to the
-     *        `flarum.api.precognition_throttler` binding, so precognitive requests
-     *        stay limited when a subclass or custom binding omits it
+     * @param (callable(Request): bool)|null $precognitionThrottler
      */
     public function __construct(
         protected array $throttlers,
@@ -41,14 +39,12 @@ class ThrottleApi implements Middleware
 
     public function throttle(Request $request): bool
     {
-        // A precognitive request never saves, so the write-oriented throttlers
-        // don't apply. It gets its own limit instead, guests included: `unique`
-        // rules would otherwise let anyone enumerate taken usernames and emails.
         if (Precognition::active($request)) {
             if ($request->getAttribute('bypassThrottling')) {
                 return false;
             }
 
+            // Without a limit, `unique` rules would let anyone enumerate taken usernames and emails.
             $this->precognitionThrottler ??= resolve('flarum.api.precognition_throttler');
 
             return ($this->precognitionThrottler)($request) === true;
