@@ -16,16 +16,21 @@ import ResourceFormState from './ResourceFormState';
 import type { Field, FieldContext, FieldDescriptor, FormMode, InputSpec } from './types';
 import { ValidationError } from './validation';
 
-/** Focus the first text field inside `root`, else its first control, unless focus is already in one. */
-export function focusFirstControl(root: Element | null | undefined): void {
+/** The first text field inside `root`, else its first control; null when focus is already in one. */
+function controlToFocus(root: Element): HTMLElement | null {
   const active = document.activeElement;
 
-  if (!root || (active && root.contains(active) && active.matches('input, select, textarea'))) return;
+  if (active && root.contains(active) && active.matches('input, select, textarea')) return null;
 
   const typable = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=search]):not([disabled]), textarea:not([disabled])';
   const any = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
-  (root.querySelector<HTMLElement>(typable) ?? root.querySelector<HTMLElement>(any))?.focus();
+  return root.querySelector<HTMLElement>(typable) ?? root.querySelector<HTMLElement>(any);
+}
+
+/** Focus the first text field inside `root`, else its first control, unless focus is already in one. */
+export function focusFirstControl(root: Element | null | undefined): void {
+  if (root) controlToFocus(root)?.focus();
 }
 
 /**
@@ -34,21 +39,19 @@ export function focusFirstControl(root: Element | null | undefined): void {
  */
 export function focusFirstInvalidField(root: Element): void {
   for (const field of Array.from(root.querySelectorAll('.ResourceForm-field.has-error'))) {
-    focusFirstControl(field);
+    let control = controlToFocus(field);
 
-    const focused = document.activeElement;
-
-    if (!field.contains(focused)) continue;
-
-    if (focused instanceof HTMLInputElement && focused.type === 'radio') {
+    if (control instanceof HTMLInputElement && control.type === 'radio') {
+      const { name } = control;
       const chosen = field.querySelectorAll<HTMLInputElement>('input[type=radio]:checked:not([disabled])');
 
-      Array.from(chosen)
-        .find((radio) => radio.name === focused.name)
-        ?.focus();
+      control = Array.from(chosen).find((radio) => radio.name === name) ?? control;
     }
 
-    return;
+    // Once: leaving a control validates its field, which clears the error of an unchanged one.
+    control?.focus();
+
+    if (field.contains(document.activeElement)) return;
   }
 }
 

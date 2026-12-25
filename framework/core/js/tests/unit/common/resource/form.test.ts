@@ -748,6 +748,24 @@ describe('ResourceForm focus after a save that was not accepted', () => {
     expect(document.activeElement).toBe(root.querySelector('input[value=large]'));
   });
 
+  test("a radio group whose untouched choice the client's check refused keeps its error when it gets the focus", async () => {
+    m.mount(root, null);
+    clearDescriptorCache();
+    serve(descriptor([fd('title', 'string', { default: 'extra large', constraints: { maxLength: 5 } }), fd('name', 'string')]));
+    inputs.title = ({ stream }) =>
+      ['small', 'extra large'].map((size) => m('input[type=radio][name=title]', { value: size, checked: stream() === size }));
+    m.mount(root, { view: () => m(LockedWhileSaving as any, { definition: new ResourceDefinition<Thing>('things') }) });
+    await flush();
+    m.redraw.sync();
+
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    m.redraw.sync();
+
+    expect(document.activeElement).toBe(root.querySelector('input[value="extra large"]'));
+    expect(root.querySelector('.ResourceForm-field--title [role=alert]')).not.toBeNull();
+  });
+
   describe('when the first refused field has no control', () => {
     const bothRefused = [
       { detail: 'Taken', source: { pointer: '/data/attributes/title' } },
