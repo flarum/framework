@@ -181,7 +181,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
     items.add(
       'submit',
       <div className="Form-group">
-        <Button className="Button Button--primary Button--block" type="submit" loading={this.loading}>
+        <Button className="Button Button--primary Button--block" type="submit" loading={this.loading} disabled={this.loading}>
           {app.translator.trans('core.admin.create_user.submit_button')}
         </Button>
       </div>,
@@ -219,7 +219,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
           // A dismissed modal can't show it any more: `false` leaves it to the default handler.
           const dismissed = !this.element.isConnected || this.element.classList.contains('out');
           const result = dismissed ? false : await this.onerror(error);
-          // For any other error the modal shows only a generic message, and the default handler rethrows it.
+          // Only an API error's message reaches the user; anything else must still reach the console.
           shown = error instanceof RequestError;
 
           return result;

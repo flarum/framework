@@ -76,6 +76,18 @@ describe('CreateUserModal', () => {
     expect(pageAlerts()).toBe('');
   });
 
+  test('sends no second request when the submit button is clicked again while the first is pending', () => {
+    const request = jest.spyOn(m, 'request').mockReturnValue(new Promise(() => {}));
+    const submitButton = root.querySelector<HTMLButtonElement>('button[type=submit]')!;
+
+    submitButton.click();
+    m.redraw.sync();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    submitButton.click();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   test.each([
     ['an error', new Error('The response could not be stored.')],
     ['undefined', undefined],
