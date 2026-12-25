@@ -580,6 +580,33 @@ describe('RelationInput', () => {
       expect(out).not.toHaveElement('.ResourceRelationInput-error');
     });
 
+    test('a search shows that it is loading below the options still listed', async () => {
+      const out = await picker({ search: true });
+      expect(out).not.toHaveElement('.LoadingIndicator');
+
+      out.setValue('.ResourceRelationInput-search', 'x');
+      jest.advanceTimersByTime(RelationInput.SEARCH_DELAY);
+      out.redraw();
+
+      expect(labels(out)).toEqual(['Item 1', 'Item 2']);
+      expect(out).toHaveElement('.ResourceRelationInput-list + .LoadingIndicator-container[role=status]');
+
+      await settle(out);
+
+      expect(out).not.toHaveElement('.LoadingIndicator');
+    });
+
+    test('the first load shows that it is loading below the current selection', async () => {
+      const out = mq(RelationInput, { type: 'groups', multiple: true, display: 'name', stream: Stream([model('9')]) });
+
+      expect(labels(out)).toEqual(['Item 9']);
+      expect(out.find('.LoadingIndicator')).toHaveLength(1);
+
+      await settle(out);
+
+      expect(out).not.toHaveElement('.LoadingIndicator');
+    });
+
     test('a retry that fails too can be repeated', async () => {
       const out = await failedPicker();
       respond.mockImplementationOnce(fail);

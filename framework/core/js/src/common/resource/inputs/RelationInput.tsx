@@ -126,10 +126,6 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
   }
 
   multipleView(): Mithril.Children {
-    if (this.isLoading && !this.items.length) {
-      return <LoadingIndicator display="inline" size="small" />;
-    }
-
     const selectedIds = this.selected().map((item) => item.id());
 
     return (
@@ -148,6 +144,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
   footerView(): Mithril.Children {
     if (this.attrs.multiple && this.failed && !this.loaded) return this.errorView();
     if (this.hasMore) return this.moreButton();
+    if (this.attrs.multiple && this.isLoading) return <LoadingIndicator display="inline" size="small" />;
 
     return null;
   }
