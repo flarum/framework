@@ -76,14 +76,14 @@ class Registrar
      */
     public function rebuild(): void
     {
-        (new InstalledRecord($this->translator, $this->installPath))->syncFromLock();
+        (new InstalledRecord($this->translator, $this->installPath, $this->workDir))->syncFromLock();
         $this->install();
         @unlink($this->workDir.'/'.self::REGISTERED);
     }
 
     protected function registerWith(?string $snapshot): void
     {
-        (new InstalledRecord($this->translator, $this->installPath))->syncFromLock();
+        (new InstalledRecord($this->translator, $this->installPath, $this->workDir))->syncFromLock();
 
         $dry = $this->composer->run(['install', '--no-scripts', '--dry-run']);
         if ($dry['code'] !== 0) {

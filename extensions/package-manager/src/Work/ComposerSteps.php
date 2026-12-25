@@ -30,6 +30,7 @@ use Flarum\ExtensionManager\Host\Verdict;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Plan\CoreOverrides;
 use Flarum\ExtensionManager\Plan\LockDiff;
+use Flarum\ExtensionManager\Plan\SourceArchive;
 use Flarum\ExtensionManager\Prune\Pruner;
 use Flarum\ExtensionManager\Prune\Retention;
 use Flarum\ExtensionManager\Run\NotYet;
@@ -65,6 +66,15 @@ class ComposerSteps implements Steps
     protected bool $webDoesNotAnswer = false;
 
     public const SWAP = 'put the new files in place';
+
+    /** The plan step that finds downloads for packages with only a git source; see findArchives(). */
+    public const ARCHIVES = 'find downloads at git hosts';
+
+    /** Seconds of one request findArchives() spends asking, before it lets the next request go on. */
+    protected const ARCHIVE_BUDGET = 15;
+
+    /** Asks for one package cut off by the host this many times end it as "no download". */
+    protected const ARCHIVE_ATTEMPTS = 3;
 
     public const BRIDGE_STARTED = SwapFinisher::BRIDGE_STARTED;
 
@@ -109,7 +119,7 @@ class ComposerSteps implements Steps
     public function itemsFor(string $phase, Run $run): array
     {
         return match ($phase) {
-            'plan' => ['check the site', 'work out what changes', 'check file permissions'],
+            'plan' => ['check the site', 'work out what changes', self::ARCHIVES, 'check file permissions'],
             'fetch' => array_map(fn (Change $c) => $c->package, $this->downloadable()),
             // One item: see Apply\Swapper for why the swaps are not spread over steps.
             'apply' => $this->plan() === [] ? [] : [self::SWAP],
@@ -125,7 +135,7 @@ class ComposerSteps implements Steps
              * all cost and no update, and it is what let a run that moved
              * nothing look exactly like one that did (live box, 2026-10-13).
              */
-            'finalise' => is_file($this->workDir.'/plan.json') && $this->plan() === []
+            'finalise' => is_file($this->workDir.'/plan.json') && $this->plan() === [] && ($this->planFile()['metadataOnly'] ?? []) === []
                 ? []
                 : ['register', 'migrations', 'assets', 'caches', 'code cache', 'check the site again', 'tidy the trash'],
             default => [],
@@ -180,6 +190,7 @@ class ComposerSteps implements Steps
             'plan' => match ($item) {
                 'check the site' => $this->baseline(),
                 'check file permissions' => $this->checkPermissions(),
+                self::ARCHIVES => $this->findArchives(),
                 default => $this->resolve(),
             },
             'fetch' => $this->fetchOne($item),
@@ -297,13 +308,32 @@ class ComposerSteps implements Steps
          * record of what has to happen to make them agree again.
          */
         $changes = (new LockDiff())->between($before, $after);
-        $sources = (new LockDiff())->sources($after);
         $reasons = (new LockDiff())->reasons($changes, $after, $this->requested);
         $abandoned = (new LockDiff())->abandoned($changes, $after, $this->abandonedList ? ($this->abandonedList)() : null);
 
+        /*
+         * A metapackage is metadata only: Composer puts no files in vendor/
+         * for it, so neither does a swap. It stays in the lock and the record.
+         */
+        $metapackages = (new LockDiff())->metapackages($after);
+        $files = array_values(array_filter($changes, fn (Change $c) => ! in_array($c->package, $metapackages, true)));
+        $metadataOnly = array_values(array_filter($changes, fn (Change $c) => in_array($c->package, $metapackages, true)));
+
+        /*
+         * Packages with only a git source are asked about by the next step,
+         * not here: this step is the resolve, and a request the host cuts off
+         * while it waits for a forge would start the resolve over.
+         */
+        $fromSource = array_map(
+            fn (array $package) => ['source' => (array) ($package['source'] ?? []), 'path' => LockDiff::isPath($package)],
+            (new LockDiff())->withoutArchive($files, $after)
+        );
+
         $plan = (string) json_encode([
-            'changes' => array_map(fn (Change $c) => $c->toArray(), $changes),
-            'sources' => $sources,
+            'changes' => array_map(fn (Change $c) => $c->toArray(), $files),
+            'metadataOnly' => array_map(fn (Change $c) => $c->toArray(), $metadataOnly),
+            'sources' => (new LockDiff())->sources($after),
+            'fromSource' => $fromSource,
             'reasons' => $reasons,
             'abandoned' => $abandoned,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
@@ -333,6 +363,150 @@ class ComposerSteps implements Steps
         $note = $raised === [] ? $note : implode('; ', $raised).'. '.$note;
 
         return $abandoned === [] ? $note : $note.'. '.$this->abandonedNote($abandoned);
+    }
+
+    /**
+     * An address for each package that has only a git source, worked out
+     * from it and asked before anything moves; see SourceArchive.
+     *
+     * Its own step, after the plan is written, and checkpointed: each answer
+     * is kept in archives.json as it comes, a request asks for at most
+     * ARCHIVE_BUDGET seconds and then lets the next one go on, and a package
+     * whose asking was cut off ARCHIVE_ATTEMPTS times counts as having no
+     * download. A host that ends requests early still gets to the end.
+     *
+     * A package with no download, or from a path repository, stops the plan
+     * here, named, with the way out. Failing the plan phase puts the manifests
+     * back (see doItem), so nothing has been downloaded or moved.
+     */
+    protected function findArchives(): ?string
+    {
+        $plan = $this->planFile();
+        $pending = (array) ($plan['fromSource'] ?? []);
+
+        if ($pending === []) {
+            return null;
+        }
+
+        $path = $this->workDir.'/archives.json';
+        $found = is_file($path) ? (array) json_decode((string) file_get_contents($path), true) : [];
+        $deadline = microtime(true) + $this->archiveBudget();
+        $asked = 0;
+
+        foreach ($pending as $name => $package) {
+            if (isset($found[$name]['url']) || ($found[$name]['done'] ?? false)) {
+                continue;
+            }
+
+            // At least one a request, or a short limit would never get anywhere.
+            if ($asked > 0 && microtime(true) + 2 * Fetcher::PROBE_SECONDS > $deadline) {
+                throw new NotYet($this->translator->trans('flarum-extension-manager.api.composer.archives_continuing', ['done' => count(array_filter($found, fn ($f) => ! empty($f['done']))), 'count' => count($pending)]));
+            }
+
+            $attempts = (int) ($found[$name]['attempts'] ?? 0) + 1;
+            $found[$name] = ['attempts' => $attempts, 'done' => false];
+            $this->saveArchives($path, $found);
+
+            $url = $package['path'] || $attempts > self::ARCHIVE_ATTEMPTS ? null : $this->fetcher->archiveFor((array) $package['source']);
+            $found[$name] = ['attempts' => $attempts, 'done' => true, 'url' => $url];
+            $this->saveArchives($path, $found);
+            $asked++;
+        }
+
+        $none = [];
+        $paths = [];
+
+        foreach ($pending as $name => $package) {
+            $url = $found[$name]['url'] ?? null;
+
+            if ($url === null) {
+                if ($package['path']) {
+                    $paths[] = $name;
+                } else {
+                    $none[] = $name;
+                }
+
+                continue;
+            }
+
+            $plan['sources'][$name] = ['url' => $url, 'type' => 'zip', 'reference' => SourceArchive::commit((array) $package['source']), 'shasum' => null, 'from' => 'source'];
+        }
+
+        if ($none !== [] || $paths !== []) {
+            throw new RuntimeException($this->noArchive($none, $paths));
+        }
+
+        $json = (string) json_encode($plan, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+
+        if (@file_put_contents($this->workDir.'/plan.json', $json) !== strlen($json)) {
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.plan_unwritable', ['path' => $this->workDir.'/plan.json']));
+        }
+
+        return $this->translator->trans('flarum-extension-manager.api.composer.archives_found', ['count' => count($pending), 'packages' => implode(', ', array_keys($pending))]);
+    }
+
+    protected function archiveBudget(): float
+    {
+        return self::ARCHIVE_BUDGET;
+    }
+
+    /** @param array<string,array<string,mixed>> $found */
+    protected function saveArchives(string $path, array $found): void
+    {
+        $json = (string) json_encode($found, JSON_UNESCAPED_SLASHES);
+
+        if (@file_put_contents($path, $json) !== strlen($json)) {
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $path]));
+        }
+    }
+
+    /**
+     * Why, then the way out: the Composer commands for what was asked for,
+     * not for a dependency that the restored manifests may not even name,
+     * with any requirement this run was allowed to raise. Each command on a
+     * line of its own, because the error box does not wrap.
+     *
+     * @param list<string> $none
+     * @param list<string> $paths
+     */
+    protected function noArchive(array $none, array $paths): string
+    {
+        $why = implode(' ', array_filter([
+            $none === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_archive_at_source', ['packages' => implode(', ', $none), 'count' => count($none)]),
+            $paths === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_archive_path', ['packages' => implode(', ', $paths), 'count' => count($paths)]),
+            $this->translator->trans('flarum-extension-manager.api.composer.no_archive_way_out'),
+        ]));
+
+        return wordwrap($why, 80)."\n\n".implode("\n", self::wayOut($this->mode, $this->requested, $this->repin));
+    }
+
+    /**
+     * @param list<string> $requested
+     * @param array<string,string> $repin
+     * @return list<string>
+     */
+    public static function wayOut(string $mode, array $requested, array $repin = []): array
+    {
+        $names = implode(' ', $requested);
+
+        if ($mode === 'install') {
+            return ["composer require $names"];
+        }
+
+        if ($mode === 'remove') {
+            return ["composer remove $names"];
+        }
+
+        $lines = [];
+
+        if ($repin !== []) {
+            $pins = array_map(fn (string $package, string $version) => '"'.$package.':'.$version.'"', array_keys($repin), $repin);
+            $lines[] = 'composer require --no-update '.implode(' ', $pins);
+        }
+
+        $lines[] = "composer update $names --with-dependencies";
+
+        return $lines;
     }
 
     protected function resolveFailure(string $output): string
