@@ -261,9 +261,10 @@ class DescriptorHintsTest extends TestCase
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'objectWithProperties'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'pureCase'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'caseAsField'));
+        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'emptyField'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'unconditional'));
 
-        $unreadable = ['partlyReadable', 'unreadable', 'withoutValueList', 'closure', 'object', 'objectWithProperties', 'pureCase', 'caseAsField'];
+        $unreadable = ['partlyReadable', 'unreadable', 'withoutValueList', 'closure', 'object', 'objectWithProperties', 'pureCase', 'caseAsField', 'emptyField'];
 
         foreach ($unreadable as $name) {
             $this->assertTrue($log->hasWarningThatContains("on field [$name] of resource [scratch-conditional]"), $name);
@@ -476,6 +477,8 @@ class ScratchConditionalResource extends ScratchHintedResource
                 ->visibleWhen(['rule' => 'if', 'fields' => ['code'], 'values' => [HintedSuit::Hearts]]),
             Schema\Str::make('caseAsField')
                 ->visibleWhen(['rule' => 'with', 'fields' => [HintedColour::Red]]),
+            Schema\Str::make('emptyField')
+                ->visibleWhen('with:,'),
             Schema\Str::make('unconditional')
                 ->visibleWhen('with:code')
                 ->ui(['visibleWhen' => null]),

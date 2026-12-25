@@ -328,7 +328,8 @@ class FieldDescriber
     }
 
     /**
-     * Normalizes the conditions given to `visibleWhen()`. Those that can't be read are dropped.
+     * Normalizes the conditions given to `visibleWhen()`. Those that can't be read
+     * or that name an empty field are dropped.
      *
      * @return list<array{rule: string, fields: list<string>, values?: list<string|null>}>
      */
@@ -380,7 +381,7 @@ class FieldDescriber
             }
         }
 
-        return $conditions;
+        return array_values(array_filter($conditions, fn (array $condition) => ! in_array('', $condition['fields'], true)));
     }
 
     /**
