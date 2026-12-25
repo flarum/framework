@@ -316,6 +316,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     isLatest: () => boolean
   ): Promise<void> {
     pages.isLoading = true;
+    m.redraw();
 
     try {
       const page = await fetchPage(append ? pages.items.length : 0);

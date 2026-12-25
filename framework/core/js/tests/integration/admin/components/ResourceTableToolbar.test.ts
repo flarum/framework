@@ -531,6 +531,49 @@ describe('ResourceTable toolbar', () => {
     });
   });
 
+  test('a search typed into a relationship menu shows that it is loading until its response arrives', async () => {
+    const wait = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));
+    // Nothing here calls `m.redraw()`: the redraw the menu's records ask for runs in the next frame.
+    const nextFrame = () => wait(50);
+    const served = find.getMockImplementation()!;
+    let respond!: () => void;
+
+    find.mockImplementation((type: string, params: any) =>
+      type === 'owners' && params.filter ? new Promise((resolve) => (respond = () => resolve(results([owners[1]])))) : served(type, params)
+    );
+
+    const definition = new ResourceDefinition<Gadget>('gadgets');
+    const root = document.body.appendChild(document.createElement('div'));
+    const group = (selector: string) => root.querySelector<HTMLElement>(`.ResourceTable-filterGroupItem--owner ${selector}`);
+    m.mount(root, { view: () => m(ResourceTable as any, { definition }) });
+
+    try {
+      await nextFrame();
+      root.querySelector<HTMLElement>('.ResourceTable-filterPanel .Dropdown-toggle')!.click();
+      await nextFrame();
+      expect(group('button[data-value="7"]')).not.toBeNull();
+      expect(group('[role=status]')).toBeNull();
+
+      const search = group('input[type=search]') as HTMLInputElement;
+      search.value = '8';
+      search.dispatchEvent(new Event('input'));
+      await wait(RelationInput.SEARCH_DELAY);
+      await nextFrame();
+
+      expect(group('[role=status]')).not.toBeNull();
+
+      respond();
+      await nextFrame();
+
+      expect(group('[role=status]')).toBeNull();
+      expect(group('button[data-value="7"]')).toBeNull();
+      expect(group('button[data-value="8"]')).not.toBeNull();
+    } finally {
+      m.mount(root, null);
+      root.remove();
+    }
+  });
+
   test('the settings menu holds the column toggles, "Export CSV" and the phone sort select', async () => {
     const { out } = await rendered();
 

@@ -587,22 +587,6 @@ describe('RelationInput', () => {
       expect(out).not.toHaveElement('.ResourceRelationInput-error');
     });
 
-    test('a search shows that it is loading below the options still listed', async () => {
-      const out = await picker({ search: true });
-      expect(out).not.toHaveElement('.LoadingIndicator');
-
-      out.setValue('.ResourceRelationInput-search', 'x');
-      jest.advanceTimersByTime(RelationInput.SEARCH_DELAY);
-      out.redraw();
-
-      expect(labels(out)).toEqual(['Item 1', 'Item 2']);
-      expect(out).toHaveElement('.ResourceRelationInput-list + .LoadingIndicator-container[role=status]');
-
-      await settle(out);
-
-      expect(out).not.toHaveElement('.LoadingIndicator');
-    });
-
     test('the first load shows that it is loading below the current selection', async () => {
       const out = mq(RelationInput, { type: 'groups', multiple: true, display: 'name', stream: Stream([model('9')]) });
 
@@ -853,6 +837,71 @@ describe('RelationInput', () => {
       await respond({ ids: ['1', '2'] });
 
       expect(focused()).toBe('Item 9');
+    });
+  });
+
+  describe('a typed search, until its response arrives', () => {
+    let root: HTMLElement;
+    let respond: () => void;
+
+    const wait = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));
+    // Nothing here calls `m.redraw()`: the redraw the picker asks for runs in the next frame.
+    const nextFrame = () => wait(50);
+
+    beforeEach(() => {
+      const page = (...ids: string[]) => Object.assign(ids.map(model), { payload: { links: {} } });
+
+      jest.spyOn(app.store, 'find').mockImplementation(((type: string, params: any) => {
+        if (type === 'resource-schemas') return Promise.reject({ status: 404 });
+        if (!params.filter) return Promise.resolve(page('1', '2'));
+
+        return new Promise((resolve) => (respond = () => resolve(page('3'))));
+      }) as any);
+
+      root = document.body.appendChild(document.createElement('div'));
+    });
+
+    afterEach(() => {
+      m.mount(root, null);
+      root.remove();
+    });
+
+    async function searching(attrs: Record<string, unknown>) {
+      m.mount(root, { view: () => m(RelationInput as any, { type: 'groups', display: 'name', search: true, ...attrs }) });
+      root.querySelector('select')?.focus();
+      await nextFrame();
+
+      const search = root.querySelector<HTMLInputElement>('.ResourceRelationInput-search')!;
+      search.value = 'x';
+      search.dispatchEvent(new Event('input'));
+      await wait(RelationInput.SEARCH_DELAY);
+      await nextFrame();
+    }
+
+    test('a multiple picker shows that it is loading below the options still listed', async () => {
+      const labels = () => Array.from(root.querySelectorAll('.ResourceRelationInput-item'), (item) => item.textContent);
+      await searching({ multiple: true, stream: Stream([]) });
+
+      expect(labels()).toEqual(['Item 1', 'Item 2']);
+      expect(root.querySelector('.ResourceRelationInput-list + [role=status]')).not.toBeNull();
+
+      respond();
+      await nextFrame();
+
+      expect(labels()).toEqual(['Item 3']);
+      expect(root.querySelector('[role=status]')).toBeNull();
+    });
+
+    test('a single picker shows that it is loading as its last option', async () => {
+      const values = () => Array.from(root.querySelectorAll('option'), (option) => option.value);
+      await searching({ multiple: false, stream: Stream(null) });
+
+      expect(values()).toEqual(['', '1', '2', 'loading']);
+
+      respond();
+      await nextFrame();
+
+      expect(values()).toEqual(['', '3']);
     });
   });
 
