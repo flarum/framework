@@ -42,7 +42,9 @@ export default class UserListTable extends ResourceTable<User, UserListTableAttr
   }
 
   containerClassName(): string {
-    const state = !this.list.getPages().length ? 'loading' : this.list.isLoading() ? 'loadingPage' : 'loaded';
+    let state = 'loaded';
+
+    if (this.list.isLoading()) state = this.list.getPages().length ? 'loadingPage' : 'loading';
 
     return classList(super.containerClassName(), 'UserListPage-grid', `UserListPage-grid--${state}`);
   }

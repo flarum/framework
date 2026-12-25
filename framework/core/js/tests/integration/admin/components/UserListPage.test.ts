@@ -13,6 +13,7 @@ import Button from '../../../../src/common/components/Button';
 import EditUserModal from '../../../../src/common/components/EditUserModal';
 import Modal from '../../../../src/common/components/Modal';
 import { extend, override } from '../../../../src/common/extend';
+import RequestError from '../../../../src/common/utils/RequestError';
 import { BooleanGambit } from '../../../../src/common/query/IGambit';
 import type Model from '../../../../src/common/Model';
 import type User from '../../../../src/common/models/User';
@@ -508,6 +509,16 @@ describe('UserListPage', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  test('the grid is not marked as loading after a failed first request', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    respond(() => Promise.reject(new RequestError(500, '', { url: '/api/users' } as any, {} as any)));
+
+    const { out } = await rendered();
+
+    expect(out).toHaveElement('.UserListPage-grid.UserListPage-grid--loaded');
+    expect(out).not.toHaveElement('.UserListPage-grid--loading');
   });
 
   test('onremove cancels a pending search', async () => {
