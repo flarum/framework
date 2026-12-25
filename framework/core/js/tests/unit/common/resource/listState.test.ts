@@ -235,6 +235,26 @@ describe('ResourceListState', () => {
     expect(find).toHaveBeenLastCalledWith('things', expect.objectContaining({ filter: { '-active': '1' } }));
   });
 
+  test.each([
+    ['the URL', () => setUrl('filter[-status]=1')],
+    ['a saved view', () => ViewPreferences.save('things', { filter: { status: '0' } })],
+  ])('a "No" in %s is dropped when the negatable filter lists its values without it', async (_, open) => {
+    class Negatable extends ResourceDefinition<Thing> {
+      filters() {
+        const items = super.filters();
+
+        return items.setContent('status', { ...items.get('status'), negatable: true });
+      }
+    }
+
+    open();
+    const state = await loaded(new Negatable('things'));
+
+    expect(state.getFilter('status')).toBe('');
+    expect((find.mock.calls.at(-1) as any)[1].filter).toBeUndefined();
+    expect(urlQuery().get('filter[-status]')).toBeNull();
+  });
+
   test('clearFilters keeps the search and resets to page 1', async () => {
     setUrl('q=knife&filter%5Bstatus%5D=live&page=2');
     const state = await loaded();

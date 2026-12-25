@@ -121,7 +121,10 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
 
         if (offered !== undefined) filter[match[1]] ??= offered;
       } else if (match[1].startsWith('-') && this.isNegatable(match[1].slice(1))) {
-        filter[match[1].slice(1)] = value === '1' ? '0' : '';
+        const negated = match[1].slice(1);
+        const offered = this.offeredValue(negated, value === '1' ? '0' : '');
+
+        if (offered !== undefined) filter[negated] = offered;
       }
     });
 
