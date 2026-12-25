@@ -94,6 +94,9 @@ class FlarumFieldUiTest extends TestCase
             'required_with_all' => ['required_with_all:firstName,lastName', $withAll],
             'if' => ['if:postKind,inProgress,On hold,DONE', $if],
             'required_if' => ['required_if:postKind,inProgress,On hold,DONE', $if],
+            'requiredWith' => ['requiredWith:displayName', $with],
+            'required-if' => ['required-if:postKind,inProgress,On hold,DONE', $if],
+            'RequiredIf' => ['RequiredIf:postKind,inProgress,On hold,DONE', $if],
         ];
     }
 
@@ -128,6 +131,12 @@ class FlarumFieldUiTest extends TestCase
             'ifDeclined' => ['ifDeclined', 'ifDeclined'],
             'if_declined' => ['if_declined', 'ifDeclined'],
             'required_if_declined' => ['required_if_declined', 'ifDeclined'],
+            'requiredWith' => ['requiredWith', 'with'],
+            'required-with' => ['required-with', 'with'],
+            'RequiredWithAll' => ['RequiredWithAll', 'withAll'],
+            'requiredIfAccepted' => ['requiredIfAccepted', 'ifAccepted'],
+            'With' => ['With', 'with'],
+            'with-all' => ['with-all', 'withAll'],
         ];
     }
 
@@ -162,8 +171,8 @@ class FlarumFieldUiTest extends TestCase
         return [
             'an unknown rule' => [['rule' => 'sometimes', 'fields' => ['x']]],
             'an unknown rule as a string' => ['sometimes:x'],
-            'a camel-cased required rule' => [['rule' => 'requiredWith', 'fields' => ['x']]],
-            'a camel-cased required rule as a string' => ['requiredWith:x'],
+            'a required rule that is no condition' => [['rule' => 'requiredArrayKeys', 'fields' => ['x']]],
+            'a required rule that is no condition as a string' => ['requiredArrayKeys:x'],
             'a rule name with parameters' => [['rule' => 'with:x', 'fields' => ['y']]],
             'no field' => [['rule' => 'with', 'fields' => []]],
             'no field as a string' => ['with'],

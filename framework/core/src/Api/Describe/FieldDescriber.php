@@ -351,7 +351,7 @@ class FieldDescriber
                 continue;
             }
 
-            $rule = str_starts_with($rule, 'required_') ? $rule : 'required_'.$rule;
+            $rule = str_starts_with(RuleHints::ruleNames([$rule])[0] ?? '', 'required_') ? $rule : 'required_'.$rule;
 
             if (is_string($condition)) {
                 array_push($conditions, ...RuleHints::requirements([$rule])['when']);
