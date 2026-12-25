@@ -12,6 +12,7 @@ import Select from '../../../common/components/Select';
 import Separator from '../../../common/components/Separator';
 import type Model from '../../../common/Model';
 import ItemList from '../../../common/utils/ItemList';
+import RequestError from '../../../common/utils/RequestError';
 import classList from '../../../common/utils/classList';
 import extractText from '../../../common/utils/extractText';
 import {
@@ -120,8 +121,8 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
       })
       .catch((error) => {
         console.error(`ResourceTable(${definition.type}):`, error);
-        // A failed list request has already shown its error.
-        this.loadError = !this.bar;
+        // A failed list request has already shown its error; a failed descriptor request shows none.
+        this.loadError = !this.bar || !(error instanceof RequestError);
       })
       .finally(() => m.redraw());
   }

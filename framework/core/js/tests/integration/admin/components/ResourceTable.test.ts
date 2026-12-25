@@ -256,8 +256,10 @@ describe('ResourceTable', () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
       });
 
+      const failed = (status: number) => Promise.reject(new RequestError(status, '', { url: '/api/things' } as any, {} as any));
+
       test('a failed first list request keeps the toolbar and does not say the list is empty; refresh loads the rows', async () => {
-        find.mockImplementationOnce(() => Promise.reject(new Error('500')));
+        find.mockImplementationOnce(() => failed(500));
 
         const out = await rendered();
 
@@ -276,7 +278,7 @@ describe('ResourceTable', () => {
 
       test('a saved filter that the server rejects can be cleared after the table is opened again', async () => {
         const answer = find.getMockImplementation()!;
-        find.mockImplementation((...args) => ((args[1] as any).filter?.status ? Promise.reject(new Error('422')) : answer(...args)));
+        find.mockImplementation((...args) => ((args[1] as any).filter?.status ? failed(422) : answer(...args)));
 
         const first = await rendered();
         first.click('.ResourceTable-filterGroupItem--status button[data-value=live]');
@@ -298,12 +300,31 @@ describe('ResourceTable', () => {
 
       test('a failed descriptor request shows the error box in place of the table', async () => {
         clearDescriptorCache();
-        find.mockImplementation(() => Promise.reject(new Error('403')));
+        find.mockImplementation(() => failed(403));
 
         const out = await rendered();
 
         expect(out).toHaveElement('.ResourceTable-error');
         expect(out).not.toHaveElement('.ResourceTable-toolbar');
+      });
+
+      test("an error in the definition's query() shows the error box, not an endless loading indicator", async () => {
+        class BrokenDefinition extends ResourceDefinition<Thing> {
+          query(): Record<string, unknown> {
+            throw new Error('broken query');
+          }
+        }
+
+        const out = await rendered({ definition: new BrokenDefinition('things') });
+
+        expect(out).toHaveElement('.ResourceTable-error');
+        expect(out).not.toHaveElement('.LoadingIndicator');
+      });
+
+      test('a response that cannot be read shows the error box', async () => {
+        find.mockImplementation(() => Promise.reject(new TypeError('unreadable response')));
+
+        expect(await rendered()).toHaveElement('.ResourceTable-error');
       });
     });
   });
