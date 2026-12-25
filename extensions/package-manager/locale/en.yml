@@ -648,6 +648,7 @@ flarum-extension-manager:
       nothing_moved_pinned: "Nothing moved, because {pins}. A newer version cannot be installed until that requirement is changed."
       nothing_to_do: "nothing to do"
       nothing_to_update: "Nothing to update — everything is already at the newest version it can be."
+      no_archive: "This update cannot be installed here: {packages} {count, plural, one {has} other {have}} no downloadable archive in the lock file (Packagist builds archives only for packages hosted on GitHub, GitLab or Bitbucket), and the Extension Manager cannot fetch {count, plural, one {it} other {them}} from source yet. Nothing was changed. Installing with Composer directly will work."
       permissions_not_checked: "File permissions not checked on this host"
       plan_unreadable: "The plan for this update at {path} could not be read, so the update stopped there. The disk may be full: free some space, then roll back and start again."
       permissions_ok: "Every file this update changes is writable"
