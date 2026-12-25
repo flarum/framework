@@ -90,7 +90,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
           />
         )}
         {this.attrs.multiple ? this.multipleView() : this.singleView()}
-        {this.attrs.multiple && this.failed && !this.loaded ? this.errorView() : this.hasMore && this.moreButton()}
+        {this.footerView()}
       </div>
     );
   }
@@ -143,6 +143,13 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
         ))}
       </div>
     );
+  }
+
+  footerView(): Mithril.Children {
+    if (this.attrs.multiple && this.failed && !this.loaded) return this.errorView();
+    if (this.hasMore) return this.moreButton();
+
+    return null;
   }
 
   moreButton(): Mithril.Children {

@@ -555,6 +555,7 @@ describe('RelationInput', () => {
 
       expect(out).not.toHaveElement('.ResourceRelationInput-search');
       expect(labels(out)).toEqual(['Item 9']);
+      expect(out).toHaveElement('.ResourceRelationInput-list + .ResourceRelationInput-error');
       expect(out.first('.ResourceRelationInput-error[role=alert] span').textContent).toBe(
         app.translator.trans('core.lib.resource.relation.load_error', {}, true)
       );
