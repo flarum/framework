@@ -156,6 +156,16 @@ class FlarumFieldUiTest extends TestCase
             'a camel-cased required rule' => [['rule' => 'requiredWith', 'fields' => ['x']]],
             'a camel-cased required rule as a string' => ['requiredWith:x'],
             'a rule name with parameters' => [['rule' => 'with:x', 'fields' => ['y']]],
+            'no field' => [['rule' => 'with', 'fields' => []]],
+            'no field as a string' => ['with'],
+            'no field to be accepted' => [['rule' => 'if_accepted', 'fields' => []]],
+            'no field to be accepted as a string' => ['if_accepted'],
+            'if without values' => [['rule' => 'if', 'fields' => ['x']]],
+            'if without values as a string' => ['if:x'],
+            'if with an empty list of values' => [['rule' => 'if', 'fields' => ['x'], 'values' => []]],
+            'if with a value that is not in a list' => [['rule' => 'if', 'fields' => ['x'], 'values' => 'y']],
+            'unless without values' => [['rule' => 'unless', 'fields' => ['x']]],
+            'unless without values as a string' => ['unless:x'],
         ];
     }
 }

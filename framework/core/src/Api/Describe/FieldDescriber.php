@@ -15,6 +15,7 @@ use Flarum\Api\Resource\AbstractDatabaseResource;
 use Flarum\Api\Schema\Type\Arr as FlarumArr;
 use Flarum\Foundation\Config;
 use Flarum\Locale\TranslatorInterface;
+use Illuminate\Support\Arr as ArrHelper;
 use Illuminate\Support\Str as StrHelper;
 use Psr\Log\LoggerInterface;
 use ReflectionMethod;
@@ -296,7 +297,7 @@ class FieldDescriber
         if (array_key_exists('visibleWhen', $ui)) {
             $given = $ui['visibleWhen'];
             $conditions = static::conditions($given);
-            $given = is_array($given) && isset($given['rule']) ? [$given] : (array) $given;
+            $given = is_array($given) && isset($given['rule']) ? [$given] : ArrHelper::wrap($given);
 
             if ($this->config->inDebugMode() && $unreadable = array_filter($given, fn (mixed $condition) => ! static::conditions([$condition]))) {
                 $this->logger->warning(sprintf(
@@ -361,7 +362,9 @@ class FieldDescriber
                     $entry['values'] = array_values(array_map(fn ($listed) => is_bool($listed) ? var_export($listed, true) : ($listed === null ? null : (string) $listed), $condition['values']));
                 }
 
-                $conditions[] = $entry;
+                if ($entry['fields'] && (! empty($entry['values']) || ! in_array($name, RuleHints::VALUES_CONDITIONS, true))) {
+                    $conditions[] = $entry;
+                }
             }
         }
 

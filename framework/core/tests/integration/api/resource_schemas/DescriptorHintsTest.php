@@ -243,12 +243,18 @@ class DescriptorHintsTest extends TestCase
 
         $this->assertSame([['rule' => 'with', 'fields' => ['code']]], $this->field($descriptor, 'partlyReadable')['ui']['visibleWhen']);
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'unreadable'));
+        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'withoutValueList'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'closure'));
+        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'object'));
+        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'objectWithProperties'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'unconditional'));
         $this->assertSame([
             'Unreadable visibleWhen condition(s) [{"rule":"sometimes","fields":["code"]}] on field [partlyReadable] of resource [scratch-conditional].',
             'Unreadable visibleWhen condition(s) ["requiredWith:code"] on field [unreadable] of resource [scratch-conditional].',
+            'Unreadable visibleWhen condition(s) [{"rule":"if","fields":["code"],"values":"a"}] on field [withoutValueList] of resource [scratch-conditional].',
             'Unreadable visibleWhen condition(s) [{}] on field [closure] of resource [scratch-conditional].',
+            'Unreadable visibleWhen condition(s) [{}] on field [object] of resource [scratch-conditional].',
+            'Unreadable visibleWhen condition(s) [{"rule":"with","fields":["code"]}] on field [objectWithProperties] of resource [scratch-conditional].',
         ], array_map(fn (LogRecord $record) => $record->message, $log->getRecords()));
         $this->assertTrue($log->hasWarningRecords());
     }
@@ -418,8 +424,14 @@ class ScratchConditionalResource extends ScratchHintedResource
                 ->visibleWhen([['rule' => 'sometimes', 'fields' => ['code']], 'with:code']),
             Schema\Str::make('unreadable')
                 ->visibleWhen('requiredWith:code'),
+            Schema\Str::make('withoutValueList')
+                ->visibleWhen(['rule' => 'if', 'fields' => ['code'], 'values' => 'a']),
             Schema\Str::make('closure')
                 ->ui(['visibleWhen' => fn () => true]),
+            Schema\Str::make('object')
+                ->ui(['visibleWhen' => (object) []]),
+            Schema\Str::make('objectWithProperties')
+                ->ui(['visibleWhen' => (object) ['rule' => 'with', 'fields' => ['code']]]),
             Schema\Str::make('unconditional')
                 ->visibleWhen('with:code')
                 ->ui(['visibleWhen' => null]),

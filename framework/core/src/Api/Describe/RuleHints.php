@@ -93,7 +93,7 @@ class RuleHints
     protected const array VALUE_CONDITIONS = ['if', 'unless', 'ifAccepted', 'ifDeclined'];
 
     /** Conditions whose remaining arguments are the values compared against. */
-    protected const array VALUES_CONDITIONS = ['if', 'unless'];
+    public const array VALUES_CONDITIONS = ['if', 'unless'];
 
     protected const array NOT_REQUIRED_RULES = ['required_array_keys'];
 
