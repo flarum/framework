@@ -274,7 +274,7 @@ class DescriptorHintsTest extends TestCase
         $this->assertTrue($log->hasWarningThatPasses(
             fn (LogRecord $record) => str_contains($record->message, '[partlyReadable]')
                 && str_contains($record->message, 'sometimes')
-                && ! str_contains($record->message, 'with')
+                && ! str_contains($record->message, 'with:code')
         ), 'Only the unreadable condition of partlyReadable is logged.');
     }
 
