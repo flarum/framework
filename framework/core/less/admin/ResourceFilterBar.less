@@ -36,6 +36,12 @@
     white-space: normal;
   }
 
+  // The default link colour alone is too close to the muted text beside it.
+  &-filterRetry {
+    .text-link();
+    text-decoration: underline;
+  }
+
   &-filterPanel {
     .Dropdown-menu {
       min-width: 280px;
