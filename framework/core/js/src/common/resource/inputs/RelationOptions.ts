@@ -49,7 +49,7 @@ export default class RelationOptions implements RelationPages {
     return RelationInput.fetchPage(this.type, { offset, limit: this.pageSize, query: this.query });
   }
 
-  /** After a failure: the next page when the query's items are shown, else the first. */
+  /** After a failure: the next page after a failed "Load more", else the first. */
   retry(): Promise<void> {
     return this.load(this.items.length > 0 && this.loaded);
   }

@@ -260,6 +260,25 @@ describe('RelationOptions', () => {
         expect(ids(options)).toEqual(['1', '2', '3']);
       });
 
+      test('retrying a failed reload loads the first page again, with the same records still shown', async () => {
+        serveFailingOnce(
+          () => listCalls().length === 2,
+          (params) => (params.page.offset === 0 ? results(['1', '2'], true) : results(['3'], false))
+        );
+        const options = new RelationOptions('users', 2);
+
+        await options.loadItems();
+        await options.loadItems();
+
+        expect(options.failed).toBe(true);
+        expect(ids(options)).toEqual(['1', '2']);
+
+        await options.retry();
+
+        expect(options.failed).toBe(false);
+        expect(ids(options)).toEqual(['1', '2']);
+      });
+
       test('retrying a failed "Load more" once a new search is typed sends that search once and shows only its records', async () => {
         serveFailingOnce(
           (params) => params.page.offset === 2,
