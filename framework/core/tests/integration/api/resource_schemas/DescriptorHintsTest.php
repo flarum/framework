@@ -234,6 +234,14 @@ class DescriptorHintsTest extends TestCase
     }
 
     #[Test]
+    public function visible_when_reads_a_backed_enum_case_as_its_value()
+    {
+        $field = $this->field($this->requestDescriptor('scratch-hinted'), 'visibleByCase');
+
+        $this->assertSame([['rule' => 'if', 'fields' => ['colour'], 'values' => ['r']]], $field['ui']['visibleWhen']);
+    }
+
+    #[Test]
     public function unreadable_visible_when_conditions_are_dropped_and_logged_in_debug_mode()
     {
         $log = new TestHandler();
@@ -247,6 +255,8 @@ class DescriptorHintsTest extends TestCase
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'closure'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'object'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'objectWithProperties'));
+        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'pureCase'));
+        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'caseAsField'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'unconditional'));
         $this->assertSame([
             'Unreadable visibleWhen condition(s) [{"rule":"sometimes","fields":["code"]}] on field [partlyReadable] of resource [scratch-conditional].',
@@ -255,6 +265,8 @@ class DescriptorHintsTest extends TestCase
             'Unreadable visibleWhen condition(s) [{}] on field [closure] of resource [scratch-conditional].',
             'Unreadable visibleWhen condition(s) [{}] on field [object] of resource [scratch-conditional].',
             'Unreadable visibleWhen condition(s) [{"rule":"with","fields":["code"]}] on field [objectWithProperties] of resource [scratch-conditional].',
+            'Unreadable visibleWhen condition(s) [{"rule":"if","fields":["code"],"values":[0]}] on field [pureCase] of resource [scratch-conditional].',
+            'Unreadable visibleWhen condition(s) [{"rule":"with","fields":["r"]}] on field [caseAsField] of resource [scratch-conditional].',
         ], array_map(fn (LogRecord $record) => $record->message, $log->getRecords()));
         $this->assertTrue($log->hasWarningRecords());
     }
@@ -375,6 +387,8 @@ class ScratchHintedResource extends AbstractDatabaseResource
                 ->visibleWhen([['rule' => 'with', 'fields' => ['code']], 'required_without:colour']),
             Schema\Str::make('visibleByShorthand')
                 ->visibleWhen('with:visibleByShape'),
+            Schema\Str::make('visibleByCase')
+                ->visibleWhen(['rule' => 'if', 'fields' => ['colour'], 'values' => [HintedColour::Red]]),
             Schema\Str::make('visibleBySpelling')
                 ->visibleWhen([
                     ['rule' => 'required_with', 'fields' => ['code']],
@@ -432,6 +446,10 @@ class ScratchConditionalResource extends ScratchHintedResource
                 ->ui(['visibleWhen' => (object) []]),
             Schema\Str::make('objectWithProperties')
                 ->ui(['visibleWhen' => (object) ['rule' => 'with', 'fields' => ['code']]]),
+            Schema\Str::make('pureCase')
+                ->visibleWhen(['rule' => 'if', 'fields' => ['code'], 'values' => [HintedSuit::Hearts]]),
+            Schema\Str::make('caseAsField')
+                ->visibleWhen(['rule' => 'with', 'fields' => [HintedColour::Red]]),
             Schema\Str::make('unconditional')
                 ->visibleWhen('with:code')
                 ->ui(['visibleWhen' => null]),

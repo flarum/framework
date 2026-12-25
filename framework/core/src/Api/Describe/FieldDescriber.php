@@ -302,7 +302,7 @@ class FieldDescriber
             if ($this->config->inDebugMode() && $unreadable = array_filter($given, fn (mixed $condition) => ! static::conditions([$condition]))) {
                 $this->logger->warning(sprintf(
                     'Unreadable visibleWhen condition(s) %s on field [%s] of resource [%s].',
-                    json_encode(array_values($unreadable)),
+                    json_encode(array_values($unreadable), JSON_PARTIAL_OUTPUT_ON_ERROR),
                     $field->name,
                     $type
                 ));
@@ -356,10 +356,22 @@ class FieldDescriber
             if (is_string($condition)) {
                 array_push($conditions, ...RuleHints::requirements([$rule])['when']);
             } elseif (is_array($condition['fields'] ?? null) && ($name = RuleHints::conditionName($rule)) !== null) {
-                $entry = ['rule' => $name, 'fields' => array_values(array_map(fn ($field) => RuleHints::fieldName((string) $field), $condition['fields']))];
+                $fields = array_filter($condition['fields'], 'is_string');
+
+                if (count($fields) !== count($condition['fields'])) {
+                    continue;
+                }
+
+                $entry = ['rule' => $name, 'fields' => array_values(array_map(RuleHints::fieldName(...), $fields))];
 
                 if (isset($condition['values']) && is_array($condition['values'])) {
-                    $entry['values'] = array_values(array_map(fn ($listed) => is_bool($listed) ? var_export($listed, true) : ($listed === null ? null : (string) $listed), $condition['values']));
+                    $values = array_map(fn (mixed $listed) => $listed instanceof BackedEnum ? $listed->value : $listed, $condition['values']);
+
+                    if (array_filter($values, fn (mixed $listed) => $listed !== null && ! is_scalar($listed))) {
+                        continue;
+                    }
+
+                    $entry['values'] = array_values(array_map(fn ($listed) => is_bool($listed) ? var_export($listed, true) : ($listed === null ? null : (string) $listed), $values));
                 }
 
                 if ($entry['fields'] && (! empty($entry['values']) || ! in_array($name, RuleHints::VALUES_CONDITIONS, true))) {

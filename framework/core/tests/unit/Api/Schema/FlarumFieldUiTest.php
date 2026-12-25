@@ -141,6 +141,15 @@ class FlarumFieldUiTest extends TestCase
     }
 
     #[Test]
+    public function a_backed_enum_case_is_read_as_its_value()
+    {
+        $this->assertSame(
+            [['rule' => 'if', 'fields' => ['kind'], 'values' => ['event', '2', 'b']]],
+            FieldDescriber::conditions(['rule' => 'if', 'fields' => ['kind'], 'values' => [ConditionKind::Event, ConditionLevel::High, 'b']])
+        );
+    }
+
+    #[Test]
     #[DataProvider('unreadableConditions')]
     public function a_condition_that_cannot_be_read_is_dropped(string|array $condition)
     {
@@ -166,6 +175,30 @@ class FlarumFieldUiTest extends TestCase
             'if with a value that is not in a list' => [['rule' => 'if', 'fields' => ['x'], 'values' => 'y']],
             'unless without values' => [['rule' => 'unless', 'fields' => ['x']]],
             'unless without values as a string' => ['unless:x'],
+            'a value that is a pure enum case' => [['rule' => 'if', 'fields' => ['x'], 'values' => ['y', ConditionSuit::Hearts]]],
+            'a value that is an object' => [['rule' => 'if', 'fields' => ['x'], 'values' => ['y', (object) []]]],
+            'a value that is an array' => [['rule' => 'if', 'fields' => ['x'], 'values' => ['y', ['z']]]],
+            'a field that is a backed enum case' => [['rule' => 'with', 'fields' => ['x', ConditionKind::Event]]],
+            'a field that is a pure enum case' => [['rule' => 'with', 'fields' => ['x', ConditionSuit::Hearts]]],
+            'a field that is an object' => [['rule' => 'with', 'fields' => ['x', (object) []]]],
+            'a field that is an array' => [['rule' => 'with', 'fields' => ['x', ['y']]]],
+            'a field that is a number' => [['rule' => 'with', 'fields' => ['x', 1]]],
+            'a field that is null' => [['rule' => 'with', 'fields' => ['x', null]]],
         ];
     }
+}
+
+enum ConditionKind: string
+{
+    case Event = 'event';
+}
+
+enum ConditionLevel: int
+{
+    case High = 2;
+}
+
+enum ConditionSuit
+{
+    case Hearts;
 }
