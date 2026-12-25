@@ -21,6 +21,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\Search\UserSearcher;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use stdClass;
 
@@ -94,6 +95,28 @@ class SearchManagerMetadataTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('methodCallables')]
+    public function a_method_callable_extender_description_receives_the_actor(callable $description)
+    {
+        $this->extend(
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->addFilter(UserSearcher::class, CustomMetadataFilter::class)
+                ->describeFilter(UserSearcher::class, 'customMetadata', $description)
+        );
+
+        $this->assertSame(['kind' => 'boolean'], $this->describedFilters($this->admin())['customMetadata']);
+        $this->assertArrayNotHasKey('customMetadata', $this->describedFilters($this->member()));
+    }
+
+    public static function methodCallables(): array
+    {
+        return [
+            'instance method' => [[new CustomMetadataDescription(), 'describe']],
+            'static method' => [[CustomMetadataDescription::class, 'describeStatically']],
+        ];
+    }
+
+    #[Test]
     public function a_resource_searched_by_another_driver_is_described_with_its_fulltext_and_no_filters()
     {
         $this->extend((new Extend\SearchDriver(ExternalSearchDriver::class))->addSearcher(User::class, UserSearcher::class));
@@ -151,6 +174,18 @@ class SearchManagerMetadataTest extends TestCase
     }
 
     #[Test]
+    public function a_filter_with_an_empty_extender_description_is_still_listed()
+    {
+        $this->extend(
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->addFilter(UserSearcher::class, CustomMetadataFilter::class)
+                ->describeFilter(UserSearcher::class, 'customMetadata', [])
+        );
+
+        $this->assertArrayHasKey('customMetadata', $this->describedFilters($this->admin()));
+    }
+
+    #[Test]
     public function an_extender_description_wins_over_the_interface()
     {
         $this->extend(
@@ -185,6 +220,19 @@ class CustomMetadataFilter implements FilterInterface
 
     public function filter(SearchState $state, string|array $value, bool $negate): void
     {
+    }
+}
+
+class CustomMetadataDescription
+{
+    public function describe(User $actor): ?array
+    {
+        return self::describeStatically($actor);
+    }
+
+    public static function describeStatically(User $actor): ?array
+    {
+        return $actor->isAdmin() ? ['kind' => 'boolean'] : null;
     }
 }
 

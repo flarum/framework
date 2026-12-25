@@ -117,7 +117,7 @@ class SearchManager
             if (isset($registered[$key])) {
                 $description = $registered[$key];
 
-                if (! is_array($description)) {
+                if (! is_array($description) || is_callable($description)) {
                     $description = ContainerUtil::wrapCallback($description, $this->container)($actor);
                 }
             } else {
