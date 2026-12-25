@@ -400,6 +400,137 @@ describe('ResourceTable toolbar', () => {
     expect(out).toHaveElement('.ResourceTable-filterGroupItem--owner button[data-value="8"]');
   });
 
+  describe('a press on "Retry" or "Load more" in a relationship menu', () => {
+    type Response = { ids: string[]; next?: boolean } | 'fails';
+    let root: HTMLElement;
+    let respond: (response: Response) => Promise<void>;
+
+    const group = (selector: string) => root.querySelector<HTMLButtonElement>(`.ResourceTable-filterGroupItem--owner ${selector}`)!;
+    const focused = () => (document.activeElement as HTMLElement).dataset.value;
+
+    beforeEach(() => {
+      const served = find.getMockImplementation()!;
+      let answer: (response: Response) => void;
+
+      find.mockImplementation((type: string, ...rest: unknown[]) => {
+        if (type !== 'owners') return served(type, ...rest);
+
+        return new Promise((resolve, reject) => {
+          answer = (response) => {
+            if (response === 'fails') return reject(new Error('500'));
+
+            const records = response.ids.map((id) => app.store.pushObject({ type: 'owners', id, attributes: { name: `Owner ${id}` } } as any)!);
+            resolve(Object.assign(records, { payload: { links: response.next ? { next: '…' } : {} } }));
+          };
+        });
+      });
+
+      respond = async (response) => {
+        answer(response);
+        await flush();
+        m.redraw.sync();
+      };
+
+      // In the document, because detached elements can't take focus.
+      root = document.body.appendChild(document.createElement('div'));
+    });
+
+    afterEach(() => {
+      m.mount(root, null);
+      root.remove();
+    });
+
+    async function openedMenu(response: Response) {
+      const definition = new ResourceDefinition<Gadget>('gadgets');
+      m.mount(root, { view: () => m(ResourceTable as any, { definition }) });
+      await flush();
+      await flush();
+      m.redraw.sync();
+
+      root.querySelector<HTMLElement>('.ResourceTable-filterPanel .Dropdown-toggle')!.click();
+      await flush();
+      await respond(response);
+    }
+
+    async function press(name: string) {
+      const button = group(`.ResourceTable-filter${name}`);
+      button.focus();
+      button.click();
+      await flush();
+      m.redraw.sync();
+
+      expect(document.activeElement).toBe(button);
+      expect(group('.LoadingIndicator')).toBeTruthy();
+    }
+
+    test.each([
+      ['the last page', false],
+      ['a page with more to follow', true],
+    ])('"Retry" that brings %s moves the focus to the first record it brought', async (_, next) => {
+      await openedMenu('fails');
+
+      await press('Retry');
+      await respond({ ids: ['7', '8'], next });
+
+      expect(focused()).toBe('7');
+    });
+
+    test('"Retry" that fails again keeps the focus', async () => {
+      await openedMenu('fails');
+
+      await press('Retry');
+      await respond('fails');
+
+      expect(document.activeElement).toBe(group('.ResourceTable-filterRetry'));
+    });
+
+    test.each([
+      ['the last page', false],
+      ['a page with more to follow', true],
+    ])('"Load more" that brings %s moves the focus to the first record it brought', async (_, next) => {
+      await openedMenu({ ids: ['7', '8'], next: true });
+
+      await press('More');
+      await respond({ ids: ['9', '10'], next });
+
+      expect(focused()).toBe('9');
+    });
+
+    test('"Load more" that fails moves the focus to "Retry", whose records then get it', async () => {
+      await openedMenu({ ids: ['7', '8'], next: true });
+
+      await press('More');
+      await respond('fails');
+
+      expect(document.activeElement).toBe(group('.ResourceTable-filterRetry'));
+
+      await press('Retry');
+      await respond({ ids: ['9'] });
+
+      expect(focused()).toBe('9');
+    });
+
+    test('"Load more" that brings nothing new moves the focus to the last record', async () => {
+      await openedMenu({ ids: ['7', '8'], next: true });
+
+      await press('More');
+      await respond({ ids: ['8'] });
+
+      expect(focused()).toBe('8');
+    });
+
+    test('a second press while it loads leaves the menu open and sends no other request', async () => {
+      await openedMenu({ ids: ['7', '8'], next: true });
+
+      await press('More');
+      const sent = find.mock.calls.length;
+      await press('More');
+
+      expect(find).toHaveBeenCalledTimes(sent);
+      expect(root.querySelector('.ResourceTable-filterPanel')!.classList).toContain('open');
+    });
+  });
+
   test('the settings menu holds the column toggles, "Export CSV" and the phone sort select', async () => {
     const { out } = await rendered();
 

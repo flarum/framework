@@ -11,6 +11,7 @@ import classList from '../../../common/utils/classList';
 import extractText from '../../../common/utils/extractText';
 import type Stream from '../../../common/utils/Stream';
 import { rangeLabel, relatedModel, TEXT_FILTER_TYPES } from '../../../common/resource/inputs/filterValues';
+import RelationInput from '../../../common/resource/inputs/RelationInput';
 import RelationOptions from '../../../common/resource/inputs/RelationOptions';
 import type InputFactory from '../../../common/resource/inputs/InputFactory';
 import { relatedRecordLabel, splitList } from '../../../common/resource/resolvers';
@@ -362,37 +363,53 @@ export default class ResourceFilterBar<M extends Model = Model> {
       items.push(
         <div className="ResourceTable-filterError" role="alert" onclick={(e: MouseEvent) => e.stopPropagation()}>
           <span>{app.translator.trans('core.lib.resource.relation.load_error')}</span>
-          {!options.isLoading && (
-            <Button
-              className="Button Button--link ResourceTable-filterRetry"
-              onclick={(e: MouseEvent) => {
-                e.stopPropagation();
-                options.retry();
-              }}
-            >
-              {app.translator.trans('core.lib.resource.relation.retry_button')}
-            </Button>
-          )}
+          <Button
+            className="Button Button--link ResourceTable-filterRetry"
+            loading={options.isLoading}
+            onclick={(e: MouseEvent) => {
+              e.stopPropagation();
+              this.loadFromButton(e, key, options, options.retry());
+            }}
+          >
+            {app.translator.trans('core.lib.resource.relation.retry_button')}
+          </Button>
         </div>
       );
-    } else if (options.isLoading) {
-      items.push(<LoadingIndicator display="block" size="small" />);
     } else if (options.hasMore) {
       items.push(
         <Button
-          className="ResourceTable-filterMore"
-          icon="fas fa-angle-down"
+          className={classList('ResourceTable-filterMore', { disabled: options.isLoading })}
+          icon={options.isLoading ? <LoadingIndicator containerClassName="Button-icon" display="inline" size="small" /> : 'fas fa-angle-down'}
           onclick={(e: MouseEvent) => {
+            // Button's `loading` drops `onclick`, and a second press would then close the menu.
             e.stopPropagation();
-            options.loadMore();
+            if (!options.isLoading) this.loadFromButton(e, key, options, options.loadMore());
           }}
         >
           {app.translator.trans('core.lib.resource.relation.load_more')}
         </Button>
       );
+    } else if (options.isLoading) {
+      items.push(<LoadingIndicator display="block" size="small" />);
     }
 
     return items;
+  }
+
+  /** Moves the keyboard focus to the first record the load brings, if the pressed button goes with it. */
+  protected loadFromButton(event: MouseEvent, key: string, options: RelationOptions, load: Promise<void>): Promise<void> {
+    const button = event.currentTarget as HTMLElement;
+    const menu = button.closest('.Dropdown-menu')!;
+    const known = options.loaded ? options.items.length : 0;
+
+    return RelationInput.keepFocus(button, load, () => {
+      const brought = options.items.slice(known).map((model) => model.id());
+      const controls = Array.from(menu.getElementsByClassName(`ResourceTable-filterGroupItem--${key}`)).flatMap((item) =>
+        Array.from(item.querySelectorAll<HTMLElement>('input, button'))
+      );
+
+      return controls.find((control) => brought.includes(control.dataset.value)) ?? controls[controls.length - 1];
+    });
   }
 
   control(key: string, filter: Filter): Mithril.Children {
