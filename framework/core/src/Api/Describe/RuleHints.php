@@ -359,6 +359,16 @@ class RuleHints
     }
 
     /**
+     * The client's name for a `required_*` rule given without parameters, or null when it knows none.
+     */
+    public static function conditionName(string $rule): ?string
+    {
+        [$name, $parameters] = static::split($rule);
+
+        return $parameters ? null : (self::REQUIRED_CONDITIONS[$name] ?? null);
+    }
+
+    /**
      * @param list<mixed> $rules
      */
     public static function hasConditionalRules(array $rules): bool

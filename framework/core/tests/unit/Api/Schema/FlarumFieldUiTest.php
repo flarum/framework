@@ -96,4 +96,66 @@ class FlarumFieldUiTest extends TestCase
             'required_if' => ['required_if:postKind,inProgress,On hold,DONE', $if],
         ];
     }
+
+    #[Test]
+    #[DataProvider('ruleNames')]
+    public function both_forms_of_a_condition_read_the_same_rule_names(string $rule, string $expected)
+    {
+        $this->assertSame([['rule' => $expected, 'fields' => ['postKind'], 'values' => ['a']]], FieldDescriber::conditions(['rule' => $rule, 'fields' => ['postKind'], 'values' => ['a']]));
+        $this->assertSame($expected, FieldDescriber::conditions("$rule:postKind,a")[0]['rule'] ?? null);
+    }
+
+    public static function ruleNames(): array
+    {
+        return [
+            'with' => ['with', 'with'],
+            'required_with' => ['required_with', 'with'],
+            'withAll' => ['withAll', 'withAll'],
+            'with_all' => ['with_all', 'withAll'],
+            'required_with_all' => ['required_with_all', 'withAll'],
+            'without' => ['without', 'without'],
+            'required_without' => ['required_without', 'without'],
+            'withoutAll' => ['withoutAll', 'withoutAll'],
+            'without_all' => ['without_all', 'withoutAll'],
+            'required_without_all' => ['required_without_all', 'withoutAll'],
+            'if' => ['if', 'if'],
+            'required_if' => ['required_if', 'if'],
+            'unless' => ['unless', 'unless'],
+            'required_unless' => ['required_unless', 'unless'],
+            'ifAccepted' => ['ifAccepted', 'ifAccepted'],
+            'if_accepted' => ['if_accepted', 'ifAccepted'],
+            'required_if_accepted' => ['required_if_accepted', 'ifAccepted'],
+            'ifDeclined' => ['ifDeclined', 'ifDeclined'],
+            'if_declined' => ['if_declined', 'ifDeclined'],
+            'required_if_declined' => ['required_if_declined', 'ifDeclined'],
+        ];
+    }
+
+    #[Test]
+    public function both_forms_of_a_condition_strip_the_prefix_of_a_field()
+    {
+        $expected = [['rule' => 'with', 'fields' => ['displayName', 'groups']]];
+
+        $this->assertSame($expected, FieldDescriber::conditions('with:attributes.displayName,relationships.groups'));
+        $this->assertSame($expected, FieldDescriber::conditions(['rule' => 'with', 'fields' => ['attributes.displayName', 'relationships.groups']]));
+    }
+
+    #[Test]
+    #[DataProvider('unreadableConditions')]
+    public function a_condition_that_cannot_be_read_is_dropped(string|array $condition)
+    {
+        $this->assertSame([], FieldDescriber::conditions([$condition]));
+        $this->assertSame([['rule' => 'with', 'fields' => ['a']]], FieldDescriber::conditions([$condition, 'with:a']));
+    }
+
+    public static function unreadableConditions(): array
+    {
+        return [
+            'an unknown rule' => [['rule' => 'sometimes', 'fields' => ['x']]],
+            'an unknown rule as a string' => ['sometimes:x'],
+            'a camel-cased required rule' => [['rule' => 'requiredWith', 'fields' => ['x']]],
+            'a camel-cased required rule as a string' => ['requiredWith:x'],
+            'a rule name with parameters' => [['rule' => 'with:x', 'fields' => ['y']]],
+        ];
+    }
 }

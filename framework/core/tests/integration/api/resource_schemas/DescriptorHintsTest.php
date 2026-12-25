@@ -27,6 +27,7 @@ use Flarum\User\User;
 use Laminas\Diactoros\ServerRequest;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Test;
 use Tobyz\JsonApiServer\Schema\Type;
 
@@ -42,6 +43,7 @@ class DescriptorHintsTest extends TestCase
             (new Extend\ApiResource(ScratchModeratedResource::class))
                 ->describable()
                 ->rowAbilities(['edit' => 'canModerate', 'delete' => null]),
+            (new Extend\ApiResource(ScratchConditionalResource::class))->describable(),
             (new Extend\SearchDriver(DatabaseSearchDriver::class))
                 ->addFilter(GroupSearcher::class, ScratchColourFilter::class)
                 ->addFilter(GroupSearcher::class, ScratchConventionFilter::class)
@@ -58,6 +60,16 @@ class DescriptorHintsTest extends TestCase
             User::find(1),
             new ServerRequest
         );
+    }
+
+    private function requestDescriptor(string $type): array
+    {
+        $response = $this->send($this->request('GET', "/api/resource-schemas/$type", ['authenticatedAs' => 1]));
+        $body = (string) $response->getBody();
+
+        $this->assertSame(200, $response->getStatusCode(), $body);
+
+        return json_decode($body, true)['data']['attributes'];
     }
 
     private function field(array $descriptor, string $name): array
@@ -211,6 +223,49 @@ class DescriptorHintsTest extends TestCase
     }
 
     #[Test]
+    public function visible_when_reads_the_spellings_of_the_string_form_in_the_array_form()
+    {
+        $field = $this->field($this->describe(), 'visibleBySpelling');
+
+        $this->assertSame([
+            ['rule' => 'with', 'fields' => ['code']],
+            ['rule' => 'withAll', 'fields' => ['code', 'groups']],
+        ], $field['ui']['visibleWhen']);
+    }
+
+    #[Test]
+    public function unreadable_visible_when_conditions_are_dropped_and_logged_in_debug_mode()
+    {
+        $log = new TestHandler();
+        $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
+
+        $descriptor = $this->requestDescriptor('scratch-conditional');
+
+        $this->assertSame([['rule' => 'with', 'fields' => ['code']]], $this->field($descriptor, 'partlyReadable')['ui']['visibleWhen']);
+        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'unreadable'));
+        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'closure'));
+        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'unconditional'));
+        $this->assertSame([
+            'Unreadable visibleWhen condition(s) [{"rule":"sometimes","fields":["code"]}] on field [partlyReadable] of resource [scratch-conditional].',
+            'Unreadable visibleWhen condition(s) ["requiredWith:code"] on field [unreadable] of resource [scratch-conditional].',
+            'Unreadable visibleWhen condition(s) [{}] on field [closure] of resource [scratch-conditional].',
+        ], array_map(fn (LogRecord $record) => $record->message, $log->getRecords()));
+        $this->assertTrue($log->hasWarningRecords());
+    }
+
+    #[Test]
+    public function unreadable_visible_when_conditions_are_not_logged_outside_debug_mode()
+    {
+        $this->config('debug', false);
+
+        $log = new TestHandler();
+        $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
+
+        $this->assertArrayNotHasKey('ui', $this->field($this->requestDescriptor('scratch-conditional'), 'unreadable'));
+        $this->assertSame([], $log->getRecords());
+    }
+
+    #[Test]
     public function unknown_ui_keys_are_logged_in_debug_mode()
     {
         $log = new TestHandler();
@@ -314,6 +369,11 @@ class ScratchHintedResource extends AbstractDatabaseResource
                 ->visibleWhen([['rule' => 'with', 'fields' => ['code']], 'required_without:colour']),
             Schema\Str::make('visibleByShorthand')
                 ->visibleWhen('with:visibleByShape'),
+            Schema\Str::make('visibleBySpelling')
+                ->visibleWhen([
+                    ['rule' => 'required_with', 'fields' => ['code']],
+                    ['rule' => 'with_all', 'fields' => ['attributes.code', 'relationships.groups']],
+                ]),
             Schema\Str::make('typo')
                 ->ui(['colum' => 1]),
             Schema\Str::make('typedReadOnly')
@@ -339,6 +399,30 @@ class ScratchHintedResource extends AbstractDatabaseResource
                 ->get(fn () => true),
             Schema\Boolean::make('canDelete')
                 ->get(fn () => true),
+        ];
+    }
+}
+
+class ScratchConditionalResource extends ScratchHintedResource
+{
+    public function type(): string
+    {
+        return 'scratch-conditional';
+    }
+
+    public function fields(): array
+    {
+        return [
+            Schema\Str::make('code'),
+            Schema\Str::make('partlyReadable')
+                ->visibleWhen([['rule' => 'sometimes', 'fields' => ['code']], 'with:code']),
+            Schema\Str::make('unreadable')
+                ->visibleWhen('requiredWith:code'),
+            Schema\Str::make('closure')
+                ->ui(['visibleWhen' => fn () => true]),
+            Schema\Str::make('unconditional')
+                ->visibleWhen('with:code')
+                ->ui(['visibleWhen' => null]),
         ];
     }
 }

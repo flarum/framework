@@ -294,7 +294,18 @@ class FieldDescriber
         }
 
         if (array_key_exists('visibleWhen', $ui)) {
-            $conditions = static::conditions($ui['visibleWhen']);
+            $given = $ui['visibleWhen'];
+            $conditions = static::conditions($given);
+            $given = is_array($given) && isset($given['rule']) ? [$given] : (array) $given;
+
+            if ($this->config->inDebugMode() && $unreadable = array_filter($given, fn (mixed $condition) => ! static::conditions([$condition]))) {
+                $this->logger->warning(sprintf(
+                    'Unreadable visibleWhen condition(s) %s on field [%s] of resource [%s].',
+                    json_encode(array_values($unreadable)),
+                    $field->name,
+                    $type
+                ));
+            }
 
             if ($conditions) {
                 $ui['visibleWhen'] = $conditions;
@@ -333,11 +344,18 @@ class FieldDescriber
         $conditions = [];
 
         foreach ($value as $condition) {
+            $rule = is_array($condition) ? ($condition['rule'] ?? null) : $condition;
+
+            if (! is_string($rule)) {
+                continue;
+            }
+
+            $rule = str_starts_with($rule, 'required_') ? $rule : 'required_'.$rule;
+
             if (is_string($condition)) {
-                $rule = str_starts_with($condition, 'required_') ? $condition : 'required_'.$condition;
                 array_push($conditions, ...RuleHints::requirements([$rule])['when']);
-            } elseif (is_array($condition) && is_string($condition['rule'] ?? null) && is_array($condition['fields'] ?? null)) {
-                $entry = ['rule' => $condition['rule'], 'fields' => array_values(array_map('strval', $condition['fields']))];
+            } elseif (is_array($condition['fields'] ?? null) && ($name = RuleHints::conditionName($rule)) !== null) {
+                $entry = ['rule' => $name, 'fields' => array_values(array_map(fn ($field) => RuleHints::fieldName((string) $field), $condition['fields']))];
 
                 if (isset($condition['values']) && is_array($condition['values'])) {
                     $entry['values'] = array_values(array_map(fn ($listed) => is_bool($listed) ? var_export($listed, true) : ($listed === null ? null : (string) $listed), $condition['values']));
