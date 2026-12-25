@@ -327,8 +327,10 @@ class DescriptorHintsTest extends TestCase
     public function the_values_of_a_filter_are_published_as_strings()
     {
         $descriptor = $this->requestDescriptor('scratch-hinted');
+        $level = $this->filter($descriptor, 'level');
 
-        $this->assertSame(['1', '2'], $this->filter($descriptor, 'level')['enum']);
+        $this->assertSame(['1', '2'], $level['enum']);
+        $this->assertSame('1', $level['default']);
         $this->assertArrayNotHasKey('enum', $this->filter($descriptor, 'convention'));
     }
 
@@ -338,7 +340,27 @@ class DescriptorHintsTest extends TestCase
         $case = $this->filter($this->requestDescriptor('scratch-hinted'), 'case');
 
         $this->assertSame(['r', 'untranslated'], $case['enum']);
+        $this->assertSame('r', $case['default']);
         $this->assertSame(['r' => 'Red'], $case['enumLabels']);
+    }
+
+    #[Test]
+    public function the_values_of_a_filter_are_published_as_a_list_whatever_their_keys()
+    {
+        $this->extend(
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->describeFilter(GroupSearcher::class, 'convention', [
+                    'kind' => 'enum',
+                    'enum' => [2 => 'a', 5 => 'b'],
+                    'enumLabels' => ['b' => 'Second'],
+                ])
+        );
+
+        $filter = $this->filter($this->requestDescriptor('scratch-hinted'), 'convention');
+
+        $this->assertSame(['a', 'b'], $filter['enum']);
+        $this->assertSame(['b' => 'Second'], $filter['enumLabels']);
+        $this->assertArrayNotHasKey('default', $filter);
     }
 }
 
@@ -559,7 +581,7 @@ class ScratchLevelFilter extends ScratchNoopFilter
 
     public function describe(User $actor): ?array
     {
-        return ['kind' => 'enum', 'enum' => [1, 2]];
+        return ['kind' => 'enum', 'enum' => [1, 2], 'default' => 1];
     }
 }
 
@@ -572,7 +594,7 @@ class ScratchCaseFilter extends ScratchNoopFilter
 
     public function describe(User $actor): ?array
     {
-        return ['kind' => 'enum', 'enum' => HintedColour::cases(), 'enumLabels' => ['r' => 'Red']];
+        return ['kind' => 'enum', 'enum' => HintedColour::cases(), 'default' => HintedColour::Red, 'enumLabels' => ['r' => 'Red']];
     }
 }
 

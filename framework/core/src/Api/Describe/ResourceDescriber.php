@@ -487,7 +487,13 @@ class ResourceDescriber
                     ?? ucfirst(str_replace('_', ' ', $snake)));
 
             if (! empty($description['enum'])) {
-                $enum = $description['enum'] = array_map(fn (mixed $value) => (string) ($value instanceof BackedEnum ? $value->value : $value), $description['enum']);
+                $asString = fn (mixed $value) => (string) ($value instanceof BackedEnum ? $value->value : $value);
+                $enum = $description['enum'] = array_values(array_map($asString, $description['enum']));
+
+                if (isset($description['default'])) {
+                    $description['default'] = $asString($description['default']);
+                }
+
                 $labels = [];
 
                 foreach ((array) ($description['enumLabels'] ?? []) as $value => $enumLabel) {
