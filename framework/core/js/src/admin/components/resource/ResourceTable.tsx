@@ -90,6 +90,8 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
   fields: ItemList<Field<M>> | null = null;
   bar: ResourceFilterBar<M> | null = null;
   loadError: boolean = false;
+  /** Whether `loadError` is the server refusing the descriptor for lack of permission. */
+  permissionDenied: boolean = false;
   csv!: CsvExport<M>;
   protected unfloatMenus: (() => void) | null = null;
 
@@ -123,6 +125,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
         console.error(`ResourceTable(${definition.type}):`, error);
         // A failed list request has already shown its error; a failed descriptor request shows none.
         this.loadError = !this.bar || !(error instanceof RequestError);
+        this.permissionDenied = this.loadError && error instanceof RequestError && error.status === 403;
       })
       .finally(() => m.redraw());
   }
@@ -142,7 +145,9 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
       return (
         <div className={classList(className, 'ResourceTable-error')}>
           <Alert type="error" dismissible={false}>
-            {app.translator.trans('core.admin.resource.table.load_error')}
+            {this.permissionDenied
+              ? app.translator.trans('core.admin.resource.table.permission_denied')
+              : app.translator.trans('core.admin.resource.table.load_error')}
           </Alert>
         </div>
       );

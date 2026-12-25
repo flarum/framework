@@ -759,7 +759,7 @@ core:
         filter_label: "{label}: {value}"
         filter_toggle_label: "{count, plural, =0 {Filter} one {Filter, # active} other {Filter, # active}}"
         filters_label: Active filters
-        load_error: This list could not be loaded. You may not have permission to manage it.
+        load_error: This list could not be loaded.
         next_button: Next
         no_results_description: Nothing matches your search or filters. Try changing or clearing them.
         no_results_title: No results
@@ -767,6 +767,7 @@ core:
         overridden_by_search: Overridden by the search
         page: "Page {page}"
         pagination_label: Pagination
+        permission_denied: This list could not be loaded. You may not have permission to manage it.
         previous_button: Previous
         refresh_button: => core.ref.refresh
         remove_filter_label: "Remove filter {label}"

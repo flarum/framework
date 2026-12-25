@@ -351,33 +351,62 @@ describe('ResourceTable', () => {
         expect(out.find('tr[data-id]')).toHaveLength(2);
       });
 
-      test('a failed descriptor request shows the error box in place of the table', async () => {
+      const expectNeutralError = (out: any) => {
+        const text = out.first('.ResourceTable-error').textContent;
+
+        expect(text).toBe(app.translator.trans('core.admin.resource.table.load_error', {}, true));
+        expect(text).not.toMatch(/permission/i);
+      };
+
+      test('a refused descriptor request shows an error box that names the missing permission, in place of the table', async () => {
         clearDescriptorCache();
         find.mockImplementation(() => failed(403));
 
         const out = await rendered();
 
-        expect(out).toHaveElement('.ResourceTable-error');
+        expect(out.first('.ResourceTable-error').textContent).toMatch(/permission/i);
         expect(out).not.toHaveElement('.ResourceTable-toolbar');
       });
 
-      test("an error in the definition's query() shows the error box, not an endless loading indicator", async () => {
-        class BrokenDefinition extends ResourceDefinition<Thing> {
-          query(): Record<string, unknown> {
-            throw new Error('broken query');
-          }
-        }
+      test.each([
+        ['a server error', 500],
+        ['no connection', 0],
+      ])('a descriptor request that fails with %s shows an error box without a word on permissions', async (_, status) => {
+        clearDescriptorCache();
+        find.mockImplementation(() => failed(status));
 
-        const out = await rendered({ definition: new BrokenDefinition('things') });
+        const out = await rendered();
 
-        expect(out).toHaveElement('.ResourceTable-error');
-        expect(out).not.toHaveElement('.LoadingIndicator');
+        expectNeutralError(out);
+        expect(out).not.toHaveElement('.ResourceTable-toolbar');
       });
+
+      test('a descriptor with a newer schemaVersion shows an error box without a word on permissions', async () => {
+        clearDescriptorCache();
+        find.mockImplementation(() => Promise.resolve({ payload: schemaDocument({ ...things, schemaVersion: things.schemaVersion + 1 }) }));
+
+        expectNeutralError(await rendered());
+      });
+
+      test.each(['fields', 'query'] as const)(
+        "an error in the definition's %s() shows an error box without a word on permissions, not an endless loading indicator",
+        async (method) => {
+          const definition = new ResourceDefinition<Thing>('things');
+          jest.spyOn(definition, method).mockImplementation(() => {
+            throw new Error(`broken ${method}`);
+          });
+
+          const out = await rendered({ definition });
+
+          expectNeutralError(out);
+          expect(out).not.toHaveElement('.LoadingIndicator');
+        }
+      );
 
       test('a response that cannot be read shows the error box', async () => {
         find.mockImplementation(() => Promise.reject(new TypeError('unreadable response')));
 
-        expect(await rendered()).toHaveElement('.ResourceTable-error');
+        expectNeutralError(await rendered());
       });
     });
   });
