@@ -1,6 +1,7 @@
 import app from '../../admin/app';
 import FormModal, { IFormModalAttrs } from '../../common/components/FormModal';
 import Button from '../../common/components/Button';
+import RequestError from '../../common/utils/RequestError';
 import extractText from '../../common/utils/extractText';
 import ItemList from '../../common/utils/ItemList';
 import Stream from '../../common/utils/Stream';
@@ -180,7 +181,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
     items.add(
       'submit',
       <div className="Form-group">
-        <Button className="Button Button--primary Button--block" type="submit" loading={this.loading}>
+        <Button className="Button Button--primary Button--block" type="submit" loading={this.loading} disabled={this.loading}>
           {app.translator.trans('core.admin.create_user.submit_button')}
         </Button>
       </div>,
@@ -209,20 +210,35 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
 
     this.loading = true;
 
+    let shown = false;
+
     app.store
       .createRecord<User>('users', {})
       .save(this.submitData(), {
-        errorHandler: this.onerror.bind(this),
+        errorHandler: async (error) => {
+          const dismissed = !this.element.isConnected || this.element.classList.contains('out');
+          // `false` lets the default handler show what a dismissed modal can't.
+          const result = dismissed ? false : await this.onerror(error);
+          // Only an API error's message reaches the user; anything else must still reach the console.
+          shown = error instanceof RequestError;
+
+          return result;
+        },
       })
-      .then((createdUser) => {
-        if (this.bulkAdd()) {
-          this.resetData();
-        } else {
-          this.hide();
+      .then(
+        (createdUser) => {
+          if (this.bulkAdd()) {
+            this.resetData();
+          } else {
+            this.hide();
+          }
+          this.attrs.onCreated?.(createdUser);
+          this.alertAttrs = null;
+        },
+        (error) => {
+          if (!shown) throw error;
         }
-        this.attrs.onCreated?.(createdUser);
-        this.alertAttrs = null;
-      })
+      )
       .finally(() => {
         this.bulkAdd(false);
         this.loaded();
