@@ -278,7 +278,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     return this.load(true);
   }
 
-  /** Moves the keyboard focus to the first option the load brings, if the pressed button goes with it. */
+  /** Keeps the keyboard focus when the load removes the pressed button: on the first option it brought, else on the last control. */
   protected loadFromButton(event: MouseEvent, load: Promise<void>): Promise<void> {
     const known = this.loaded ? this.items.length : 0;
 

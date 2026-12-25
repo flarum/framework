@@ -396,7 +396,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return items;
   }
 
-  /** Moves the keyboard focus to the first record the load brings, if the pressed button goes with it. */
+  /** Keeps the keyboard focus when the load removes the pressed button: on the first record it brought, else on the filter's last control. */
   protected loadFromButton(event: MouseEvent, key: string, options: RelationOptions, load: Promise<void>): Promise<void> {
     const button = event.currentTarget as HTMLElement;
     const menu = button.closest('.Dropdown-menu')!;

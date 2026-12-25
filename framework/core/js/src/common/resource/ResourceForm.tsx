@@ -17,8 +17,8 @@ import type { Field, FieldContext, FieldDescriptor, FormMode, InputSpec } from '
 import { ValidationError } from './validation';
 
 /**
- * Focus the first text field inside `root`, else its first control, unless focus is already in one. In a
- * radio group that is the chosen option.
+ * Focus the first text field inside `root`, else its first control, unless focus is already in one. A
+ * radio group is entered at its chosen option, as with Tab.
  */
 export function focusFirstControl(root: Element | null | undefined): void {
   const active = document.activeElement;
@@ -29,7 +29,6 @@ export function focusFirstControl(root: Element | null | undefined): void {
   const any = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
   const control = root.querySelector<HTMLInputElement>(typable) ?? root.querySelector<HTMLInputElement>(any);
-  // Radio buttons share a name: the chosen one is where the keyboard enters the group.
   const chosen =
     control?.type === 'radio' &&
     Array.from(root.querySelectorAll<HTMLInputElement>('input[type=radio]:checked:not([disabled])')).find((radio) => radio.name === control.name);

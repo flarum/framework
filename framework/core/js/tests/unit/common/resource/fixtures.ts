@@ -37,7 +37,6 @@ export function schemaDocument(d: ResourceDescriptor, type: string = 'things') {
   return { data: { type: 'resource-schemas', id: type, attributes: JSON.parse(JSON.stringify(d)) } };
 }
 
-/** What a request answered with a 500 rejects with. */
 export function requestError(): RequestError {
   return new RequestError(500, '', { url: '/api/things' } as any, {} as any);
 }
