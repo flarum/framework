@@ -476,6 +476,43 @@ describe('RelationInput', () => {
       expect(search).toHaveBeenCalledTimes(1);
       expect(values(out)).toEqual(['9', '3']);
     });
+
+    test.each([
+      ['the first search', false],
+      ['a search typed after a failed one', true],
+    ])('moving to the select while %s is loading waits for its response', async (_, failedBefore) => {
+      const out = mq(RelationInput, { type: 'categories', multiple: false, display: 'name', stream: Stream(model('9')) });
+
+      if (failedBefore) {
+        search.mockImplementationOnce(() => Promise.reject(new Error('500')));
+        out.setValue('.ResourceRelationInput-search', 'x');
+        await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+        search.mockClear();
+      }
+
+      let respond: (response: any) => void = () => {};
+      search.mockImplementationOnce(() => new Promise((resolve) => (respond = resolve)));
+
+      out.setValue('.ResourceRelationInput-search', 'xy');
+      await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+      await focusSelect(out);
+      respond(page('3'));
+      await jest.advanceTimersByTimeAsync(0);
+      out.redraw();
+
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(values(out)).toEqual(['9', '3']);
+    });
+
+    test('returning to the select while its first options are loading requests them once', async () => {
+      const out = mq(RelationInput, { type: 'categories', multiple: false, display: 'name', stream: Stream(model('9')) });
+
+      out.trigger('select', 'focus', {} as Event);
+      await focusSelect(out);
+
+      expect(jest.mocked(app.store.find).mock.calls.filter(([type]) => type === 'categories')).toHaveLength(1);
+      expect(values(out)).toEqual(['9', '1', '2']);
+    });
   });
 
   test('a response still in flight when search() starts its debounce is dropped', async () => {

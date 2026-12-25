@@ -112,7 +112,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
           value={value}
           disabled={this.attrs.disabled}
           onchange={(event: Event) => this.select((event.target as HTMLSelectElement).value)}
-          onfocus={() => this.loaded || this.loadItems()}
+          onfocus={() => this.loaded || this.isLoading || this.loadItems()}
         >
           {this.options().map((option) => (
             <option value={option.value} selected={option.value === value} disabled={option.disabled}>
