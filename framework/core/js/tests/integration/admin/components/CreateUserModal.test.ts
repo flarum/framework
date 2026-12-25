@@ -3,43 +3,36 @@ import { jest } from '@jest/globals';
 import m from 'mithril';
 import { app } from '../../../../src/admin';
 import CreateUserModal from '../../../../src/admin/components/CreateUserModal';
-import ModalManagerState from '../../../../src/common/states/ModalManagerState';
+import AlertManager from '../../../../src/common/components/AlertManager';
+import ModalManager from '../../../../src/common/components/ModalManager';
 import RequestError from '../../../../src/common/utils/RequestError';
 
 beforeAll(() => bootstrapAdmin());
 
 describe('CreateUserModal', () => {
+  const message = 'The username has already been taken.';
   let root: HTMLElement;
+  let modal: CreateUserModal;
 
   beforeAll(() => app.boot());
 
   beforeEach(() => {
     root = document.body.appendChild(document.createElement('div'));
+    m.mount(root, { view: () => [m(ModalManager, { state: app.modal }), m(AlertManager, { state: app.alerts })] });
+
+    app.modal.show(CreateUserModal, { oncreate: (vnode: any) => (modal = vnode.state) });
+    m.redraw.sync();
+    modal.username('ada');
+    modal.email('ada@machine.local');
   });
 
   afterEach(() => {
+    app.modal.close();
+    app.alerts.clear();
     m.mount(root, null);
     root.remove();
     jest.restoreAllMocks();
   });
-
-  function mountFilledModal() {
-    const animateHide = jest.fn();
-    let modal!: CreateUserModal;
-    m.mount(root, {
-      view: () =>
-        m(CreateUserModal as any, {
-          state: new ModalManagerState(),
-          animateShow: () => {},
-          animateHide,
-          oncreate: (vnode: any) => (modal = vnode.state),
-        }),
-    });
-    modal.username('ada');
-    modal.email('ada@machine.local');
-
-    return { modal, animateHide };
-  }
 
   // Jest owns the unhandled rejection event, so the end of the modal's promise chain is checked instead.
   function submit(): Promise<void> {
@@ -49,80 +42,134 @@ describe('CreateUserModal', () => {
     return chainEnd.mock.results[0].value as Promise<void>;
   }
 
-  function refuseRequest() {
-    const error = new RequestError(422, '{"errors":[]}', {} as any, {} as XMLHttpRequest);
-    jest.spyOn(m, 'request').mockRejectedValue(error as never);
+  function refusal() {
+    const errors = [{ detail: message, source: { pointer: '/data/attributes/username' } }];
 
-    return error;
+    return new RequestError(422, JSON.stringify({ errors }), {} as any, {} as XMLHttpRequest);
+  }
+
+  function pageAlerts() {
+    m.redraw.sync();
+
+    return root.querySelector('.AlertManager')!.textContent;
+  }
+
+  function expectUsableModal() {
+    m.redraw.sync();
+
+    expect(root.querySelector('.Modal:not(.out) input[name=username]:enabled')).not.toBeNull();
+    expect(modal.username()).toBe('ada');
+    expect(modal.email()).toBe('ada@machine.local');
   }
 
   test('stays usable, without an unhandled rejection, when the API refuses the user', async () => {
-    const message = 'The username has already been taken.';
-    const errors = [{ detail: message, source: { pointer: '/data/attributes/username' } }];
-    jest
-      .spyOn(m, 'request')
-      .mockImplementation(((options: any) =>
-        Promise.reject(new RequestError(422, JSON.stringify({ errors }), options, {} as XMLHttpRequest))) as never);
-
-    const { modal, animateHide } = mountFilledModal();
-
-    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    m.redraw.sync();
-    expect(root.querySelector('input[name=username]:disabled')).not.toBeNull();
-
-    // Jest itself fails the test on an unhandled rejection, but only while the test is still running.
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    m.redraw.sync();
-
-    expect(root.textContent).toContain(message);
-    expect(root.querySelector('input[name=username]:disabled')).toBeNull();
-    expect(animateHide).not.toHaveBeenCalled();
-    expect(modal.username()).toBe('ada');
-    expect(modal.email()).toBe('ada@machine.local');
-  });
-
-  test('stays usable, and reports the error, when storing the created user fails', async () => {
-    const error = new Error('The response could not be stored.');
-    jest.spyOn(m, 'request').mockResolvedValue({} as never);
-    jest.spyOn(app.store, 'pushPayload').mockImplementation(() => {
-      throw error;
-    });
-
-    const { modal, animateHide } = mountFilledModal();
+    jest.spyOn(m, 'request').mockRejectedValue(refusal() as never);
 
     const submission = submit();
     m.redraw.sync();
     expect(root.querySelector('input[name=username]:disabled')).not.toBeNull();
 
-    await expect(submission).rejects.toBe(error);
-    m.redraw.sync();
+    await expect(submission).resolves.toBeUndefined();
 
-    expect(root.querySelector('input[name=username]:disabled')).toBeNull();
-    expect(animateHide).not.toHaveBeenCalled();
-    expect(modal.username()).toBe('ada');
-    expect(modal.email()).toBe('ada@machine.local');
+    expectUsableModal();
+    expect(root.querySelector('.Modal')!.textContent).toContain(message);
+    expect(pageAlerts()).toBe('');
   });
 
-  test('reports the refused request when `onerror` rethrows it', async () => {
-    const error = refuseRequest();
-    const { modal } = mountFilledModal();
-    modal.onerror = (requestError) => {
-      throw requestError;
-    };
+  test.each([
+    ['an error', new Error('The response could not be stored.')],
+    ['undefined', undefined],
+  ])('stays usable, and reports the failure, when storing the created user throws %s', async (_thrown, reason) => {
+    jest.spyOn(m, 'request').mockResolvedValue({} as never);
+    jest.spyOn(app.store, 'pushPayload').mockImplementation(() => {
+      throw reason;
+    });
+
+    const submission = submit();
+    m.redraw.sync();
+    expect(root.querySelector('input[name=username]:disabled')).not.toBeNull();
+
+    await expect(submission).rejects.toBe(reason);
+
+    expectUsableModal();
+  });
+
+  test.each([
+    [
+      'rethrows it',
+      (error: RequestError) => {
+        throw error;
+      },
+    ],
+    ['rejects with it', (error: RequestError) => Promise.reject(error)],
+  ])('reports the refused request when `onerror` %s', async (_outcome, onerror) => {
+    const error = refusal();
+    jest.spyOn(m, 'request').mockRejectedValue(error as never);
+    modal.onerror = onerror;
 
     await expect(submit()).rejects.toBe(error);
   });
 
-  test.each([
-    ['is fading out', () => root.querySelector('.Modal')!.classList.add('out')],
-    ['was removed', () => root.remove()],
-  ])('reports the refused request when the dismissed modal %s', async (_state, dismiss) => {
-    const error = refuseRequest();
-    mountFilledModal();
+  test('shows the refusal in a page alert when `onerror` leaves it to the default handler', async () => {
+    jest.spyOn(m, 'request').mockRejectedValue(refusal() as never);
+    modal.onerror = async () => false;
 
-    const submission = submit();
-    dismiss();
+    await expect(submit()).resolves.toBeUndefined();
 
-    await expect(submission).rejects.toBe(error);
+    expectUsableModal();
+    expect(pageAlerts()).toContain(message);
+  });
+
+  describe('dismissed while the request is pending', () => {
+    let rejectRequest: (reason: unknown) => void;
+
+    beforeEach(() => {
+      jest.spyOn(m, 'request').mockReturnValue(new Promise((_resolve, reject) => (rejectRequest = reject)));
+    });
+
+    const clickClose = () => root.querySelector<HTMLElement>('.Modal-close button')!.click();
+
+    test.each([
+      [
+        'is fading out',
+        () => {
+          clickClose();
+          expect(root.querySelector('.Modal.out')).not.toBeNull();
+        },
+      ],
+      [
+        'has faded out',
+        async () => {
+          clickClose();
+          while (root.querySelector('.Modal')) await new Promise((resolve) => setTimeout(resolve, 10));
+        },
+      ],
+      [
+        'was closed without fading out',
+        () => {
+          app.modal.close();
+          m.redraw.sync();
+          expect(root.querySelector('.Modal')).toBeNull();
+        },
+      ],
+    ])('shows the refusal in a page alert when the modal %s', async (_state, dismiss) => {
+      const submission = submit();
+      await dismiss();
+      rejectRequest(refusal());
+
+      await expect(submission).resolves.toBeUndefined();
+
+      expect(pageAlerts()).toContain(message);
+      expect(root.querySelector('.AlertManager .Alert-dismiss')).not.toBeNull();
+    });
+
+    test('reports an error the default handler does not show', async () => {
+      const error = new Error('The response could not be read.');
+      const submission = submit();
+      clickClose();
+      rejectRequest(error);
+
+      await expect(submission).rejects.toBe(error);
+    });
   });
 });

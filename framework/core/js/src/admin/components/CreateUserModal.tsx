@@ -1,6 +1,7 @@
 import app from '../../admin/app';
 import FormModal, { IFormModalAttrs } from '../../common/components/FormModal';
 import Button from '../../common/components/Button';
+import RequestError from '../../common/utils/RequestError';
 import extractText from '../../common/utils/extractText';
 import ItemList from '../../common/utils/ItemList';
 import Stream from '../../common/utils/Stream';
@@ -209,16 +210,21 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
 
     this.loading = true;
 
-    let shownError: unknown;
+    let shown = false;
 
     app.store
       .createRecord<User>('users', {})
       .save(this.submitData(), {
-        errorHandler: (error) => {
-          const result = this.onerror(error);
-          // A dismissed modal shows nothing, also while it still fades out.
-          if (this.element.isConnected && !this.element.classList.contains('out')) shownError = error;
-          return result;
+        errorHandler: async (error) => {
+          const result = await this.onerror(error);
+          // The default handler rethrows anything else instead of showing it.
+          shown = error instanceof RequestError;
+
+          if (this.element.isConnected && !this.element.classList.contains('out')) return result;
+
+          // Drawing the alert in the fading modal made it undismissible.
+          error.alert = { ...error.alert, dismissible: true };
+          return false;
         },
       })
       .then(
@@ -233,7 +239,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
         },
         // `save()` also rejects when storing the response or `onerror` throws, which nothing has shown.
         (error) => {
-          if (error !== shownError) throw error;
+          if (!shown) throw error;
         }
       )
       .finally(() => {
