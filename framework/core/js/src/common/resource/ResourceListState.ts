@@ -100,7 +100,10 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     await this.refresh(page);
   }
 
-  /** The URL's filters (`''` for a cleared one) and sort, null when it names neither. */
+  /**
+   * The URL's filters (`''` for a cleared one) and sort, without the values `offeredValue()` drops. Null
+   * when it names neither.
+   */
   urlView(query: URLSearchParams): SavedView | null {
     const filters = this.filterKeys();
     const filter: Record<string, string> = {};
@@ -114,7 +117,9 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
       explicit = true;
 
       if (filters.includes(match[1])) {
-        filter[match[1]] ??= value;
+        const offered = this.offeredValue(match[1], value);
+
+        if (offered !== undefined) filter[match[1]] ??= offered;
       } else if (match[1].startsWith('-') && this.isNegatable(match[1].slice(1))) {
         filter[match[1].slice(1)] = value === '1' ? '0' : '';
       }
@@ -123,7 +128,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return explicit ? { sort: query.get('sort') ?? '', filter } : null;
   }
 
-  /** The saved view, without unknown filters and enum values the descriptor no longer offers. */
+  /** The saved view, without unknown filters and the values `offeredValue()` drops. */
   savedView(): SavedView | null {
     const saved = this.persist ? ViewPreferences.load(this.type) : null;
 
@@ -135,21 +140,26 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     Object.entries(saved.filter ?? {}).forEach(([key, value]) => {
       if (!filters.includes(key)) return;
 
-      const allowed = this.definition.descriptor?.filters?.find((described) => described.key === key)?.enum;
+      const offered = this.offeredValue(key, value);
 
-      if (allowed && value !== '') {
-        value = value
-          .split(',')
-          .filter((part) => allowed.includes(part))
-          .join(',');
-
-        if (value === '') return;
-      }
-
-      filter[key] = value;
+      if (offered !== undefined) filter[key] = offered;
     });
 
     return { sort: saved.sort, filter };
+  }
+
+  /** `value` without the enum values the filter's descriptor does not offer, undefined when none is left. */
+  protected offeredValue(key: string, value: string): string | undefined {
+    const allowed = this.definition.descriptor?.filters?.find((described) => described.key === key)?.enum;
+
+    if (!allowed || value === '') return value;
+
+    return (
+      value
+        .split(',')
+        .filter((part) => allowed.includes(part))
+        .join(',') || undefined
+    );
   }
 
   /** The filters' `default`s; a subclass may add a default `sort`. */

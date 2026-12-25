@@ -117,6 +117,15 @@ describe('ResourceListState', () => {
     });
   });
 
+  test('a filter that lists no values takes any value from the URL', async () => {
+    setUrl('filter[brand]=a,b');
+
+    await loaded();
+
+    expect(find).toHaveBeenLastCalledWith('things', expect.objectContaining({ filter: { brand: 'a,b' } }));
+    expect(urlQuery().get('filter[brand]')).toBe('a,b');
+  });
+
   test('setSort updates the URL and the request params', async () => {
     const state = await loaded();
 
@@ -803,6 +812,44 @@ describe('ResourceListState initial view', () => {
     expect(JSON.parse(window.localStorage.getItem(VIEW)!)).toEqual({ sort: 'name', filter: { status: 'draft' } });
   });
 
+  test('an enum value in the URL that the filter does not offer is dropped, so the default applies', async () => {
+    setUrl('filter[status]=archived');
+
+    await loaded();
+
+    expect(sentFilter()).toEqual({ status: 'live', scope: 'mine' });
+    expect(urlQuery().get('filter[status]')).toBe('live');
+  });
+
+  test('a URL naming only a value its filter does not offer still wins over the saved view', async () => {
+    window.localStorage.setItem(VIEW, JSON.stringify({ sort: 'name', filter: { status: 'draft', active: '1' } }));
+    setUrl('filter[status]=archived');
+
+    const state = await loaded();
+
+    expect(state.params).toEqual({ filter: { scope: 'mine' } });
+    expect(urlQuery().get('filter[status]')).toBe('');
+  });
+
+  test.each([
+    ['its default', {}, 'mine'],
+    ['its saved value', { scope: 'all' }, 'all'],
+    ['its default when the saved value is not offered either', { scope: 'elsewhere' }, 'mine'],
+  ])('a required filter whose value in the URL is not offered takes %s, also after a clear', async (_name, filter, expected) => {
+    window.localStorage.setItem(VIEW, JSON.stringify({ filter }));
+    setUrl('filter[scope]=nowhere');
+
+    const state = await loaded();
+
+    expect(sentFilter()).toEqual({ status: 'live', scope: expected });
+    expect(urlQuery().get('filter[scope]')).toBe(expected);
+
+    await state.clearFilters();
+
+    expect(sentFilter()).toEqual({ scope: expected });
+    expect(urlQuery().get('filter[scope]')).toBe(expected);
+  });
+
   test('a URL with only search or page params still opens the saved view', async () => {
     window.localStorage.setItem(VIEW, JSON.stringify({ sort: 'name', filter: { status: 'draft' } }));
     setUrl('q=x&page=2');
@@ -879,6 +926,15 @@ describe('ResourceListState initial view', () => {
       await loaded();
 
       expect(sentFilter()).toEqual({ status: 'live', active: '1', scope: 'all' });
+    });
+
+    test('keeps only the values in the URL that it offers', async () => {
+      setUrl('filter[scope]=all,nowhere');
+
+      await loaded();
+
+      expect(sentFilter()).toEqual({ status: 'live', scope: 'all' });
+      expect(urlQuery().get('filter[scope]')).toBe('all');
     });
   });
 
