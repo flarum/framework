@@ -34,8 +34,7 @@ class UserFilter implements FilterInterface, DescribesFilter
     }
 
     /**
-     * The token list is scoped to the actor's own tokens without `moderateAccessTokens`, so the
-     * filter could only ever pick the actor.
+     * Without `moderateAccessTokens`, the list only has the actor's own tokens.
      */
     public function describe(User $actor): ?array
     {

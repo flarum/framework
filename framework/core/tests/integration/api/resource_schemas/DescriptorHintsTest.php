@@ -51,7 +51,6 @@ class DescriptorHintsTest extends TestCase
 
     private function describe(string $type = 'scratch-hinted'): array
     {
-        /** @var JsonApi $api */
         $api = $this->app()->getContainer()->make(JsonApi::class);
 
         return $this->app()->getContainer()->make(ResourceDescriber::class)->describe(
@@ -101,7 +100,7 @@ class DescriptorHintsTest extends TestCase
         $colour = $this->field($this->describe(), 'colour');
 
         $this->assertSame(['r', 'g', 'b'], $colour['constraints']['enum']);
-        // `b` has no translation: the client shows the raw value.
+        // `b` has no translation.
         $this->assertSame(['r' => 'Red', 'g' => 'Green'], $colour['enumLabels']);
     }
 
@@ -115,7 +114,6 @@ class DescriptorHintsTest extends TestCase
 
             $this->assertSame(['r' => 'Red'], $field['enumLabels'] ?? null, $name);
             $this->assertArrayNotHasKey('constraints', $field, $name);
-            // `untranslated` has no label, and is not published as a raw value either.
             $this->assertStringNotContainsString('untranslated', json_encode($field), $name);
         }
     }
@@ -212,7 +210,6 @@ class DescriptorHintsTest extends TestCase
 
         $typo = $this->field($this->describe(), 'typo');
 
-        // Passed through all the same.
         $this->assertSame(1, $typo['ui']['colum']);
         $this->assertTrue($log->hasWarningThatContains('Unknown ui hint(s) [colum] on field [typo] of resource [scratch-hinted]'));
         $this->assertCount(1, $log->getRecords());
@@ -239,9 +236,6 @@ class DescriptorHintsTest extends TestCase
     }
 }
 
-/**
- * @extends AbstractDatabaseResource<Group>
- */
 class ScratchHintedResource extends AbstractDatabaseResource
 {
     public function type(): string

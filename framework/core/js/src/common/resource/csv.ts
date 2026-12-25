@@ -7,26 +7,26 @@ import PaginatedListState from '../states/PaginatedListState';
 import { isRelation } from './descriptor';
 import type ResourceListState from './ResourceListState';
 
-/**
- * What `exportCsv` needs from a table column. `ResourceTable`'s `ColumnData` satisfies it.
- */
 export interface ExportColumn<M extends Model = Model> {
   /** The header cell; reduced to its text. */
   name: Mithril.Children;
-  /** The cell value; see `exportCsv()` for the fallback. */
+  /**
+   * Default: the raw attribute when the column key is a descriptor field, relationships excluded. Any
+   * other column without `csv` is left out.
+   */
   csv?: (model: M) => string | number | null;
   /** Hidden columns are not exported. */
   hidden?: boolean;
 }
 
 export interface ExportCsvOptions<M extends Model = Model> {
-  /** The table's columns in display order, keyed as in its `ItemList`. */
+  /** In display order, keyed as in the table's `ItemList`. */
   columns: [string, ExportColumn<M>][];
   /** Stop after this many rows. Default 5000. */
   maxRows?: number;
-  /** Called after each page with the rows so far and the expected total (capped at `maxRows`), if known. */
+  /** Called after each page; `total` is capped at `maxRows`, null when unknown. */
   onProgress?: (rows: number, total: number | null) => void;
-  /** Aborting stops after the page being loaded; the promise rejects with an `AbortError` and nothing is downloaded. */
+  /** Aborting rejects with an `AbortError` after the page being loaded; nothing is downloaded. */
   signal?: AbortSignal;
 }
 
@@ -37,12 +37,12 @@ export interface ExportCsvResult {
 }
 
 /**
- * A start that makes a spreadsheet read the cell as a formula: `= + - @`, also after leading
- * whitespace or a newline (which spreadsheets trim), or a leading tab or carriage return.
+ * What a spreadsheet reads as a formula: `= + - @`, also after whitespace, or a leading tab or carriage
+ * return.
  */
 const FORMULA_START = /^(?:\s*[=+\-@]|[\t\r])/;
 
-/** An object cell as JSON; a vnode (rendered content, never exported) or an unserializable value is empty. */
+/** A vnode or an unserializable value is exported empty. */
 function jsonCell(value: object): string {
   if ('tag' in value) return '';
 
@@ -54,16 +54,9 @@ function jsonCell(value: object): string {
 }
 
 /**
- * One CSV cell: always quoted (RFC 4180), plus a formula-injection guard that prefixes `'` to any
- * value starting with `= + - @` (also after leading whitespace), a tab or a carriage return.
- *
- * Every non-empty cell is quoted, not only those holding `",\r\n`: a spreadsheet whose list
- * separator is `;` (or that splits on tabs) splits an unquoted cell, so `x;=1+1` would become a
- * second cell starting with `=`. Inside quotes no separator splits the cell.
- *
- * The guard is uniform, so it also changes harmless values: `-5` is exported as `'-5`, and a
- * spreadsheet reads it as text. Telling a negative number from `-2+3+cmd|...` is the judgement such
- * guards get wrong.
+ * One CSV cell. Always quoted: a spreadsheet whose list separator is `;` would split an unquoted
+ * `x;=1+1` into a second cell starting with `=`. Anything that starts like a formula gets a leading
+ * `'`, a harmless `-5` included, which a spreadsheet then reads as text.
  */
 export function csvCell(value: unknown): string {
   if (value === null || value === undefined) return '""';
@@ -75,10 +68,6 @@ export function csvCell(value: unknown): string {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
-/**
- * A CSV document: the header, then one record per row, each line ending with CRLF. Header cells
- * are quoted and guarded like any other.
- */
 export function toCsv(rows: unknown[][], header: string[]): string {
   return [header, ...rows].map((row) => row.map(csvCell).join(',') + '\r\n').join('');
 }
@@ -110,13 +99,8 @@ function download(filename: string, content: string, type: string): void {
 }
 
 /**
- * Export a list's records (its current filter and sort, every page) as `{type}-{YYYY-MM-DD}.csv`.
- *
- * Pages are requested at the descriptor's `pagination.maxLimit` through the regular list endpoint,
- * so the file holds only what the actor could already see. A cell is the column's `csv(model)`,
- * else the raw attribute when the column key is a descriptor field (relationships excluded), else
- * the column is left out; rendered cell content is never stringified. Hidden columns are left out.
- * The file starts with a UTF-8 BOM so spreadsheet apps detect the encoding.
+ * Download a list's records, every page of its current filter and sort up to `maxRows`, as
+ * `{type}-{YYYY-MM-DD}.csv`. The file starts with a UTF-8 BOM so spreadsheet apps detect the encoding.
  */
 export async function exportCsv<M extends Model>(state: ResourceListState<M>, options: ExportCsvOptions<M>): Promise<ExportCsvResult> {
   const { maxRows = 5000, onProgress, signal } = options;

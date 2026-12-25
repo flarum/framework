@@ -23,28 +23,17 @@ export interface ResourceFormModalAttrs<M extends Model = Model> extends IFormMo
   onsaved?: (model: M) => void;
 }
 
-/**
- * Create or edit one record in a modal, with the fields the definition infers from the descriptor.
- *
- * Its overridable surface mirrors `CreateUserModal` / `EditUserModal`, so an extension ports by
- * renaming the base class: `fields()` is the ItemList of form groups (keyed by field name, plus
- * `submit`), `data()` the save data and `submitData()` what is sent. Only changed fields are sent
- * (see `ResourceFormState`). Fields are validated against the descriptor before the request;
- * 422/403 field errors show under their field. Fields with a `ui.group` render in a fieldset per
- * group (see `groupFormItems()`).
- */
+/** Create or edit one record in a modal, with the fields of its definition. Only changed fields are sent. */
 export default class ResourceFormModal<
   M extends Model = Model,
   Attrs extends ResourceFormModalAttrs<M> = ResourceFormModalAttrs<M>,
 > extends FormModal<Attrs> {
-  /**
-   * The form's state; null until the definition is loaded.
-   */
+  /** Null until the definition is loaded. */
   formState: ResourceFormState<M> | null = null;
 
   loadError: boolean = false;
 
-  /** The definition's form inputs, set together with `formState`. */
+  /** Set together with `formState`. */
   inputs!: InputFactory;
 
   protected focused: boolean = false;
@@ -69,18 +58,14 @@ export default class ResourceFormModal<
   onupdate(vnode: Mithril.VnodeDOM<Attrs, this>) {
     super.onupdate(vnode);
 
-    // The fields arrive after `onready()`; focus the first one once they have rendered.
+    // The fields can render after `onready()`, which then has nothing to focus.
     if (this.formState && !this.focused) {
       this.focused = true;
       focusFirstControl(vnode.dom.querySelector('.ResourceForm'));
     }
   }
 
-  /**
-   * The modal's form, `novalidate`: native attributes such as `required` or `minlength` guide the
-   * user, while validation is the form state's (and the server's), so the browser never blocks a
-   * submit the server would accept.
-   */
+  /** `novalidate`, so the browser never blocks a submit the server would accept. */
   wrapper(children: Mithril.Children): Mithril.Children {
     return (
       <form novalidate onsubmit={this.onsubmit.bind(this)}>
@@ -122,8 +107,8 @@ export default class ResourceFormModal<
   }
 
   /**
-   * One item per field the actor may write in the current mode, keyed by field name, then the
-   * unmatched server errors (`errors`) and the `submit` button. Empty while loading.
+   * One item per visible field, keyed by field name, then `errors` (server errors no field took, if any)
+   * and `submit`. Empty while loading.
    */
   fields(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();

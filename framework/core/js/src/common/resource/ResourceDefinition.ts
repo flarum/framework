@@ -22,26 +22,23 @@ function humanize(value: string): string {
 }
 
 /**
- * Everything a view needs to know about a resource type. `new ResourceDefinition('users')` is a full
- * definition whose fields, sorts and filters are inferred from the server's descriptor; subclasses
- * (and `extend()`) override by key.
+ * Everything a view needs to know about a resource type, inferred from the server's descriptor.
+ * Subclasses (and `extend()`) override by key.
  */
 export default class ResourceDefinition<M extends Model = Model> {
   /** Null until `load()` resolves. */
   descriptor: ResourceDescriptor | null = null;
 
-  /** The inputs chunk (`./inputs`), set together with `descriptor`. */
   protected inputs: typeof ResourceInputs | null = null;
 
   constructor(readonly type: string) {}
 
   /**
-   * Fetch the descriptor (memoized per session) and the inputs chunk. Views await this before
-   * rendering; `fields()`, `formInputs()` and `filterInputs()` need it. Rejects when one of the two
-   * fails, leaving the definition as it was; calling it again retries.
+   * Fetch the descriptor (memoized per session) and the inputs chunk. Rejects when either fails;
+   * calling it again retries.
    *
-   * A subclass that needs more, such as a module with its own `RelationInput` subclass, loads it
-   * after `await super.load()`: that module can only import from the inputs chunk once it is there.
+   * A subclass that needs more, such as a module with its own `RelationInput` subclass, loads it after
+   * `await super.load()`: that module can only import from the inputs chunk once it is there.
    */
   async load(): Promise<this> {
     const [descriptor, inputs] = await Promise.all([loadDescriptor(this.type), import('./inputs')]);
@@ -53,20 +50,17 @@ export default class ResourceDefinition<M extends Model = Model> {
   }
 
   /**
-   * Maps described fields to inputs, see `defaultInputResolvers()`. Add a keyed resolver with a
-   * higher priority to handle your fields; `fieldInput()` consults the list. A fresh list on every
-   * call, so `extend()`-ing it never mutates another definition's; `fields()` builds it once per
-   * pass and hands it to `fieldInput()`.
+   * Maps described fields to inputs, see `defaultInputResolvers()`. Add a keyed resolver with a higher
+   * priority to handle your fields.
    */
   inputResolvers(): ItemList<InputResolver> {
     return defaultInputResolvers();
   }
 
   /**
-   * A described field's input and the value/serialize/column overrides that go with it, null for
-   * none: the first matching `resolvers` entry (`fields()` passes its one `inputResolvers()` build;
-   * omitted, the list is built for this call). Override it to decide one field outright and return
-   * `super.fieldInput(descriptor, resolvers)` for the rest.
+   * A described field's input and the value, serialize and column overrides that go with it; null or `{
+   * input: false }` for no input. Override it to decide single fields outright, returning the parent's
+   * result for the rest.
    */
   fieldInput(descriptor: FieldDescriptor, resolvers: ItemList<InputResolver> = this.inputResolvers()): Partial<Field<M>> | null {
     return resolveInput(descriptor, resolvers);
@@ -74,8 +68,8 @@ export default class ResourceDefinition<M extends Model = Model> {
 
   /**
    * The input factory this resource's forms render with. Register a type here to add or replace an
-   * input in every form of the resource, or `extend()` this at boot to do so for every resource;
-   * `ResourceForm`'s `inputs` attr replaces it for one form. Throws before `load()`.
+   * input in every form of the resource, or `extend()` this at boot to do so for every resource. Throws
+   * before `load()`.
    */
   formInputs(): InputFactory {
     const { InputFactory, defaultFormInputs } = this.loadedInputs('formInputs');
@@ -83,10 +77,7 @@ export default class ResourceDefinition<M extends Model = Model> {
     return new InputFactory(defaultFormInputs());
   }
 
-  /**
-   * The input factory the filter bar renders with: the default filter inputs plus `range`.
-   * Extended like `formInputs()`. Throws before `load()`.
-   */
+  /** The input factory the filter bar renders with. Throws before `load()`. */
   filterInputs(): InputFactory {
     const { InputFactory, bareFilterInput, defaultFilterInputs, rangeFilterInput } = this.loadedInputs('filterInputs');
 
@@ -101,10 +92,7 @@ export default class ResourceDefinition<M extends Model = Model> {
     return this.inputs;
   }
 
-  /**
-   * The keyed field registry built from the descriptor, each input from `fieldInput()` with one
-   * `inputResolvers()` build shared by all fields.
-   */
+  /** The form inputs and table columns by field name. Throws before `load()`. */
   fields(): ItemList<Field<M>> {
     if (!this.descriptor) {
       throw new Error(`ResourceDefinition(${this.type}): call load() before fields().`);
@@ -115,20 +103,14 @@ export default class ResourceDefinition<M extends Model = Model> {
     return fieldsFromDescriptor<M>(this.descriptor, (descriptor) => this.fieldInput(descriptor, resolvers));
   }
 
-  /**
-   * Maps described filters to input specs, see `defaultFilterResolvers()`. A fresh list on every
-   * call, so `extend()`-ing it never mutates another definition's; `filters()` builds it once per
-   * pass and hands it to `filterInput()`.
-   */
+  /** Maps described filters to inputs, extended like `inputResolvers()`. */
   filterResolvers(): ItemList<FilterResolver> {
     return defaultFilterResolvers();
   }
 
   /**
    * A described filter's input; `descriptor` is the same-named field's, null when there is none.
-   * The first matching `resolvers` entry (`filters()` passes its one `filterResolvers()` build;
-   * omitted, the list is built for this call). Override it to decide one filter outright and return
-   * `super.filterInput(filter, descriptor, resolvers)` for the rest.
+   * Overridden like `fieldInput()`.
    */
   filterInput(
     filter: FilterDescriptor,
@@ -139,12 +121,8 @@ export default class ResourceDefinition<M extends Model = Model> {
   }
 
   /**
-   * One filter per described filter, its input from `filterInput()`, rendered by `filterInputs()`.
-   * Labelled by the server's `label`, else the same-named field descriptor's (server-translated)
-   * label, else the humanized key. Negatable as the descriptor says, else when it is a boolean filter
-   * or named after a boolean field. Reads the field descriptors directly rather than building
-   * `fields()`, so a label changed in a `fields()` override does not reach the filter; set the
-   * filter's label with `patchFilter()` instead.
+   * One filter per described filter. A label changed in `fields()` does not reach the filter; set it
+   * with `patchFilter()`.
    */
   filters(): ItemList<Filter> {
     const filters = new ItemList<Filter>();
@@ -176,10 +154,9 @@ export default class ResourceDefinition<M extends Model = Model> {
   }
 
   /**
-   * The operations offered on rows and on the selection, see `ResourceAction`. Built in, rows only:
-   * `edit` and the destructive `delete`, each for the records whose descriptor `rowAbilities`
-   * attribute is truthy; neither without `rowAbilities`. Set the `delete`'s `scope` to `'both'` to
-   * offer it on the selection too.
+   * The operations offered on rows and on the selection. The built-in `edit` and `delete` are for rows
+   * only, listed when the descriptor names a `rowAbilities` attribute for them, each for the records
+   * where it is truthy. Set the `delete`'s `scope` to `'both'` to offer it on the selection too.
    */
   resourceActions(): ItemList<ResourceAction<M>> {
     const items = new ItemList<ResourceAction<M>>();
@@ -195,42 +172,30 @@ export default class ResourceDefinition<M extends Model = Model> {
     return new ItemList<Mithril.Children>();
   }
 
-  /**
-   * Extra list request parameters, e.g. `{ include: 'groups' }`, merged under the list's own.
-   */
+  /** Extra list request parameters, e.g. `{ include: 'groups' }`, merged under the list's own. */
   query(): Record<string, unknown> {
     return {};
   }
 
-  /**
-   * Whether the actor may create records of this type. False until the descriptor is loaded.
-   */
+  /** False until the descriptor is loaded. */
   canCreate(): boolean {
     return !!this.descriptor?.capabilities.create;
   }
 
   /**
-   * Whether tables of this type offer a CSV export. Defaults to whether the actor may list the type,
-   * since the export only pages through the same list endpoint. Override it to narrow the audience,
-   * e.g. for types with personal data. False until the descriptor is loaded.
+   * Whether tables of this type offer a CSV export, by default to everyone who may list the type.
+   * Override it to narrow the audience, e.g. for types with personal data.
    */
   canExport(): boolean {
     return !!this.descriptor?.capabilities.list;
   }
 
-  /**
-   * A short human name for one record, in modal titles, confirmations and the bulk summary. Defaults
-   * to `recordLabel()`.
-   */
+  /** Names one record in modal titles, confirmations and the bulk summary. */
   recordLabel(model: M): string {
     return recordLabel(model);
   }
 
-  /**
-   * The name of `count` records of this type, e.g. "Group" for 1 ("Create Group") and "Groups" for
-   * more (the search placeholder, the table caption): the descriptor's server-translated `label`
-   * (`one` for 1, else `other`), else the humanized type for any count.
-   */
+  /** The name of `count` records of this type, e.g. "Group" for 1 and "Groups" for more. */
   label(count: number): string {
     const label = this.descriptor?.label;
 

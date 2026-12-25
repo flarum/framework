@@ -17,12 +17,10 @@ const INTEGER = /^\s*[+-]?\d+\s*$/;
 const ACCEPTED: unknown[] = [true, 'yes', 'on', 1, '1', 'true'];
 const DECLINED: unknown[] = [false, 'no', 'off', 0, '0', 'false'];
 
-/** Compiled patterns by source and flags; null when JS cannot compile it. */
+/** Null when JS cannot compile the pattern. */
 const patterns = new Map<string, RegExp | null>();
 
-/**
- * Rejected by `ResourceFormState.save()` when client-side validation fails; no request was sent.
- */
+/** Rejected by `ResourceFormState.save()`, before any request is sent. */
 export class ValidationError extends Error {
   constructor(public readonly errors: Record<string, string[]>) {
     super('The form has invalid fields.');
@@ -30,17 +28,13 @@ export class ValidationError extends Error {
   }
 }
 
-/**
- * The server's custom message for a constraint (`constraints.messages[rule]`) when it sent one, else the
- * generic translation `core.lib.resource.validation.{key}`.
- */
 function ruleMessage(constraints: FieldConstraints, rule: string, key: string, params: Record<string, unknown> = {}): string {
   return constraints.messages?.[rule] ?? app.translator.trans(`core.lib.resource.validation.${key}`, params, true);
 }
 
 /**
- * Compile a server pattern, always in unicode mode (PCRE's `\p{L}` and the like need it). A pattern
- * JS cannot compile is skipped, with one debug warning.
+ * Always in unicode mode, which PCRE's `\p{L}` and the like need. A pattern JS cannot compile is not
+ * checked.
  */
 function pattern(field: FieldDescriptor, source: string, flags: string = ''): RegExp | null {
   const all = new Set(flags.split(''));
@@ -89,7 +83,7 @@ function isIpv6(value: string): boolean {
   }
 }
 
-/** Whether the format holds; unknown formats hold. */
+/** Unknown formats hold. */
 function formatHolds(format: string, value: string): boolean {
   switch (format) {
     case 'email':
@@ -113,7 +107,6 @@ function formatHolds(format: string, value: string): boolean {
   }
 }
 
-/** The translation key of a format's message. */
 const FORMAT_MESSAGES: Record<string, string> = {
   email: 'email',
   uri: 'url',
@@ -125,7 +118,7 @@ const FORMAT_MESSAGES: Record<string, string> = {
   'hex-color': 'hex_color',
 };
 
-/** Whether `value` is a multiple of `step`, tolerating float error (`0.3` of `0.1`). */
+/** Tolerates float error (`0.3` of `0.1`). */
 function isMultipleOf(value: number, step: number): boolean {
   const ratio = value / step;
 
@@ -137,7 +130,7 @@ function isInteger(field: FieldDescriptor, value: string | number): boolean {
   return field.kind === 'string' ? INTEGER.test(String(value)) : Number.isInteger(Number(value));
 }
 
-/** Compared by value for a number field, whose text is sent as a number: `1.0` is a listed `1`. */
+/** A number field's text is sent as a number: `1.0` is a listed `1`. */
 function isListed(field: FieldDescriptor, value: string | number, listed: string[]): boolean {
   if (field.kind !== 'integer' && field.kind !== 'number') return listed.includes(String(value));
 
@@ -158,16 +151,15 @@ function patternErrors(field: FieldDescriptor, constraints: FieldConstraints, va
 }
 
 export interface ValidateOptions {
-  /** The form's current values by field name, for `requiredWhen`. Default: none. */
+  /** The form's current values by field name, for `requiredWhen`. */
   values?: Record<string, unknown>;
-  /** Whether the value is sent, for the `filled` constraint. Default true. */
+  /** Whether the value is sent, for `filled`. Default true. */
   sent?: boolean;
 }
 
 /**
- * The translated messages for `value` against the field in `mode`, none when valid. Uniqueness,
- * `present`, `requiredConditional` and other server-only rules are left to the server; so are a
- * pattern JS cannot compile and an unknown format. Callers skip `conditional` fields.
+ * The translated messages for `value`, none when valid. Rules only the server can check are skipped;
+ * callers skip `conditional` fields.
  */
 export function validateValue(field: FieldDescriptor, value: unknown, mode: FormMode, options: ValidateOptions = {}): string[] {
   const constraints = constraintsFor(field, mode);

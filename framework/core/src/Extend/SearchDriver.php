@@ -127,18 +127,14 @@ class SearchDriver implements ExtenderInterface
     }
 
     /**
-     * Describe a filter for the `resource-schemas` descriptor endpoint.
-     *
-     * Works for any filter key, including filters this extension does not own.
-     * It takes precedence over a filter implementing \Flarum\Search\Filter\DescribesFilter.
+     * Describe a filter for the `resource-schemas` endpoint, including one of another extension.
+     * This takes precedence over a filter's own \Flarum\Search\Filter\DescribesFilter::describe().
      *
      * @param class-string<SearcherInterface> $searcherClass : The class of the Searcher the filter is registered on.
      * @param string $filterKey : The filter key, as returned by FilterInterface::getFilterKey().
      * @param array<string, mixed>|(callable(\Flarum\User\User): (array<string, mixed>|null))|class-string $description
-     *        For example `['kind' => 'string']` or `['kind' => 'relationship', 'related' => 'groups']`.
-     *        An array is shown to every actor who can describe the resource. A callable
-     *        (or invokable class) receives the actor and returns null to hide the filter:
-     *        mirror the permission check the filter itself makes.
+     *        In the shape that DescribesFilter::describe() returns. An array is shown to everyone who
+     *        can list or create the resource; a callable can return null to hide the filter from the actor.
      */
     public function describeFilter(string $searcherClass, string $filterKey, array|callable|string $description): self
     {

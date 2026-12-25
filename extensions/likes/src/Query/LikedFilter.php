@@ -29,9 +29,6 @@ class LikedFilter implements FilterInterface, DescribesFilter
         return 'liked';
     }
 
-    /**
-     * Ungated, like `filter()`.
-     */
     public function describe(User $actor): ?array
     {
         return ['kind' => 'relationship', 'related' => 'posts', 'negatable' => true];

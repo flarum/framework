@@ -78,9 +78,7 @@ trait HasValidationRules
     }
 
     /**
-     * The rules that apply in this context, each marked `computed` when a closure
-     * produced it (`->rule(fn () => ...)`, `->unique()`) rather than being registered
-     * as a literal string or rule object.
+     * The rules that apply in this context, `computed` when a closure returned the rule.
      *
      * @return list<array{rule: mixed, computed: bool}>
      */

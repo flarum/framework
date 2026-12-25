@@ -31,9 +31,6 @@ class GroupFilter implements FilterInterface, DescribesFilter
         return 'group';
     }
 
-    /**
-     * Ungated, like `filter()`: the groups are scoped to those the actor can see.
-     */
     public function describe(User $actor): ?array
     {
         return ['kind' => 'relationship', 'related' => 'groups', 'negatable' => true];

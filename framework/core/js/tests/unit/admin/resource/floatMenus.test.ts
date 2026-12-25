@@ -25,7 +25,7 @@ describe('floatMenus', () => {
     await settle();
     expect(menus[0].style.position).toBe('fixed');
 
-    // Rewriting the class list of an open dropdown (a redraw) does not re-trigger anything.
+    // A redraw rewrites the class list.
     dropdowns[0].className = dropdowns[0].className;
     await settle();
     expect(menus[0].style.position).toBe('fixed');

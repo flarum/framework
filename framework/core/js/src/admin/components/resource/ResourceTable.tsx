@@ -39,38 +39,28 @@ import type { ResourceDeleteModalAttrs } from './ResourceDeleteModal';
 import ResourceFilterBar from './ResourceFilterBar';
 import type ModalManagerState from '../../../common/states/ModalManagerState';
 
-/** What `app.modal.show()` takes: a modal class or a loader of one. */
 type ModalClass = Parameters<ModalManagerState['show']>[0];
 
-/** Row menu items of destructive actions sit below this priority, after a separator. */
+/** Row menu items of destructive actions sit around this priority, below a separator. */
 const DESTRUCTIVE_BAND = -10000;
 
-/** One table column. */
 export interface ColumnData<M extends Model = Model> {
-  /** The header cell's content. */
   name: Mithril.Children;
-  /** A cell's content for one record. */
   content: (model: M) => Mithril.Children;
-  /** The descriptor sort this column's header toggles; the header is plain unless the type has it. */
+  /** A sort of the descriptor. The header is not clickable when the type has no such sort. */
   sort?: string;
-  /** Added to the header cell and every body cell of the column. */
+  /** Added to the header cell and every body cell. */
   className?: string;
-  /** Extra attributes for one record's cell, e.g. `data-*` or `aria-*`. */
   attrs?: (model: M) => Record<string, unknown>;
-  /** Listed under "Columns" in the table settings, so the user can hide it. Default true. */
+  /** Whether the user can hide it in the table settings. Default true. */
   toggleable?: boolean;
-  /** Hidden until the user shows it. A stored choice for this column wins. */
+  /** Hidden until the user shows it. */
   hidden?: boolean;
-  /**
-   * The column's CSV value. Without it, the CSV takes the raw attribute when the column key is a
-   * descriptor field, else leaves the column out; rendered content is never exported.
-   */
+  /** The CSV value. Default: the attribute, if the key is a non-relationship field; else the column is left out. */
   csv?: (model: M) => string | number | null;
 }
 
-/**
- * Shallow-merge `patch` into the column at `key`. No-op if the key is absent.
- */
+/** Shallow-merge `patch` into the column at `key`, if there is one. */
 export function patchColumn<M extends Model>(columns: ItemList<ColumnData<M>>, key: string, patch: Partial<ColumnData<M>>): void {
   if (!columns.has(key)) return;
 
@@ -79,48 +69,36 @@ export function patchColumn<M extends Model>(columns: ItemList<ColumnData<M>>, k
 
 export interface ResourceTableAttrs<M extends Model = Model> extends ComponentAttrs {
   definition: ResourceDefinition<M>;
-  /** An existing list state; one is created (and owned) otherwise. */
+  /** Without one, the table creates its own from `syncUrl` and `pageSize`. */
   state?: ResourceListState<M>;
   /** Sync sort, search, filters and page with the URL. Default true. */
   syncUrl?: boolean;
   pageSize?: number;
-  /**
-   * Replaces the columns inferred from the descriptor, the actions column included; the keys become
-   * `data-column-name`.
-   */
+  /** Replaces the columns inferred from the descriptor, the `actions` column included. */
   columns?: ItemList<ColumnData<M>>;
-  /** Added to the root element's class. */
   className?: string;
 }
 
 /**
- * The admin table for one resource type, laid out after Carbon's data table: one toolbar row
- * (search, "Filter" panel, refresh, table settings, create) that a batch action bar replaces while
- * rows are selected, the active filter tags, the table (sortable headers, one overflow menu of row
- * actions per row) and core's `Pagination` below it (previous/next when the list has no total).
- * Columns come from the definition's fields (or the `columns` attr), actions from
- * `resourceActions()`. Every region is an `ItemList` for extensions.
+ * The admin table for one resource type. Its columns come from the fields of the definition by default,
+ * its row and bulk actions from `ResourceDefinition.resourceActions()`.
  */
 export default class ResourceTable<M extends Model = Model, Attrs extends ResourceTableAttrs<M> = ResourceTableAttrs<M>> extends Component<Attrs> {
   list!: ResourceListState<M>;
   /** Null until the descriptor is loaded. */
   fields: ItemList<Field<M>> | null = null;
-  /** The filters' panel and tags (`filterBar()`); null until the descriptor is loaded. */
   bar: ResourceFilterBar<M> | null = null;
   loadError: boolean = false;
-  /** The CSV export, which outlives the settings menu it is started from. */
   csv!: CsvExport<M>;
-  /** Removes the row menus' fixed positioning listeners (`floatMenus`). */
   protected unfloatMenus: (() => void) | null = null;
 
-  /** The user's explicit column choices (key to visible); read from `ColumnPreferences` on first use. */
+  /** The columns the user explicitly showed or hid; null until first read. */
   protected columnChoices: Map<string, boolean> | null = null;
 
-  /** The search typed but not yet sent. */
   protected searchDraft = new Drafts();
-  /** Search text shown but not sent until the user goes on typing: a gambit key awaiting its value (`group:`). */
+  /** Search text that ends in a gambit key awaiting its value (`group:`). Not sent until the user types on. */
   protected heldSearch: string | null = null;
-  /** `definition.resourceActions()` for the view pass in progress, shared by every row. */
+  /** `definition.resourceActions()`, built once per view pass and shared by every row. */
   protected viewResourceActions: ItemList<ResourceAction<M>> | null = null;
 
   oninit(vnode: Mithril.Vnode<Attrs, this>) {
@@ -135,15 +113,12 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
       .load()
       .then(() => {
         this.fields = definition.fields();
-        // The bar before this redraw, so the first loaded render shows the filters; `finally`
-        // redraws again once the rows arrive.
         this.bar = this.filterBar();
         m.redraw();
 
         return this.list.load();
       })
       .catch((error) => {
-        // The definition failed to load (its descriptor or the inputs), or a bug in a resolver or an extend() callback.
         console.error(`ResourceTable(${definition.type}):`, error);
         this.loadError = true;
       })
@@ -188,16 +163,10 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     }
   }
 
-  /** The definition's actions of the current view pass, else a fresh `resourceActions()`. */
   protected currentResourceActions(): ItemList<ResourceAction<M>> {
     return this.viewResourceActions ?? this.attrs.definition.resourceActions();
   }
 
-  /**
-   * The table's regions: `toolbar` (the batch bar while rows are selected), `status` (a polite live
-   * region announcing the selection), `filterTags` (only while a filter is set), `table`,
-   * `pagination`.
-   */
   items(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
     const count = this.list.selectedModels().length;
@@ -236,7 +205,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return items;
   }
 
-  /** `view` (search and the "Filter" panel) on the left, `actions` (`actionItems()`) on the right. */
   toolbarItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
@@ -246,10 +214,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return items;
   }
 
-  /**
-   * The batch bar's items: `count` ("{count} items selected"), then `actions` (the bulk action
-   * buttons, a divider and "Cancel").
-   */
   batchItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
     const count = this.list.selectedModels().length;
@@ -275,19 +239,17 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return items;
   }
 
-  /** The bulk-scoped `resourceActions()` entries. While empty, the table has no checkbox column. */
+  /** While empty, the table has no checkbox column. */
   bulkActions(): ResourceAction<M>[] {
     return ordered(this.currentResourceActions())
       .map(([, action]) => action)
       .filter((action) => isBulkAction(action));
   }
 
-  /** Whether any bulk action `applies()` to the record, so its checkbox is enabled. */
   isSelectable(model: M): boolean {
     return this.bulkActions().some((action) => !action.applies || action.applies(model));
   }
 
-  /** A batch bar button per bulk-scoped `resourceActions()` entry. */
   bulkActionItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
@@ -300,7 +262,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return items;
   }
 
-  /** The batch bar button of a bulk action, labelled for the selection's size. */
   bulkActionButton(action: ResourceAction<M>): Mithril.Children {
     const count = this.list.selectedModels().length;
     const key = action.key.charAt(0).toUpperCase() + action.key.slice(1);
@@ -318,17 +279,11 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /**
-   * The runner the bulk actions run with. Default: one request per record, 3 at a time.
-   */
+  /** What the bulk actions run with. Default: one request per record, 3 at a time. */
   bulkRunner(): BulkRunner {
     return new ConcurrentBulkRunner();
   }
 
-  /**
-   * What the definition's bulk actions run with: this table's list, `bulkRunner()`, and
-   * `BulkResultModal` for the outcome.
-   */
   bulkContext(): BulkActionContext<M> {
     return {
       list: this.list,
@@ -339,15 +294,13 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     };
   }
 
-  /** `bulkContext()` plus this table's `edit()` and `delete()`, for the actions' `open()`. */
   actionContext(): ResourceActionContext<M> {
     return { ...this.bulkContext(), edit: (model: M) => this.edit(model), delete: (model: M) => this.delete(model) };
   }
 
   /**
-   * Run an action over `models`: in `ResourceActionModal` when it asks first (`needsConfirmation()`)
-   * and applies to any of them, else straight away. Resolves to the summary (also shown in
-   * `BulkResultModal`), or null when cancelled or there was nothing to run for.
+   * Run an action over `models`, after a confirmation when it needs one and applies to any of them.
+   * Resolves to null when cancelled, without `models`, or when the action has no `run`.
    */
   runAction(action: ResourceAction<M>, models: M[]): Promise<BulkSummary<M> | null> {
     if (!models.length || !action.run) return Promise.resolve(null);
@@ -364,22 +317,18 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     });
   }
 
-  /**
-   * The filter bar for the loaded filters, built once: its state (drafts, relation menus) lives as
-   * long as the table. Override it to use a subclass.
-   */
+  /** Called once, since the bar holds the filter drafts. Override it to use a subclass. */
   filterBar(): ResourceFilterBar<M> {
     return new ResourceFilterBar<M>({ definition: this.attrs.definition, list: this.list, addToSearch: (filter) => this.addToSearch(filter) });
   }
 
-  /** The text of the search box: typed, held or sent. */
   searchText(): string {
     return this.searchDraft.get('q', () => this.heldSearch ?? this.list.getQuery());
   }
 
   /**
-   * Append a gambit to the search. A complete one (`is:suspended`) searches, debounced like typing;
-   * a key (`group:`) waits in the focused search box, caret at the end, for its value.
+   * Add a gambit to the search. A complete one (`is:suspended`) searches; a key (`group:`) waits in
+   * the search box for its value.
    */
   addToSearch(filter: string): void {
     const current = this.searchText().trim();
@@ -402,7 +351,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     input?.setSelectionRange(q.length, q.length);
   }
 
-  /** Search (`search`, when the type is searchable), then the filter bar's `items()` ("Filter"). */
   viewItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
@@ -413,10 +361,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return this.bar ? items.merge(this.bar.items()) : items;
   }
 
-  /**
-   * The right of the toolbar: the running export's progress (`export`), `refresh`, the table
-   * `settings` menu, the definition's `toolbar(list)` items, and `create` (when `canCreate()`) last.
-   */
   actionItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
     const exporting = this.csv.running;
@@ -465,7 +409,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return items;
   }
 
-  /** The table settings menu: an icon button over `settingsItems()`. */
   settingsView(items: ItemList<Mithril.Children>): Mithril.Children {
     return (
       <Dropdown
@@ -484,11 +427,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /**
-   * The table settings: the `columns` toggles (when a column is toggleable), `export` ("Export
-   * CSV", when `definition.canExport()`) and `sort` (a sort select, shown at phone width only, where
-   * the sortable headers may be scrolled away). Flat menu items, so core's phone sheet styling applies.
-   */
+  /** Flat menu items, because core styles only the direct items of a phone's menu sheet. */
   settingsItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
     const toggleable = ordered(this.columns()).filter(([, column]) => column.toggleable !== false);
@@ -541,12 +480,11 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return items;
   }
 
-  /** Download the visible columns of every matching record; see `CsvExport`. */
   exportCsv(): Promise<void> {
     return this.csv.start(this.visibleColumns());
   }
 
-  /** The sort select of the settings menu, for phones: the default order, then each sort both ways. */
+  /** Shown on phones only, where the sortable headers may be scrolled out of view. */
   sortSelect(): Mithril.Children {
     const options: Record<string, string> = { '': extractText(app.translator.trans('core.admin.resource.table.sort_default')) };
 
@@ -575,12 +513,10 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /** Whether the descriptor offers `filter[q]`. */
   isSearchable(): boolean {
     return !!this.attrs.definition.descriptor?.search;
   }
 
-  /** The search box: core `Input`, inside the gambit autocomplete when the type has gambits. */
   searchView(): Mithril.Children {
     const type = this.attrs.definition.type;
     const id = `ResourceTable-search-${type}`;
@@ -621,7 +557,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /** The label of a sort: its same-named field, else a column sorting by it, else the humanized key. */
   sortLabel(sort: string): Mithril.Children {
     const fields = this.fields!;
 
@@ -637,10 +572,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
       .replace(/^./, (c) => c.toUpperCase());
   }
 
-  /**
-   * The columns: the `columns` attr, else one per field with a column, by the column's priority,
-   * then `actions` (`rowActionsMenu()`).
-   */
   columns(): ItemList<ColumnData<M>> {
     if (this.attrs.columns) return this.attrs.columns;
 
@@ -672,10 +603,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return columns;
   }
 
-  /**
-   * The columns on screen, in order: toggleable ones the user hid (or `hidden` ones the user has
-   * not explicitly shown) are left out.
-   */
   visibleColumns(): [string, ColumnData<M>][] {
     return ordered(this.columns()).filter(([key, column]) => this.isColumnVisible(key, column));
   }
@@ -686,12 +613,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return this.storedChoices().get(key) ?? !column.hidden;
   }
 
-  /**
-   * Show or hide a column and store the choice. Only explicit choices are stored, so columns the
-   * user never toggled keep following their `hidden` default. Stored choices for columns that are
-   * absent (an extension that is disabled for now) or not toggleable are kept and ignored, so the
-   * choice is back when the column is.
-   */
+  /** Stores only what the user toggled, so the other columns keep following their `hidden` default. */
   toggleColumn(key: string, visible: boolean): void {
     const choices = new Map(this.storedChoices());
 
@@ -705,12 +627,11 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return (this.columnChoices ??= ColumnPreferences.load(this.attrs.definition.type));
   }
 
-  /** Extra classes for the table's container (`.ResourceTable-container`). Default: none. */
+  /** Extra classes for `.ResourceTable-container`. */
   containerClassName(): string {
     return '';
   }
 
-  /** The table: header, rows (or the empty state) and a loading overlay. */
   tableView(): Mithril.Children {
     const columns = this.visibleColumns();
     const models = this.list.getItems();
@@ -746,7 +667,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /** The header checkbox: selects every selectable record of the page. */
   selectAllView(): Mithril.Children {
     const selectable = (model: M) => this.isSelectable(model);
     const any = this.list.getItems().some(selectable);
@@ -767,7 +687,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /** A record's checkbox; disabled, with the reason as its title, when no bulk action applies to it. */
   selectView(model: M): Mithril.Children {
     const id = model.id()!;
     const name = this.attrs.definition.recordLabel(model);
@@ -818,7 +737,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /** None → ascending → descending → default order. */
   toggleSort(sort: string): Promise<void> {
     const current = this.list.getSort();
     const next = current === sort ? `-${sort}` : current === `-${sort}` ? '' : sort;
@@ -826,17 +744,11 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return this.list.setSort(next);
   }
 
-  /**
-   * Extra attributes for one record's `<tr>`; a `className` joins the row's own. Default: none.
-   */
+  /** Extra attributes for one record's `<tr>`; a `className` joins the row's own. */
   rowAttrs(_model: M): Record<string, unknown> {
     return {};
   }
 
-  /**
-   * One record's row: the checkbox when `selectable`, a cell per column (`data-column-name` is the
-   * column key).
-   */
   rowView(model: M, columns: [string, ColumnData<M>][], selectable: boolean = false): Mithril.Children {
     const selected = selectable && this.list.isSelected(model.id()!);
     const { className, ...attrs } = this.rowAttrs(model);
@@ -854,10 +766,8 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
   }
 
   /**
-   * The items of a record's overflow menu: a menu button per row-scoped `resourceActions()` entry
-   * that applies to the record. `edit` comes first, then the others by priority, then a separator
-   * and the destructive ones (their priorities offset into a band below -10000). An item an
-   * extension adds at an ordinary priority lands among the non-destructive ones.
+   * The items of a record's actions menu: `edit`, the others by priority, then a separator and the
+   * destructive ones. An item added at an ordinary priority lands before the separator.
    */
   rowActionItems(model: M): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
@@ -878,10 +788,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return items;
   }
 
-  /**
-   * The overflow menu ("⋯") of a record's actions, `rowActionItems()` unless `items` are given;
-   * nothing when there are none.
-   */
   rowActionsMenu(model: M, items: ItemList<Mithril.Children> = this.rowActionItems(model)): Mithril.Children {
     const entries = items.toArray().filter((item) => !(item && typeof item === 'object' && 'tag' in item && item.tag === Separator));
 
@@ -907,13 +813,11 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /** What clicking a row action does: its `open()` when it has one, else `runAction()` for the record. */
   triggerAction(action: ResourceAction<M>, model: M): void {
     if (action.open) action.open(model, this.actionContext());
     else this.runAction(action, [model]);
   }
 
-  /** The menu button of a row action, see `triggerAction()`; loading while it runs for the record. */
   rowActionButton(action: ResourceAction<M>, model: M): Mithril.Children {
     return (
       <Button
@@ -927,17 +831,12 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /** Whether a search or a filter narrows the list. */
   isFiltered(): boolean {
     const params = this.list.getParams();
 
     return !!params.q || !!Object.keys(params.filter ?? {}).length;
   }
 
-  /**
-   * The row shown when the page has no records: a centred empty state, "No results" with "Clear
-   * filters" while a search or filter narrows the list, else "Nothing here yet" with create.
-   */
   emptyView(colspan: number): Mithril.Children {
     const filtered = this.isFiltered();
 
@@ -973,7 +872,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /** Clear the search and every filter that is not required. */
+  /** Required filters stay set. */
   clearSearchAndFilters(): Promise<void> {
     this.searchDraft.discard();
     this.heldSearch = null;
@@ -987,10 +886,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
       .catch(() => {});
   }
 
-  /**
-   * Core's `Pagination` when the list knows its total and has more than one page; previous/next for
-   * a list without a total; nothing for a single page.
-   */
   paginationView(): Mithril.Children {
     const list = this.list;
     const page = list.currentPage();
@@ -1028,7 +923,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /** Reload the current page, keeping the rows on screen. */
   reload(): Promise<void> {
     return this.list.goto(this.list.currentPage());
   }
@@ -1041,15 +935,11 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     app.modal.show(() => import('./ResourceFormModal'), { definition: this.attrs.definition, model, onsaved: () => this.reload() });
   }
 
-  /**
-   * The modal that confirms and deletes one record, and its attrs. `delete()` chains the list
-   * reload onto the attrs' `ondeleted`.
-   */
+  /** The modal that confirms and deletes one record. `delete()` adds the list reload to its `ondeleted`. */
   deleteModal(model: M): { modal: ModalClass; attrs: Pick<ResourceDeleteModalAttrs<M>, 'definition' | 'model' | 'ondeleted'> } {
     return { modal: () => import('./ResourceDeleteModal'), attrs: { definition: this.attrs.definition, model } };
   }
 
-  /** `deleteModal()` for the record; deleting the last row of a page goes back one page. */
   delete(model: M): void {
     const { modal, attrs } = this.deleteModal(model);
 

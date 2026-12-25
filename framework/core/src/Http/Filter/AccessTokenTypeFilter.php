@@ -32,9 +32,6 @@ class AccessTokenTypeFilter implements FilterInterface, DescribesFilter
         return 'type';
     }
 
-    /**
-     * Ungated, like `filter()`. The values are the registered token types, an extension's included.
-     */
     public function describe(User $actor): ?array
     {
         return ['kind' => 'enum', 'enum' => array_map('strval', array_keys(AccessToken::getModels())), 'negatable' => true];

@@ -3,18 +3,12 @@ import type Model from '../../../common/Model';
 import type { ExportColumn } from '../../../common/resource/csv';
 import type ResourceListState from '../../../common/resource/ResourceListState';
 
-/**
- * One table's CSV export: downloads the given columns of every record matching the list's search,
- * filters and sort, and tracks the running export (`rows`, `total`) for the table to show its
- * progress. `cancel()` aborts it.
- */
 export default class CsvExport<M extends Model = Model> {
-  /** The running export, if any. */
   running: { controller: AbortController; rows: number; total: number | null } | null = null;
 
   constructor(readonly list: ResourceListState<M>) {}
 
-  /** Run the export over `columns`; a no-op while one runs. Settles once it ends, failed or cancelled. */
+  /** Does nothing while an export runs. Resolves even when the export fails or is cancelled. */
   start(columns: [string, ExportColumn<M>][]): Promise<void> {
     if (this.running) return Promise.resolve();
 

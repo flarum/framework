@@ -20,9 +20,6 @@ use PHPUnit\Framework\Attributes\Test;
 
 require_once __DIR__.'/PinsDescriptorFixture.php';
 
-/**
- * The access tokens descriptor, which core describes by default, and the admin list it drives.
- */
 class AccessTokensSchemaTest extends TestCase
 {
     use PinsDescriptorFixture;
@@ -54,9 +51,6 @@ class AccessTokensSchemaTest extends TestCase
         ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     protected function describe(int $actorId): array
     {
         $response = $this->send(
@@ -70,19 +64,11 @@ class AccessTokensSchemaTest extends TestCase
         return json_decode($body, true)['data']['attributes'];
     }
 
-    /**
-     * @param array<string, mixed> $descriptor
-     * @return array<string, array<string, mixed>>
-     */
     protected function fieldsByName(array $descriptor): array
     {
         return array_column($descriptor['fields'], null, 'name');
     }
 
-    /**
-     * @param array<string, mixed> $descriptor
-     * @return array<string, array<string, mixed>>
-     */
     protected function filtersByKey(array $descriptor): array
     {
         return array_column($descriptor['filters'] ?? [], null, 'key');
@@ -185,7 +171,6 @@ class AccessTokensSchemaTest extends TestCase
         $this->assertTrue($byId['1']['canDelete']);
         $this->assertTrue($byId['2']['canDelete']);
 
-        // The request's own session token is current, and only logging out ends it.
         $testsToken = AccessToken::findValid($request->getAttribute('tests_token'));
         $this->assertTrue($byId[(string) $testsToken->id]['isCurrent']);
         $this->assertFalse($byId[(string) $testsToken->id]['canDelete']);
@@ -212,7 +197,6 @@ class AccessTokensSchemaTest extends TestCase
 
         $byId = array_column($body['data'], 'attributes', 'id');
 
-        // `delete()` lets a token header revoke its own token; only the browser session is kept for logout.
         $this->assertTrue($byId['7']['isCurrent']);
         $this->assertTrue($byId['7']['canDelete']);
     }

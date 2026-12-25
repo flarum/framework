@@ -31,7 +31,6 @@ class EmailFilter implements FilterInterface, DescribesFilter
 
     public function describe(User $actor): ?array
     {
-        // Mirrors `filter()`, which ignores the value without this permission.
         if (! $actor->hasPermission('user.editCredentials')) {
             return null;
         }

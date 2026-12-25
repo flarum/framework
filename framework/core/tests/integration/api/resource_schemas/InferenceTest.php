@@ -67,7 +67,6 @@ class InferenceTest extends TestCase
 
     private function describe(string $type = 'scratch-groups', ?User $actor = null): array
     {
-        /** @var JsonApi $api */
         $api = $this->app()->getContainer()->make(JsonApi::class);
 
         return $this->app()->getContainer()->make(ResourceDescriber::class)->describe(
@@ -142,7 +141,6 @@ class InferenceTest extends TestCase
     #[Test]
     public function closures_see_the_actor_but_not_the_describe_requests_query_body_or_route()
     {
-        /** @var JsonApi $api */
         $api = $this->app()->getContainer()->make(JsonApi::class);
 
         $request = (new ServerRequest)
@@ -264,7 +262,6 @@ class InferenceTest extends TestCase
         $this->assertArrayNotHasKey('constraints', $field);
         $this->assertSame(['create' => true, 'update' => true], $field['writable']);
 
-        // Other fields are unaffected.
         $this->assertSame(['format' => 'uri'], $this->field($descriptor, 'website')['constraints']);
     }
 
@@ -289,7 +286,6 @@ class InferenceTest extends TestCase
 
         $this->assertSame(['enum' => ['x', 'y']], $this->field($descriptor, 'inObject')['constraints']);
 
-        // A deny-list is never published.
         $this->assertArrayNotHasKey('constraints', $this->field($descriptor, 'notInObject'));
     }
 
@@ -407,9 +403,6 @@ class InferenceTest extends TestCase
         $this->assertSame(['filled' => true], $field['constraints'] ?? null);
     }
 
-    /**
-     * @return array<string, array{string, array<string, mixed>}>
-     */
     public static function defaults(): array
     {
         $without = [['rule' => 'without', 'fields' => ['flavour']]];
@@ -463,9 +456,6 @@ class InferenceTest extends TestCase
         $this->assertEquals($expected, array_intersect_key($this->field($this->describe(), $name), array_flip($keys)));
     }
 
-    /**
-     * @return array<string, array{string, bool}>
-     */
     public static function namedDefaults(): array
     {
         return [
@@ -606,9 +596,6 @@ class InferenceTest extends TestCase
         );
     }
 
-    /**
-     * @param array<string, mixed> $field
-     */
     private function assertLeftToServer(array $field): void
     {
         $this->assertTrue($field['requiredConditional'] ?? false, $field['name']);
@@ -687,9 +674,6 @@ class InferenceTest extends TestCase
         $this->assertSame(201, $this->createGroup($names + ['trimmed' => '  abc  '])->getStatusCode());
     }
 
-    /**
-     * @return array<string, array{Schema\Attribute, mixed}>
-     */
     public static function fieldsNeverEqualToAListedValue(): array
     {
         return [
@@ -820,9 +804,6 @@ class InferenceTest extends TestCase
         }
     }
 
-    /**
-     * @return array<string, array{string, list<string>}>
-     */
     public static function conditionsOnDeserializedFields(): array
     {
         return [
@@ -837,9 +818,6 @@ class InferenceTest extends TestCase
         ];
     }
 
-    /**
-     * @param list<string> $keptModes
-     */
     #[Test]
     #[DataProvider('conditionsOnDeserializedFields')]
     public function a_condition_on_a_field_the_server_deserializes_is_left_to_the_server(string $reference, array $keptModes)
@@ -1179,7 +1157,6 @@ class InferenceTest extends TestCase
         $descriptor = $this->describe('scratch-full-users');
 
         $this->assertSame([], array_diff(array_keys($descriptor), ResourceDescriber::KEYS));
-        // The scratch resource produces every optional key, so nothing in KEYS is stale either.
         $this->assertSame([], array_diff(ResourceDescriber::KEYS, array_keys($descriptor)));
     }
 
@@ -1207,12 +1184,11 @@ class InferenceTest extends TestCase
     #[Test]
     public function can_describe_follows_the_list_and_create_capabilities()
     {
-        /** @var JsonApi $api */
         $api = $this->app()->getContainer()->make(JsonApi::class);
         $describer = $this->app()->getContainer()->make(ResourceDescriber::class);
 
         $this->assertTrue($describer->canDescribe($api->getResource('scratch-groups'), User::find(1), new ServerRequest));
-        // Only creatable without a model: the create capability alone admits.
+        // Creatable, though not listable.
         $this->assertTrue($describer->canDescribe($api->getResource('scratch-locked-groups'), User::find(1), new ServerRequest));
         $this->assertFalse($describer->canDescribe($api->getResource('scratch-closed-groups'), User::find(1), new ServerRequest));
         // Not opted in.
@@ -1263,9 +1239,6 @@ class ScratchThrowingFieldDescriber extends FieldDescriber
     }
 }
 
-/**
- * @extends AbstractDatabaseResource<Group>
- */
 class ScratchGroupResource extends AbstractDatabaseResource
 {
     public function type(): string
@@ -1560,9 +1533,7 @@ enum InferenceColour: string
     case Blue = 'b';
 }
 
-/**
- * A relationship whose `$collections` is never initialised.
- */
+/** Its `$collections` is never initialised. */
 class UntypedRelationship extends Relationship
 {
 }
@@ -1593,7 +1564,7 @@ class ScratchRecordingGroupResource extends ScratchGroupResource
     {
         return [
             Endpoint\Create::make()
-                // Type-level check: the create capability must be evaluated without a model.
+                // Refused if the create capability is evaluated with a model.
                 ->visible(fn (Context $context) => $context->model === null),
             Endpoint\Update::make(),
             Endpoint\Show::make(),
@@ -1609,11 +1580,7 @@ class ScratchRecordingGroupResource extends ScratchGroupResource
     }
 }
 
-/**
- * Produces every top-level key in {@see ResourceDescriber::KEYS}.
- *
- * @extends AbstractDatabaseResource<User>
- */
+/** Produces every top-level key in {@see ResourceDescriber::KEYS}. */
 class ScratchFullUserResource extends AbstractDatabaseResource
 {
     public function type(): string

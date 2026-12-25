@@ -16,27 +16,19 @@ import ResourceFormState from './ResourceFormState';
 import type { Field, FieldContext, FieldDescriptor, FormMode, InputSpec } from './types';
 import { ValidationError } from './validation';
 
-/**
- * Focus the first text field inside `root` (else its first control), unless the user already
- * moved focus into one.
- */
+/** Focus the first text field inside `root`, else its first control, unless focus is already in one. */
 export function focusFirstControl(root: Element | null | undefined): void {
   const active = document.activeElement;
 
   if (!root || (active && root.contains(active) && active.matches('input, select, textarea'))) return;
 
-  // A field to type into first (a language select or a picker comes before it in many forms),
-  // else any control.
   const typable = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=search]):not([disabled]), textarea:not([disabled])';
   const any = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
 
   (root.querySelector<HTMLElement>(typable) ?? root.querySelector<HTMLElement>(any))?.focus();
 }
 
-/**
- * A field's error message(s), one line each, announced as they appear; `id` is what the field's
- * control points at with `aria-describedby`.
- */
+/** `id` is what the field's control points at with `aria-describedby`. */
 export function renderFieldError(error: string, id?: string): Mithril.Children {
   return (
     <div className="ResourceForm-error helpText" id={id} role="alert">
@@ -48,11 +40,9 @@ export function renderFieldError(error: string, id?: string): Mithril.Children {
 }
 
 /**
- * The native input attributes a field's constraints in `mode` imply: `minlength` for
- * strings, `min` / `max` / `step` for numbers (`step` from `multipleOf`, else 1 for integers and
- * `any` for other numbers). Resource forms are `novalidate`, so these only shape the control (and
- * what assistive technology announces); they never block a submit the server would accept. No
- * `maxlength`: it counts UTF-16 units and cuts text off, where the server counts characters.
+ * The native input attributes a field's constraints imply. Resource forms are `novalidate`, so these
+ * never block a submit the server would accept. No `maxlength`: it counts UTF-16 units and cuts text
+ * off, where the server counts characters.
  */
 export function nativeAttrs(descriptor: FieldDescriptor, mode: FormMode): Record<string, string | number> {
   const constraints = constraintsFor(descriptor, mode);
@@ -70,8 +60,7 @@ export function nativeAttrs(descriptor: FieldDescriptor, mode: FormMode): Record
 }
 
 /**
- * An input spec with the native attributes of its descriptor in `mode` (see `nativeAttrs()`). The
- * spec's own attributes win, except those an inferred input took from the create-mode constraints
+ * The spec's own attributes win, except those an inferred input took from the create-mode constraints
  * (or its default `step`), which follow the mode.
  */
 function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefined, mode: FormMode): InputSpec {
@@ -110,12 +99,7 @@ function inputInMode<M extends Model>(spec: InputSpec, descriptor: FieldDescript
   return { ...updated, ...Object.fromEntries(own) };
 }
 
-/**
- * One visible field of a form state: an input spec through `inputs` (with the required hint, the
- * native attributes of its constraints and `ui.help`), a function input through `input(ctx)`, its
- * error below. `ui.markRequired` marks the field required without checking it. Blur validates the
- * field. Shared by `ResourceForm` and modals that lay out the fields themselves.
- */
+/** One visible field with its error below; blur validates it. */
 export function renderFormField<M extends Model>(
   state: ResourceFormState<M>,
   inputs: InputFactory,
@@ -165,10 +149,8 @@ export function renderFormField<M extends Model>(
 }
 
 /**
- * Lay out a form's items (as `ResourceForm.items()` / `ResourceFormModal.fields()` build them):
- * the fields with a `ui.group` move into one fieldset per group, legend the group, in the order the
- * groups first appear. The fieldsets follow the other fields and come before the items with a
- * negative priority (errors, submit).
+ * Lays out a form's items: fields with a `ui.group` go into one fieldset per group, after the other
+ * fields and before the items with a negative priority (errors, submit).
  */
 export function groupFormItems<M extends Model>(state: ResourceFormState<M>, items: ItemList<Mithril.Children>): Mithril.Children[] {
   const entries = Object.entries(items.toObject()).sort(([, first], [, second]) => second.priority - first.priority);
@@ -202,38 +184,27 @@ export interface ResourceFormAttrs<M extends Model> extends ComponentAttrs {
   definition: ResourceDefinition<M>;
   /** The record to edit; omit or null to create one. */
   model?: M | null;
-  /** Called after a successful save with the saved record. */
   onsaved?: (model: M) => void;
-  /** Called once the state is ready, e.g. for a modal that wants to drive it. */
+  /** Called once the state is ready. */
   onstate?: (state: ResourceFormState<M>) => void;
   /** Render the submit button. Default true. */
   submit?: boolean;
-  /**
-   * Focus the first control once the form has rendered, unless focus is already in it. In a
-   * modal, core's focus trap keeps a focused element inside the dialog.
-   */
+  /** Focus the first control once the form has rendered, unless focus is already in one. */
   autofocus?: boolean;
-  /**
-   * The input factory for this form; default `definition.formInputs()`. Build it from a loaded
-   * definition, e.g. `(await definition.load()).formInputs().register(...)`.
-   */
+  /** The input factory for this form. Default `definition.formInputs()`. */
   inputs?: InputFactory;
 }
 
 /**
- * An inline form for one record. Loads the definition, then renders every visible field: input specs
- * through the form's `InputFactory` (with required/minlength/min/max/options hints), function inputs
- * through `input(ctx)`, grouped fields in fieldsets (see `groupFormItems()`). Field errors show under
- * their field; unmatched ones above the submit button. Only changed fields are sent. The form is
- * `novalidate`: the native attributes guide the user, validation is the form state's.
+ * An inline form for one record. Field errors show under their field, the others above the submit
+ * button.
  */
 export default class ResourceForm<M extends Model = Model, Attrs extends ResourceFormAttrs<M> = ResourceFormAttrs<M>> extends Component<Attrs> {
   formState: ResourceFormState<M> | null = null;
   loadError: boolean = false;
   protected focused: boolean = false;
-  /** The rendered form; see `onupdate()`. */
   protected root: Element | null = null;
-  /** The `inputs` attr, else the definition's form inputs; set together with `formState`. */
+  /** Set together with `formState`. */
   inputs!: InputFactory;
 
   oninit(vnode: Mithril.Vnode<Attrs, this>) {
@@ -260,15 +231,12 @@ export default class ResourceForm<M extends Model = Model, Attrs extends Resourc
 
     if (this.attrs.autofocus && this.formState && !this.focused) {
       this.focused = true;
-      // `vnode.dom`, not `this.element`: core's Component sets that in oncreate only, where this
-      // component still rendered its loading indicator.
+      // `this.element` still is the loading indicator: Component sets it in `oncreate` only.
       this.autofocus(vnode.dom);
     }
   }
 
-  /**
-   * Focus the form's first control; override to focus another one.
-   */
+  /** Override to focus another control than the first. */
   autofocus(root: Element): void {
     focusFirstControl(root);
   }

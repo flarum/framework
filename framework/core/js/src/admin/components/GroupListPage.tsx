@@ -4,11 +4,7 @@ import type Group from '../../common/models/Group';
 import GroupsDefinition from '../resource/definitions/GroupsDefinition';
 import ResourceListPage from './ResourceListPage';
 
-/**
- * Admin page listing every group, with create, edit and (for all but the admin, guest and member
- * groups) delete. Reordering stays on the permissions page. Its definition is
- * `app.resources.get('groups')`.
- */
+/** Admin page which lists the groups. */
 export default class GroupListPage extends ResourceListPage<GroupsDefinition> {
   createDefinition() {
     return app.resources.get<Group>('groups') as GroupsDefinition;

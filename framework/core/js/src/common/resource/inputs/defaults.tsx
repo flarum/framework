@@ -15,14 +15,10 @@ const any = () => app.translator.trans('core.lib.resource.filter.any', {}, true)
 
 const labelText = (ctx: InputContext): string | undefined => (ctx.label ? extractText(ctx.label) : undefined);
 
-/**
- * An ordered `[value, label]` list; an options object would put integer-like keys first.
- */
+/** An ordered `[value, label]` list; an options object would put integer-like keys first. */
 export type Choices = [string, string][];
 
-/**
- * Core's `Select` markup over ordered choices, `ctx.stream` holding the value (`''` for none).
- */
+/** The markup of core's `Select`, over ordered choices. */
 export function orderedSelect(choices: Choices, ctx: InputContext, attrs: Record<string, unknown> = {}): Mithril.Children {
   const value = ctx.stream() ?? '';
 
@@ -50,8 +46,8 @@ export function orderedSelect(choices: Choices, ctx: InputContext, attrs: Record
  * The form input types beyond core's `FormGroup` ones.
  *
  * - `relation`: `{ related, multiple?, display?, nullable?, search? }`, the stream holds model(s).
- * - `enum`: `{ choices, nullable? }` in their given order. Without `nullable`, an empty value shows a
- *   disabled blank choice until one is picked.
+ * - `enum`: `{ choices, nullable? }`. Without `nullable`, an empty value shows a disabled blank choice
+ *   until one is picked.
  */
 export function defaultFormInputs(): ItemList<InputRenderer> {
   const inputs = new ItemList<InputRenderer>();
@@ -94,9 +90,7 @@ export function defaultFormInputs(): ItemList<InputRenderer> {
   return inputs;
 }
 
-/**
- * The filter bar's fallback for types without a renderer: a bare input of that type.
- */
+/** The filter bar's fallback for types without a renderer: a bare input of that type. */
 export const bareFilterInput: InputRenderer = (spec, ctx) => (
   <input
     className="FormControl"
@@ -109,13 +103,14 @@ export const bareFilterInput: InputRenderer = (spec, ctx) => (
 );
 
 /**
- * The filter bar's input types: bare controls labelled by `aria-label`, over a string stream.
+ * The filter bar's input types, over a string stream.
  *
- * - `enum`: `{ choices }` in their given order, after "any".
+ * - `enum`: `{ choices }`, after "any".
  * - `select`: `{ options }`.
- * - `text`, `search`, `number`, `email`, `url`: a typed input, the label as placeholder.
- * - `tri-state`: any / yes / no as `''` / `'1'` / `'0'` (core's `asBool` convention).
- * - `relation`: `{ related, display?, placeholder?, search? }`, a single picker; the stream holds the id.
+ * - `text`, `search`, `number`, `email`, `url`.
+ * - `tri-state`: any / yes / no as `''` / `'1'` / `'0'`.
+ * - `relation`: `{ related, display?, placeholder?, search? }`, a single picker; the stream holds the
+ *   id.
  */
 export function defaultFilterInputs(): ItemList<InputRenderer> {
   const inputs = new ItemList<InputRenderer>();
@@ -162,7 +157,7 @@ export function defaultFilterInputs(): ItemList<InputRenderer> {
   inputs.add('relation', (spec, ctx) => {
     const related = spec.related as string;
 
-    // Bridge the id-valued filter stream to the picker's model-valued stream.
+    // The filter's stream holds an id, the picker's a model.
     const bridge = (...args: [Model | Model[] | null] | []) => {
       if (args.length) {
         const value = args[0];

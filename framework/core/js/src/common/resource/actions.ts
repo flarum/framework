@@ -6,54 +6,46 @@ import type { BulkActionContext } from './BulkRunner';
 import type { Field } from './types';
 
 /**
- * One operation a table offers on its rows, on its selection, or both. `ResourceDefinition`'s
- * `resourceActions()` lists them; `ResourceTable` renders a row button for each row-scoped action
- * that `applies()` to the record and a toolbar button for each bulk-scoped one.
- *
- * An action either runs per record (`run`, through the table's `BulkRunner`, behind
- * `ResourceActionModal` when it is `destructive` or has a `confirmTitle`, `confirm` or
- * `fields`, then `BulkResultModal`), or opens something for one record (`open`, e.g. the edit form).
- * A row uses `open` when given, the selection always uses `run`, so a `bulk`/`both` action needs `run`.
+ * One operation a table offers on its rows, on its selection, or both. `run` does it per record, behind
+ * a confirmation when the action is `destructive` or has a `confirmTitle`, `confirm` or `fields`.
+ * `open` opens something for one record instead: rows prefer it, the selection always uses `run`.
  */
 export interface ResourceAction<M extends Model = Model> {
-  /** Its identity, the same as its key in `resourceActions()`. */
+  /** The same as its key in `resourceActions()`. */
   key: string;
-  /** A function gets the number of records it would run for: 1 on a row, the selection's size on the toolbar. */
+  /** A function gets a record count; the toolbar passes the selection's size, skipped records included. */
   label: Mithril.Children | ((count: number) => Mithril.Children);
   icon?: string;
-  /** Added to the row and toolbar buttons. */
   className?: string;
-  /** Destructive styling + confirmation required. */
+  /** Styled as dangerous; `run` always needs a confirmation. */
   destructive?: boolean;
-  /** The question, kept short ("Delete 3 entries?"). Without one, the label is the title and `confirm` asks it. */
+  /** Without one, the label is the title and `confirm` asks the question. */
   confirmTitle?: Mithril.Children | ((count: number) => Mithril.Children);
   /**
-   * What confirming will do and what it leaves alone, or the question itself without a
-   * `confirmTitle`; a function gets the count of applicable records. The `delete` action's also
-   * shows when deleting a row, below the record's name.
+   * What confirming will do, or the question itself without a `confirmTitle`. The `delete` action's
+   * also shows when deleting a row.
    */
   confirm?: Mithril.Children | ((count: number) => Mithril.Children);
-  /** What the result dialog says. Default: generic texts, titled with the `label`. */
+  /** Default: generic texts, titled with the `label`. */
   result?: ResourceActionResult;
-  /** Per-record applicability; records failing it are `skipped`. Default: all. */
-  applies?(model: M): boolean;
-  /** Extra inputs collected in the confirmation modal (same Field/InputSpec machinery as forms). Values passed to run(). */
-  fields?(): ItemList<Field<M>>;
-  /** One operation per record, run through the BulkRunner. Required unless the action is row-only and has `open`. */
-  run?(model: M, values: Record<string, unknown>): Promise<unknown>;
   /**
-   * What clicking the action on a row does instead of confirm + `run`, e.g. open a form. Not used
-   * for the selection.
+   * Records it returns false for get no row button and are skipped in a selection. Default: applies to
+   * all.
    */
+  applies?(model: M): boolean;
+  /** Inputs shown in the confirmation; `run()` gets their values. */
+  fields?(): ItemList<Field<M>>;
+  /** Required unless the action is row-only and has `open`. */
+  run?(model: M, values: Record<string, unknown>): Promise<unknown>;
+  /** What clicking the action on a row does instead of `run`. Not used for the selection. */
   open?(model: M, context: ResourceActionContext<M>): void;
-  /** Whether to offer it on rows (`row`), on the selection (`bulk`), or both. Default both. */
+  /** Default `both`. */
   scope?: 'row' | 'bulk' | 'both';
 }
 
 /**
- * The texts of an action's result; a function gets the number of records it is about.
- * An action built from another one (`{ ...deleteAction(…) }`) replaces them, or drops them with
- * `result: undefined`.
+ * The texts of an action's result; a function gets the number of records it is about. An action built
+ * from another one (`{ ...deleteAction(…) }`) inherits them, `result: undefined` drops them.
  */
 export interface ResourceActionResult {
   /** Default: the action's `label`. */
@@ -64,19 +56,13 @@ export interface ResourceActionResult {
   skipped?: Mithril.Children | ((count: number) => Mithril.Children);
 }
 
-/**
- * What an action's `open()` gets from the table: the bulk context plus the table's own edit and
- * delete flows (`ResourceTable.edit()` / `.delete()`), which subclasses replace.
- */
+/** `edit()` and `delete()` are the table's own flows, `ResourceTable.edit()` and `.delete()`. */
 export interface ResourceActionContext<M extends Model = Model> extends BulkActionContext<M> {
   edit(model: M): void;
   delete(model: M): void;
 }
 
-/**
- * The built-in row action that opens the record's edit form (`context.edit()`), for records whose
- * `attribute` is truthy.
- */
+/** Opens the record's edit form, for records whose `attribute` is truthy. */
 export function editAction<M extends Model>(attribute: string): ResourceAction<M> {
   return {
     key: 'edit',
@@ -89,10 +75,8 @@ export function editAction<M extends Model>(attribute: string): ResourceAction<M
 }
 
 /**
- * The built-in delete, for records whose `attribute` is truthy, on rows unless `scope` says
- * otherwise: a row opens the table's delete modal (`context.delete()`), the selection deletes one
- * request per record (so an extension's replaced `Delete` endpoint runs per record), the
- * per-request error alert suppressed since the summary reports each failure.
+ * Deletes records whose `attribute` is truthy. The result reports each failure, so `run` suppresses the
+ * request's own error alert.
  */
 export function deleteAction<M extends Model>(attribute: string, scope: ResourceAction<M>['scope'] = 'row'): ResourceAction<M> {
   return {

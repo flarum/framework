@@ -36,7 +36,6 @@ class SuspendedFilter implements FilterInterface, DescribesFilter
 
     public function describe(User $actor): ?array
     {
-        // Mirrors `filter()`, which ignores the value unless the actor can suspend.
         if (! $actor->can('suspend', new Guest())) {
             return null;
         }

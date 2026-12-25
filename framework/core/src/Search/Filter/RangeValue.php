@@ -10,16 +10,15 @@
 namespace Flarum\Search\Filter;
 
 /**
- * Parses the `from..to` value of a range filter, where either side may be
- * empty (`2024-01-01..`, `..10`). A single value without `..` is a range of
- * that one value. Dates are `YYYY-MM-DD`; numbers must be finite.
+ * Parses `from..to`, where either side may be empty (`2024-01-01..`, `..10`). A
+ * value without `..` is both ends of the range. Dates are `YYYY-MM-DD`.
  */
 class RangeValue
 {
     /**
      * @param 'date'|'number' $kind
-     * @return array{0: string|null, 1: string|null}|null [from, to], or null when the value is malformed
-     *                                                    or both sides are empty
+     *
+     * @return array{0: string|null, 1: string|null}|null [from, to], or null when malformed or empty on both sides
      */
     public static function parse(string $value, string $kind = 'date'): ?array
     {

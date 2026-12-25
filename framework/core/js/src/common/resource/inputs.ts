@@ -1,6 +1,6 @@
 /**
- * The inputs resource forms and filter bars render with, one async chunk that
- * `ResourceDefinition.load()` imports. An extension extends a class in it by its module path, e.g.
+ * The inputs of resource forms and filter bars, an async chunk that `ResourceDefinition.load()`
+ * imports. An extension extends a class in it by its module path, e.g.
  * `extend('flarum/common/resource/inputs/RelationInput', 'view', ...)`.
  */
 import InputFactory from './inputs/InputFactory';

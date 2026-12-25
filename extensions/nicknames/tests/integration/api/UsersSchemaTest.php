@@ -17,9 +17,6 @@ use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
-/**
- * The nickname field appears in the core users descriptor.
- */
 class UsersSchemaTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
@@ -37,9 +34,6 @@ class UsersSchemaTest extends TestCase
         ]);
     }
 
-    /**
-     * @return array<string, array<string, mixed>>
-     */
     protected function fields(int $actorId): array
     {
         $response = $this->send(
@@ -60,7 +54,7 @@ class UsersSchemaTest extends TestCase
 
         $this->assertArrayHasKey('nickname', $fields);
         $this->assertSame('string', $fields['nickname']['kind']);
-        // `->visible(false)`: the value is serialized as `displayName`, never as `nickname`.
+        // Serialized as `displayName` only.
         $this->assertFalse($fields['nickname']['visible']);
         $this->assertSame(['create' => true, 'update' => true], $fields['nickname']['writable']);
         $this->assertTrue($fields['nickname']['nullable']);
@@ -69,9 +63,7 @@ class UsersSchemaTest extends TestCase
     #[Test]
     public function nickname_is_absent_for_a_member_without_edit_nickname_on_others()
     {
-        // `editNickname` on another (or a new) user needs `edit`; a member's
-        // `user.editOwnNickname` only covers their own row, and the synthetic
-        // model is never the actor.
+        // `user.editOwnNickname` covers only the actor's own row, never the new user the describer checks.
         $fields = $this->fields(2);
 
         $this->assertArrayNotHasKey('nickname', $fields);
@@ -116,7 +108,6 @@ class UsersSchemaTest extends TestCase
 
         $this->assertSame([], array_values($writes));
 
-        // A closure default is computed server-side on save, never published.
         $this->assertArrayHasKey('username', $fields);
         $this->assertArrayNotHasKey('default', $fields['username']);
     }

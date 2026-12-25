@@ -5,10 +5,8 @@ import type { InputContext, InputRenderer, InputSpec } from '../types';
 import { errorAttrs } from './formGroup';
 
 /**
- * Turns input specs into vnodes: through the renderer registered for `spec.type`, else through
- * the fallback (`FormGroup` unless one is given). Every form and filter bar renders through one:
- * `definition.formInputs()` / `definition.filterInputs()` by default, or the factory passed to a
- * single view. Register a type to add or replace an input everywhere the factory is used.
+ * Renders input specs through the renderer registered for `spec.type`, else through the fallback
+ * (`FormGroup` unless one is given).
  */
 export default class InputFactory {
   constructor(

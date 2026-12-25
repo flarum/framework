@@ -13,15 +13,12 @@ import recordLabel from '../../../common/resource/recordLabel';
 
 export interface BulkResultModalAttrs<M extends Model = Model> extends IInternalModalAttrs {
   summary: BulkSummary<M>;
-  /** Names the records through `definition.recordLabel()`; without it, the default label. */
+  /** Names the records with its `recordLabel()`; without it, they get the default label. */
   definition?: ResourceDefinition<M>;
-  /** The action that ran; its `result` gives the texts. */
   action: ResourceAction<M>;
 }
 
-/**
- * One line of failures: the records that failed for the same reason.
- */
+/** The records that failed for the same reason. */
 export interface FailureGroup<M> {
   /** The JSON:API error `code`, else its `detail`, else `unknown`. */
   key: string;
@@ -30,9 +27,8 @@ export interface FailureGroup<M> {
 }
 
 /**
- * The outcome of a `ResourceAction` over several records: how many it processed, the failed ones
- * grouped by reason ("N not processed: reason", each with the list of records) and the records it
- * left out.
+ * The outcome of a `ResourceAction`: how many records it processed, the failed ones by reason and the
+ * ones it did not apply to.
  */
 export default class BulkResultModal<M extends Model = Model, Attrs extends BulkResultModalAttrs<M> = BulkResultModalAttrs<M>> extends Modal<Attrs> {
   className(): string {
@@ -60,10 +56,6 @@ export default class BulkResultModal<M extends Model = Model, Attrs extends Bulk
     return this.attrs.definition ? this.attrs.definition.recordLabel(model) : recordLabel(model);
   }
 
-  /**
-   * `done` (the processed count), then `failed` (one line per `failureGroups()` entry) and
-   * `skipped` when they have records.
-   */
   bodyItems(): ItemList<Mithril.Children> {
     const { ok, failed, skipped } = this.attrs.summary;
     const items = new ItemList<Mithril.Children>();
@@ -109,7 +101,6 @@ export default class BulkResultModal<M extends Model = Model, Attrs extends Bulk
     return items;
   }
 
-  /** One group: its line, expanding to the records' labels. */
   groupView(models: M[], summary: Mithril.Children, attrs: Record<string, unknown> = {}): Mithril.Children {
     return (
       <details className="BulkResultModal-group" data-count={models.length} {...attrs}>
@@ -123,10 +114,6 @@ export default class BulkResultModal<M extends Model = Model, Attrs extends Bulk
     );
   }
 
-  /**
-   * The failed records grouped by the first JSON:API error's `code`, else its `detail`, else
-   * `unknown`, in order of first appearance.
-   */
   failureGroups(): FailureGroup<M>[] {
     const groups = new Map<string, FailureGroup<M>>();
 
@@ -142,10 +129,6 @@ export default class BulkResultModal<M extends Model = Model, Attrs extends Bulk
     return [...groups.values()];
   }
 
-  /**
-   * Why a record failed: the first JSON:API error's `detail`, else the message core's error alert
-   * would have shown for the request, else a generic message.
-   */
   reason(error: unknown): Mithril.Children {
     if (error instanceof RequestError) {
       const detail = error.response?.errors?.[0]?.detail;

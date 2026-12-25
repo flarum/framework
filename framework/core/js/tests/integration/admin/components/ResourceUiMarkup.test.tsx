@@ -19,7 +19,6 @@ import { bootAdmin, descriptor, fd, modalAttrs, schemaDocument } from '../../../
 
 class Thing extends Model {}
 
-/** Markup in record values and server-sent strings; rendered, it must stay text. */
 const MARKUP = '<img src=x onerror="window.__ran=1"><script>window.__ran=1</script>';
 
 const things = descriptor(
@@ -49,7 +48,6 @@ function thing(id: string, attributes: Record<string, unknown> = {}): Thing {
   return app.store.pushObject<Thing>({ type: 'things', id, attributes: { name: `Thing ${id}`, ...attributes } } as any)!;
 }
 
-/** No element or event handler came out of the markup, and none of it ran. */
 function expectTextOnly(out: any) {
   const root = out.rootEl as Element;
 

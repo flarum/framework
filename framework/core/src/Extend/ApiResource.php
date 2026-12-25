@@ -232,42 +232,28 @@ class ApiResource implements ExtenderInterface
     }
 
     /**
-     * Opt the resource in to the `resource-schemas` descriptor endpoint, which
-     * the generic admin resource components read.
+     * Opt the resource in to the `resource-schemas` endpoint, which the generic
+     * admin tables and forms read. It may be another extension's resource.
      *
-     * Any extension can opt in any resource, including one it does not own.
+     * Whoever can write a field is sent the limits of its rules (`->rule('max:100')`,
+     * `->in($values)`, but no `not_in` list), and on create its scalar default
+     * (`->default('x')`), also when these were read from a setting. Of what a closure
+     * returns, only the name of a rule is sent. "Can write" means that the field's
+     * `writable()` passes or throws (then without the default), on create if the Create
+     * endpoint admits the actor, and on update if the Update endpoint does or the actor
+     * can see the attribute of the `edit` row ability.
      *
-     * A static string, boolean, integer or number default (`->default('x')`) is
-     * published to every actor who can write the field on create, and a literal
-     * rule (`->rule('max:100')`), except a `not_in` list, to every such actor it
-     * applies to. What a closure computes is never published: a closure default is
-     * left out, and only the name of a rule that a closure built counts, such as
-     * `required` or `numeric`.
+     * The rules are left out for a field with its own `->deserialize()` or a custom type
+     * that has one, and for all fields when the resource overrides
+     * `mutateDataBeforeValidation()`.
      *
-     * The rules of a field with its own `->deserialize()` or a custom type that has one,
-     * and of every field of a resource that overrides `mutateDataBeforeValidation()`,
-     * are not published: they check a value the client does not have, so the server
-     * decides. The same goes for another field's condition on such a field
-     * (`required_with:thatField`), and for one that compares the value of a date or an
-     * array (`required_if:date,2026-01-01`): the server compares an object or an array
-     * there, which the form can't judge.
+     * A rule's condition runs against a blank record and a request without query or
+     * body. One that reads either must return false when
+     * `$context instanceof DescribeContext`, or, when its rule relaxes the others
+     * (`sometimes`, `numeric`), throw, so that none of the field's rules are sent.
      *
-     * A rule's condition runs against a blank record and an empty request, so one
-     * that reads either must return false when `$context instanceof DescribeContext`,
-     * or throw when its rule relaxes the others (`sometimes`, `numeric`), which
-     * leaves the whole field to the server.
-     *
-     * Create fills in a missing field's default before validating, so a required
-     * field with a non-empty static default is described as optional on create.
-     * The server decides when the default is a closure, or when a create condition
-     * names a field whose default the form does not start from. If a closure
-     * default always yields a value, describe the field as optional on create with
-     * `->rule('sometimes', fn (Context $context) => $context->creating())`. Next
-     * to a `Rule::when()`, the server still decides: it may make the value nullable.
-     *
-     * "Can write" is the field's own `writable()`, and only for the modes open
-     * to the actor: create when the Create endpoint admits them, update when
-     * the Update endpoint does or a row ability (`rowAbilities()`) may.
+     * If a closure default always gives a value, describe the field as optional on create
+     * with `->rule('sometimes', fn (Context $context) => $context->creating())`.
      */
     public function describable(): self
     {
@@ -277,15 +263,8 @@ class ApiResource implements ExtenderInterface
     }
 
     /**
-     * Name the attributes that carry each record's permission for the generic
-     * admin resource components' row actions, in the resource's descriptor.
-     *
-     * By default, `edit` is `canEdit` and `delete` is `canDelete`, when the
-     * resource has those attributes. Pass a null to remove a row action.
-     *
-     * ```php
-     * (new Extend\ApiResource(UserResource::class))->rowAbilities(['edit' => 'canModerate']);
-     * ```
+     * Name the attributes that say whether a record can be edited or deleted in the
+     * generic admin tables, by default `canEdit` and `canDelete`. A null removes the action.
      *
      * @param array<'edit'|'delete', string|null> $abilities
      */

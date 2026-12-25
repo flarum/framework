@@ -17,19 +17,14 @@ export interface ResourceActionModalAttrs<M extends Model = Model> extends IForm
   /** Must be loaded (`await definition.load()`) when the action has `fields()`. */
   definition: ResourceDefinition<M>;
   action: ResourceAction<M>;
-  /** The records to run for; the ones the action does not apply to are reported as skipped. */
+  /** Records the action does not apply to are reported as skipped. */
   models: M[];
   context: BulkActionContext<M>;
   /** Called with the summary once the action ran, or with null when the modal closes without running. */
   ondone?: (summary: BulkSummary<M> | null) => void;
 }
 
-/**
- * Confirms a `ResourceAction` with the number of records it applies to, collects its `fields()`
- * (rendered with the definition's form inputs) and runs it through `context.runner`, showing the
- * progress. The outcome replaces the modal (`context.showResult()`, `BulkResultModal` in the
- * table). Focus starts on Cancel when the action is destructive.
- */
+/** Confirms a `ResourceAction`, collects the values of its `fields()` and runs it. */
 export default class ResourceActionModal<
   M extends Model = Model,
   Attrs extends ResourceActionModalAttrs<M> = ResourceActionModalAttrs<M>,
@@ -39,7 +34,7 @@ export default class ResourceActionModal<
   fields: ItemList<Field<M>> = new ItemList<Field<M>>();
   streams: Record<string, Stream<unknown>> = {};
   progress: { done: number; total: number } | null = null;
-  /** The definition's form inputs, built once; null when the action has no `fields()`. */
+  /** Null when the action has no `fields()`. */
   inputs: InputFactory | null = null;
   protected settled = false;
 
@@ -84,10 +79,6 @@ export default class ResourceActionModal<
     ];
   }
 
-  /**
-   * `confirmation` (unless the title says it all), `skipped` (when some records are left out), the
-   * `fields()` and, while running, `progress`.
-   */
   bodyItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
     const confirmation = actionConfirmation(this.attrs.action, this.applicable.length);
@@ -146,7 +137,6 @@ export default class ResourceActionModal<
     );
   }
 
-  /** `cancel` and `submit`. */
   footerItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
     const action = this.attrs.action;
@@ -181,7 +171,6 @@ export default class ResourceActionModal<
     this.element.querySelector<HTMLElement>(selector)?.focus();
   }
 
-  /** The values of `fields()`, by key. */
   values(): Record<string, unknown> {
     return Object.fromEntries(Object.entries(this.streams).map(([key, stream]) => [key, stream()]));
   }

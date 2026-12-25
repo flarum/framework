@@ -176,9 +176,7 @@ export default class AdminApplication extends Application {
 
   data!: AdminApplicationData;
 
-  /**
-   * The resource definition class of each resource type; `app.resources.get(type)` builds one.
-   */
+  /** The definition class of each resource type; `app.resources.get(type)` builds one. */
   resources: ResourceRegistry = new ResourceRegistry(ResourceDefinition);
 
   route: typeof Application.prototype.route & AdminRoutes;

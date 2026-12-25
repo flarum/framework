@@ -8,11 +8,6 @@ import type ItemList from '../../../common/utils/ItemList';
 import extractText from '../../../common/utils/extractText';
 import accessTokenTypeLabel from '../../utils/accessTokenTypeLabel';
 
-/**
- * The access tokens definition (`app.resources.get('access-tokens')`): never created from the
- * admin (developer tokens are created by their owner on the forum), the type filter labelled, and
- * the token's user included.
- */
 export default class AccessTokensDefinition extends ResourceDefinition<AccessToken> {
   constructor(type: string = 'access-tokens') {
     super(type);
@@ -22,13 +17,11 @@ export default class AccessTokensDefinition extends ResourceDefinition<AccessTok
     return { include: 'user' };
   }
 
+  /** Developer tokens are created by their owner, on the forum. */
   canCreate(): boolean {
     return false;
   }
 
-  /**
-   * A developer token's title, else its type and device.
-   */
   recordLabel(token: AccessToken): string {
     if (token.type() === 'developer') {
       return token.title() || extractText(app.translator.trans('core.admin.access_tokens.untitled'));
@@ -39,17 +32,12 @@ export default class AccessTokensDefinition extends ResourceDefinition<AccessTok
     return token.device() ? `${type} (${token.device()})` : type;
   }
 
-  /**
-   * Administrators only, like the user list: the export holds IP addresses.
-   */
+  /** Administrators only: the export holds IP addresses. */
   canExport(): boolean {
     return !!app.session.user?.isAdmin() && super.canExport();
   }
 
-  /**
-   * "Revoke" replaces the built-in delete, on rows and on the selection. The actor's current
-   * session has none, since only logging out ends it; a row opens the table's revoke modal.
-   */
+  /** The actor's current session can't be revoked, since only logging out ends it. */
   resourceActions(): ItemList<ResourceAction<AccessToken>> {
     const items = super.resourceActions();
 

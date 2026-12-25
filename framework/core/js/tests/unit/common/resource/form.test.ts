@@ -35,7 +35,6 @@ class ThingDefinition extends ResourceDefinition<Thing> {
 
     patchField(fields, 'secret', { when: () => false });
 
-    // Two fields writing one `translations` map.
     fields.add('nameDe', { label: 'Name (de)', input: { type: 'text' }, serialize: (v) => ({ translations: { de: { name: v } } }) });
     fields.add('urlDe', { label: 'URL (de)', input: { type: 'url' }, serialize: (v) => ({ translations: { de: { url: v } } }) });
 
@@ -156,7 +155,6 @@ describe('ResourceFormState', () => {
   });
 
   describe('a field saved through its own request', () => {
-    /** A pending upload: not plain data, compared by `isChanged()`, sent by `afterSave()`. */
     class Pending {
       /** A file to upload, null to remove the current one, undefined to leave it. */
       constructor(public change?: string | null) {}
@@ -187,7 +185,7 @@ describe('ResourceFormState', () => {
       state.stream('upload')(new Pending());
       expect(state.dirtyKeys()).toEqual([]);
 
-      // Removing snapshots like leaving it (undefined and null both become null).
+      // A snapshot has null for undefined too, so it would show no change.
       state.stream('upload')(new Pending(null));
       expect(state.dirtyKeys()).toEqual(['upload']);
     });
@@ -256,7 +254,6 @@ describe('ResourceFormState', () => {
       expect(state.stream('upload')()).toBe(pending);
       expect(state.dirtyKeys()).toEqual(['upload']);
 
-      // The retry uploads to the created record, which has nothing else to send, rather than creating another one.
       await expect(state.save()).rejects.toBeInstanceOf(RequestError);
       expect(request.mock.calls.map((call: any) => [call[0].method, call[0].url])).toEqual([
         ['POST', 'https://example.test/api/things'],
@@ -280,7 +277,6 @@ describe('ResourceFormState', () => {
       fields(): ItemList<Field<Thing>> {
         const fields = super.fields();
 
-        // A field with its own getter owns its value's shape; the default is not applied.
         patchField(fields, 'note', { value: () => null });
 
         return fields;
@@ -510,7 +506,7 @@ describe('ResourceForm', () => {
     await flush();
     out.redraw();
 
-    // Counted in UTF-16 units, it would cut off text the server accepts.
+    // `maxlength` counts UTF-16 units, so it would cut off text the server accepts.
     expect(out).not.toHaveElementAttr('input[name=title]', 'maxlength');
     expect(out).toHaveElementAttr('input[name=title]', 'required');
     expect(out).toHaveElement('input[name=price][type=number]');
@@ -553,7 +549,6 @@ describe('ResourceForm', () => {
       focusFirstControl(root);
       expect(document.activeElement?.getAttribute('name')).toBe('a');
 
-      // A select before the first text field is skipped.
       root.insertAdjacentHTML('afterbegin', '<select name="locale"><option>de</option></select>');
       (document.activeElement as HTMLElement).blur();
       focusFirstControl(root);
@@ -647,7 +642,6 @@ describe('ResourceFormState visibility', () => {
     expect(Object.keys(state.visibleFields().toObject())).toEqual(['a', 'b', 'c']);
     expect(state.liveValues()).toEqual({ a: 'yes', b: 'filled', c: null });
 
-    // `b` keeps its value but is hidden, so `c` loses its condition too.
     state.stream('a')('no');
 
     expect(Object.keys(state.visibleFields().toObject())).toEqual(['a']);
@@ -666,7 +660,7 @@ describe('ResourceFormState visibility', () => {
     state.validateField('name');
     expect(state.errors.name).toBeDefined();
 
-    // Back to the stored value: not sent, so not the client's to reject.
+    // Back to the stored value, which is not sent.
     state.stream('name')('ab');
     state.stream('bio')('hi');
     state.validateField('bio');

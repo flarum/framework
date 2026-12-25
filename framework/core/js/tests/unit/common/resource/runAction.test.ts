@@ -75,7 +75,7 @@ describe('running resource actions', () => {
     expect(run).toHaveBeenCalledWith(a, { tag: 'red' });
     expect(summary).toEqual({ ok: [a], failed: [], skipped: [b] });
     expect(showResult).toHaveBeenCalledWith(summary, action);
-    // Nothing was removed, so the same page reloads.
+    // Nothing was removed.
     expect(list.gotoAfterRemoval).toHaveBeenCalledWith(0);
   });
 
@@ -99,7 +99,6 @@ describe('running resource actions', () => {
     pending[0]();
     await first;
 
-    // The first run ending does not clear the one still running.
     expect([isActionRunning(list, 'ping', a), isActionRunning(list, 'ping', b), isActionRunning(list, 'ping')]).toEqual([false, true, true]);
 
     pending[1]();

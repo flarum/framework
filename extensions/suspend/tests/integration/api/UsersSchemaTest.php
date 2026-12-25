@@ -16,9 +16,6 @@ use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
-/**
- * Suspend's filter and fields appear in the core users descriptor.
- */
 class UsersSchemaTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
@@ -52,9 +49,6 @@ class UsersSchemaTest extends TestCase
         ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     protected function describe(int $actorId): array
     {
         $response = $this->send(
@@ -99,7 +93,6 @@ class UsersSchemaTest extends TestCase
             $this->assertArrayNotHasKey($name, $fields, "[$name] described to a member.");
         }
 
-        // `SuspendedFilter::filter()` ignores the value unless the actor can suspend.
         $this->assertArrayNotHasKey('suspended', $filters);
     }
 

@@ -19,10 +19,6 @@ use Flarum\User\User;
 /**
  * Filters users by the day they were last seen: `filter[lastSeenAt]=..2024-01-01`.
  *
- * Users may hide their last seen time (`discloseOnline`), so, like the
- * `lastSeenAt` sort, the filter only applies for actors with the
- * `user.viewLastSeenAt` permission, who can see everyone's.
- *
  * @implements FilterInterface<DatabaseSearchState>
  */
 class LastSeenAtFilter implements FilterInterface, DescribesFilter
@@ -36,7 +32,6 @@ class LastSeenAtFilter implements FilterInterface, DescribesFilter
 
     public function describe(User $actor): ?array
     {
-        // Mirrors `filter()`, which ignores the value without this permission.
         if (! $actor->hasPermission('user.viewLastSeenAt')) {
             return null;
         }
@@ -46,6 +41,7 @@ class LastSeenAtFilter implements FilterInterface, DescribesFilter
 
     public function filter(SearchState $state, string|array $value, bool $negate): void
     {
+        // Users may hide when they were last seen (`discloseOnline`), and filtering would reveal it.
         if (! $state->getActor()->hasPermission('user.viewLastSeenAt')) {
             return;
         }

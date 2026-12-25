@@ -2,15 +2,13 @@ import { camelCaseToSnakeCase } from '../utils/string';
 import type ItemList from '../utils/ItemList';
 import type { Field, JsonApiError, ResolvedError } from './types';
 
-/** One JSON pointer token, unescaped (`~1` → `/`, `~0` → `~`). */
 function decodeToken(token: string): string {
   return token.replace(/~1/g, '/').replace(/~0/g, '~');
 }
 
 /**
- * The decoded segments of a JSON:API `source.pointer` below `/data/attributes` or
- * `/data/relationships`; for a relationship, its `/data…` tail is dropped. Null for any other
- * pointer.
+ * The decoded segments of a `source.pointer` below `/data/attributes` or `/data/relationships`, without
+ * a relationship's `/data` tail; null for any other pointer.
  *
  * `/data/attributes/translationMap/a~1b/name` → `['translationMap', 'a/b', 'name']`.
  */
@@ -29,8 +27,7 @@ export function pointerPath(pointer: string | undefined): string[] | null {
 }
 
 /**
- * An `errorKeys` entry from plain segments, each escaped as a JSON pointer token (`~` → `~0`,
- * `/` → `~1`): the counterpart of `pointerPath()`.
+ * An `errorKeys` entry from plain segments, each escaped as a JSON pointer token.
  *
  * `errorKey('translationMap', 'a/b', 'name')` → `'translationMap/a~1b/name'`.
  */
@@ -38,7 +35,7 @@ export function errorKey(...segments: string[]): string {
   return segments.map((segment) => segment.replace(/~/g, '~0').replace(/\//g, '~1')).join('/');
 }
 
-/** The paths a field claims, as decoded segments: its key, its snake_case key, its `errorKeys`. */
+/** `Extend\Validator` rules answer with column names, hence the snake_case key. */
 function claims(key: string, field: Field<any>): string[][] {
   const paths = new Set([key, camelCaseToSnakeCase(key)]);
 
@@ -50,19 +47,10 @@ function startsWith(segments: string[], prefix: string[]): boolean {
 }
 
 /**
- * Map JSON:API 422/403 errors onto field keys through their `source.pointer`, as structured
- * errors. Rules, on the pointer's decoded segments below `/data/attributes` or
- * `/data/relationships` (`~1`/`~0` unescaped; a relationship's `/data…` tail dropped):
- *
- * - A field claims its key, its `snake_case` key (`Extend\Validator` rules answer with column
- *   names) and each of its `errorKeys`.
- * - A claim matches a pointer equal to it or below it, on whole segments.
- * - The longest matching claim across all fields wins (ties: the first field).
- * - `path` is the rest of the pointer below the claim, `/`-joined; absent when the pointer is the
- *   claim itself. No segment of a longer pointer is ever matched on its own.
- * - Unmatched and pointer-less errors land on `'*'`.
- *
- * Pass only the fields that have an input.
+ * Map JSON:API errors onto field keys through their `source.pointer`. A field claims the pointers at or
+ * below its key, its snake_case key and its `errorKeys`; the longest claim of all fields wins. `path`
+ * is the rest of the pointer below the claim. Unmatched errors land on `'*'`. Pass only the fields that
+ * have an input.
  */
 export function mapErrors(errors: JsonApiError[], fields: ItemList<Field<any>>): Record<string, ResolvedError[]> {
   const claimed = Object.entries(fields.toObject()).flatMap(([key, item]) => claims(key, item.content as Field<any>).map((path) => ({ key, path })));

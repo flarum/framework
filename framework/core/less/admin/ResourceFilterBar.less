@@ -1,5 +1,3 @@
-// The filters of a ResourceTable (ResourceFilterBar, FilterChips).
-
 .ResourceTable {
   &-chips {
     display: flex;
@@ -38,7 +36,6 @@
     white-space: normal;
   }
 
-  // The "Filter" panel: a heading per filter over its choices, records or control.
   &-filterPanel {
     .Dropdown-menu {
       min-width: 280px;
@@ -52,7 +49,6 @@
     }
   }
 
-  // The panel's search filter chips: the gambits the search takes, as pills.
   &-searchFilters {
     display: flex;
     flex-wrap: wrap;
@@ -86,7 +82,6 @@
     gap: 6px;
   }
 
-  // The number of set filters on the "Filter" button.
   &-filterButtonLabel[data-count]::after {
     content: attr(data-count);
     display: inline-flex;
@@ -112,13 +107,11 @@
     text-underline-offset: 3px;
   }
 
-  // A filter that cannot be removed: no delete button, shown in the alternate pill colours.
   &-chip--required {
     --pill-bg: var(--pill-bg-alt);
     --pill-color: var(--pill-color-alt);
   }
 
-  // The range filter input: "from – to" side by side in the filter dropdown.
   &-range {
     display: flex;
     align-items: center;

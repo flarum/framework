@@ -34,21 +34,10 @@ use Tobyz\JsonApiServer\Schema\Type\Number;
 use Tobyz\JsonApiServer\Schema\Type\Str;
 
 /**
- * Describes a single field against synthetic contexts.
+ * Describes a single field, as far as the given actor may read or write it.
  *
- * Visibility fails closed: a field is visible only when a read mode says so, and
- * a check that throws counts as "not visible". Writability fails open and is
- * flagged `conditional`. Requirements are described per write mode: `required`
- * when unconditional, `requiredWhen` for Laravel's conditional required rules,
- * and `requiredConditional` when a required-type rule cannot be described, or a
- * `Rule::when()` may require the field or make it nullable, so the server
- * decides. Create fills in the default of a missing field before validating: a
- * non-empty static default lifts the requirement, a closure default leaves it to
- * the server, and so does a `Rule::when()` next to either. Constraints come from
- * the same evaluated rules: `constraints` for create (or update, when the field
- * cannot be created), and `constraintsOnUpdate` when update's differ. A field
- * whose value the server changes before validating it has neither, and no
- * condition on it is described: the server decides.
+ * What the client can't judge as the server does is left out. `requiredConditional`
+ * means that only the server knows whether the field may be missing or empty.
  *
  * @internal Not part of the extension API; use the extenders.
  *
@@ -101,12 +90,10 @@ class FieldDescriber
         Arr::class, Boolean::class, Date::class, DateTime::class, FlarumArr::class, Number::class, Str::class,
     ];
 
-    /** Kinds that the server compares as an object or an array with a condition's listed value, which the form can't judge. */
+    /** Kinds whose value is an object or an array on the server, so a form can't compare it with a condition's value. */
     protected const array SERVER_COMPARED_KINDS = ['date', 'datetime', 'array'];
 
     /**
-     * Lookups are memoised: a descriptor asks for the same keys once per field and mode.
-     *
      * @var array<string, string|null>
      */
     protected array $translations = [];
@@ -121,8 +108,8 @@ class FieldDescriber
     /**
      * @param array{create: DescribeContext, update: DescribeContext, show: DescribeContext, index: DescribeContext} $contexts
      * @param array<string, true> $sortable names of sorts visible to the actor
-     * @param list<'create'|'update'> $writeModes the write modes the actor has at type level;
-     *                                           create is dropped when the actor cannot create
+     * @param list<'create'|'update'> $writeModes the modes to describe; `create` only if the actor can create
+     *
      * @return FieldDescription|null
      */
     public function describe(Field $field, AbstractDatabaseResource $resource, array $contexts, array $sortable, array $writeModes = ['create', 'update']): ?array
@@ -130,8 +117,7 @@ class FieldDescriber
         try {
             return $this->describeField($field, $resource, $contexts, $sortable, $writeModes, ! $this->changesBeforeValidation($field, $resource));
         } catch (Throwable $e) {
-            // Fail closed on rules that cannot be inspected: the field is still
-            // described, but the server decides what it requires and accepts.
+            // Describe the field without its rules, so the server decides what it requires and accepts.
             $this->report($e, $field, $resource->type());
 
             return $this->describeField($field, $resource, $contexts, $sortable, $writeModes, false);
@@ -154,6 +140,7 @@ class FieldDescriber
      * @param array{create: DescribeContext, update: DescribeContext, show: DescribeContext, index: DescribeContext} $contexts
      * @param array<string, true> $sortable
      * @param list<'create'|'update'> $writeModes
+     *
      * @return FieldDescription|null
      */
     protected function describeField(Field $field, AbstractDatabaseResource $resource, array $contexts, array $sortable, array $writeModes, bool $inspectRules): ?array
@@ -172,7 +159,7 @@ class FieldDescriber
             [$isWritable, $failed] = $this->writable($field, $contexts[$mode]);
 
             $conditional = $conditional || $failed;
-            // A default only fills a create form, and a check that failed only guesses that there is one.
+            // A check that threw doesn't show that the actor may write the field, so the default is not published.
             $publishDefault = $publishDefault || ($mode === 'create' && $isWritable && ! $failed);
 
             if ($isWritable) {
@@ -190,7 +177,7 @@ class FieldDescriber
                         'undescribable' => ($filledIn === null && array_filter($requirements) !== []) || RuleHints::hasConditionalRules($rules[$mode]),
                     ];
 
-                    // The client only needs to check a value it sends, as next to `sometimes`.
+                    // Only a value that is sent needs checking, as create fills in the default of a missing one.
                     $rules[$mode][] = 'sometimes';
                 }
 
@@ -292,11 +279,8 @@ class FieldDescriber
     }
 
     /**
-     * Prepares the `ui` hints for the client: the label is resolved separately,
-     * `placeholder`, `help` and `group` are translated when they are existing
-     * translation keys, and `visibleWhen` is normalized to a list of conditions.
-     *
      * @param array<string, mixed> $ui
+     *
      * @return array<string, mixed>
      */
     protected function ui(array $ui, Field $field, string $type): array
@@ -332,9 +316,7 @@ class FieldDescriber
     }
 
     /**
-     * Normalizes `visibleWhen`: a condition (`['rule' => 'if', 'fields' => [...], 'values' => [...]]`),
-     * a list of them, or Laravel-style shorthands (`'if:type,developer'`, `'with:email'`,
-     * `'required_without:token'`). Conditions that cannot be read are dropped.
+     * Normalizes the conditions given to `visibleWhen()`. Those that can't be read are dropped.
      *
      * @return list<array{rule: string, fields: list<string>, values?: list<string|null>}>
      */
@@ -369,10 +351,10 @@ class FieldDescriber
     }
 
     /**
-     * The enum values to label: those the field accepts in any write mode, and those its
-     * type lists when the actor can see the field. The server does not enforce the latter.
+     * The type's own enum values are only included for actors who can see the field.
      *
      * @param array<string, mixed> $description
+     *
      * @return list<string>
      */
     protected function enumValues(Field $field, array $description): array
@@ -396,12 +378,11 @@ class FieldDescriber
     }
 
     /**
-     * Translated labels of enum values, by convention: `{prefix}.{value}`, then
-     * `{prefix}_enum.{value}` (for when `{prefix}` itself is a label), where the
-     * prefix is `core.admin.resource.{type}.{snake_name}`. Values without a
-     * translation are left out: the client shows the raw value.
+     * `{prefix}_enum.{value}` is for when `{prefix}` itself is a label. The client
+     * shows a value without a translation as it is.
      *
      * @param list<string> $values
+     *
      * @return array<string, string>
      */
     public function enumLabels(string $type, string $name, array $values, string $infix = ''): array
@@ -421,8 +402,6 @@ class FieldDescriber
     }
 
     /**
-     * A field is visible when it would be serialized on at least one read endpoint.
-     *
      * @param array<string, DescribeContext> $contexts
      */
     protected function visible(Field $field, array $contexts): bool
@@ -441,7 +420,7 @@ class FieldDescriber
     }
 
     /**
-     * @return array{bool, bool} [writable, conditional]; a check that throws fails open, flagged conditional
+     * @return array{bool, bool} [writable, conditional]
      */
     protected function writable(Field $field, Context $context): array
     {
@@ -453,10 +432,8 @@ class FieldDescriber
     }
 
     /**
-     * The field's rules evaluated for one write mode, so conditional rules only
-     * count where they apply, and without the parameters of those a closure built,
-     * which may hold data the actor cannot see. Null when they cannot be evaluated:
-     * the server decides.
+     * The rules that apply in this context, or null when they can't be evaluated. A rule that
+     * a closure built loses its parameters, which may hold data the actor cannot see.
      *
      * @return list<mixed>|null
      */
@@ -472,15 +449,15 @@ class FieldDescriber
             return null;
         }
 
-        // Read once: a rule object may give another text on the next cast.
+        // Read only once, as a rule object may give another text on the next cast.
         return array_merge(...array_map(fn (array $entry) => RuleHints::read($entry['rule'], $entry['computed']), $evaluated));
     }
 
     /**
-     * Whether the server finds the field that a condition on `$field` names: by its bare
-     * name when both are attributes or both relationships, else with a prefix. A name of
-     * no field is absent on the client as well. A condition on a value (`$byValue`) also
-     * needs one that the server compares as the client does.
+     * Whether the client can judge a condition on the field that `$reference` names. The
+     * server finds it by its bare name when it is of the same type (attribute or
+     * relationship) as `$field`, else with a prefix. An unknown name is absent on both sides.
+     * With `$byValue`, the client must also be able to compare the field's value.
      *
      * @see \Flarum\Api\Endpoint\Concerns\SavesAndValidatesData::assertDataValid()
      */
@@ -537,12 +514,6 @@ class FieldDescriber
         };
     }
 
-    /**
-     * Resolves the label:
-     * 1. `ui.label`, translated when it is an existing key, otherwise literal;
-     * 2. `core.admin.resource.{type}.{snake_name}`, when it exists;
-     * 3. the humanised field name (`joinTime` becomes "Join time").
-     */
     protected function label(Field $field, string $type, mixed $uiLabel): string
     {
         if (is_string($uiLabel) && $uiLabel !== '') {
@@ -574,15 +545,10 @@ class FieldDescriber
     }
 
     /**
-     * The `constraints` and `constraintsOnUpdate` keys, for the modes in which the
-     * actor can write the field.
-     *
-     * Each mode's constraints carry `messages`: the field's custom validation
-     * messages for that mode, keyed by the constraint they explain.
-     *
      * @param array<string, list<mixed>|null> $rules evaluated rules by write mode
      * @param array<string, DescribeContext> $contexts
      * @param array<string, true> $requiredModes write modes in which the field is (conditionally) required
+     *
      * @return array{constraints?: array<string, mixed>, constraintsOnUpdate?: array<string, mixed>|stdClass}
      */
     protected function constraintsByMode(Field $field, string $kind, array $rules, array $contexts, array $requiredModes, string $label): array
@@ -607,7 +573,7 @@ class FieldDescriber
         $description = $primary ? ['constraints' => $primary] : [];
 
         if (isset($byMode['create'], $byMode['update']) && $byMode['update'] != $byMode['create']) {
-            // A full replacement, so a client can swap sets by mode. An empty array would become a JSON list.
+            // Replaces `constraints` as a whole on update. An empty array would become a JSON list.
             $description['constraintsOnUpdate'] = $byMode['update'] ?: new stdClass;
         }
 
@@ -616,6 +582,7 @@ class FieldDescriber
 
     /**
      * @param list<mixed> $rules one mode's rules
+     *
      * @return array<string, mixed>
      */
     protected function constraints(array $rules, string $kind): array
@@ -625,14 +592,11 @@ class FieldDescriber
     }
 
     /**
-     * The field's custom validation messages (`validationMessages()`) for the
-     * rules that apply in one mode, keyed by the constraint each rule produced.
-     * Message keys may be `{field}.{rule}` or a bare `{rule}`, as in Laravel.
-     * Laravel's placeholders are filled in where the rule or constraints give
-     * them; a message left with an unresolved placeholder is dropped.
+     * The field's `validationMessages()` for the rules that apply, keyed by the constraint each rule produced.
      *
      * @param list<mixed> $rules
      * @param array<string, mixed> $constraints
+     *
      * @return array<string, string>
      */
     protected function messages(Field $field, Context $context, array $rules, array $constraints, bool $required, string $label): array
@@ -642,7 +606,7 @@ class FieldDescriber
         }
 
         $custom = $field->getValidationMessages($context->withField($field));
-        // The first message for a constraint is kept: an own `filled` message goes before the one of `required`.
+        // The first message for a constraint wins, and `required` may also produce `filled`, so an own `filled` message goes first.
         $custom = array_intersect_key($custom, ['filled' => true, $field->name.'.filled' => true]) + $custom;
         $attributes = method_exists($field, 'getValidationAttributes') ? $field->getValidationAttributes($context->withField($field)) : [];
 
@@ -699,7 +663,7 @@ class FieldDescriber
                     fn ($value) => $value !== null
                 ));
 
-                // An unresolved placeholder would show raw: the client's generic message is better.
+                // Drop a message with a placeholder left over; the client shows its generic one.
                 if (! preg_match('/(?<![\w:]):[A-Za-z][A-Za-z_]*/', $text)) {
                     $messages[$constraint] = $text;
                 }
@@ -710,10 +674,9 @@ class FieldDescriber
     }
 
     /**
-     * Laravel's placeholders for one rule, from its own parameters.
-     *
      * @param list<string> $parameters
      * @param callable(string): string $other the display name of another field
+     *
      * @return array<string, string|null>
      */
     protected function rulePlaceholders(string $rule, array $parameters, callable $other): array
@@ -742,8 +705,7 @@ class FieldDescriber
     }
 
     /**
-     * Whether create gives a missing field a value that satisfies `required`; null
-     * when a closure computes the default, so only the server knows.
+     * Whether create gives a missing field a default that satisfies `required`; null when a closure computes it.
      */
     public function createFillsIn(Field $field): ?bool
     {
@@ -762,8 +724,7 @@ class FieldDescriber
     }
 
     /**
-     * Only a static default (`->default('x')`) is published. A closure default is computed
-     * server-side and may read data the actor cannot see, so it is never evaluated here.
+     * A closure default is left out, as it may read data the actor cannot see.
      */
     protected function defaultValue(Field $field, string $kind): mixed
     {

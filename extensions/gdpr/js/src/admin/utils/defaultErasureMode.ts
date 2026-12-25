@@ -1,8 +1,8 @@
 import app from 'flarum/admin/app';
 
 /**
- * What deleting a user does, as `ErasureModes::default()`; null if it is refused. Read from the
- * admin's settings, which `saveSettings()` keeps current, unlike the forum attributes.
+ * What deleting a user does, as `ErasureModes::default()`; null if it is refused. Reads the settings, as
+ * the forum attributes keep their page-load values after a save.
  */
 export default function defaultErasureMode(): 'anonymization' | 'deletion' | null {
   const settings = app.data.settings;

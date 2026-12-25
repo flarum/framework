@@ -28,7 +28,7 @@ class FieldDescriberTest extends TestCase
 
         $describer = new FieldDescriber($translator, new Config(['url' => 'http://localhost']), new NullLogger);
 
-        // Existence check + translation for the known key, existence check for the unknown one.
+        // Two lookups for the known key (existence, translation), one for the unknown key.
         $this->assertSame('Known', $describer->translate('core.known'));
         $this->assertSame('Known', $describer->translate('core.known'));
         $this->assertNull($describer->translate('core.unknown'));

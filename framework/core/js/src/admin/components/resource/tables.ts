@@ -1,8 +1,7 @@
 /**
- * The resource tables and their list states, loaded together as one async chunk: `ResourceListPage`,
- * `UserListPage` and `AccessTokenListPage` import this module dynamically and show a loading indicator
- * until it arrives. An extension reaches a table or list state class the same way, or extends one by its
- * module path, e.g. `extend('flarum/admin/components/resource/ResourceTable', 'columns', ...)`.
+ * The resource tables and their list states, as one async chunk: import this module on demand. An
+ * extension can extend a table by its path before it has loaded, e.g.
+ * `extend('flarum/admin/components/resource/ResourceTable', 'columns', ...)`.
  */
 import ResourceTable from './ResourceTable';
 import UserListTable from '../UserListTable';

@@ -19,7 +19,7 @@ import { groupsDescriptor } from '../fixtures/groupsDescriptor';
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function groupDoc(id: string, attributes: Record<string, unknown> = {}) {
-  // The fixture server reports the first three groups as not deletable.
+  // The built-in groups.
   const deletable = !['1', '2', '3'].includes(id);
 
   return {
@@ -302,7 +302,6 @@ describe('GroupListPage', () => {
 
     const [save] = requests('PATCH');
 
-    // The translated names are never written back.
     expect(save.body.data.attributes).toEqual({ color: '#000000' });
   });
 

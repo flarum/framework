@@ -12,15 +12,10 @@ namespace Flarum\Api\Describe;
 use Flarum\Api\Context;
 
 /**
- * The synthetic context field, endpoint and sort closures are evaluated against
- * to build a resource descriptor. There is no real row and no query or body, so
- * row-dependent closures can check `$context instanceof DescribeContext` to
- * short-circuit; a closure that throws makes a field absent (visibility) or
- * `conditional` (writability).
- *
- * The request is a stand-in that carries the actor; its query, parsed body and
- * `routeParameters` attribute are stripped.
- * The `with*()` methods clone, so derived contexts stay a `DescribeContext`.
+ * The context a resource's closures run in while its descriptor is built. The
+ * request has the actor but no query, body or route parameters, and there is no real
+ * record, so a closure that needs one can check `$context instanceof DescribeContext`.
+ * One that throws counts as not visible, or as writable with the field marked `conditional`.
  */
 class DescribeContext extends Context
 {

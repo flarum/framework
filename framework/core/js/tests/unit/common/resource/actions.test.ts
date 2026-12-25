@@ -40,7 +40,6 @@ describe('resource actions', () => {
     const no = thing('2', { canEdit: true, canDelete: true });
 
     expect([edit.applies!(yes), remove.applies!(yes)]).toEqual([true, true]);
-    // The named attributes decide, not canEdit/canDelete.
     expect([edit.applies!(no), remove.applies!(no)]).toEqual([false, false]);
   });
 

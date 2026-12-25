@@ -25,10 +25,7 @@ export function actionTitle<M extends Model>(action: ResourceAction<M>, count: n
   return forCount(action.confirmTitle ?? action.label, count);
 }
 
-/**
- * The confirmation text for `count` records: the action's `confirm`, else a generic question unless
- * `confirmTitle` already asks one.
- */
+/** The action's `confirm`, else a generic question unless `confirmTitle` already asks one. */
 export function actionConfirmation<M extends Model>(action: ResourceAction<M>, count: number): Mithril.Children {
   if (action.confirm != null || action.confirmTitle != null) return forCount(action.confirm, count);
 
@@ -53,17 +50,13 @@ interface ActionRun {
   promise: Promise<BulkSummary<any>>;
 }
 
-/** The runs in flight per list and action key. */
 const running = new WeakMap<ResourceListState<any>, Map<string, ActionRun[]>>();
 
 function runsOf(list: ResourceListState<any>, key: string): ActionRun[] {
   return running.get(list)?.get(key) ?? [];
 }
 
-/**
- * Whether an action is running on the list: any action without `key`, else that action, for
- * `model` when given.
- */
+/** Whether any action, the one with `key`, or that one for `model` is running on the list. */
 export function isActionRunning(list: ResourceListState<any>, key?: string, model?: Model): boolean {
   const keys = running.get(list);
 
@@ -76,10 +69,9 @@ export function isActionRunning(list: ResourceListState<any>, key?: string, mode
 }
 
 /**
- * Runs the action over the applicable records through `context.runner`, shows the summary through
- * `context.showResult()` and refreshes the list: `gotoAfterRemoval()` with the number of records
- * that no longer exist (0 reloads the page). A failed reload has already shown its error. While
- * the action runs for any of the records, another call resolves to that run's summary instead.
+ * Runs the action over the applicable records, shows the result and reloads the list; a failed reload
+ * has already shown its error. While the action runs for any of the records, another call resolves to
+ * that run's summary instead.
  */
 export function executeAction<M extends Model>(
   action: ResourceAction<M>,

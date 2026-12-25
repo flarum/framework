@@ -1,9 +1,8 @@
 /**
- * Uncommitted text of debounced inputs (the search, text filters), by key: typing shows at once
- * and is committed once it stops, so the redraw a slow commit triggers never reverts it.
+ * Text typed into debounced inputs, by key. It is kept until its commit has settled, so that a redraw
+ * in between does not revert the input.
  */
 export default class Drafts {
-  /** How long typing has to pause before a commit, in ms. */
   protected static readonly DELAY = 300;
 
   protected values: Record<string, string> = {};
@@ -13,12 +12,11 @@ export default class Drafts {
     return key in this.values;
   }
 
-  /** The draft, else the committed value. */
   get(key: string, committed: () => string): string {
     return this.has(key) ? this.values[key] : committed();
   }
 
-  /** Keep `value` as the draft and commit it once typing stops; the draft goes once committed. */
+  /** Commits `value` once typing pauses. */
   set(key: string, value: string, commit: (value: string) => Promise<unknown>): void {
     this.values[key] = value;
 
@@ -37,7 +35,7 @@ export default class Drafts {
     }, Drafts.DELAY);
   }
 
-  /** Drop the drafts whose key passes `test` (default: all), uncommitted. */
+  /** Drops the drafts whose key passes `test`, without committing them. */
   discard(test: (key: string) => boolean = () => true): void {
     Object.keys(this.values)
       .filter(test)

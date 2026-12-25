@@ -15,7 +15,6 @@ import { usersDescriptor } from '../fixtures/usersDescriptor';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The fields `EditUserModal` offers an admin editing another user, besides its submit button. */
 const EDIT_USER_MODAL_CORE_FIELDS = ['username', 'email', 'password', 'groups'];
 
 function fieldKeys(items: ItemList<unknown>): string[] {
@@ -37,7 +36,6 @@ describe('ResourceFormModal', () => {
       if (options.url.includes('/resource-schemas/')) return Promise.resolve(schemaDocument(usersDescriptor(), 'users'));
       if (options.url.endsWith('/groups')) return Promise.resolve({ data: [], links: {} });
 
-      // Save: echo the sent attributes back.
       return Promise.resolve({ data: { type: 'users', id: '2', attributes: options.body.data.attributes ?? {} } });
     });
     app.request = request as any;
@@ -114,7 +112,7 @@ describe('ResourceFormModal', () => {
       expect(out).toHaveElement('.Modal-body .ExtraField');
       expect(out).toHaveElement('.Modal-body input[name=username]');
     } finally {
-      // Undo the patch: restoreAllMocks does not know about extend().
+      // restoreAllMocks() does not undo extend().
       ResourceFormModal.prototype.fields = original;
     }
   });
@@ -127,7 +125,7 @@ describe('ResourceFormModal', () => {
 
     expect(modal.submitData()).toEqual({});
 
-    // FormGroup's `bidi` inputs need patchMithril to write back; drive the field's stream.
+    // `bidi` inputs write back only with patchMithril, so set the stream.
     modal.formState!.stream('username')('renamed');
     out.redraw();
 
@@ -170,7 +168,6 @@ describe('ResourceFormModal', () => {
           ...username,
           value: (model) => ({ '*': model?.username() ?? '' }),
           input: (ctx) => m('div.LocaleInput', JSON.stringify(ctx.stream())),
-          // The base row as core checks it; `de` by the same constraints, its messages naming it.
           validate: (value, ctx) => [
             ...ctx.check(value['*']),
             ...(value.de ? ctx.check(value.de).map((message) => ({ message: `de: ${message}`, path: 'de' })) : []),
@@ -193,7 +190,6 @@ describe('ResourceFormModal', () => {
     await flush();
     out.redraw();
 
-    // Only the `de` value is wrong.
     const tooShort = `de: ${app.translator.trans('core.lib.resource.validation.min_length', { count: 3 }, true)}`;
 
     expect(out).toHaveElement('.ResourceForm-field--username.has-error');

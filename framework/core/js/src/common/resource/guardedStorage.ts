@@ -1,12 +1,12 @@
 /**
- * JSON values in `localStorage`, guarded: reads and writes never throw. Every write is also kept in
- * memory, and the memory wins over storage, so a value whose write failed (private mode, quota, a
- * sandboxed frame) still reads back for the session.
+ * JSON values in `localStorage` whose reads and writes never throw. Writes are also kept in memory,
+ * which is read first, so a value whose write failed (private mode, quota, a sandboxed frame) still
+ * reads back for the session.
  */
 export default class GuardedStorage {
   protected memory = new Map<string, unknown>();
 
-  /** The remembered or stored value; undefined when there is none or it is unreadable. */
+  /** Undefined when there is no value or it is unreadable. */
   read(key: string): unknown {
     if (this.memory.has(key)) return JSON.parse(JSON.stringify(this.memory.get(key)));
 
@@ -29,7 +29,7 @@ export default class GuardedStorage {
     }
   }
 
-  /** Forget the in-memory values (storage is left alone). */
+  /** Clears the memory, not `localStorage`. */
   clear(): void {
     this.memory.clear();
   }

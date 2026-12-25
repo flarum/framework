@@ -8,22 +8,15 @@ import ResourceTable, { type ColumnData as ResourceColumnData, type ResourceTabl
 type ColumnData = ResourceColumnData<User>;
 
 export interface UserListTableAttrs extends ResourceTableAttrs<User> {
-  /** Opens the page's create modal. */
   createUser: () => void;
-  /** Opens the page's edit modal. */
   editUser: (user: User) => void;
-  /** The page's `actionItems()`, which replace the table's create button. */
   actionItems: () => ItemList<Mithril.Children>;
-  /** Called with the table once it is created, so the page's row menus can be built from it. */
   ontable?: (table: UserListTable) => void;
 }
 
 /**
- * The user list's table. The page's `actionItems()` ("New User") replace the table's create button
- * at the right of the toolbar, and its `columns()` replace the table's columns, the `userActions`
- * column (`userActionItems()`) included. The container carries the `UserListPage-grid` classes,
- * rows and cells `data-user-id`, cells the `UserListPage-grid-*` classes. Create and edit open the
- * page's modals.
+ * The user list's table. For extensions, the container, header cells and body cells carry
+ * `UserListPage-grid*` classes, the rows and body cells `data-user-id`.
  */
 export default class UserListTable extends ResourceTable<User, UserListTableAttrs> {
   oninit(vnode: Mithril.Vnode<UserListTableAttrs, this>) {

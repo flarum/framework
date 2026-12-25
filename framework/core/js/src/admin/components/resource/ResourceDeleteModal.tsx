@@ -14,11 +14,7 @@ export interface ResourceDeleteModalAttrs<M extends Model = Model> extends IForm
   ondeleted?: (model: M) => void;
 }
 
-/**
- * Confirm and delete one record through the type's `Delete` endpoint (an extension's replacement,
- * such as gdpr's, included). Focus starts on Cancel, the safe choice; errors show as the modal's
- * alert.
- */
+/** Confirm and delete one record through its type's `Delete` endpoint. */
 export default class ResourceDeleteModal<
   M extends Model = Model,
   Attrs extends ResourceDeleteModalAttrs<M> = ResourceDeleteModalAttrs<M>,
@@ -40,10 +36,6 @@ export default class ResourceDeleteModal<
     ];
   }
 
-  /**
-   * `confirmation`, naming the record, and `consequence`, the `delete` action's `confirm` text, the
-   * generic one without it.
-   */
   bodyItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
@@ -71,7 +63,6 @@ export default class ResourceDeleteModal<
     return app.translator.trans('core.lib.resource.bulk.delete_confirmation');
   }
 
-  /** `cancel` and `submit`. */
   footerItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 

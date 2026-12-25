@@ -9,11 +9,6 @@ import { patchInput } from '../../../common/resource/field';
 import type { Field } from '../../../common/resource/types';
 import type ItemList from '../../../common/utils/ItemList';
 
-/**
- * The groups definition (`app.resources.get('groups')`): a badge column in front of the names, help
- * for the icon, an icon image after it, and a group named by its singular name. The colour and icon
- * inputs come from the descriptor's `ui.widget`.
- */
 export default class GroupsDefinition extends ResourceDefinition<Group> {
   constructor(type: string = 'groups') {
     super(type);
@@ -42,9 +37,8 @@ export default class GroupsDefinition extends ResourceDefinition<Group> {
   }
 
   /**
-   * An image shown instead of the icon. It has its own endpoint, so it is uploaded (or removed)
-   * once the group is saved, a new group once it has an id, as in core's group modal. Not offered
-   * on a group the actor may not edit (`canEdit`), as its endpoint asks for that ability.
+   * The image has its own endpoint, so it is uploaded once the group is saved. That endpoint
+   * checks the same ability as `canEdit`.
    */
   iconImageField(): Field<Group, IconImageState> {
     return {
@@ -63,10 +57,6 @@ export default class GroupsDefinition extends ResourceDefinition<Group> {
     };
   }
 
-  /**
-   * Delete on the selection too. Which groups it applies to is the server's `canDelete`: the
-   * policy never lets anyone delete the admin, guest and member groups.
-   */
   resourceActions(): ItemList<ResourceAction<Group>> {
     const items = super.resourceActions();
 

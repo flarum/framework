@@ -73,15 +73,12 @@ class SearchManager
     }
 
     /**
-     * Whether a model supports fulltext search, and the filters it can be listed by,
-     * keyed by filter key, as seen by the given actor.
-     *
-     * `query()` sends only fulltext queries to a non-database driver, so such a model keeps
-     * `fulltext` if that driver supports it. Filter-only queries still run on the database
-     * searcher, but a filter combined with `q` goes to the other driver, which may not support
-     * it, so no filters are described.
+     * Whether the model supports fulltext search, and the filters described to the actor, by
+     * filter key. There are none when the model is searched by another driver than the database:
+     * `query()` sends filters combined with `q` to that driver, which may not support them.
      *
      * @param class-string<AbstractModel> $modelClass
+     *
      * @return array{fulltext: bool, filters: array<string, array<string, mixed>>}
      */
     public function describeSearch(string $modelClass, User $actor): array
@@ -105,10 +102,6 @@ class SearchManager
     }
 
     /**
-     * A description registered through `Extend\SearchDriver::describeFilter()` wins; otherwise
-     * the first filter for the key implementing `DescribesFilter` describes itself. Filters with
-     * neither, or whose description is null for this actor, are left out.
-     *
      * @return array<string, array<string, mixed>>
      */
     protected function describeFilters(Database\AbstractSearcher $searcher, User $actor): array

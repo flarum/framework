@@ -15,10 +15,6 @@ use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
-/**
- * The users descriptor advertises delete, and the delete it points at is
- * still gdpr's replaced endpoint.
- */
 class UsersSchemaDeleteTest extends TestCase
 {
     use RetrievesAuthorizedUsers;

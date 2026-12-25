@@ -15,12 +15,8 @@ use Flarum\Locale\TranslatorInterface;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Applies a `from..to` range filter value (see `RangeValue`) to a column.
- * Date bounds are inclusive days, applied as half-open datetime bounds
- * (`>= from 00:00:00`, `< to+1 00:00:00`) so an index on the column is used.
- * A negated range matches rows outside the range and rows where the column is
- * null ("never set"). A malformed value is a validation error, like the other
- * filter type checks.
+ * Filters a column by a `from..to` value (see `RangeValue`), both ends included.
+ * A negated range also matches rows where the column is null.
  */
 trait FiltersByRange
 {
@@ -60,6 +56,7 @@ trait FiltersByRange
 
     /**
      * @param 'date'|'number' $kind
+     *
      * @return array{kind: 'date'|'number', range: true, negatable: true, schema: array<string, string>}
      */
     protected function describeRange(string $kind = 'date'): array

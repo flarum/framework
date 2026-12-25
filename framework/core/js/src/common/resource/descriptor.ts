@@ -2,9 +2,7 @@ import app from '../app';
 import type ResourceSchema from '../models/ResourceSchema';
 import type { FieldDescriptor, FormMode, ResourceDescriptor } from './types';
 
-/**
- * The highest descriptor `schemaVersion` this client understands.
- */
+/** The highest descriptor `schemaVersion` this client understands. */
 export const SCHEMA_VERSION = 1;
 
 export function isRelation(descriptor: FieldDescriptor | null | undefined): boolean {
@@ -14,13 +12,11 @@ export function isRelation(descriptor: FieldDescriptor | null | undefined): bool
 const cache = new Map<string, Promise<ResourceDescriptor>>();
 
 /**
- * Find the `resource-schemas` record of a type, memoized per session. Rejects (without the global
- * error alert) on 403 and other failures, and on a `schemaVersion` newer than `SCHEMA_VERSION`; a
- * failed load is not memoized.
+ * A type's descriptor, memoized per session; a failed load is not. Rejects without the global error
+ * alert.
  *
- * The descriptor is a copy of the response's attributes, not the stored record's: the store merges
- * a refetch into the attributes object it already holds, so a key the server now omits would
- * survive, and a descriptor handed out earlier would change underneath its user.
+ * Copied from the response, because the store merges a refetch into the record's attributes, which
+ * would keep a key the server now omits and change a descriptor handed out earlier.
  */
 export function loadDescriptor(type: string): Promise<ResourceDescriptor> {
   let promise = cache.get(type);
@@ -50,9 +46,6 @@ export function loadDescriptor(type: string): Promise<ResourceDescriptor> {
   return promise;
 }
 
-/**
- * Forget memoized descriptors (all, or one type).
- */
 export function clearDescriptorCache(type?: string): void {
   if (type === undefined) {
     cache.clear();
@@ -66,9 +59,8 @@ export function clearDescriptorCache(type?: string): void {
 const paginated = new Map<string, Promise<boolean>>();
 
 /**
- * Whether `type`'s list endpoint is paginated, memoized per session. A type whose descriptor
- * cannot be loaded counts as paginated, and that answer is kept too, so callers don't request
- * the failing descriptor again on every page.
+ * Whether `type`'s list endpoint is paginated, memoized per session. A type whose descriptor cannot be
+ * loaded counts as paginated, so a picker does not request the failing descriptor on every page.
  */
 export function isPaginatedType(type: string): Promise<boolean> {
   let answer = paginated.get(type);
@@ -85,15 +77,12 @@ export function isPaginatedType(type: string): Promise<boolean> {
 }
 
 /**
- * Related types whose list endpoint has no fulltext filter, so `filter[q]` would fail: their pickers
- * and relationship filters have no search box unless the input spec asks for one. The code that owns
- * a type registers it at boot, e.g. `UNSEARCHABLE_TYPES.add('tags')`.
+ * Related types without a fulltext filter, where `filter[q]` would fail: their pickers get no search
+ * box by default. The code that owns a type registers it at boot, e.g.
+ * `UNSEARCHABLE_TYPES.add('tags')`.
  */
 export const UNSEARCHABLE_TYPES = new Set<string>();
 
-/**
- * Whether pickers for `type` search by default.
- */
 export function isSearchableType(type: string): boolean {
   return !UNSEARCHABLE_TYPES.has(type);
 }

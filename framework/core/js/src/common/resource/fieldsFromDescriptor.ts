@@ -20,13 +20,10 @@ function column<M extends Model>(descriptor: FieldDescriptor, resolved: Partial<
 }
 
 /**
- * Turn a descriptor into the keyed field registry. The input comes from the
- * first matching resolver (or the given function, e.g. `definition.fieldInput()`) and is kept when
- * the field is writable on create or update and its `ui.widget` is not `'hidden'`; another `ui.widget` value names the input type (see the `widget`
- * resolver) and `ui.placeholder` becomes the input's placeholder. A column is shown for a visible
- * field that is sortable (sorting by its name) or has `ui.column`; a numeric `ui.column` is the
- * column's priority, `false` hides it, and `ui.hidden` starts it hidden. Fields are ordered by
- * `ui.priority` (higher first; absent counts as 0), then in declaration order.
+ * Turn a descriptor into the keyed field registry, ordered by `ui.priority`, then in declaration order.
+ * Only a field writable on create or update can have an input, and none with `ui.widget` `'hidden'`. A
+ * visible field gets a column when it is sortable or has `ui.column`, unless that or the resolver's
+ * `column` is `false`.
  */
 export function fieldsFromDescriptor<M extends Model>(
   resource: ResourceDescriptor,
@@ -61,18 +58,14 @@ export function fieldsFromDescriptor<M extends Model>(
   return fields;
 }
 
-/**
- * Shallow-merge `patch` into the field at `key`. No-op if the key is absent.
- */
+/** Shallow-merge `patch` into the field at `key`. No-op if the key is absent. */
 export function patchField<M extends Model>(fields: ItemList<Field<M>>, key: string, patch: Partial<Field<M>>): void {
   if (!fields.has(key)) return;
 
   fields.setContent(key, { ...fields.get(key), ...patch });
 }
 
-/**
- * Shallow-merge `patch` into the filter at `key`. No-op if the key is absent.
- */
+/** Shallow-merge `patch` into the filter at `key`. No-op if the key is absent. */
 export function patchFilter(filters: ItemList<Filter>, key: string, patch: Partial<Filter>): void {
   if (!filters.has(key)) return;
 

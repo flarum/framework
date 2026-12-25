@@ -17,8 +17,7 @@ use Flarum\Search\SearchState;
 use Flarum\User\User;
 
 /**
- * Filters users by the day they joined: `filter[joinedAt]=2024-01-01..2024-06-30`,
- * either side may be empty.
+ * Filters users by the day they joined: `filter[joinedAt]=2024-01-01..2024-06-30`.
  *
  * @implements FilterInterface<DatabaseSearchState>
  */
@@ -31,9 +30,6 @@ class JoinedAtFilter implements FilterInterface, DescribesFilter
         return 'joinedAt';
     }
 
-    /**
-     * Ungated, like `filter()`: the join time is visible to everyone who can list users.
-     */
     public function describe(User $actor): ?array
     {
         return $this->describeRange();

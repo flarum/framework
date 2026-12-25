@@ -25,10 +25,6 @@ use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Stringable;
 
-/**
- * What a descriptor tells each actor: only the type-level shape their permissions allow,
- * never data, settings or server internals, whatever the request or the fields carry.
- */
 class DescriptorPrivacyTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
@@ -37,7 +33,6 @@ class DescriptorPrivacyTest extends TestCase
 
     private const array TYPES = ['users', 'groups', 'access-tokens'];
 
-    /** Values stored in the database or settings; no descriptor carries them. */
     private const array STORED_VALUES = [
         'stored-email@machine.local',
         'storedusername',
@@ -57,7 +52,7 @@ class DescriptorPrivacyTest extends TestCase
     {
         parent::setUp();
 
-        // The test install runs in debug mode; production does not.
+        // The test install runs in debug mode.
         $this->config('debug', false);
 
         self::$sideEffects = 0;
@@ -78,7 +73,7 @@ class DescriptorPrivacyTest extends TestCase
                 ['user_id' => 5, 'group_id' => 11],
             ],
             'group_permission' => [
-                // Neither editCredentials nor viewLastSeenAt nor moderateAccessTokens.
+                // Without editCredentials, viewLastSeenAt and moderateAccessTokens.
                 ['permission' => 'user.edit', 'group_id' => 10],
                 ['permission' => 'user.editGroups', 'group_id' => 10],
                 ['permission' => 'searchUsers', 'group_id' => 10],
@@ -90,7 +85,6 @@ class DescriptorPrivacyTest extends TestCase
 
         $this->setting('mail_password', 'SETTING_VALUE_9f3a');
 
-        // Fields an extension adds: the describer evaluates their closures for every actor.
         $this->extend(
             (new Extend\ApiResource(UserResource::class))->fields(fn () => [
                 Schema\Str::make('rulesThrow')
@@ -151,9 +145,7 @@ class DescriptorPrivacyTest extends TestCase
         );
     }
 
-    /**
-     * @return array{0: int, 1: array<string, mixed>|null, 2: string}
-     */
+    /** @return array{int, array<string, mixed>|null, string} */
     private function describeRaw(string $type, ?int $actorId): array
     {
         $response = $this->send(
@@ -164,9 +156,6 @@ class DescriptorPrivacyTest extends TestCase
         return [$response->getStatusCode(), json_decode($body, true)['data']['attributes'] ?? null, $body];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function describe(string $type, int $actorId): array
     {
         [$status, $descriptor, $body] = $this->describeRaw($type, $actorId);
@@ -176,17 +165,11 @@ class DescriptorPrivacyTest extends TestCase
         return $descriptor;
     }
 
-    /**
-     * @return array<string, array<string, mixed>>
-     */
     private function fields(array $descriptor): array
     {
         return array_column($descriptor['fields'] ?? [], null, 'name');
     }
 
-    /**
-     * @return array<string, array<string, mixed>>
-     */
     private function filters(array $descriptor): array
     {
         return array_column($descriptor['filters'] ?? [], null, 'key');
@@ -208,10 +191,7 @@ class DescriptorPrivacyTest extends TestCase
         }
     }
 
-    /**
-     * The per-request token activity update and the actor's "last seen" bump, in any SQL dialect
-     * and with any table prefix.
-     */
+    /** The writes authentication makes itself: the token's activity and the actor's "last seen". */
     private function isRequestBookkeeping(string $sql): bool
     {
         $prefix = preg_quote($this->database()->getTablePrefix(), '/');
@@ -267,7 +247,7 @@ class DescriptorPrivacyTest extends TestCase
 
                 $this->assertSame(404, $status, "$type: $body");
 
-                // The 404 echoes the requested id back; only what the server adds counts.
+                // The 404 echoes the requested id.
                 if (! $debug) {
                     $this->assertCarriesNoInternals(str_replace(trim(json_encode(urldecode($type)), '"'), '', $body), $type);
                 }
@@ -288,19 +268,14 @@ class DescriptorPrivacyTest extends TestCase
         $fields = $this->fields($moderator);
         $filters = $this->filters($moderator);
 
-        // user.editGroups
         $this->assertSame(['update' => true], $fields['groups']['writable'] ?? null);
-        // no user.editCredentials
         $this->assertFalse($fields['email']['visible'] ?? true);
         $this->assertArrayNotHasKey('update', $fields['email']['writable'] ?? []);
         $this->assertArrayNotHasKey('update', $fields['password']['writable'] ?? []);
         $this->assertArrayNotHasKey('isEmailConfirmed', $fields);
         $this->assertArrayNotHasKey('email', $filters);
-        // no user.viewLastSeenAt
         $this->assertArrayNotHasKey('lastSeenAt', $filters);
-        // no user.delete
         $this->assertArrayNotHasKey('delete', $moderator['capabilities']);
-        // no moderateAccessTokens
         $this->assertArrayNotHasKey('user', $this->filters($this->describe('access-tokens', self::ACTORS['moderator'])));
 
         $admin = $this->describe('users', self::ACTORS['admin']);
@@ -345,7 +320,7 @@ class DescriptorPrivacyTest extends TestCase
             return $log;
         };
 
-        // Warm up: the first request per actor loads settings, extensions and the actor's groups.
+        // The first request per actor also loads settings, extensions and the actor's groups.
         foreach (self::ACTORS as $id) {
             foreach (self::TYPES as $type) {
                 $this->describeRaw($type, $id);
@@ -373,7 +348,6 @@ class DescriptorPrivacyTest extends TestCase
 
         $this->assertSame(0, self::$sideEffects);
 
-        // More rows in every described table change nothing: no rows are read.
         $users = $groups = [];
 
         for ($i = 100; $i < 150; $i++) {
@@ -406,7 +380,7 @@ class DescriptorPrivacyTest extends TestCase
                 );
                 $body = (string) $response->getBody();
 
-                // Unsupported query parameters may be rejected; they never alter a 200.
+                // Unsupported query parameters may be rejected.
                 $this->assertLessThan(500, $response->getStatusCode(), $body);
 
                 if ($response->getStatusCode() === 200) {
@@ -425,7 +399,6 @@ class DescriptorPrivacyTest extends TestCase
             $reference[$id] = $this->describe('users', $id);
         }
 
-        // Interleaved on the same booted app.
         foreach ([1, 2, 1, 3, 2, 1] as $id) {
             $this->assertSame($reference[$id], $this->describe('users', $id), "actor $id got another actor's descriptor");
         }
@@ -437,7 +410,6 @@ class DescriptorPrivacyTest extends TestCase
         $this->assertFalse($response->hasHeader('ETag'));
         $this->assertStringNotContainsString('public', strtolower($response->getHeaderLine('Cache-Control')));
 
-        // A permission change applies to the next request.
         $this->database()->table('group_user')->insert(['user_id' => 2, 'group_id' => Group::ADMINISTRATOR_ID]);
         User::find(2)->unsetRelation('groups');
 
@@ -452,12 +424,9 @@ class DescriptorPrivacyTest extends TestCase
 
             $fields = $this->fields($this->describe('users', self::ACTORS['member']));
 
-            // Rules that throw: described, required and constraints left to the server.
             $this->assertTrue($fields['rulesThrow']['requiredConditional'] ?? false);
             $this->assertArrayNotHasKey('constraints', $fields['rulesThrow']);
-            // A visibility check that throws hides the field.
             $this->assertArrayNotHasKey('visibilityThrows', $fields);
-            // A default that throws is left out.
             $this->assertArrayNotHasKey('default', $fields['defaultThrows']);
         }
     }
@@ -481,15 +450,12 @@ class DescriptorPrivacyTest extends TestCase
         $this->assertArrayNotHasKey('default', $fields['defaultFromData']);
         $this->assertSame('static-default', $fields['staticDefault']['default'] ?? null);
 
-        // An `in:` list built from rows the actor cannot list, and a `not_in:` deny-list.
         foreach (['inGroupNames', 'notInEmails', 'inGroupNamesStringable', 'notInEmailsStringable'] as $name) {
             $this->assertArrayNotHasKey('constraints', $fields[$name], $name);
         }
 
-        // Read once: no later cast is described either.
         $this->assertArrayNotHasKey('constraints', $fields['changingRule']);
 
-        // `unique` and `exists` name no table or column.
         $json = json_encode($fields['uniqueAndExists']);
         $this->assertStringNotContainsString('name_singular', $json);
         $this->assertStringNotContainsString('groups', $json);
@@ -645,9 +611,7 @@ class DescriptorPrivacyTest extends TestCase
     }
 }
 
-/**
- * A custom rule object read through its string form, which may differ on a later cast.
- */
+/** Gives the next text on each string cast. */
 class ScratchStringableRule implements Stringable
 {
     /** @var string[] */

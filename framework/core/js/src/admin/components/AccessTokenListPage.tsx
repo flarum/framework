@@ -4,15 +4,9 @@ import type AccessToken from '../../common/models/AccessToken';
 import ResourceListPage from './ResourceListPage';
 import AccessTokensDefinition from '../resource/definitions/AccessTokensDefinition';
 
-/**
- * The list's order when neither the URL nor the saved view names one: most recent activity first.
- */
 export const DEFAULT_ACCESS_TOKEN_SORT = '-lastActivityAt';
 
-/**
- * Admin page listing every session, remembered session and developer token of the forum's users,
- * for actors with `moderateAccessTokens`.
- */
+/** Admin page which lists the sessions and developer tokens of the forum's users. */
 export default class AccessTokenListPage extends ResourceListPage<AccessTokensDefinition> {
   createDefinition() {
     return app.resources.get<AccessToken>('access-tokens') as AccessTokensDefinition;

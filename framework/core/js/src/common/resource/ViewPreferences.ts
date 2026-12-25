@@ -1,8 +1,5 @@
 import GuardedStorage from './guardedStorage';
 
-/**
- * The saved view of a resource list: its filters and sort.
- */
 export interface SavedView {
   sort?: string;
   /** `''` marks a filter the user cleared, so its `default` does not come back. */
@@ -10,10 +7,8 @@ export interface SavedView {
 }
 
 /**
- * The last filters and sort the user picked on a resource list, per resource type, so the list
- * opens the way it was left. The search and the page are not saved.
- *
- * Kept under `flarum.resourceTable.{type}.view` (a JSON object), see `GuardedStorage`.
+ * The filters and sort the user last picked on a resource list, per resource type. The search and the
+ * page are not saved.
  */
 export default class ViewPreferences {
   protected static storage = new GuardedStorage();
@@ -22,10 +17,7 @@ export default class ViewPreferences {
     return `flarum.resourceTable.${type}.view`;
   }
 
-  /**
-   * The saved view, null when there is none. Values are strings; callers drop unknown filters and
-   * sorts.
-   */
+  /** Null when nothing is saved. The view may name filters and sorts that no longer exist. */
   static load(type: string): SavedView | null {
     const value = this.storage.read(this.key(type));
 
@@ -37,7 +29,7 @@ export default class ViewPreferences {
   }
 
   /**
-   * Forget the in-memory values (storage is left alone). For tests.
+   * Forget the in-memory values, for tests.
    *
    * @internal
    */

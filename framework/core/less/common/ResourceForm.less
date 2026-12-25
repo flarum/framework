@@ -1,8 +1,5 @@
-// Generic resource forms (ResourceForm, ResourceFormModal).
-
 .ResourceForm {
-  // Required mark after the field's label, whether the field renders its own Form-group or wraps one.
-  // Hidden from assistive technology (empty alternative text): the control's `required` says it.
+  // The mark has an empty alternative text, because the control's `required` already says it.
   &-field--required.Form-group > label,
   &-field--required > .Form-group > label {
     &::after {
@@ -12,7 +9,6 @@
     }
   }
 
-  // A fieldset of grouped fields: legend over its items, spaced like sibling Form-groups.
   &-group {
     border: 0;
     margin: 0;

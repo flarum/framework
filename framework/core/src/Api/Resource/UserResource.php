@@ -315,7 +315,7 @@ class UserResource extends AbstractDatabaseResource
                 // Admins can clear a bounce flag (e.g. a provider glitch) by
                 // writing null; they cannot set an arbitrary bounce timestamp.
                 ->writable(fn (User $user, Context $context) => $context->getActor()->isAdmin())
-                // Only clearable, so no date input: EditUserModal offers a "clear bounce" checkbox.
+                // Only clearable, so no date input.
                 ->ui(['widget' => 'hidden'])
                 ->set(function (User $user, $value, Context $context) {
                     if (empty($value)) {
@@ -351,8 +351,7 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('token')
                 ->description('Write-only: a registration token from an external sign-in, used instead of a password when signing up.')
                 ->visible(false)
-                // Set by the sign-up flow, never typed into a form. Absent from the
-                // admin form, so `required_without:token` makes the credentials required.
+                // Missing from the admin form, so `required_without:token` requires the credentials there.
                 ->ui(['widget' => 'hidden'])
                 ->writable(function (User $user, Context $context) {
                     return $context->creating();
@@ -375,7 +374,6 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('colorScheme')
                 ->description('Write-only, when signing up: the color scheme preference to start with.')
                 ->visible(false)
-                // Set by the sign-up flow, never typed into the admin form.
                 ->ui(['widget' => 'hidden'])
                 ->writable(fn (User $user, Context $context) => $context->creating())
                 ->regex('/^[a-z0-9-]+$/i')

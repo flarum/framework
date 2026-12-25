@@ -14,9 +14,6 @@ use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
-/**
- * Likes' user filter appears in the core users descriptor.
- */
 class UsersSchemaTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
@@ -55,7 +52,6 @@ class UsersSchemaTest extends TestCase
     #[Test]
     public function liked_filter_is_described_to_a_member()
     {
-        // `LikedFilter::filter()` has no permission gate, so neither has its description.
         $response = $this->send(
             $this->request('GET', '/api/resource-schemas/users', ['authenticatedAs' => 2])
         );

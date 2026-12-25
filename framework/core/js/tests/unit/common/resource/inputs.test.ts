@@ -302,7 +302,7 @@ describe('RelationInput', () => {
       0: Object.assign([model('1'), model('2')], { payload: { links: { next: '…' } } }),
       2: Object.assign([model('2'), model('3')], { payload: { links: {} } }),
     };
-    // No descriptor for the type: the picker pages, as it does for a paginated type.
+    // Without a descriptor for the type, the picker pages.
     const find = jest.fn((type: string, params: any) =>
       type === 'resource-schemas' ? Promise.reject({ status: 404 }) : Promise.resolve(pages[params.page.offset])
     );
@@ -321,7 +321,7 @@ describe('RelationInput', () => {
     out.redraw();
 
     expect(find).toHaveBeenLastCalledWith('categories', { page: { offset: 2, limit: 2 } });
-    // Rows shifting between pages are not listed twice.
+    // Record 2 is on both pages.
     expect(out.find('.ResourceRelationInput-item')).toHaveLength(3);
     expect(out).not.toHaveElement('.ResourceRelationInput-more');
   });
@@ -446,7 +446,6 @@ describe('filter and field resolvers', () => {
       ['draft', 'draft'],
       ['live', 'Live'],
     ]);
-    // Without its own labels a filter takes its same-named field's.
     expect(filterInput({ key: 'status', kind: 'enum', enum: ['draft', 'live'] }, field).choices).toEqual([
       ['draft', 'Draft'],
       ['live', 'live'],

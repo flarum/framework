@@ -1,6 +1,6 @@
 import RelationInput from '../../../../src/common/resource/inputs/RelationInput';
 
-/** A picker as an extension ships it: in a module of its own that subclasses `RelationInput`. */
+/** In a module of its own, as an extension ships it. */
 export default class PickerWithCount extends RelationInput {
   view() {
     return (

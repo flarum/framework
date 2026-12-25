@@ -89,7 +89,6 @@ class ListUsersTest extends TestCase
         $body = json_decode($response->getBody()->getContents(), true);
 
         $this->assertEquals(200, $response->getStatusCode());
-        // User 4's suspension has expired, so they are not currently suspended.
         $this->assertEqualsCanonicalizing([2, 3, 5], Arr::pluck($body['data'], 'id'));
     }
 
@@ -109,7 +108,6 @@ class ListUsersTest extends TestCase
         $body = json_decode($response->getBody()->getContents(), true);
 
         $this->assertEquals(200, $response->getStatusCode());
-        // Users 1, 6 and 7 were never suspended; user 4's suspension has expired.
         $this->assertEqualsCanonicalizing([1, 4, 6, 7], Arr::pluck($body['data'], 'id'));
     }
 

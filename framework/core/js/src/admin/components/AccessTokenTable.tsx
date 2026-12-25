@@ -7,11 +7,6 @@ import type ItemList from '../../common/utils/ItemList';
 import accessTokenTypeLabel from '../utils/accessTokenTypeLabel';
 import ResourceTable, { patchColumn, type ColumnData } from './resource/ResourceTable';
 
-/**
- * The access token table. The columns are inferred from the descriptor (an extension's `->ui()`
- * column included) and the core ones rendered for reading. A row's "Revoke" (see
- * `AccessTokensDefinition.resourceActions()`) opens `AccessTokenRevokeModal`.
- */
 export default class AccessTokenTable extends ResourceTable<AccessToken> {
   columns(): ItemList<ColumnData<AccessToken>> {
     const columns = super.columns();
@@ -68,7 +63,6 @@ export default class AccessTokenTable extends ResourceTable<AccessToken> {
     return columns;
   }
 
-  /** Revoking replaces deleting: `AccessTokenRevokeModal`, then a notice. */
   deleteModal(token: AccessToken): ReturnType<ResourceTable<AccessToken>['deleteModal']> {
     return {
       modal: () => import('./AccessTokenRevokeModal'),

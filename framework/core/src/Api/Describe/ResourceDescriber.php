@@ -24,9 +24,7 @@ use Throwable;
 use Tobyz\JsonApiServer\Resource\Resource;
 
 /**
- * Builds a client-facing descriptor of a JSON:API resource for a given actor,
- * inferred from the resource's fields, endpoints, sorts and search filters.
- * Only resources opted in through `Extend\ApiResource::describable()` qualify.
+ * Describes a JSON:API resource to a client, as far as the given actor may use it.
  *
  * @phpstan-import-type FieldDescription from FieldDescriber
  * @phpstan-type FilterDescription array{
@@ -61,10 +59,7 @@ class ResourceDescriber
 {
     public const int SCHEMA_VERSION = 1;
 
-    /**
-     * Every top-level descriptor key, in emission order. Only `schemaVersion`,
-     * `endpoint`, `label`, `capabilities` and `fields` are always present.
-     */
+    /** `ResourceSchemaResource` makes its fields from this list, so a key missing here is never sent. */
     public const array KEYS = [
         'schemaVersion',
         'endpoint',
@@ -105,10 +100,6 @@ class ResourceDescriber
         return false;
     }
 
-    /**
-     * An actor can describe what they can list or create: the same checks as
-     * the descriptor's `capabilities.list` and `capabilities.create`.
-     */
     public function canDescribe(Resource $resource, User $actor, ServerRequestInterface $request): bool
     {
         if (! $this->isDescribable($resource)) {
@@ -142,19 +133,16 @@ class ResourceDescriber
 
         $canCreate = $this->canCreate($resource, $request, $endpoints['create'] ?? null);
 
-        // A field's create-time writability means nothing to an actor who
-        // cannot create: `UserResource::email` is writable whenever
-        // `creating()`, which would describe it to every user searcher.
+        // Fields like `UserResource::email` are writable whenever `creating()`. If `create`
+        // were described to actors who can't create, all who can list users would get their rules.
         $update = $endpoints['update'] ?? null;
         $writeModes = array_keys(array_filter(['create' => $canCreate, 'update' => $update !== null]));
 
         $fields = $this->describeFields($resource, $contexts, $sortable, $writeModes);
         $rowAbilities = $this->rowAbilities($resource, $fields);
 
-        // Likewise for update: a plain `->writable()` field would publish its
-        // rules to every actor who can list. They are kept when a row can
-        // still decide (`rowAbilities.edit`), since the blank model fails a
-        // per-record policy that a real row may pass.
+        // An actor whom the Update endpoint refuses gets no update rules, unless there is
+        // `rowAbilities.edit`: a real row may pass a policy that the blank model fails.
         if ($update && ! isset($rowAbilities['edit']) && ! $this->allowed($update, $contexts['update'])) {
             $fields = $this->describeFields($resource, $contexts, $sortable, array_values(array_diff($writeModes, ['update'])));
         }
@@ -212,6 +200,7 @@ class ResourceDescriber
      * @param array{create: DescribeContext, update: DescribeContext, show: DescribeContext, index: DescribeContext} $contexts
      * @param array<string, true> $sortable
      * @param list<'create'|'update'> $writeModes
+     *
      * @return list<FieldDescription>
      */
     protected function describeFields(AbstractDatabaseResource $resource, array $contexts, array $sortable, array $writeModes): array
@@ -223,7 +212,6 @@ class ResourceDescriber
             try {
                 $description = $this->fields->describe($field, $resource, $contexts, $sortable, $writeModes);
             } catch (Throwable $e) {
-                // A field that cannot be described at all is left out rather than failing the whole descriptor.
                 $this->fields->report($e, $field, $resource->type());
                 $description = null;
             }
@@ -253,11 +241,12 @@ class ResourceDescriber
     }
 
     /**
-     * Create fills in defaults, and both modes deserialize, before validating, so only
-     * the server can judge a condition on a field whose final value the client does not hold.
+     * Create fills in defaults, and both modes deserialize, before validating, so the client
+     * can't judge a condition on a field whose final value it doesn't have.
      *
      * @param FieldDescription $description
      * @param array{create: list<string>, update: list<string>} $serverDecided field names by write mode
+     *
      * @return FieldDescription
      */
     protected function leaveConditionsToServer(array $description, array $serverDecided): array
@@ -317,8 +306,7 @@ class ResourceDescriber
     {
         $base = $this->baseContext($resource, $request);
 
-        // `newModel()` may have side effects for guests (UserResource sets the
-        // locale preference from a cookie), so a guest gets a bare instance.
+        // For a guest, `UserResource::newModel()` would set the locale preference from a cookie.
         $isGuest = RequestUtil::getActor($request)->isGuest();
 
         $contexts = [];
@@ -347,9 +335,7 @@ class ResourceDescriber
     }
 
     /**
-     * The request closures see: the actor, but none of the describe request's own
-     * query parameters, body or route parameters, which belong to the describe
-     * endpoint rather than to the resource being described.
+     * The request without its query, body and route parameters, which are meant for `resource-schemas`.
      */
     protected function standInRequest(ServerRequestInterface $request, User $actor): ServerRequestInterface
     {
@@ -378,8 +364,7 @@ class ResourceDescriber
     }
 
     /**
-     * Type-level: the Create endpoint is checked without a model, so only global
-     * permissions apply. Field-level create checks keep their synthetic model.
+     * Checked without a model, so only global permissions count.
      */
     protected function canCreate(AbstractDatabaseResource $resource, ServerRequestInterface $request, ?Endpoint\Create $endpoint): bool
     {
@@ -391,11 +376,8 @@ class ResourceDescriber
     }
 
     /**
-     * Type-level: the Delete endpoint's own authorization against the blank
-     * stored model of the update context, so model policies apply (users need
-     * `user.delete`). A policy that decides per record (e.g. "own posts only")
-     * sees no owner and may deny; whether a given row can be deleted is still
-     * the row's `canDelete`.
+     * Checked against a blank model, which a policy that decides per record may
+     * deny. The row's own `canDelete` says whether that row can be deleted.
      */
     protected function canDelete(ServerRequestInterface $request, ?Endpoint\Delete $endpoint, DescribeContext $update): bool
     {
@@ -436,9 +418,6 @@ class ResourceDescriber
     }
 
     /**
-     * The type's name, singular and plural: `core.admin.resource.{type}.label_one`
-     * and `label_other` when they exist, otherwise the humanised type.
-     *
      * @return array{one: string, other: string}
      */
     protected function label(string $type): array
@@ -452,11 +431,8 @@ class ResourceDescriber
     }
 
     /**
-     * The attributes that carry each row's edit and delete permission: `canEdit`
-     * and `canDelete` when the actor can see them, overridden through
-     * `Extend\ApiResource::rowAbilities()` (a null removes the action).
-     *
      * @param list<FieldDescription> $fields
+     *
      * @return array<string, string>
      */
     protected function rowAbilities(AbstractDatabaseResource $resource, array $fields): array
@@ -482,17 +458,14 @@ class ResourceDescriber
             }
         }
 
-        // An overridden attribute the actor cannot see would hide the action on every row.
+        // An attribute the actor cannot see would hide the action on every row.
         return array_filter($abilities, fn ($attribute) => is_string($attribute) && isset($visible[$attribute]));
     }
 
     /**
-     * Completes each filter's description with a translated `label` (the filter's
-     * own, else the same-named field's, else `core.admin.resource.{type}.filters.{snake_key}`,
-     * else the humanised key) and `enumLabels` for its enum values.
-     *
-     * @param array<string, array<string, mixed>> $descriptions keyed by filter key, already scoped to the actor
+     * @param array<string, array<string, mixed>> $descriptions by filter key, only those the actor may see
      * @param list<FieldDescription> $fields
+     *
      * @return list<FilterDescription>
      */
     protected function filters(string $type, array $descriptions, array $fields): array

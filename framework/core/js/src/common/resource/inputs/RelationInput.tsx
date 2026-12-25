@@ -16,19 +16,16 @@ export interface RelationOption {
   disabled?: boolean;
 }
 
-/** What a loader of related records holds: a `RelationInput` or a `RelationOptions`. */
+/** What `RelationInput.loadPage()` loads into. */
 export interface RelationPages {
   items: Model[];
-  /** Whether the API has rows after the loaded ones (a `next` link). */
   hasMore: boolean;
   isLoading: boolean;
   loaded: boolean;
-  /** The last request failed. */
   failed: boolean;
 }
 
 export interface RelationInputAttrs extends ComponentAttrs {
-  /** The related resource type, e.g. `groups`. */
   type: string;
   multiple: boolean;
   /** The attribute shown as the option label; `relatedRecordLabel()` falls back from it. */
@@ -39,19 +36,15 @@ export interface RelationInputAttrs extends ComponentAttrs {
   /** Offer an empty choice on single pickers. */
   nullable?: boolean;
   disabled?: boolean;
-  /**
-   * Show the search box, which sends `filter[q]` to the type's fulltext filter. Defaults to
-   * `isSearchableType(type)`.
-   */
+  /** Show the search box, which sends `filter[q]`. Default `isSearchableType(type)`. */
   search?: boolean;
-  /** Rows per request; "Load more" fetches the next page. Default 20. */
+  /** Rows per request. Default 20. */
   pageSize?: number;
 }
 
 /**
- * An async picker over `app.store.find(type, { filter: { q }, page })`. Single relations render a
- * select, multiple relations a list of switches; a search box (fulltext) narrows the options and
- * "Load more" appends the next page. The current selection is always offered, loaded or not.
+ * An async picker for related records: a select for single relations, a list of switches for multiple
+ * ones. The current selection is always offered, loaded or not.
  */
 export default class RelationInput<Attrs extends RelationInputAttrs = RelationInputAttrs> extends Component<Attrs> {
   static SEARCH_DELAY = 250;
@@ -110,8 +103,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     const selected = this.selected()[0] ?? null;
     const value = selected ? selected.id() : '';
 
-    // Core's Select markup, not Select itself: its options object would put integer-like ids
-    // first and lose the search relevance and "Load more" order.
+    // `Select`'s options object would put integer-like ids first and lose the API's order.
     return (
       <span className="Select">
         <select
@@ -178,16 +170,13 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     return value ? [value] : [];
   }
 
-  /** Loaded items plus the current selection, without duplicates. */
   candidates(): Model[] {
     const ids = new Set(this.items.map((item) => item.id()));
 
     return [...this.selected().filter((item) => !ids.has(item.id())), ...this.items];
   }
 
-  /**
-   * Enter searches right away instead of submitting the form the picker sits in.
-   */
+  /** Enter would submit the form the picker sits in. */
   onsearchkeydown(event: KeyboardEvent) {
     if (event.key !== 'Enter') return;
 
@@ -198,10 +187,6 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     this.loadItems();
   }
 
-  /**
-   * The single picker's options in display order: the empty choice, the candidates, then a
-   * disabled loading row.
-   */
   options(): RelationOption[] {
     const options: RelationOption[] = [];
 
@@ -248,11 +233,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     return RelationInput.fetchPage(this.attrs.type, { offset, limit: this.attrs.pageSize ?? RelationInput.PAGE_SIZE, query: this.query });
   }
 
-  /**
-   * The records of `type` from `offset`, and whether the API has more (a `next` link). An
-   * unpaginated type is requested whole, without page parameters: its endpoint would otherwise
-   * still cut the list at `page[limit]` without a `next` link.
-   */
+  /** An unpaginated type is requested without page parameters, so it comes back whole. */
   static async fetchPage(
     type: string,
     { offset, limit, query = '' }: { offset: number; limit: number; query?: string }
@@ -288,10 +269,9 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
   }
 
   /**
-   * Loads one page into `pages`: the first, replacing its items, or the next, appended without
-   * duplicates. Only the latest request may land (`isLatest`): a slow earlier response must not
-   * overwrite newer results. A failure (which `app.store.find()` already alerted) is not marked
-   * `loaded`, so whatever loads on demand asks again.
+   * Loads the first page into `pages`, or appends the next. Only the latest request may land: a slow
+   * earlier response must not overwrite newer results. A failure, which `app.store.find()` already
+   * alerted, is not marked `loaded`, so whatever loads on demand asks again.
    */
   static async loadPage(
     pages: RelationPages,

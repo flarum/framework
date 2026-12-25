@@ -24,56 +24,36 @@ import LoadingIndicator from '../../common/components/LoadingIndicator';
 import type { ColumnData as ResourceColumnData } from './resource/ResourceTable';
 import type UserListTable from './UserListTable';
 
-/**
- * One user list column. `{name, content}` is all an extension needs; the other keys (`sort`,
- * `className`, `attrs`, `toggleable`, `hidden`, `csv`) are `ResourceTable`'s.
- */
 export type ColumnData = ResourceColumnData<User>;
 
-/**
- * What `createModal()` / `editModal()` return: anything `app.modal.show()` takes, a modal class or a
- * loader of one.
- */
+/** A modal class or a loader of one. */
 export type UserListModal = Parameters<ModalManagerState['show']>[0];
 
-/**
- * Descriptor fields the page already shows under another column key; they get no inferred column.
- */
+/** Descriptor fields the page has its own columns for. */
 const FIELD_COLUMNS = new Set(['username', 'displayName', 'joinTime', 'groups']);
 
 const loadEditUserModal = () => import('../../common/components/EditUserModal');
 
 /**
- * Admin page which displays a paginated list of all users on the forum, in the shared
- * `ResourceTable` layout.
+ * Admin page which displays a paginated list of all users on the forum.
  */
 export default class UserListPage extends AdminPage {
-  /**
-   * The users resource; its descriptor drives the sorts, the filters and extension columns.
-   */
   protected definition!: ResourceDefinition<User>;
 
-  /**
-   * The list: search, sort, filters and the current page (synced with the URL).
-   */
   protected list!: ResourceListState<User>;
 
-  /** The table, once created; the row menus are built from its row actions. */
   protected table: UserListTable | null = null;
 
-  /** The table class, once its chunk (`./resource/tables`) has loaded. */
   protected Table: typeof UserListTable | null = null;
 
-  /** `definition.fields()`, built once the descriptor is loaded. */
   private descriptorFields: ItemList<Field<User>> | null = null;
 
-  /** The users whose email address is revealed in the list. */
   protected shownEmails = new Set<string>();
 
   /**
    * This page's array of users.
    *
-   * `undefined` until a page has been fetched (and while the list reloads from scratch).
+   * `undefined` until a page has been fetched.
    */
   protected get pageData(): User[] | undefined {
     return this.list.getPages().length ? this.list.getItems() : undefined;
@@ -92,7 +72,6 @@ export default class UserListPage extends AdminPage {
     this.definition = app.resources.get<User>('users');
 
     import('./resource/tables').then(({ UserListTable, ResourceListState }) => {
-      // The table loads the list, reading the 1-based `?page=` (and sort, search, filters) from the URL.
       this.list = new ResourceListState<User>(this.definition, { pageSize: 50 });
       this.Table = UserListTable;
       m.redraw();
@@ -121,7 +100,6 @@ export default class UserListPage extends AdminPage {
     ];
   }
 
-  /** The page's toolbar items, at the right of the table's toolbar: `createUser` ("New User"). */
   actionItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
@@ -136,16 +114,12 @@ export default class UserListPage extends AdminPage {
     return items;
   }
 
-  /**
-   * The modal the "New User" button opens; it gets an `onCreated(user)` callback.
-   */
+  /** Shown with an `onCreated(user)` callback. */
   createModal(): UserListModal {
     return CreateUserModal;
   }
 
-  /**
-   * The modal a row's "Edit" opens; it gets `user` and an `onsaved(user)` callback.
-   */
+  /** Shown with `user` and an `onsaved(user)` callback. */
   editModal(_user: User): UserListModal {
     return loadEditUserModal;
   }
@@ -203,7 +177,7 @@ export default class UserListPage extends AdminPage {
       {
         name: app.translator.trans('core.admin.users.grid.columns.display_name.title'),
         content: (user: User) => user.displayName(),
-        // Nickname display names carry zero-width spaces (the nickname driver's email hardening).
+        // The display names of flarum/nicknames can contain zero-width spaces.
         csv: (user: User) => user.displayName().replace(/\u200B/g, ''),
       },
       85
@@ -326,11 +300,6 @@ export default class UserListPage extends AdminPage {
     return columns;
   }
 
-  /**
-   * A user's overflow menu: the table's `rowActionItems()` (`edit`, the other row actions, then
-   * `delete` after a separator). Add an item at an ordinary priority to place it among the
-   * non-destructive ones.
-   */
   userActionItems(user: User): ItemList<Mithril.Children> {
     return this.table?.rowActionItems(user) ?? new ItemList<Mithril.Children>();
   }
@@ -345,8 +314,6 @@ export default class UserListPage extends AdminPage {
   }
 
   /**
-   * Go to a page of the list.
-   *
    * @param pageNumber The **zero-based** page number to load and display
    */
   async loadPage(pageNumber: number) {
@@ -381,17 +348,12 @@ export default class UserListPage extends AdminPage {
     });
   }
 
-  /**
-   * `columns()`, plus a column for each descriptor field hinted with `ui.column` (e.g. an extension's)
-   * that the page doesn't already show. Fields that only have a column because they are sortable
-   * get none.
-   */
+  /** `columns()`, plus the descriptor fields with a `ui.column` hint that the page doesn't show itself. */
   private tableColumns(): ItemList<ColumnData> {
     const columns = new ItemList<ColumnData>();
     Object.entries(this.columns().toObject()).forEach(([key, item]) => {
       const column = item.content as ColumnData;
 
-      // A fresh fallback per cell: one vnode must not be mounted in two places.
       columns.add(
         key,
         { ...column, content: (user: User) => column.content(user) || app.translator.trans('core.admin.users.grid.invalid_column_content') },

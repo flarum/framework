@@ -35,7 +35,7 @@ const things = descriptor([fd('name', 'string', { sortable: true }), fd('price',
   rowAbilities: { edit: 'canEdit', delete: 'canDelete' },
 });
 
-/** ResourceTable's search debounce, in ms. */
+/** `Drafts.DELAY`. */
 const SEARCH_DELAY = 300;
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -403,7 +403,6 @@ describe('ResourceTable', () => {
     });
 
     test('a hidden:true column added after the user made a choice starts hidden', async () => {
-      // The user hid `name` while the table had no `price` column.
       ColumnPreferences.save('things', new Map([['name', false]]));
 
       const out = await rendered({ columns: customColumns() });
@@ -428,13 +427,12 @@ describe('ResourceTable', () => {
 
       expect(out).not.toHaveElement('th[data-column-name=gone]');
       expect(out).not.toHaveElement('th[data-column-name=price]');
-      // Not toggleable, so a stored choice cannot hide it.
+      // Not toggleable.
       expect(out).toHaveElement('th[data-column-name=label]');
       expect(out).toHaveElement('th[data-column-name=name]');
 
       toggle(out, 'name', false);
 
-      // Ignored, not deleted: the stale and non-toggleable keys stay stored.
       expect(ColumnPreferences.load('things')).toEqual(
         new Map([
           ['gone', false],
@@ -446,7 +444,6 @@ describe('ResourceTable', () => {
     });
 
     test("a column that is absent for a while keeps the user's choice", async () => {
-      // The user hid `name`; then its extension was disabled, so the table has no `name` column.
       ColumnPreferences.save('things', new Map([['name', false]]));
 
       const out = await rendered({ columns: customColumns().remove('name') });
@@ -460,7 +457,6 @@ describe('ResourceTable', () => {
         ])
       );
 
-      // The extension is back: `name` is still hidden, as the user left it.
       const back = await rendered({ columns: customColumns() });
 
       expect(back).not.toHaveElement('th[data-column-name=name]');
@@ -499,7 +495,6 @@ describe('ResourceTable', () => {
       }
     }
 
-    /** Render the last `ResourceActionModal` shown and submit it. */
     async function confirmAction() {
       const [modal, attrs] = (app.modal.show as jest.Mock).mock.calls.at(-1) as [any, any];
 
@@ -535,7 +530,7 @@ describe('ResourceTable', () => {
       const state = new ResourceListState<Thing>(definition);
       const out = await rendered({ definition, state });
 
-      // Another page's record, already in the store, is not part of the page.
+      // Another page's record, already in the store.
       thing('9');
 
       check(out, '.ResourceTable-selectAll', true);
@@ -724,7 +719,7 @@ describe('ResourceTable', () => {
         'item-delete',
       ]);
       expect(out).toHaveElement('tr[data-id="1"] .ResourceTable-delete.ResourceTable-menuAction--danger');
-      // Row 2 may only be edited: no separator left over.
+      // Row 2 may only be edited.
       expect(out).not.toHaveElement('tr[data-id="2"] .Dropdown-separator');
     });
 
@@ -812,7 +807,6 @@ describe('ResourceTable', () => {
     async function withAbilities(definition: ResourceDefinition<Thing> = new BulkDeleteDefinition<Thing>('things')) {
       clearDescriptorCache();
       app.request = jest.fn(() => Promise.resolve(schemaDocument(abilities))) as any;
-      // The descriptor loads through the real store.
       (app.store.find as any).mockRestore();
       await new ResourceDefinition('things').load();
       jest.spyOn(app.store, 'find').mockImplementation(find as any);
@@ -964,7 +958,6 @@ describe('ResourceTable', () => {
       expect(out).not.toHaveElement('tr[data-id="2"] .ResourceTable-edit');
       expect(out).not.toHaveElement('tr[data-id="2"] .ResourceTable-delete');
       expect(out).toHaveElement('th .ResourceTable-selectAll');
-      // No bulk action applies to row 2, so its checkbox is disabled.
       expect(out).toHaveElement('tr[data-id="2"] input.ResourceTable-select[disabled]');
       expect(out).toHaveElementAttr(
         'tr[data-id="2"] input.ResourceTable-select',
@@ -1061,7 +1054,6 @@ describe('ResourceTable', () => {
 
       const out = await withAbilities(new TagDefinition('things'));
 
-      // A both-scoped action without open() runs through the modal from a row too.
       expect(out).toHaveElement('tr[data-id="1"] .ResourceTable-tag');
       expect(out).not.toHaveElement('tr[data-id="2"] .ResourceTable-tag');
 
@@ -1072,7 +1064,6 @@ describe('ResourceTable', () => {
       const done = jest.fn();
       const dialog = mq(ResourceActionModal, { state: {}, animateShow: () => {}, animateHide: jest.fn(), ...attrs, ondone: done });
 
-      // The spec input renders through the definition's form inputs; the function input gets its stream.
       expect(dialog).toHaveElement('.ResourceActionModal-field--note input');
       expect(dialog).toHaveElement('.ResourceActionModal-field--tag .TagInput');
       tagStream!('red');

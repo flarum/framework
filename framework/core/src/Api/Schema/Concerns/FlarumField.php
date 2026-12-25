@@ -17,19 +17,13 @@ trait FlarumField
     use HasValidationRules;
 
     /**
-     * UI hints for the generic admin resource components.
-     *
-     * Kept apart from `$schema` so that `->schema([...])` cannot wipe them and
-     * they never reach the JSON:API schema output.
+     * Kept here because `->schema([...])` replaces `$schema`.
      *
      * @var array<string, mixed>
      */
     protected array $ui = [];
 
-    /**
-     * The value passed to `default()` when it was not a closure; json-api-server wraps
-     * every default in a closure, so this is the only record that it was static.
-     */
+    /** The default if it isn't a closure, recorded because json-api-server wraps every default in one. */
     protected mixed $staticDefault = null;
 
     protected bool $hasStaticDefault = false;
@@ -52,6 +46,9 @@ trait FlarumField
         return $this->staticDefault;
     }
 
+    /**
+     * Allow this field to be written to when creating a new model.
+     */
     public function writableOnCreate(): static
     {
         $this->writable = fn ($model, Context $context) => $context->creating();
@@ -59,6 +56,9 @@ trait FlarumField
         return $this;
     }
 
+    /**
+     * Allow this field to be written to when updating a model.
+     */
     public function writableOnUpdate(): static
     {
         $this->writable = fn ($model, Context $context) => $context->updating();
@@ -74,10 +74,9 @@ trait FlarumField
     }
 
     /**
-     * Attach UI hints for the generic admin resource components. Hints are
-     * merged, so several extenders can each add their own keys. `label` is a
-     * translation key or literal; the other known keys are written by the typed
-     * methods below. Other keys are passed through, and logged in debug mode.
+     * Add hints for the generic admin tables and forms, merged with earlier ones.
+     * `label` is a translation key or literal; the methods below set the other known
+     * keys. Unknown keys are sent to the client too, and logged in debug mode.
      *
      * @param array<string, mixed> $hints
      */
@@ -150,10 +149,9 @@ trait FlarumField
     }
 
     /**
-     * Show the form input only when any of the conditions holds against the form's values.
-     *
-     * Conditions take the `requiredWhen` shape (`['rule' => 'if', 'fields' => ['type'], 'values' => ['developer']]`),
-     * or a Laravel-style shorthand: `'if:type,developer'`, `'with:email'`, `'without_all:a,b'`.
+     * Show the form input only when any of the conditions holds: a `required_*` rule with or
+     * without that prefix (`'if:type,developer'`, `'without_all:a,b'`), or
+     * `['rule' => 'if', 'fields' => ['type'], 'values' => ['developer']]`.
      *
      * @param string|array<mixed> $conditions
      */
@@ -163,8 +161,8 @@ trait FlarumField
     }
 
     /**
-     * Mark the field required in forms without enforcing it on the client,
-     * for requirements only the server can decide.
+     * Mark the field required in forms without checking it there, for a requirement that
+     * only the server can judge.
      */
     public function markRequired(bool $markRequired = true): static
     {

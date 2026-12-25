@@ -7,16 +7,11 @@ import { RECORD_LABEL_ATTRIBUTES } from './recordLabel';
 import ItemList from '../utils/ItemList';
 import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, InputResolver } from './types';
 
-/** Strings longer than this get a textarea. */
 const TEXTAREA_THRESHOLD = 255;
 
 const empty = (value: unknown): boolean => value === '' || value === null || value === undefined;
 
-/**
- * A field's serializer: a value goes through `convert`; an empty one is sent as `emptyValue` when
- * the field is not nullable and has one (strings: ""), else as null. Only a changed field is
- * serialized, so a cleared non-nullable field reaches the server, whose 422 lands on the field.
- */
+/** An empty value is sent as `emptyValue` when one is given and the field is not nullable, else as null. */
 export function serializer(
   descriptor: FieldDescriptor,
   convert: (value: any) => unknown = (value) => value,
@@ -29,26 +24,21 @@ export function serializer(
   };
 }
 
-/** Whether the input offers an empty choice: also where only the server knows if one is accepted. */
+/** Whether the input offers an empty choice, also where only the server knows if one is accepted. */
 export function isClearable(descriptor: FieldDescriptor): boolean {
   return !!(descriptor.nullable || descriptor.requiredConditional);
 }
 
-/** A value's own entry in `labels` (the descriptor's server-translated `enumLabels`), else the value. */
 export function valueLabel(value: string, labels: Record<string, string> = {}): string {
   return Object.prototype.hasOwnProperty.call(labels, value) ? labels[value] : value;
 }
 
-/**
- * `[value, label]` pairs in the given order, labelled by `valueLabel()`.
- */
 export function choices(values: string[], labels: Record<string, string> = {}): [string, string][] {
   return values.map((value) => [value, valueLabel(value, labels)]);
 }
 
 /**
- * How a related record reads in pickers, filters and chips: its `display` attribute when given and
- * set, else the first non-empty string among `RECORD_LABEL_ATTRIBUTES`, else its id.
+ * How a related record reads in pickers, filters and chips; `display` is the attribute to try first.
  */
 export function relatedRecordLabel(model: Model, display?: string): string {
   const keys = display ? [display, ...RECORD_LABEL_ATTRIBUTES] : RECORD_LABEL_ATTRIBUTES;
@@ -67,9 +57,7 @@ function pad(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-/**
- * ISO 8601 → the local `YYYY-MM-DDTHH:mm` a datetime-local input expects.
- */
+/** ISO 8601 to the local `YYYY-MM-DDTHH:mm` a datetime-local input expects. */
 export function toLocalDateTime(value: unknown): string | null {
   if (empty(value)) return null;
 
@@ -89,8 +77,7 @@ function dateColumn(descriptor: FieldDescriptor): Field<any>['column'] {
 
       const date = dayjs(raw);
 
-      // humanTime() clamps future times to "just now" (it absorbs clock skew on post times), which would
-      // turn a date like a suspension end into "a few seconds ago".
+      // humanTime() clamps future times to "just now": a suspension's end would be "a few seconds ago".
       if (!date.isAfter(dayjs())) return humanTime(date.toDate());
 
       return m('time', { datetime: date.format(), title: app.translator.formatDateTime(date, 'core.lib.datetime_formats.fullTime') }, date.fromNow());
@@ -98,21 +85,16 @@ function dateColumn(descriptor: FieldDescriptor): Field<any>['column'] {
   };
 }
 
-/**
- * `ui.widget` values that name an input type by another name: `color` is rendered by
- * `ColorPreviewInput` (FormGroup's `color-preview`).
- */
+/** `ui.widget` values whose input type has another name in `FormGroup`. */
 export const WIDGET_ALIASES: Record<string, string> = { color: 'color-preview' };
 
 /**
- * The default input resolvers, one per field kind. A resolver maps a descriptor to an input spec
- * (rendered by the form's `InputFactory`) plus value/serialize/column overrides. Add your own with a
- * higher priority; a resolver returning `null` falls through.
+ * The default input resolvers. A resolver maps a descriptor to an input spec plus value, serialize and
+ * column overrides; returning `null` falls through to the next. Add your own with a higher priority.
  */
 export function defaultInputResolvers(): ItemList<InputResolver> {
   const resolvers = new ItemList<InputResolver>();
 
-  // The inputs read a string (or a list), so a missing value starts empty; a new record's starts from the default.
   resolvers.add(
     'widget',
     (descriptor) => {
@@ -124,6 +106,7 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
       return {
         input: { type: WIDGET_ALIASES[widget] ?? widget },
+        // A widget's input reads a string or a list, never null.
         value: (model) => model?.attribute(descriptor.name) ?? (model?.exists ? null : descriptor.default) ?? (list ? [] : ''),
         serialize: serializer(descriptor, (value) => (descriptor.nullable && value.length === 0 ? null : value), list ? [] : ''),
       };
@@ -140,7 +123,6 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
 
       if (!type) return { input: false };
 
-      // Without `ui.display` the picker labels records by `relatedRecordLabel()`.
       return {
         input: {
           type: 'relation',
@@ -255,10 +237,6 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
   return resolvers;
 }
 
-/**
- * The first non-null resolver result by priority. A field with `ui.hidden` gets a column that
- * starts hidden (unless the resolver dropped the column).
- */
 export function resolveInput(descriptor: FieldDescriptor, resolvers: ItemList<InputResolver>): Partial<Field<any>> {
   for (const resolver of resolvers.toArray()) {
     const resolved = resolver(descriptor);
@@ -272,11 +250,9 @@ export function resolveInput(descriptor: FieldDescriptor, resolvers: ItemList<In
 }
 
 /**
- * The default filter resolvers. The described filter's kind decides (`enum` → `enum`, `boolean` →
- * `tri-state`, `relationship` → `relation`, `date` / `number` → that input, or `range` with
- * `range: true`); a filter that says less falls back to its same-named field, then to `text`. A
- * `multiple` enum or relationship filter gets `multiple: true`: its value is a comma list. Add your
- * own with a higher priority; a resolver returning `null` falls through.
+ * The default filter resolvers go by the filter's kind, for enum, boolean and relationship also by its
+ * same-named field's, else `text`. The value of a `multiple` enum or relationship filter is a comma
+ * list. Add your own with a higher priority; returning `null` falls through to the next.
  */
 export function defaultFilterResolvers(): ItemList<FilterResolver> {
   const resolvers = new ItemList<FilterResolver>();
@@ -326,10 +302,7 @@ export function defaultFilterResolvers(): ItemList<FilterResolver> {
   return resolvers;
 }
 
-/**
- * A range filter value `from..to` as its two ends; either may be empty. A value without `..` is
- * an exact value: both ends.
- */
+/** The two ends of `from..to`; either may be empty. A value without `..` is both ends. */
 export function parseRange(value: string): [string, string] {
   if (!value) return ['', ''];
 
@@ -338,16 +311,10 @@ export function parseRange(value: string): [string, string] {
   return at === -1 ? [value, value] : [value.slice(0, at), value.slice(at + 2)];
 }
 
-/**
- * Two range ends as the wire value `from..to`; `''` when both are empty.
- */
 export function formatRange(from: string, to: string): string {
   return from === '' && to === '' ? '' : `${from}..${to}`;
 }
 
-/**
- * A comma-list filter value as its items, empty ones dropped.
- */
 export function splitList(value: string): string[] {
   return value
     .split(',')
@@ -355,9 +322,6 @@ export function splitList(value: string): string[] {
     .filter((item) => item !== '');
 }
 
-/**
- * The first non-null filter resolver result by priority.
- */
 export function resolveFilterInput(
   filter: FilterDescriptor,
   descriptor: FieldDescriptor | null,

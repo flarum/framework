@@ -21,30 +21,21 @@ use Tobyz\JsonApiServer\Context as BaseContext;
 use Tobyz\JsonApiServer\Exception\ResourceNotFoundException;
 
 /**
- * Exposes `ResourceDescriber` descriptors as `GET /api/resource-schemas/{type}`.
- *
- * Only resources opted in through `Extend\ApiResource::describable()` are
- * found, and only for a registered actor (guests get 401 for any id). The
- * actor must pass `ResourceDescriber::canDescribe()`: list or create the
- * described resource. No permission of its own is introduced.
- *
- * The model is a per-request `stdClass` holding the target resource and the
- * lazily built descriptor, so the descriptor is never built for an actor who
- * fails authorization, and nothing is memoised on this (singleton) resource.
+ * Describes a resource opted in through `Extend\ApiResource::describable()` to registered
+ * actors who can list or create it, as `GET /api/resource-schemas/{type}`.
  *
  * @extends AbstractResource<stdClass>
  */
 class ResourceSchemaResource extends AbstractResource implements Contracts\Findable
 {
-    /**
-     * `ResourceDescriber` depends on `JsonApi`, which builds this resource, so
-     * it is resolved lazily from the container to avoid a circular resolution.
-     */
     public function __construct(
         protected Container $container
     ) {
     }
 
+    /**
+     * Resolved lazily: `ResourceDescriber` depends on `JsonApi`, which builds this resource.
+     */
     protected function describer(): ResourceDescriber
     {
         return $this->container->make(ResourceDescriber::class);
@@ -65,8 +56,7 @@ class ResourceSchemaResource extends AbstractResource implements Contracts\Finda
 
     public function find(string $id, BaseContext $context): ?object
     {
-        // `find()` runs before the endpoint's `authenticated()` check: without
-        // this, a guest could probe which types exist and are describable.
+        // `find()` runs before the endpoint's `authenticated()` check, so guests could otherwise probe which types exist.
         RequestUtil::getActor($context->request)->assertRegistered();
 
         try {
@@ -75,7 +65,7 @@ class ResourceSchemaResource extends AbstractResource implements Contracts\Finda
             return null;
         }
 
-        // `JsonApi::getResource()` also accepts a class name; only types count.
+        // `getResource()` also accepts a class name.
         if ($resource->type() !== $id || ! $this->describer()->isDescribable($resource)) {
             return null;
         }

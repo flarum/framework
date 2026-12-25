@@ -111,12 +111,7 @@ class SearchServiceProvider extends AbstractServiceProvider
             return [];
         });
 
-        /**
-         * Filter descriptions for the `resource-schemas` endpoint, keyed by
-         * searcher class and filter key. See `Extend\SearchDriver::describeFilter()`.
-         *
-         * @internal Not part of the extension API; use the extenders.
-         */
+        /** @internal Use `Extend\SearchDriver::describeFilter()`. */
         $this->container->singleton('flarum.search.filter_descriptions', function () {
             return [];
         });

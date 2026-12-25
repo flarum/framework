@@ -7,9 +7,7 @@ import { isRelation } from './descriptor';
 import { relatedRecordLabel, valueLabel } from './resolvers';
 import type { Field, InputSpec, SaveData } from './types';
 
-/**
- * The related model(s) of a relationship as currently held in the store.
- */
+/** The related model(s) as currently held in the store. */
 export function relatedValue(model: Model | null, key: string, many: boolean): Model | Model[] | null {
   const data = model?.data.relationships?.[key]?.data as ModelIdentifier | ModelIdentifier[] | undefined;
   const find = (identifier: ModelIdentifier) => app.store.getById(identifier.type, identifier.id) ?? null;
@@ -21,10 +19,6 @@ export function relatedValue(model: Model | null, key: string, many: boolean): M
   return data && !Array.isArray(data) ? find(data) : null;
 }
 
-/**
- * The current value of a field on a model: the field's getter, else the relationship (relations),
- * else the raw attribute.
- */
 export function fieldValue<M extends Model>(key: string, field: Field<M>, model: M | null): unknown {
   if (field.value) {
     return field.value(model);
@@ -37,10 +31,6 @@ export function fieldValue<M extends Model>(key: string, field: Field<M>, model:
   return model?.attribute(key) ?? null;
 }
 
-/**
- * The save data for one field value: the field's serializer, else `{ relationships: { [key]: value } }`
- * for relations, else `{ [key]: value }`.
- */
 export function fieldSave<M extends Model>(key: string, field: Field<M>, value: unknown, initial?: unknown): SaveData {
   if (field.serialize) {
     return field.serialize(value, initial);
@@ -57,7 +47,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Model) && !(value instanceof Date);
 }
 
-/** Merges `source` into a copy of `target`, recursing where both sides pass `mergeable`. */
 function deepMerge(
   target: Record<string, unknown>,
   source: Record<string, unknown>,
@@ -73,15 +62,14 @@ function deepMerge(
   return out;
 }
 
-/** Whether `patchInput()` merges into a value rather than replacing it: plain objects, not vnodes. */
 function isMergeable(value: unknown): value is Record<string, unknown> {
   return isPlainObject(value) && !('tag' in value && 'attrs' in value);
 }
 
 /**
- * Patch the field at `key`: deep-merged into its input when that is an input spec (e.g.
- * `{ help: … }`, `{ type: 'textarea' }`), else shallow-merged into the field itself. Vnodes, models
- * and arrays are replaced, not merged. No-op if the key is absent.
+ * Deep-merge `patch` into the field's input when that is an input spec (e.g. `{ help: … }`), else
+ * shallow-merge it into the field itself. Vnodes, models and arrays are replaced, not merged. No-op if
+ * the key is absent.
  */
 export function patchInput<M extends Model>(fields: ItemList<Field<M>>, key: string, patch: Partial<InputSpec> | Partial<Field<M>>): void {
   if (!fields.has(key)) return;
@@ -96,16 +84,14 @@ export function patchInput<M extends Model>(fields: ItemList<Field<M>>, key: str
 }
 
 /**
- * Deep-merge save data parts (e.g. several fields into one container map, several
- * relations into one `relationships` object). Models, arrays and dates are replaced, not merged.
+ * Deep-merge save data, e.g. several relations into one `relationships` object. Models, arrays and
+ * dates are replaced, not merged.
  */
 export function mergeSaveData(...parts: SaveData[]): SaveData {
   return parts.reduce<Record<string, unknown>>((merged, part) => deepMerge(merged, part), {}) as SaveData;
 }
 
-/**
- * A comparable snapshot of a field value: models become identifiers, `''`/`undefined` become `null`.
- */
+/** A comparable form of a field value: models become identifiers, `''` and `undefined` become null. */
 export function snapshot(value: unknown): string {
   return JSON.stringify(value ?? null, (_key, member) => {
     if (member instanceof Model) return { type: member.data.type, id: member.id() };
@@ -115,10 +101,7 @@ export function snapshot(value: unknown): string {
   });
 }
 
-/**
- * Render a column cell: the column's renderer, else the value as text (labelled by the descriptor's
- * `enumLabels`, relations by their `ui.display` attribute, else `relatedRecordLabel()`'s fallbacks).
- */
+/** A column's cell, as text unless the column renders it itself. */
 export function renderColumn<M extends Model>(key: string, field: Field<M>, model: M): Mithril.Children {
   if (field.column && field.column.render) {
     return field.column.render(model);

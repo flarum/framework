@@ -67,7 +67,7 @@ class GroupResource extends AbstractDatabaseResource
 
     public function fields(): array
     {
-        // `creating()` needs no check here: the Create endpoint checks `createGroup`.
+        // The Create endpoint checks `createGroup`, so `creating()` needs no further check.
         $writable = fn (Group $group, FlarumContext $context) => $context->creating() || $context->getActor()->can('edit', $group);
 
         return [
@@ -81,7 +81,6 @@ class GroupResource extends AbstractDatabaseResource
                     $group->rename($value, null);
                 })
                 ->writable($writable)
-                // Present names may not be empty; an update need not send them.
                 ->rule('filled')
                 ->ui(['column' => 90, 'label' => 'core.admin.groups.fields.name_singular', 'placeholder' => 'core.admin.edit_group.singular_placeholder']),
             Schema\Str::make('namePlural')
@@ -94,7 +93,6 @@ class GroupResource extends AbstractDatabaseResource
                     $group->rename(null, $value);
                 })
                 ->writable($writable)
-                // Present names may not be empty; an update need not send them.
                 ->rule('filled')
                 ->ui(['column' => 85, 'label' => 'core.admin.groups.fields.name_plural', 'placeholder' => 'core.admin.edit_group.plural_placeholder']),
             Schema\Str::make('color')

@@ -25,14 +25,11 @@ import ordered from './ordered';
 export interface ResourceFilterBarAttrs<M extends Model = Model> {
   definition: ResourceDefinition<M>;
   list: ResourceListState<M>;
-  /**
-   * Add a gambit (`is:suspended`, or a key awaiting its value, `group:`) to the search; the panel's
-   * search filter chips call it. Without it the chips are not shown.
-   */
+  /** Adds a gambit (`is:suspended`, `group:`) to the search. Without it, the panel shows no search filters. */
   addToSearch?: (filter: string) => void;
 }
 
-/** A search filter chip of the panel: the gambit text it adds, and the hint for a key's value. */
+/** A gambit offered in the panel; `hint` describes the value a key (`group:`) still needs. */
 export interface SearchFilterChip {
   filter: string;
   hint?: string;
@@ -41,19 +38,16 @@ export interface SearchFilterChip {
 const anyLabel = () => app.translator.trans('core.lib.resource.filter.any', {}, true);
 
 /**
- * The structured filters of a `ResourceTable`: one "Filter" button whose panel has a labelled
- * section per filter (choices, relation records or the filter's control), and the active filter
- * chips. Not a component: the table places `items()` into its `viewItems()` and `chips()` under its
- * toolbar, and swaps the bar through `ResourceTable.filterBar()`.
+ * The filters of a `ResourceTable`: the "Filter" button with its panel, and the chips of the filters
+ * that are set.
  */
 export default class ResourceFilterBar<M extends Model = Model> {
   readonly definition: ResourceDefinition<M>;
   readonly list: ResourceListState<M>;
   readonly inputs: InputFactory;
-  /** Text filters typed but not yet committed, keyed by filter. */
+  /** Text typed into filter inputs, by filter key, until its request has settled. */
   readonly drafts = new Drafts();
 
-  /** The record menus of relationship filters, by filter key. */
   protected relations: Record<string, RelationOptions> = {};
 
   constructor(readonly attrs: ResourceFilterBarAttrs<M>) {
@@ -62,18 +56,15 @@ export default class ResourceFilterBar<M extends Model = Model> {
     this.inputs = attrs.definition.filterInputs();
   }
 
-  /** The list's `filters()`: one build per descriptor, shared with the list state. */
   get filters(): ItemList<Filter> {
     return this.list.filters();
   }
 
-  /** Stop pending commits and record loads. */
   destroy(): void {
     this.drafts.discard();
     Object.values(this.relations).forEach((options) => options.cancel());
   }
 
-  /** The "Filter" button and its panel (`filters`, 80), while the toolbar offers a filter or a search filter. */
   items(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
     const filters = this.toolbarFilters();
@@ -83,28 +74,21 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return items;
   }
 
-  /** The active filter chips and "Clear all"; null while no filter is set. */
   chips(): Mithril.Children {
     return this.activeCount() ? <FilterChips bar={this} /> : null;
   }
 
-  /** How many described filters have a value. */
   activeCount(): number {
     return ordered(this.filters).filter(([key]) => this.list.getFilter(key) !== '').length;
   }
 
-  /** The type's enabled gambits; empty when it has none or no search. */
   gambits(): IGambit[] {
     if (!this.definition.descriptor?.search) return [];
 
     return app.search.gambits.for(this.definition.type).filter((gambit) => gambit.enabled());
   }
 
-  /**
-   * The type's enabled gambits as chips, as the search would take them: one per value of a grouped
-   * gambit (`is:suspended`), a key with its value hint for the others (`group:`). Empty without an
-   * `addToSearch` attr.
-   */
+  /** One chip per value of a grouped gambit (`is:suspended`), the bare key of any other (`group:`). */
   searchFilterChips(): SearchFilterChip[] {
     if (!this.attrs.addToSearch) return [];
 
@@ -121,10 +105,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
     });
   }
 
-  /**
-   * The panel's "Search filters" section: a heading over one item holding every chip. A chip click
-   * closes the panel and adds the chip to the search (`addToSearch`).
-   */
   searchFilterItems(): Mithril.Children[] {
     const chips = this.searchFilterChips();
 
@@ -152,23 +132,15 @@ export default class ResourceFilterBar<M extends Model = Model> {
     ];
   }
 
-  /**
-   * The filters the toolbar offers, by priority. A filter that a gambit of the same key covers is
-   * left to the search box unless its `hideWhenSearchable` is false.
-   */
+  /** Leaves out a filter that a gambit covers in the search box, unless its `hideWhenSearchable` is false. */
   toolbarFilters(): [string, Filter][] {
     const gambitKeys = new Set(this.gambits().map((gambit) => gambit.filterKey()));
 
     return ordered(this.filters).filter(([key, filter]) => !(gambitKeys.has(key) && filter.hideWhenSearchable !== false));
   }
 
-  /**
-   * The "Filter" button, with a badge counting the set filters, and its panel: one section per
-   * filter, a heading with its label over its items (`menuItems()`), then the search filter chips
-   * (`searchFilterItems()`). Flat menu items, so core's phone sheet styling applies to them.
-   */
+  /** Flat menu items, because core styles only the direct items of a phone's menu sheet. */
   panelView(filters: [string, Filter][]): Mithril.Children {
-    // Only described filters count: gambits typed into the search are visible in the search box.
     const count = filters.filter(([key]) => this.list.getFilter(key) !== '').length;
     const items: Mithril.Children[] = [];
 
@@ -199,8 +171,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
         buttonClassName={classList('Button', count && 'is-active')}
         icon="fas fa-filter"
         label={
-          // The count is drawn from `data-count` in CSS, so the label's text stays "Filter" and the
-          // toggle's accessible name ("Filter, 1 active") still contains what the button shows.
+          // CSS draws the count, which keeps it out of the label's text, from which Dropdown builds the accessible name.
           <span className="ResourceTable-filterButtonLabel" data-count={count > 0 ? count : undefined}>
             {app.translator.trans('core.admin.resource.table.filter_button')}
           </span>
@@ -214,13 +185,12 @@ export default class ResourceFilterBar<M extends Model = Model> {
     );
   }
 
-  /** Mark a panel item's `<li>` as belonging to one filter's section. */
   inGroup(item: Mithril.Children, key: string): Mithril.Children {
     if (item && typeof item === 'object' && 'tag' in item) {
       const vnode = item as Mithril.Vnode<{ itemClassName?: string }> & { itemClassName?: string };
       const groupClass = classList('ResourceTable-filterGroupItem', `ResourceTable-filterGroupItem--${key}`);
 
-      // listItems reads `attrs.itemClassName` first, so join an existing one rather than shadow it.
+      // listItems() reads `attrs.itemClassName` first.
       if (vnode.attrs?.itemClassName) vnode.attrs.itemClassName = classList(vnode.attrs.itemClassName, groupClass);
       else vnode.itemClassName = groupClass;
     }
@@ -232,17 +202,13 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return this.list.setFilter(key, value);
   }
 
-  /** Remove every structured filter, uncommitted text included. */
   clear(): Promise<void> {
     this.drafts.discard();
 
     return this.list.clearFilters().catch(() => {});
   }
 
-  /**
-   * The `[value, label]` choices of a choice filter (yes/no, enum), "Any" first unless the filter
-   * is required; null for others.
-   */
+  /** The `[value, label]` choices of a yes/no or enum filter, null for any other. */
   choices(filter: Filter): [string, Mithril.Children][] | null {
     if (typeof filter.input === 'function') return null;
 
@@ -263,22 +229,18 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return null;
   }
 
-  /** Whether a filter's value is a comma list (`multiple: true` on its input). */
+  /** Whether the value is a comma-separated list. */
   isMultiple(filter: Filter): boolean {
     return typeof filter.input !== 'function' && !!filter.input.multiple;
   }
 
-  /** The items of a filter value: each of a comma list, else the value itself. */
   values(filter: Filter, value: string): string[] {
     if (value === '') return [];
 
     return this.isMultiple(filter) ? splitList(value) : [value];
   }
 
-  /**
-   * The value after picking `value` from a filter's menu: a multiple filter toggles it in its comma
-   * list ("Any" clears the list), others take it.
-   */
+  /** The filter's value once `value` is picked: a multiple filter toggles it in its list (`''` clears it). */
   picked(filter: Filter, current: string, value: string): string {
     if (!this.isMultiple(filter) || value === '') return value;
 
@@ -287,7 +249,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return (values.includes(value) ? values.filter((v) => v !== value) : [...values, value]).join(',');
   }
 
-  /** The value without one item of a multiple filter's comma list; `''` for other filters. */
+  /** The value without one item of a multiple filter, `''` for any other. */
   without(filter: Filter, current: string, value: string): string {
     return this.isMultiple(filter)
       ? this.values(filter, current)
@@ -296,7 +258,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
       : '';
   }
 
-  /** The menu of one filter dropdown. */
   menuItems(key: string, filter: Filter): Mithril.Children[] {
     const choices = this.choices(filter);
     const current = this.list.getFilter(key);
@@ -317,10 +278,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
     ];
   }
 
-  /**
-   * One choice of a choice filter's menu; picking it sets the filter. A multiple filter toggles the
-   * choice and keeps its menu open.
-   */
   choice(key: string, value: string, label: Mithril.Children, active: boolean): Mithril.Children {
     const filter = this.filters.has(key) ? this.filters.get(key) : null;
     const multiple = !!filter && this.isMultiple(filter);
@@ -343,32 +300,22 @@ export default class ResourceFilterBar<M extends Model = Model> {
     );
   }
 
-  /**
-   * The relationship spec of a `relation` filter, else null. Without a `display` attribute, records
-   * are labelled by `relatedRecordLabel()`.
-   */
   relationSpec(filter: Filter): { related: string; display?: string } | null {
     if (typeof filter.input === 'function' || filter.input.type !== 'relation' || !filter.input.related) return null;
 
     return { related: filter.input.related, display: filter.input.display };
   }
 
-  /** The loaded records of one relationship filter's menu. */
   relationOptions(key: string, related: string): RelationOptions {
     return (this.relations[key] ??= new RelationOptions(related));
   }
 
-  /** Load a relationship filter's first records, once. */
   loadRelation(key: string, filter: Filter): void {
     const relation = this.relationSpec(filter);
 
     if (relation) this.relationOptions(key, relation.related).ensureLoaded();
   }
 
-  /**
-   * A search box when the related type is searchable, "Any", the records (the current one first)
-   * and "Load more".
-   */
   relationMenuItems(key: string, spec: { related: string; display?: string }): Mithril.Children[] {
     const options = this.relationOptions(key, spec.related);
     const current = this.list.getFilter(key);
@@ -449,7 +396,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return items;
   }
 
-  /** One filter's control from the filter input factory (or the filter's own function). */
   control(key: string, filter: Filter): Mithril.Children {
     const stream = this.stream(key, filter);
 
@@ -458,10 +404,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
       : this.inputs.render(filter.input, { name: key, stream, label: filter.label });
   }
 
-  /**
-   * How a set filter value reads on its button and chip: a multiple filter's items joined by
-   * commas, a range as "from – to".
-   */
   valueLabel(key: string, filter: Filter, value: string): Mithril.Children {
     if (this.isMultiple(filter)) {
       return this.values(filter, value)
@@ -472,7 +414,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return this.itemLabel(key, filter, value);
   }
 
-  /** How one value (one item of a multiple filter) reads: its choice, record or range label. */
   itemLabel(key: string, filter: Filter, value: string): Mithril.Children {
     const choice = this.choices(filter)?.find(([choiceValue]) => choiceValue === value);
 
@@ -491,10 +432,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return value;
   }
 
-  /**
-   * A stream over one list filter. Text-like filters (or specs with `debounce: true`) keep a draft
-   * and commit debounced.
-   */
   stream(key: string, filter: Filter): Stream<string> {
     const debounced = typeof filter.input !== 'function' && (filter.input.debounce ?? TEXT_FILTER_TYPES.includes(filter.input.type));
 
@@ -515,8 +452,8 @@ export default class ResourceFilterBar<M extends Model = Model> {
   }
 
   /**
-   * The filter keys the gambits typed into the search send, sign included (`-group` for
-   * `-group:x`); on the server they win over a structured filter of the same key.
+   * The filter keys the gambits in the search add, with a `-` when negated. `Store.find()` lets them
+   * replace a set filter of the same key, unless the gambit has `predicates` and an array value.
    */
   searchFilterKeys(): Set<string> {
     const keys = new Set<string>();
@@ -532,8 +469,8 @@ export default class ResourceFilterBar<M extends Model = Model> {
   }
 
   /**
-   * How the search relates to one structured filter value: `overridden` when a gambit sends the
-   * same filter key, `conflict` when it sends the same filter with the opposite sign, else null.
+   * `overridden` when the search sends the same filter, `conflict` when it sends the opposite one
+   * (`-suspended` against `suspended`), else null.
    */
   searchRelation(key: string, value: string, searchKeys: Set<string> = this.searchFilterKeys()): 'overridden' | 'conflict' | null {
     const [sent] = this.list.filterParam(key, value);

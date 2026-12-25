@@ -12,7 +12,6 @@ function fields(entries: Record<string, Partial<Field<any>>>) {
 
 const at = (pointer: string, detail = 'Bad'): JsonApiError => ({ detail, source: { pointer } });
 
-/** The resolved errors as `{ key: [[message, path]] }`, for terse expectations. */
 function mapped(errors: JsonApiError[], list: ItemList<Field<any>>) {
   return Object.fromEntries(Object.entries(mapErrors(errors, list)).map(([key, resolved]) => [key, resolved.map((e) => [e.message, e.path])]));
 }

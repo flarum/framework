@@ -20,18 +20,14 @@ export interface ResourceListOptions {
   pageSize?: number;
 }
 
-/**
- * The query string of the current route: after the hash for hash routes (admin), else the search.
- */
+/** The current route's query string, which hash routes (admin) have after the hash. */
 export function readQuery(): URLSearchParams {
   const hash = window.location.hash;
 
   return new URLSearchParams(hash.startsWith('#/') ? (hash.split('?', 2)[1] ?? '') : window.location.search);
 }
 
-/**
- * Replace the query string of the current route without adding a history entry.
- */
+/** Replace the current route's query string without adding a history entry. */
 export function writeQuery(params: URLSearchParams): void {
   const query = params.toString();
   const { pathname, search, hash } = window.location;
@@ -44,9 +40,6 @@ export function writeQuery(params: URLSearchParams): void {
   }
 }
 
-/**
- * The bulk selection of a resource list: records picked by id on the current page.
- */
 export interface ResourceSelection {
   ids: Set<string>;
 }
@@ -54,20 +47,15 @@ export interface ResourceSelection {
 const FILTER_PARAM = /^filter\[(.+)\]$/;
 
 /**
- * A paginated list of one resource type; sorts and filters come from the definition's descriptor.
- *
- * The list opens with the URL's filters and sort when it names any, else with the saved view
- * (`ViewPreferences`). A filter absent from both takes its `default`; a cleared one is kept as `''`
- * in the URL and the saved view, so its default does not come back. Opening a link does not
- * overwrite the saved view until the user changes something. The search and the page come from the
- * URL only.
+ * A paginated list of one resource type. It opens with the URL's filters and sort when it names any,
+ * else with the saved view. A filter absent from both takes its `default`; a cleared one is kept as
+ * `''` in both, so its default does not come back.
  */
 export default class ResourceListState<M extends Model = Model> extends PaginatedListState<M, ResourceListParams> {
   public readonly definition: ResourceDefinition<M>;
   protected syncUrl: boolean;
   protected persist: boolean;
 
-  /** `definition.filters()` and the descriptor it was built for. */
   protected filterItems: ItemList<Filter> | null = null;
   protected filtersDescriptor: ResourceDescriptor | null = null;
 
@@ -91,7 +79,6 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return this.definition.type;
   }
 
-  /** Adopts the initial view (see the class), then loads the URL's page. */
   async load(): Promise<void> {
     await this.definition.load();
 
@@ -141,10 +128,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return explicit ? { sort: query.get('sort') ?? '', filter } : null;
   }
 
-  /**
-   * The saved view, without unknown filters and enum values the descriptor no longer offers; null
-   * when there is none or it is not used.
-   */
+  /** The saved view, without unknown filters and enum values the descriptor no longer offers. */
   savedView(): SavedView | null {
     const saved = this.persist ? ViewPreferences.load(this.type) : null;
 
@@ -184,7 +168,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return { filter };
   }
 
-  /** `filter` plus `''` for each filter with a default that it leaves out, so clearing one sticks. */
+  /** Adds `''` for each filter with a default that `filter` leaves out, so clearing one sticks. */
   protected withClearedDefaults(filter: Record<string, string> = {}): Record<string, string> {
     const out = { ...filter };
 
@@ -195,17 +179,13 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return out;
   }
 
-  /** The definition's `Filter.required`. */
   isRequired(key: string): boolean {
     const filters = this.filters();
 
     return filters.has(key) && !!filters.get(key).required;
   }
 
-  /**
-   * `filter` with every empty required filter set back: to `previous`'s value, else the saved
-   * view's, else its default.
-   */
+  /** Sets an empty required filter to `previous`'s value, else the saved view's, else its default. */
   protected withRequired(filter: Record<string, string>, previous: Record<string, string> = {}): Record<string, string> {
     const out = { ...filter };
     let saved: SavedView | null | undefined;
@@ -229,25 +209,18 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return this.definition.descriptor?.sorts ?? [];
   }
 
-  /** The keys of the definition's filters, an `extend()`-added one included. */
   filterKeys(): string[] {
     return Object.keys(this.filters().toObject());
   }
 
-  /**
-   * Whether "No" (`'0'`) of this filter is sent as `filter[-key]=1`: the definition's
-   * `Filter.negatable`.
-   */
+  /** Whether "No" (`'0'`) of this filter is sent as `filter[-key]=1`. */
   isNegatable(key: string): boolean {
     const filters = this.filters();
 
     return filters.has(key) && !!filters.get(key).negatable;
   }
 
-  /**
-   * `definition.filters()`, built once per descriptor and shared with the table's filter bar, so
-   * both read the same list. Empty until the descriptor is loaded.
-   */
+  /** Built once per descriptor. Empty until the descriptor is loaded. */
   filters(): ItemList<Filter> {
     const descriptor = this.definition.descriptor;
 
@@ -259,16 +232,12 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return this.filterItems ?? new ItemList<Filter>();
   }
 
-  /**
-   * The `filter[…]` key and value one list filter is sent (and written to the URL) as.
-   */
+  /** The `filter[…]` key and value a filter has in the request and the URL. */
   filterParam(key: string, value: string): [string, string] {
     return value === '0' && this.isNegatable(key) ? [`-${key}`, '1'] : [key, value];
   }
 
-  /**
-   * Remove every structured filter but the required ones (the search stays).
-   */
+  /** Clear every filter but the required ones; the search stays. */
   clearFilters(): Promise<void> {
     return this.update({ ...this.params, filter: {} });
   }
@@ -277,9 +246,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return sort !== '' && this.sorts().includes(sort.replace(/^-/, ''));
   }
 
-  /**
-   * Sort by a descriptor sort (`name` / `-name`), or `''` for the default. Others are ignored.
-   */
+  /** Sort by a descriptor sort (`name` / `-name`), or `''` for the default. Others are ignored. */
   setSort(sort: string): Promise<void> {
     if (sort !== '' && !this.isSortable(sort)) return Promise.resolve();
 
@@ -310,11 +277,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return this.params.filter?.[key] ?? '';
   }
 
-  /**
-   * Whether the type's list is paginated: its descriptor has `pagination`. An unpaginated list
-   * (groups) is requested whole, without `page[limit]`/`page[offset]`, and always shows page 1.
-   * True until the descriptor is loaded.
-   */
+  /** True until the descriptor is loaded. An unpaginated list is requested whole, as page 1. */
   isPaginated(): boolean {
     const descriptor = this.definition.descriptor;
 
@@ -333,8 +296,8 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
   }
 
   /**
-   * An empty page past the last one (e.g. a stale `?page=99`) goes to the last page when the total
-   * is known. Only the latest call's response is applied; an earlier one resolving later is dropped.
+   * An empty page past the last one (e.g. a stale `?page=99`) goes to the last page when the total is
+   * known. Only the latest call's response is applied.
    */
   public goto(page: number): Promise<void> {
     if (!this.isPaginated()) page = 1;
@@ -371,8 +334,8 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
   }
 
   /**
-   * Reload after `removed` records of the current page were deleted: the previous page when they
-   * were all of this one, else this page.
+   * Reload after `removed` records of this page were deleted, from the previous page when none are left
+   * on this one.
    */
   public gotoAfterRemoval(removed: number = 1): Promise<void> {
     const page = this.currentPage();
@@ -384,7 +347,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return this.totalItems !== null;
   }
 
-  /** Number of pages when the total is known, else null. */
+  /** Null when the total is not known. */
   pageCount(): number | null {
     if (this.totalItems === null) return null;
 
@@ -408,7 +371,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     else this.selection.ids.delete(id);
   }
 
-  /** Select every record of the page that `selectable` accepts (default: all), or none. */
+  /** Select every record of the page that `selectable` accepts, or none. */
   setPageSelected(selected: boolean, selectable: (model: M) => boolean = () => true): void {
     this.selection = {
       ids: new Set(
@@ -421,7 +384,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     };
   }
 
-  /** Whether the page has records `selectable` accepts (default: all) and all of them are selected. */
+  /** False when the page has no record `selectable` accepts. */
   isPageSelected(selectable: (model: M) => boolean = () => true): boolean {
     const items = this.getItems().filter(selectable);
 
@@ -432,24 +395,18 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     this.selection = { ids: new Set() };
   }
 
-  /** The selected records, in page order. */
   selectedModels(): M[] {
     const ids = this.selection.ids;
 
     return this.getItems().filter((model) => ids.has(model.id()!));
   }
 
-  /**
-   * The API parameters of the current sort, search and filters (no page), e.g. for an export.
-   */
+  /** The API parameters of the current sort, search and filters, without the page. */
   listParams(): PaginatedListRequestParams {
     return this.requestParams();
   }
 
-  /**
-   * The total is the response's `meta.page.total` (0 included), or null without one. A response
-   * superseded by a later `goto()` puts back the page size and total the base class took from it.
-   */
+  /** A superseded response puts back the page size and total the base class took from it. */
   protected loadPage(page: number = 1): Promise<ApiResponsePlural<M>> {
     const sequence = this.sequence;
 
@@ -470,7 +427,7 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     });
   }
 
-  /** An unpaginated type gets no page parameters, so the server sends every record. */
+  /** Without page parameters the server sends every record of an unpaginated type. */
   protected mutateRequestParams(params: ApiQueryParamsPlural, page: number): ApiQueryParamsPlural {
     const mutated = super.mutateRequestParams(params, page);
 
@@ -501,7 +458,6 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return params;
   }
 
-  /** Adopt changed params, save the view and reload from page 1. Required filters stay set. */
   protected update(params: ResourceListParams): Promise<void> {
     const next = this.clean({ ...params, filter: this.withRequired(params.filter ?? {}, this.params.filter) });
 

@@ -26,11 +26,7 @@ const things = descriptor([
   fd('prefilled', 'string', { constraints: { filled: true } }),
 ]);
 
-/**
- * A products-like translated field: the form value is a locale map, `*` being the base row. The
- * base row is checked by the descriptor; every other locale by its constraints, and `name` is
- * required on a locale row that any translated field gives a value.
- */
+/** Validates a translated field: its value is a locale map, with `*` as the base row. */
 function localeValidate(key: string) {
   return (value: LocaleMap, ctx: FieldValidationContext<Thing, LocaleMap>): string[] => {
     const initial = ctx.initial ?? {};

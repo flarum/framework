@@ -14,10 +14,7 @@ export interface FilterChipsAttrs<M extends Model = Model> extends ComponentAttr
   bar: ResourceFilterBar<M>;
 }
 
-/**
- * One chip per set filter of a `ResourceFilterBar` (per value of a multiple filter), and "Clear
- * all" while a filter that can be cleared is set.
- */
+/** The chips of the filters set in a `ResourceFilterBar`, one per value of a multiple filter. */
 export default class FilterChips<
   M extends Model = Model,
   CustomAttrs extends FilterChipsAttrs<M> = FilterChipsAttrs<M>,
@@ -35,19 +32,12 @@ export default class FilterChips<
     );
   }
 
-  /** Whether a set filter is not required, so "Clear all" has something to clear. */
   clearable(): boolean {
     const bar = this.attrs.bar;
 
     return ordered(bar.filters).some(([key, filter]) => !filter.required && bar.list.getFilter(key) !== '');
   }
 
-  /**
-   * "{label}: {value}" and a remove button per set filter; a multiple filter gets one chip per
-   * value, a required one no remove button. A chip whose filter key a gambit in the search also
-   * sends is marked overridden, since the gambit wins; one the search sends with the opposite sign
-   * (`-suspended` vs `suspended`) is marked as conflicting.
-   */
   chipItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
     const bar = this.attrs.bar;

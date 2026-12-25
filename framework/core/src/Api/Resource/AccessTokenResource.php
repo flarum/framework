@@ -73,9 +73,9 @@ class AccessTokenResource extends AbstractDatabaseResource
                 ->authenticated(),
             Endpoint\Index::make()
                 ->authenticated()
-                // `canDelete` asks the policy about each token's owner, which reads their groups.
+                // `canDelete` reads the groups of each token's owner.
                 ->eagerLoad(['owner.groups'])
-                // Serializing an included owner checks `editCredentials`, which reads their groups.
+                // Serializing an included user checks `editCredentials`, which reads their groups.
                 ->eagerLoadWhenIncluded(['user' => ['user.groups']])
                 ->paginate(),
         ];
@@ -106,7 +106,7 @@ class AccessTokenResource extends AbstractDatabaseResource
                 ->get(function (#[\SensitiveParameter] AccessToken $token) {
                     return in_array($token->type, [SessionAccessToken::$type, RememberAccessToken::$type], true);
                 }),
-            // Mirrors `delete()`: a token header may revoke the token it authenticated with.
+            // Must agree with `delete()`, which lets a token sent in a header revoke itself.
             Schema\Boolean::make('canDelete')
                 ->get(fn (#[\SensitiveParameter] AccessToken $token, Context $context) => ! $this->isCurrentSession($token, $context)
                     && $context->getActor()->can('revoke', $token)),

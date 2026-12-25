@@ -62,14 +62,12 @@ class ShowTest extends TestCase
     #[Test]
     public function normal_user_without_search_users_is_forbidden()
     {
-        // Members hold `searchUsers` by default (seed migration).
         $this->database()->table('group_permission')
             ->where('permission', 'searchUsers')
             ->where('group_id', Group::MEMBER_ID)
             ->delete();
 
-        // With sign-up open, `UserResource`'s Create endpoint is visible to
-        // every actor, which the list-or-create gate would accept.
+        // With sign-up open every actor may create users, which is enough to describe them.
         $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->set('allow_sign_up', false);
 
         $response = $this->send(
@@ -136,7 +134,7 @@ class ShowTest extends TestCase
     #[Test]
     public function a_class_name_id_is_not_found()
     {
-        // `JsonApi::getResource()` also accepts a class name; only a type is an id.
+        // `JsonApi::getResource()` also accepts a class name.
         $response = $this->send(
             $this->request('GET', '/api/resource-schemas/'.rawurlencode(\Flarum\Api\Resource\UserResource::class), ['authenticatedAs' => 1])
         );

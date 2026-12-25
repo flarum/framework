@@ -20,7 +20,6 @@ class ApiResourceUiHintTest extends TestCase
 {
     private function usernameField(): Attribute
     {
-        /** @var JsonApi $api */
         $api = $this->app()->getContainer()->make(JsonApi::class);
 
         foreach ($api->getResource('users')->resolveFields() as $field) {

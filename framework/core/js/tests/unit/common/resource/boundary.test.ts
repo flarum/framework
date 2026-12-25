@@ -1,10 +1,6 @@
 import fs from 'fs';
 import path from 'path';
 
-/**
- * `common/resource` is generic: it may import only other `common` modules and mithril, never
- * admin or forum code.
- */
 describe('resource import boundary', () => {
   const root = path.join(__FLARUM_CORE_DIR__, 'src', 'common', 'resource');
   const common = path.join(__FLARUM_CORE_DIR__, 'src', 'common');

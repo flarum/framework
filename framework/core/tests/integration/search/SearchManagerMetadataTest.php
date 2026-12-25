@@ -44,9 +44,6 @@ class SearchManagerMetadataTest extends TestCase
         return $this->app()->getContainer()->make(SearchManager::class);
     }
 
-    /**
-     * @return array<string, array<string, mixed>>
-     */
     private function describedFilters(User $actor): array
     {
         return $this->manager()->describeSearch(User::class, $actor)['filters'];
@@ -79,7 +76,6 @@ class SearchManagerMetadataTest extends TestCase
         $member = $this->describedFilters($this->member());
 
         $this->assertArrayHasKey('email', $admin);
-        // Mirrors `EmailFilter::filter()`, which ignores the value without `user.editCredentials`.
         $this->assertArrayNotHasKey('email', $member);
         $this->assertArrayHasKey('group', $member);
     }

@@ -11,7 +11,7 @@ import type { ResourceTableAttrs } from './resource/ResourceTable';
 
 type ModelOf<D> = D extends ResourceDefinition<infer M> ? M : Model;
 
-/** The page header: its class (the page root's, and `{className}-header` on the header), icon and text. */
+/** `className` goes on the page, and `{className}-header` on its header. */
 export interface ResourceListPageHeader {
   className: string;
   icon: string;
@@ -19,11 +19,7 @@ export interface ResourceListPageHeader {
   description: Mithril.Children;
 }
 
-/**
- * An admin page that is one `ResourceTable`: the definition from `createDefinition()`, a list of 50
- * per page from `createList()` (loaded async), the header from `page()`, and the table from
- * `tableComponent()` (loaded async) with `tableAttrs()`.
- */
+/** An admin page that is one `ResourceTable`. */
 export default abstract class ResourceListPage<
   D extends ResourceDefinition<any> = ResourceDefinition,
   CustomAttrs extends IPageAttrs = IPageAttrs,
@@ -31,7 +27,6 @@ export default abstract class ResourceListPage<
   protected definition!: D;
   protected list!: ResourceListState<ModelOf<D>>;
 
-  /** The table class from `tableComponent()`, once its chunk has loaded. */
   protected Table: typeof ResourceTable<any, any> | null = null;
 
   abstract createDefinition(): D;
@@ -50,10 +45,6 @@ export default abstract class ResourceListPage<
     });
   }
 
-  /**
-   * The list, 50 per page. The list states are in the tables' async chunk, so this resolves to one;
-   * the page renders the table once both have arrived.
-   */
   createList(): Promise<ResourceListState<ModelOf<D>>> {
     return import('./resource/tables').then(({ ResourceListState }) => new ResourceListState<ModelOf<D>>(this.definition, { pageSize: 50 }));
   }
@@ -62,10 +53,7 @@ export default abstract class ResourceListPage<
     return this.page();
   }
 
-  /**
-   * The table class. The tables are an async chunk (`./resource/tables`), so this resolves to one;
-   * the page shows a loading indicator until it does.
-   */
+  /** Async, because the tables are in a chunk of their own (`./resource/tables`). */
   tableComponent(): Promise<typeof ResourceTable<any, any>> {
     return import('./resource/tables').then(({ ResourceTable }) => ResourceTable);
   }

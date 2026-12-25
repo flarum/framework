@@ -10,16 +10,11 @@
 namespace Flarum\Tests\integration\api\resource_schemas;
 
 /**
- * Keeps the JS test fixture `js/tests/fixtures/descriptors/{type}.json` equal to the live descriptor,
- * so the frontend integration tests run against what the server really sends.
- *
- * Regenerate with `FLARUM_WRITE_DESCRIPTOR_FIXTURES=1` set while running the schema test.
+ * Keeps `js/tests/fixtures/descriptors/{type}.json` equal to the live descriptor.
+ * The failure message says how to regenerate it.
  */
 trait PinsDescriptorFixture
 {
-    /**
-     * The descriptor is decoded to objects for writing so empty JSON objects stay `{}`.
-     */
     protected function assertDescriptorFixture(string $type, int $actorId = 1): void
     {
         $response = $this->send(
@@ -30,6 +25,7 @@ trait PinsDescriptorFixture
 
         $this->assertEquals(200, $response->getStatusCode(), $body);
 
+        // As objects, so an empty JSON object stays `{}`.
         $attributes = json_decode($body)->data->attributes;
         $descriptor = json_decode($body, true)['data']['attributes'];
 

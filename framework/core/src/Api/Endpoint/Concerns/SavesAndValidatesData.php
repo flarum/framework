@@ -30,7 +30,7 @@ trait SavesAndValidatesData
 
     /**
      * Assert that the field values within a data object pass validation.
-     * Callers pass the data already run through {@see self::mutateDataBeforeValidation()}.
+     * Pass the data through {@see self::mutateDataBeforeValidation()} first.
      *
      * @param \Flarum\Api\Context $context
      * @throws UnprocessableEntityException
@@ -106,7 +106,6 @@ trait SavesAndValidatesData
         }
     }
 
-    /** @see \Flarum\Api\Resource\AbstractDatabaseResource::mutateDataBeforeValidation() */
     protected function mutateDataBeforeValidation(Context $context, array $data): array
     {
         if (method_exists($context->resource, 'mutateDataBeforeValidation')) {

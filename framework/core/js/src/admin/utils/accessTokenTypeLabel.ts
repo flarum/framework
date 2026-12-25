@@ -1,10 +1,6 @@
 import app from '../app';
 import extractText from '../../common/utils/extractText';
 
-/**
- * The label of a token type: core's three types are translated, an extension's type is shown as
- * stored.
- */
 export default function accessTokenTypeLabel(type: string | null | undefined): string {
   switch (type) {
     case 'session':

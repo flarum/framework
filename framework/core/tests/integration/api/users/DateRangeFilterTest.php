@@ -16,9 +16,6 @@ use Flarum\User\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-/**
- * The `joinedAt` and `lastSeenAt` date range filters: `from..to`, either side may be empty.
- */
 class DateRangeFilterTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
@@ -41,9 +38,7 @@ class DateRangeFilterTest extends TestCase
         ]);
     }
 
-    /**
-     * @return list<int> the ids of the fixture users 3–5 in the response
-     */
+    /** @return list<int> the ids of users 3–5 in the response */
     private function ids(array $filter, int $actorId = 1, bool $negate = false): array
     {
         $key = array_key_first($filter);
@@ -92,7 +87,6 @@ class DateRangeFilterTest extends TestCase
     #[Test]
     public function a_negated_range_includes_rows_where_the_column_was_never_set()
     {
-        // User 5 was never seen: not within the range, so a negated filter matches them.
         $this->assertSame([4, 5], $this->ids(['lastSeenAt' => '2024-05-01..2024-12-31'], 1, true));
     }
 
@@ -134,7 +128,6 @@ class DateRangeFilterTest extends TestCase
     #[Test]
     public function last_seen_at_filters_for_moderators()
     {
-        // Moderators hold `user.viewLastSeenAt` by default.
         $this->assertSame([4], $this->ids(['lastSeenAt' => '2024-12-01..'], 6));
     }
 

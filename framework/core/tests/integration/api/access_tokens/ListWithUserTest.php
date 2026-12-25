@@ -22,10 +22,6 @@ use Illuminate\Database\Eloquent\Builder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-/**
- * The admin access tokens page lists `/api/access-tokens?include=user`, filters by user and type
- * and sorts by the dates.
- */
 class ListWithUserTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
@@ -73,9 +69,7 @@ class ListWithUserTest extends TestCase
         ]);
     }
 
-    /**
-     * @return array{int, array<string, mixed>, string}
-     */
+    /** @return array{int, array<string, mixed>, string} */
     private function list(int $actor, array $query): array
     {
         $response = $this->send(
@@ -201,9 +195,7 @@ class ListWithUserTest extends TestCase
         );
     }
 
-    /**
-     * @return array<string, int> how often each query shape ran
-     */
+    /** @return array<string, int> how often each query ran */
     private function countQueries(int $actor, array $query, int $limit): array
     {
         $database = $this->database();

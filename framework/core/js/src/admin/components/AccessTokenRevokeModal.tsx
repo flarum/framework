@@ -4,9 +4,6 @@ import type AccessToken from '../../common/models/AccessToken';
 import ItemList from '../../common/utils/ItemList';
 import ResourceDeleteModal, { type ResourceDeleteModalAttrs } from './resource/ResourceDeleteModal';
 
-/**
- * Confirm and revoke one access token through `DELETE /api/access-tokens/{id}`.
- */
 export default class AccessTokenRevokeModal<
   Attrs extends ResourceDeleteModalAttrs<AccessToken> = ResourceDeleteModalAttrs<AccessToken>,
 > extends ResourceDeleteModal<AccessToken, Attrs> {

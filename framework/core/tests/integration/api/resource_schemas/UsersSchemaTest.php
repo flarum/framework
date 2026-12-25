@@ -17,9 +17,6 @@ use PHPUnit\Framework\Attributes\Test;
 
 require_once __DIR__.'/PinsDescriptorFixture.php';
 
-/**
- * The users descriptor, which core describes by default (no extender opt-in).
- */
 class UsersSchemaTest extends TestCase
 {
     use PinsDescriptorFixture;
@@ -47,9 +44,6 @@ class UsersSchemaTest extends TestCase
         ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     protected function describe(int $actorId): array
     {
         $response = $this->send(
@@ -63,10 +57,6 @@ class UsersSchemaTest extends TestCase
         return json_decode($body, true)['data']['attributes'];
     }
 
-    /**
-     * @param array<string, mixed> $descriptor
-     * @return array<string, array<string, mixed>>
-     */
     protected function fieldsByName(array $descriptor): array
     {
         return array_column($descriptor['fields'], null, 'name');
@@ -133,7 +123,6 @@ class UsersSchemaTest extends TestCase
     {
         $fields = $this->fieldsByName($this->describe(1));
 
-        // `requiredOnCreateWithout(['token'])`: the condition is described, not resolved.
         foreach (['username', 'email', 'password'] as $name) {
             $this->assertSame(
                 ['create' => [['rule' => 'without', 'fields' => ['token']]]],
@@ -173,16 +162,13 @@ class UsersSchemaTest extends TestCase
     #[Test]
     public function a_default_member_gets_a_member_scoped_descriptor()
     {
-        // Default install: sign-up open, members hold `searchUsers`.
+        // By default sign-up is open and members hold `searchUsers`.
         $descriptor = $this->describe(2);
         $fields = $this->fieldsByName($descriptor);
 
-        // Members lack `user.delete`, so `delete` is omitted (false is the default).
         $this->assertSame(['list' => true, 'create' => true], $descriptor['capabilities']);
-        // `lastSeenAt` needs `user.viewLastSeenAt` (moderators by default).
         $this->assertSame(['username', 'commentCount', 'discussionCount', 'joinedAt'], $descriptor['sorts']);
-        // The email filter needs `user.editCredentials`, like `EmailFilter::filter()`.
-        // The last seen filter needs `user.viewLastSeenAt`, like the sort.
+        // The last seen filter needs `user.viewLastSeenAt`, the email filter `user.editCredentials`.
         $this->assertSame(['group', 'joinedAt'], array_column($descriptor['filters'], 'key'));
 
         $this->assertArrayHasKey('displayName', $fields);
@@ -191,9 +177,6 @@ class UsersSchemaTest extends TestCase
             $this->assertArrayNotHasKey($name, $fields);
         }
 
-        // With sign-up open a member may create an account, so `email` is
-        // described as a create-only input; it is never readable without
-        // `editCredentials` (the email filter is absent above).
         $this->assertFalse($fields['email']['visible']);
         $this->assertSame(['create' => true], $fields['email']['writable']);
         $this->assertSame(['create' => true], $fields['username']['writable']);

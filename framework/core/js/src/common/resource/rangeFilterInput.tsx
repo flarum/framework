@@ -5,8 +5,8 @@ import { formatRange, parseRange } from './resolvers';
 import type { InputContext, InputSpec } from './types';
 
 /**
- * The filter bar's `range` input: `{ kind: 'date' | 'number' }`, two bare inputs "from" and "to"
- * over a string stream holding `from..to` (either end may be empty, dates as `YYYY-MM-DD`).
+ * Two bare inputs over a string stream holding `from..to`; either end may be empty. The spec's `kind`
+ * is `'date'` or `'number'`.
  */
 export function rangeFilterInput(spec: InputSpec, ctx: InputContext<string>): Mithril.Children {
   const type = spec.kind === 'number' ? 'number' : 'date';

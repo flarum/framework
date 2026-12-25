@@ -47,12 +47,7 @@ class ApiServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        /**
-         * Resource classes opted in to the `resource-schemas` endpoint.
-         * Extensions opt in more through `Extend\ApiResource::describable()`.
-         *
-         * @internal Not part of the extension API; use the extenders.
-         */
+        /** @internal Use `Extend\ApiResource::describable()`. */
         $this->container->singleton('flarum.api.describable_resources', function () {
             return [
                 Resource\UserResource::class,
@@ -61,12 +56,7 @@ class ApiServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        /**
-         * Per-resource overrides of the abilities that decide a row's edit/delete affordances,
-         * keyed by resource class. Extensions add entries through `Extend\ApiResource::rowAbilities()`.
-         *
-         * @internal Not part of the extension API; use the extenders.
-         */
+        /** @internal Use `Extend\ApiResource::rowAbilities()`. */
         $this->container->singleton('flarum.api.resource_row_abilities', function () {
             return [];
         });

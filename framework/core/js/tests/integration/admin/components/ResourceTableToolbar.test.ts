@@ -33,7 +33,6 @@ class ActiveGambit extends BooleanGambit {
   }
 }
 
-/** Keeps the `active` filter's dropdown, though the `is:active` gambit covers it. */
 class KeepActive extends ResourceDefinition<Gadget> {
   filters(): ItemList<Filter> {
     const filters = super.filters();

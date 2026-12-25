@@ -18,9 +18,6 @@ use PHPUnit\Framework\Attributes\Test;
 
 require_once __DIR__.'/PinsDescriptorFixture.php';
 
-/**
- * The groups descriptor, which core describes by default, and the admin page it drives.
- */
 class GroupsSchemaTest extends TestCase
 {
     use PinsDescriptorFixture;
@@ -40,9 +37,6 @@ class GroupsSchemaTest extends TestCase
         ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     protected function describe(int $actorId): array
     {
         $response = $this->send(
@@ -56,10 +50,6 @@ class GroupsSchemaTest extends TestCase
         return json_decode($body, true)['data']['attributes'];
     }
 
-    /**
-     * @param array<string, mixed> $descriptor
-     * @return array<string, array<string, mixed>>
-     */
     protected function fieldsByName(array $descriptor): array
     {
         return array_column($descriptor['fields'], null, 'name');
@@ -89,7 +79,6 @@ class GroupsSchemaTest extends TestCase
 
         foreach (['nameSingular', 'namePlural'] as $name) {
             $this->assertSame('string', $fields[$name]['kind']);
-            // Required to create; an update may leave the names out (but not empty them).
             $this->assertSame(['create' => true], $fields[$name]['required'], $name);
             $this->assertSame(['create' => true, 'update' => true], $fields[$name]['writable'], $name);
             $this->assertTrue($fields[$name]['sortable']);
@@ -114,7 +103,7 @@ class GroupsSchemaTest extends TestCase
         $this->assertSame('boolean', $fields['isHidden']['kind']);
         $this->assertTrue($fields['isHidden']['sortable']);
 
-        // The position is set by dragging on the permissions page, not by a form.
+        // Set by dragging on the permissions page, not by a form.
         $this->assertArrayNotHasKey('writable', $fields['position']);
         $this->assertArrayNotHasKey('ui', $fields['position']);
 
@@ -162,15 +151,14 @@ class GroupsSchemaTest extends TestCase
         $body = json_decode($contents = (string) $response->getBody(), true);
 
         $this->assertEquals(200, $response->getStatusCode(), $contents);
-        // 4 installed groups, 100 and 101–125: more than a page of 20.
+        // 4 installed groups, 100 and 101 to 125: more than a page of 20.
         $this->assertCount(30, $body['data']);
 
         $byId = array_column($body['data'], 'attributes', 'id');
 
         foreach (['1', '2', '3', '4', '100'] as $id) {
             $this->assertTrue($byId[$id]['canEdit'], "group $id");
-            // The admin, guest and member groups are built in: the groups page offers deletion by
-            // canDelete alone.
+            // The admin, guest and member groups are built in.
             $this->assertSame(! in_array($id, ['1', '2', '3'], true), $byId[$id]['canDelete'], "group $id");
         }
     }

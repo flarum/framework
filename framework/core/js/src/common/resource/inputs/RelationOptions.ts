@@ -2,18 +2,12 @@ import type Model from '../../Model';
 import { isSearchableType } from '../descriptor';
 import RelationInput, { type RelationPages } from './RelationInput';
 
-/**
- * The paged, searchable records of one related type, outside a component: what `RelationInput`
- * loads, for menus that render the records as their own items (the resource table's relationship
- * filter). Searches send `filter[q]`; "Load more" appends the next page; only the latest request
- * lands.
- */
+/** The paged, searchable records of one related type, for menus that render them as their own items. */
 export default class RelationOptions implements RelationPages {
   items: Model[] = [];
   hasMore: boolean = false;
   isLoading: boolean = false;
   loaded: boolean = false;
-  /** The last request failed; `retry()` loads again. */
   failed: boolean = false;
   query: string = '';
 
@@ -29,7 +23,6 @@ export default class RelationOptions implements RelationPages {
     return isSearchableType(this.type);
   }
 
-  /** The first page, once. */
   ensureLoaded(): void {
     if (!this.loaded && !this.isLoading) this.loadItems();
   }
@@ -55,7 +48,7 @@ export default class RelationOptions implements RelationPages {
     return RelationInput.fetchPage(this.type, { offset, limit: this.pageSize, query: this.query });
   }
 
-  /** Loads again after a failure: the next page when items are shown, else the first. */
+  /** After a failure: the next page when items are shown, else the first. */
   retry(): Promise<void> {
     return this.load(this.items.length > 0 && this.loaded);
   }
