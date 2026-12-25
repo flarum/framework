@@ -121,6 +121,21 @@ describe('ModalManager', () => {
     expect(consoleError).toHaveBeenCalledWith(error);
   });
 
+  test('a modal is named by its title', () => {
+    const manager = mq(ModalManager, { state: app.modal });
+
+    app.modal.show(MyModal);
+
+    manager.redraw();
+
+    const labelledBy = manager.find('.ModalManager')[0].getAttribute('aria-labelledby');
+
+    expect(labelledBy).toBeTruthy();
+    expect(manager.find(`#${labelledBy}`)[0].textContent).toBe('My Modal');
+
+    app.modal.close();
+  });
+
   test('can show and close a modal', () => {
     const manager = mq(ModalManager, { state: app.modal });
 
