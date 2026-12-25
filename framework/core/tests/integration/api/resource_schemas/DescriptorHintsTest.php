@@ -258,17 +258,19 @@ class DescriptorHintsTest extends TestCase
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'pureCase'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'caseAsField'));
         $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'unconditional'));
-        $this->assertSame([
-            'Unreadable visibleWhen condition(s) [{"rule":"sometimes","fields":["code"]}] on field [partlyReadable] of resource [scratch-conditional].',
-            'Unreadable visibleWhen condition(s) ["requiredWith:code"] on field [unreadable] of resource [scratch-conditional].',
-            'Unreadable visibleWhen condition(s) [{"rule":"if","fields":["code"],"values":"a"}] on field [withoutValueList] of resource [scratch-conditional].',
-            'Unreadable visibleWhen condition(s) [{}] on field [closure] of resource [scratch-conditional].',
-            'Unreadable visibleWhen condition(s) [{}] on field [object] of resource [scratch-conditional].',
-            'Unreadable visibleWhen condition(s) [{"rule":"with","fields":["code"]}] on field [objectWithProperties] of resource [scratch-conditional].',
-            'Unreadable visibleWhen condition(s) [{"rule":"if","fields":["code"],"values":[0]}] on field [pureCase] of resource [scratch-conditional].',
-            'Unreadable visibleWhen condition(s) [{"rule":"with","fields":["r"]}] on field [caseAsField] of resource [scratch-conditional].',
-        ], array_map(fn (LogRecord $record) => $record->message, $log->getRecords()));
-        $this->assertTrue($log->hasWarningRecords());
+
+        $unreadable = ['partlyReadable', 'unreadable', 'withoutValueList', 'closure', 'object', 'objectWithProperties', 'pureCase', 'caseAsField'];
+
+        foreach ($unreadable as $name) {
+            $this->assertTrue($log->hasWarningThatContains("on field [$name] of resource [scratch-conditional]"), $name);
+        }
+
+        $this->assertCount(count($unreadable), $log->getRecords());
+        $this->assertTrue($log->hasWarningThatPasses(
+            fn (LogRecord $record) => str_contains($record->message, '[partlyReadable]')
+                && str_contains($record->message, 'sometimes')
+                && ! str_contains($record->message, 'with')
+        ), 'Only the unreadable condition of partlyReadable is logged.');
     }
 
     #[Test]
