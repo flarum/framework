@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Work;
 
+use Flarum\ExtensionManager\Apply\AutoloaderCopy;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
@@ -40,6 +41,8 @@ class InstalledRecord
     public function __construct(
         protected TranslatorInterface $translator,
         protected string $installPath,
+        /** The run's folder, for the archives it fetched from a git source; see fromSource(). */
+        protected ?string $workDir = null,
     ) {
     }
 
@@ -60,6 +63,7 @@ class InstalledRecord
             }
         }
 
+        $fromSource = $this->fromSource($existing);
         $packages = [];
         $devNames = [];
 
@@ -73,6 +77,14 @@ class InstalledRecord
                 // stale copy from the old entry would describe the wrong version.
                 unset($entry['version_normalized']);
                 $entry['installation-source'] = isset($locked['dist']) ? 'dist' : 'source';
+
+                $archive = $fromSource[strtolower($name).'@'.($locked['source']['reference'] ?? '')] ?? null;
+
+                if (! isset($locked['dist']) && $archive !== null) {
+                    $entry['dist'] = $archive;
+                    $entry['installation-source'] = 'dist';
+                }
+
                 $entry['install-path'] = $old['install-path'] ?? '../'.$name;
 
                 $packages[] = $entry;
@@ -101,6 +113,49 @@ class InstalledRecord
         }
 
         return count($packages);
+    }
+
+    /**
+     * What the record says about a package that has only a git source in the
+     * lock, but that was installed from an archive of its commit (see
+     * Plan\SourceArchive): `dist` from that zip, with no .git folder on disk.
+     *
+     * Recorded as `source`, the next `composer update` that moves it asks git
+     * to update a folder that is not a checkout, and stops with "The .git
+     * directory is missing". Recorded as `dist`, Composer replaces the folder,
+     * as it would any archive. The dist carries no reference on purpose:
+     * Composer compares it with the lock's, which has none, and a difference
+     * would make every `composer install` reinstall the package. The commit
+     * is in `source.reference`, and in the address.
+     *
+     * Known from this run's plan, from the record as it was before the swap
+     * (a put-back restores those packages), and from the record as it is (a
+     * later run leaves them alone), by package and commit.
+     *
+     * @param array<string,array<string,mixed>> $existing
+     * @return array<string,array{type:string,url:string}> "name@commit" => dist
+     */
+    protected function fromSource(array $existing): array
+    {
+        $out = [];
+        $before = $this->workDir === null ? [] : (array) json_decode((string) @file_get_contents($this->workDir.'/'.AutoloaderCopy::DIR.'/composer/installed.json'), true);
+
+        foreach ([...array_values($existing), ...(array) ($before['packages'] ?? [])] as $entry) {
+            if (is_array($entry) && ($entry['installation-source'] ?? null) === 'dist' && isset($entry['name'], $entry['dist']['url'], $entry['source']['reference'])
+                && ! isset($entry['dist']['reference']) && ($entry['dist']['type'] ?? null) === 'zip') {
+                $out[strtolower((string) $entry['name']).'@'.$entry['source']['reference']] = ['type' => 'zip', 'url' => (string) $entry['dist']['url']];
+            }
+        }
+
+        $plan = $this->workDir === null ? [] : (array) json_decode((string) @file_get_contents($this->workDir.'/plan.json'), true);
+
+        foreach ((array) ($plan['sources'] ?? []) as $name => $source) {
+            if (is_array($source) && ($source['from'] ?? null) === 'source' && isset($source['url'], $source['reference'])) {
+                $out[strtolower((string) $name).'@'.$source['reference']] = ['type' => 'zip', 'url' => (string) $source['url']];
+            }
+        }
+
+        return $out;
     }
 
     /**

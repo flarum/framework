@@ -123,7 +123,7 @@ class FailedRunManifestsTest extends TestCase
         $old = (string) file_get_contents($this->dir.'/composer.lock');
 
         // Composer "succeeds" and writes a new lock; then the plan cannot be written.
-        $steps = $this->steps(requested: ['acme/widget'], resolves: json_encode(['packages' => [['name' => 'acme/widget', 'version' => '2.0.0']]]));
+        $steps = $this->steps(requested: ['acme/widget'], resolves: json_encode(['packages' => [['name' => 'acme/widget', 'version' => '2.0.0', 'dist' => ['type' => 'zip', 'url' => 'https://example.test/widget.zip']]]]));
         // A directory where the file goes: the write fails as a full disk's would.
         mkdir($this->work.'/plan.json');
 

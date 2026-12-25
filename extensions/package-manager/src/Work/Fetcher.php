@@ -12,9 +12,12 @@ namespace Flarum\ExtensionManager\Work;
 use Flarum\ExtensionManager\Apply\Tree;
 use Flarum\ExtensionManager\Config\AuthTokens;
 use Flarum\ExtensionManager\Config\Repositories;
+use Flarum\ExtensionManager\Plan\SourceArchive;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\UriInterface;
 use RuntimeException;
 use ZipArchive;
 
@@ -32,6 +35,13 @@ use ZipArchive;
  */
 class Fetcher
 {
+    /**
+     * The largest archive worked out from a git source that is downloaded.
+     * Such an archive has no published checksum or size, so the cap is what
+     * stops a wrong address from filling the disk.
+     */
+    public const MAX_SOURCE_ARCHIVE = 100 * 1024 * 1024;
+
     public function __construct(
         protected TranslatorInterface $translator,
         protected ClientInterface $http,
@@ -41,7 +51,8 @@ class Fetcher
     }
 
     /**
-     * @param array{url:string,type:string,reference:?string,shasum:?string} $source
+     * @param array{url:string,type:string,reference:?string,shasum:?string,from?:string} $source
+     *        `from: source` for an archive worked out from a git source; see archiveFor()
      */
     public function fetch(string $package, array $source): void
     {
@@ -55,7 +66,8 @@ class Fetcher
             return;
         }
 
-        $archive = $this->download($source['url']);
+        $fromSource = ($source['from'] ?? null) === 'source';
+        $archive = $this->download($source['url'], $fromSource);
 
         try {
             if ($source['shasum'] !== null) {
@@ -74,13 +86,71 @@ class Fetcher
                 }
             }
 
-            $this->unzip($archive, $target, $package);
+            $this->unzip($archive, $target, $package, $fromSource);
         } finally {
             @unlink($archive);
         }
     }
 
-    protected function download(string $url): string
+    /**
+     * The first address worked out from a package's git source that answers
+     * with a zip, or null when none does.
+     *
+     * Asked while planning, so a package that cannot be fetched stops the run
+     * before anything is downloaded or moved. Only the first bytes are read:
+     * a forge that answers a missing archive with an HTML page and 200 must
+     * not pass, and the whole archive is the fetch phase's to download.
+     *
+     * @param array<string,mixed> $source the lock's `source` block
+     */
+    public function archiveFor(array $source): ?string
+    {
+        foreach (SourceArchive::candidates($source) as $url) {
+            if ($this->answersWithZip($url)) {
+                return $url;
+            }
+        }
+
+        return null;
+    }
+
+    protected function answersWithZip(string $url): bool
+    {
+        try {
+            $this->refusePrivate($url);
+
+            $response = $this->http->request('GET', $url, [
+                'stream' => true,
+                'timeout' => 60,
+                'connect_timeout' => 20,
+                'http_errors' => false,
+                'allow_redirects' => $this->redirects(true),
+                'headers' => ['User-Agent' => 'The Extension Manager'] + $this->authHeaders($url),
+            ]);
+        } catch (GuzzleException|RuntimeException) {
+            // Unreachable, refused or a private address: this address does not
+            // answer, and the next one is tried. The plan names the package if
+            // none does.
+            return false;
+        }
+
+        if ($response->getStatusCode() !== 200) {
+            return false;
+        }
+
+        $body = $response->getBody();
+        $head = '';
+
+        while (strlen($head) < 4 && ! $body->eof()) {
+            $head .= $body->read(4 - strlen($head));
+        }
+
+        $body->close();
+
+        return $head === "PK\x03\x04";
+    }
+
+    protected function download(string $url, bool $fromSource = false): string
     {
         /*
          * Composer's own rule (secure-http): an archive is fetched over HTTPS
@@ -90,27 +160,49 @@ class Fetcher
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.not_https', ['url' => $url]));
         }
 
+        if ($fromSource) {
+            $this->refusePrivate($url);
+        }
+
         $tmp = tempnam(sys_get_temp_dir(), 'mw-');
         $headers = $this->authHeaders($url);
         $code = 0;
         $err = '';
+        $options = [
+            'sink' => $tmp,
+            'timeout' => 300,
+            'connect_timeout' => 20,
+            'http_errors' => false,
+            'allow_redirects' => $this->redirects($fromSource),
+            'headers' => ['User-Agent' => 'The Extension Manager'] + $headers,
+        ];
+
+        if ($fromSource) {
+            $options['on_headers'] = function (ResponseInterface $response) use ($url) {
+                if ((int) $response->getHeaderLine('Content-Length') > self::MAX_SOURCE_ARCHIVE) {
+                    throw $this->tooLarge($url);
+                }
+            };
+        }
 
         try {
-            $code = $this->http->request('GET', $url, [
-                'sink' => $tmp,
-                'timeout' => 300,
-                'connect_timeout' => 20,
-                'http_errors' => false,
-                /*
-                 * Guzzle drops the Authorization header when a redirect leaves
-                 * the origin, as GitHub's api.github.com -> codeload.github.com
-                 * does, so a token is only ever sent to the host it is for.
-                 */
-                'allow_redirects' => ['max' => 5, 'protocols' => ['https'], 'referer' => false],
-                'headers' => ['User-Agent' => 'The Extension Manager'] + $headers,
-            ])->getStatusCode();
+            $code = $this->http->request('GET', $url, $options)->getStatusCode();
         } catch (GuzzleException $e) {
+            // Guzzle wraps what on_headers throws; that sentence is the one to show.
+            if ($e->getPrevious() instanceof RuntimeException && ! $e->getPrevious() instanceof GuzzleException) {
+                @unlink($tmp);
+
+                throw $e->getPrevious();
+            }
+
             $err = $e->getMessage();
+        }
+
+        // A server that sends no Content-Length is measured after the fact.
+        if ($fromSource && $code > 0 && $code < 400 && (int) @filesize($tmp) > self::MAX_SOURCE_ARCHIVE) {
+            @unlink($tmp);
+
+            throw $this->tooLarge($url);
         }
 
         if ($code === 0 || $code >= 400) {
@@ -135,6 +227,66 @@ class Fetcher
         }
 
         return $tmp;
+    }
+
+    /**
+     * HTTPS only, at most five hops. Guzzle drops the Authorization header
+     * when a redirect leaves the origin, as GitHub's api.github.com ->
+     * codeload.github.com does, so a token is only ever sent to the host it
+     * is for. An address worked out from a source is not one Packagist
+     * published, so every hop of it is also kept off private networks.
+     *
+     * @return array<string,mixed>
+     */
+    protected function redirects(bool $fromSource): array
+    {
+        $rules = ['max' => 5, 'protocols' => ['https'], 'referer' => false];
+
+        if ($fromSource) {
+            $rules['on_redirect'] = function ($request, $response, UriInterface $to) {
+                $this->refusePrivate((string) $to);
+            };
+        }
+
+        return $rules;
+    }
+
+    /**
+     * Refuses an address whose host is, or resolves to, a private, loopback,
+     * link-local or reserved address: a package's source must not be able to
+     * point the server at its own network. An address that does not resolve
+     * is left to fail on its own.
+     */
+    protected function refusePrivate(string $url): void
+    {
+        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
+
+        foreach ($this->addresses($host) as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.private_address', ['host' => $host]));
+            }
+        }
+    }
+
+    /** @return list<string> */
+    protected function addresses(string $host): array
+    {
+        if ($host === '' || filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return $host === '' ? [] : [$host];
+        }
+
+        $v4 = gethostbynamel($host) ?: [];
+        $v6 = array_column(@dns_get_record($host, DNS_AAAA) ?: [], 'ipv6');
+
+        return array_values(array_merge($v4, $v6));
+    }
+
+    protected function tooLarge(string $url): RuntimeException
+    {
+        return new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.too_large', [
+            'url' => Repositories::redactUrls($url),
+            'size' => (string) (self::MAX_SOURCE_ARCHIVE / 1024 / 1024),
+        ]));
     }
 
     /**
@@ -164,8 +316,12 @@ class Fetcher
      * top-level directory whose name nobody should depend on. It is stripped, so
      * what lands in staging is the package itself and the apply phase can move
      * it straight into place.
+     *
+     * An archive worked out from a git source has no checksum to check, so it
+     * must at least be the package that was asked for: everything under one
+     * folder, and a composer.json there that names this package.
      */
-    protected function unzip(string $archive, string $target, string $package): void
+    protected function unzip(string $archive, string $target, string $package, bool $fromSource = false): void
     {
         $zip = new ZipArchive();
 
@@ -174,6 +330,10 @@ class Fetcher
         }
 
         $root = $this->commonRoot($zip);
+
+        if ($fromSource) {
+            $this->isThePackage($zip, $root, $package);
+        }
 
         /*
          * Unpacked beside the target and renamed into place when complete. A
@@ -230,6 +390,24 @@ class Fetcher
 
         if (! @rename($partial, $target)) {
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.staging_failed', ['package' => $package]));
+        }
+    }
+
+    protected function isThePackage(ZipArchive $zip, ?string $root, string $package): void
+    {
+        if ($root === null) {
+            $zip->close();
+
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.not_one_folder', ['package' => $package]));
+        }
+
+        $json = json_decode((string) $zip->getFromName($root.'composer.json'), true);
+        $named = is_array($json) && is_string($json['name'] ?? null) ? $json['name'] : '';
+
+        if (strtolower($named) !== strtolower($package)) {
+            $zip->close();
+
+            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fetch.wrong_package', ['package' => $package, 'named' => $named === '' ? '?' : $named]));
         }
     }
 

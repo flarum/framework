@@ -30,6 +30,7 @@ use Flarum\ExtensionManager\Host\Verdict;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Plan\CoreOverrides;
 use Flarum\ExtensionManager\Plan\LockDiff;
+use Flarum\ExtensionManager\Plan\SourceArchive;
 use Flarum\ExtensionManager\Prune\Pruner;
 use Flarum\ExtensionManager\Prune\Retention;
 use Flarum\ExtensionManager\Run\NotYet;
@@ -297,7 +298,7 @@ class ComposerSteps implements Steps
          * record of what has to happen to make them agree again.
          */
         $changes = (new LockDiff())->between($before, $after);
-        $sources = (new LockDiff())->sources($after);
+        $sources = (new LockDiff())->sources($after) + $this->archivesFromSource((new LockDiff())->withoutArchive($changes, $after));
         $reasons = (new LockDiff())->reasons($changes, $after, $this->requested);
         $abandoned = (new LockDiff())->abandoned($changes, $after, $this->abandonedList ? ($this->abandonedList)() : null);
 
@@ -333,6 +334,53 @@ class ComposerSteps implements Steps
         $note = $raised === [] ? $note : implode('; ', $raised).'. '.$note;
 
         return $abandoned === [] ? $note : $note.'. '.$this->abandonedNote($abandoned);
+    }
+
+    /**
+     * An address for each package that has no archive in the lock, worked out
+     * from its git source and asked before anything moves; see SourceArchive.
+     *
+     * A package none of them answers for, or one from a path repository, stops
+     * the plan here, named, with the way out. Failing the plan phase puts the
+     * manifests back (see doItem), so nothing has been downloaded or moved.
+     *
+     * @param array<string,array<string,mixed>> $packages see LockDiff::withoutArchive()
+     * @return array<string,array{url:string,type:string,reference:?string,shasum:null,from:string}>
+     */
+    protected function archivesFromSource(array $packages): array
+    {
+        $out = [];
+        $none = [];
+        $paths = [];
+
+        foreach ($packages as $name => $package) {
+            $source = (array) ($package['source'] ?? []);
+            $url = LockDiff::isPath($package) ? null : $this->fetcher->archiveFor($source);
+
+            if ($url !== null) {
+                $out[$name] = ['url' => $url, 'type' => 'zip', 'reference' => SourceArchive::commit($source), 'shasum' => null, 'from' => 'source'];
+            } elseif (LockDiff::isPath($package)) {
+                $paths[] = $name;
+            } else {
+                $none[] = $name;
+            }
+        }
+
+        if ($none === [] && $paths === []) {
+            return $out;
+        }
+
+        $refused = [...$none, ...$paths];
+        $command = $this->mode === 'install' && $this->requested !== []
+            ? 'composer require '.implode(' ', $this->requested)
+            : 'composer update '.implode(' ', $refused);
+
+        $why = array_filter([
+            $none === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_archive_at_source', ['packages' => implode(', ', $none), 'count' => count($none)]),
+            $paths === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_archive_path', ['packages' => implode(', ', $paths), 'count' => count($paths)]),
+        ]);
+
+        throw new RuntimeException(implode(' ', $why).' '.$this->translator->trans('flarum-extension-manager.api.composer.no_archive_way_out', ['command' => $command]));
     }
 
     protected function resolveFailure(string $output): string

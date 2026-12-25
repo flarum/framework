@@ -91,10 +91,8 @@ class LockDiff
         foreach ($this->packages($after) as $package) {
             $dist = $package['dist'] ?? null;
 
-            if (! is_array($dist) || empty($dist['url'])) {
-                // A source-only package (a path repo, or one with no archive).
-                // Named rather than skipped silently, so the fetch phase can say
-                // which package it cannot get rather than failing vaguely.
+            if (! self::hasArchive($package)) {
+                // A source-only package, or a folder on this server: see withoutArchive().
                 continue;
             }
 
@@ -107,6 +105,55 @@ class LockDiff
         }
 
         return $out;
+    }
+
+    /**
+     * The packages this plan adds or moves that have no archive to download:
+     * a git source only (Packagist builds archives for GitHub, GitLab and
+     * Bitbucket and nothing else), or a path repository. Each needs an address
+     * worked out from its source, or the plan has to stop before anything is
+     * downloaded or moved. Left alone, nothing fetched them and apply failed
+     * on them with "Nothing staged", putting the whole run back.
+     *
+     * @param list<Change> $changes
+     * @param array<string,mixed> $after
+     * @return array<string,array<string,mixed>> package => its entry in the lock, in plan order
+     */
+    public function withoutArchive(array $changes, array $after): array
+    {
+        $locked = [];
+
+        foreach ($this->packages($after) as $package) {
+            if (isset($package['name'])) {
+                $locked[(string) $package['name']] = $package;
+            }
+        }
+
+        $out = [];
+
+        foreach ($changes as $change) {
+            $package = $locked[$change->package] ?? null;
+
+            if ($change->op !== Change::REMOVE && is_array($package) && ! self::hasArchive($package)) {
+                $out[$change->package] = $package;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param array<string,mixed> $package */
+    public static function isPath(array $package): bool
+    {
+        return strtolower((string) ($package['dist']['type'] ?? '')) === 'path';
+    }
+
+    /** @param array<string,mixed> $package */
+    protected static function hasArchive(array $package): bool
+    {
+        $dist = $package['dist'] ?? null;
+
+        return is_array($dist) && ! empty($dist['url']) && ! self::isPath($package);
     }
 
     /**
