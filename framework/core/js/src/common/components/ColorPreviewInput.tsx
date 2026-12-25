@@ -13,6 +13,22 @@ export interface IColorPreviewInputAttrs extends ComponentAttrs {
 export default class ColorPreviewInput<
   CustomAttributes extends IColorPreviewInputAttrs = IColorPreviewInputAttrs,
 > extends Component<CustomAttributes> {
+  oncreate(vnode: Mithril.VnodeDOM<CustomAttributes, this>) {
+    super.oncreate(vnode);
+
+    // A Mithril handler would redraw on every key, putting the old value back over what is being typed.
+    (this.element as HTMLElement).addEventListener(
+      'keydown',
+      (event) => {
+        // Safari ends an IME composition before the Enter that commits it, which only keyCode 229 gives away.
+        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+
+        if (event.target === this.textField()) this.correct();
+      },
+      { capture: true }
+    );
+  }
+
   view(vnode: Mithril.Vnode<CustomAttributes, this>) {
     const { className, id, ...otherAttrs } = this.attrs;
 
@@ -20,20 +36,7 @@ export default class ColorPreviewInput<
 
     attrs.type ||= 'text';
 
-    attrs.onblur = () => {
-      if (attrs.value.length === 4) {
-        attrs.value = attrs.value.replace(/#([a-f0-9])([a-f0-9])([a-f0-9])/, '#$1$1$2$2$3$3');
-        attrs.onchange?.({ target: { value: attrs.value } });
-      }
-
-      // An empty field is a valid "no colour" state and must be preserved as
-      // such (stored as an empty string / null), not coerced to a colour. Only
-      // a non-empty value that fails validation is corrected.
-      if (attrs.value !== '' && !/^#[a-f0-9]{6}$/i.test(attrs.value)) {
-        attrs.value = '#000000';
-        attrs.onchange?.({ target: { value: attrs.value } });
-      }
-    };
+    attrs.onblur = () => this.correct();
 
     return (
       <div className="ColorInput">
@@ -46,5 +49,30 @@ export default class ColorPreviewInput<
         <input className="ColorInput-preview" {...attrs} type="color" />
       </div>
     );
+  }
+
+  protected textField(): HTMLInputElement | null {
+    return this.element.querySelector('.ColorInput .FormControl');
+  }
+
+  protected correct() {
+    const input = this.textField();
+
+    if (!input) return;
+
+    const corrected = this.correctedValue(input.value);
+
+    if (corrected === input.value) return;
+
+    input.value = corrected;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  protected correctedValue(value: string): string {
+    // An empty field is a valid "no colour" state, stored as an empty string or null.
+    if (value === '' || /^#[a-f0-9]{6}$/i.test(value)) return value;
+
+    return /^#[a-f0-9]{3}$/i.test(value) ? value.replace(/[a-f0-9]/gi, '$&$&') : '#000000';
   }
 }
