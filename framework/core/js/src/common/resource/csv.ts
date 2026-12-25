@@ -15,12 +15,10 @@ export interface ExportColumn<M extends Model = Model> {
    * other column without `csv` is left out.
    */
   csv?: (model: M) => string | number | null;
-  /** Hidden columns are not exported. */
-  hidden?: boolean;
 }
 
 export interface ExportCsvOptions<M extends Model = Model> {
-  /** In display order, keyed as in the table's `ItemList`. */
+  /** The columns to export, in display order, keyed as in the table's `ItemList`. */
   columns: [string, ExportColumn<M>][];
   /** Stop after this many rows. Default 5000. */
   maxRows?: number;
@@ -108,7 +106,7 @@ export async function exportCsv<M extends Model>(state: ResourceListState<M>, op
   const attributes = new Set((descriptor?.fields ?? []).filter((field) => !isRelation(field)).map((field) => field.name));
 
   const columns = options.columns
-    .filter(([key, column]) => !column.hidden && (column.csv || attributes.has(key)))
+    .filter(([key, column]) => column.csv || attributes.has(key))
     .map(([key, column]) => ({
       header: extractText(column.name),
       value: column.csv ?? ((model: M) => model.attribute(key) as unknown),

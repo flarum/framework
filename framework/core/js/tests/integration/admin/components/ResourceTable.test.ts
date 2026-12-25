@@ -484,6 +484,55 @@ describe('ResourceTable', () => {
 
       expect(await rendered({ definition: new NoExport('things') })).not.toHaveElement('.ResourceTable-export');
     });
+
+    async function exportedHeader(out: any): Promise<string> {
+      jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      URL.revokeObjectURL = jest.fn();
+
+      const file = await new Promise<Blob>((resolve) => {
+        URL.createObjectURL = jest.fn((blob: Blob) => {
+          resolve(blob);
+          return 'blob:x';
+        }) as any;
+
+        out.click('.ResourceTable-export');
+      });
+
+      const content = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.readAsText(file);
+      });
+
+      return content.split('\r\n')[0];
+    }
+
+    class HiddenPrice extends ResourceDefinition<Thing> {
+      fields() {
+        const fields = super.fields();
+        fields.setContent('price', { ...fields.get('price'), column: { hidden: true } });
+
+        return fields;
+      }
+    }
+
+    test('a hidden:true column is exported once the user shows it', async () => {
+      const out = await rendered({ definition: new HiddenPrice('things') });
+
+      expect(await exportedHeader(out)).toBe('"Name"');
+
+      check(out, '.ResourceTable-columnToggle input[name="price"]', true);
+
+      expect(await exportedHeader(out)).toBe('"Name","Price"');
+    });
+
+    test('a column the user hid is not exported', async () => {
+      const out = await rendered();
+
+      check(out, '.ResourceTable-columnToggle input[name="price"]', false);
+
+      expect(await exportedHeader(out)).toBe('"Name"');
+    });
   });
 
   describe('bulk select', () => {

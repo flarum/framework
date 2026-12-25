@@ -93,7 +93,6 @@ describe('exportCsv', () => {
     ['label', { name: 'Label', csv: (m) => `#${m.id()}` }],
     ['avatar', { name: 'Avatar' }],
     ['owner', { name: 'Owner' }],
-    ['price', { name: 'Price', hidden: true }],
   ];
 
   let find: jest.Mock<any>;
