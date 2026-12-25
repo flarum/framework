@@ -63,6 +63,8 @@ export default class RelationOptions implements RelationPages {
   }
 
   protected load(append: boolean): Promise<void> {
+    if (!append) this.cancel();
+
     const request = ++this.requestCount;
 
     return RelationInput.loadPage(

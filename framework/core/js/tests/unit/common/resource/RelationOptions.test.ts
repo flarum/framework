@@ -105,6 +105,7 @@ describe('RelationOptions', () => {
     }
 
     const listCalls = () => find.mock.calls.filter(([type]) => type !== 'resource-schemas');
+    const searchCalls = () => listCalls().filter(([, params]) => params.filter);
 
     beforeEach(() => clearDescriptorCache());
 
@@ -258,6 +259,46 @@ describe('RelationOptions', () => {
 
         expect(ids(options)).toEqual(['1', '2', '3']);
       });
+
+      test('retrying a failed "Load more" once a new search is typed sends that search once and shows only its records', async () => {
+        serveFailingOnce(
+          (params) => params.page.offset === 2,
+          (params) => (params.filter ? results(['3'], false) : results(['1', '2'], true))
+        );
+        const options = new RelationOptions('users', 2);
+
+        await options.loadItems();
+        await options.loadMore();
+        expect(options.failed).toBe(true);
+
+        options.search('x');
+        await options.retry();
+        await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+
+        expect(searchCalls()).toEqual([['users', { page: { offset: 0, limit: 2 }, filter: { q: 'x' } }]]);
+        expect(ids(options)).toEqual(['3']);
+      });
+    });
+
+    test.each([
+      ['after the first records loaded', true],
+      ['before any records loaded', false],
+    ])('opening the menu again right after typing a search sends it once, %s', async (_, loaded) => {
+      jest.useFakeTimers();
+      serve(
+        () => Promise.resolve({ payload: { data: { attributes: descriptor([]) } } }),
+        (params) => (params.filter ? results(['3'], false) : results(['1', '2'], true))
+      );
+      const options = new RelationOptions('users', 2);
+
+      if (loaded) await options.loadItems();
+
+      options.search('x');
+      options.ensureLoaded();
+      await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+
+      expect(searchCalls()).toHaveLength(1);
+      expect(options.items.map((item) => item.id())).toEqual(['3']);
     });
 
     test('RelationInput pages through the same request', async () => {
