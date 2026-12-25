@@ -10,6 +10,8 @@
 namespace Flarum\Tests\unit\Api;
 
 use Flarum\Api\ClientMiddlewarePipe;
+use Flarum\Http\Middleware\AuthenticateWithSession;
+use Flarum\Http\Middleware\CheckCsrfToken;
 use Flarum\Testing\unit\TestCase;
 use Illuminate\Container\Container;
 use Laminas\Diactoros\Response\EmptyResponse;
@@ -159,4 +161,25 @@ class ClientMiddlewarePipeTest extends TestCase
         $this->assertEquals(500, $response->getStatusCode());
         $this->assertEquals('seen', $response->getHeaderLine('X-Outer'));
     }
+
+    #[Test]
+    public function excluding_drops_excluded_middleware_and_their_subclasses_in_stack_order()
+    {
+        $middlewares = [
+            'flarum.api.error_handler',
+            AuthenticateWithSession::class,
+            ReplacesSessionAuthentication::class,
+            CheckCsrfToken::class,
+            'flarum.api.route_resolver',
+        ];
+
+        $this->assertSame(
+            ['flarum.api.error_handler', CheckCsrfToken::class],
+            ClientMiddlewarePipe::excluding($middlewares, [AuthenticateWithSession::class, 'flarum.api.route_resolver'])
+        );
+    }
+}
+
+class ReplacesSessionAuthentication extends AuthenticateWithSession
+{
 }

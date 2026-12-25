@@ -88,4 +88,25 @@ class ClientMiddlewarePipe implements MiddlewarePipeInterface
 
         return $this;
     }
+
+    /**
+     * Drops the excluded middleware and their subclasses from a stack, so that a
+     * replacement extending an excluded middleware is skipped too.
+     *
+     * @param array<string> $middlewares class names or container binding names
+     * @param array<string> $exclude class names or container binding names
+     * @return list<string>
+     */
+    public static function excluding(array $middlewares, array $exclude): array
+    {
+        return array_values(array_filter($middlewares, function ($middleware) use ($exclude) {
+            foreach ($exclude as $excluded) {
+                if ($middleware === $excluded || is_a($middleware, $excluded, true)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+    }
 }

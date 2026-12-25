@@ -36,6 +36,12 @@ class AuthenticateWithSession implements Middleware
         if ($session->has('access_token')) {
             $token = AccessToken::findValid($session->get('access_token'));
 
+            if ($token && ! $this->acceptsToken($token, $request)) {
+                // Deleted so that a remember cookie cannot sign the session straight back in.
+                $token->delete();
+                $token = null;
+            }
+
             if ($token) {
                 $actor = $token->user;
                 $actor->updateLastSeen();
@@ -56,5 +62,17 @@ class AuthenticateWithSession implements Middleware
         }
 
         return null;
+    }
+
+    /**
+     * Whether a valid session token may still authenticate this request. Override it
+     * to check with an external authority, such as an identity provider.
+     *
+     * Returning `false` deletes the token and resets the session, and the request
+     * continues as a guest. It is not called for a token in an `Authorization` header.
+     */
+    protected function acceptsToken(AccessToken $token, Request $request): bool
+    {
+        return true;
     }
 }
