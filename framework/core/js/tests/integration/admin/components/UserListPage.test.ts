@@ -289,6 +289,25 @@ describe('UserListPage', () => {
       expect(out).not.toHaveElement('th[data-column-name=groups]');
       expect(out.find('thead th')).toHaveLength(8);
     });
+
+    test('a descriptor column that starts hidden is only shown once switched on in the columns menu', async () => {
+      descriptor.fields.push(
+        { name: 'location', kind: 'string', label: 'Location', ui: { column: 60 } },
+        { name: 'phone', kind: 'string', label: 'Phone', ui: { column: 50, hidden: true } }
+      );
+
+      const { out } = await rendered();
+      const toggle = '.ResourceTable-columnToggle input[name="phone"]';
+
+      expect(out).toHaveElement('th[data-column-name=location]');
+      expect(out).not.toHaveElement('th[data-column-name=phone]');
+      expect(out).toHaveElement(toggle);
+
+      out.first(toggle).checked = true;
+      out.trigger(toggle, 'change');
+
+      expect(out).toHaveElement('th[data-column-name=phone]');
+    });
   });
 
   test('a plain {name, content} column from an extension renders', async () => {

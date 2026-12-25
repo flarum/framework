@@ -372,7 +372,7 @@ export default class UserListPage extends AdminPage {
 
       columns.add(
         key,
-        { name: field.label, content: (user: User) => renderColumn(key, field, user), sort: field.column.sort },
+        { name: field.label, content: (user: User) => renderColumn(key, field, user), sort: field.column.sort, hidden: field.column.hidden },
         field.column.priority ?? item.priority
       );
     });
