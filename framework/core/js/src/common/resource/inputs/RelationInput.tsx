@@ -292,7 +292,10 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
       pages.hasMore = page.hasMore;
       pages.loaded = true;
     } catch {
-      if (isLatest()) pages.failed = true;
+      if (isLatest()) {
+        pages.failed = true;
+        if (!append) pages.loaded = false;
+      }
     } finally {
       if (isLatest()) {
         pages.isLoading = false;

@@ -389,6 +389,63 @@ describe('RelationInput', () => {
     expect(input.hasMore).toBe(false);
   });
 
+  describe('searching the single picker', () => {
+    const page = (...ids: string[]) => Promise.resolve(Object.assign(ids.map(model), { payload: { links: {} } }));
+    const values = (out: any) => out.find('option').map((option: any) => option.getAttribute('value'));
+    let search: jest.Mock<() => Promise<any>>;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      search = jest.fn(() => page('3'));
+      jest.spyOn(app.store, 'find').mockImplementation(((type: string, params: any) => {
+        if (type === 'resource-schemas') return Promise.reject({ status: 404 });
+
+        return params.filter ? search() : page('1', '2');
+      }) as any);
+    });
+
+    afterEach(() => jest.useRealTimers());
+
+    async function focusSelect(out: any) {
+      out.trigger('select', 'focus', {} as Event);
+      await jest.advanceTimersByTimeAsync(0);
+      out.redraw();
+    }
+
+    async function loadedPicker() {
+      const out = mq(RelationInput, { type: 'categories', multiple: false, display: 'name', stream: Stream(model('9')) });
+
+      await focusSelect(out);
+      expect(values(out)).toEqual(['9', '1', '2']);
+
+      return out;
+    }
+
+    test('focusing the select after a failed search repeats the search and keeps the selection', async () => {
+      search.mockImplementationOnce(() => Promise.reject(new Error('500')));
+      const out = await loadedPicker();
+
+      out.setValue('.ResourceRelationInput-search', 'x');
+      await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+      await focusSelect(out);
+
+      expect(values(out)).toEqual(['9', '3']);
+      expect(out.first('select').value).toBe('9');
+    });
+
+    test('moving from the search box to the select sends the search once', async () => {
+      const out = await loadedPicker();
+
+      out.setValue('.ResourceRelationInput-search', 'x');
+      await focusSelect(out);
+      await jest.advanceTimersByTimeAsync(RelationInput.SEARCH_DELAY);
+      out.redraw();
+
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(values(out)).toEqual(['9', '3']);
+    });
+  });
+
   test('a response still in flight when search() starts its debounce is dropped', async () => {
     jest.useFakeTimers();
 
