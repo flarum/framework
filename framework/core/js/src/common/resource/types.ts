@@ -279,7 +279,7 @@ export interface FieldValidationContext<M extends Model, V = unknown> {
   initial: V;
   /** `form.values()`, which conditional required rules are checked against. */
   values: Record<string, unknown>;
-  /** Whether unchanged values are checked too: while creating, on save and once the field shows a client-side error. */
+  /** Whether unchanged values are checked too. Only while creating: on save, and on blur once the field shows a client-side error. */
   includeUnchanged: boolean;
   /** Whether the field's value changed, i.e. is sent. */
   dirty: boolean;
