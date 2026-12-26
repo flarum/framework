@@ -48,7 +48,6 @@ export function focusFirstInvalidField(root: Element): void {
       control = Array.from(chosen).find((radio) => radio.name === name) ?? control;
     }
 
-    // Once: leaving a control validates its field, which clears the error of an unchanged one.
     control?.focus();
 
     if (field.contains(document.activeElement)) return;

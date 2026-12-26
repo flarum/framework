@@ -44,6 +44,7 @@ class ThingDefinition extends ResourceDefinition<Thing> {
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 function serve(d: ResourceDescriptor) {
   app.request = jest.fn(() => Promise.resolve(schemaDocument(d))) as any;
@@ -764,6 +765,61 @@ describe('ResourceForm focus after a save that was not accepted', () => {
 
     expect(document.activeElement).toBe(root.querySelector('input[value="extra large"]'));
     expect(root.querySelector('.ResourceForm-field--title [role=alert]')).not.toBeNull();
+  });
+
+  describe('with two empty required fields', () => {
+    const error = (name: string) => root.querySelector(`.ResourceForm-field--${name} [role=alert]`);
+
+    beforeEach(async () => {
+      m.mount(root, null);
+      clearDescriptorCache();
+      serve(descriptor(['title', 'name'].map((name) => fd(name, 'string', { required: { create: true } }))));
+      m.mount(root, {
+        view: () =>
+          m(LockedWhileSaving as any, {
+            definition: new ResourceDefinition<Thing>('things'),
+            onstate: (formState: ResourceFormState<Thing>) => (state = formState),
+          }),
+      });
+      await nextFrame();
+    });
+
+    async function submitFrom(name: string) {
+      control(name).focus();
+      root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      await nextFrame();
+    }
+
+    async function passThrough(name: string) {
+      control(name).focus();
+      control(name).blur();
+      await nextFrame();
+    }
+
+    test('both errors stay when the focus moves from the second field to the first', async () => {
+      await submitFrom('name');
+
+      expect(document.activeElement).toBe(control('title'));
+      expect(error('title')).not.toBeNull();
+      expect(error('name')).not.toBeNull();
+    });
+
+    test('passing through a refused field keeps its error until the field is valid', async () => {
+      await submitFrom('title');
+
+      await passThrough('name');
+      expect(error('name')).not.toBeNull();
+
+      state.stream('name')('Knife');
+      await passThrough('name');
+      expect(error('name')).toBeNull();
+    });
+
+    test('passing through an empty field before any save shows no error', async () => {
+      await passThrough('name');
+
+      expect(error('name')).toBeNull();
+    });
   });
 
   describe('when the first refused field has no control', () => {
