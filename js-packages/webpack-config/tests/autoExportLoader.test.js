@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-import compiler from './compiler.js';
+import compiler, { registered } from './compiler.js';
 
 const compile = async (path, useFinalOutput = false) => {
   const stats = await compiler(path);
@@ -61,21 +61,6 @@ test('Named async functions are exported correctly', async () => {
   const output = await compile('src/common/foos/asyncNamed.js');
   expect(output).toContain("flarum.reg.add('flarum-framework', 'common/foos/asyncNamed', myAsyncFunc)");
 });
-
-/**
- * Builds a fixture and runs it, returning what it adds to the registry.
- * Fixtures are written as Babel leaves them, which this loader sees.
- */
-const registered = async (path) => {
-  const output = await compile(path, true);
-  const added = [];
-
-  new Function('flarum', output)({
-    reg: { add: (namespace, id, value) => added.push({ id, value }) },
-  });
-
-  return added;
-};
 
 test('A default exported arrow function with one parameter is registered as the function', async () => {
   // `export default (x: number) => x + 1` comes out of Babel without the parentheses.

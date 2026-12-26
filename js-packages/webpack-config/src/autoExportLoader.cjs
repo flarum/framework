@@ -6,6 +6,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const { parseSync, types: t } = require('@babel/core');
 const { validate } = require('schema-utils');
 const { getOptions, interpolateName } = require('loader-utils');
 const extensionId = require('./extensionId.cjs');
@@ -21,154 +22,117 @@ const optionsSchema = {
 
 let namespace;
 
+const defaultExportVariable = '__flarum_default_export__';
+
 /**
- * The name a module's default export can be registered under, if it has one.
+ * What a module exports, by the name it is imported by, and the source
+ * rewritten so that every export has a local binding. `imported` says that the
+ * binding belongs to another module.
  *
- * A named function or class, or a plain identifier, is registered by its name.
- * Anything else is an expression with no name of its own (an arrow function,
- * a call, `foo.bar`...), so it is assigned to a variable, which is registered
- * instead. Babel drops the parentheses around an arrow function's only
- * parameter, so `export default (x) => ...` reaches us as `export default x =>`.
- *
- * Anonymous function and class declarations are left as they are: naming them
- * through an expression would lose their hoisting.
+ * Two kinds of export are left out. Naming an anonymous function or class
+ * declaration through an expression would lose its hoisting, and
+ * `export * from` doesn't say what it exports.
  */
-function nameDefaultExport(source) {
-  const statement = /^export\s+default\s+/m.exec(source);
+function readExports(source, filename) {
+  const { program } = parseSync(source, {
+    filename,
+    babelrc: false,
+    configFile: false,
+    sourceType: 'module',
+    // Without it, `export default (a, b)` is reported as starting at `a`.
+    parserOpts: { createParenthesizedExpressions: true },
+  });
 
-  if (!statement) {
-    return { source, defaultExport: null };
+  const imports = new Set(
+    program.body.filter((node) => t.isImportDeclaration(node)).flatMap((node) => node.specifiers.map((specifier) => specifier.local.name))
+  );
+  const exported = new Map();
+  let prepend = '';
+  let append = '';
+  let insertAt = 0;
+  let insert = '';
+  let reexports = 0;
+
+  for (const node of program.body) {
+    if (t.isExportDefaultDeclaration(node)) {
+      const { declaration } = node;
+
+      if (t.isFunctionDeclaration(declaration) || t.isClassDeclaration(declaration)) {
+        if (declaration.id) exported.set('default', { local: declaration.id.name, imported: false });
+      } else if (t.isIdentifier(declaration)) {
+        exported.set('default', { local: declaration.name, imported: imports.has(declaration.name) });
+      } else {
+        exported.set('default', { local: defaultExportVariable, imported: false });
+        prepend = `let ${defaultExportVariable};\n`;
+        insertAt = declaration.start;
+        insert = ` ${defaultExportVariable} = `;
+      }
+    } else if (t.isExportNamedDeclaration(node)) {
+      if (node.declaration) {
+        Object.keys(t.getOuterBindingIdentifiers(node.declaration)).forEach((name) => exported.set(name, { local: name, imported: false }));
+      }
+
+      for (const specifier of node.specifiers) {
+        const name = specifier.exported.name ?? specifier.exported.value;
+
+        if (!node.source) {
+          exported.set(name, { local: specifier.local.name, imported: imports.has(specifier.local.name) });
+          continue;
+        }
+
+        // `export ... from` creates no binding in this module to register.
+        const local = `__flarum_reexport_${reexports++}__`;
+        const from = source.slice(node.source.start, node.end).replace(/;$/, '');
+        const imported = t.isExportNamespaceSpecifier(specifier)
+          ? `* as ${local}`
+          : `{ ${source.slice(specifier.local.start, specifier.local.end)} as ${local} }`;
+
+        append += `\nimport ${imported} from ${from};`;
+        exported.set(name, { local, imported: true });
+      }
+    }
   }
 
-  const rest = source.slice(statement.index + statement[0].length);
-  const declaration = /^(?:(?:async\s+)?function\s*\*?|(?:abstract\s+)?class)(?![\w$])\s*(?!extends(?![\w$]))([A-Za-z_$][\w$]*)?/.exec(rest);
-
-  if (declaration) {
-    return { source, defaultExport: declaration[1] || null };
-  }
-
-  const identifier = /^([A-Za-z_$][\w$]*)\s*(?:;|$)/m.exec(rest);
-
-  if (identifier) {
-    return { source, defaultExport: identifier[1] };
-  }
-
-  const variable = '__flarum_default_export__';
-
-  return {
-    source: `let ${variable};\n` + source.slice(0, statement.index) + statement[0] + `${variable} = ` + rest,
-    defaultExport: variable,
-  };
+  return { source: prepend + source.slice(0, insertAt) + insert + source.slice(insertAt) + append, exported };
 }
 
-function addAutoExports(source, pathToModule, moduleName) {
-  let addition = '';
-  let defaultExport;
+function addAutoExports(source, pathToModule, moduleName, filename) {
+  const { source: rewritten, exported } = readExports(source, filename);
 
-  ({ source, defaultExport } = nameDefaultExport(source));
+  if (!exported.size) {
+    return source;
+  }
 
-  // In case of an index.js file that exports multiple modules
-  // we need to add the directory as a module.
+  // An index.js file is imported by the name of its directory.
   // For an example checkout the `common/extenders/index.js` file.
-  if (moduleName === 'index') {
-    const id = pathToModule.substring(0, pathToModule.length - 1);
+  const isIndex = moduleName === 'index';
+  const id = isIndex ? pathToModule.slice(0, -1) : pathToModule + moduleName;
 
-    // Add code at the end of the file to add the file to registry
-    addition += `\nflarum.reg.add('${namespace}', '${id}', ${defaultExport});`;
+  // The modules an index passes on often import the index themselves, so they
+  // may not have run yet when it does, and reading their exports would throw.
+  // A default export can't be read later, so in that case it stays null.
+  const isDeferred = ({ imported }) => isIndex && imported;
+
+  const defaultExport = exported.get('default');
+  let value;
+
+  // `import Foo from 'flarum/../Foo'` gets the registered value itself, so a
+  // default export leaves no room for named ones.
+  if (defaultExport) {
+    const { local } = defaultExport;
+
+    value = isDeferred(defaultExport) ? `(() => { try { return ${local}; } catch { return null; } })()` : local;
+  } else {
+    const properties = [...exported].map(([name, binding]) => {
+      const key = t.isValidIdentifier(name, false) ? name : JSON.stringify(name);
+
+      return isDeferred(binding) ? `get ${key}() { return ${binding.local}; },` : `${key}: ${binding.local},`;
+    });
+
+    value = `{ ${properties.join('')} }`;
   }
 
-  // In a normal case, we do one of two things:
-  else {
-    // 1. If there is a default export, we add the module to the registry with the default export.
-    //    Example: `export default class Foo {}` will be added to the registry as `Foo`,
-    //              and can be imported using `import Foo from 'flarum/../Foo'`.
-    if (defaultExport) {
-      // Add code at the end of the file to add the file to registry
-      addition += `\nflarum.reg.add('${namespace}', '${pathToModule}${moduleName}', ${defaultExport});`;
-    }
-
-    // 2. If there is no default export, then there are named exports,
-    //    so we add the module to the registry with the map of named exports.
-    //    Example: `export class Foo {}` will be added to the registry as `{ Foo: 'Foo' }`,
-    //              and can be imported using `import { Foo } from 'flarum/../Foo'`,
-    //              (checkout the `common/utils/string.ts` file for an example).
-    else {
-      // Another two case scenarios is when using `export { A, B } from 'x'`.
-      // 2.1. If there is a default export, we add the module to the registry with the default export and ignore the named exports.
-      //      Example: `export { nanoid as default, x } from 'nanoid'` will be added to the registry as `nanoid`,
-      //                and can be imported using `import nanoid from 'flarum/../nanoid'`. x will be ignored.
-      const objectExportWithDefaultMatches = [...source.matchAll(/export\s+?{.*as\s+?default.*}\s+?from\s+?['"](.*)['"]/gm)];
-
-      if (objectExportWithDefaultMatches.length) {
-        let objectDefaultExport = null;
-
-        source = source.replace(/export\s+?{\s?([A-z_0-9]*)\s?as\s+?default.*}\s+?from\s+?['"](.*)['"]/gm, (match, defaultExport, path) => {
-          objectDefaultExport = defaultExport;
-
-          return `import { ${defaultExport} } from '${path}';\nexport default ${defaultExport}`;
-        });
-
-        addition += `\nflarum.reg.add('${namespace}', '${pathToModule}${moduleName}', ${objectDefaultExport});`;
-      }
-      // 2.2. If there is no default export, check for direct exports from other modules.
-      //      We add the module to the registry with the map of named exports.
-      //      Example: `export { A, B } from 'nanoid'` will be added to the registry as `{ A, B }`,
-      //                and can be imported using `import { A, B } from 'flarum/../nanoid'`.
-      else {
-        const exportCurlyPattern = /export\s+?{(.*)}\s+?from\s+?['"](.*)['"]/gm;
-        const namedExportMatches = [...source.matchAll(exportCurlyPattern)];
-
-        if (namedExportMatches.length) {
-          source = source.replaceAll(exportCurlyPattern, (match, names, path) => {
-            return names
-              .split(',')
-              .map((name) => `import { ${name} } from '${path}';\nexport { ${name} }`)
-              .join('\n');
-          });
-
-          // Addition to the registry is taken care of in step 2.3
-        }
-      }
-
-      // 2.3. Finally, we check for all named exports
-      //      these can be `export function|class|enum|.. Name ..`
-      //      or `export { ... };
-      {
-        const matches = [
-          ...source.matchAll(
-            /export\s+?(?:\* as|function|\{\s*([A-z0-9, ]+)+\s?\}|const|let|abstract\s?|class)+?\s?([\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*)?/gmu
-          ),
-        ];
-
-        if (matches.length) {
-          const map = matches.reduce((map, match) => {
-            const names = match[1] ? match[1].split(',') : match[2] ? [match[2]] : null;
-
-            if (!names) {
-              return map;
-            }
-
-            for (let name of names) {
-              name = name.trim();
-
-              if (name === 'interface' || name === '') {
-                continue;
-              }
-
-              map += `${name}: ${name},`;
-            }
-
-            return map;
-          }, '');
-
-          // Add code at the end of the file to add the file to registry
-          if (map) addition += `\nflarum.reg.add('${namespace}', '${pathToModule}${moduleName}', { ${map} });`;
-        }
-      }
-    }
-  }
-
-  return source + addition;
+  return `${rewritten}\nflarum.reg.add('${namespace}', '${id}', ${value});`;
 }
 
 // Custom loader logic
@@ -205,6 +169,11 @@ module.exports = function autoExportLoader(source) {
     context: this.rootContext || this.context,
   });
 
+  // Other files in the src directory go through this loader too.
+  if (!/\.(mjs|[jt]sx?)$/.test(this.resourcePath)) {
+    return source;
+  }
+
   // Don't export low level files
   if ((/(admin|forum)\/$/.test(location) && moduleName !== 'app') || /(compat|ExportRegistry|registry)$/.test(moduleName)) {
     return source;
@@ -228,5 +197,5 @@ module.exports = function autoExportLoader(source) {
     .replaceAll(path.sep, '/')
     .replace(/[^/]+$/, '');
 
-  return addAutoExports(source, pathToModule, moduleName);
+  return addAutoExports(source, pathToModule, moduleName, this.resourcePath);
 };
