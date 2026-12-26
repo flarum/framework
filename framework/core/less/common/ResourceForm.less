@@ -26,6 +26,18 @@
   }
 }
 
+// A form group does not stretch its children, and core's select is only as wide as its content.
+.ResourceRelationInput {
+  &:has(> .Select) {
+    align-self: stretch;
+  }
+
+  > .Select,
+  > .Select > select {
+    width: 100%;
+  }
+}
+
 .ResourceRelationInput-list {
   display: flex;
   flex-direction: column;
