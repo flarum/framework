@@ -17,7 +17,8 @@ import type { Field, FieldContext, FieldDescriptor, FormMode, InputSpec } from '
 import { ValidationError } from './validation';
 
 /**
- * Focus the first text field inside `root`, else its first control, unless focus is already in one. A
+ * Focus the first control inside `root` that one types in (dates included, search boxes not), else its
+ * first control, unless focus is already in one. A control that cannot take the focus is passed over. A
  * radio group is entered at its chosen option, as with Tab.
  */
 export function focusFirstControl(root: Element | null | undefined): void {
@@ -25,16 +26,18 @@ export function focusFirstControl(root: Element | null | undefined): void {
 
   if (!root || (active && root.contains(active) && active.matches('input, select, textarea'))) return;
 
-  const typable = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=search]):not([disabled]), textarea:not([disabled])';
-  const any = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
+  const typed = /^(text|textarea|email|url|tel|password|number|date|datetime-local|month|week|time)$/;
+  const controls = Array.from(root.querySelectorAll<HTMLInputElement>('input, select, textarea'));
 
-  const control = root.querySelector<HTMLInputElement>(typable) ?? root.querySelector<HTMLInputElement>(any);
-  const chosen =
-    control?.type === 'radio' &&
-    control.name &&
-    Array.from(root.querySelectorAll<HTMLInputElement>('input[type=radio]:checked:not([disabled])')).find((radio) => radio.name === control.name);
+  for (const control of [...controls.filter(({ type }) => typed.test(type)), ...controls]) {
+    const chosen =
+      control.type === 'radio' && control.name && controls.find((radio) => radio.type === 'radio' && radio.name === control.name && radio.checked);
 
-  (chosen || control)?.focus();
+    // `focus()` does nothing on a control that is disabled or not rendered.
+    if (chosen) chosen.focus();
+    if (document.activeElement === active) control.focus();
+    if (document.activeElement !== active) return;
+  }
 }
 
 /**

@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import m from 'mithril';
+import type Mithril from 'mithril';
 import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
 import Model from '../../../../src/common/Model';
@@ -619,6 +620,79 @@ describe('ResourceForm', () => {
     }
   });
 
+  describe('the control a form opens on', () => {
+    let root: HTMLElement;
+
+    beforeEach(() => {
+      // In the document, because detached elements can't take focus.
+      root = document.body.appendChild(document.createElement('div'));
+    });
+
+    afterEach(() => {
+      m.mount(root, null);
+      root.remove();
+    });
+
+    async function open(first: () => Mithril.Children, second: () => Mithril.Children) {
+      class TwoFieldForm extends ResourceForm<Thing> {
+        fieldView(key: string, field: Field<Thing>) {
+          return super.fieldView(key, { ...field, input: key === 'first' ? first : second });
+        }
+      }
+
+      serve(descriptor([fd('first', 'string'), fd('second', 'string')]));
+
+      const definition = new ResourceDefinition<Thing>('things');
+      m.mount(root, { view: () => m(TwoFieldForm as any, { definition, autofocus: true }) });
+      await nextFrame();
+    }
+
+    test.each(['file', 'range', 'search'])('is the text field after a %s input', async (type) => {
+      await open(
+        () => m('input', { type }),
+        () => m('input[type=text]')
+      );
+
+      expect(document.activeElement).toBe(root.querySelector('input[type=text]'));
+    });
+
+    test.each(['date', 'unknown-to-the-browser'])('is an input of type %s, which one types in, before a select', async (type) => {
+      await open(
+        () => m('select', m('option', 'de')),
+        () => m('input', { type })
+      );
+
+      expect(document.activeElement).toBe(root.querySelector('input'));
+    });
+
+    test('is the first one when there is nothing to type in', async () => {
+      await open(
+        () => m('input[type=range]'),
+        () => m('input[type=checkbox]')
+      );
+
+      expect(document.activeElement).toBe(root.querySelector('input[type=range]'));
+    });
+
+    test('is the next one that can take the focus when the first cannot', async () => {
+      await open(
+        () => m('fieldset[disabled]', m('input[type=text]')),
+        () => m('input[type=checkbox]')
+      );
+
+      expect(document.activeElement).toBe(root.querySelector('input[type=checkbox]'));
+    });
+
+    test('is another option of a radio group whose chosen one cannot take the focus', async () => {
+      await open(
+        () => [m('input[type=radio][name=size][value=small]'), m('fieldset[disabled]', m('input[type=radio][name=size][value=large][checked]'))],
+        () => m('input[type=checkbox]')
+      );
+
+      expect(document.activeElement).toBe(root.querySelector('input[value=small]'));
+    });
+  });
+
   test('renders field errors under their field and the rest above submit', async () => {
     let state: ResourceFormState<Thing> | null = null;
     const out = mq(ResourceForm, { definition: new ThingDefinition(), onstate: (s: ResourceFormState<Thing>) => (state = s) });
@@ -832,6 +906,14 @@ describe('ResourceForm focus after a save that was not accepted', () => {
 
     test('the next field the server refused gets the focus', async () => {
       inputs.title = () => m('.Swatches');
+
+      await submitRefused(422, bothRefused);
+
+      expect(document.activeElement).toBe(control('name'));
+    });
+
+    test('a field whose only control cannot take the focus is passed over', async () => {
+      inputs.title = () => m('fieldset[disabled]', m('input'));
 
       await submitRefused(422, bothRefused);
 
