@@ -669,6 +669,62 @@ describe('ResourceTable toolbar', () => {
       expect(document.activeElement).toBe(owner('8'));
     });
 
+    describe('in a menu that scrolls', () => {
+      const ROW = 40;
+      const HEIGHT = 200;
+      const top = (element: Element) => element.getBoundingClientRect().top;
+      let choice: HTMLElement;
+      let menu: HTMLElement;
+
+      // jsdom has no layout: every item is a row of the menu, which shows five of them.
+      beforeEach(async () => {
+        jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+          const item = this.closest('.Dropdown-menu > li');
+          const y = item ? Array.from(item.parentElement!.children).indexOf(item) * ROW - item.parentElement!.scrollTop : 0;
+
+          return { top: y, bottom: y + (item ? ROW : HEIGHT) } as DOMRect;
+        });
+        Element.prototype.scrollIntoView = function () {
+          menu.scrollTop += Math.min(top(this), 0) + Math.max(top(this) + ROW - HEIGHT, 0);
+        };
+
+        await openMenu();
+        choice = group('size', 'button[data-value=s]');
+        menu = choice.closest<HTMLElement>('.Dropdown-menu')!;
+        choice.focus();
+      });
+
+      afterEach(() => {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      });
+
+      function scrollChoiceTo(y: number) {
+        menu.scrollTop += top(choice) - y;
+      }
+
+      test('stays in view when the records arrive above it', async () => {
+        scrollChoiceTo(80);
+
+        await load(Array.from({ length: 12 }, (_, index) => String(index + 1)));
+
+        expect(top(choice)).toBeGreaterThanOrEqual(0);
+        expect(top(choice)).toBeLessThanOrEqual(HEIGHT - ROW);
+      });
+
+      test.each([
+        ['out of view, when the records arrive above it', HEIGHT + ROW, ['7', '8', '9']],
+        ['half out of view, when a redraw moves nothing', -ROW / 2, ['7']],
+      ])('does not scroll back a choice that the admin scrolled %s', async (_, y, ids) => {
+        scrollChoiceTo(y);
+        const { scrollTop } = menu;
+
+        await load(ids);
+
+        expect(owner(ids[0])).not.toBeNull();
+        expect(menu.scrollTop).toBe(scrollTop);
+      });
+    });
+
     describe('after a failed reload', () => {
       const status = () => group('owner', '[role=status]');
       const retry = () => group('owner', '.ResourceTable-filterRetry');

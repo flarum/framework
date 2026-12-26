@@ -174,6 +174,16 @@ export default class ResourceFilterBar<M extends Model = Model> {
     const focusedItem = focused?.closest('.ResourceTable-filterGroupItem');
     const focusedFilter = filters.find(([key]) => focusedItem?.classList.contains(`ResourceTable-filterGroupItem--${key}`));
 
+    // The redraw may also move that control out of the visible part of the menu. One that the admin has scrolled out of it stays there.
+    const menu = focused?.closest('.ResourceTable-filterPanel > .Dropdown-menu');
+    const position = () => {
+      const control = focused!.getBoundingClientRect();
+      const box = menu!.getBoundingClientRect();
+
+      return { top: control.top - box.top, visible: control.bottom > box.top && control.top < box.bottom };
+    };
+    const before = menu && position();
+
     items.push(...this.withKeys('search', [searchFilters.length > 0 && items.length > 0 && <Separator />, ...searchFilters]));
 
     return (
@@ -192,6 +202,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
         onshow={() => filters.forEach(([key, filter]) => this.loadRelation(key, filter))}
         onupdate={({ dom }: Mithril.VnodeDOM) => {
           if (focusedFilter && !focused!.isConnected) this.filterControls(dom, focusedFilter[0]).pop()?.focus();
+          else if (before?.visible && position().top !== before.top) focused!.scrollIntoView({ block: 'nearest' });
         }}
       >
         {items}
