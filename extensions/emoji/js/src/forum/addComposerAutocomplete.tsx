@@ -3,6 +3,8 @@ import TextEditorButton from 'flarum/common/components/TextEditorButton';
 import KeyboardNavigatable from 'flarum/common/utils/KeyboardNavigatable';
 import Tooltip from 'flarum/common/components/Tooltip';
 import AutocompleteReader from 'flarum/common/utils/AutocompleteReader';
+import type EditorDriverInterface from 'flarum/common/utils/EditorDriverInterface';
+import type ComposerState from 'flarum/forum/states/ComposerState';
 
 import AutocompleteDropdown from './fragments/AutocompleteDropdown';
 import getEmojiIconCode from './helpers/getEmojiIconCode';
@@ -18,15 +20,7 @@ interface EmojiTextEditor extends Record<string, any> {
   value: string;
   textareaId: string;
   attrs: {
-    composer: {
-      editor: {
-        getSelectionRange(): [number, number];
-        getLastNChars(n: number): string;
-        replaceBeforeCursor(start: number, text: string): void;
-        getCaretCoordinates(pos: number): { left: number; top: number };
-        insertAtCursor(text: string): void;
-      };
-    };
+    composer: ComposerState & { editor: EditorDriverInterface };
   };
   $(selector?: string): JQuery;
 }
@@ -101,7 +95,7 @@ export default function addComposerAutocomplete(): void {
         const emojiDropdown: AutocompleteDropdown = this.emojiDropdown;
 
         const applySuggestion = (replacement: string): void => {
-          this.attrs.composer.editor.replaceBeforeCursor(autocompleting.absoluteStart - 1, replacement + ' ');
+          this.attrs.composer.editor.replaceBeforeCursor(autocompleting.absoluteStart - 1, replacement + ' ', false);
           this.emojiDropdown.hide();
         };
 
@@ -193,7 +187,10 @@ export default function addComposerAutocomplete(): void {
             }
 
             // Prevent the dropdown from going off screen on mobile
-            top = Math.max(-(parent.offset()!.top - $(document).scrollTop()!), top);
+            // When compact, the composer clips what's above its content.
+            const area = this.attrs.composer.coversScreen?.() && parent.closest('.Composer.compact .Composer-content, .Composer').offset();
+            const ceiling = area ? area.top : $(document).scrollTop()!;
+            top = Math.max(ceiling - parent.offset()!.top, top);
             left = Math.max(-parent.offset()!.left, left);
 
             this.emojiDropdown.show(left, top);
@@ -215,7 +212,7 @@ export default function addComposerAutocomplete(): void {
     const self = this as EmojiTextEditor;
     items.add(
       'emoji',
-      <TextEditorButton onclick={() => self.attrs.composer.editor.insertAtCursor(' :')} icon="far fa-smile">
+      <TextEditorButton onclick={() => self.attrs.composer.editor.insertAtCursor(' :', false)} icon="far fa-smile">
         {app.translator.trans('flarum-emoji.forum.composer.emoji_tooltip')}
       </TextEditorButton>
     );

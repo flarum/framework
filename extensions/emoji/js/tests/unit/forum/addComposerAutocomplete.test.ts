@@ -1,12 +1,14 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from 'flarum/forum/app';
 import TextEditor from 'flarum/common/components/TextEditor';
+import { jest } from '@jest/globals';
 import m from 'mithril';
 import addComposerAutocomplete from '../../../src/forum/addComposerAutocomplete';
 import emojiMap from '../../../src/forum/emojiMap';
 
 let root: HTMLElement;
 let textarea: HTMLTextAreaElement;
+let composerState: { editor: null; coversScreen?: () => boolean };
 
 // BasicEditorDriver runs the input listeners on both `input` and `keyup` for each keystroke.
 function type(value: string) {
@@ -58,9 +60,11 @@ beforeEach(async () => {
   root = document.createElement('div');
   document.body.append(root);
 
+  composerState = { editor: null };
+
   const built = new Promise<void>((resolve) => {
     m.mount(root, {
-      view: () => m(TextEditor, { composer: { editor: null }, value: '', onchange: () => {}, onsubmit: () => {}, onTextEditorBuilt: resolve }),
+      view: () => m(TextEditor, { composer: composerState, value: '', onchange: () => {}, onsubmit: () => {}, onTextEditorBuilt: resolve }),
     });
   });
 
@@ -179,4 +183,35 @@ test('reopens the dropdown once the dismissed emoji changes', () => {
   type('Hi :smil');
 
   expect(dropdownVisible()).toBe(true);
+});
+
+describe('a composer that covers the screen', () => {
+  // jsdom has no layout: a list above the caret would start at 175px.
+  const tops: Record<string, number> = { Composer: 180, 'Composer-content': 186, editor: 190 };
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test.each([
+    ['its own top', 'Composer', '-10px'],
+    ['the top of its scrolling content when compact', 'Composer compact', '-4px'],
+  ])('keeps the suggestions below %s', (_, className, top) => {
+    const composer = document.createElement('div');
+    composer.className = className;
+    composer.innerHTML = '<div class="Composer-content"></div>';
+    root.replaceWith(composer);
+    composer.firstElementChild!.append(root);
+    root.className = 'editor';
+    root.style.position = 'relative';
+    jest.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(root);
+    composerState.coversScreen = () => true;
+    jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { top: tops[this.classList[0]] ?? 0, left: 0 } as DOMRect;
+    });
+
+    type('Hi :smi');
+
+    expect(root.querySelector<HTMLElement>('.EmojiDropdown')!.style.top).toBe(top);
+    composer.replaceWith(root);
+  });
 });
