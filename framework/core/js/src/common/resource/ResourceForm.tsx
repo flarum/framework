@@ -256,7 +256,7 @@ export default class ResourceForm<M extends Model = Model, Attrs extends Resourc
     }
   }
 
-  /** Override to focus another control than the first. */
+  /** Override to focus another control than the one `focusFirstControl()` picks. */
   autofocus(root: Element): void {
     focusFirstControl(root);
   }
