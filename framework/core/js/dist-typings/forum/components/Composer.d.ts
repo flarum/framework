@@ -23,6 +23,11 @@ export default class Composer extends Component<import("../../common/Component")
     onremove(vnode: any): void;
     onresize(): void;
     lastWidth: any;
+    /**
+     * Keep a composer that covers the screen within the part of it that can be
+     * seen, as a soft keyboard opens or the browser scrolls to the focused field.
+     */
+    onviewportchange(): void;
     screenChanged(): void;
     lastHeight: number | undefined;
     wasPhone: boolean | undefined;
@@ -62,6 +67,15 @@ export default class Composer extends Component<import("../../common/Component")
      * of any flexible elements inside the composer's body.
      */
     updateHeight(): void;
+    updateTop(): void;
+    /**
+     * How far the visible part of the page is from the top of the window. Safari
+     * moves it down to make room for the soft keyboard.
+     *
+     * @return {number}
+     */
+    viewportTop(): number;
+    updateScrollLock(): void;
     /**
      * Update the amount of padding-bottom on the body so that the page's
      * content will still be visible above the composer when the page is
