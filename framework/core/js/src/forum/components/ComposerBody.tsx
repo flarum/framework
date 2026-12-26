@@ -64,7 +64,7 @@ export default abstract class ComposerBody<CustomAttrs extends IComposerBodyAttr
                 composer={this.composer}
                 preview={this.jumpToPreview?.bind(this)}
                 onchange={this.composer.fields!.content}
-                onsubmit={this.onsubmit.bind(this)}
+                onsubmit={this.submitOnce.bind(this)}
                 value={this.composer.fields!.content()}
                 onTextEditorBuilt={this.attrs.onTextEditorBuilt}
               />
@@ -96,6 +96,15 @@ export default abstract class ComposerBody<CustomAttrs extends IComposerBodyAttr
    * Handle the submit event of the text editor.
    */
   abstract onsubmit(): void;
+
+  /**
+   * A second tap can land before the redraw that disables the button.
+   */
+  protected submitOnce(): void {
+    if (this.loading) return;
+
+    this.onsubmit();
+  }
 
   /**
    * Stop loading.
