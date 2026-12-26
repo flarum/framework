@@ -427,17 +427,17 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return items;
   }
 
-  /** The controls among a filter's items in `menu`. */
+  /** The controls among a filter's items in `menu`; all of its controls when no item is marked as the filter's, as outside `panelView()`. */
   protected filterControls(menu: Element, key: string): HTMLElement[] {
-    return Array.from(menu.getElementsByClassName(`ResourceTable-filterGroupItem--${key}`)).flatMap((item) =>
-      Array.from(item.querySelectorAll<HTMLElement>('input, button'))
-    );
+    const items = Array.from(menu.getElementsByClassName(`ResourceTable-filterGroupItem--${key}`));
+
+    return (items.length ? items : [menu]).flatMap((item) => Array.from(item.querySelectorAll<HTMLElement>('input, button')));
   }
 
   /** Moves the keyboard focus from the pressed button to the first record the load brought, or to the filter's last control if the button is gone. */
   protected async loadFromButton(event: MouseEvent, key: string, options: RelationOptions, load: Promise<void>): Promise<void> {
     const button = event.currentTarget as HTMLElement;
-    const menu = button.closest('.Dropdown-menu')!;
+    const menu = button.closest('.Dropdown-menu') ?? (button.closest('.ResourceTable-filterError') ?? button).parentElement!;
     const known = options.loaded ? options.items.length : 0;
     const brought = () => {
       const ids = options.items.slice(known).map((model) => model.id());

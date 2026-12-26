@@ -726,6 +726,30 @@ describe('ResourceTable toolbar', () => {
     });
   });
 
+  test('"Retry" moves the focus to the first record it brought where an extension lists the items of a filter itself', async () => {
+    const { table } = await rendered();
+    const bar = table.bar!;
+    const options = bar.relationOptions('owner', 'owners');
+    const pressed = jest.spyOn(bar as any, 'loadFromButton');
+    const root = document.body.appendChild(document.createElement('div'));
+    jest.spyOn(options, 'fetchPage').mockRejectedValueOnce(requestError());
+    await options.loadItems();
+
+    m.mount(root, { view: () => m('div', bar.menuItems('owner', bar.filters.get('owner'))) });
+
+    try {
+      const retry = root.querySelector<HTMLElement>('.ResourceTable-filterRetry')!;
+      retry.focus();
+      retry.click();
+      await pressed.mock.results[0].value;
+
+      expect((document.activeElement as HTMLElement).dataset.value).toBe('7');
+    } finally {
+      m.mount(root, null);
+      root.remove();
+    }
+  });
+
   test('a relationship menu redraws with the plain items of an extension among its own', async () => {
     const { out, table } = await rendered();
     const original = ResourceFilterBar.prototype.relationMenuItems;
