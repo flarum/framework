@@ -19,6 +19,6 @@ class TagsInstructions
             return null;
         }
 
-        return 'Re-tag, where the discussion\'s canTag allows: update_resource on discussions with relationships {"tags": [tag IDs]} (from list_tags), listing every tag to keep.';
+        return 'Re-tag, where the discussion\'s canTag allows: update_resource on discussions with relationships {"tags": [tag IDs]} (from list_tags), listing every tag to keep, and the parent of every child tag.';
     }
 }
