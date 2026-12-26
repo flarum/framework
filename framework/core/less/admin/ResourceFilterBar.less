@@ -40,6 +40,22 @@
   &-filterRetry {
     .text-link();
     text-decoration: underline;
+
+    // Beside the label, the spinner would widen the button and wrap the row.
+    &.loading {
+      position: relative;
+
+      .Button-label {
+        opacity: 0;
+      }
+
+      .LoadingIndicator-container {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        margin: 0;
+      }
+    }
   }
 
   &-filterPanel {
