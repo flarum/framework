@@ -667,13 +667,7 @@ describe('ResourceForm focus after a save that was not accepted', () => {
 
     // In the document, because detached elements can't take focus.
     root = document.body.appendChild(document.createElement('div'));
-    m.mount(root, {
-      view: () =>
-        m(LockedWhileSaving as any, {
-          definition: new ResourceDefinition<Thing>('things'),
-          onstate: (formState: ResourceFormState<Thing>) => (state = formState),
-        }),
-    });
+    mountForm();
     await flush();
 
     state.stream('name')('Knife');
@@ -685,6 +679,16 @@ describe('ResourceForm focus after a save that was not accepted', () => {
     m.mount(root, null);
     root.remove();
   });
+
+  function mountForm() {
+    m.mount(root, {
+      view: () =>
+        m(LockedWhileSaving as any, {
+          definition: new ResourceDefinition<Thing>('things'),
+          onstate: (formState: ResourceFormState<Thing>) => (state = formState),
+        }),
+    });
+  }
 
   async function submitRefused(status: number, errors: unknown[]) {
     let answer!: () => void;
@@ -748,18 +752,15 @@ describe('ResourceForm focus after a save that was not accepted', () => {
   });
 
   test("a radio group whose untouched choice the client's check refused keeps its error when it gets the focus", async () => {
-    m.mount(root, null);
     clearDescriptorCache();
     serve(descriptor([fd('title', 'string', { default: 'extra large', constraints: { maxLength: 5 } }), fd('name', 'string')]));
     inputs.title = ({ stream }) =>
       ['small', 'extra large'].map((size) => m('input[type=radio][name=title]', { value: size, checked: stream() === size }));
-    m.mount(root, { view: () => m(LockedWhileSaving as any, { definition: new ResourceDefinition<Thing>('things') }) });
-    await flush();
-    m.redraw.sync();
+    mountForm();
+    await nextFrame();
 
     root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    await flush();
-    m.redraw.sync();
+    await nextFrame();
 
     expect(document.activeElement).toBe(root.querySelector('input[value="extra large"]'));
     expect(root.querySelector('.ResourceForm-field--title [role=alert]')).not.toBeNull();
@@ -769,16 +770,9 @@ describe('ResourceForm focus after a save that was not accepted', () => {
     const error = (name: string) => root.querySelector(`.ResourceForm-field--${name} [role=alert]`);
 
     beforeEach(async () => {
-      m.mount(root, null);
       clearDescriptorCache();
       serve(descriptor(['title', 'name'].map((name) => fd(name, 'string', { required: { create: true } }))));
-      m.mount(root, {
-        view: () =>
-          m(LockedWhileSaving as any, {
-            definition: new ResourceDefinition<Thing>('things'),
-            onstate: (formState: ResourceFormState<Thing>) => (state = formState),
-          }),
-      });
+      mountForm();
       await nextFrame();
     });
 
@@ -848,9 +842,8 @@ describe('ResourceForm focus after a save that was not accepted', () => {
     test('a multiple relation picker whose options failed to load is passed over', async () => {
       inputs.title = { type: 'relation', related: 'groups', multiple: true };
       app.request = jest.fn(() => Promise.reject(requestError())) as any;
-      m.redraw.sync();
-      await flush();
-      m.redraw.sync();
+      mountForm();
+      await nextFrame();
       expect(root.querySelector('.ResourceForm-field--title .ResourceRelationInput-retry')).not.toBeNull();
 
       await submitRefused(422, bothRefused);

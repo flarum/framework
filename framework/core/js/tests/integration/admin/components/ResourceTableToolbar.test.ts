@@ -70,6 +70,8 @@ const gadgets = descriptor([fd('name', 'string', { sortable: true }), fd('active
 });
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+// A redraw that a component asks for runs in the next frame.
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 const chipText = (label: string, value: string) => app.translator.trans('core.admin.resource.table.filter_label', { label, value }, true);
 const no = () => app.translator.trans('core.lib.resource.filter.no', {}, true);
@@ -429,8 +431,7 @@ describe('ResourceTable toolbar', () => {
 
       respond = async (response) => {
         answer(response);
-        await flush();
-        m.redraw.sync();
+        await nextFrame();
       };
 
       // In the document, because detached elements can't take focus.
@@ -445,12 +446,10 @@ describe('ResourceTable toolbar', () => {
     async function openedMenu(response: Response) {
       const definition = new ResourceDefinition<Gadget>('gadgets');
       m.mount(root, { view: () => m(ResourceTable as any, { definition }) });
-      await flush();
-      await flush();
-      m.redraw.sync();
+      await nextFrame();
 
       root.querySelector<HTMLElement>('.ResourceTable-filterPanel .Dropdown-toggle')!.click();
-      await flush();
+      await nextFrame();
       await respond(response);
     }
 
@@ -458,8 +457,7 @@ describe('ResourceTable toolbar', () => {
       const button = group(`.ResourceTable-filter${name}`);
       button.focus();
       button.click();
-      await flush();
-      m.redraw.sync();
+      await nextFrame();
 
       expect(document.activeElement).toBe(button);
       expect(group('.LoadingIndicator')).toBeTruthy();
@@ -535,8 +533,6 @@ describe('ResourceTable toolbar', () => {
 
   test('a search typed into a relationship menu shows that it is loading until its response arrives', async () => {
     const wait = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));
-    // Nothing here calls `m.redraw()`: the redraw the menu's records ask for runs in the next frame.
-    const nextFrame = () => wait(50);
     const served = find.getMockImplementation()!;
     let respond!: () => void;
 
@@ -577,8 +573,6 @@ describe('ResourceTable toolbar', () => {
   });
 
   describe('the keyboard focus in an open menu whose records change', () => {
-    // Nothing here calls `m.redraw()`: a redraw the menu asks for runs in the next frame.
-    const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
     let root: HTMLElement;
     let answers: { resolve: (ids: string[]) => void; reject: (error: unknown) => void }[];
 
