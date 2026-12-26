@@ -251,8 +251,6 @@ core:
           description: How links to discussions and profiles are written.
           label: Links
       show_language_selector_label: Show language selector
-      show_post_source_label: Show how posts were made
-      show_post_source_text: Adds a small "via …" byline next to the author of posts made through the API or a connected app, and enables the source filter in post search.
       slug_driver_options:
         discussions:
           default: ID with slug
@@ -653,6 +651,7 @@ core:
       view_hidden_groups_label: View hidden group badges
       view_last_seen_at_label: Always view user last seen time
       view_post_ips_label: View post IP addresses
+      view_post_source_label: View how posts were made (API or connected app)
 
     # These translations are used in the dropdown menus on the Permissions page.
     permissions_controls:

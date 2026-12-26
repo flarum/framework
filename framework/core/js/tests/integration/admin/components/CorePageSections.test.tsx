@@ -45,7 +45,7 @@ describe('core admin pages in tabs', () => {
   test('the pages have their tabs', () => {
     expect(tabIds(mq(AppearancePage))).toEqual(['colors', 'color-schemes', 'logos', 'custom-code']);
     expect(tabIds(mq(AdvancedPage))).toEqual(['search', 'maintenance', 'fontawesome', 'queue', 'sessions']);
-    expect(tabIds(mq(BasicsPage))).toEqual(expect.arrayContaining(['forum', 'home', 'members', 'extensions']));
+    expect(tabIds(mq(BasicsPage))).toEqual(expect.arrayContaining(['forum', 'home', 'urls', 'extensions']));
   });
 
   test("the page's items are built once per redraw", () => {

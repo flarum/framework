@@ -107,7 +107,8 @@ class ForumResource extends AbstractResource implements Findable
             Schema\Boolean::make('showThemeSelector')
                 ->get(fn () => $this->settings->get('show_theme_selector', true)),
             Schema\Boolean::make('showPostSource')
-                ->get(fn () => (bool) $this->settings->get('show_post_source')),
+                ->description('Whether you may view how posts were made: their source, and the source filter.')
+                ->get(fn ($model, Context $context) => $context->getActor()->can('viewPostSource')),
             Schema\Boolean::make('searchCjkMode')
                 ->get(fn () => (bool) $this->settings->get('search_cjk_mode')),
             Schema\Integer::make('searchMinLength')
