@@ -140,7 +140,11 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return ordered(this.filters).filter(([key, filter]) => !(gambitKeys.has(key) && filter.hideWhenSearchable !== false));
   }
 
-  /** Flat menu items, because core styles only the direct items of a phone's menu sheet. */
+  /**
+   * Flat menu items, because core styles only the direct items of a phone's menu sheet. Add items through
+   * `menuItems()`, `relationMenuItems()` or `searchFilterItems()`; one added to the `Dropdown`'s children
+   * needs a `key` of its own, as they all have one.
+   */
   panelView(filters: [string, Filter][]): Mithril.Children {
     const count = filters.filter(([key]) => this.list.getFilter(key) !== '').length;
     const items: Mithril.Children[] = [];
