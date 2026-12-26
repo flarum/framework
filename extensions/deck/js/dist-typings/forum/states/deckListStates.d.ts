@@ -2,6 +2,7 @@ import DiscussionListState from 'flarum/forum/states/DiscussionListState';
 import PostListState from 'flarum/forum/states/PostListState';
 import type PaginatedListState from 'flarum/common/states/PaginatedListState';
 import type { PaginatedListRequestParams } from 'flarum/common/states/PaginatedListState';
+import type Discussion from 'flarum/common/models/Discussion';
 import type { ApiQueryParamsPlural } from 'flarum/common/Store';
 /**
  * A list's request as the store takes it, as core's own lists do: for asking
@@ -19,6 +20,13 @@ export declare class DeckDiscussionListState extends DiscussionListState {
     requestParams(): PaginatedListRequestParams;
     protected mutateRequestParams(params: ApiQueryParamsPlural, page: number): ApiQueryParamsPlural;
     revalidate(): Promise<void>;
+    /**
+     * Puts a discussion the list doesn't hold where the server lists it: pinned
+     * ones first, then by last activity, then id.
+     *
+     * @returns Its position, or null if it belongs further on than what is held.
+     */
+    placeByActivity(discussion: Discussion): number | null;
 }
 export declare class DeckPostListState extends PostListState {
     /**
