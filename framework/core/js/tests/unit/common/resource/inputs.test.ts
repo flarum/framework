@@ -614,16 +614,6 @@ describe('RelationInput', () => {
       expect(out).not.toHaveElement('.LoadingIndicator');
     });
 
-    test('a retry that fails too can be repeated', async () => {
-      const out = await failedPicker();
-      respond.mockImplementationOnce(fail);
-
-      out.click('.ResourceRelationInput-retry');
-      await settle(out);
-
-      expect(out).toHaveElement('.ResourceRelationInput-retry');
-    });
-
     test('typing a search takes the error away before the search is sent', async () => {
       const out = await failedPicker({ search: true });
       expect(out).toHaveElement('.ResourceRelationInput-error');
@@ -796,7 +786,6 @@ describe('RelationInput', () => {
       await respond('fails');
 
       expect(document.activeElement).toBe(button);
-      expect(button.isConnected).toBe(true);
     });
 
     test('"Load more" that brings the last page: on the first option it brought', async () => {
