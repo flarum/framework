@@ -19,8 +19,8 @@ use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * Showing post sources is off until an admin turns it on, but sources are
- * recorded all along, so turning it on shows them for earlier posts too.
+ * Sources are recorded whoever may see them, so allowing a group shows it those
+ * of earlier posts too.
  */
 class PostSourceDefaultTest extends TestCase
 {
@@ -45,7 +45,7 @@ class PostSourceDefaultTest extends TestCase
     }
 
     #[Test]
-    public function sources_are_hidden_by_default_but_still_recorded()
+    public function only_admins_see_sources_by_default_but_they_are_still_recorded()
     {
         $forum = json_decode((string) $this->send($this->request('GET', '/api'))->getBody(), true);
         $this->assertFalse($forum['data']['attributes']['showPostSource']);
@@ -63,5 +63,8 @@ class PostSourceDefaultTest extends TestCase
         $document = json_decode((string) $response->getBody(), true);
         $this->assertArrayNotHasKey('source', $document['data']['attributes']);
         $this->assertEquals('api', Post::query()->findOrFail($document['data']['id'])->created_via);
+
+        $response = $this->send($this->request('GET', '/api/posts/'.$document['data']['id'], ['authenticatedAs' => 1]));
+        $this->assertEquals('api', json_decode((string) $response->getBody(), true)['data']['attributes']['source']);
     }
 }

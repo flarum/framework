@@ -26,7 +26,6 @@ use Flarum\Post\Event\Deleting;
 use Flarum\Post\Event\Saving;
 use Flarum\Post\Post;
 use Flarum\Post\PostRepository;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Tobyz\JsonApiServer\Exception\BadRequestException;
@@ -248,15 +247,15 @@ class PostResource extends AbstractDatabaseResource
                         && $context->getActor()->can('viewIps', $post);
                 }),
             Schema\Str::make('source')
-                ->description('How the post was made when not in the forum\'s own interface, such as `api`; null otherwise. Set by the server.')
+                ->description('How the post was made when not in the forum\'s own interface, such as `api`; null otherwise. Set by the server. Only visible to those allowed to view how posts were made.')
                 ->nullable()
                 ->property('created_via')
-                ->visible(fn (Post $post) => $post instanceof CommentPost && $this->showsPostSource()),
+                ->visible(fn (Post $post, Context $context) => $post instanceof CommentPost && $context->getActor()->can('viewPostSource')),
             Schema\Str::make('sourceName')
-                ->description('The name shown after "via" for the post\'s source, such as an application\'s name, or null to use the source\'s own label.')
+                ->description('The name shown after "via" for the post\'s source, such as an application\'s name, or null to use the source\'s own label. Only visible to those allowed to view how posts were made.')
                 ->nullable()
                 ->property('created_via_name')
-                ->visible(fn (Post $post) => $post instanceof CommentPost && $this->showsPostSource()),
+                ->visible(fn (Post $post, Context $context) => $post instanceof CommentPost && $context->getActor()->can('viewPostSource')),
             Schema\DateTime::make('editedAt')
                 ->description('When the post was last edited, or null if it never was.'),
             Schema\Boolean::make('isHidden')
@@ -300,15 +299,6 @@ class PostResource extends AbstractDatabaseResource
                 ->type('users')
                 ->includable(),
         ];
-    }
-
-    /**
-     * Whether the forum shows how posts were made. Read lazily, so subclasses'
-     * constructors are unaffected.
-     */
-    protected function showsPostSource(): bool
-    {
-        return (bool) resolve(SettingsRepositoryInterface::class)->get('show_post_source');
     }
 
     public function sorts(): array

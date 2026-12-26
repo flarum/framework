@@ -15,4 +15,11 @@ describe('PermissionsPage', () => {
 
     expect(page).toHaveElement('.PermissionsPage');
   });
+
+  test('viewing post sources can be granted to everyone, in every tag at once', () => {
+    const permission = app.registry.getAllPermissions('view').get('viewPostSource');
+
+    expect(permission).toMatchObject({ permission: 'viewPostSource', allowGuest: true });
+    expect(permission).not.toHaveProperty('tagScoped');
+  });
 });

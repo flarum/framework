@@ -16,8 +16,8 @@ use InvalidArgumentException;
  * interface: through the API, an MCP client, or a channel an extension adds.
  *
  * Put it on the request with {@see \Flarum\Http\RequestUtil::withPostSource()}
- * and posts created during that request record it. The forum shows it next to
- * the author as "via <name>".
+ * and posts created during that request record it. Those allowed to view it see
+ * it next to the author as "via <name>".
  */
 final readonly class PostSource
 {

@@ -13,7 +13,6 @@ use Flarum\Search\Database\DatabaseSearchState;
 use Flarum\Search\Filter\FilterInterface;
 use Flarum\Search\SearchState;
 use Flarum\Search\ValidateFilterTrait;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -25,11 +24,6 @@ class SourceFilter implements FilterInterface
 {
     use ValidateFilterTrait;
 
-    public function __construct(
-        protected SettingsRepositoryInterface $settings
-    ) {
-    }
-
     public function getFilterKey(): string
     {
         return 'source';
@@ -37,8 +31,8 @@ class SourceFilter implements FilterInterface
 
     public function filter(SearchState $state, string|array $value, bool $negate): void
     {
-        // When the forum hides sources, filtering on them would reveal them.
-        if (! $this->settings->get('show_post_source')) {
+        // Filtering on sources would reveal them to those who can't view them.
+        if (! $state->getActor()->can('viewPostSource')) {
             return;
         }
 
