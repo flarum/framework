@@ -30,6 +30,8 @@ final class DataProcessor
         Data\Tokens::class => null,
         Data\Discussions::class => null,
         Data\EmailBounceEvents::class => null,
+        Data\ErasureRequests::class => null,
+        Data\Exports::class => null,
         Data\User::class => null, // Ought to be last at all times.
     ];
 

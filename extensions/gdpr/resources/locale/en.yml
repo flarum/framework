@@ -84,6 +84,12 @@ flarum-gdpr:
                 anonymize_description: Removes the email address from the user's email bounce history, keeping anonymous records for statistics.
                 delete_description: Deletes the user's email bounce history.
                 export_description: Exports the user's email bounce and spam-complaint history.
+            erasurerequests:
+                delete_description: Keeps the user's erasure request as a record, with any comment from the moderator. The IP address it was confirmed from is cleared 90 days after confirmation, and the reason 90 days after the erasure.
+                export_description: Exports the user's erasure request, if they have made one and whoever requests the export may see it. Data restricted to status, reason, dates and the IP address it was confirmed from.
+            exports:
+                delete_description: Removes the IP address and browser from the exports the user has downloaded.
+                export_description: Exports a record of the exports the user has requested. Data restricted to dates, and the IP address and browser they were downloaded with.
             forum:
                 export_description: Exports the forum title, url, username, email and the current date.
             default_user_action: "No action, handled by default user table data handling."
