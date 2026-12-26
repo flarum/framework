@@ -8,6 +8,7 @@ export default class RelationOptions implements RelationPages {
   hasMore: boolean = false;
   isLoading: boolean = false;
   loaded: boolean = false;
+  /** The last load failed. Only `retry()` leaves it true while it loads. */
   failed: boolean = false;
   query: string = '';
 
@@ -56,10 +57,14 @@ export default class RelationOptions implements RelationPages {
   }
 
   loadItems(): Promise<void> {
+    this.failed = false;
+
     return this.load(false);
   }
 
   loadMore(): Promise<void> {
+    this.failed = false;
+
     return this.load(true);
   }
 

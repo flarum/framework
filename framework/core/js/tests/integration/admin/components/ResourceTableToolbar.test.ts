@@ -673,6 +673,57 @@ describe('ResourceTable toolbar', () => {
       expect(owner('7')).toBeNull();
       expect(document.activeElement).toBe(owner('8'));
     });
+
+    describe('after a failed reload', () => {
+      const status = () => group('owner', '[role=status]');
+      const retry = () => group('owner', '.ResourceTable-filterRetry');
+
+      async function reload() {
+        group('owner', 'input[type=search]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        await nextFrame();
+      }
+
+      async function fail() {
+        answers.at(-1)!.reject(requestError());
+        await nextFrame();
+      }
+
+      beforeEach(async () => {
+        await openMenu();
+        await load(['7', '8']);
+        await reload();
+        await fail();
+      });
+
+      test.each([
+        ['replaces the focused record', () => load(['9']), '9'],
+        ['fails', fail, '8'],
+      ])(
+        'opening the menu again shows no "Retry" that ignores a press, and the focus stays in the filter when the load %s',
+        async (_, settle, id) => {
+          await toggleMenu();
+          await toggleMenu();
+
+          expect(answers).toHaveLength(3);
+          expect(retry()).toBeNull();
+          expect(status()).not.toBeNull();
+
+          owner('8').focus();
+          await settle();
+
+          expect(status()).toBeNull();
+          expect(document.activeElement).toBe(owner(id));
+        }
+      );
+
+      test('Enter in the search shows no "Retry" that ignores a press either', async () => {
+        await reload();
+
+        expect(answers).toHaveLength(3);
+        expect(retry()).toBeNull();
+        expect(status()).not.toBeNull();
+      });
+    });
   });
 
   test('a relationship menu redraws with the plain items of an extension among its own', async () => {
