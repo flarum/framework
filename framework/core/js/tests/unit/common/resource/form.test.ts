@@ -604,6 +604,21 @@ describe('ResourceForm', () => {
     }
   });
 
+  test('focusFirstControl focuses a first radio button without a name, not a chosen one without a name of a later field', () => {
+    const root = document.createElement('form');
+    root.innerHTML =
+      '<div class="ResourceForm-field"><input type="radio" value="small"><input type="radio" value="large"></div>' +
+      '<div class="ResourceForm-field"><input type="radio" value="red" checked></div>';
+    document.body.appendChild(root);
+
+    try {
+      focusFirstControl(root);
+      expect(document.activeElement?.getAttribute('value')).toBe('small');
+    } finally {
+      root.remove();
+    }
+  });
+
   test('renders field errors under their field and the rest above submit', async () => {
     let state: ResourceFormState<Thing> | null = null;
     const out = mq(ResourceForm, { definition: new ThingDefinition(), onstate: (s: ResourceFormState<Thing>) => (state = s) });

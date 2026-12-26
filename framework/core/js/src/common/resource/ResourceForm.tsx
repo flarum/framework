@@ -31,6 +31,7 @@ export function focusFirstControl(root: Element | null | undefined): void {
   const control = root.querySelector<HTMLInputElement>(typable) ?? root.querySelector<HTMLInputElement>(any);
   const chosen =
     control?.type === 'radio' &&
+    control.name &&
     Array.from(root.querySelectorAll<HTMLInputElement>('input[type=radio]:checked:not([disabled])')).find((radio) => radio.name === control.name);
 
   (chosen || control)?.focus();
