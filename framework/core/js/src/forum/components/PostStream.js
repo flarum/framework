@@ -690,6 +690,10 @@ export default class PostStream extends Component {
       // listener and timer leaks on consecutive programmatic jumps.
       this.beginSettling(this.stream.targetPost);
 
+      // The target may only have rendered during the load, after the scroll above
+      // missed it; land on it now so the position and scrubber are measured there.
+      this.reScrollToTarget();
+
       // Emit the URL update immediately now that the scroll has landed and the
       // DOM reflects the rendered posts. If all visible items are loading
       // placeholders (no data-number), fallbackToTarget resolves the number

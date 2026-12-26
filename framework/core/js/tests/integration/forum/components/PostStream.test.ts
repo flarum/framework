@@ -700,6 +700,34 @@ describe('PostStream jump position', () => {
 
     expect(emitted()).toEqual([]);
   });
+
+  it('syncs the scrubber with the target when a redraw starts the jump before its post is loaded', async () => {
+    const { discussion, stream } = seed(60, 20);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    let finishLoad!: () => void;
+    stream.loadPromise = new Promise<void>((resolve) => (finishLoad = resolve));
+    stream.paused = true;
+    stream.targetPost = { number: 50 };
+    const jump = instance.scrollToNumber(50, false);
+    // The scrubber consumes the flag on a redraw before the load ends.
+    stream.forceUpdateScrubber = false;
+
+    const original = m.redraw;
+    const seen: { index: number; force: boolean }[] = [];
+    (m as any).redraw = Object.assign(jest.fn(() => seen.push({ index: stream.index, force: stream.forceUpdateScrubber })), original);
+
+    try {
+      stream.reset(40, 60);
+      finishLoad();
+      await jump;
+    } finally {
+      (m as any).redraw = original;
+    }
+
+    expect(seen.pop()).toEqual({ index: 50, force: true });
+  });
 });
 
 describe('PostStream.afterPostItems', () => {
@@ -1144,43 +1172,6 @@ describe('PostStream reply placeholder', () => {
       await instance.scrollToItem($(), false, true, true);
 
       expect(stream.paused).toBe(false);
-    });
-
-    it('syncs the scrubber after a jump that was redrawn while loading', async () => {
-      const { discussion, stream } = seed(2);
-      const instance = mount(discussion, stream);
-
-      instance.$replyItem = () => $();
-      instance.calculatePosition = jest.fn();
-      instance.beginSettling = jest.fn();
-      instance.loadPostsIfNeeded = jest.fn();
-      instance.updateScrubber = jest.fn();
-      let finishLoad!: () => void;
-      stream.loadPromise = new Promise<void>((resolve) => (finishLoad = resolve));
-      stream.paused = true;
-
-      const jump = instance.scrollToItem($(), false, true, true);
-      // The scrubber consumes the flag on a redraw before the load ends.
-      stream.forceUpdateScrubber = false;
-
-      const original = m.redraw;
-      const seen: { force: boolean; paused: boolean }[] = [];
-      const redraw: any = Object.assign(
-        jest.fn(() => seen.push({ force: stream.forceUpdateScrubber, paused: stream.paused })),
-        original
-      );
-      (m as any).redraw = redraw;
-
-      try {
-        finishLoad();
-        await jump;
-      } finally {
-        (m as any).redraw = original;
-      }
-
-      expect(stream.forceUpdateScrubber).toBe(true);
-      expect(stream.paused).toBe(false);
-      expect(seen[seen.length - 1]).toEqual({ force: true, paused: false });
     });
 
     it('falls back to the last post rather than an item rendered after it', () => {
