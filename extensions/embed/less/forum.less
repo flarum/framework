@@ -143,4 +143,8 @@
   .Composer:not(.minimized) {
     height: 400px !important;
   }
+  // The page around the embed is what scrolls, so a swipe here has to reach it.
+  .composer-backdrop {
+    touch-action: auto;
+  }
 }
