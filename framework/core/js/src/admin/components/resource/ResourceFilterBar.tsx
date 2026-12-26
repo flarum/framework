@@ -210,7 +210,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
   /**
    * Keeps a redraw from reusing an item, and the focus in it, for another one when a list above it changes.
-   * An item is told apart by its own key or its `data-value`, any other by its place among those without either.
+   * An item is told apart by its own key or its `data-value`, any other, even an empty one, by its place among those without either.
    */
   protected withKeys(group: string, items: Mithril.Children[]): Mithril.Children[] {
     const counts: Record<string, number> = {};
@@ -427,7 +427,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return items;
   }
 
-  /** The controls among a filter's items in `menu`; all of its controls when no item is marked as the filter's, as outside `panelView()`. */
+  /** The controls among a filter's items in `menu`; every control in `menu` when no item is marked as the filter's, as outside `panelView()`. */
   protected filterControls(menu: Element, key: string): HTMLElement[] {
     const items = Array.from(menu.getElementsByClassName(`ResourceTable-filterGroupItem--${key}`));
 

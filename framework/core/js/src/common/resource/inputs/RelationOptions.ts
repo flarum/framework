@@ -8,7 +8,6 @@ export default class RelationOptions implements RelationPages {
   hasMore: boolean = false;
   isLoading: boolean = false;
   loaded: boolean = false;
-  /** The last load failed. Only `retry()` leaves it true while it loads. */
   failed: boolean = false;
   query: string = '';
 

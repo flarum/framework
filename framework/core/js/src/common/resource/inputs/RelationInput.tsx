@@ -23,7 +23,10 @@ export interface RelationPages {
   hasMore: boolean;
   isLoading: boolean;
   loaded: boolean;
-  /** The last load failed. Only `retry()` leaves it true while it loads; any other load and a newly typed search clear it. */
+  /**
+   * The last load failed. Only `retry()` leaves it true while it loads, so that its button stays; any other
+   * load and a newly typed search clear it.
+   */
   failed: boolean;
 }
 

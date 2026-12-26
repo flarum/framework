@@ -252,10 +252,10 @@ export default class ResourceFormState<M extends Model = Model> {
   }
 
   /**
-   * Show or clear one field's client-side error, e.g. on blur, and return its messages. While
-   * creating, an unchanged field is only checked if it shows a client-side error, which stays until
-   * the field is valid. Client-side errors on other fields are cleared when the new value makes them
-   * valid; server errors stay until the next save, or a client-side error on that field.
+   * Show or clear one field's client-side error, e.g. on blur, and return its messages. An unchanged
+   * field is only checked by its own `validate()` or, while creating, if it shows a client-side error,
+   * which stays until the field is valid. Client-side errors on other fields are cleared when the new
+   * value makes them valid; server errors stay until the next save, or a client-side error on that field.
    */
   validateField(key: string): string[] {
     if (!this.fields.has(key)) return [];
