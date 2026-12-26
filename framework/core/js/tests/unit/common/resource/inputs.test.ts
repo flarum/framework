@@ -298,6 +298,22 @@ describe('RelationInput', () => {
     expect(input.items).toEqual([record]);
   });
 
+  test('only retry() leaves the error of a failed "Load more" while it loads', async () => {
+    const input = new RelationInput();
+    input.attrs = { type: 'categories', multiple: true, stream: Stream([]) } as any;
+    const fetchPage = jest.spyOn(input, 'fetchPage').mockResolvedValue({ items: [model('1')], hasMore: true });
+    await input.loadItems();
+    fetchPage.mockRejectedValue(requestError());
+    await input.loadMore();
+
+    const retried = input.retry();
+    expect(input.failed).toBe(true);
+    await retried;
+
+    input.loadMore();
+    expect(input.failed).toBe(false);
+  });
+
   test('pages through results: the next link offers "load more", which appends the next page', async () => {
     const pages: Record<number, any> = {
       0: Object.assign([model('1'), model('2')], { payload: { links: { next: '…' } } }),
@@ -522,7 +538,7 @@ describe('RelationInput', () => {
     });
   });
 
-  describe('a first page that fails to load', () => {
+  describe('a load that fails', () => {
     const fail = () => Promise.reject(requestError());
     const page = (ids: string[], links = {}) => Promise.resolve(Object.assign(ids.map(model), { payload: { links } }));
     const labels = (out: any) => out.find('.ResourceRelationInput-item').map((item: any) => item.textContent);
@@ -638,27 +654,35 @@ describe('RelationInput', () => {
       expect(out.first('.ResourceRelationInput-retry').disabled).toBe(true);
     });
 
-    test('a failed "Load more" keeps its button and shows no error', async () => {
+    test('retrying a failed "Load more" requests the next page and keeps the options already loaded', async () => {
       respond.mockImplementationOnce(() => page(['1', '2'], { next: '…' })).mockImplementationOnce(fail);
       const out = await picker();
 
       out.click('.ResourceRelationInput-more');
       await settle(out);
 
-      expect(respond).toHaveBeenCalledTimes(2);
-      expect(out).toHaveElement('.ResourceRelationInput-more');
-      expect(out).not.toHaveElement('.ResourceRelationInput-error');
+      expect(out).toHaveElement('.ResourceRelationInput-error');
+      expect(out).not.toHaveElement('.ResourceRelationInput-more');
+
+      respond.mockImplementationOnce(() => page(['3']));
+      out.click('.ResourceRelationInput-retry');
+
+      expect(labels(out)).toEqual(['Item 1', 'Item 2']);
+
+      await settle(out);
+
+      expect(respond).toHaveBeenLastCalledWith({ page: { offset: 2, limit: 20 } });
+      expect(labels(out)).toEqual(['Item 1', 'Item 2', 'Item 3']);
     });
 
-    test('a single picker shows no error', async () => {
-      respond.mockImplementationOnce(fail);
+    test('is reported below the select of a single picker', async () => {
       const out = await picker({ multiple: false, stream: Stream(null) });
+      respond.mockImplementationOnce(fail);
 
       out.trigger('select', 'focus', {} as Event);
       await settle(out);
 
-      expect(respond).toHaveBeenCalledTimes(1);
-      expect(out).not.toHaveElement('.ResourceRelationInput-error');
+      expect(out).toHaveElement('.Select + .ResourceRelationInput-error');
     });
 
     test.each([
@@ -694,10 +718,13 @@ describe('RelationInput', () => {
     });
   });
 
-  describe('the keyboard focus after a press on "Retry" or "Load more"', () => {
+  describe('the keyboard focus', () => {
     type Response = { ids: string[]; next?: boolean } | 'fails';
     let root: HTMLElement;
     let respond: (response: Response) => Promise<void>;
+
+    // Nothing here calls `m.redraw()`: the redraw the picker asks for runs in the next frame.
+    const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
 
     beforeEach(() => {
       let answer: (response: Response) => void;
@@ -715,8 +742,7 @@ describe('RelationInput', () => {
 
       respond = async (response) => {
         answer(response);
-        await flush();
-        m.redraw.sync();
+        await nextFrame();
       };
 
       // In the document, because detached elements can't take focus.
@@ -744,8 +770,7 @@ describe('RelationInput', () => {
       const button = find(name);
       button.focus();
       button.click();
-      await flush();
-      m.redraw.sync();
+      await nextFrame();
 
       expect(document.activeElement).toBe(button);
 
@@ -792,13 +817,44 @@ describe('RelationInput', () => {
       expect(document.activeElement).toBe(button);
     });
 
-    test('"Load more" that fails: still on the button', async () => {
+    test('"Load more" that fails: on "Retry", then on the first option the retry brought', async () => {
       await mounted({ ids: ['1', '2'], next: true });
 
-      const button = await press('more');
+      await press('more');
       await respond('fails');
 
-      expect(document.activeElement).toBe(button);
+      expect(document.activeElement).toBe(find('retry'));
+
+      await press('retry');
+      await respond({ ids: ['3', '4'], next: true });
+
+      expect(focused()).toBe('Item 3');
+    });
+
+    test('"Retry" of a single picker: on the select', async () => {
+      await mounted('fails', { multiple: false, stream: Stream(null) });
+
+      await press('retry');
+      await respond({ ids: ['1', '2'], next: true });
+
+      expect(find('error')).toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('select'));
+    });
+
+    test('back on the select after a failed load: loads again without a "Retry" that ignores a press', async () => {
+      await mounted('fails', { multiple: false, stream: Stream(null) });
+      const select = root.querySelector('select')!;
+
+      select.blur();
+      select.focus();
+      await nextFrame();
+
+      expect(Array.from(select.options, (option) => option.value)).toContain('loading');
+      expect(root.querySelector('button')).toBeNull();
+
+      await respond('fails');
+
+      expect(find('retry')).not.toBeNull();
     });
 
     test('"Load more" of a single picker that brings the last page: on the select', async () => {

@@ -23,7 +23,7 @@ export interface RelationPages {
   hasMore: boolean;
   isLoading: boolean;
   loaded: boolean;
-  /** The last load failed. Stays true while it is retried, until a load succeeds or a new search is typed. */
+  /** The last load failed. Only `retry()` leaves it true while it loads; any other load and a newly typed search clear it. */
   failed: boolean;
 }
 
@@ -144,7 +144,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
   }
 
   footerView(): Mithril.Children {
-    if (this.attrs.multiple && this.failed && !this.loaded) return this.errorView();
+    if (this.failed) return this.errorView();
     if (this.hasMore) return this.moreButton();
     if (this.attrs.multiple && this.isLoading) return <LoadingIndicator display="inline" size="small" />;
 
@@ -172,7 +172,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
           className="Button Button--link ResourceRelationInput-retry"
           loading={this.isLoading}
           disabled={this.attrs.disabled}
-          onclick={(event: MouseEvent) => this.loadFromButton(event, this.loadItems())}
+          onclick={(event: MouseEvent) => this.loadFromButton(event, this.retry())}
         >
           {app.translator.trans('core.lib.resource.relation.retry_button')}
         </Button>
@@ -271,20 +271,29 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
 
   /** The first page for the current query, replacing what was loaded. */
   loadItems(): Promise<void> {
+    this.failed = false;
+
     return this.load(false);
   }
 
   loadMore(): Promise<void> {
+    this.failed = false;
+
     return this.load(true);
   }
 
-  /** Keeps the keyboard focus when the load removes the pressed button: on the first option it brought, else on the last control. */
+  /** After a failure: the next page after a failed "Load more", else the first. */
+  retry(): Promise<void> {
+    return this.load(this.loaded);
+  }
+
+  /** Keeps the keyboard focus when the load removes the pressed button: on the first option it brought, else on "Retry" or the last control. */
   protected loadFromButton(event: MouseEvent, load: Promise<void>): Promise<void> {
     const known = this.loaded ? this.items.length : 0;
 
     return RelationInput.keepFocus(event.currentTarget as HTMLElement, load, () => {
       const options = this.element.querySelectorAll<HTMLElement>('.ResourceRelationInput-item input');
-      const controls = this.element.querySelectorAll<HTMLElement>('input, select');
+      const controls = this.element.querySelectorAll<HTMLElement>('input, select, .ResourceRelationInput-retry');
 
       return options[options.length - (this.items.length - known)] ?? controls[controls.length - 1];
     });
