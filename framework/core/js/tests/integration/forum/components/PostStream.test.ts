@@ -1146,6 +1146,43 @@ describe('PostStream reply placeholder', () => {
       expect(stream.paused).toBe(false);
     });
 
+    it('syncs the scrubber after a jump that was redrawn while loading', async () => {
+      const { discussion, stream } = seed(2);
+      const instance = mount(discussion, stream);
+
+      instance.$replyItem = () => $();
+      instance.calculatePosition = jest.fn();
+      instance.beginSettling = jest.fn();
+      instance.loadPostsIfNeeded = jest.fn();
+      instance.updateScrubber = jest.fn();
+      let finishLoad!: () => void;
+      stream.loadPromise = new Promise<void>((resolve) => (finishLoad = resolve));
+      stream.paused = true;
+
+      const jump = instance.scrollToItem($(), false, true, true);
+      // The scrubber consumes the flag on a redraw before the load ends.
+      stream.forceUpdateScrubber = false;
+
+      const original = m.redraw;
+      const seen: { force: boolean; paused: boolean }[] = [];
+      const redraw: any = Object.assign(
+        jest.fn(() => seen.push({ force: stream.forceUpdateScrubber, paused: stream.paused })),
+        original
+      );
+      (m as any).redraw = redraw;
+
+      try {
+        finishLoad();
+        await jump;
+      } finally {
+        (m as any).redraw = original;
+      }
+
+      expect(stream.forceUpdateScrubber).toBe(true);
+      expect(stream.paused).toBe(false);
+      expect(seen[seen.length - 1]).toEqual({ force: true, paused: false });
+    });
+
     it('falls back to the last post rather than an item rendered after it', () => {
       extend(PostStream.prototype, 'endItems', function (items: ItemList<any>) {
         items.remove('reply');
