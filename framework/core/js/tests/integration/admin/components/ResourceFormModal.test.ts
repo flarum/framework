@@ -228,31 +228,42 @@ describe('ResourceFormModal', () => {
     expect(modal.formState!.fieldErrors('username')).toEqual([expect.objectContaining({ message: 'German name taken', path: 'de' })]);
   });
 
-  test('every opening puts the focus on the first text field, whether the fields are drawn before or after the transition ends', async () => {
-    let answer!: () => void;
-    const answered = new Promise<void>((resolve) => (answer = resolve));
-
-    request.mockImplementation(async () => {
-      await answered;
-
-      return schemaDocument(descriptor([fd('isEmailConfirmed', 'boolean'), fd('username', 'string')]), 'users');
-    });
-
-    // jsdom lays nothing out, so the focus trap would find nothing visible to focus.
-    jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
-
-    // In the document, because detached elements can't take focus.
-    const root = document.body.appendChild(document.createElement('div'));
-    m.mount(root, { view: () => m(ModalManager, { state: app.modal }) });
+  describe('opening', () => {
+    let root: HTMLElement;
 
     const show = () => app.modal.show(ResourceFormModal, { definition: new ResourceDefinition<User>('users'), model: user });
     const dialog = () => root.querySelector('.ResourceFormModal');
-    const username = () => root.querySelector('input[name=username]');
+    const username = () => root.querySelector<HTMLInputElement>('input[name=username]');
     const until = async (condition: () => unknown) => {
       while (!condition()) await flush();
     };
 
-    try {
+    beforeEach(() => {
+      // jsdom lays nothing out, so the focus trap would find nothing visible to focus.
+      jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
+
+      // In the document, because detached elements can't take focus.
+      root = document.body.appendChild(document.createElement('div'));
+      m.mount(root, { view: () => m(ModalManager, { state: app.modal }) });
+    });
+
+    afterEach(async () => {
+      app.modal.close();
+      await until(() => !dialog());
+      m.mount(root, null);
+      root.remove();
+    });
+
+    test('every opening puts the focus on the first text field, whether the fields are drawn before or after the transition ends', async () => {
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+
+      request.mockImplementation(async () => {
+        await answered;
+
+        return schemaDocument(descriptor([fd('isEmailConfirmed', 'boolean'), fd('username', 'string')]), 'users');
+      });
+
       await show();
       await until(dialog);
       dialog()!.dispatchEvent(new Event('transitionend'));
@@ -267,12 +278,17 @@ describe('ResourceFormModal', () => {
       await until(username);
       dialog()!.dispatchEvent(new Event('transitionend'));
       expect(document.activeElement).toBe(username());
-    } finally {
-      app.modal.close();
-      await until(() => !dialog());
-      m.mount(root, null);
-      root.remove();
-    }
+    });
+
+    test('an edit form drawn before the transition ends opens with the text of its first text field selected', async () => {
+      await show();
+      await until(username);
+      // `bidi` inputs get their value only with patchMithril.
+      username()!.value = 'normal';
+      dialog()!.dispatchEvent(new Event('transitionend'));
+
+      expect([username()!.selectionStart, username()!.selectionEnd]).toEqual([0, 'normal'.length]);
+    });
   });
 
   describe('focus after a save that was not accepted', () => {

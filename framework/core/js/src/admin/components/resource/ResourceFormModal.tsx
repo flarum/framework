@@ -65,9 +65,10 @@ export default class ResourceFormModal<
     }
   }
 
-  /** Focuses by the form's own rule, not the first input of the modal. */
+  /** Focuses by the form's own rule, not the first input of the modal, and selects the text of the focused field. */
   onready(): void {
     focusFirstControl(this.element.querySelector('.ResourceForm'));
+    this.$('.ResourceForm').find(document.activeElement!).trigger('select');
   }
 
   /** `novalidate`, so the browser never blocks a submit the server would accept. */
