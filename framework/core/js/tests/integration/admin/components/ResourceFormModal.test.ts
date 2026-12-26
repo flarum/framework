@@ -8,6 +8,7 @@ import ModalManager from '../../../../src/common/components/ModalManager';
 import { extend } from '../../../../src/common/extend';
 import type User from '../../../../src/common/models/User';
 import type ItemList from '../../../../src/common/utils/ItemList';
+import patchMithril from '../../../../src/common/utils/patchMithril';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import type { Field, FieldError } from '../../../../src/common/resource/types';
@@ -229,16 +230,21 @@ describe('ResourceFormModal', () => {
   });
 
   describe('opening', () => {
+    const unpatched = window.m;
     let root: HTMLElement;
 
     const show = () => app.modal.show(ResourceFormModal, { definition: new ResourceDefinition<User>('users'), model: user });
     const dialog = () => root.querySelector('.ResourceFormModal');
     const username = () => root.querySelector<HTMLInputElement>('input[name=username]');
+    const selection = () => [username()!.selectionStart, username()!.selectionEnd];
     const until = async (condition: () => unknown) => {
       while (!condition()) await flush();
     };
 
     beforeEach(() => {
+      // `bidi` inputs get their value only with it.
+      patchMithril(window);
+
       // jsdom lays nothing out, so the focus trap would find nothing visible to focus.
       jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
 
@@ -252,6 +258,7 @@ describe('ResourceFormModal', () => {
       await until(() => !dialog());
       m.mount(root, null);
       root.remove();
+      window.m = unpatched;
     });
 
     test('every opening puts the focus on the first text field, whether the fields are drawn before or after the transition ends', async () => {
@@ -283,11 +290,35 @@ describe('ResourceFormModal', () => {
     test('an edit form drawn before the transition ends opens with the text of its first text field selected', async () => {
       await show();
       await until(username);
-      // `bidi` inputs get their value only with patchMithril.
-      username()!.value = 'normal';
       dialog()!.dispatchEvent(new Event('transitionend'));
 
-      expect([username()!.selectionStart, username()!.selectionEnd]).toEqual([0, 'normal'.length]);
+      expect(selection()).toEqual([0, 'normal'.length]);
+    });
+
+    test('an edit form drawn after the transition ended opens with the text of its first text field selected', async () => {
+      const respond = request.getMockImplementation()!;
+      let answer!: () => void;
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+
+      request.mockImplementation((options: any) => answered.then(() => respond(options)));
+
+      await show();
+      await until(dialog);
+      dialog()!.dispatchEvent(new Event('transitionend'));
+      answer();
+      await until(username);
+
+      expect(selection()).toEqual([0, 'normal'.length]);
+    });
+
+    test('text typed before the transition ends is not selected when it ends', async () => {
+      await show();
+      await until(username);
+      username()!.value = 'typed';
+      username()!.dispatchEvent(new Event('input', { bubbles: true }));
+      dialog()!.dispatchEvent(new Event('transitionend'));
+
+      expect(selection()).toEqual(['typed'.length, 'typed'.length]);
     });
   });
 

@@ -61,14 +61,22 @@ export default class ResourceFormModal<
     // The fields can render after `onready()`, which then has nothing to focus.
     if (this.formState && !this.focused) {
       this.focused = true;
-      focusFirstControl(vnode.dom.querySelector('.ResourceForm'));
+      this.focusFirstField();
     }
   }
 
-  /** Focuses by the form's own rule, not the first input of the modal, and selects the text of the focused field. */
+  /** Focuses by the form's own rule, not the first input of the modal. */
   onready(): void {
+    this.focusFirstField();
+  }
+
+  /** Selects the field's text only when this gives it the focus, as text typed since then must stay unselected. */
+  protected focusFirstField(): void {
+    const active = document.activeElement;
+
     focusFirstControl(this.element.querySelector('.ResourceForm'));
-    this.$('.ResourceForm').find(document.activeElement!).trigger('select');
+
+    if (document.activeElement !== active) $(document.activeElement!).trigger('select');
   }
 
   /** `novalidate`, so the browser never blocks a submit the server would accept. */
