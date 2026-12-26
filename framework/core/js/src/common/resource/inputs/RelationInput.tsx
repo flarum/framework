@@ -318,8 +318,9 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
   /**
    * Loads the first page into `pages`, or appends the next. Only the latest request may land: a slow
    * earlier response must not overwrite newer results. `app.store.find()` already alerted a failed
-   * request; any other error is printed to the console. A failed first page clears `loaded`, so whatever
-   * loads on demand asks again.
+   * request; any other error of `fetchPage()` is printed to the console. A failure sets `failed` and a
+   * success clears it; while loading it stays as the caller set it. A failed first page clears `loaded`,
+   * so whatever loads on demand asks again.
    */
   static async loadPage(
     pages: RelationPages,
@@ -330,29 +331,34 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     pages.isLoading = true;
     m.redraw();
 
+    let page: Awaited<ReturnType<typeof fetchPage>>;
+
     try {
-      const page = await fetchPage(append ? pages.items.length : 0);
-
-      if (!isLatest()) return;
-
-      const known = new Set(append ? pages.items.map((item) => item.id()) : []);
-      pages.items = append ? [...pages.items, ...page.items.filter((item) => !known.has(item.id()))] : page.items;
-      pages.hasMore = page.hasMore;
-      pages.loaded = true;
-      pages.failed = false;
+      page = await fetchPage(append ? pages.items.length : 0);
     } catch (error) {
       if (!(error instanceof RequestError)) console.error('RelationInput.loadPage():', error);
 
       if (isLatest()) {
         pages.failed = true;
         if (!append) pages.loaded = false;
-      }
-    } finally {
-      if (isLatest()) {
         pages.isLoading = false;
         m.redraw();
       }
+
+      return;
     }
+
+    if (!isLatest()) return;
+
+    // Before the merge, so that the loading state also ends when the page can't be read.
+    pages.isLoading = false;
+    m.redraw();
+
+    const known = new Set(append ? pages.items.map((item) => item.id()) : []);
+    pages.items = append ? [...pages.items, ...page.items.filter((item) => !known.has(item.id()))] : page.items;
+    pages.hasMore = page.hasMore;
+    pages.loaded = true;
+    pages.failed = false;
   }
 
   /** Focuses `next()` when the focused `button` is gone from the page once `load` has settled. */
