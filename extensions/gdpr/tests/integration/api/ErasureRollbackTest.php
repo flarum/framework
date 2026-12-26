@@ -121,6 +121,10 @@ class ErasureRollbackTest extends TestCase
         $disk = $this->app()->getContainer()->make(Factory::class)->disk('flarum-avatars');
         $disk->put('rollback-avatar.png', 'avatar-bytes');
 
+        $this->database()->table('gdpr_exports')->insert([
+            'id' => 1, 'user_id' => 5, 'actor_id' => 5, 'created_at' => Carbon::now(), 'destroys_at' => Carbon::now(), 'downloaded_at' => Carbon::now(), 'downloaded_ip' => '1.2.3.4',
+        ]);
+
         $response = $this->process();
 
         $this->assertEquals(500, $response->getStatusCode());
@@ -130,6 +134,7 @@ class ErasureRollbackTest extends TestCase
         $this->assertNotNull(Post::find(1));
         $this->assertNotNull(Discussion::find(1));
         $this->assertTrue($disk->exists('rollback-avatar.png'), 'Avatar file must survive a rolled-back deletion.');
+        $this->assertEquals('1.2.3.4', $this->database()->table('gdpr_exports')->where('id', 1)->value('downloaded_ip'));
 
         $request = ErasureRequest::find(1);
         $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $request->status);

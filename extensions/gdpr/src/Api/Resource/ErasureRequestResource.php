@@ -132,6 +132,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                             'status' => ErasureRequest::STATUS_CANCELLED,
                             'user_confirmed_at' => null,
                             'verification_token' => null,
+                            'confirmation_ip' => null,
                         ]);
 
                     if ($cancelled === 0) {
