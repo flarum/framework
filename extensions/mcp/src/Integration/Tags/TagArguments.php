@@ -59,7 +59,7 @@ class TagArguments
             'type' => 'array',
             'items' => ['type' => 'string'],
             'description' => 'Slugs of the tags to file the discussion under (see list_tags, which also says where you can start discussions). '
-                .'The forum may require a number of primary and secondary tags.',
+                .'The forum may require a number of primary and secondary tags. A child tag\'s parent is added for you.',
         ];
 
         return $schema;
@@ -82,8 +82,14 @@ class TagArguments
         }
 
         $ids = [];
+        $parentIds = [];
         foreach (Document::from($context->api->index('tags'))->many() as $tag) {
-            $ids[(string) Document::attribute($tag, 'slug')] = (string) $tag['id'];
+            $slug = (string) Document::attribute($tag, 'slug');
+            $ids[$slug] = (string) $tag['id'];
+
+            if ($parent = Document::related($tag, 'parent')) {
+                $parentIds[$slug] = (string) $parent['id'];
+            }
         }
 
         $unknown = array_diff($slugs, array_keys($ids));
@@ -92,8 +98,17 @@ class TagArguments
             throw new ToolError('Unknown tag(s): '.implode(', ', $unknown).'. Call list_tags for the available slugs.');
         }
 
+        $tagIds = [];
+        foreach ($slugs as $slug) {
+            if (isset($parentIds[$slug])) {
+                $tagIds[] = $parentIds[$slug];
+            }
+
+            $tagIds[] = $ids[$slug];
+        }
+
         $body['relationships']['tags'] = [
-            'data' => array_map(fn (string $slug) => ['type' => 'tags', 'id' => $ids[$slug]], $slugs),
+            'data' => array_map(fn (string $id) => ['type' => 'tags', 'id' => $id], array_values(array_unique($tagIds))),
         ];
 
         return $body;

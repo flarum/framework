@@ -35,7 +35,7 @@ class DiscussionResourceFields
             Schema\Boolean::make('canTag')
                 ->get(fn (Discussion $discussion, Context $context) => $context->getActor()->can('tag', $discussion)),
             Schema\Relationship\ToMany::make('tags')
-                ->description('The discussion\'s tags. Creating a discussion may require a number of primary and secondary tags.')
+                ->description('The discussion\'s tags. Creating a discussion may require a number of primary and secondary tags. A child tag needs its parent tag as well.')
                 ->includable()
                 ->writable()
                 ->required(fn (Context $context, Discussion $discussion) => $context->creating() && ! $context->getActor()->hasPermission('bypassTagCounts'))
@@ -54,6 +54,8 @@ class DiscussionResourceFields
                         $oldTagIds = $oldTags->pluck('id')->all();
 
                         if ($oldTagIds == $newTagIds) {
+                            $this->validateParentTags($newTags);
+
                             return;
                         }
 
@@ -84,6 +86,8 @@ class DiscussionResourceFields
                         throw new PermissionDeniedException;
                     }
 
+                    $this->validateParentTags($newTags);
+
                     if (! $actor->hasPermission('bypassTagCounts')) {
                         $this->validateTagCount('primary', $primaryParentCount);
                         $this->validateTagCount('secondary', $secondaryOrPrimaryChildCount);
@@ -95,6 +99,25 @@ class DiscussionResourceFields
                     });
                 }),
         ];
+    }
+
+    /**
+     * @param Tag[] $tags
+     */
+    protected function validateParentTags(array $tags): void
+    {
+        $tagIds = array_map(fn (Tag $tag) => $tag->id, $tags);
+
+        foreach ($tags as $tag) {
+            if ($tag->parent_id !== null && ! in_array($tag->parent_id, $tagIds)) {
+                throw new ValidationException([], [
+                    'tags' => $this->translator->trans('flarum-tags.api.parent_tag_required_message', [
+                        'tag' => $tag->name,
+                        'parent' => $tag->parent->name,
+                    ]),
+                ]);
+            }
+        }
     }
 
     protected function validateTagCount(string $type, int $count): void
