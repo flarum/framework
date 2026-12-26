@@ -781,7 +781,6 @@ describe('ResourceTable toolbar', () => {
     const { table } = await rendered();
     const bar = table.bar!;
     const options = bar.relationOptions('owner', 'owners');
-    const pressed = jest.spyOn(bar as any, 'loadFromButton');
     const root = document.body.appendChild(document.createElement('div'));
     jest.spyOn(options, 'fetchPage').mockRejectedValueOnce(requestError());
     await options.loadItems();
@@ -792,7 +791,7 @@ describe('ResourceTable toolbar', () => {
       const retry = root.querySelector<HTMLElement>('.ResourceTable-filterRetry')!;
       retry.focus();
       retry.click();
-      await pressed.mock.results[0].value;
+      await nextFrame();
 
       expect((document.activeElement as HTMLElement).dataset.value).toBe('7');
     } finally {
@@ -801,58 +800,81 @@ describe('ResourceTable toolbar', () => {
     }
   });
 
-  test('a relationship menu redraws with the plain items of an extension among its own', async () => {
-    const { out, table } = await rendered();
-    const original = ResourceFilterBar.prototype.relationMenuItems;
-    jest.spyOn(ResourceFilterBar.prototype, 'relationMenuItems').mockImplementation(function (this: ResourceFilterBar, key, spec) {
-      return ['plain text', null, ...original.call(this, key, spec), [m('i', 'one'), m('b', 'two')], m(ColorPreviewInput, { value: '' })];
-    });
-    const texts = () => out.find('.ResourceTable-filterPanel .Dropdown-menu > li').map((item: any) => item.textContent);
-
-    out.redraw();
-    expect(texts()).toEqual(expect.arrayContaining(['plain text', 'onetwo']));
-    expect(out).toHaveElement('.ResourceTable-filterGroupItem--owner .ColorInput');
-
-    await table.bar!.relationOptions('owner', 'owners').loadItems();
-    out.redraw();
-
-    expect(texts()).toEqual(expect.arrayContaining(['plain text', 'Owner 7', 'Owner 8', 'onetwo']));
-  });
-
-  describe('the items of a filter that an extension returns from an `ItemList`', () => {
-    const item = (name: string) => `.ResourceTable-filterPanel .Dropdown-menu > li.item-${name}`;
-    let names: string[];
+  describe('the items of an extension in the filter menu', () => {
+    let root: HTMLElement;
 
     beforeEach(() => {
-      names = ['note', 'help'];
+      root = document.body.appendChild(document.createElement('div'));
+    });
 
-      const original = ResourceFilterBar.prototype.menuItems;
-      jest.spyOn(ResourceFilterBar.prototype, 'menuItems').mockImplementation(function (this: ResourceFilterBar, key, filter) {
-        if (key !== 'owner') return original.call(this, key, filter);
+    afterEach(() => {
+      m.mount(root, null);
+      root.remove();
+    });
 
-        const items = new ItemList<Mithril.Children>();
-        names.forEach((name) => items.add(name, m('span', name)));
+    async function mounted() {
+      const definition = new ResourceDefinition<Gadget>('gadgets');
+      m.mount(root, { view: () => m(ResourceTable as any, { definition }) });
+      await nextFrame();
+    }
 
-        return items.toArray();
+    /** Loads the records of the relationship filters, which redraws the menu. */
+    async function openMenu() {
+      root.querySelector<HTMLElement>('.ResourceTable-filterPanel .Dropdown-toggle')!.click();
+      await nextFrame();
+    }
+
+    test('stay among those of a relationship filter when its records arrive', async () => {
+      const original = ResourceFilterBar.prototype.relationMenuItems;
+      jest.spyOn(ResourceFilterBar.prototype, 'relationMenuItems').mockImplementation(function (this: ResourceFilterBar, key, spec) {
+        return ['plain text', null, ...original.call(this, key, spec), [m('i', 'one'), m('b', 'two')], m(ColorPreviewInput, { value: '' })];
       });
+      const texts = () => Array.from(root.querySelectorAll('.ResourceTable-filterPanel .Dropdown-menu > li'), (item) => item.textContent);
+      await mounted();
+
+      expect(texts()).toEqual(expect.arrayContaining(['plain text', 'onetwo']));
+      expect(root.querySelector('.ResourceTable-filterGroupItem--owner .ColorInput')).not.toBeNull();
+
+      await openMenu();
+
+      expect(texts()).toEqual(expect.arrayContaining(['plain text', 'Owner 7', 'Owner 8', 'onetwo']));
     });
 
-    test('have the class of their name', async () => {
-      const { out } = await rendered();
+    describe('that it returns from an `ItemList`', () => {
+      const items = (selector: string) => Array.from(root.querySelectorAll(`.ResourceTable-filterPanel .Dropdown-menu > li${selector}`));
+      let names: string[];
 
-      expect(out.find(item('note'))).toHaveLength(1);
-      expect(out.first(item('help')).textContent).toBe('help');
-    });
+      beforeEach(() => {
+        names = ['note', 'help'];
 
-    test('keep their element when another one is added above them', async () => {
-      const { out } = await rendered();
-      const help = out.find('.ResourceTable-filterGroupItem--owner').at(-1);
+        const original = ResourceFilterBar.prototype.menuItems;
+        jest.spyOn(ResourceFilterBar.prototype, 'menuItems').mockImplementation(function (this: ResourceFilterBar, key, filter) {
+          if (key !== 'owner') return original.call(this, key, filter);
 
-      names.unshift('news');
-      out.redraw();
+          const items = new ItemList<Mithril.Children>();
+          names.forEach((name) => items.add(name, m('span', name)));
 
-      expect(out.find('.ResourceTable-filterGroupItem--owner')).toHaveLength(3);
-      expect(out.find('.ResourceTable-filterGroupItem--owner').at(-1) === help).toBe(true);
+          return items.toArray();
+        });
+      });
+
+      test('have the class of their name', async () => {
+        await mounted();
+
+        expect(items('.item-note')).toHaveLength(1);
+        expect(items('.item-help')[0].textContent).toBe('help');
+      });
+
+      test('keep their element when another one is added above them', async () => {
+        await mounted();
+        const help = items('.ResourceTable-filterGroupItem--owner').at(-1);
+
+        names.unshift('news');
+        await openMenu();
+
+        expect(items('.ResourceTable-filterGroupItem--owner')).toHaveLength(3);
+        expect(items('.ResourceTable-filterGroupItem--owner').at(-1)).toBe(help);
+      });
     });
   });
 
