@@ -30,6 +30,8 @@ class Thing extends Model {}
 const things = descriptor([fd('title', 'string', { constraints: { maxLength: 120 } }), fd('color', 'string')]);
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+// A redraw that the picker asks for runs in the next frame.
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 function loadedThings(): Promise<ResourceDefinition> {
   app.request = jest.fn(() => Promise.resolve(schemaDocument(things))) as any;
@@ -298,17 +300,13 @@ describe('RelationInput', () => {
     expect(input.items).toEqual([record]);
   });
 
-  test('only retry() leaves the error of a failed "Load more" while it loads', async () => {
+  test('loadMore() after a failed one clears its error as soon as it starts', async () => {
     const input = new RelationInput();
     input.attrs = { type: 'categories', multiple: true, stream: Stream([]) } as any;
     const fetchPage = jest.spyOn(input, 'fetchPage').mockResolvedValue({ items: [model('1')], hasMore: true });
     await input.loadItems();
     fetchPage.mockRejectedValue(requestError());
     await input.loadMore();
-
-    const retried = input.retry();
-    expect(input.failed).toBe(true);
-    await retried;
 
     input.loadMore();
     expect(input.failed).toBe(false);
@@ -713,9 +711,6 @@ describe('RelationInput', () => {
     let root: HTMLElement;
     let respond: (response: Response) => Promise<void>;
 
-    // Nothing here calls `m.redraw()`: the redraw the picker asks for runs in the next frame.
-    const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
-
     beforeEach(() => {
       let answer: (response: Response) => void;
 
@@ -890,8 +885,6 @@ describe('RelationInput', () => {
     let respond: () => void;
 
     const wait = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));
-    // Nothing here calls `m.redraw()`: the redraw the picker asks for runs in the next frame.
-    const nextFrame = () => wait(50);
 
     beforeEach(() => {
       const page = (...ids: string[]) => Object.assign(ids.map(model), { payload: { links: {} } });

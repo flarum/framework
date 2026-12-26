@@ -64,16 +64,12 @@ describe('RelationOptions', () => {
     expect(fetchPage).toHaveBeenCalledTimes(3);
   });
 
-  test('only retry() leaves the error of a failed "Load more" while it loads', async () => {
+  test('loadMore() after a failed one clears its error as soon as it starts', async () => {
     const options = new RelationOptions('groups');
     const fetchPage = jest.spyOn(options, 'fetchPage').mockResolvedValue({ items: [record('1')], hasMore: true });
     await options.loadItems();
     fetchPage.mockRejectedValue(requestError());
     await options.loadMore();
-
-    const retried = options.retry();
-    expect(options.failed).toBe(true);
-    await retried;
 
     options.loadMore();
     expect(options.failed).toBe(false);

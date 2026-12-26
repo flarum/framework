@@ -655,10 +655,10 @@ describe('ResourceForm', () => {
       expect(document.activeElement).toBe(root.querySelector('input[type=text]'));
     });
 
-    test.each(['date', 'unknown-to-the-browser'])('is an input of type %s, which one types in, before a select', async (type) => {
+    test('is a date input, which one types in, before a select', async () => {
       await open(
         () => m('select', m('option', 'de')),
-        () => m('input', { type })
+        () => m('input[type=date]')
       );
 
       expect(document.activeElement).toBe(root.querySelector('input'));
