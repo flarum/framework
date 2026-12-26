@@ -10,6 +10,28 @@ core:
     # These translations are used in the Advanced page.
     advanced:
       description: "Configure advanced settings for your forum."
+      external_assets:
+        section_label: External Assets
+        assets_heading: Registered External Assets
+        assets_help: Override CDN URLs, add SRI integrity hashes, or configure ordered fallback sources for third-party scripts and stylesheets registered by extensions.
+        empty_text: No extensions have registered any external assets yet.
+        core_group_label: Core / Custom
+        fallback_count: "+{count} fallback(s)"
+        customize_button: Customize
+        reset_button: Reset to default
+        add_fallback_button: Add fallback
+        url_label: URL
+        url_placeholder: https://cdn.example.com/...
+        sri_label: Integrity (SRI)
+        sri_placeholder: Optional SRI (sha384-...)
+        move_up_label: Move source up
+        move_down_label: Move source down
+        remove_source_label: Remove source
+        config_override:
+          label: Configured in config.php
+          help: External assets are configured in config.php and cannot be changed here.
+          overrides_label: Overrides
+          timeout_label: "Default timeout: {timeout} ms"
       maintenance:
         bisect:
           begin_button_text: Begin Bisect

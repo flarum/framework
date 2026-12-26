@@ -44,7 +44,7 @@ describe('core admin pages in tabs', () => {
 
   test('the pages have their tabs', () => {
     expect(tabIds(mq(AppearancePage))).toEqual(['colors', 'color-schemes', 'logos', 'custom-code']);
-    expect(tabIds(mq(AdvancedPage))).toEqual(['search', 'maintenance', 'fontawesome', 'queue', 'sessions']);
+    expect(tabIds(mq(AdvancedPage))).toEqual(['search', 'maintenance', 'fontawesome', 'queue', 'sessions', 'external_assets']);
     expect(tabIds(mq(BasicsPage))).toEqual(expect.arrayContaining(['forum', 'home', 'members', 'extensions']));
   });
 
@@ -83,7 +83,7 @@ describe('core admin pages in tabs', () => {
       }
     }
 
-    expect(tabIds(mq(WithoutQueue))).toEqual(['search', 'maintenance', 'fontawesome', 'sessions']);
+    expect(tabIds(mq(WithoutQueue))).toEqual(['search', 'maintenance', 'fontawesome', 'sessions', 'external_assets']);
   });
 
   test('an extension can give its section a tab of its own', () => {
@@ -94,7 +94,7 @@ describe('core admin pages in tabs', () => {
     }
 
     expect(mq(WithTab, { tab: 'acme' }).rootEl.textContent).toContain('acme body');
-    expect(mq(WithTab, { tab: 'sessions' }).rootEl.textContent).not.toContain('acme body');
+    expect(mq(WithTab, { tab: 'external_assets' }).rootEl.textContent).not.toContain('acme body');
   });
 
   test('items other extensions add to brandingItems land on the tab of their neighbour', () => {
@@ -126,7 +126,7 @@ describe('core admin pages in tabs', () => {
   });
 
   test('FormSections added by extensions keep their heading, on the tab of the section before them', () => {
-    const page = mq(AdvancedPage, { tab: 'sessions' });
+    const page = mq(AdvancedPage, { tab: 'external_assets' });
     const titles = page.find('.FormSection.SettingsSection .SettingsSection-title').map((el: Element) => el.textContent);
 
     expect(titles).toEqual(['Acme']);
