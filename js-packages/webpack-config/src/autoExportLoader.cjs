@@ -205,8 +205,14 @@ module.exports = function autoExportLoader(source) {
     context: this.rootContext || this.context,
   });
 
-  // Don't export low level files
-  if ((/(admin|forum)\/$/.test(location) && moduleName !== 'app') || /(compat|ExportRegistry|registry)$/.test(moduleName)) {
+  // Don't export low level files. The application classes are the exception:
+  // extensions extend them, so they must be reachable through the registry
+  // like any other module (flarum/forum/ForumApplication,
+  // flarum/admin/AdminApplication).
+  if (
+    (/(admin|forum)\/$/.test(location) && moduleName !== 'app' && !/(?:Forum|Admin)Application$/.test(moduleName)) ||
+    /(compat|ExportRegistry|registry)$/.test(moduleName)
+  ) {
     return source;
   }
 
