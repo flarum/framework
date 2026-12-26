@@ -146,25 +146,31 @@ export default class ResourceFilterBar<M extends Model = Model> {
     const items: Mithril.Children[] = [];
 
     filters.forEach(([key, filter], index) => {
-      if (index) items.push(<Separator />);
-
       const heading = (
         <div className="ResourceTable-filterGroupLabel" onclick={(e: MouseEvent) => e.stopPropagation()}>
           {filter.label}
         </div>
       );
 
-      items.push(
-        Object.assign(heading, { itemClassName: classList('Dropdown-header', 'ResourceTable-filterGroup', `ResourceTable-filterGroup--${key}`) })
-      );
+      Object.assign(heading, { itemClassName: classList('Dropdown-header', 'ResourceTable-filterGroup', `ResourceTable-filterGroup--${key}`) });
 
-      this.menuItems(key, filter).forEach((item) => items.push(this.inGroup(item, key)));
+      items.push(
+        ...this.withKeys(`filter-${key}`, [
+          index > 0 && <Separator />,
+          heading,
+          ...this.menuItems(key, filter).map((item) => this.inGroup(item, key)),
+        ])
+      );
     });
 
     const searchFilters = this.searchFilterItems();
 
-    if (searchFilters.length && items.length) items.push(<Separator />);
-    items.push(...searchFilters);
+    // The redraw may remove the control that has the focus, such as an unpicked record that is not among the loaded ones.
+    const focused = document.activeElement;
+    const focusedItem = focused?.closest('.ResourceTable-filterGroupItem');
+    const focusedFilter = filters.find(([key]) => focusedItem?.classList.contains(`ResourceTable-filterGroupItem--${key}`));
+
+    items.push(...this.withKeys('search', [searchFilters.length > 0 && items.length > 0 && <Separator />, ...searchFilters]));
 
     return (
       <Dropdown
@@ -180,6 +186,9 @@ export default class ResourceFilterBar<M extends Model = Model> {
         accessibleToggleLabel={app.translator.trans('core.admin.resource.table.filter_toggle_label', { count }, true)}
         helperText={null}
         onshow={() => filters.forEach(([key, filter]) => this.loadRelation(key, filter))}
+        onupdate={({ dom }: Mithril.VnodeDOM) => {
+          if (focusedFilter && !focused!.isConnected) this.filterControls(dom, focusedFilter[0]).pop()?.focus();
+        }}
       >
         {items}
       </Dropdown>
@@ -197,6 +206,28 @@ export default class ResourceFilterBar<M extends Model = Model> {
     }
 
     return item;
+  }
+
+  /**
+   * Keeps a redraw from reusing an item, and the focus in it, for another one when a list above it changes.
+   * An item is told apart by its own key or its `data-value`, any other by its place among those without either.
+   */
+  protected withKeys(group: string, items: Mithril.Children[]): Mithril.Children[] {
+    const counts: Record<string, number> = {};
+
+    return items.map((item) => {
+      const { key: ownKey, tag, attrs, itemClassName } = (item || {}) as Mithril.Vnode<Mithril.Attributes> & { tag: any; itemClassName?: string };
+      const name = ownKey ?? attrs?.['data-value'];
+      const id = name === undefined ? group : `${group}=${name}`;
+      const key = `${id} ${(counts[id] = (counts[id] ?? 0) + 1)}`;
+
+      if (!item) return item;
+
+      // listItems() renders a separator itself, any other item in an `<li>` with the key and classes of the fragment.
+      if (tag?.isListItem) return { ...(item as Mithril.Vnode), attrs: { ...attrs, key } };
+
+      return m.fragment({ key, itemClassName: classList(attrs?.itemClassName || itemClassName, tag?.isActive?.(attrs) && 'active') }, [item]);
+    });
   }
 
   setFilter(key: string, value: string): Promise<void> {
@@ -396,20 +427,28 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return items;
   }
 
-  /** Keeps the keyboard focus when the load removes the pressed button: on the first record it brought, else on the filter's last control. */
-  protected loadFromButton(event: MouseEvent, key: string, options: RelationOptions, load: Promise<void>): Promise<void> {
+  /** The controls among a filter's items in `menu`. */
+  protected filterControls(menu: Element, key: string): HTMLElement[] {
+    return Array.from(menu.getElementsByClassName(`ResourceTable-filterGroupItem--${key}`)).flatMap((item) =>
+      Array.from(item.querySelectorAll<HTMLElement>('input, button'))
+    );
+  }
+
+  /** Moves the keyboard focus from the pressed button to the first record the load brought, or to the filter's last control if the button is gone. */
+  protected async loadFromButton(event: MouseEvent, key: string, options: RelationOptions, load: Promise<void>): Promise<void> {
     const button = event.currentTarget as HTMLElement;
     const menu = button.closest('.Dropdown-menu')!;
     const known = options.loaded ? options.items.length : 0;
+    const brought = () => {
+      const ids = options.items.slice(known).map((model) => model.id());
 
-    return RelationInput.keepFocus(button, load, () => {
-      const brought = options.items.slice(known).map((model) => model.id());
-      const controls = Array.from(menu.getElementsByClassName(`ResourceTable-filterGroupItem--${key}`)).flatMap((item) =>
-        Array.from(item.querySelectorAll<HTMLElement>('input, button'))
-      );
+      return this.filterControls(menu, key).find((control) => ids.includes(control.dataset.value));
+    };
 
-      return controls.find((control) => brought.includes(control.dataset.value)) ?? controls[controls.length - 1];
-    });
+    await RelationInput.keepFocus(button, load, () => brought() ?? this.filterControls(menu, key).pop());
+
+    // "Load more" is still there when more records follow.
+    if (document.activeElement === button && !options.failed) brought()?.focus();
   }
 
   control(key: string, filter: Filter): Mithril.Children {

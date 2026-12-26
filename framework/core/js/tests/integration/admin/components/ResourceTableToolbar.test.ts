@@ -3,6 +3,8 @@ import m from 'mithril';
 import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
 import AutocompleteDropdown from '../../../../src/common/components/AutocompleteDropdown';
+import ColorPreviewInput from '../../../../src/common/components/ColorPreviewInput';
+import ResourceFilterBar from '../../../../src/admin/components/resource/ResourceFilterBar';
 import ResourceTable from '../../../../src/admin/components/resource/ResourceTable';
 import Model from '../../../../src/common/Model';
 import EmailGambit from '../../../../src/common/query/users/EmailGambit';
@@ -572,6 +574,123 @@ describe('ResourceTable toolbar', () => {
       m.mount(root, null);
       root.remove();
     }
+  });
+
+  describe('the keyboard focus in an open menu whose records change', () => {
+    // Nothing here calls `m.redraw()`: a redraw the menu asks for runs in the next frame.
+    const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
+    let root: HTMLElement;
+    let answers: { resolve: (ids: string[]) => void; reject: (error: unknown) => void }[];
+
+    class ManyOwners extends ResourceDefinition<Gadget> {
+      filters(): ItemList<Filter> {
+        const filters = super.filters();
+
+        patchFilter(filters, 'owner', { input: { type: 'relation', related: 'owners', multiple: true } });
+
+        return filters;
+      }
+    }
+
+    const group = (key: string, selector: string) =>
+      root.querySelector<HTMLElement>(`.ResourceTable-filterPanel .ResourceTable-filterGroupItem--${key} ${selector}`)!;
+    const owner = (id: string) => group('owner', `button[data-value="${id}"]`);
+
+    beforeEach(() => {
+      const served = find.getMockImplementation()!;
+      answers = [];
+
+      find.mockImplementation((type: string, ...rest: unknown[]) => {
+        if (type !== 'owners') return served(type, ...rest);
+
+        return new Promise((resolve, reject) => {
+          answers.push({
+            resolve: (ids) =>
+              resolve(results(ids.map((id) => app.store.pushObject({ type: 'owners', id, attributes: { name: `Owner ${id}` } } as any)!))),
+            reject,
+          });
+        });
+      });
+
+      // In the document, because detached elements can't take focus.
+      root = document.body.appendChild(document.createElement('div'));
+    });
+
+    afterEach(() => {
+      m.mount(root, null);
+      root.remove();
+    });
+
+    async function openMenu(definition = new ResourceDefinition<Gadget>('gadgets')) {
+      m.mount(root, { view: () => m(ResourceTable as any, { definition }) });
+      await nextFrame();
+      await toggleMenu();
+    }
+
+    async function toggleMenu() {
+      root.querySelector<HTMLElement>('.ResourceTable-filterPanel .Dropdown-toggle')!.click();
+      await nextFrame();
+    }
+
+    async function load(ids: string[]) {
+      answers.at(-1)!.resolve(ids);
+      await nextFrame();
+    }
+
+    async function press(button: HTMLElement) {
+      button.focus();
+      button.click();
+      await nextFrame();
+    }
+
+    test('stays on the choice of another filter when the records arrive above it', async () => {
+      await openMenu();
+      group('size', 'button[data-value=s]').focus();
+
+      await load(Array.from({ length: 12 }, (_, index) => String(index + 1)));
+
+      expect(owner('12')).not.toBeNull();
+      expect((document.activeElement as HTMLElement).dataset.value).toBe('s');
+    });
+
+    test('stays on a record of a multiple filter that is picked and moves up in the list', async () => {
+      await openMenu(new ManyOwners('gadgets'));
+      await load(['7', '8']);
+
+      await press(owner('8'));
+
+      expect(owner('8').getAttribute('aria-pressed')).toBe('true');
+      expect((document.activeElement as HTMLElement).dataset.value).toBe('8');
+    });
+
+    test('stays in the filter when an unpicked record is not among the loaded ones', async () => {
+      window.history.replaceState(null, '', '/admin#/gadgets?filter%5Bowner%5D=7');
+      await openMenu(new ManyOwners('gadgets'));
+      await load(['8']);
+
+      await press(owner('7'));
+
+      expect(owner('7')).toBeNull();
+      expect(document.activeElement).toBe(owner('8'));
+    });
+  });
+
+  test('a relationship menu redraws with the plain items of an extension among its own', async () => {
+    const { out, table } = await rendered();
+    const original = ResourceFilterBar.prototype.relationMenuItems;
+    jest.spyOn(ResourceFilterBar.prototype, 'relationMenuItems').mockImplementation(function (this: ResourceFilterBar, key, spec) {
+      return ['plain text', null, ...original.call(this, key, spec), [m('i', 'one'), m('b', 'two')], m(ColorPreviewInput, { value: '' })];
+    });
+    const texts = () => out.find('.ResourceTable-filterPanel .Dropdown-menu > li').map((item: any) => item.textContent);
+
+    out.redraw();
+    expect(texts()).toEqual(expect.arrayContaining(['plain text', 'onetwo']));
+    expect(out).toHaveElement('.ResourceTable-filterGroupItem--owner .ColorInput');
+
+    await table.bar!.relationOptions('owner', 'owners').loadItems();
+    out.redraw();
+
+    expect(texts()).toEqual(expect.arrayContaining(['plain text', 'Owner 7', 'Owner 8', 'onetwo']));
   });
 
   test('the settings menu holds the column toggles, "Export CSV" and the phone sort select', async () => {
