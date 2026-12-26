@@ -24,6 +24,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
 
+/**
+ * The frontend places new activity by the same rules: keep
+ * `js/src/forum/keepStickyOnTop.ts` in step with them.
+ */
 class PinStickiedDiscussionsToTop
 {
     public function __construct(

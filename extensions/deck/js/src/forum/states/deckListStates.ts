@@ -2,6 +2,7 @@ import DiscussionListState from 'flarum/forum/states/DiscussionListState';
 import PostListState from 'flarum/forum/states/PostListState';
 import type PaginatedListState from 'flarum/common/states/PaginatedListState';
 import type { PaginatedListRequestParams } from 'flarum/common/states/PaginatedListState';
+import type Discussion from 'flarum/common/models/Discussion';
 import type { ApiQueryParamsPlural } from 'flarum/common/Store';
 
 /**
@@ -84,6 +85,47 @@ export class DeckDiscussionListState extends DiscussionListState {
     return super.revalidate().then(() => {
       if (this.pages !== before) this.extraDiscussions = [];
     });
+  }
+
+  /**
+   * Puts a discussion the list doesn't hold where the server lists it: pinned
+   * ones first, then by last activity, then id.
+   *
+   * @returns Its position, or null if it belongs further on than what is held.
+   */
+  placeByActivity(discussion: Discussion): number | null {
+    if (!this.pages.length) return null;
+
+    this.recordPinned();
+
+    const rank = (item: Discussion) => [this.isPinned(item) ? 1 : 0, item.lastPostedAt()?.getTime() ?? 0, Number(item.id())];
+    const own = rank(discussion);
+    const after = (item: Discussion) => {
+      const theirs = rank(item);
+      const differs = theirs.findIndex((value, i) => value !== own[i]);
+
+      return differs !== -1 && theirs[differs] < own[differs];
+    };
+
+    const held = this.getAllItems();
+    const found = held.findIndex(after);
+
+    if (found === -1 && this.hasNext()) return null;
+
+    const position = found === -1 ? held.length : found;
+    const pinned = this.isPinned(discussion);
+    // The last of the pinned ones goes by the one before it: the one after it
+    // isn't pinned, and may be held apart from them.
+    const last = position > 0 && (found === -1 || (pinned && !this.isPinned(held[position])));
+    const neighbour = held[last ? position - 1 : position];
+    const holders = [this.extraDiscussions, ...this.pages.map((page) => page.items as Discussion[])];
+    const holder = holders.find((items) => items.includes(neighbour)) ?? holders[holders.length - 1];
+
+    holder.splice(neighbour ? holder.indexOf(neighbour) + (last ? 1 : 0) : 0, 0, discussion);
+
+    if (pinned) this.pinnedIds.add(discussion.id()!);
+
+    return position;
   }
 }
 

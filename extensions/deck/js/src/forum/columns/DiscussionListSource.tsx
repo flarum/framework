@@ -1,6 +1,5 @@
 import app from 'flarum/forum/app';
 import DiscussionList from 'flarum/forum/components/DiscussionList';
-import type DiscussionListState from 'flarum/forum/states/DiscussionListState';
 import type { DiscussionListParams } from 'flarum/forum/states/DiscussionListState';
 import { DeckDiscussionListState, asQuery, refillIfEmpty } from '../states/deckListStates';
 import type Discussion from 'flarum/common/models/Discussion';
@@ -30,7 +29,7 @@ const RECHECK_LIMIT = 50;
  * having to decide what belongs in the column.
  */
 export default class DiscussionListSource implements DeckColumnSource {
-  public readonly state: DiscussionListState;
+  public readonly state: DeckDiscussionListState;
 
   /** The newest `lastPostedAt` on screen; checks only ask for activity after it. */
   protected key: Date | null = null;
@@ -229,41 +228,15 @@ export default class DiscussionListSource implements DeckColumnSource {
    * @returns Whether it went in at the very top.
    */
   protected insert(discussion: Discussion): boolean {
-    const state = this.state as any as { pages: { items: Discussion[] }[]; extraDiscussions: Discussion[] };
+    if (!this.sortsByActivity()) return false;
 
-    if (!this.sortsByActivity() || !state.pages.length) return false;
+    const position = this.state.placeByActivity(discussion);
 
-    const pins = this.pinsSticky();
-    const rank = (item: Discussion) => [pins && item.attribute<boolean>('isSticky') ? 1 : 0, item.lastPostedAt()?.getTime() ?? 0, Number(item.id())];
-    const own = rank(discussion);
-    // Whether an item comes after the discussion, comparing ranks in order.
-    const after = (item: Discussion) => {
-      const theirs = rank(item);
-      const differs = theirs.findIndex((value, i) => value !== own[i]);
+    if (position === null) return false;
 
-      return differs !== -1 && theirs[differs] < own[differs];
-    };
-    let before = 0;
-
-    for (const items of [state.extraDiscussions, ...state.pages.map((page) => page.items)]) {
-      const index = items.findIndex(after);
-
-      if (index !== -1) {
-        items.splice(index, 0, discussion);
-        this.advanceKey(discussion);
-
-        return before + index === 0;
-      }
-
-      before += items.length;
-    }
-
-    if (this.state.hasNext()) return false;
-
-    state.pages[state.pages.length - 1].items.push(discussion);
     this.advanceKey(discussion);
 
-    return before === 0;
+    return position === 0;
   }
 
   /** Within this column; realtime's own handler takes it off every other list. */
@@ -279,16 +252,6 @@ export default class DiscussionListSource implements DeckColumnSource {
 
   protected shows(discussion: Discussion): boolean {
     return this.state.getPages().some((page) => page.items.some((item) => item.id() === discussion.id()));
-  }
-
-  /**
-   * flarum/sticky pins stickied discussions above the rest of a list filtered
-   * by one tag alone on the default sort, as on a tag's page.
-   */
-  protected pinsSticky(): boolean {
-    const filters = Object.keys(this.state.requestParams().filter ?? {});
-
-    return filters.length === 1 && filters[0] === 'tag' && !this.state.currentSort();
   }
 
   /** "To the top" only means something when the column is ordered by activity. */
@@ -336,21 +299,11 @@ export default class DiscussionListSource implements DeckColumnSource {
   }
 
   /**
-   * `DiscussionListState.addDiscussion()` can't be used here: it removes the
-   * discussion through an emitter shared by every list, so it would vanish
-   * from the other columns and the index. This moves it within this list only.
+   * Not `addDiscussion()`: it takes the discussion off every other list, so it
+   * would vanish from the other columns and the index.
    */
   protected moveToTop(discussion: Discussion): void {
-    const state = this.state as any as { pages: { items: Discussion[] }[]; extraDiscussions: Discussion[] };
-    const id = discussion.id();
-
-    [...state.pages, { items: state.extraDiscussions }].forEach((page) => {
-      const index = page.items.findIndex((item) => item.id() === id);
-
-      if (index !== -1) page.items.splice(index, 1);
-    });
-
-    state.extraDiscussions.unshift(discussion);
+    this.state.moveToTop(discussion);
   }
 
   protected snapshot(): void {

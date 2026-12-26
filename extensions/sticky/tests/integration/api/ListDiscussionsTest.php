@@ -321,4 +321,36 @@ class ListDiscussionsTest extends TestCase
             'PHP_INT_MAX offset as guest' => [['offset' => (string) PHP_INT_MAX], null],
         ];
     }
+
+    /**
+     * The frontend pins the same discussions when it adds new activity to a
+     * loaded list, so it has to know how this forum pins them.
+     */
+    #[Test]
+    #[DataProvider('pinSettingsProvider')]
+    public function the_forum_is_told_how_all_discussions_pins_sticky(array $settings, bool $pin, bool $onlyUnread)
+    {
+        foreach ($settings as $key => $value) {
+            $this->setting($key, $value);
+        }
+
+        $response = $this->send($this->request('GET', '/api'));
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(200, $response->getStatusCode(), $body);
+
+        $attributes = json_decode($body, true)['data']['attributes'];
+
+        $this->assertSame($pin, $attributes['pinStickyOnAllDiscussions']);
+        $this->assertSame($onlyUnread, $attributes['onlyStickyUnreadDiscussions']);
+    }
+
+    public static function pinSettingsProvider(): array
+    {
+        return [
+            'by default' => [[], true, true],
+            'pinning off' => [['flarum-sticky.pin_sticky_on_all_discussions' => '0'], false, true],
+            'read ones too' => [['flarum-sticky.only_sticky_unread_discussions' => '0'], true, false],
+        ];
+    }
 }
