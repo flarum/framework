@@ -39,6 +39,7 @@ import IHistory from './IHistory';
 import IExtender from './extenders/IExtender';
 import AccessToken from './models/AccessToken';
 import SearchManager from './SearchManager';
+import ExternalAssetManager, { type ExternalAssetsPayload } from './ExternalAssetManager';
 import ThemeMode, { ColorScheme, type ColorSchemeData } from './components/ThemeMode';
 import { fromColorSchemePreference } from './utils/colorSchemePreference';
 import { prepareSkipLinks } from './utils/a11y';
@@ -153,6 +154,7 @@ export interface ApplicationData {
   session: { userId: number; csrfToken: string };
   /** Token representing the compiled asset revisions the page booted with. */
   assetsRevision?: string;
+  externalAssets?: ExternalAssetsPayload;
   maintenanceMode?: MaintenanceMode;
   bisecting?: boolean;
   [key: string]: unknown;
@@ -225,6 +227,12 @@ export default class Application {
   });
 
   search!: SearchManager;
+
+  /**
+   * Manages third-party external scripts and stylesheets with deduplication,
+   * ordered CDN fallbacks, SRI, timeouts, and overrides.
+   */
+  externalAssets: ExternalAssetManager = new ExternalAssetManager();
 
   /**
    * A local cache that can be used to store data at the application level, so
@@ -349,6 +357,9 @@ export default class Application {
   public load(payload: Application['data']) {
     this.data = payload;
     this.translator.setLocale(payload.locale);
+    if (payload.externalAssets) {
+      this.externalAssets.hydrate(payload.externalAssets);
+    }
   }
 
   protected initialize(): CallableFunction[] {

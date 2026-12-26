@@ -18,6 +18,7 @@ import Switch from '../../common/components/Switch';
 import Select from '../../common/components/Select';
 import classList from '../../common/utils/classList';
 import ExtensionBisect from './ExtensionBisect';
+import ExternalAssetsSettings from './ExternalAssetsSettings';
 import { DatabaseDriver } from '../AdminApplication';
 import type { AccessTokenLifetime } from '../AdminApplication';
 import { DURATION_UNITS, toDuration, toSeconds, type DurationUnit } from '../../common/utils/duration';
@@ -90,6 +91,12 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
         label: app.translator.trans('core.admin.advanced.sessions.section_label'),
         items: ['sessions'],
       },
+      {
+        id: 'external_assets',
+        icon: 'fas fa-globe',
+        label: app.translator.trans('core.admin.advanced.external_assets.section_label'),
+        items: ['external_assets'],
+      },
     ];
   }
 
@@ -121,6 +128,8 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
     items.add('queue', this.queue(), 70);
 
     items.add('sessions', this.sessions(), 60);
+
+    items.add('external_assets', <ExternalAssetsSettings setting={this.setting.bind(this)} />, 55);
 
     return items;
   }
@@ -751,6 +760,14 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
         label: app.translator.trans('core.admin.advanced.queue.backoff_label', {}, true),
         help: app.translator.trans('core.admin.advanced.queue.backoff_help', {}, true),
         visible: () => (app.data.queueDriver || 'sync') === 'database',
+      },
+    ]);
+
+    index('external_assets', [
+      {
+        id: 'external_assets_overrides',
+        label: app.translator.trans('core.admin.advanced.external_assets.assets_heading', {}, true),
+        help: app.translator.trans('core.admin.advanced.external_assets.assets_help', {}, true),
       },
     ]);
   }

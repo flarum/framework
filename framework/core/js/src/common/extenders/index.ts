@@ -7,6 +7,7 @@ import Notification from './Notification';
 import ThemeMode from './ThemeMode';
 import Admin from './Admin';
 import Conditional from './Conditional';
+import ExternalAssets from './ExternalAssets';
 
 const extenders = {
   Model,
@@ -18,6 +19,7 @@ const extenders = {
   ThemeMode,
   Admin,
   Conditional,
+  ExternalAssets,
 };
 
 export default extenders;

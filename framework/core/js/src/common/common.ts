@@ -111,6 +111,7 @@ import './Component';
 import './Translator';
 import './Model';
 import './Application';
+import './ExternalAssetManager';
 import './Fragment';
 
 // Split into chunks of their own, in both the forum and the admin, and loaded

@@ -18,6 +18,7 @@ use Flarum\Foundation\Config;
 use Flarum\Foundation\FontAwesome;
 use Flarum\Foundation\MaintenanceMode;
 use Flarum\Frontend\Document;
+use Flarum\Frontend\ExternalAssets\ExternalAssetManager;
 use Flarum\Group\Permission;
 use Flarum\Http\AccessToken;
 use Flarum\Http\SessionConfig;
@@ -237,6 +238,8 @@ class AdminPayload
                 'kit_url' => $this->fontAwesome->kitUrl(),
             ];
         }
+
+        $document->payload['externalAssetsAdmin'] = $this->container->make(ExternalAssetManager::class)->toAdminPayload();
     }
 
     protected function getSearchDrivers(): array

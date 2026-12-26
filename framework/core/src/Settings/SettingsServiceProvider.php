@@ -10,6 +10,7 @@
 namespace Flarum\Settings;
 
 use Flarum\Foundation\AbstractServiceProvider;
+use Flarum\Frontend\ExternalAssets\ExternalAssetManager;
 use Flarum\Mail\EmailLogo;
 use Flarum\Settings\Event\Saving;
 use Illuminate\Contracts\Container\Container;
@@ -55,6 +56,7 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'mail_suppress_bounced' => false,
             'fontawesome_source' => 'local',
             'fontawesome_forced_style' => '',
+            ExternalAssetManager::OVERRIDES_SETTING => '{}',
             'maintenance_mode' => 'none',
             'show_language_selector' => true,
             'show_theme_selector' => true,

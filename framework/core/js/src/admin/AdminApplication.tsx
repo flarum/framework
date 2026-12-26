@@ -7,6 +7,7 @@ import AdminNav from './components/AdminNav';
 import AdminRegistry from './utils/AdminRegistry';
 import IHistory from '../common/IHistory';
 import SearchManager from '../common/SearchManager';
+import type { ExternalAssetSource, ExternalAssetType } from '../common/ExternalAssetManager';
 import SearchState from '../common/states/SearchState';
 import app from './app';
 import BasicsPage from './components/BasicsPage';
@@ -89,6 +90,8 @@ export interface AdminApplicationData extends ApplicationData {
     kit_url: string | null;
   };
 
+  externalAssetsAdmin?: ExternalAssetsAdminData;
+
   dbDriver: DatabaseDriver;
   dbVersion: string;
   dbDriverMismatch: string | null;
@@ -125,6 +128,24 @@ export interface AccessTokenLifetime {
   type: string;
   /** How long tokens of this type last, in seconds. Zero means they never expire. */
   lifetime: number;
+}
+
+export interface ExternalAssetAdminItem {
+  id: string;
+  type: ExternalAssetType;
+  label: string | null;
+  extension: string | null;
+  frontends: string[];
+  defaultSources: ExternalAssetSource[];
+}
+
+export interface ExternalAssetsAdminData {
+  assets: ExternalAssetAdminItem[];
+  byConfig: boolean;
+  config?: {
+    overrides: Record<string, ExternalAssetSource[]>;
+    timeout: number | null;
+  };
 }
 
 export default class AdminApplication extends Application {

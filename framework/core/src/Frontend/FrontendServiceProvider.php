@@ -13,6 +13,7 @@ use Flarum\Extension\Event\Disabled;
 use Flarum\Extension\Event\Enabled;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Foundation\AbstractServiceProvider;
+use Flarum\Foundation\Config;
 use Flarum\Foundation\Event\ClearingCache;
 use Flarum\Foundation\FontAwesome;
 use Flarum\Foundation\Paths;
@@ -22,6 +23,7 @@ use Flarum\Frontend\Compiler\Source\SourceCollector;
 use Flarum\Frontend\Compiler\VersionerInterface;
 use Flarum\Frontend\Driver\BasicTitleDriver;
 use Flarum\Frontend\Driver\TitleDriverInterface;
+use Flarum\Frontend\ExternalAssets\ExternalAssetManager;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
 use Flarum\Http\UrlGenerator;
@@ -52,6 +54,13 @@ class FrontendServiceProvider extends AbstractServiceProvider
 
         $this->container->singleton('flarum.assets', function (Container $container) {
             return new AssetManager($container, $container->make(LocaleManager::class));
+        });
+
+        $this->container->singleton(ExternalAssetManager::class, function (Container $container) {
+            return new ExternalAssetManager(
+                $container->make(Config::class),
+                $container->make(SettingsRepositoryInterface::class)
+            );
         });
 
         $this->container->singleton('flarum.assets.factory', function (Container $container) {
@@ -91,6 +100,13 @@ class FrontendServiceProvider extends AbstractServiceProvider
 
                 $frontend->content($container->make(Content\Assets::class)->forFrontend($name), 190);
                 $frontend->content($container->make(Content\CorePayload::class), 180);
+                $frontend->content(function (Document $document) use ($container, $name) {
+                    $payload = $container->make(ExternalAssetManager::class)->toFrontendPayload($name);
+
+                    if ($payload !== null) {
+                        $document->payload['externalAssets'] = $payload;
+                    }
+                }, 175);
                 $frontend->content($container->make(Content\Meta::class), 170);
 
                 $frontend->content(function (Document $document) use ($container) {
