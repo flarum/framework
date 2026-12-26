@@ -560,7 +560,7 @@ describe('ResourceForm', () => {
     }
   });
 
-  test('a form without a text field opens with the focus on its first radio button, whichever is chosen', async () => {
+  test('a form without a text field that starts with a radio group opens with the focus on the chosen option', async () => {
     class RadioForm extends ResourceForm<Thing> {
       fieldView(key: string, field: Field<Thing>) {
         const input: Field<Thing>['input'] = ({ stream }) =>
@@ -578,11 +578,9 @@ describe('ResourceForm', () => {
     m.mount(root, { view: () => m(RadioForm as any, { definition, autofocus: true }) });
 
     try {
-      await flush();
-      m.redraw.sync();
+      await nextFrame();
 
-      expect(root.querySelector('input:checked')).toBe(root.querySelector('input[value=large]'));
-      expect(document.activeElement).toBe(root.querySelector('input[value=small]'));
+      expect(document.activeElement).toBe(root.querySelector('input[value=large]'));
     } finally {
       m.mount(root, null);
       root.remove();

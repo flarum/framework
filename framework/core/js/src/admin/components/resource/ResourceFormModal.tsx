@@ -65,6 +65,11 @@ export default class ResourceFormModal<
     }
   }
 
+  /** Focuses by the form's own rule, not the first input of the modal. */
+  onready(): void {
+    focusFirstControl(this.element.querySelector('.ResourceForm'));
+  }
+
   /** `novalidate`, so the browser never blocks a submit the server would accept. */
   wrapper(children: Mithril.Children): Mithril.Children {
     return (

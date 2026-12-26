@@ -4,13 +4,14 @@ import { app } from '../../../../src/admin';
 import ResourceFormModal from '../../../../src/admin/components/resource/ResourceFormModal';
 import RequestError from '../../../../src/common/utils/RequestError';
 import EditUserModal from '../../../../src/common/components/EditUserModal';
+import ModalManager from '../../../../src/common/components/ModalManager';
 import { extend } from '../../../../src/common/extend';
 import type User from '../../../../src/common/models/User';
 import type ItemList from '../../../../src/common/utils/ItemList';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import type { Field, FieldError } from '../../../../src/common/resource/types';
-import { bootAdmin, modalAttrs, render, schemaDocument } from '../../../unit/common/resource/fixtures';
+import { bootAdmin, descriptor, fd, modalAttrs, render, schemaDocument } from '../../../unit/common/resource/fixtures';
 import { usersDescriptor } from '../fixtures/usersDescriptor';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -225,6 +226,53 @@ describe('ResourceFormModal', () => {
     expect(out).toHaveElement('.ResourceForm-field--username.has-error');
     expect(out).toContainRaw('German name taken');
     expect(modal.formState!.fieldErrors('username')).toEqual([expect.objectContaining({ message: 'German name taken', path: 'de' })]);
+  });
+
+  test('every opening puts the focus on the first text field, whether the fields are drawn before or after the transition ends', async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+
+    request.mockImplementation(async () => {
+      await answered;
+
+      return schemaDocument(descriptor([fd('isEmailConfirmed', 'boolean'), fd('username', 'string')]), 'users');
+    });
+
+    // jsdom lays nothing out, so the focus trap would find nothing visible to focus.
+    jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
+
+    // In the document, because detached elements can't take focus.
+    const root = document.body.appendChild(document.createElement('div'));
+    m.mount(root, { view: () => m(ModalManager, { state: app.modal }) });
+
+    const show = () => app.modal.show(ResourceFormModal, { definition: new ResourceDefinition<User>('users'), model: user });
+    const dialog = () => root.querySelector('.ResourceFormModal');
+    const username = () => root.querySelector('input[name=username]');
+    const until = async (condition: () => unknown) => {
+      while (!condition()) await flush();
+    };
+
+    try {
+      await show();
+      await until(dialog);
+      dialog()!.dispatchEvent(new Event('transitionend'));
+      answer();
+      await until(username);
+      expect(document.activeElement).toBe(username());
+
+      app.modal.close();
+      await until(() => !dialog());
+
+      await show();
+      await until(username);
+      dialog()!.dispatchEvent(new Event('transitionend'));
+      expect(document.activeElement).toBe(username());
+    } finally {
+      app.modal.close();
+      await until(() => !dialog());
+      m.mount(root, null);
+      root.remove();
+    }
   });
 
   describe('focus after a save that was not accepted', () => {
