@@ -14,6 +14,7 @@ use Flarum\Forum\Branding\ShortName;
 use Flarum\Forum\Branding\SplashScreen;
 use Flarum\Forum\Branding\WebManifest;
 use Flarum\Foundation\AbstractValidator;
+use Flarum\Frontend\ExternalAssets\ExternalAssetManager;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Mail\EmailLogo;
 use Illuminate\Contracts\Container\Container;
@@ -54,6 +55,15 @@ class SettingsValidator extends AbstractValidator
             $rules['app_start_page'][] = function (string $attribute, mixed $value, Closure $fail) {
                 if (! is_string($value) || ! $this->container->make(WebManifest::class)->isStartPage($value)) {
                     $fail('validation.in')->translate();
+                }
+            };
+        }
+
+        if (array_key_exists(ExternalAssetManager::OVERRIDES_SETTING, $rules)) {
+            $rules[ExternalAssetManager::OVERRIDES_SETTING][] = function (string $attribute, mixed $value, Closure $fail) {
+                $error = ExternalAssetManager::validateOverridesJson($value);
+                if ($error !== null) {
+                    $fail($error);
                 }
             };
         }

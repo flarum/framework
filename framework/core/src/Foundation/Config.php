@@ -155,6 +155,13 @@ readonly class Config implements ArrayAccess
         return $this->data['fontawesome']['kit_url'] ?? null;
     }
 
+    public function externalAssets(): array
+    {
+        $config = $this->data['external_assets'] ?? null;
+
+        return is_array($config) ? $config : [];
+    }
+
     private function requireKeys(mixed ...$keys): void
     {
         foreach ($keys as $key) {
