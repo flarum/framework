@@ -624,7 +624,6 @@ describe('ResourceForm', () => {
     let root: HTMLElement;
 
     beforeEach(() => {
-      // In the document, because detached elements can't take focus.
       root = document.body.appendChild(document.createElement('div'));
     });
 

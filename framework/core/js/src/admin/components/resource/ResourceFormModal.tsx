@@ -70,7 +70,7 @@ export default class ResourceFormModal<
     this.focusFirstField();
   }
 
-  /** Selects the field's text only when this gives it the focus, as text typed since then must stay unselected. */
+  /** Selects the field's text only when this call gives it the focus: by a later call, the user may have typed into it. */
   protected focusFirstField(): void {
     const active = document.activeElement;
 
