@@ -222,11 +222,11 @@ module.exports = function autoExportLoader(source) {
 
   // Get the path of the module to be exported
   // relative to the src directory.
-  // Example: src/forum/components/UserCard.js => forum/components
+  // Example: src/forum/components/UserCard.js => forum/components/
   const pathToModule = path
     .relative(path.resolve(this.rootContext, 'src'), this.resourcePath)
     .replaceAll(path.sep, '/')
-    .replace(/[A-Za-z_]+\.[A-Za-z_]+$/, '');
+    .replace(/[^/]+$/, '');
 
   return addAutoExports(source, pathToModule, moduleName);
 };

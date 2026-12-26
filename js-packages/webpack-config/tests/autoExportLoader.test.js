@@ -140,3 +140,10 @@ test('Named exports are registered under their whole names, digits and all', asy
   expect(module.value.$field).toBe('field');
   expect(module.value.título).toBe('title');
 });
+
+test.each(['a11y', 'Vec2', 'kebab-case', 'dotted.name', '$dollar'])(
+  'A module in a file named %s is registered under its import path',
+  async (name) => {
+    expect(await registered(`src/common/names/${name}.js`)).toEqual([{ id: `common/names/${name}`, value: { value: 'named' } }]);
+  }
+);
