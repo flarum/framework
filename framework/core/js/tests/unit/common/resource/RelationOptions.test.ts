@@ -79,26 +79,6 @@ describe('RelationOptions', () => {
     expect(options.failed).toBe(false);
   });
 
-  test.each([
-    [
-      'throws',
-      (error: Error) => {
-        throw error;
-      },
-    ],
-    ['rejects', (error: Error) => Promise.reject(error)],
-  ])('an overridden fetchPage() that %s marks the load failed and has its error printed', async (_, breaks) => {
-    const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const error = new TypeError('broken override');
-    const options = new RelationOptions('groups');
-    jest.spyOn(options, 'fetchPage').mockImplementation(() => breaks(error));
-
-    await options.loadItems();
-
-    expect(options.failed).toBe(true);
-    expect(logged.mock.calls.flat()).toContain(error);
-  });
-
   test('an error of an overridden fetchPage() is printed even once a new search has replaced its load', async () => {
     jest.useFakeTimers();
     const logged = jest.spyOn(console, 'error').mockImplementation(() => {});

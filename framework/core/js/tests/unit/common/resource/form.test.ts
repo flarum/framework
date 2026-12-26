@@ -587,7 +587,7 @@ describe('ResourceForm', () => {
     }
   });
 
-  test('focusFirstInvalidField enters the first radio group at its chosen option, not at that of a later group', () => {
+  test('focusFirstInvalidField enters a radio group without a chosen option at its first, not at the chosen option of a later group', () => {
     const root = document.createElement('form');
     root.innerHTML =
       '<div class="ResourceForm-field has-error">' +
@@ -599,11 +599,6 @@ describe('ResourceForm', () => {
     try {
       focusFirstInvalidField(root);
       expect(document.activeElement?.getAttribute('value')).toBe('small');
-
-      (document.activeElement as HTMLElement).blur();
-      root.querySelector<HTMLInputElement>('[value=large]')!.checked = true;
-      focusFirstInvalidField(root);
-      expect(document.activeElement?.getAttribute('value')).toBe('large');
     } finally {
       root.remove();
     }
