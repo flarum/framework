@@ -16,7 +16,8 @@ import RelationInput from '../../../../src/common/resource/inputs/RelationInput'
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import { patchFilter } from '../../../../src/common/resource/fieldsFromDescriptor';
 import type { Filter } from '../../../../src/common/resource/types';
-import type ItemList from '../../../../src/common/utils/ItemList';
+import type Mithril from 'mithril';
+import ItemList from '../../../../src/common/utils/ItemList';
 import { bootAdmin, descriptor, fd, requestError, schemaDocument } from '../../../unit/common/resource/fixtures';
 
 class Gadget extends Model {}
@@ -760,6 +761,43 @@ describe('ResourceTable toolbar', () => {
     out.redraw();
 
     expect(texts()).toEqual(expect.arrayContaining(['plain text', 'Owner 7', 'Owner 8', 'onetwo']));
+  });
+
+  describe('the items of a filter that an extension returns from an `ItemList`', () => {
+    const item = (name: string) => `.ResourceTable-filterPanel .Dropdown-menu > li.item-${name}`;
+    let names: string[];
+
+    beforeEach(() => {
+      names = ['note', 'help'];
+
+      const original = ResourceFilterBar.prototype.menuItems;
+      jest.spyOn(ResourceFilterBar.prototype, 'menuItems').mockImplementation(function (this: ResourceFilterBar, key, filter) {
+        if (key !== 'owner') return original.call(this, key, filter);
+
+        const items = new ItemList<Mithril.Children>();
+        names.forEach((name) => items.add(name, m('span', name)));
+
+        return items.toArray();
+      });
+    });
+
+    test('have the class of their name', async () => {
+      const { out } = await rendered();
+
+      expect(out.find(item('note'))).toHaveLength(1);
+      expect(out.first(item('help')).textContent).toBe('help');
+    });
+
+    test('keep their element when another one is added above them', async () => {
+      const { out } = await rendered();
+      const help = out.find('.ResourceTable-filterGroupItem--owner').at(-1);
+
+      names.unshift('news');
+      out.redraw();
+
+      expect(out.find('.ResourceTable-filterGroupItem--owner')).toHaveLength(3);
+      expect(out.find('.ResourceTable-filterGroupItem--owner').at(-1) === help).toBe(true);
+    });
   });
 
   test('the settings menu holds the column toggles, "Export CSV" and the phone sort select', async () => {

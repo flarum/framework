@@ -210,23 +210,32 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
   /**
    * Keeps a redraw from reusing an item, and the focus in it, for another one when a list above it changes.
-   * An item is told apart by its own key or its `data-value`, any other, even an empty one, by its place among those without either.
+   * An item is told apart by its own key, its name in an `ItemList` or its `data-value`, any other, even an empty one, by its place among those without any of them.
    */
   protected withKeys(group: string, items: Mithril.Children[]): Mithril.Children[] {
     const counts: Record<string, number> = {};
 
     return items.map((item) => {
-      const { key: ownKey, tag, attrs, itemClassName } = (item || {}) as Mithril.Vnode<Mithril.Attributes> & { tag: any; itemClassName?: string };
-      const name = ownKey ?? attrs?.['data-value'];
+      const {
+        key: ownKey,
+        tag,
+        attrs,
+        itemName,
+        itemClassName,
+      } = (item || {}) as Mithril.Vnode<Mithril.Attributes> & { tag: any; itemName?: string; itemClassName?: string };
+      const name = ownKey ?? itemName ?? attrs?.['data-value'];
       const id = name === undefined ? group : `${group}=${name}`;
       const key = `${id} ${(counts[id] = (counts[id] ?? 0) + 1)}`;
 
       if (!item) return item;
 
-      // listItems() renders a separator itself, any other item in an `<li>` with the key and classes of the fragment.
+      // listItems() renders a separator itself, any other item in an `<li>` with the key, name and classes of the fragment.
       if (tag?.isListItem) return { ...(item as Mithril.Vnode), attrs: { ...attrs, key } };
 
-      return m.fragment({ key, itemClassName: classList(attrs?.itemClassName || itemClassName, tag?.isActive?.(attrs) && 'active') }, [item]);
+      return Object.assign(
+        m.fragment({ key, itemClassName: classList(attrs?.itemClassName || itemClassName, tag?.isActive?.(attrs) && 'active') }, [item]),
+        { itemName }
+      );
     });
   }
 
