@@ -296,7 +296,7 @@ function container(): StepRunner
     $c = new Container();
     Container::setInstance($c);
     $paths = new Paths(['base' => Kill::$site, 'public' => Kill::$site, 'storage' => site('storage'), 'vendor' => site('vendor')]);
-    $store = new RunStore($t, site('storage/extension-manager/runs'), site('vendor'));
+    $store = new RunStore($t, site('storage/extension-manager/runs'), site('vendor'), Kill::$site);
     $db = db();
 
     $runner = new StepRunner($t, $store, new class($t, $paths) implements StepsFactory {
@@ -456,8 +456,8 @@ function build(bool $core): void
     write(site('composer.json'), '{"require":{}}');
     write("$work/composer.json.before", '{"require":{}}');
     write("$work/composer.lock.before", $lock($old));
-    write("$work/plan.json", (string) json_encode(['changes' => $changes, 'sources' => []]));
     write(site('composer.lock'), $lock($new));
+    write("$work/plan.json", (string) json_encode(['changes' => $changes, 'sources' => [], 'manifests' => SavedManifests::hashes(Kill::$site)]));
     write(site('vendor/composer/installed.json'), (string) json_encode(['packages' => []]));
     autoloader(array_map(fn ($n, $v): array => ['name' => $n, 'version' => $v], array_keys($old), $old));
 

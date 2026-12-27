@@ -85,6 +85,8 @@ class Resolver
             'sources' => $diff->sources($after),
             'reasons' => $diff->reasons($changes, $after, $this->requested),
             'abandoned' => $abandoned,
+            // What Composer wrote, for RunStore to tell whether they have changed since.
+            'manifests' => SavedManifests::hashes($this->installPath),
         ]);
 
         return $changes === [] ? $this->nothingChanged() : $this->describe($changes, $raised, $abandoned);

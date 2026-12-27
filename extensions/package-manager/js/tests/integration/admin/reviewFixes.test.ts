@@ -165,6 +165,29 @@ describe('the run panel', () => {
     expect(text(modals[0].message)).toContain('2 changes');
   });
 
+  test('says why an update can no longer be undone, in place of the button', () => {
+    const panel = (over: object) =>
+      mq(RunPanel, {
+        run: run({ state: 'done', undoable: true, undoRefused: null, ...over }),
+        driver: null,
+        busy: false,
+        stale: false,
+        rollbackNote: null,
+        onprogress: () => {},
+        ondone: () => {},
+        onrollback: () => {},
+        ondismiss: () => {},
+      });
+
+    const undoable = panel({});
+    undoable.should.contain('Undo this update');
+    undoable.should.not.have('.ExtensionManager-runNotice');
+
+    const refused = panel({ undoable: false, undoRefused: 'Composer has been here' });
+    refused.should.not.contain('Undo this update');
+    expect(refused.find('.ExtensionManager-runNotice')[0].textContent).toContain('Composer has been here');
+  });
+
   test('puts a failure in an alert region and progress in one polite status region', () => {
     const failed = mq(RunPanel, {
       run: run({ state: 'failed', error: 'boom', errorPhase: 'apply', errorItem: 'acme/one' }),
@@ -401,6 +424,32 @@ describe('History', () => {
 
     buttons[0].click();
     expect(undone).toEqual([1]);
+  });
+
+  test('says why the dismissed latest update can no longer be undone, on its entry only', () => {
+    const page: any = new (ExtensionManagerPage as any)();
+    page.run = run({ state: 'done', undoable: false, undoRefused: 'Composer has been here' });
+
+    page.dismissed = false;
+    expect(page.undoRefusedInHistory()).toBeNull();
+
+    page.dismissed = true;
+    const out = mq(HistoryTab, {
+      history: [
+        { id: 'r1', at: 1, state: 'done', mode: 'update' },
+        { id: 'r0', at: 0, state: 'done', mode: 'update' },
+      ],
+      installed: [],
+      undoable: page.undoableFromHistory(),
+      undoRefused: page.undoRefusedInHistory(),
+      onundo: () => {},
+    });
+
+    out.should.not.have('.ExtensionManager-historyUndo');
+    expect(out.find('.ExtensionManager-historyItem').map((item: HTMLElement) => item.textContent?.includes('Composer has been here'))).toEqual([
+      true,
+      false,
+    ]);
   });
 
   test('updating all asks about every extension it updates, not only the pinned ones', async () => {
