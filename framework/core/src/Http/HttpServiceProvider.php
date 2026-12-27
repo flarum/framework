@@ -13,6 +13,7 @@ use Flarum\Discussion\Discussion;
 use Flarum\Discussion\IdWithTransliteratedSlugDriver;
 use Flarum\Discussion\Utf8SlugDriver;
 use Flarum\Foundation\AbstractServiceProvider;
+use Flarum\Foundation\Config;
 use Flarum\Http\Access\ScopeAccessTokenVisibility;
 use Flarum\Http\Middleware\CheckCsrfToken;
 use Flarum\Settings\SettingsRepositoryInterface;
@@ -69,6 +70,10 @@ class HttpServiceProvider extends AbstractServiceProvider
 
         $this->container->bind(SlugManager::class, function (Container $container): SlugManager {
             return new SlugManager($container->make('flarum.http.selectedSlugDrivers'));
+        });
+
+        $this->container->bind(ReturnUrlValidator::class, function (Container $container): ReturnUrlValidator {
+            return new ReturnUrlValidator($container->make(Config::class));
         });
 
         $this->container->singleton('flarum.http.access_token_types', function (): array {

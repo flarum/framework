@@ -24,15 +24,15 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 class LogOutViewController implements RequestHandlerInterface
 {
-    protected ReturnUrlValidator $returnUrl;
+    protected ReturnUrlValidator $returnUrlValidator;
 
     public function __construct(
         protected Factory $view,
         protected UrlGenerator $url,
         protected Config $config,
-        ?ReturnUrlValidator $returnUrl = null
+        ?ReturnUrlValidator $returnUrlValidator = null
     ) {
-        $this->returnUrl = $returnUrl ?? new ReturnUrlValidator($config);
+        $this->returnUrlValidator = $returnUrlValidator ?? new ReturnUrlValidator($config);
     }
 
     public function handle(Request $request): ResponseInterface
@@ -61,11 +61,11 @@ class LogOutViewController implements RequestHandlerInterface
 
     protected function sanitizeReturnUrl(string $url, string $base): Uri
     {
-        return $this->returnUrl->sanitize($url, $base, $this->getAllowedRedirectDomains());
+        return $this->returnUrlValidator->sanitize($url, $base, $this->getAllowedRedirectDomains());
     }
 
     protected function getAllowedRedirectDomains(): array
     {
-        return $this->returnUrl->allowedHosts();
+        return $this->returnUrlValidator->allowedHosts();
     }
 }
