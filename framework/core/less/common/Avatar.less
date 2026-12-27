@@ -12,6 +12,9 @@
   height: var(--size);
   border-radius: 100%;
   font-size: calc(~"var(--size) / 2");
+  // One character can be wider than the avatar: emoji joined to others, which
+  // are drawn side by side where the font has no image for them together.
+  overflow: clip;
 
   img {
     display: inline-block;

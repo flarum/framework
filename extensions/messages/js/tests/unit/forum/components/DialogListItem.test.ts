@@ -109,9 +109,20 @@ describe('a direct conversation in the list', () => {
   });
 });
 
+it('shortens a long last message without cutting a character in half', () => {
+  const dialog = conversation('direct', ['41'], '41', 'Messaging user41');
+  dialog.lastMessage()!.pushAttributes({ contentHtml: '<p>' + 'a'.repeat(79) + '𠮷b</p>' });
+
+  const preview = mq(DialogListItem, { dialog }).first('.DialogListItem-lastMessage').textContent;
+
+  expect(preview).toBe('a'.repeat(79) + '...');
+});
+
 it('uses the addressed Group badge in the conversation list', () => {
   const dialog = conversation('group', [], '1', 'Moderators');
-  app.store.pushPayload({ data: { type: 'groups', id: '4', attributes: { namePlural: 'Moderators', nameSingular: 'Moderator', icon: 'fas fa-users' } } } as any);
+  app.store.pushPayload({
+    data: { type: 'groups', id: '4', attributes: { namePlural: 'Moderators', nameSingular: 'Moderator', icon: 'fas fa-users' } },
+  } as any);
   dialog.pushData({ relationships: { groups: { data: [{ type: 'groups', id: '4' }] } } });
   const item = mq(DialogListItem, { dialog });
   item.should.have('.DialogListItem-avatar .Badge');
