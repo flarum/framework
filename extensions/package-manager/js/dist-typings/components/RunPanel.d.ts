@@ -1,5 +1,6 @@
 import type { RollbackPayload, Run, StepPayload } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
+import ItemList from 'flarum/common/utils/ItemList';
 import type RequestError from 'flarum/common/utils/RequestError';
 import type Mithril from 'mithril';
 export interface RunPanelAttrs extends ComponentAttrs {
@@ -57,6 +58,18 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     target(packages: string[]): string;
     abandoned(run: Run): JSX.Element | null;
     view(): JSX.Element | null;
+    items(run: Run): ItemList<Mithril.Children>;
+    head(run: Run): JSX.Element;
+    title(run: Run, target: string): Mithril.Children;
+    errorItems(run: Run): ItemList<Mithril.Children>;
+    noticeItems(run: Run): ItemList<Mithril.Children>;
+    notice(content: Mithril.Children, type?: 'info' | 'warning', controls?: Mithril.Children[]): JSX.Element;
+    pausedNotice(): JSX.Element;
+    pausedControlItems(): ItemList<Mithril.Children>;
+    /** Says which problem: an expired session (400 or 401) needs a reload, and says nothing about the update. */
+    unreachable(): Mithril.Children;
+    /** On a finished run undoing is the last resort, so Dismiss leads and Undo is a quiet link. */
+    actionItems(run: Run): ItemList<Mithril.Children>;
     /** The live region's sentence: progress while running, the outcome once it ends, nothing for a failure (the alert says it). */
     announcement(run: Run): string;
     abandonedNews(run: Run): string;

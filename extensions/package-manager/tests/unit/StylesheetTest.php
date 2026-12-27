@@ -22,7 +22,7 @@ use ReflectionClass;
  * and less.js accepts things less.php doesn't: `minmax(min(100%, 280px), 1fr)`
  * is an "incompatible types" error here.
  */
-class StylesheetTest extends TestCase
+final class StylesheetTest extends TestCase
 {
     #[DataProvider('stylesheets')]
     public function test_it_compiles_under_less_php(string $file): void

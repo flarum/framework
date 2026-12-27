@@ -8,7 +8,7 @@ import type { Extension } from 'flarum/admin/AdminApplication';
 import type ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 import UpdateBanner from './components/UpdateBanner';
-import { alertError } from './errors';
+import removeWithExtensionManager from './removeWithExtensionManager';
 
 export { default as extend } from './extend';
 
@@ -51,20 +51,7 @@ function confirmRemove(extension: Extension) {
       confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.remove'),
       danger: true,
     })
-    .then((confirmed) => confirmed && removeWithExtensionManager(extension));
-}
-
-/** Starts a removal, then opens the page that shows its progress. */
-function removeWithExtensionManager(extension: Extension) {
-  app
-    .request({
-      method: 'POST',
-      url: app.forum.attribute('apiUrl') + '/extension-manager/update',
-      body: { packages: [extension.name], mode: 'remove' },
-      errorHandler: alertError('flarum-extension-manager.admin.run.start_failed'),
-    })
-    .then(() => m.route.set(app.route('extension', { id: 'flarum-extension-manager' })))
-    .catch(() => {
-      // Already shown by alertError.
+    .then((confirmed) => {
+      if (confirmed) removeWithExtensionManager(extension);
     });
 }

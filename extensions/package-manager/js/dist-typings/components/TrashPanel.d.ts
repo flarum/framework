@@ -1,4 +1,5 @@
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 import type { TrashPayload } from '../types';
 type TrashAction = 'settings' | 'prune';
@@ -20,6 +21,13 @@ export default class TrashPanel extends Component {
     protected keepRuns: string;
     oninit(vnode: Mithril.Vnode<ComponentAttrs, this>): void;
     view(): JSX.Element;
+    items(d: TrashPayload): ItemList<Mithril.Children>;
+    statItems(d: TrashPayload): ItemList<Mithril.Children>;
+    stat(label: Mithril.Children, value: Mithril.Children): JSX.Element;
+    settings(): JSX.Element;
+    settingItems(): ItemList<Mithril.Children>;
+    saveSettings(): void;
+    pruneButton(d: TrashPayload): JSX.Element;
     confirmPrune(d: TrashPayload): void;
     load(): void;
     /** A change: its outcome is announced through Flarum's alerts, and a refusal in the server's own words. */

@@ -16,7 +16,7 @@ use Flarum\ExtensionManager\Work\ReleaseNotes;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-class ReleaseNotesTest extends TestCase
+final class ReleaseNotesTest extends TestCase
 {
     private string $dir;
 
@@ -64,7 +64,7 @@ class ReleaseNotesTest extends TestCase
         $this->assertSame('https://github.com/acme/widget/releases/tag/v1.5.0', $result['releases'][0]['url']);
 
         // Cached: a second look makes no request.
-        $this->notes()->between($this->update(), function () {
+        $this->notes()->between($this->update(), function (): void {
             $this->fail('asked GitHub again inside the cache window');
         });
     }

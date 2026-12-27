@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
  * of it. Preload must leave every class usable after the package directory is
  * gone.
  */
-class PreloadTest extends TestCase
+final class PreloadTest extends TestCase
 {
     public function test_every_class_is_still_usable_after_the_package_directory_is_removed(): void
     {

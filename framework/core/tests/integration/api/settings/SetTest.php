@@ -129,7 +129,7 @@ class SetTest extends TestCase
 
     private function extendWithRule(string $key, array $rule, string $how): void
     {
-        $this->extend((new Extend\Validator(SettingsValidator::class))->configure(function ($flarumValidator, $validator) use ($key, $rule, $how) {
+        $this->extend((new Extend\Validator(SettingsValidator::class))->configure(function ($flarumValidator, $validator) use ($key, $rule, $how): void {
             $rules = [$key => $rule];
 
             match ($how) {
@@ -318,5 +318,66 @@ class SetTest extends TestCase
         );
 
         $this->assertEquals(422, $response->getStatusCode());
+    }
+
+    /**
+     * An empty value means the default, and the Advanced page sends one for
+     * fields nobody has filled in, whichever setting is being changed.
+     */
+    #[Test]
+    #[DataProvider('numberSettings')]
+    public function number_settings_accept_a_whole_number_in_range_or_nothing(string $key, string $lowest)
+    {
+        foreach ([$lowest, '5000', ''] as $value) {
+            $this->assertEquals(204, $this->saveSetting($key, $value), "$key should accept '$value'");
+            $this->assertSame($value, $this->app->getContainer()->make('flarum.settings')->get($key));
+        }
+    }
+
+    #[Test]
+    #[DataProvider('numberSettings')]
+    public function number_settings_refuse_anything_else(string $key, string $lowest)
+    {
+        foreach ([(string) ($lowest - 1), '-5', '0.5', '40.5', 'abc'] as $value) {
+            $this->assertEquals(422, $this->saveSetting($key, $value), "$key should refuse '$value'");
+            $this->assertNull($this->app->getContainer()->make('flarum.settings')->get($key));
+        }
+    }
+
+    /**
+     * Beyond these, dates before the year 0 and overflowing cookie lifetimes
+     * fail every request, so the setting couldn't be changed back.
+     */
+    #[Test]
+    public function session_lengths_are_limited_to_a_hundred_years()
+    {
+        foreach (['session.lifetime' => 52560000, 'session.tokens.session' => 3153600000] as $key => $longest) {
+            $this->assertEquals(204, $this->saveSetting($key, (string) $longest));
+            $this->assertEquals(422, $this->saveSetting($key, (string) ($longest + 1)));
+        }
+    }
+
+    public static function numberSettings(): array
+    {
+        return [
+            'session length' => ['session.lifetime', '1'],
+            'sign-in length' => ['session.tokens.session', '0'],
+            'length of a token type an extension adds' => ['session.tokens.acme', '0'],
+            'job retries' => ['database-queue.retries', '1'],
+            'worker memory' => ['database-queue.memory', '32'],
+            'job timeout' => ['database-queue.timeout', '1'],
+            'rest between jobs' => ['database-queue.rest', '0'],
+            'backoff' => ['database-queue.backoff', '0'],
+        ];
+    }
+
+    private function saveSetting(string $key, string $value): int
+    {
+        return $this->send(
+            $this->request('POST', '/api/settings', [
+                'authenticatedAs' => 1,
+                'json' => [$key => $value],
+            ])
+        )->getStatusCode();
     }
 }

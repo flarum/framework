@@ -266,7 +266,7 @@ class ThemeImages
                 return;
             }
 
-            if (! $missing) {
+            if ($missing === []) {
                 continue;
             }
 

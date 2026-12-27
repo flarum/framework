@@ -37,7 +37,7 @@ use PHPUnit\Framework\TestCase;
  * with autoload.files) is covered by the env-matrix kill scenario; Composer is
  * faked here.
  */
-class SwapTest extends TestCase
+final class SwapTest extends TestCase
 {
     private const COUNT = 40;
 
@@ -97,7 +97,7 @@ class SwapTest extends TestCase
 
         $this->assertSame('finished', $this->unfinished()->settle(Swapping::FORWARD));
 
-        foreach ($this->names() as $i => $name) {
+        foreach ($this->names() as $name) {
             $this->assertSame("new $name", $this->content("vendor/$name"), "$name was not swapped");
         }
         $this->assertSame('old acme/p20', trim((string) file_get_contents($this->site('storage/extension-manager/trash/acme+p20@1.0.0/file.txt'))));

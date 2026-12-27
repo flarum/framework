@@ -26,6 +26,9 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
   searchDriverOptions: Record<string, Record<string, string>> = {};
   urlRequestedModalHasBeenShown = false;
 
+  /** Token lifetimes being edited, as typed: seconds alone can't tell an empty field or the chosen unit. */
+  protected editedTokenLifetimes: Record<string, { value: string; unit: DurationUnit }> = {};
+
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
@@ -205,9 +208,12 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
 
   tokenLifetimeControl(token: AccessTokenLifetime) {
     const setting = this.setting(`session.tokens.${token.type}`, String(token.lifetime));
-    const current = toDuration(Number(setting()) || token.lifetime);
+    const current = this.editedTokenLifetimes[token.type] ?? this.savedTokenLifetime(setting(), token);
 
-    const update = (value: number, unit: DurationUnit) => setting(String(toSeconds(value, unit)));
+    const update = (value: string, unit: DurationUnit) => {
+      this.editedTokenLifetimes[token.type] = { value, unit };
+      setting(this.tokenLifetimeSetting(value, unit));
+    };
 
     return (
       <div className="Form-group SessionLifetime" key={token.type}>
@@ -220,7 +226,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
             min="0"
             value={current.value}
             aria-label={app.translator.trans('core.admin.advanced.sessions.duration_value_label')}
-            oninput={(e: InputEvent) => update(Number((e.target as HTMLInputElement).value), current.unit)}
+            oninput={(e: InputEvent) => update((e.target as HTMLInputElement).value, current.unit)}
           />
           <Select
             wrapperAttrs={{ className: 'SessionLifetime-unit' }}
@@ -229,11 +235,31 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
             options={Object.fromEntries(
               DURATION_UNITS.map(({ unit }) => [unit, extractText(app.translator.trans(`core.admin.advanced.sessions.units.${unit}`))])
             )}
-            onchange={(unit: DurationUnit) => update(current.value, unit)}
+            onchange={(unit: DurationUnit) => update(String(current.value), unit)}
           />
         </div>
       </div>
     );
+  }
+
+  /**
+   * Empty means the default, which the page doesn't know: `token.lifetime` is what applied when it loaded.
+   */
+  protected savedTokenLifetime(setting: string, token: AccessTokenLifetime): { value: number | string; unit: DurationUnit } {
+    const { value, unit } = toDuration(Number(setting) >= 0 ? Number(setting || token.lifetime) : token.lifetime);
+
+    return { value: setting === '' ? '' : value, unit };
+  }
+
+  /**
+   * Zero never expires, so a length that only rounds to it is sent as typed, for the server to refuse.
+   */
+  protected tokenLifetimeSetting(value: string, unit: DurationUnit): string {
+    if (value === '') return '';
+
+    const length = Number(value);
+
+    return String((length < 0 ? -toSeconds(-length, unit) : toSeconds(length, unit)) || length);
   }
 
   sessionCookieControl() {

@@ -22,7 +22,7 @@ use PHPUnit\Framework\TestCase;
  * Written straight to the table, a cached newer version would leave the
  * restored code showing "Update Flarum" until that cache expired.
  */
-class MigrationLedgerVersionTest extends TestCase
+final class MigrationLedgerVersionTest extends TestCase
 {
     private string $dir;
 

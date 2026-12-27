@@ -19,7 +19,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
-class TestingStateTest extends TestCase
+final class TestingStateTest extends TestCase
 {
     protected bool $originalMode;
 

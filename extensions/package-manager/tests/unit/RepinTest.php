@@ -23,7 +23,7 @@ use ReflectionClass;
  * nothing and said Finished. It edits composer.json, so every rule here is
  * about making that edit small, expected, and reversible.
  */
-class RepinTest extends TestCase
+final class RepinTest extends TestCase
 {
     private string $dir;
 

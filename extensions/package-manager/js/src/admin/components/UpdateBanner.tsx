@@ -3,7 +3,9 @@ import AlertWidget from 'flarum/admin/components/AlertWidget';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import Link from 'flarum/common/components/Link';
 import humanTime from 'flarum/common/helpers/humanTime';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
+import alertControls from '../alertControls';
 import type { PendingUpdate, PendingUpdatesPayload } from '../types';
 
 /** A forum far behind needs the page, not every name in an alert. */
@@ -49,11 +51,7 @@ export default class UpdateBanner extends Component {
           type: 'info',
           icon: 'fas fa-circle-up',
           title: app.translator.trans('flarum-extension-manager.admin.updater.banner.title', { count: updates.available.length }),
-          controls: [
-            <Link className="Button Button--link" href={app.route('extension', { id: 'flarum-extension-manager', tab: 'installed' })}>
-              {app.translator.trans('flarum-extension-manager.admin.updater.banner.open')}
-            </Link>,
-          ],
+          controls: alertControls(this.controlItems()),
           ondismiss: () => this.dismiss(),
         }}
       >
@@ -65,6 +63,19 @@ export default class UpdateBanner extends Component {
         })}
       </AlertWidget>
     );
+  }
+
+  controlItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add(
+      'open',
+      <Link className="Button Button--link" href={app.route('extension', { id: 'flarum-extension-manager', tab: 'installed' })}>
+        {app.translator.trans('flarum-extension-manager.admin.updater.banner.open')}
+      </Link>
+    );
+
+    return items;
   }
 
   names(available: PendingUpdate[]) {

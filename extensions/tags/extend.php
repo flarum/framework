@@ -69,7 +69,7 @@ return [
                     $actor = $context->getActor();
 
                     return Tag::query()
-                        ->where(function ($query) {
+                        ->where(function ($query): void {
                             $query
                                 ->whereNull('parent_id')
                                 ->whereNotNull('position');
@@ -118,7 +118,7 @@ return [
                     // `tags.parent`, but each tag's permissions still ask TagPolicy
                     // about its parent: load them together rather than per tag.
                     ->eagerLoadWhenIncluded(['tags' => ['tags.parent']])
-                    ->eagerLoadWhere('tags', function (Builder|Relation $query, Context $context) {
+                    ->eagerLoadWhere('tags', function (Builder|Relation $query, Context $context): void {
                         /** @var Builder<Tag>|Relation $query */
                         $query->withStateFor($context->getActor());
                     });

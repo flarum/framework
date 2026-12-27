@@ -1,5 +1,7 @@
 import app from 'flarum/admin/app';
 import { alertOnce, errorPayload } from '../errors';
+import alertControls from '../alertControls';
+import keyedItems from '../keyedItems';
 import { confirmRollback, requestRollback } from '../rollback';
 import { canStop, isSwappingAnswer, PAUSE_AFTER, pollOutcome, runIsOver, shouldPoll, stillStopping } from '../runState';
 import { confirmStop, requestStop } from '../stopRun';
@@ -8,6 +10,8 @@ import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import Alert from 'flarum/common/components/Alert';
 import Button from 'flarum/common/components/Button';
 import Icon from 'flarum/common/components/Icon';
+import classList from 'flarum/common/utils/classList';
+import ItemList from 'flarum/common/utils/ItemList';
 import type RequestError from 'flarum/common/utils/RequestError';
 import type Mithril from 'mithril';
 import RunLog from './RunLog';
@@ -190,14 +194,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     const run = this.attrs.run;
     if (!run) return null;
 
-    const failed = run.state === 'failed';
-    const done = run.state === 'done';
-    const rolled = run.state === 'rolled-back';
-    const mode = ['install', 'remove'].includes(run.mode) ? run.mode : 'update';
-    const target = this.target(run.packages || []);
-
     return (
-      <div className={'ExtensionManager-run' + (failed ? ' ExtensionManager-run--failed' : '')}>
+      <div className={classList('ExtensionManager-run', { 'ExtensionManager-run--failed': run.state === 'failed' })}>
         {/*
          * What a screen reader hears, in one place. The visible text changes
          * all over the panel, and marking each piece live would read some of it
@@ -207,147 +205,199 @@ export default class RunPanel extends Component<RunPanelAttrs> {
         <div className="visually-hidden" role="status" aria-live="polite">
           {this.announcement(run)}
         </div>
-        <div className="ExtensionManager-runHead">
-          <div>
-            <h3>
-              {done
-                ? app.translator.trans('flarum-extension-manager.admin.run.done')
-                : rolled
-                  ? app.translator.trans('flarum-extension-manager.admin.run.rolled_back')
-                  : failed
-                    ? app.translator.trans('flarum-extension-manager.admin.run.failed')
-                    : target
-                      ? app.translator.trans('flarum-extension-manager.admin.run.target.' + mode, { packages: target })
-                      : app.translator.trans('flarum-extension-manager.admin.run.working')}
-            </h3>
-            {target && (done || failed || rolled) ? <div className="helpText">{target}</div> : null}
-          </div>
-          {this.attrs.driver && !runIsOver(run) ? <span className="helpText">{this.attrs.driver}</span> : null}
-        </div>
-
-        {!done && !failed && !rolled ? this.phases(run) : null}
-        {!done && !failed && !rolled ? this.bar(run) : null}
-
-        {this.abandoned(run)}
-
-        {failed ? (
-          <div className="ExtensionManager-error">
-            <div className="ExtensionManager-errorWhere" role="alert">
-              {failedAt(run)}
-            </div>
-            <pre className="ExtensionManager-errorText">{run.error}</pre>
-            {/* Every move is journalled before it is made, so a half-finished run undoes like a complete one. */}
-            {run.undoable !== false ? (
-              <Button className="Button" loading={this.rollingBack} onclick={() => this.confirmRollback(run)}>
-                {app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* A run can undo itself, so its reason is shown here too. */}
-        {rolled && run.error ? (
-          <div className="ExtensionManager-error">
-            <div className="ExtensionManager-errorWhere">{failedAt(run)}</div>
-            <pre className="ExtensionManager-errorText">{run.error}</pre>
-          </div>
-        ) : null}
-
-        {this.attrs.rollbackNote ? (
-          <Alert type="warning" dismissible={false} className="ExtensionManager-runNotice">
-            {this.attrs.rollbackNote}
-          </Alert>
-        ) : null}
-
-        {this.swapping && !done && !failed && !rolled ? (
-          <Alert type="info" dismissible={false} className="ExtensionManager-runNotice">
-            {app.translator.trans('flarum-extension-manager.admin.run.swapping_now')}
-          </Alert>
-        ) : null}
-
-        {this.paused && !done && !failed && !rolled ? (
-          <Alert
-            type="warning"
-            dismissible={false}
-            className="ExtensionManager-runNotice"
-            controls={[
-              <Button className="Button Button--link" onclick={() => this.keepTrying()}>
-                {app.translator.trans('flarum-extension-manager.admin.run.keep_trying')}
-              </Button>,
-            ]}
-          >
-            {app.translator.trans('flarum-extension-manager.admin.run.poll_paused', { count: this.misses })}
-          </Alert>
-        ) : null}
-
-        {this.misses > 2 && !this.paused && !done && !failed && !rolled ? (
-          <Alert type="warning" dismissible={false} className="ExtensionManager-runNotice">
-            {/*
-             * Says WHICH problem. A 400 or 401 here is an expired session —
-             * the update is fine and a reload fixes the screen — and telling
-             * somebody "nothing has moved" instead sends them looking at the
-             * update.
-             */}
-            {this.outcome.message === 'unauthorised'
-              ? app.translator.trans('flarum-extension-manager.admin.run.cannot_drive', { watching: this.watching ? 'yes' : 'no' })
-              : app.translator.trans('flarum-extension-manager.admin.run.cannot_reach', {
-                  count: this.misses,
-                  watching: this.watching ? 'yes' : 'no',
-                })}
-          </Alert>
-        ) : null}
-
-        {this.attrs.busy && !this.paused && !done && !failed && !rolled ? (
-          <Alert type="warning" dismissible={false} className="ExtensionManager-runNotice">
-            {app.translator.trans('flarum-extension-manager.admin.run.another_driver')}
-          </Alert>
-        ) : null}
-
-        {this.attrs.stale && !done && !failed && !rolled ? (
-          <Alert type="warning" dismissible={false} className="ExtensionManager-runNotice">
-            {app.translator.trans('flarum-extension-manager.admin.run.nothing_moved')}
-          </Alert>
-        ) : null}
-
-        {canStop(run) ? (
-          <div className="ExtensionManager-runActions">
-            <Button
-              className="Button Button--link ExtensionManager-undo"
-              loading={this.stopping}
-              onclick={() => confirmStop(() => this.stop(run.id))}
-            >
-              {app.translator.trans('flarum-extension-manager.admin.run.stop')}
-            </Button>
-          </div>
-        ) : null}
-
-        {/* On a finished run undoing is the last resort, so Dismiss leads and Undo is a quiet link. */}
-        {done || rolled || failed ? (
-          <div className="ExtensionManager-runActions">
-            <Button className="Button" onclick={() => this.attrs.ondismiss()}>
-              {app.translator.trans('flarum-extension-manager.admin.run.dismiss')}
-            </Button>
-            {done || rolled ? (
-              <Button
-                className="Button Button--link ExtensionManager-undo"
-                title={app.translator.trans('flarum-extension-manager.admin.run.reload_page_why', {}, true)}
-                onclick={() => window.location.reload()}
-              >
-                {app.translator.trans('flarum-extension-manager.admin.run.reload_page')}
-              </Button>
-            ) : null}
-            {done && run.undoable !== false ? (
-              <Button className="Button Button--link ExtensionManager-undo" loading={this.rollingBack} onclick={() => this.confirmRollback(run)}>
-                {app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* Keyed in its own fragment: the next run starts following again. */}
-        {[<RunLog key={run.id} lines={run.log || []} open={failed || rolled} />]}
+        {keyedItems(this.items(run))}
       </div>
     );
+  }
+
+  items(run: Run): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const actions = this.actionItems(run);
+
+    items.add('head', this.head(run), 80);
+
+    if (!runIsOver(run)) {
+      items.add('phases', this.phases(run), 70);
+      items.add('progress', this.bar(run), 60);
+    }
+
+    items.add('abandoned', this.abandoned(run), 50);
+
+    // A run can undo itself, so its reason is shown here too.
+    if (run.state === 'failed' || (run.state === 'rolled-back' && run.error)) {
+      items.add('error', <div className="ExtensionManager-error">{keyedItems(this.errorItems(run))}</div>, 40);
+    }
+
+    items.add('notices', keyedItems(this.noticeItems(run)), 30);
+
+    if (!actions.isEmpty()) items.add('actions', <div className="ExtensionManager-runActions">{keyedItems(actions)}</div>, 20);
+
+    // Keyed in its own fragment: the next run starts following again.
+    items.add('log', [<RunLog key={run.id} lines={run.log || []} open={run.state === 'failed' || run.state === 'rolled-back'} />], 10);
+
+    return items;
+  }
+
+  head(run: Run) {
+    const target = this.target(run.packages || []);
+
+    return (
+      <div className="ExtensionManager-runHead">
+        <div>
+          <h3>{this.title(run, target)}</h3>
+          {target && runIsOver(run) ? <div className="helpText">{target}</div> : null}
+        </div>
+        {this.attrs.driver && !runIsOver(run) ? <span className="helpText">{this.attrs.driver}</span> : null}
+      </div>
+    );
+  }
+
+  title(run: Run, target: string): Mithril.Children {
+    if (run.state === 'done') return app.translator.trans('flarum-extension-manager.admin.run.done');
+    if (run.state === 'rolled-back') return app.translator.trans('flarum-extension-manager.admin.run.rolled_back');
+    if (run.state === 'failed') return app.translator.trans('flarum-extension-manager.admin.run.failed');
+    if (!target) return app.translator.trans('flarum-extension-manager.admin.run.working');
+
+    const mode = ['install', 'remove'].includes(run.mode) ? run.mode : 'update';
+
+    return app.translator.trans('flarum-extension-manager.admin.run.target.' + mode, { packages: target });
+  }
+
+  errorItems(run: Run): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const failed = run.state === 'failed';
+
+    items.add(
+      'where',
+      <div className="ExtensionManager-errorWhere" role={failed ? 'alert' : undefined}>
+        {failedAt(run)}
+      </div>,
+      30
+    );
+    items.add('text', <pre className="ExtensionManager-errorText">{run.error}</pre>, 20);
+
+    // Every move is journalled before it is made, so a half-finished run undoes like a complete one.
+    if (failed && run.undoable !== false) {
+      items.add(
+        'undo',
+        <Button className="Button" loading={this.rollingBack} onclick={() => this.confirmRollback(run)}>
+          {app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
+        </Button>,
+        10
+      );
+    }
+
+    return items;
+  }
+
+  noticeItems(run: Run): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    if (this.attrs.rollbackNote) items.add('rollback', this.notice(this.attrs.rollbackNote), 60);
+
+    if (runIsOver(run)) return items;
+
+    if (this.swapping) items.add('swapping', this.notice(app.translator.trans('flarum-extension-manager.admin.run.swapping_now'), 'info'), 50);
+
+    if (this.paused) items.add('paused', this.pausedNotice(), 40);
+    else if (this.misses > 2) items.add('unreachable', this.notice(this.unreachable()), 30);
+
+    if (this.attrs.busy && !this.paused) {
+      items.add('anotherDriver', this.notice(app.translator.trans('flarum-extension-manager.admin.run.another_driver')), 20);
+    }
+
+    if (this.attrs.stale) items.add('stale', this.notice(app.translator.trans('flarum-extension-manager.admin.run.nothing_moved')), 10);
+
+    return items;
+  }
+
+  notice(content: Mithril.Children, type: 'info' | 'warning' = 'warning', controls?: Mithril.Children[]) {
+    return (
+      <Alert type={type} dismissible={false} className="ExtensionManager-runNotice" controls={controls}>
+        {content}
+      </Alert>
+    );
+  }
+
+  pausedNotice() {
+    return this.notice(
+      app.translator.trans('flarum-extension-manager.admin.run.poll_paused', { count: this.misses }),
+      'warning',
+      alertControls(this.pausedControlItems())
+    );
+  }
+
+  pausedControlItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add(
+      'keepTrying',
+      <Button className="Button Button--link" onclick={() => this.keepTrying()}>
+        {app.translator.trans('flarum-extension-manager.admin.run.keep_trying')}
+      </Button>
+    );
+
+    return items;
+  }
+
+  /** Says which problem: an expired session (400 or 401) needs a reload, and says nothing about the update. */
+  unreachable(): Mithril.Children {
+    const watching = this.watching ? 'yes' : 'no';
+
+    return this.outcome.message === 'unauthorised'
+      ? app.translator.trans('flarum-extension-manager.admin.run.cannot_drive', { watching })
+      : app.translator.trans('flarum-extension-manager.admin.run.cannot_reach', { count: this.misses, watching });
+  }
+
+  /** On a finished run undoing is the last resort, so Dismiss leads and Undo is a quiet link. */
+  actionItems(run: Run): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    if (canStop(run)) {
+      items.add(
+        'stop',
+        <Button className="Button Button--link ExtensionManager-undo" loading={this.stopping} onclick={() => confirmStop(() => this.stop(run.id))}>
+          {app.translator.trans('flarum-extension-manager.admin.run.stop')}
+        </Button>,
+        40
+      );
+    }
+
+    if (!runIsOver(run)) return items;
+
+    items.add(
+      'dismiss',
+      <Button className="Button" onclick={() => this.attrs.ondismiss()}>
+        {app.translator.trans('flarum-extension-manager.admin.run.dismiss')}
+      </Button>,
+      30
+    );
+
+    if (run.state !== 'failed') {
+      items.add(
+        'reload',
+        <Button
+          className="Button Button--link ExtensionManager-undo"
+          title={app.translator.trans('flarum-extension-manager.admin.run.reload_page_why', {}, true)}
+          onclick={() => window.location.reload()}
+        >
+          {app.translator.trans('flarum-extension-manager.admin.run.reload_page')}
+        </Button>,
+        20
+      );
+    }
+
+    if (run.state === 'done' && run.undoable !== false) {
+      items.add(
+        'undo',
+        <Button className="Button Button--link ExtensionManager-undo" loading={this.rollingBack} onclick={() => this.confirmRollback(run)}>
+          {app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
+        </Button>,
+        10
+      );
+    }
+
+    return items;
   }
 
   /** The live region's sentence: progress while running, the outcome once it ends, nothing for a failure (the alert says it). */

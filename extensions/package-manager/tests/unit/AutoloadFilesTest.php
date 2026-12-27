@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * mid-run, and every request after that, the updater's own included, died in
  * the autoloader (ClaudiusH, 2026-10-19).
  */
-class AutoloadFilesTest extends TestCase
+final class AutoloadFilesTest extends TestCase
 {
     private string $dir;
 

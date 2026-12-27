@@ -102,7 +102,7 @@ class ConsoleServiceProvider extends AbstractServiceProvider
         }
 
         // A background task's output goes nowhere, and Laravel only reports failures of foreground ones.
-        $events->listen(ScheduledBackgroundTaskFinished::class, function (ScheduledBackgroundTaskFinished $event) use ($container) {
+        $events->listen(ScheduledBackgroundTaskFinished::class, function (ScheduledBackgroundTaskFinished $event) use ($container): void {
             if ($event->task->exitCode) {
                 $container->make(LoggerInterface::class)->warning(
                     "Scheduled command [{$event->task->command}] exited with code {$event->task->exitCode}."
@@ -110,7 +110,7 @@ class ConsoleServiceProvider extends AbstractServiceProvider
             }
         });
 
-        $events->listen(CommandFinished::class, function (CommandFinished $event) use ($container) {
+        $events->listen(CommandFinished::class, function (CommandFinished $event) use ($container): void {
             $cache = $container->make(CacheRepository::class);
 
             // `CommandFinished` reports the name the command was invoked as, so

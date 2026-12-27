@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
  * would be a weaker test: it unwinds the stack and runs destructors, which a
  * host killing an overrunning request does not.
  */
-class CrashRecoveryTest extends TestCase
+final class CrashRecoveryTest extends TestCase
 {
     private string $root;
 

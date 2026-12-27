@@ -120,7 +120,6 @@ class ListTest extends TestCase
 
         $data = json_decode($response->getBody()->getContents(), true)['data'];
 
-        $ids = Arr::pluck($data, 'id');
         $this->assertCount(3, $data);
     }
 

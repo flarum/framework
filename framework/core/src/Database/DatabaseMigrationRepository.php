@@ -60,7 +60,7 @@ class DatabaseMigrationRepository implements MigrationRepositoryInterface
 
         $schema = $this->connection->getSchemaBuilder();
 
-        $schema->create($this->table, function ($table) {
+        $schema->create($this->table, function ($table): void {
             $table->increments('id');
             $table->string('migration');
             $table->string('extension')->nullable();

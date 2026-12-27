@@ -116,7 +116,7 @@ class NotificationSyncer
     {
         $scope = NotificationScope::current();
 
-        if ($scope === null || empty($users)) {
+        if ($scope === null || $users === []) {
             return $users;
         }
 
@@ -132,7 +132,7 @@ class NotificationSyncer
             }
         }
 
-        if (empty($claiming)) {
+        if ($claiming === []) {
             return $users;
         }
 

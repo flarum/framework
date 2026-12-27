@@ -64,7 +64,7 @@ class ApproveContent
             $post->is_approved = true;
             $post->is_approved_silently = $approvingSilently;
 
-            $post->afterSave(function (Post $post) use ($event, $approvingSilently, $restoring) {
+            $post->afterSave(function (Post $post) use ($event, $approvingSilently, $restoring): void {
                 // Another Saving listener (Akismet) may have held the post again.
                 if (! $post->is_approved) {
                     return;

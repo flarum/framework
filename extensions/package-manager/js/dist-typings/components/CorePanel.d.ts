@@ -1,5 +1,6 @@
 import type { Preflight, Verdict } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 interface CoreAttrs extends ComponentAttrs {
     starting: boolean;
@@ -29,6 +30,9 @@ export default class CorePanel extends Component<CoreAttrs> {
     oninit(vnode: Mithril.Vnode<CoreAttrs, this>): void;
     onupdate(): void;
     view(): JSX.Element;
+    items(): ItemList<Mithril.Children>;
+    head(): JSX.Element;
+    nightly(): JSX.Element;
     /**
      * Whether the pre-flight has answered, and nothing it found blocks the update.
      *

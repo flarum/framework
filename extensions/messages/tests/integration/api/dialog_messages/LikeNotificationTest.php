@@ -149,7 +149,7 @@ class LikeNotificationTest extends TestCase
     protected function queriesListingOneThenSix(): array
     {
         $count = 0;
-        $this->database()->listen(function () use (&$count) {
+        $this->database()->listen(function () use (&$count): void {
             $count++;
         });
         $listing = function () use (&$count): int {

@@ -18,7 +18,7 @@ use Laravel\Ai\Responses\TextResponse;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ContentFilterTest extends TestCase
+final class ContentFilterTest extends TestCase
 {
     protected function response(FinishReason ...$reasons): TextResponse
     {

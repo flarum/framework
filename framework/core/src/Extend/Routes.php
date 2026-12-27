@@ -160,13 +160,13 @@ class Routes implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        if (empty($this->routes) && empty($this->removedRoutes)) {
+        if ($this->routes === [] && $this->removedRoutes === []) {
             return;
         }
 
         $container->resolving(
             "flarum.{$this->appName}.routes",
-            function (RouteCollection $collection, Container $container) {
+            function (RouteCollection $collection, Container $container): void {
                 /** @var RouteHandlerFactory $factory */
                 $factory = $container->make(RouteHandlerFactory::class);
 

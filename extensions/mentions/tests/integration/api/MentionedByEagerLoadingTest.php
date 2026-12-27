@@ -114,7 +114,7 @@ class MentionedByEagerLoadingTest extends TestCase
         $queries = [];
 
         $this->app()->getContainer()->make(ConnectionInterface::class)
-            ->listen(function ($query) use (&$queries) {
+            ->listen(function ($query) use (&$queries): void {
                 $queries[] = $query->sql;
             });
 

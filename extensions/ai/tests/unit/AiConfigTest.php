@@ -16,13 +16,13 @@ use Flarum\Settings\UninstalledSettingsRepository;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class AiConfigTest extends TestCase
+final class AiConfigTest extends TestCase
 {
     protected function aiConfig(array $settings = [], array $configPhp = []): AiConfig
     {
         return new AiConfig(
             new OverrideSettingsRepository(new UninstalledSettingsRepository(), $settings),
-            new Config(['url' => 'https://forum.test', ...($configPhp ? ['ai' => $configPhp] : [])])
+            new Config(['url' => 'https://forum.test', ...($configPhp !== [] ? ['ai' => $configPhp] : [])])
         );
     }
 

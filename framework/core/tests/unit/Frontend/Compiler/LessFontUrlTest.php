@@ -119,7 +119,7 @@ class LessFontUrlTest extends TestCase
 
         $compiler->setCacheDir($this->tmpDir.'/cache');
         $compiler->setFontsDir($this->fontsDir);
-        $compiler->addSources(function (SourceCollector $sources) use ($source) {
+        $compiler->addSources(function (SourceCollector $sources) use ($source): void {
             $sources->addFile($source);
         });
         $compiler->commit(true);

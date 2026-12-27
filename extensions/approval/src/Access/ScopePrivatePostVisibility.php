@@ -20,9 +20,9 @@ class ScopePrivatePostVisibility
     {
         // Wrapped in an orWhere: this adds a subset of private posts that become
         // visible, it does not restrict the visible set.
-        $query->orWhere(function ($query) use ($actor) {
+        $query->orWhere(function ($query) use ($actor): void {
             $query->where('posts.is_approved', 0)
-                ->where(function (Builder $query) use ($actor) {
+                ->where(function (Builder $query) use ($actor): void {
                     $query->where('posts.user_id', $actor->id)
                         ->orWhereExists($this->discussionWhereCanApprovePosts($actor));
                 });
@@ -31,7 +31,7 @@ class ScopePrivatePostVisibility
 
     private function discussionWhereCanApprovePosts(User $actor): Closure
     {
-        return function ($query) use ($actor) {
+        return function ($query) use ($actor): void {
             $query->selectRaw('1')
                 ->from('discussions')
                 ->whereColumn('discussions.id', 'posts.discussion_id')

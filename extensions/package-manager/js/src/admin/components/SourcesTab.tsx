@@ -10,9 +10,11 @@ import LinkButton from 'flarum/common/components/LinkButton';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import classList from 'flarum/common/utils/classList';
 import generateElementId from 'flarum/common/utils/generateElementId';
+import ItemList from 'flarum/common/utils/ItemList';
 import Stream from 'flarum/common/utils/Stream';
 import type Mithril from 'mithril';
 import { alertError, serverMessage } from '../errors';
+import keyedItems from '../keyedItems';
 import { radioAttrs } from '../radioGroup';
 import type { ConfigPayload, Repository as Repo, StoredCredential as Stored } from '../types';
 
@@ -66,6 +68,14 @@ function translatedOr(key: string, fallback: string): string {
   return app.translator.translations[key] ? app.translator.trans(key, {}, true) : fallback;
 }
 
+interface RepositoryGroup {
+  key: string;
+  owner: string;
+  where: string;
+  icon: string;
+  repos: Repo[];
+}
+
 const LADDER = ['stable', 'RC', 'beta', 'alpha', 'dev'];
 
 export default class SourcesTab extends Component {
@@ -107,15 +117,19 @@ export default class SourcesTab extends Component {
       );
     }
 
-    return (
-      <div className="ExtensionManager-src">
-        {this.overview(data)}
-        {this.repositories(data)}
-        {this.stability(data)}
-        {this.credentials(data)}
-        <p className="helpText">{data.note}</p>
-      </div>
-    );
+    return <div className="ExtensionManager-src">{keyedItems(this.items(data))}</div>;
+  }
+
+  items(data: ConfigPayload): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add('overview', <div className="ExtensionManager-src-overview">{keyedItems(this.overviewItems(data))}</div>, 50);
+    items.add('repositories', this.repositories(data), 40);
+    items.add('stability', this.stability(data), 30);
+    items.add('credentials', this.credentials(data), 20);
+    items.add('note', <p className="helpText">{data.note}</p>, 10);
+
+    return items;
   }
 
   /**
@@ -123,12 +137,49 @@ export default class SourcesTab extends Component {
    * release must be, and how many hosts it can sign in to. Each tile jumps to
    * the card that changes it.
    */
-  overview(data: ConfigPayload) {
+  overviewItems(data: ConfigPayload): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
     const repos = data.repositories || [];
     const stored = data.auth?.stored || [];
     const level = data.stability?.minimumStability || 'stable';
 
-    const tile = (icon: string, value: Mithril.Children, label: Mithril.Children, target: string) => (
+    items.add(
+      'repositories',
+      this.overviewTile(
+        'fas fa-code-branch',
+        repos.length,
+        app.translator.trans('flarum-extension-manager.admin.composer.repositories.stat', { count: repos.length }),
+        'extension-manager-repositories'
+      ),
+      30
+    );
+    items.add(
+      'stability',
+      this.overviewTile(
+        'fas fa-flask',
+        app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.options.' + level.toLowerCase()),
+        app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.stat'),
+        'extension-manager-stability'
+      ),
+      20
+    );
+    items.add(
+      'credentials',
+      this.overviewTile(
+        'fas fa-key',
+        stored.length,
+        app.translator.trans('flarum-extension-manager.admin.auth_config.stat', { count: stored.length }),
+        'extension-manager-credentials'
+      ),
+      10
+    );
+
+    return items;
+  }
+
+  /** @param target the id of the card it jumps to */
+  overviewTile(icon: string, value: Mithril.Children, label: Mithril.Children, target: string) {
+    return (
       <a
         className="ExtensionManager-src-stat"
         href={'#' + target}
@@ -143,29 +194,6 @@ export default class SourcesTab extends Component {
           {label}
         </span>
       </a>
-    );
-
-    return (
-      <div className="ExtensionManager-src-overview">
-        {tile(
-          'fas fa-code-branch',
-          repos.length,
-          app.translator.trans('flarum-extension-manager.admin.composer.repositories.stat', { count: repos.length }),
-          'extension-manager-repositories'
-        )}
-        {tile(
-          'fas fa-flask',
-          app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.options.' + level.toLowerCase()),
-          app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.stat'),
-          'extension-manager-stability'
-        )}
-        {tile(
-          'fas fa-key',
-          stored.length,
-          app.translator.trans('flarum-extension-manager.admin.auth_config.stat', { count: stored.length }),
-          'extension-manager-credentials'
-        )}
-      </div>
     );
   }
 
@@ -201,16 +229,7 @@ export default class SourcesTab extends Component {
             {app.translator.trans('flarum-extension-manager.admin.composer.repositories.no_match', { query: this.filter() })}
           </p>
         ) : (
-          this.groups(shown).map((g) => (
-            <div className="ExtensionManager-src-group" key={g.key}>
-              <div className="ExtensionManager-src-groupHead">
-                <Icon name={g.icon} />
-                {this.counted(<strong>{g.owner}</strong>, g.repos.length)}
-                {g.where ? <span className="helpText">{g.where}</span> : null}
-              </div>
-              <ul className="ExtensionManager-src-tiles">{g.repos.map((r) => this.repoTile(r, g.owner))}</ul>
-            </div>
-          ))
+          this.groups(shown).map((g) => this.repositoryGroup(g))
         )}
 
         {this.addRepo(data, repos)}
@@ -227,8 +246,8 @@ export default class SourcesTab extends Component {
    * Grouped by owner and host, so each is named once: most forums keep their
    * private extensions under one account.
    */
-  groups(repos: Repo[]) {
-    const out: { key: string; owner: string; where: string; icon: string; repos: Repo[] }[] = [];
+  groups(repos: Repo[]): RepositoryGroup[] {
+    const out: RepositoryGroup[] = [];
 
     for (const r of repos) {
       const d = describe(r.url, r.type);
@@ -254,39 +273,70 @@ export default class SourcesTab extends Component {
     return out;
   }
 
+  repositoryGroup(g: RepositoryGroup) {
+    return (
+      <div className="ExtensionManager-src-group" key={g.key}>
+        <div className="ExtensionManager-src-groupHead">
+          <Icon name={g.icon} />
+          {this.counted(<strong>{g.owner}</strong>, g.repos.length)}
+          {g.where ? <span className="helpText">{g.where}</span> : null}
+        </div>
+        <ul className="ExtensionManager-src-tiles">{g.repos.map((r) => this.repoTile(r, g.owner))}</ul>
+      </div>
+    );
+  }
+
   repoTile(r: Repo, owner: string) {
     const d = describe(r.url, r.type);
     // Other types are grouped by type, so only the address tells two of them apart.
     const short = !VCS_DRIVERS.includes(r.type) ? r.url : d.name.startsWith(owner + '/') ? d.name.slice(owner.length + 1) : d.name;
-    const open = app.translator.trans('flarum-extension-manager.admin.composer.repositories.open', {}, true);
 
     return (
       <li className="ExtensionManager-src-tile" key={r.url} title={r.url}>
         <span className="ExtensionManager-src-tileName" dir="ltr">
           {short}
         </span>
-        {/^https?:\/\//i.test(r.url) ? (
-          <LinkButton
-            className="Button Button--icon Button--link"
-            icon="fas fa-arrow-up-right-from-square"
-            href={r.url}
-            external
-            target="_blank"
-            rel="noopener noreferrer"
-            title={open}
-            aria-label={open}
-          />
-        ) : null}
-        <Button
-          className="Button Button--icon Button--link ExtensionManager-remove"
-          icon="fas fa-trash-can"
-          disabled={!!this.saving}
-          title={app.translator.trans('flarum-extension-manager.admin.actions.remove', {}, true)}
-          aria-label={app.translator.trans('flarum-extension-manager.admin.composer.remove_repository_label', { name: short }, true)}
-          onclick={() => this.removeRepository(r, short)}
-        />
+        {keyedItems(this.repositoryActionItems(r, short))}
       </li>
     );
+  }
+
+  repositoryActionItems(r: Repo, name: string): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    if (/^https?:\/\//i.test(r.url)) {
+      const open = app.translator.trans('flarum-extension-manager.admin.composer.repositories.open', {}, true);
+
+      items.add(
+        'open',
+        <LinkButton
+          className="Button Button--icon Button--link"
+          icon="fas fa-arrow-up-right-from-square"
+          href={r.url}
+          external
+          target="_blank"
+          rel="noopener noreferrer"
+          title={open}
+          aria-label={open}
+        />,
+        20
+      );
+    }
+
+    items.add(
+      'remove',
+      <Button
+        className="Button Button--icon Button--link ExtensionManager-remove"
+        icon="fas fa-trash-can"
+        disabled={!!this.saving}
+        title={app.translator.trans('flarum-extension-manager.admin.actions.remove', {}, true)}
+        aria-label={app.translator.trans('flarum-extension-manager.admin.composer.remove_repository_label', { name }, true)}
+        onclick={() => this.removeRepository(r, name)}
+      />,
+      10
+    );
+
+    return items;
   }
 
   removeRepository(r: Repo, name: string) {
@@ -310,15 +360,14 @@ export default class SourcesTab extends Component {
     const types = data.types || ['vcs', 'composer', 'path'];
     const url = this.repoUrl().trim();
     const d = url ? describe(url, this.repoType) : null;
-    const duplicate = url !== '' && repos.some((r) => r.url.replace(/\/+$/, '') === url.replace(/\/+$/, ''));
+    const duplicate = this.isDuplicate(url, repos);
 
     return (
       <form
         className="ExtensionManager-src-add"
         onsubmit={(e: Event) => {
           e.preventDefault();
-          if (!url || duplicate) return;
-          this.send({ action: 'add-repository', type: this.repoType, url }, () => this.repoUrl(''));
+          this.addRepository(repos);
         }}
       >
         <h4>{app.translator.trans('flarum-extension-manager.admin.composer.add_repository_label')}</h4>
@@ -341,23 +390,7 @@ export default class SourcesTab extends Component {
           ))}
         </div>
 
-        <div className="ExtensionManager-fieldRow">
-          <Input
-            prefixIcon={d ? d.icon : (TYPES[this.repoType] || TYPES.vcs).icon}
-            stream={this.repoUrl}
-            placeholder={app.translator.trans('flarum-extension-manager.admin.composer.repositories.placeholders.' + this.repoType, {}, true)}
-            ariaLabel={app.translator.trans('flarum-extension-manager.admin.composer.repositories.placeholders.' + this.repoType, {}, true)}
-          />
-          <Button
-            className="Button Button--primary"
-            type="submit"
-            icon="fas fa-plus"
-            loading={this.saving === 'add-repository'}
-            disabled={this.busyWithout('add-repository') || !url || duplicate}
-          >
-            {app.translator.trans('flarum-extension-manager.admin.actions.add')}
-          </Button>
-        </div>
+        <div className="ExtensionManager-fieldRow">{keyedItems(this.repositoryControlItems(repos))}</div>
 
         {duplicate ? (
           <p className="helpText ExtensionManager-src-duplicate">
@@ -372,11 +405,54 @@ export default class SourcesTab extends Component {
     );
   }
 
+  repositoryControlItems(repos: Repo[]): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const url = this.repoUrl().trim();
+    const placeholder = app.translator.trans('flarum-extension-manager.admin.composer.repositories.placeholders.' + this.repoType, {}, true);
+
+    items.add(
+      'url',
+      <Input
+        prefixIcon={url ? describe(url, this.repoType).icon : (TYPES[this.repoType] || TYPES.vcs).icon}
+        stream={this.repoUrl}
+        placeholder={placeholder}
+        ariaLabel={placeholder}
+      />,
+      20
+    );
+    items.add(
+      'add',
+      <Button
+        className="Button Button--primary"
+        type="submit"
+        icon="fas fa-plus"
+        loading={this.saving === 'add-repository'}
+        disabled={this.busyWithout('add-repository') || !url || this.isDuplicate(url, repos)}
+      >
+        {app.translator.trans('flarum-extension-manager.admin.actions.add')}
+      </Button>,
+      10
+    );
+
+    return items;
+  }
+
+  isDuplicate(url: string, repos: Repo[]): boolean {
+    return url !== '' && repos.some((r) => r.url.replace(/\/+$/, '') === url.replace(/\/+$/, ''));
+  }
+
+  addRepository(repos: Repo[]) {
+    const url = this.repoUrl().trim();
+
+    if (!url || this.isDuplicate(url, repos)) return;
+
+    this.send({ action: 'add-repository', type: this.repoType, url }, () => this.repoUrl(''));
+  }
+
   stability(data: ConfigPayload) {
     const st = data.stability || { minimumStability: 'stable', preferStable: false };
     const current = st.minimumStability || 'stable';
     const levels = st.levels || LADDER;
-    const means = (l: string) => app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.means.' + l.toLowerCase(), {}, true);
 
     return (
       <SettingsSection
@@ -392,36 +468,10 @@ export default class SourcesTab extends Component {
           role="radiogroup"
           aria-label={app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.label', {}, true)}
         >
-          {levels.map((l, i) => {
-            const on = l === current;
-            const accepted = i < levels.indexOf(current);
-
-            return (
-              <Button
-                {...radioAttrs(i, levels.indexOf(current), levels.length)}
-                title={means(l)}
-                disabled={!!this.saving}
-                className={classList('Button ExtensionManager-src-step', { 'ExtensionManager-src-step--accepted': accepted })}
-                helperText={
-                  l === 'beta' ? (
-                    <span className="ExtensionManager-src-reco">
-                      {app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.recommended')}
-                    </span>
-                  ) : (
-                    app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.short.' + l.toLowerCase())
-                  )
-                }
-                onclick={() => {
-                  if (!on) this.send({ action: 'set-stability', minimumStability: l, preferStable: st.preferStable });
-                }}
-              >
-                {app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.options.' + l.toLowerCase())}
-              </Button>
-            );
-          })}
+          {levels.map((level) => this.stabilityStep(level, levels, current, st.preferStable))}
         </div>
 
-        <p className="helpText">{means(current)}</p>
+        <p className="helpText">{this.stabilityMeans(current)}</p>
 
         <FormGroup
           type="bool"
@@ -432,6 +482,38 @@ export default class SourcesTab extends Component {
           onchange={(checked: boolean) => this.send({ action: 'set-stability', minimumStability: current, preferStable: checked })}
         />
       </SettingsSection>
+    );
+  }
+
+  stabilityMeans(level: string): string {
+    return app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.means.' + level.toLowerCase(), {}, true);
+  }
+
+  stabilityStep(level: string, levels: string[], current: string, preferStable: boolean) {
+    const index = levels.indexOf(level);
+    const checked = levels.indexOf(current);
+
+    return (
+      <Button
+        {...radioAttrs(index, checked, levels.length)}
+        title={this.stabilityMeans(level)}
+        disabled={!!this.saving}
+        className={classList('Button ExtensionManager-src-step', { 'ExtensionManager-src-step--accepted': index < checked })}
+        helperText={
+          level === 'beta' ? (
+            <span className="ExtensionManager-src-reco">
+              {app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.recommended')}
+            </span>
+          ) : (
+            app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.short.' + level.toLowerCase())
+          )
+        }
+        onclick={() => {
+          if (level !== current) this.send({ action: 'set-stability', minimumStability: level, preferStable });
+        }}
+      >
+        {app.translator.trans('flarum-extension-manager.admin.composer.minimum_stability.options.' + level.toLowerCase())}
+      </Button>
     );
   }
 
@@ -470,19 +552,35 @@ export default class SourcesTab extends Component {
           <strong>{c.host}</strong>
           <span className="helpText">{this.credentialKind(c)}</span>
         </div>
-        <Button className="Button" disabled={!!this.saving} onclick={() => this.replaceCredential(c)}>
-          {app.translator.trans('flarum-extension-manager.admin.auth_config.edit_label')}
-        </Button>
-        <Button
-          className="Button Button--icon Button--link ExtensionManager-remove"
-          icon="fas fa-trash-can"
-          disabled={!!this.saving}
-          title={app.translator.trans('flarum-extension-manager.admin.actions.remove', {}, true)}
-          aria-label={app.translator.trans('flarum-extension-manager.admin.auth_config.remove_host_label', { name: c.host }, true)}
-          onclick={() => this.removeCredential(c)}
-        />
+        {keyedItems(this.credentialActionItems(c))}
       </li>
     );
+  }
+
+  credentialActionItems(c: Stored): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add(
+      'replace',
+      <Button className="Button" disabled={!!this.saving} onclick={() => this.replaceCredential(c)}>
+        {app.translator.trans('flarum-extension-manager.admin.auth_config.edit_label')}
+      </Button>,
+      20
+    );
+    items.add(
+      'remove',
+      <Button
+        className="Button Button--icon Button--link ExtensionManager-remove"
+        icon="fas fa-trash-can"
+        disabled={!!this.saving}
+        title={app.translator.trans('flarum-extension-manager.admin.actions.remove', {}, true)}
+        aria-label={app.translator.trans('flarum-extension-manager.admin.auth_config.remove_host_label', { name: c.host }, true)}
+        onclick={() => this.removeCredential(c)}
+      />,
+      10
+    );
+
+    return items;
   }
 
   /** What kind of credential it is, and whose: one host can have several. */
@@ -554,10 +652,6 @@ export default class SourcesTab extends Component {
   }
 
   addAuth(kinds: string[]) {
-    const basic = this.authKind === 'http-basic';
-    const link = this.tokenLink();
-    const complete = !!this.authHost().trim() && !!this.authSecret() && (!basic || !!this.authUser().trim());
-
     return (
       <form
         className="ExtensionManager-src-add ExtensionManager-src-add--auth"
@@ -586,69 +680,106 @@ export default class SourcesTab extends Component {
           ))}
         </div>
 
-        <div className="ExtensionManager-src-fields">
-          <FormGroup
-            type="text"
-            label={app.translator.trans('flarum-extension-manager.admin.auth_config.fields.host')}
-            placeholder={app.translator.trans('flarum-extension-manager.admin.auth_config.add_modal.host_placeholder', {}, true)}
-            stream={this.authHost}
-          />
+        <div className="ExtensionManager-src-fields">{keyedItems(this.credentialFieldItems())}</div>
 
-          {basic ? (
-            <FormGroup
-              type="text"
-              label={app.translator.trans('flarum-extension-manager.admin.auth_config.fields.username')}
-              placeholder={app.translator.trans('flarum-extension-manager.admin.auth_config.add_modal.username_placeholder', {}, true)}
-              autocomplete="off"
-              stream={this.authUser}
-            />
-          ) : null}
-
-          <div className="Form-group">
-            <label for={this.secretId}>
-              {basic
-                ? app.translator.trans('flarum-extension-manager.admin.auth_config.fields.password')
-                : app.translator.trans('flarum-extension-manager.admin.auth_config.fields.token')}
-            </label>
-            <div className="ExtensionManager-secret">
-              <input
-                id={this.secretId}
-                className="FormControl"
-                type={this.reveal ? 'text' : 'password'}
-                autocomplete="new-password"
-                spellcheck={false}
-                placeholder={app.translator.trans('flarum-extension-manager.admin.auth_config.add_modal.secret_placeholder', {}, true)}
-                value={this.authSecret()}
-                oninput={(e: InputEvent) => this.authSecret((e.target as HTMLInputElement).value)}
-              />
-              <Button
-                className="Button Button--icon Button--link"
-                icon={this.reveal ? 'fas fa-eye-slash' : 'fas fa-eye'}
-                aria-label={this.revealLabel()}
-                title={this.revealLabel()}
-                onclick={() => (this.reveal = !this.reveal)}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="ExtensionManager-src-addFoot">
-          <Button
-            className="Button Button--primary"
-            type="submit"
-            icon="fas fa-lock"
-            loading={this.saving === 'set-auth'}
-            disabled={this.busyWithout('set-auth') || !complete}
-          >
-            {app.translator.trans('flarum-extension-manager.admin.auth_config.submit_button')}
-          </Button>
-          {link ? (
-            <a href={link.href} target="_blank" rel="noopener noreferrer">
-              <Icon name="fas fa-arrow-up-right-from-square" /> {link.label}
-            </a>
-          ) : null}
-        </div>
+        <div className="ExtensionManager-src-addFoot">{keyedItems(this.credentialControlItems())}</div>
       </form>
+    );
+  }
+
+  credentialControlItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const link = this.tokenLink();
+    const complete = !!this.authHost().trim() && !!this.authSecret() && (this.authKind !== 'http-basic' || !!this.authUser().trim());
+
+    items.add(
+      'save',
+      <Button
+        className="Button Button--primary"
+        type="submit"
+        icon="fas fa-lock"
+        loading={this.saving === 'set-auth'}
+        disabled={this.busyWithout('set-auth') || !complete}
+      >
+        {app.translator.trans('flarum-extension-manager.admin.auth_config.submit_button')}
+      </Button>,
+      20
+    );
+
+    if (link) {
+      items.add(
+        'createToken',
+        <a href={link.href} target="_blank" rel="noopener noreferrer">
+          <Icon name="fas fa-arrow-up-right-from-square" /> {link.label}
+        </a>,
+        10
+      );
+    }
+
+    return items;
+  }
+
+  credentialFieldItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add(
+      'host',
+      <FormGroup
+        type="text"
+        label={app.translator.trans('flarum-extension-manager.admin.auth_config.fields.host')}
+        placeholder={app.translator.trans('flarum-extension-manager.admin.auth_config.add_modal.host_placeholder', {}, true)}
+        stream={this.authHost}
+      />,
+      30
+    );
+
+    if (this.authKind === 'http-basic') {
+      items.add(
+        'username',
+        <FormGroup
+          type="text"
+          label={app.translator.trans('flarum-extension-manager.admin.auth_config.fields.username')}
+          placeholder={app.translator.trans('flarum-extension-manager.admin.auth_config.add_modal.username_placeholder', {}, true)}
+          autocomplete="off"
+          stream={this.authUser}
+        />,
+        20
+      );
+    }
+
+    items.add('secret', this.secretField(), 10);
+
+    return items;
+  }
+
+  secretField() {
+    return (
+      <div className="Form-group">
+        <label for={this.secretId}>
+          {this.authKind === 'http-basic'
+            ? app.translator.trans('flarum-extension-manager.admin.auth_config.fields.password')
+            : app.translator.trans('flarum-extension-manager.admin.auth_config.fields.token')}
+        </label>
+        <div className="ExtensionManager-secret">
+          <input
+            id={this.secretId}
+            className="FormControl"
+            type={this.reveal ? 'text' : 'password'}
+            autocomplete="new-password"
+            spellcheck={false}
+            placeholder={app.translator.trans('flarum-extension-manager.admin.auth_config.add_modal.secret_placeholder', {}, true)}
+            value={this.authSecret()}
+            oninput={(e: InputEvent) => this.authSecret((e.target as HTMLInputElement).value)}
+          />
+          <Button
+            className="Button Button--icon Button--link"
+            icon={this.reveal ? 'fas fa-eye-slash' : 'fas fa-eye'}
+            aria-label={this.revealLabel()}
+            title={this.revealLabel()}
+            onclick={() => (this.reveal = !this.reveal)}
+          />
+        </div>
+      </div>
     );
   }
 

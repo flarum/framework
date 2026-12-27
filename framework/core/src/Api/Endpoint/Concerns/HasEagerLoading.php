@@ -127,7 +127,7 @@ trait HasEagerLoading
             }
         }
 
-        if (! empty($whereRelations)) {
+        if ($whereRelations !== []) {
             $models->loadMissing($this->scopeEagerLoads(
                 array_keys($whereRelations),
                 $context,
@@ -136,7 +136,7 @@ trait HasEagerLoading
             ));
         }
 
-        if (! empty($simpleRelations)) {
+        if ($simpleRelations !== []) {
             $models->loadMissing($this->scopeEagerLoads($simpleRelations, $context, $resource));
         }
 
@@ -185,7 +185,7 @@ trait HasEagerLoading
                 $callback = $callbacks[$path] ?? null;
                 $fields = $this->relationshipFields($owners, $segment, $context);
 
-                $scoped[$path] = function (Relation $query) use ($fields, $parents, $context, $callback) {
+                $scoped[$path] = function (Relation $query) use ($fields, $parents, $context, $callback): void {
                     $field = $this->fieldForRelation($query, $fields, $parents, $context);
 
                     // A relationship marked withoutRelatedScope() is read by
@@ -243,7 +243,7 @@ trait HasEagerLoading
      */
     private function fieldForRelation(Relation $relation, array $fields, array $parents, FlarumContext $context): ToOne|ToMany|null
     {
-        if (! $parents) {
+        if ($parents === []) {
             return reset($fields) ?: null;
         }
 
@@ -286,7 +286,7 @@ trait HasEagerLoading
      */
     private function setInverseRelations(Collection $models, Context $context, AbstractDatabaseResource $resource, array $relations): void
     {
-        if ($models->isEmpty() || empty($relations)) {
+        if ($models->isEmpty() || $relations === []) {
             return;
         }
 
@@ -350,12 +350,10 @@ trait HasEagerLoading
 
     protected function compileWhereEagerLoads(Context $context): array
     {
-        $relations = array_map(
+        return array_map(
             callback: fn ($callable): Closure => fn ($query) => $callable($query, $context),
             array: $this->loadRelationWhere
         );
-
-        return $relations;
     }
 
     /**

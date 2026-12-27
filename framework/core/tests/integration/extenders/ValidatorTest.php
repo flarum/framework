@@ -20,7 +20,7 @@ class ValidatorTest extends TestCase
 {
     private function extendToRequireLongPassword(): void
     {
-        $this->extend((new Extend\Validator(CustomUserValidator::class))->configure(function ($flarumValidator, $validator) {
+        $this->extend((new Extend\Validator(CustomUserValidator::class))->configure(function ($flarumValidator, $validator): void {
             $validator->setRules([
                 'password' => [
                     'required',

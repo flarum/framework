@@ -359,7 +359,7 @@ class Formatter
             return;
         }
 
-        spl_autoload_register(function ($class) {
+        spl_autoload_register(function ($class): void {
             if (file_exists($file = $this->cacheDir.'/'.$class.'.php')) {
                 include $file;
             }

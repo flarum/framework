@@ -11,22 +11,22 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         if ($schema->getConnection()->getDriverName() !== 'sqlite') {
-            $schema->table('access_tokens', function (Blueprint $table) {
+            $schema->table('access_tokens', function (Blueprint $table): void {
                 // Replace primary key with unique index so we can create a new primary
                 $table->dropPrimary('token');
                 $table->unique('token');
             });
 
             // This needs to be done in a second statement because of the order Laravel runs operations in
-            $schema->table('access_tokens', function (Blueprint $table) {
+            $schema->table('access_tokens', function (Blueprint $table): void {
                 // Introduce new increment-based ID
                 $table->increments('id')->first();
             });
         } else {
             $schema->drop('access_tokens');
-            $schema->create('access_tokens', function (Blueprint $table) {
+            $schema->create('access_tokens', function (Blueprint $table): void {
                 $table->increments('id');
                 $table->string('token', 100)->unique();
                 $table->integer('user_id')->unsigned();
@@ -40,8 +40,8 @@ return [
         }
     },
 
-    'down' => function (Builder $schema) {
-        $schema->table('access_tokens', function (Blueprint $table) use ($schema) {
+    'down' => function (Builder $schema): void {
+        $schema->table('access_tokens', function (Blueprint $table) use ($schema): void {
             $table->dropColumn('id');
             $table->dropIndex('token');
 

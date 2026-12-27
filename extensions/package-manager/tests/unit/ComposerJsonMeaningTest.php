@@ -28,7 +28,7 @@ use ReflectionClass;
  * false` into a bare `false` that switches nothing off. And removing one
  * repository removed every entry that looked the same once redacted.
  */
-class ComposerJsonMeaningTest extends TestCase
+final class ComposerJsonMeaningTest extends TestCase
 {
     private string $dir;
 

@@ -132,7 +132,7 @@ class Installation
         $pipeline->pipe(function (): Steps\ConnectToDatabase {
             return new Steps\ConnectToDatabase(
                 $this->dbConfig,
-                function ($connection) {
+                function ($connection): void {
                     $this->db = $connection;
                 },
                 $this->paths->base

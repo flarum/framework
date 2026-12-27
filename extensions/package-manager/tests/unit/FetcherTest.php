@@ -25,7 +25,7 @@ use ZipArchive;
  * The unpacking half, which is where the security-relevant decisions are and
  * which needs no network to test.
  */
-class FetcherTest extends TestCase
+final class FetcherTest extends TestCase
 {
     private string $dir;
 

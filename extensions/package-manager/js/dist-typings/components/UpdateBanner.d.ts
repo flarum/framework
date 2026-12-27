@@ -1,4 +1,5 @@
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 import type { PendingUpdate, PendingUpdatesPayload } from '../types';
 /**
@@ -12,6 +13,7 @@ export default class UpdateBanner extends Component {
     protected dismissed: boolean;
     oninit(vnode: Mithril.Vnode<ComponentAttrs, this>): void;
     view(): JSX.Element | null;
+    controlItems(): ItemList<Mithril.Children>;
     names(available: PendingUpdate[]): JSX.Element;
     /** Remembered against these packages, so the next one to fall behind is still announced. */
     protected key(): string;

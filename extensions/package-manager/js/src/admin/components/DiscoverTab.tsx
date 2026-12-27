@@ -9,17 +9,17 @@ import Icon from 'flarum/common/components/Icon';
 import Input from 'flarum/common/components/Input';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import Placeholder from 'flarum/common/components/Placeholder';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
+import keyedItems from '../keyedItems';
 
-/** '' is everything; the rest are the keys of Packagist::CATEGORIES, each with its label. */
-const CATEGORIES: { id: string; label: string }[] = [
-  { id: '', label: 'flarum-extension-manager.admin.sections.discover.tabs.all' },
-  { id: 'theme', label: 'flarum-extension-manager.admin.sections.discover.tabs.themes' },
-  { id: 'language', label: 'flarum-extension-manager.admin.sections.discover.tabs.languages' },
-  { id: 'widget', label: 'flarum-extension-manager.admin.sections.discover.tabs.widgets' },
-];
+interface Category {
+  /** '' for everything; the rest are the keys of Packagist::CATEGORIES. */
+  id: string;
+  label: Mithril.Children;
+}
 
-interface DiscoverAttrs extends ComponentAttrs {
+export interface DiscoverTabAttrs extends ComponentAttrs {
   starting: boolean;
   oninstall: (packageName: string) => void;
 }
@@ -30,12 +30,12 @@ interface DiscoverAttrs extends ComponentAttrs {
  *
  * The verdicts come in a second request, so results don't wait for them.
  */
-export default class DiscoverTab extends Component<DiscoverAttrs> {
+export default class DiscoverTab extends Component<DiscoverTabAttrs> {
   /** One formatter for every card's download count; the locale does not change while the page is open. */
   protected compact: Intl.NumberFormat | null = null;
 
   // With no query, Packagist lists what most forums run: a catalogue before anything is typed.
-  oninit(vnode: Mithril.Vnode<DiscoverAttrs, this>) {
+  oninit(vnode: Mithril.Vnode<DiscoverTabAttrs, this>) {
     super.oninit(vnode);
     this.search();
   }
@@ -69,91 +69,148 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
   protected typing: ReturnType<typeof setTimeout> | null = null;
 
   view() {
+    return <div className="ExtensionManager-discover">{keyedItems(this.items())}</div>;
+  }
+
+  items(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add('search', this.searchForm(), 80);
+    items.add('categories', this.categories(), 70);
+    items.add('hint', this.hint(), 60);
+
+    if (this.error) {
+      items.add(
+        'error',
+        <Alert type="error" dismissible={false} className="ExtensionManager-alert">
+          {this.error}
+        </Alert>,
+        50
+      );
+    }
+
+    if (this.searching) items.add('loading', <LoadingIndicator />, 40);
+    else if (this.searched && !this.results.length && !this.error) items.add('empty', this.empty(), 30);
+
+    items.add('results', <div className="ExtensionManager-grid">{this.results.map((r) => this.card(r))}</div>, 20);
+
+    if (this.more && !this.searching) items.add('more', this.moreButton(), 10);
+
+    return items;
+  }
+
+  searchForm() {
     return (
-      <div className="ExtensionManager-discover">
-        <form
-          className="ExtensionManager-fieldRow"
-          onsubmit={(e: Event) => {
-            e.preventDefault();
+      <form className="ExtensionManager-fieldRow" onsubmit={(e: Event) => this.submitted(e)}>
+        {keyedItems(this.searchControlItems())}
+      </form>
+    );
+  }
 
-            // Flarum 2.1.0's loading buttons still submit their form.
-            if (this.searching) return;
+  searchControlItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const label = app.translator.trans('flarum-extension-manager.admin.sections.discover.search', {}, true);
 
-            // Or Return searches now and the pending keystroke searches again.
-            this.stopTyping();
+    items.add(
+      'query',
+      <Input
+        type="search"
+        prefixIcon="fas fa-search"
+        clearable
+        value={this.query}
+        onchange={(value: string) => this.typed(value)}
+        placeholder={label}
+        ariaLabel={label}
+      />,
+      20
+    );
+    items.add(
+      'submit',
+      // Forces a search the typing rule declines: one character, or the same query again after an error.
+      <Button className="Button Button--primary" type="submit" loading={this.searching}>
+        {app.translator.trans('flarum-extension-manager.admin.sections.discover.search_button')}
+      </Button>,
+      10
+    );
 
-            if (submittedSearchPlan().search) this.search();
-          }}
-        >
-          <Input
-            type="search"
-            prefixIcon="fas fa-search"
-            clearable
-            value={this.query}
-            onchange={(value: string) => this.typed(value)}
-            placeholder={app.translator.trans('flarum-extension-manager.admin.sections.discover.search', {}, true)}
-            ariaLabel={app.translator.trans('flarum-extension-manager.admin.sections.discover.search', {}, true)}
-          />
-          {/* Forces a search the typing rule declines: one character, or the same query again after an error. */}
-          <Button className="Button Button--primary" type="submit" loading={this.searching}>
-            {app.translator.trans('flarum-extension-manager.admin.sections.discover.search_button')}
+    return items;
+  }
+
+  submitted(e: Event) {
+    e.preventDefault();
+
+    // Flarum 2.1.0's loading buttons still submit their form.
+    if (this.searching) return;
+
+    // Or Return searches now and the pending keystroke searches again.
+    this.stopTyping();
+
+    if (submittedSearchPlan().search) this.search();
+  }
+
+  categoryItems(): ItemList<Category> {
+    const items = new ItemList<Category>();
+
+    items.add('all', { id: '', label: app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.all') }, 40);
+    items.add('themes', { id: 'theme', label: app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.themes') }, 30);
+    items.add('languages', { id: 'language', label: app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.languages') }, 20);
+    items.add('widgets', { id: 'widget', label: app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.widgets') }, 10);
+
+    return items;
+  }
+
+  categories() {
+    const categories = this.categoryItems().toArray(true);
+    const checked = categories.findIndex((c) => c.id === this.category);
+
+    return (
+      <div
+        className="ExtensionManager-chips"
+        role="radiogroup"
+        aria-label={app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.label', {}, true)}
+      >
+        {categories.map((c, i) => (
+          <Button
+            key={c.itemName}
+            {...radioAttrs(i, checked, categories.length, (to) => this.pickCategory(categories[to].id))}
+            className="Button Button--rounded Button--compact"
+            onclick={() => this.pickCategory(c.id)}
+          >
+            {c.label}
           </Button>
-        </form>
+        ))}
+      </div>
+    );
+  }
 
-        <div
-          className="ExtensionManager-chips"
-          role="radiogroup"
-          aria-label={app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.label', {}, true)}
-        >
-          {CATEGORIES.map((c, i) => (
-            <Button
-              {...radioAttrs(
-                i,
-                CATEGORIES.findIndex((other) => other.id === this.category),
-                CATEGORIES.length,
-                (to) => this.pickCategory(CATEGORIES[to].id)
-              )}
-              className="Button Button--rounded Button--compact"
-              onclick={() => this.pickCategory(c.id)}
-            >
-              {app.translator.trans(c.label)}
-            </Button>
-          ))}
-        </div>
+  hint() {
+    return (
+      <p className="helpText">
+        {this.core
+          ? app.translator.trans('flarum-extension-manager.admin.sections.discover.against', { version: this.core })
+          : app.translator.trans('flarum-extension-manager.admin.sections.discover.hint')}
+      </p>
+    );
+  }
 
-        <p className="helpText">
-          {this.core
-            ? app.translator.trans('flarum-extension-manager.admin.sections.discover.against', { version: this.core })
-            : app.translator.trans('flarum-extension-manager.admin.sections.discover.hint')}
-        </p>
+  empty() {
+    return (
+      <Placeholder
+        text={
+          this.query
+            ? app.translator.trans('flarum-extension-manager.admin.sections.discover.no_match', { query: this.query })
+            : app.translator.trans('flarum-extension-manager.admin.sections.discover.empty_results')
+        }
+      />
+    );
+  }
 
-        {this.error ? (
-          <Alert type="error" dismissible={false} className="ExtensionManager-alert">
-            {this.error}
-          </Alert>
-        ) : null}
-
-        {this.searching ? <LoadingIndicator /> : null}
-
-        {!this.searching && this.searched && this.results.length === 0 && !this.error ? (
-          <Placeholder
-            text={
-              this.query
-                ? app.translator.trans('flarum-extension-manager.admin.sections.discover.no_match', { query: this.query })
-                : app.translator.trans('flarum-extension-manager.admin.sections.discover.empty_results')
-            }
-          />
-        ) : null}
-
-        <div className="ExtensionManager-grid">{this.results.map((r) => this.card(r))}</div>
-
-        {this.more && !this.searching ? (
-          <div className="ExtensionManager-more">
-            <Button className="Button" loading={this.loadingMore} onclick={() => this.showMore()}>
-              {app.translator.trans('flarum-extension-manager.admin.sections.discover.show_more')}
-            </Button>
-          </div>
-        ) : null}
+  moreButton() {
+    return (
+      <div className="ExtensionManager-more">
+        <Button className="Button" loading={this.loadingMore} onclick={() => this.showMore()}>
+          {app.translator.trans('flarum-extension-manager.admin.sections.discover.show_more')}
+        </Button>
       </div>
     );
   }
@@ -205,74 +262,124 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
   }
 
   card(r: Found) {
-    const v = this.verdicts[r.name];
-    const instead = this.replacement(r, v);
+    return (
+      <div className="ExtensionManager-card" key={r.name}>
+        {keyedItems(this.cardItems(r, this.verdicts[r.name]))}
+      </div>
+    );
+  }
+
+  cardItems(r: Found, v?: Verdict): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add('top', this.cardTop(r), 40);
+    items.add(
+      'description',
+      // Clamped to two lines, so the whole of it on hover.
+      <div className="ExtensionManager-desc" title={r.description}>
+        {r.description}
+      </div>,
+      30
+    );
+    items.add('meta', <div className="ExtensionManager-meta">{keyedItems(this.cardMetaItems(r, v))}</div>, 20);
+    items.add('foot', this.cardFoot(r, v), 10);
+
+    return items;
+  }
+
+  cardTop(r: Found) {
     const [vendor, short] = r.name.split('/');
 
     return (
-      <div className="ExtensionManager-card" key={r.name}>
-        <div className="ExtensionManager-cardTop">
-          <div className="ExtensionIcon ExtensionManager-icon">{(short || vendor || '?').charAt(0).toUpperCase()}</div>
-          <div className="ExtensionManager-cardId">
-            <a
-              className="ExtensionManager-name"
-              href={'https://packagist.org/packages/' + r.name}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={app.translator.trans('flarum-extension-manager.admin.sections.discover.open_packagist', { name: r.name }, true)}
-            >
-              {short}
-            </a>
-            <div className="ExtensionManager-pkg">{r.name}</div>
-          </div>
-        </div>
-
-        {/* Clamped to two lines, so the whole of it on hover. */}
-        <div className="ExtensionManager-desc" title={r.description}>
-          {r.description}
-        </div>
-
-        <div className="ExtensionManager-meta">
-          <span>
-            <Icon name="fas fa-circle-down" />{' '}
-            {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.downloads', {
-              count: r.downloads,
-              formattedCount: this.short(r.downloads),
-            })}
-          </span>
-        </div>
-
-        <div className="ExtensionManager-foot">
-          <span className="ExtensionManager-tags">
-            {/* An installed replacement is named by action(), so it isn't said twice. */}
-            {instead && this.installedNames.includes(instead) ? null : instead ? (
-              <span
-                className="ExtensionManager-tag ExtensionManager-tag--warn"
-                title={
-                  v?.moved
-                    ? app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.replaced_why', {}, true)
-                    : app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.abandoned_for', { replacement: instead }, true)
-                }
-              >
-                {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.replaced_by', { replacement: instead })}
-              </span>
-            ) : v?.replaced ? (
-              <span
-                className="ExtensionManager-tag ExtensionManager-tag--warn"
-                title={app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.replaced_why', {}, true)}
-              >
-                {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.replaced')}
-              </span>
-            ) : r.abandoned ? (
-              <span className="ExtensionManager-tag ExtensionManager-tag--warn" title={this.abandonedTitle(r)}>
-                {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.badges.abandoned')}
-              </span>
-            ) : null}
-            {this.badge(v)}
-          </span>
-          {this.action(r, v)}
+      <div className="ExtensionManager-cardTop">
+        <div className="ExtensionIcon ExtensionManager-icon">{(short || vendor || '?').charAt(0).toUpperCase()}</div>
+        <div className="ExtensionManager-cardId">
+          <a
+            className="ExtensionManager-name"
+            href={'https://packagist.org/packages/' + r.name}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={app.translator.trans('flarum-extension-manager.admin.sections.discover.open_packagist', { name: r.name }, true)}
+          >
+            {short}
+          </a>
+          <div className="ExtensionManager-pkg">{r.name}</div>
         </div>
       </div>
+    );
+  }
+
+  cardMetaItems(r: Found, v?: Verdict): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add(
+      'downloads',
+      <span>
+        <Icon name="fas fa-circle-down" />{' '}
+        {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.downloads', {
+          count: r.downloads,
+          formattedCount: this.short(r.downloads),
+        })}
+      </span>
+    );
+
+    return items;
+  }
+
+  cardFoot(r: Found, v?: Verdict) {
+    const actions = this.cardActionItems(r, v);
+
+    return (
+      <div className="ExtensionManager-foot">
+        <span className="ExtensionManager-tags">{keyedItems(this.cardTagItems(r, v))}</span>
+        {actions.isEmpty() ? null : <span className="ExtensionManager-actions">{keyedItems(actions)}</span>}
+      </div>
+    );
+  }
+
+  cardTagItems(r: Found, v?: Verdict): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const replaced = this.replacedTag(r, v);
+
+    if (replaced) items.add('replaced', replaced, 20);
+
+    items.add('compatibility', this.badge(v), 10);
+
+    return items;
+  }
+
+  replacedTag(r: Found, v?: Verdict): Mithril.Children {
+    const instead = this.replacement(r, v);
+
+    if (instead) {
+      // cardActionItems() names an installed replacement, so it isn't said twice.
+      if (this.installedNames.includes(instead)) return null;
+
+      return this.warningTag(
+        app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.replaced_by', { replacement: instead }),
+        v?.moved
+          ? app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.replaced_why', {}, true)
+          : app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.abandoned_for', { replacement: instead }, true)
+      );
+    }
+
+    if (v?.replaced) {
+      return this.warningTag(
+        app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.replaced'),
+        app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.replaced_why', {}, true)
+      );
+    }
+
+    return r.abandoned
+      ? this.warningTag(app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.badges.abandoned'), this.abandonedTitle(r))
+      : null;
+  }
+
+  protected warningTag(label: Mithril.Children, why: string) {
+    return (
+      <span className="ExtensionManager-tag ExtensionManager-tag--warn" title={why}>
+        {label}
+      </span>
     );
   }
 
@@ -351,48 +458,60 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
     return typeof r.abandoned === 'string' && r.abandoned ? r.abandoned : null;
   }
 
-  action(r: Found, v?: Verdict) {
+  cardActionItems(r: Found, v?: Verdict): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
     if (r.installed) {
-      return (
-        <span className="ExtensionManager-tag ExtensionManager-tag--ok">
-          {app.translator.trans('flarum-extension-manager.admin.extensions.already_installed')}
-        </span>
-      );
+      items.add('installed', this.installedTag(app.translator.trans('flarum-extension-manager.admin.extensions.already_installed')));
+
+      return items;
     }
 
     // Installing a package under its old name gives the new extension the wrong id, and it then can't be enabled.
     const instead = this.replacement(r, v);
 
-    if (instead) {
-      if (this.installedNames.includes(instead)) {
-        return (
-          <span className="ExtensionManager-tag ExtensionManager-tag--ok">
-            {app.translator.trans(
-              'flarum-extension-manager.admin.sections.discover.extension.' + (v?.moved ? 'installed_as' : 'replacement_installed'),
-              { replacement: instead }
-            )}
-          </span>
-        );
-      }
-
-      const iv = this.verdicts[instead];
-      return iv?.replaced || iv?.compatible !== true || !this.allowed(iv) ? null : (
-        <Button className="Button Button--primary" disabled={this.attrs.starting} onclick={() => this.attrs.oninstall(instead)}>
-          {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.install_replacement', { replacement: instead })}
-        </Button>
+    if (instead && this.installedNames.includes(instead)) {
+      items.add(
+        'installed',
+        this.installedTag(
+          app.translator.trans(
+            'flarum-extension-manager.admin.sections.discover.extension.' + (v?.moved ? 'installed_as' : 'replacement_installed'),
+            {
+              replacement: instead,
+            }
+          )
+        )
       );
+    } else if (instead && this.installable(this.verdicts[instead])) {
+      items.add(
+        'installReplacement',
+        this.installButton(
+          instead,
+          app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.install_replacement', { replacement: instead })
+        )
+      );
+    } else if (!instead && this.installable(v)) {
+      items.add('install', this.installButton(r.name, app.translator.trans('flarum-extension-manager.admin.extensions.install')));
     }
 
-    if (v?.replaced) return null;
+    return items;
+  }
 
-    // Not offered when it cannot work. The badge beside it says why.
-    if (!v || v.compatible !== true || !this.allowed(v)) return null;
+  installedTag(label: Mithril.Children) {
+    return <span className="ExtensionManager-tag ExtensionManager-tag--ok">{label}</span>;
+  }
 
+  installButton(name: string, label: Mithril.Children) {
     return (
-      <Button className="Button Button--primary" disabled={this.attrs.starting} onclick={() => this.attrs.oninstall(r.name)}>
-        {app.translator.trans('flarum-extension-manager.admin.extensions.install')}
+      <Button className="Button Button--primary" disabled={this.attrs.starting} onclick={() => this.attrs.oninstall(name)}>
+        {label}
       </Button>
     );
+  }
+
+  /** Whether a package is known to work here, under this name. */
+  installable(v?: Verdict): boolean {
+    return !!v && !v.replaced && v.compatible === true && this.allowed(v);
   }
 
   /** Whether the forum's minimum stability lets Composer install this release. */
@@ -430,7 +549,8 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
     app
       .request<DiscoverPayload>({
         method: 'GET',
-        url: app.forum.attribute('apiUrl') + '/extension-manager/discover?q=' + encodeURIComponent(q) + '&category=' + this.category,
+        url:
+          app.forum.attribute('apiUrl') + '/extension-manager/discover?q=' + encodeURIComponent(q) + '&category=' + encodeURIComponent(this.category),
       })
       .then((data) => {
         if (mine !== this.seq) return;

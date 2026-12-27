@@ -24,7 +24,7 @@ class OptionsRoute implements ExtenderInterface
 {
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->resolving('flarum.forum.routes', function (RouteCollection $routes, Container $container) {
+        $container->resolving('flarum.forum.routes', function (RouteCollection $routes, Container $container): void {
             $routes->addRoute(
                 'OPTIONS',
                 '/mcp',

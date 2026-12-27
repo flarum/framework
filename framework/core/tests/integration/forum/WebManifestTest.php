@@ -211,7 +211,7 @@ class WebManifestTest extends TestCase
     public function the_manifest_stays_linked_when_an_extension_adds_its_own_tags(): void
     {
         $this->extend(
-            (new Extend\Frontend('forum'))->content(function (Document $document) {
+            (new Extend\Frontend('forum'))->content(function (Document $document): void {
                 $document->head[] = "<link rel='manifest' href='/webmanifest'>";
             })
         );

@@ -85,7 +85,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
                 /** @var Frontend $frontend */
                 $frontend = $container->make(Frontend::class);
 
-                $frontend->content(function (Document $document) use ($name) {
+                $frontend->content(function (Document $document) use ($name): void {
                     $document->layoutView = 'flarum::frontend.'.$name;
                 }, 200);
 
@@ -93,7 +93,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
                 $frontend->content($container->make(Content\CorePayload::class), 180);
                 $frontend->content($container->make(Content\Meta::class), 170);
 
-                $frontend->content(function (Document $document) use ($container) {
+                $frontend->content(function (Document $document) use ($container): void {
                     $default_preloads = $container->make('flarum.frontend.default_preloads');
 
                     // The forum/admin stylesheet blocks paint (parser-discovered <link
@@ -306,14 +306,14 @@ class FrontendServiceProvider extends AbstractServiceProvider
             /** @var \Flarum\Frontend\Assets $assets */
             $assets = $container->make('flarum.assets.factory')('common');
 
-            $assets->jsDirectory(function (SourceCollector $sources) {
+            $assets->jsDirectory(function (SourceCollector $sources): void {
                 $sources->addDirectory(__DIR__.'/../../js/dist/common', 'core');
             });
 
             return $assets;
         });
 
-        $this->container->afterResolving(AssetManager::class, function (AssetManager $assets) {
+        $this->container->afterResolving(AssetManager::class, function (AssetManager $assets): void {
             $assets->register('common', 'flarum.assets.common');
         });
     }
@@ -330,7 +330,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
 
         $events->listen(
             [Enabled::class, Disabled::class, ClearingCache::class],
-            function () use ($container) {
+            function () use ($container): void {
                 $recompile = new RecompileFrontendAssets(
                     $container->make('flarum.assets.common'),
                     $container->make(LocaleManager::class),

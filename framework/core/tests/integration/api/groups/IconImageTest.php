@@ -111,7 +111,7 @@ class IconImageTest extends TestCase
 
         $manager = $this->app()->getContainer()->make(ImageManager::class);
 
-        $gif = $manager->animate(function ($animation) use ($manager) {
+        $gif = $manager->animate(function ($animation) use ($manager): void {
             $animation->add($manager->create(200, 200)->fill('ff0000'), .25);
             $animation->add($manager->create(200, 200)->fill('0000ff'), .25);
         })->toGif();
@@ -399,7 +399,7 @@ class IconImageTest extends TestCase
         $events = [];
 
         $this->extend(
-            (new Extend\Event())->listen(IconImageSaving::class, function (IconImageSaving $event) use (&$events) {
+            (new Extend\Event())->listen(IconImageSaving::class, function (IconImageSaving $event) use (&$events): void {
                 $events[] = [$event->model->id, $event->actor->id, $event->image?->width()];
             })
         );
@@ -518,7 +518,7 @@ class IconImageTest extends TestCase
         $events = [];
 
         $this->extend(
-            (new Extend\Event())->listen(IconImageChanged::class, function (IconImageChanged $event) use (&$events) {
+            (new Extend\Event())->listen(IconImageChanged::class, function (IconImageChanged $event) use (&$events): void {
                 $events[] = [$event->model->id, $event->actor->id, $event->model->icon_image_path !== null];
             })
         );

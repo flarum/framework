@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * Composer's, so it is checked against Composer's own reading of the same
  * requirements.
  */
-class StabilityRuleTest extends TestCase
+final class StabilityRuleTest extends TestCase
 {
     private string $file;
 
