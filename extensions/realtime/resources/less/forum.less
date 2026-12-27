@@ -25,6 +25,15 @@
     }
 }
 
+// Clear of the header when a click on the button above scrolls to the list.
+.IndexPage .DiscussionList {
+    scroll-margin-top: calc(~"var(--header-height) + 16px");
+
+    @media @phone {
+        scroll-margin-top: calc(~"var(--header-height-phone) + 16px");
+    }
+}
+
 .NotificationToasts {
     position: fixed;
     top: 24px;
