@@ -181,7 +181,7 @@ class TestCaseTest extends TestCase
     public function an_aggregate_loaded_per_record_fails_as_an_n_plus_one()
     {
         $this->prepareDatabase([
-            Discussion::class => array_map(fn (int $id) => ['id' => $id, 'user_id' => 1], range(1, 6)),
+            Discussion::class => array_map(fn (int $id): array => ['id' => $id, 'user_id' => 1], range(1, 6)),
         ]);
 
         $this->extend(

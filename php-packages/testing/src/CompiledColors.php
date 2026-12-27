@@ -54,7 +54,7 @@ class CompiledColors
         $source = '@import "variables.less"; @import "mixins.less";'
             ."@config-primary-color: $primary; @config-secondary-color: $secondary;"
             .'@import "root.less";'
-            .implode('', array_map(fn (string $file) => "@import \"$file\";", $files));
+            .implode('', array_map(fn (string $file): string => "@import \"$file\";", $files));
 
         $parser = new Less_Parser(['compress' => false, 'strictMath' => false, 'import_dirs' => [$common => '']]);
         $parser->parse($source, $common.'/colours-test.less');
@@ -67,8 +67,8 @@ class CompiledColors
             preg_match_all('/([\w-]+)\s*:\s*([^;]+);/', $body, $declarations, PREG_SET_ORDER);
 
             $this->rules[] = [
-                'selectors' => array_map(fn (string $selector) => str_replace(['"', "'"], '', trim($selector)), explode(',', $selectors)),
-                'declarations' => array_column(array_map(fn (array $d) => [$d[1], trim($d[2])], $declarations), 1, 0),
+                'selectors' => array_map(fn (string $selector): string => str_replace(['"', "'"], '', trim($selector)), explode(',', $selectors)),
+                'declarations' => array_column(array_map(fn (array $d): array => [$d[1], trim($d[2])], $declarations), 1, 0),
             ];
         }
     }
@@ -123,7 +123,7 @@ class CompiledColors
      */
     public function colour(string $scheme, string $value, array $local = [], ?array $current = null): array
     {
-        $local = array_filter($local, fn (string $value) => ! in_array($value, ['inherit', 'unset'], true));
+        $local = array_filter($local, fn (string $value): bool => ! in_array($value, ['inherit', 'unset'], true));
 
         return $this->resolve(array_merge($this->variables($scheme), $local), $value, $current);
     }
@@ -180,7 +180,7 @@ class CompiledColors
         }
 
         if (preg_match('/^#([0-9a-f]{3,8})$/', $value, $hex)) {
-            $h = strlen($hex[1]) <= 4 ? implode('', array_map(fn ($c) => $c.$c, str_split($hex[1]))) : $hex[1];
+            $h = strlen($hex[1]) <= 4 ? implode('', array_map(fn ($c): string => $c.$c, str_split($hex[1]))) : $hex[1];
 
             return [hexdec(substr($h, 0, 2)), hexdec(substr($h, 2, 2)), hexdec(substr($h, 4, 2)), strlen($h) === 8 ? hexdec(substr($h, 6, 2)) / 255 : 1];
         }

@@ -81,13 +81,13 @@ class GdprTest extends TestCase
         $now = Carbon::now();
 
         foreach (array_chunk(range(1001, 4000), 100) as $ids) {
-            $this->database()->table('dialog_messages')->insert(array_map(fn (int $id) => [
+            $this->database()->table('dialog_messages')->insert(array_map(fn (int $id): array => [
                 'id' => $id, 'dialog_id' => 102, 'user_id' => 4, 'content' => 'Hi', 'number' => $id, 'created_at' => $now,
             ], $ids));
         }
 
         $this->assertEqualsCanonicalizing(
-            array_map(fn (int $id) => "messages/message-$id.json", [102, ...range(1001, 4000)]),
+            array_map(fn (int $id): string => "messages/message-$id.json", [102, ...range(1001, 4000)]),
             array_map(array_key_first(...), $this->gdprDataType(Messages::class, 4)->export())
         );
     }
@@ -147,12 +147,12 @@ class GdprTest extends TestCase
             ],
         ]);
 
-        $message = fn (int $id, int $dialogId, int $number) => [
+        $message = fn (int $id, int $dialogId, int $number): array => [
             'id' => $id, 'dialog_id' => $dialogId, 'user_id' => 4, 'content' => 'Hi', 'number' => $number, 'created_at' => Carbon::now(),
         ];
         $rows = [
-            ...array_map(fn (int $i) => $message(1000 + $i, 102, 3 + $i), range(0, 2499)),
-            ...array_map(fn (int $i) => $message(3500 + $i, 103, 1 + $i), range(0, 9)),
+            ...array_map(fn (int $i): array => $message(1000 + $i, 102, 3 + $i), range(0, 2499)),
+            ...array_map(fn (int $i): array => $message(3500 + $i, 103, 1 + $i), range(0, 9)),
         ];
 
         foreach (array_chunk($rows, 100) as $chunk) {

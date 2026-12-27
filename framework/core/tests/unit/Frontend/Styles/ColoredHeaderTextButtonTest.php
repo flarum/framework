@@ -166,7 +166,7 @@ class ColoredHeaderTextButtonTest extends TestCase
      */
     protected function coloredHeader(CompiledColors $colours, string $scheme): array
     {
-        return array_merge(...array_map(fn (string $selector) => $colours->declarations($selector), self::COLORED[$scheme]));
+        return array_merge(...array_map(fn (string $selector): array => $colours->declarations($selector), self::COLORED[$scheme]));
     }
 
     protected function compiled(string $primary): CompiledColors

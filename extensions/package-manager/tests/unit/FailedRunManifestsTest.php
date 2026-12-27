@@ -106,7 +106,7 @@ final class FailedRunManifestsTest extends TestCase
 
         $steps = $this->steps(repin: ['acme/widget' => '2.0.0'], requested: ['acme/widget']);
 
-        $this->expectFailure(fn () => $steps->doItem('plan', 'work out what changes', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $steps->doItem('plan', 'work out what changes', Run::start('r1', time())));
 
         $this->assertSame($original, file_get_contents($this->dir.'/composer.json'), 'The raised pin must not outlive the failed resolve.');
     }

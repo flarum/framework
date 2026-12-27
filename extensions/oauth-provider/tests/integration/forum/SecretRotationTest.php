@@ -60,7 +60,7 @@ class SecretRotationTest extends TestCase
 
         // The old secret was accepted and the code used up, but the secret is
         // rotated before the new tokens are stored.
-        $this->app()->getContainer()->instance(AuthCodeRepository::class, new class(fn () => $this->rotate(), $this->access()) extends AuthCodeRepository {
+        $this->app()->getContainer()->instance(AuthCodeRepository::class, new class(fn (): string => $this->rotate(), $this->access()) extends AuthCodeRepository {
             public function __construct(protected ?\Closure $afterConsume, MemberAccess $access)
             {
                 parent::__construct($access);
@@ -87,7 +87,7 @@ class SecretRotationTest extends TestCase
         $tokens = $this->publicClientTokens('confidential-client', tokenParams: ['client_secret' => 'test-secret']);
         $other = $this->publicClientTokens('other-client');
 
-        $this->app()->getContainer()->instance(RefreshTokenRepository::class, new class(fn () => $this->rotate(), $this->access()) extends RefreshTokenRepository {
+        $this->app()->getContainer()->instance(RefreshTokenRepository::class, new class(fn (): string => $this->rotate(), $this->access()) extends RefreshTokenRepository {
             public function __construct(protected ?\Closure $afterConsume, MemberAccess $access)
             {
                 parent::__construct($access);

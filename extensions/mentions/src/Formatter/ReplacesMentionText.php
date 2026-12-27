@@ -22,7 +22,7 @@ trait ReplacesMentionText
     {
         return preg_replace_callback(
             "/<$tagName\b[^>]*\bid=\"([0-9]+)\"[^>]*>((?:&[^;]+;|[^&<])(?=#))?.*?<\/$tagName>/su",
-            fn (array $matches) => $shouldReplace((int) $matches[1])
+            fn (array $matches): string => $shouldReplace((int) $matches[1])
                 ? ($matches[2] ?? '').htmlspecialchars($text, ENT_NOQUOTES | ENT_XML1)
                 : $matches[0],
             $xml

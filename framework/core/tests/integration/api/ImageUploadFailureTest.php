@@ -15,6 +15,7 @@ use Laminas\Diactoros\UploadedFile;
 use Mockery as m;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 
 class ImageUploadFailureTest extends TestCase
 {
@@ -52,7 +53,7 @@ class ImageUploadFailureTest extends TestCase
 
         $path = tempnam(sys_get_temp_dir(), 'flarum-upload-');
         imagepng(imagecreatetruecolor(512, 512), $path);
-        $upload = fn () => $this->send(
+        $upload = fn (): ResponseInterface => $this->send(
             $this->request('POST', '/api/'.$field, ['authenticatedAs' => 1])
                 ->withUploadedFiles([$field => new UploadedFile(new Stream($path), filesize($path), UPLOAD_ERR_OK, 'image.png', 'image/png')])
         );

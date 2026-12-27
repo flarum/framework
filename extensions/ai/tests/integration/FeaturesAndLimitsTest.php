@@ -28,6 +28,7 @@ use Flarum\User\User;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use Laminas\Diactoros\Response\EmptyResponse;
+use Laravel\Ai\Responses\AgentResponse;
 use LogicException;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
@@ -302,7 +303,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
         $ai = $this->ai();
         $ai->feature(self::FEATURE)->asSystem()->prompt(agent('Be brief'), 'Hello');
 
-        $this->expectLimit(LimitType::Feature, fn () => $ai->feature(self::FEATURE)->asSystem()->prompt(agent('Be brief'), 'Hello'));
+        $this->expectLimit(LimitType::Feature, fn (): AgentResponse => $ai->feature(self::FEATURE)->asSystem()->prompt(agent('Be brief'), 'Hello'));
 
         // Calls outside the feature aren't held by its limit.
         agent('Be brief')->prompt('Hello');
@@ -319,7 +320,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
         $ai = $this->ai();
         $ai->feature(self::FEATURE)->as($this->user(2))->prompt(agent('Be brief'), 'Hello');
 
-        $e = $this->expectLimit(LimitType::Member, fn () => $ai->feature(self::FEATURE)->as($this->user(2))->prompt(agent('Be brief'), 'Hello'));
+        $e = $this->expectLimit(LimitType::Member, fn (): AgentResponse => $ai->feature(self::FEATURE)->as($this->user(2))->prompt(agent('Be brief'), 'Hello'));
         $this->assertSame('normal', $e->name);
 
         $ai->feature(self::FEATURE)->as($this->user(1))->prompt(agent('Be brief'), 'Hello');
@@ -341,7 +342,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
 
         $this->assertSame(['guest', null], [$this->usage()[0]['actor'], $this->usage()[0]['user_id']]);
 
-        $this->expectLimit(LimitType::Guests, fn () => $ai->feature(self::FEATURE)->as(new Guest())->prompt(agent('Be brief'), 'Hello'));
+        $this->expectLimit(LimitType::Guests, fn (): AgentResponse => $ai->feature(self::FEATURE)->as(new Guest())->prompt(agent('Be brief'), 'Hello'));
 
         // Members aren't held by the guests' limit.
         $ai->feature(self::FEATURE)->as($this->user(2))->prompt(agent('Be brief'), 'Hello');
@@ -370,7 +371,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
         $this->app();
         $this->fakeProviders();
 
-        $call = fn () => $this->send($this->request('GET', '/api/ai-test-call', ['authenticatedAs' => 2]));
+        $call = fn (): ResponseInterface => $this->send($this->request('GET', '/api/ai-test-call', ['authenticatedAs' => 2]));
 
         $this->assertSame(204, $call()->getStatusCode());
 

@@ -647,7 +647,7 @@ class ExportTest extends TestCase
         ]);
 
         $now = Carbon::now();
-        $this->insertMany('posts', fn (int $id) => [
+        $this->insertMany('posts', fn (int $id): array => [
             'id' => $id, 'discussion_id' => 1, 'number' => $id, 'user_id' => 2, 'type' => 'comment', 'content' => '<t>Hi</t>', 'created_at' => $now,
         ]);
 
@@ -658,7 +658,7 @@ class ExportTest extends TestCase
     public function every_discussion_is_exported_once_when_many_share_a_timestamp()
     {
         $now = Carbon::now();
-        $this->insertMany('discussions', fn (int $id) => [
+        $this->insertMany('discussions', fn (int $id): array => [
             'id' => $id, 'title' => "Imported $id", 'slug' => "imported-$id", 'user_id' => 2, 'comment_count' => 1, 'created_at' => $now,
         ]);
 
@@ -675,7 +675,7 @@ class ExportTest extends TestCase
     protected function assertExportsEachOnce(string $name, array $export): void
     {
         $this->assertEqualsCanonicalizing(
-            array_map(fn (int $id) => sprintf($name, $id), range(1, 3000)),
+            array_map(fn (int $id): string => sprintf($name, $id), range(1, 3000)),
             array_map(array_key_first(...), $export)
         );
     }

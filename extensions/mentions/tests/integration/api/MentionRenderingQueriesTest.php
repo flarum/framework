@@ -154,7 +154,7 @@ class MentionRenderingQueriesTest extends TestCase
     {
         $post = $this->freshPost(1);
 
-        $queries = $this->queriesDuring(fn () => $post->formatContent());
+        $queries = $this->queriesDuring(fn (): string => $post->formatContent());
 
         $this->assertSame([], $queries);
     }

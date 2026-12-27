@@ -179,9 +179,9 @@ class ListGroupsQueryCountTest extends TestCase
 
         $body = $this->listPostsForDiscussion();
 
-        $individualLoads = array_filter($db->getQueryLog(), fn (array $query) => stripos($query['query'], 'group_user') !== false
+        $individualLoads = array_filter($db->getQueryLog(), fn (array $query): bool => stripos($query['query'], 'group_user') !== false
             && stripos($query['query'], ' in (') === false
-            && array_filter($query['bindings'], fn ($binding) => (int) $binding >= 10));
+            && array_filter($query['bindings'], fn ($binding): bool => (int) $binding >= 10));
 
         $db->disableQueryLog();
 

@@ -120,7 +120,7 @@ class ForumResource extends AbstractResource implements Findable
             Schema\Integer::make('searchMinLength')
                 ->get(fn () => filter_var($this->settings->get('search_min_length'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 3),
             Schema\Str::make('baseUrl')
-                ->get(fn () => $forumUrl),
+                ->get(fn (): string => $forumUrl),
             Schema\Str::make('basePath')
                 ->get(fn () => $path),
             Schema\Str::make('baseOrigin')
@@ -213,7 +213,7 @@ class ForumResource extends AbstractResource implements Findable
                 ->get(fn (): string => $this->url->to('admin')->base()),
             Schema\Str::make('version')
                 ->visible(fn ($model, Context $context): bool => $context->getActor()->can('administrate'))
-                ->get(fn () => Application::VERSION),
+                ->get(fn (): string => Application::VERSION),
             Schema\Boolean::make('mailDriverSupportsBounceReporting')
                 ->visible(fn ($model, Context $context): bool => $context->getActor()->can('administrate'))
                 ->get(fn (): bool => $this->webhooks->driver() !== null),

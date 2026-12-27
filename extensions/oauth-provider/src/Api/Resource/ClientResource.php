@@ -141,12 +141,12 @@ class ClientResource extends Resource\AbstractDatabaseResource
             Schema\Arr::make('redirectUris')
                 ->writable()
                 ->requiredOnCreate()
-                ->rule(fn () => $this->validateRedirectUris(...))
+                ->rule(fn (): \Closure => $this->validateRedirectUris(...))
                 ->property('redirect_uris'),
             Schema\Arr::make('scopes')
                 ->writable()
                 ->nullable()
-                ->rule(fn () => $this->validateScopes(...)),
+                ->rule(fn (): \Closure => $this->validateScopes(...)),
             Schema\Boolean::make('confidential')
                 ->writable(),
             Schema\Boolean::make('revoked')

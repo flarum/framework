@@ -40,7 +40,7 @@ final class TerminateConnectionsTest extends TestCase
         $container = new Container();
 
         $settings = $this->createStub(Settings::class);
-        $settings->method('__get')->willReturnCallback(fn (string $name) => match ($name) {
+        $settings->method('__get')->willReturnCallback(fn (string $name): string|int|null => match ($name) {
             'appKey' => self::APP_KEY,
             'appSecret' => self::APP_SECRET,
             'maxConnections' => 1000,

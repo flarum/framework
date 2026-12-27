@@ -178,7 +178,7 @@ final class DiscoverBrowseTest extends TestCase
             ['name' => 'acme/fine'],
         ]]);
 
-        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn () => $body), AbandonedList::fromMap([
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn (): string|false => $body), AbandonedList::fromMap([
             'acme/old' => ['replacement' => 'acme/new'],
             'acme/gone' => [],
             'acme/forked' => ['replacement' => 'acme/maintained'],
@@ -200,7 +200,7 @@ final class DiscoverBrowseTest extends TestCase
             ['name' => 'acme/fine', 'abandoned' => false],
         ]]);
 
-        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn () => $body), AbandonedList::fromMap([
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn (): string|false => $body), AbandonedList::fromMap([
             'acme/listed' => ['replacement' => 'acme/fine'],
             'acme/listed-without-replacement' => [],
         ]));

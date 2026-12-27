@@ -9,6 +9,7 @@
 
 namespace Flarum\Mcp\Tool\Support;
 
+use Flarum\Database\AbstractModel;
 use Flarum\Http\SlugManager;
 use Flarum\User\User;
 use Flarum\User\UserRepository;
@@ -46,7 +47,7 @@ class Members
         // savepoint keeps that failure from aborting the request's transaction.
         try {
             return $this->users->query()->getConnection()->transaction(
-                fn () => $this->slugs->forResource(User::class)->fromSlug($usernameOrSlug, $actor)
+                fn (): AbstractModel => $this->slugs->forResource(User::class)->fromSlug($usernameOrSlug, $actor)
             );
         } catch (ModelNotFoundException|QueryException) {
             return null;

@@ -495,7 +495,7 @@ class ThemeImagesTest extends TestCase
         ];
 
         $this->extend(
-            (new Extend\Theme())->logo(fn (SettingsRepositoryInterface $settings) => $sets[$settings->get('acme.set') ?: 'standard'])
+            (new Extend\Theme())->logo(fn (SettingsRepositoryInterface $settings): string => $sets[$settings->get('acme.set') ?: 'standard'])
         );
 
         $standard = $this->logoUrl();
@@ -614,8 +614,8 @@ class ThemeImagesTest extends TestCase
 
         $this->extend(
             (new Extend\Theme())
-                ->logo(fn (SettingsRepositoryInterface $settings) => $settings->get('acme.on') ? $logo : null)
-                ->favicon(fn (SettingsRepositoryInterface $settings) => $settings->get('acme.on') ? $favicon : null)
+                ->logo(fn (SettingsRepositoryInterface $settings): ?string => $settings->get('acme.on') ? $logo : null)
+                ->favicon(fn (SettingsRepositoryInterface $settings): ?string => $settings->get('acme.on') ? $favicon : null)
         );
 
         $this->setSetting('acme.on', '1');
@@ -649,7 +649,7 @@ class ThemeImagesTest extends TestCase
         ];
 
         $this->extend(
-            (new Extend\Theme())->logo(fn (SettingsRepositoryInterface $settings) => $sets[$settings->get('acme.set') ?: 'standard'])
+            (new Extend\Theme())->logo(fn (SettingsRepositoryInterface $settings): string => $sets[$settings->get('acme.set') ?: 'standard'])
         );
     }
 
@@ -723,7 +723,7 @@ class ThemeImagesTest extends TestCase
         clearstatcache();
 
         $this->extend(
-            (new Extend\Theme())->logo(fn (SettingsRepositoryInterface $settings) => $settings->get('acme.copy') ? $there : $here)
+            (new Extend\Theme())->logo(fn (SettingsRepositoryInterface $settings): string => $settings->get('acme.copy') ? $there : $here)
         );
 
         $first = $this->logoUrl();

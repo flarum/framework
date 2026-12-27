@@ -34,8 +34,8 @@ class LinkTest extends TestCase
     {
         $this->extend(
             (new Extend\Link)
-                ->setRel(fn (UriInterface $uri) => 'rel-'.$uri->getHost())
-                ->setTarget(fn (UriInterface $uri) => 'target-'.$uri->getHost())
+                ->setRel(fn (UriInterface $uri): string => 'rel-'.$uri->getHost())
+                ->setTarget(fn (UriInterface $uri): string => 'target-'.$uri->getHost())
         );
 
         $this->assertStringContainsString(
@@ -51,8 +51,8 @@ class LinkTest extends TestCase
         $this->extend(
             (new Extend\Formatter)->configure(fn (Configurator $configurator) => $configurator->urlConfig->allowScheme('ftp')),
             (new Extend\Link)
-                ->setRel(fn (UriInterface $uri) => 'custom')
-                ->setTarget(fn (UriInterface $uri) => '_blank')
+                ->setRel(fn (UriInterface $uri): string => 'custom')
+                ->setTarget(fn (UriInterface $uri): string => '_blank')
         );
 
         $html = $this->render("Hello $url and https://example.com/ok");

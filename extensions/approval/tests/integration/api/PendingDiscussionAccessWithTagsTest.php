@@ -22,6 +22,7 @@ use Flarum\User\User;
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
@@ -166,7 +167,7 @@ class PendingDiscussionAccessWithTagsTest extends TestCase
     #[Test]
     public function tag_approver_can_approve_only_in_the_tag_where_they_may_approve()
     {
-        $approve = fn (int $postId) => $this->send(
+        $approve = fn (int $postId): ResponseInterface => $this->send(
             $this->request('PATCH', "/api/posts/$postId", [
                 'authenticatedAs' => 3,
                 'json' => ['data' => ['attributes' => ['isApproved' => true]]],

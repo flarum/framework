@@ -295,7 +295,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
     {
         $actor = $context->getActor();
 
-        return DialogPolicy::whileVisible($actor, $dialog, fn () => $actor->can($ability, $dialog));
+        return DialogPolicy::whileVisible($actor, $dialog, fn (): bool => $actor->can($ability, $dialog));
     }
 
     /**

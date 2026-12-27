@@ -35,7 +35,7 @@ final class ClientEventRateTest extends TestCase
         parent::setUp();
 
         $settings = $this->createStub(Settings::class);
-        $settings->method('__get')->willReturnCallback(fn (string $name) => match ($name) {
+        $settings->method('__get')->willReturnCallback(fn (string $name): string|int|null => match ($name) {
             'appSecret' => self::SECRET,
             'maxConnections' => 1000,
             'maxChannelsPerConnection' => 100,

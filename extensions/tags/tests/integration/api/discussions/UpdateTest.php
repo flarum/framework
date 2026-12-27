@@ -269,7 +269,7 @@ class UpdateTest extends TestCase
             'group_permission' => $bypassTagCounts ? [
                 ['group_id' => Group::MEMBER_ID, 'permission' => 'bypassTagCounts'],
             ] : [],
-            'discussion_tag' => array_map(fn (int $id) => ['discussion_id' => 1, 'tag_id' => $id], $currentTagIds),
+            'discussion_tag' => array_map(fn (int $id): array => ['discussion_id' => 1, 'tag_id' => $id], $currentTagIds),
         ]);
 
         $response = $this->send(
@@ -279,7 +279,7 @@ class UpdateTest extends TestCase
                     'data' => [
                         'relationships' => [
                             'tags' => [
-                                'data' => array_map(fn (int $id) => ['type' => 'tags', 'id' => $id], $newTagIds),
+                                'data' => array_map(fn (int $id): array => ['type' => 'tags', 'id' => $id], $newTagIds),
                             ],
                         ],
                     ],

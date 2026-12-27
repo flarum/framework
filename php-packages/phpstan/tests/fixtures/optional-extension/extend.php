@@ -31,11 +31,11 @@ return [
     (new Extend\Model(FixtureModel::class))->cast('optional_extension_fixture', 'boolean'),
     (new Extend\Event())->listen(MissingOutsideConditional::class, static function () {}),
     (new Extend\Conditional())
-        ->whenExtensionEnabled('fixture-optional-extension', fn () => [
+        ->whenExtensionEnabled('fixture-optional-extension', fn (): array => [
             (new Extend\Event())->listen(Completed::class, static function () {}),
         ])
         ->whenExtensionEnabled(
-            extenders: fn () => [
+            extenders: fn (): array => [
                 (new Extend\Event())->listen(Completed::class, static function (Completed $event): void {
                     $event->observe();
                 }),
@@ -48,10 +48,10 @@ return [
                 (new Extend\Event())->listen(123, static function () {}),
             ];
         })
-        ->whenExtensionDisabled('fixture-optional-extension', fn () => [
+        ->whenExtensionDisabled('fixture-optional-extension', fn (): array => [
             (new Extend\Event())->listen(MissingWhenExtensionDisabled::class, static function () {}),
         ])
-        ->whenExtensionEnabled('flarum-gdpr', fn () => [
+        ->whenExtensionEnabled('flarum-gdpr', fn (): array => [
             (new Extend\Event())->listen(MissingInsideInstalledExtension::class, static function () {}),
         ]),
 ];
