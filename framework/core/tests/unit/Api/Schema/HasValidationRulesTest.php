@@ -94,13 +94,15 @@ class HasValidationRulesTest extends TestCase
     }
 
     #[Test]
-    public function replaces_a_rule_only_where_the_condition_holds(): void
+    public function removes_or_replaces_a_rule_only_where_the_condition_holds(): void
     {
+        $updating = fn (Context $context, stdClass $model) => $context->updating();
         $field = Attribute::make('value')
-            ->rule('max:3')
-            ->replaceRule('max', 'max:5', fn (Context $context, stdClass $model) => $context->updating());
+            ->rules('min:1|max:3', true)
+            ->removeRule('min', $updating)
+            ->replaceRule('max', 'max:5', $updating);
 
-        $this->assertSame(['max:3'], $this->evaluatedRules($field, Create::make()));
+        $this->assertSame(['min:1', 'max:3'], $this->evaluatedRules($field, Create::make()));
         $this->assertSame(['max:5'], $this->evaluatedRules($field, Update::make()));
     }
 

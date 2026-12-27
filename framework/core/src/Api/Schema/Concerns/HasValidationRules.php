@@ -87,9 +87,10 @@ trait HasValidationRules
     /**
      * Remove every matching rule added to this field so far. Without a match, nothing happens.
      *
-     * A rule matches by name (`max`) or by name and leading parameters (`unique:users`). A rule object
-     * returned from a closure also matches by class (`Unique::class`); one without a single name, such
-     * as `Rule::numeric()->max(3)` or `Rule::enum()`, matches by class only.
+     * A rule matches by name (`max`) or by name and leading parameters, and goes as a whole: `in:a` removes
+     * all of `in:a,b`. A rule object returned from a closure or set through `rules()` also matches by class
+     * (`Unique::class`), or by class only if it has no single name (`Rule::numeric()->max(3)`, `Rule::enum()`).
+     * `in()`, `notIn()` and rule objects passed straight to `rule()` match by name, not by class.
      *
      * Removing a type rule such as `string` removes the field's only type check.
      */
@@ -110,8 +111,8 @@ trait HasValidationRules
     }
 
     /**
-     * Without the removals and replacements that are only decided when validating: rebuilding the
-     * rules from these entries loses them.
+     * Removals and replacements only decided when validating don't show here: rebuilding the rules
+     * from these entries loses them.
      */
     public function getRules(): array
     {
