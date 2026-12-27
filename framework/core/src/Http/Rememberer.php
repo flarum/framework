@@ -39,8 +39,8 @@ class Rememberer
     }
 
     /**
-     * How long the browser should keep the remember cookie, or `null` to keep
-     * it only until the browser closes.
+     * How long the browser should keep the remember cookie: `0` means never
+     * expiring (five years), `null` makes it a session cookie.
      *
      * A number only applies to core's own token: a token subclass has its own lifetime.
      */

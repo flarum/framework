@@ -97,8 +97,8 @@ class ReturnUrlValidatorTest extends TestCase
         return [
             'no path' => [null],
             'no leading slash' => ['d/1'],
-            'two leading slashes' => ['//other.example/d/1'],
-            'scheme separator' => ['/https://other.example/d/1'],
+            'two leading slashes' => ['//d/1'],
+            'scheme separator' => ['/d://1'],
             'backslash after the leading slash' => ['/\\d/1'],
             'backslash further in' => ['/d\\1'],
             'first ASCII control character' => ["/d\x001"],

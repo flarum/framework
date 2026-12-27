@@ -113,8 +113,9 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * Like {@see insertBefore()}, but skips the insertion if the original middleware
-     * is missing, for example because the extension that adds it is disabled.
+     * Like {@see insertBefore()}, but skips the insertion if neither the original
+     * middleware nor its replacement is in the stack, for example because the
+     * extension that adds it is disabled.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
@@ -129,8 +130,8 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * Like {@see insertAfter()}, but skips the insertion if the original middleware
-     * is missing.
+     * Like {@see insertAfter()}, but skips the insertion if neither the original
+     * middleware nor its replacement is in the stack.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.

@@ -89,6 +89,7 @@ class LogOutReturnUrlTest extends TestCase
     {
         $this->assertEquals('https://config.example/d/1', $this->redirectFor($class, 'https://config.example/d/1'));
         $this->assertEquals('http://flarum.test', $this->redirectFor($class, 'https://other.example/d/1'));
+        $this->assertEquals('http://flarum.test', $this->redirectFor($class, 'http://user@flarum.test/d/1'));
     }
 
     #[Test]

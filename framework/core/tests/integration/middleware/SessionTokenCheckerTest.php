@@ -14,6 +14,7 @@ use Flarum\Api\Client;
 use Flarum\Extend;
 use Flarum\Http\AccessToken;
 use Flarum\Http\Middleware\AuthenticateWithSession;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\Guest;
 use Flarum\User\User;
@@ -186,6 +187,17 @@ class SessionTokenCheckerTest extends TestCase
     }
 
     #[Test]
+    public function a_replacement_with_its_own_constructor_runs_the_checkers()
+    {
+        $this->extend(
+            (new Extend\Middleware('api'))->replace(AuthenticateWithSession::class, ConstructedAuthenticateWithSession::class),
+            (new Extend\Auth)->addSessionTokenChecker('one', RefusingSessionTokenChecker::class)
+        );
+
+        $this->assertEquals(401, $this->remembered('/api/notifications')->getStatusCode());
+    }
+
+    #[Test]
     public function the_internal_api_client_skips_a_replacement_of_the_middleware()
     {
         $this->extend((new Extend\Middleware('api'))->replace(AuthenticateWithSession::class, RefusingAuthenticateWithSession::class));
@@ -203,6 +215,14 @@ class RefusingSessionTokenChecker
     public function __invoke(AccessToken $token, ServerRequestInterface $request): bool
     {
         return false;
+    }
+}
+
+class ConstructedAuthenticateWithSession extends AuthenticateWithSession
+{
+    public function __construct(
+        protected SettingsRepositoryInterface $settings
+    ) {
     }
 }
 

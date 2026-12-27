@@ -154,7 +154,7 @@ class MiddlewareTest extends TestCase
     }
 
     #[Test]
-    public function an_anchor_replaced_and_then_removed_is_missing()
+    public function a_binding_replaced_by_its_own_class_and_then_removed_is_missing()
     {
         $this->assertEquals(['a'], $this->stack(
             ['a', 'flarum.forum.error_handler'],

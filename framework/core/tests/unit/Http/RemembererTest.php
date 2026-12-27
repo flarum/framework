@@ -41,6 +41,7 @@ class RemembererTest extends TestCase
             'expires on close' => [Rememberer::class, ['cookie_expires_on_close' => true], ShortLivedRememberAccessToken::class, 0],
             'overridden lifetime' => [HourLongRememberer::class, [], RememberAccessToken::class, $hour],
             'overridden lifetime with a token subclass' => [HourLongRememberer::class, [], ShortLivedRememberAccessToken::class, 7 * $day],
+            'overridden lifetime of zero' => [NeverExpiringRememberer::class, [], RememberAccessToken::class, 5 * 365 * $day],
             'overridden lifetime for tokens that never expire' => [DayLongRememberer::class, ['tokens' => ['session_remember' => 0]], RememberAccessToken::class, $day],
         ];
     }
@@ -67,6 +68,14 @@ class HourLongRememberer extends Rememberer
     protected function cookieLifetime(): ?int
     {
         return 60 * 60;
+    }
+}
+
+class NeverExpiringRememberer extends Rememberer
+{
+    protected function cookieLifetime(): ?int
+    {
+        return 0;
     }
 }
 
