@@ -116,8 +116,11 @@ export const postData = (id: string, discussionId: string, userId = '2', content
   },
 });
 
-/** A post event as realtime sends it: the discussion, with the post appended last to `included`. */
+/**
+ * A post event as realtime sends it: the discussion, with the post first in
+ * `included`, and others, such as the discussion's first, after it.
+ */
 export const postEventPayload = (postId: string, discussionId: string, userId = '2', contentType = 'comment') => ({
   data: discussionData(discussionId),
-  included: [postData(postId, discussionId, userId, contentType)],
+  included: [postData(postId, discussionId, userId, contentType), postData(`${discussionId}000`, discussionId, '1')],
 });
