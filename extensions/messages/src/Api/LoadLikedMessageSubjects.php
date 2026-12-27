@@ -78,7 +78,7 @@ class LoadLikedMessageSubjects
     {
         $resource = $context->resource($type);
 
-        return function (Relation $query) use ($resource, $context) {
+        return function (Relation $query) use ($resource, $context): void {
             if ($resource instanceof AbstractDatabaseResource) {
                 $resource->scope($query->getQuery(), $context);
             }

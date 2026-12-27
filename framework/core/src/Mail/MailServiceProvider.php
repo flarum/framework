@@ -100,7 +100,7 @@ class MailServiceProvider extends AbstractServiceProvider
 
         $this->container->alias('mailer', MailerContract::class);
 
-        $this->container->afterResolving(\Illuminate\Contracts\View\Factory::class, function (\Illuminate\Contracts\View\Factory $blade) {
+        $this->container->afterResolving(\Illuminate\Contracts\View\Factory::class, function (\Illuminate\Contracts\View\Factory $blade): void {
             $blade->addNamespace('mail', __DIR__.'/../../views/email');
         });
     }
@@ -141,7 +141,7 @@ class MailServiceProvider extends AbstractServiceProvider
         // extension mail. The values are put back on the finished message by
         // {@see MutateEmail}, so a template that never calls the formatter is
         // still safe — the marker just survives until then.
-        $views->composer('*', function (View $view) use ($container) {
+        $views->composer('*', function (View $view) use ($container): void {
             if (! $this->isMailView($view->name())) {
                 return;
             }

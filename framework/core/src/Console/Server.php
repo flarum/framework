@@ -49,7 +49,7 @@ readonly class Server
     {
         $dispatcher = new EventDispatcher();
 
-        $dispatcher->addListener(ConsoleEvents::COMMAND, function (ConsoleCommandEvent $event) use ($container) {
+        $dispatcher->addListener(ConsoleEvents::COMMAND, function (ConsoleCommandEvent $event) use ($container): void {
             $events = $container->make(Dispatcher::class);
 
             $events->dispatch(
@@ -57,7 +57,7 @@ readonly class Server
             );
         });
 
-        $dispatcher->addListener(ConsoleEvents::TERMINATE, function (ConsoleTerminateEvent $event) use ($container) {
+        $dispatcher->addListener(ConsoleEvents::TERMINATE, function (ConsoleTerminateEvent $event) use ($container): void {
             $events = $container->make(Dispatcher::class);
 
             $events->dispatch(
@@ -65,7 +65,7 @@ readonly class Server
             );
         });
 
-        $dispatcher->addListener(ConsoleEvents::ERROR, function (ConsoleErrorEvent $event) use ($container) {
+        $dispatcher->addListener(ConsoleEvents::ERROR, function (ConsoleErrorEvent $event) use ($container): void {
             /** @var Registry $registry */
             $registry = $container->make(Registry::class);
             $error = $registry->handle($event->getError());

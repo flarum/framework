@@ -285,7 +285,7 @@ class AvatarUrlFetchTest extends TestCase
             unset($_SERVER[$name]);
         }
 
-        return function () use ($proxies, $serverProxies) {
+        return function () use ($proxies, $serverProxies): void {
             foreach ($proxies as $name => $value) {
                 putenv($value === false ? $name : $name.'='.$value);
                 unset($_SERVER[$name]);

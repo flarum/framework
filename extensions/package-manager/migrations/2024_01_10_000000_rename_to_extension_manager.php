@@ -10,11 +10,11 @@
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $schema->rename('package_manager_tasks', 'extension_manager_tasks');
         $schema->getConnection()->table('migrations')->where('extension', 'flarum-package-manager')->delete();
     },
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // The migration rows are left alone: the Migrator deletes each one under
         // this extension's ID after its down() runs. Relabelling them here, part
         // way through a rollback, left the remaining rows behind as orphans.

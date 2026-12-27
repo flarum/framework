@@ -137,7 +137,7 @@ class ConditionalTest extends TestCase
 
         $this->extend(
             (new Extend\Conditional())
-                ->when(function (?ExtensionManager $extensions) {
+                ->when(function (?ExtensionManager $extensions): void {
                     if (! $extensions) {
                         throw new Exception('ExtensionManager not injected');
                     }

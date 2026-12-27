@@ -172,7 +172,7 @@ class User extends AbstractModel
         parent::boot();
 
         // Don't allow the root admin to be deleted.
-        static::deleting(function (self $user) {
+        static::deleting(function (self $user): void {
             if ($user->id == 1) {
                 throw new DomainException('Cannot delete the root admin');
             }
@@ -190,13 +190,13 @@ class User extends AbstractModel
             }
         });
 
-        static::deleted(function (self $user) {
+        static::deleted(function (self $user): void {
             $user->raise(new Deleted($user));
 
             Notification::whereSubject($user)->delete();
         });
 
-        static::creating(function (self $user) {
+        static::creating(function (self $user): void {
             $user->joined_at = Carbon::now();
 
             $user->raise(new Registered($user));
@@ -470,7 +470,7 @@ class User extends AbstractModel
         // Cache for 5 minutes; actively invalidated when notifications change or user views notifications.
         return resolve('cache.store')->remember("user.{$this->id}.new_notification_count", 300, function () {
             return $this->unreadNotifications()
-                ->when($this->read_notifications_at, function (Builder|HasMany $query) {
+                ->when($this->read_notifications_at, function (Builder|HasMany $query): void {
                     $query->where('created_at', '>', $this->read_notifications_at);
                 })
                 ->count();

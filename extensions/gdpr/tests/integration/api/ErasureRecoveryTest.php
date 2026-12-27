@@ -144,7 +144,7 @@ class ErasureRecoveryTest extends TestCase
         $this->app();
 
         $failed = false;
-        $this->database()->beforeExecuting(function (string $query) use (&$failed) {
+        $this->database()->beforeExecuting(function (string $query) use (&$failed): void {
             if (! $failed && str_starts_with($query, 'update') && str_contains($query, 'gdpr_erasure')) {
                 $failed = true;
 
@@ -162,7 +162,7 @@ class ErasureRecoveryTest extends TestCase
     #[Test]
     public function a_request_confirmed_again_during_the_run_is_not_processed()
     {
-        $this->app()->getContainer()->make('events')->listen(Erasing::class, function () {
+        $this->app()->getContainer()->make('events')->listen(Erasing::class, function (): void {
             ErasureRequest::query()->whereKey(2)->update(['user_confirmed_at' => Carbon::now()]);
         });
         FailingType::$failing = false;
@@ -186,7 +186,7 @@ class ErasureRecoveryTest extends TestCase
         ]);
         FailingType::$failing = false;
 
-        $this->app()->getContainer()->make('events')->listen(Erasing::class, function () {
+        $this->app()->getContainer()->make('events')->listen(Erasing::class, function (): void {
             ErasureRequest::query()->whereKey(2)->update(['processing_started_at' => Carbon::now()]);
         });
 
@@ -258,7 +258,7 @@ class ErasureRecoveryTest extends TestCase
     #[Test]
     public function a_decision_made_during_the_run_is_followed()
     {
-        $this->app()->getContainer()->make('events')->listen(Erasing::class, function () {
+        $this->app()->getContainer()->make('events')->listen(Erasing::class, function (): void {
             ErasureRequest::query()->whereKey(2)->update([
                 'processed_by' => 3,
                 'processed_mode' => ErasureRequest::MODE_ANONYMIZATION,
@@ -393,7 +393,7 @@ class ErasureRecoveryTest extends TestCase
         }
 
         $groupQueries = 0;
-        $this->database()->beforeExecuting(function (string $query) use (&$groupQueries) {
+        $this->database()->beforeExecuting(function (string $query) use (&$groupQueries): void {
             $groupQueries += str_contains($query, 'group_user') ? 1 : 0;
         });
 

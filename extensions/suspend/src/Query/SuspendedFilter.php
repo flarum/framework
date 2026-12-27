@@ -43,7 +43,7 @@ class SuspendedFilter implements FilterInterface
 
     protected function constrain(Builder $query, bool $negate): void
     {
-        $query->where(function ($query) use ($negate) {
+        $query->where(function ($query) use ($negate): void {
             if ($negate) {
                 $query->where('suspended_until', null)->orWhere('suspended_until', '<', Carbon::now());
             } else {

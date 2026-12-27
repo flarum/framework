@@ -75,7 +75,7 @@ class Migrator
 
     protected function runUpMigrations(array $migrations, string $path, ?Extension $extension = null, bool $conditionalOnly = false): void
     {
-        $process = function () use ($migrations, $path, $extension, $conditionalOnly) {
+        $process = function () use ($migrations, $path, $extension, $conditionalOnly): void {
             foreach ($migrations as $migration) {
                 if (! $this->runUp($path, $migration, $extension, $conditionalOnly)) {
                     break;
@@ -93,7 +93,7 @@ class Migrator
 
     protected function runDownMigrations(array $migrations, string $path, ?Extension $extension = null): void
     {
-        $process = function () use ($migrations, $path, $extension) {
+        $process = function () use ($migrations, $path, $extension): void {
             foreach ($migrations as $migration) {
                 $this->runDown($path, $migration, $extension);
             }

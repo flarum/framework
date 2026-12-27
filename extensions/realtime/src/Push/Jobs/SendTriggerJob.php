@@ -58,7 +58,7 @@ class SendTriggerJob extends Job
                     && $user->isGuest() === false
                     && ! ($user->is($this->actor) && $this->onlyOriginIsConnected($user));
             })
-            ->each(function (User $recipient) use ($queue) {
+            ->each(function (User $recipient) use ($queue): void {
                 $queue->push(
                     new SendGeneratedPayloadJob(
                         $this->event,

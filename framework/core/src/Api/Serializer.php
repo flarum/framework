@@ -154,7 +154,7 @@ class Serializer extends \Tobyz\JsonApiServer\Serializer
 
             $value = $field->getValue($context);
 
-            $this->whenResolved($value, function (mixed $value) use ($key, $field, $context) {
+            $this->whenResolved($value, function (mixed $value) use ($key, $field, $context): void {
                 if (
                     ($value = $field->serializeValue($value, $context)) ||
                     ! $field instanceof Relationship
@@ -177,7 +177,7 @@ class Serializer extends \Tobyz\JsonApiServer\Serializer
 
             $value = $field->getValue($context);
 
-            $this->whenResolved($value, function (mixed $value) use ($key, $field, $context) {
+            $this->whenResolved($value, function (mixed $value) use ($key, $field, $context): void {
                 $this->map[$key]['meta'][$field->name] = $field->serializeValue($value, $context);
             });
         }

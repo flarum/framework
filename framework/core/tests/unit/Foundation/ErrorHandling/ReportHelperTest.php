@@ -34,7 +34,7 @@ class ReportHelperTest extends TestCase
         $this->previous = Container::getInstance();
 
         $reporter = $this->createStub(Reporter::class);
-        $reporter->method('report')->willReturnCallback(function (Throwable $error) {
+        $reporter->method('report')->willReturnCallback(function (Throwable $error): void {
             $this->reported[] = $error;
         });
 

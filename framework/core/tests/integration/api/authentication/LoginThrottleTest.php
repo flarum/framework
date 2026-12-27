@@ -306,7 +306,7 @@ class LoginThrottleTest extends TestCase
     {
         $events = new \ArrayObject();
 
-        $this->app()->getContainer()->make(Dispatcher::class)->listen(LoginFailed::class, function (LoginFailed $event) use ($events) {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(LoginFailed::class, function (LoginFailed $event) use ($events): void {
             $events[] = $event;
         });
 

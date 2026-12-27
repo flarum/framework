@@ -10,7 +10,7 @@
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $emojioneToTwemojiMap = [
             '1f468-2764-1f468' => '1f468-200d-2764-fe0f-200d-1f468',
             '1f469-2764-1f469' => '1f469-200d-2764-fe0f-200d-1f469',
@@ -95,7 +95,7 @@ return [
         }
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // not implemented
     }
 ];

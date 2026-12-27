@@ -50,7 +50,7 @@ class ExtensionServiceProvider extends AbstractServiceProvider
         // listener on the app rather than in the service provider's boot method
         // below, so that extensions have a chance to register things on the
         // container before the core boots up (and starts resolving services).
-        $this->container['flarum']->booting(function (Container $container) {
+        $this->container['flarum']->booting(function (Container $container): void {
             /** @var ExtensionManager $manager */
             $manager = $container->make('flarum.extensions');
 

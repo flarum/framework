@@ -129,7 +129,7 @@ class SetTest extends TestCase
 
     private function extendWithRule(string $key, array $rule, string $how): void
     {
-        $this->extend((new Extend\Validator(SettingsValidator::class))->configure(function ($flarumValidator, $validator) use ($key, $rule, $how) {
+        $this->extend((new Extend\Validator(SettingsValidator::class))->configure(function ($flarumValidator, $validator) use ($key, $rule, $how): void {
             $rules = [$key => $rule];
 
             match ($how) {
