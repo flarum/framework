@@ -85,24 +85,13 @@ trait HasValidationRules
     }
 
     /**
-     * Remove every matching rule added to this field so far. Rules added later still apply.
+     * Remove every matching rule added to this field so far. Without a match, nothing happens.
      *
-     * Matches by name (`max`), name and leading parameters in order (`unique:users`) or class
-     * (`Password::class`). The whole rule is removed: `in:a` removes all of `in:a,b`, not just the
-     * value `a`.
+     * A rule matches by name (`max`) or by name and leading parameters (`unique:users`). A rule object
+     * returned from a closure also matches by class (`Unique::class`); one without a single name, such
+     * as `Rule::numeric()->max(3)` or `Rule::enum()`, matches by class only.
      *
-     * A rule object that a closure returns or that `rules()` received stays an object. As objects,
-     * `Rule::email()`, `Rule::file()`, `Rule::enum()`, fluent type rules (`Rule::numeric()->max(3)`)
-     * and conditional rules (`Rule::when()`) match by class only.
-     *
-     * A stringable rule object passed directly to `rule()` is stored as a string and matches by name
-     * only (`Rule::enum()` as `in`), as do the rules of `in()` and `notIn()`.
-     *
-     * Removing a type rule such as `string` or `integer` removes the field's only type check.
-     * Removing `nullable` drops only that rule: a type rule then rejects null, a field without one
-     * may accept it.
-     *
-     * @param bool|callable $condition evaluated with the context and the model when validating, as in `rule()`.
+     * Removing a type rule such as `string` removes the field's only type check.
      */
     public function removeRule(string $rule, bool|callable $condition = true): static
     {
@@ -110,16 +99,10 @@ trait HasValidationRules
     }
 
     /**
-     * Replace every matching rule added to this field so far.
+     * Replace every matching rule added to this field so far, keeping its position and condition.
      *
-     * The replacement takes over the position and the condition of the rule it replaces. If no rule
-     * matches, it is not added: use `removeRule()` and `rule()` for a rule that must always apply.
-     *
-     * A closure gets the context and the model and returns the rule. Return a rule object from a
-     * closure, as with `rule()`: passed directly, it is refused or cast to a string, which can lose
-     * or break its constraints.
-     *
-     * @see self::removeRule() for how rules are matched.
+     * Rules match as in `removeRule()`. Without a match, the replacement is not added. A rule object
+     * must be returned from a closure.
      */
     public function replaceRule(string $rule, string|callable $replacement, bool|callable $condition = true): static
     {
@@ -127,8 +110,8 @@ trait HasValidationRules
     }
 
     /**
-     * Removals and replacements that can only be decided when validating are not applied here, but
-     * in `getValidationRules()`. Rebuilding the rules from these entries loses them.
+     * Without the removals and replacements that are only decided when validating: rebuilding the
+     * rules from these entries loses them.
      */
     public function getRules(): array
     {
@@ -268,24 +251,16 @@ trait HasValidationRules
 
         foreach ($this->rules as $entry) {
             // What a closure returns or a pending amendment leaves is only known when validating.
-            if (is_string($entry['rule']) && empty($entry['amendments'])) {
-                if (! $this->ruleMatches($entry['rule'], $search)) {
-                    $rules[] = $entry;
+            $isKnown = is_string($entry['rule']) && empty($entry['amendments']);
 
-                    continue;
-                }
-
-                if ($condition === true) {
-                    if ($replacement !== null) {
-                        $rules[] = ['rule' => $replacement, 'condition' => $entry['condition']];
-                    }
-
-                    continue;
-                }
+            if ($isKnown && ! $this->ruleMatches($entry['rule'], $search)) {
+                $rules[] = $entry;
+            } elseif (! $isKnown || $condition !== true) {
+                $entry['amendments'][] = $index;
+                $rules[] = $entry;
+            } elseif ($replacement !== null) {
+                $rules[] = ['rule' => $replacement, 'condition' => $entry['condition']];
             }
-
-            $entry['amendments'][] = $index;
-            $rules[] = $entry;
         }
 
         $this->rules = $rules;
