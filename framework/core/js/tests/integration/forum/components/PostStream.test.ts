@@ -629,7 +629,6 @@ describe('PostStream jump position', () => {
     container.remove();
     jest.restoreAllMocks();
     window.scrollY = 0;
-    $.fx.off = false;
   });
 
   // Jumps to a post that isn't loaded, with a redraw while its page is being
@@ -638,7 +637,10 @@ describe('PostStream jump position', () => {
     const { discussion, stream } = seed(postCount, 20);
     mount(discussion, stream, true);
     layOut();
-    $.fx.off = true;
+    // Animations apply at once: the test env's requestAnimationFrame is synchronous, which overflows jQuery's scheduler.
+    jest.spyOn($.fn, 'animate').mockImplementation(function (this: JQuery, style: any) {
+      return this.css(style);
+    } as any);
 
     const page = discussion.postIds().slice(postCount - 20).map((id) => app.store.getById<Post>('posts', id));
     let respond!: () => void;
@@ -648,7 +650,7 @@ describe('PostStream jump position', () => {
     m.redraw.sync();
     respond();
     await jump;
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
     const height = (part: string) => parseFloat((container.querySelector(`.Scrubber-${part}`) as HTMLElement).style.height);
 
