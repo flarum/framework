@@ -87,13 +87,12 @@ trait HasValidationRules
     /**
      * Remove every matching rule added to this field so far. Rules added later still apply.
      *
-     * A rule is matched by:
-     * - its name: `max`
-     * - its name and any of its parameters, whatever their position: `unique:users,email`
-     * - the class of a rule object: `Password::class`. `Rule::email()`, `Rule::file()` and
-     *   `Rule::enum()` match this way only. Only stringable rule objects can be passed directly to
-     *   `rule()`: they are stored as strings and match by name only (`Rule::enum()` as `in`), as do
-     *   the rules of `in()` and `notIn()`.
+     * Matches by name (`max`), name and leading parameters in order (`unique:users`) or class (`Password::class`).
+     * The whole rule is removed: `in:a` removes all of `in:a,b`, not just the value `a`.
+     *
+     * `Rule::email()`, `Rule::file()` and `Rule::enum()` match this way only. Only stringable rule
+     * objects can be passed directly to `rule()`: they are stored as strings and match by name only
+     * (`Rule::enum()` as `in`), as do the rules of `in()` and `notIn()`.
      *
      * Fluent type rules (`Rule::numeric()->max(3)`) and conditional rules (`Rule::when()`) can hold
      * several constraints. As objects, they match by class only and are removed as a whole.
@@ -308,7 +307,7 @@ trait HasValidationRules
         [$name, $parameters] = ValidationRuleParser::parse($rule);
         [$searchName, $searchParameters] = ValidationRuleParser::parse($search);
 
-        return $name === $searchName && ! array_diff($searchParameters, $parameters);
+        return $name === $searchName && ! array_diff_assoc($searchParameters, $parameters);
     }
 
     protected function settleCallback(mixed $rule): mixed

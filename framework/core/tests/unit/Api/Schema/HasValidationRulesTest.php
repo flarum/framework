@@ -34,6 +34,7 @@ use Illuminate\Validation\Rules\ProhibitedIf;
 use Illuminate\Validation\Rules\ProhibitedUnless;
 use Illuminate\Validation\Rules\RequiredIf;
 use Illuminate\Validation\Rules\RequiredUnless;
+use Illuminate\Validation\Rules\Unique;
 use Laminas\Diactoros\ServerRequest;
 use Mockery as m;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -47,10 +48,12 @@ class HasValidationRulesTest extends TestCase
         return [
             'name' => ['max:3', 'max'],
             'name that is also a PHP function' => ['date', 'date'],
-            'parameters in another order' => ['in:a,b', 'in:b,a'],
-            'some of the parameters' => ['in:a,b,c', 'in:b'],
+            'all parameters' => ['unique:users,email', 'unique:users,email'],
+            'first parameter' => ['unique:users,email', 'unique:users'],
+            'first of several fields' => ['required_without:token,nickname', 'required_without:token', null],
+            'short type name' => ['integer', 'int'],
             'regex containing commas' => ['regex:/^[a-z]{1,3}$/', 'regex:/^[a-z]{1,3}$/'],
-            'name of a rule object' => [fn () => Rule::in(['a', 'b']), 'in:b'],
+            'first parameter of a rule object' => [fn (): In => Rule::in(['a', 'b']), 'in:a'],
             'class of a rule object' => [fn () => new RejectingRule, RejectingRule::class],
             'name of an array rule' => [fn () => ['max', 3], 'max:3'],
             'class of a fluent rule' => [fn () => Rule::numeric()->max(3), Numeric::class],
@@ -60,12 +63,12 @@ class HasValidationRulesTest extends TestCase
 
     #[Test]
     #[DataProvider('matchingRules')]
-    public function removes_a_matching_rule(string|Closure $rule, string $remove): void
+    public function removes_a_matching_rule(string|Closure $rule, string $remove, ?string $value = 'abcd'): void
     {
         $field = Attribute::make('value')->rule($rule);
 
-        $this->assertRejected($field, 'abcd');
-        $this->assertAccepted($field->removeRule($remove), 'abcd');
+        $this->assertRejected($field, $value, takenColumn: 'email');
+        $this->assertAccepted($field->removeRule($remove), $value, takenColumn: 'email');
     }
 
     #[Test]
@@ -81,7 +84,10 @@ class HasValidationRulesTest extends TestCase
     {
         return [
             'name with the same prefix' => ['min_digits:5', 'min', '123'],
-            'one parameter missing' => ['in:a,b', 'in:a,c', 'c'],
+            'another second parameter' => [fn (): Unique => Rule::unique('users', 'email'), 'unique:users,id', 'taken'],
+            'parameter at another position' => ['between:1,5', 'between:5', 'abcdef'],
+            'parameters in another order' => ['in:a,b', 'in:b,a', 'c'],
+            'more parameters than the rule has' => ['in:a', 'in:a,b', 'c'],
             'part of a regex containing commas' => ['regex:/^[a-z]{1,3}$/', 'regex:3}$/', 'abcd'],
             'constraint of a fluent rule' => [fn () => Rule::numeric()->max(3), 'max', '10'],
             'constraint of a conditional rule' => [fn () => Rule::when(true, 'max:3'), 'max', 'abcd'],
@@ -94,7 +100,7 @@ class HasValidationRulesTest extends TestCase
     #[DataProvider('differentRules')]
     public function keeps_a_rule_that_does_not_match(string|Closure $rule, string $remove, string $value): void
     {
-        $this->assertRejected(Attribute::make('value')->rule($rule)->removeRule($remove), $value);
+        $this->assertRejected(Attribute::make('value')->rule($rule)->removeRule($remove), $value, takenColumn: 'email');
     }
 
     public static function fluentRules(): array
@@ -140,15 +146,6 @@ class HasValidationRulesTest extends TestCase
 
         $this->assertRejected($field, 'abcd');
         $this->assertAccepted($field->removeRule(In::class), 'abcd');
-    }
-
-    #[Test]
-    public function matches_parameters_regardless_of_their_position(): void
-    {
-        $field = Attribute::make('value')->unique('users', 'email');
-
-        $this->assertRejected($field, 'taken', takenColumn: 'email');
-        $this->assertAccepted($field->removeRule('unique:users,id'), 'taken', takenColumn: 'email');
     }
 
     #[Test]
