@@ -259,6 +259,15 @@ describe('SearchModal Escape key', () => {
     render();
     expect(input.value).toBe('');
   });
+
+  it('is not left for the modal manager while it is held down after clearing the text', () => {
+    const { input } = pressEscape('hello');
+    const event = new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true, repeat: true });
+
+    input.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+  });
 });
 
 describe('SearchModal.activeTabItems', () => {
