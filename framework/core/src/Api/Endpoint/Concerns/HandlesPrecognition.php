@@ -18,10 +18,9 @@ use Tobyz\JsonApiServer\Exception\ForbiddenException;
 use Tobyz\JsonApiServer\Exception\MethodNotAllowedException;
 
 /**
- * A `204` means that the endpoint is visible to the actor, its `before()` hooks
- * let the request through and the fields pass their validation rules, not that
- * the write would succeed: authorization in `after()` hooks, resource hooks,
- * field setters and `Saving` listeners is skipped.
+ * A `204` means that the actor may use the endpoint and the input is valid, not
+ * that the write would succeed: the action, field setters, `after()` hooks and
+ * the resource's `creating()`, `updating()` and `saving()` don't run.
  */
 trait HandlesPrecognition
 {

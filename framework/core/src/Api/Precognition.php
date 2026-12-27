@@ -41,6 +41,12 @@ final class Precognition
         return true;
     }
 
+    /**
+     * Whether this request is a dry run. Check it before a side effect in code
+     * that a dry run executes too: API middleware after `HandlePrecognitiveRequests`,
+     * `before()` hooks, and a field's `writable()`, `default()`, `deserialize()`
+     * and rules.
+     */
     public static function active(Request $request): bool
     {
         return $request->getAttribute(self::ATTRIBUTE) === true;

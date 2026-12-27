@@ -106,7 +106,7 @@ trait SavesAndValidatesData
     /**
      * @param \Flarum\Api\Context $context
      *
-     * @return string[]|null
+     * @return string[]|null null validates every field
      */
     protected function precognitiveFields(Context $context): ?array
     {
