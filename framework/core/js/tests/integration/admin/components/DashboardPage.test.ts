@@ -2,6 +2,7 @@ import bootstrapAdmin from '@flarum/jest-config/src/bootstrap/admin';
 import DashboardPage from '../../../../src/admin/components/DashboardPage';
 import { app } from '../../../../src/admin';
 import { streamingCheck } from '../../../../src/admin/utils/streamingCheck';
+import { jest } from '@jest/globals';
 import mq from 'mithril-query';
 
 beforeAll(() => bootstrapAdmin());
@@ -36,6 +37,53 @@ describe('DashboardPage', () => {
     streamingCheck.verdict = 'buffered';
 
     expect(mq(DashboardPage)).toHaveElement('.StreamingWarningWidget');
+  });
+
+  describe('with the streaming warning disabled in config.php', () => {
+    beforeEach(() => {
+      app.data.streamingWarningDisabled = true;
+    });
+
+    afterEach(() => {
+      app.data.streamingWarningDisabled = false;
+      jest.restoreAllMocks();
+    });
+
+    test('it does not warn, even after a buffered verdict', () => {
+      streamingCheck.status = 'buffered';
+      streamingCheck.verdict = 'buffered';
+
+      expect(mq(DashboardPage)).not.toHaveElement('.StreamingWarningWidget');
+    });
+
+    test('it does not warn when another stream reports buffering', () => {
+      const page = mq(DashboardPage);
+
+      streamingCheck.note('buffered');
+      page.redraw();
+
+      expect(page).not.toHaveElement('.StreamingWarningWidget');
+    });
+
+    test('it does not ask the server', () => {
+      const run = jest.spyOn(streamingCheck, 'run').mockResolvedValue();
+      streamingCheck.status = 'idle';
+
+      mq(DashboardPage);
+
+      expect(run).not.toHaveBeenCalled();
+    });
+  });
+
+  test('it asks the server when it has not checked this session', () => {
+    const run = jest.spyOn(streamingCheck, 'run').mockResolvedValue();
+    streamingCheck.status = 'idle';
+
+    mq(DashboardPage);
+
+    expect(run).toHaveBeenCalledTimes(1);
+
+    jest.restoreAllMocks();
   });
 
   test('it shows queue warnings', () => {

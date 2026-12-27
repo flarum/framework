@@ -1,6 +1,39 @@
 .ConfirmModal {
+  // The question can name a user or a group, whose name may not have a space to break at.
+  overflow-wrap: anywhere;
+
+  .Modal-header {
+    padding: 20px 20px 0;
+    text-align: start;
+    background-color: var(--control-bg);
+  }
+
+  .Modal-body {
+    padding: 20px;
+  }
+
+  .Modal-header + .Modal-body {
+    padding-top: 8px;
+  }
+
+  .Modal-header &-title {
+    color: var(--heading-color);
+    font-size: 18px;
+    font-weight: bold;
+    line-height: 1.3;
+    margin: 0;
+  }
+
   &-message {
     line-height: 1.5;
+  }
+
+  // Smaller than a title: without one, the message can run to several sentences.
+  &--untitled &-message {
+    color: var(--heading-color);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.4;
   }
 
   &-details {
@@ -10,9 +43,6 @@
     ul {
       margin: 0;
       padding-inline-start: 18px;
-    }
-    code {
-      overflow-wrap: anywhere;
     }
   }
 
@@ -25,9 +55,10 @@
 }
 
 @media @tablet-up {
-  // Keeps the message clear of the close button.
+  // Keeps the question clear of the close button.
+  .ConfirmModal .Modal-header,
   .ConfirmModal--untitled .ConfirmModal-message {
-    padding-inline-end: 20px;
+    padding-inline-end: 40px;
   }
 }
 
@@ -59,22 +90,16 @@
       display: none;
     }
 
-    .Modal-header {
-      padding: 20px 20px 0;
-      background-color: var(--control-bg);
-
-      h3 {
-        font-size: 17px;
-        margin: 0;
-      }
+    .Modal-header &-title {
+      font-size: 20px;
     }
 
-    .Modal-body {
-      padding: 20px;
+    &--untitled &-message {
+      font-size: 17px;
     }
 
     &-actions {
-      flex-direction: column-reverse;
+      flex-direction: column;
 
       .Button {
         width: 100%;

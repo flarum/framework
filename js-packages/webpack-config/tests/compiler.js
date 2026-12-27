@@ -3,7 +3,7 @@ import webpack from 'webpack';
 import { createFsFromVolume, Volume } from 'memfs';
 import * as fs from 'fs';
 
-export default (fixture, options = {}) => {
+const compile = (fixture, options = {}) => {
   const compiler = webpack({
     context: __dirname,
     entry: `./${fixture}`,
@@ -14,7 +14,7 @@ export default (fixture, options = {}) => {
     module: {
       rules: [
         {
-          test: /\.js$/,
+          test: /\.c?js$/,
           use: {
             loader: path.resolve(__dirname, '../src/autoExportLoader.cjs'),
             options: {
@@ -45,4 +45,18 @@ export default (fixture, options = {}) => {
       resolve(stats);
     });
   });
+};
+
+export default compile;
+
+// Fixtures are written as Babel leaves them, as nothing here runs it.
+export const registered = async (fixture) => {
+  const { finalOutput } = await compile(fixture);
+  const added = [];
+
+  new Function('flarum', finalOutput)({
+    reg: { add: (namespace, id, value) => added.push({ id, value }) },
+  });
+
+  return added;
 };

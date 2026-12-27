@@ -66,7 +66,7 @@ class QueueScheduleTest extends ConsoleTestCase
     {
         $events = array_values(array_filter(
             $this->app()->getContainer()->make(Schedule::class)->events(),
-            fn (Event $event) => str_contains($event->command ?? '', 'queue:work')
+            fn (Event $event): bool => str_contains($event->command ?? '', 'queue:work')
         ));
 
         $this->assertCount(1, $events);

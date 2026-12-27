@@ -257,4 +257,15 @@ class ConfigTest extends TestCase
 
         $this->assertEquals('https://kit.fontawesome.com/abc123.js', $config->fontawesomeKitUrl());
     }
+
+    #[Test]
+    public function it_reads_a_key_written_with_a_dot()
+    {
+        $config = new Config([
+            'url' => 'https://flarum.local',
+            'streaming_warning.disabled' => true,
+        ]);
+
+        $this->assertTrue($config['streaming_warning.disabled']);
+    }
 }

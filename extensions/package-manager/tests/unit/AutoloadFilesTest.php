@@ -183,9 +183,9 @@ PHP);
         AutoloadFiles::admit($vendor, ['react/promise' => 'react/promise']);   // twice is once
 
         $want = [str_repeat('0', 32) => '/own.php', md5('react/promise:src/functions.php') => '/react/promise/src/functions.php'];
-        $this->assertSame(array_map(fn (string $path) => $vendor.$path, $want), require $vendor.'/composer/autoload_files.php');
+        $this->assertSame(array_map(fn (string $path): string => $vendor.$path, $want), require $vendor.'/composer/autoload_files.php');
         require $vendor.'/composer/autoload_static.php';
-        $this->assertSame(array_map(fn (string $path) => $vendor.'/composer/..'.$path, $want), \AdmitStaticProbe::$files);
+        $this->assertSame(array_map(fn (string $path): string => $vendor.'/composer/..'.$path, $want), \AdmitStaticProbe::$files);
         $this->assertSame([], \AdmitStaticProbe::$other);
         exec('rm -rf '.escapeshellarg($vendor));
     }

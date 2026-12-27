@@ -21,7 +21,7 @@ class DestroyExportsCommand extends Command
     public function handle(Exporter $exporter): void
     {
         Export::destroyable()
-            ->each(function (Export $export) use ($exporter) {
+            ->eachById(function (Export $export) use ($exporter) {
                 $exporter->expire($export);
             });
 

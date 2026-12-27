@@ -33,6 +33,13 @@ export interface ITabsAttrs extends ComponentAttrs {
  * </Tabs>
  */
 export default class Tabs<CustomAttrs extends ITabsAttrs = ITabsAttrs> extends Component<CustomAttrs> {
+    protected scrolledTo?: string;
+    oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
+    onupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
+    /**
+     * Brings a newly active tab into view where the tab bar is too narrow for all of them.
+     */
+    protected scrollToActive(): void;
     view(vnode: Mithril.Vnode<CustomAttrs, this>): JSX.Element;
     idPrefix(): string;
     select(id: string): void;

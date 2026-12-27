@@ -39,8 +39,7 @@ class Posts extends Type
             ->where('type', 'comment')
             ->where('is_private', false) // We don't export posts marked as private, extensions which handle the private flag must export as neccessary
             ->whereVisibleTo($this->user)
-            ->orderBy('created_at', 'asc')
-            ->each(function (Post $post) use (&$exportData) {
+            ->eachById(function (Post $post) use (&$exportData) {
                 $exportData[] = ["posts/post-{$post->id}.json" => $this->encodeForExport($this->sanitize($post))];
             });
 
@@ -101,7 +100,7 @@ class Posts extends Type
         $posts = fn () => Post::query()->whereColumn('posts.discussion_id', 'discussions.id')->where('type', 'comment');
         $comments = fn () => $posts()->where('is_private', false)->whereNull('hidden_at');
         $lastComment = fn (string $column) => $comments()->latest()->latest('id')->limit(1)->select($column)->toBase();
-        $post = fn (string $column) => fn (Builder $query) => $query->select('id')->from('posts')->whereColumn('posts.id', "discussions.$column");
+        $post = fn (string $column): \Closure => fn (Builder $query) => $query->select('id')->from('posts')->whereColumn('posts.id', "discussions.$column");
 
         $discussions()->update([
             'comment_count' => $comments()->selectRaw('count(*)')->toBase(),

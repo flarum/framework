@@ -214,7 +214,7 @@ class AuthenticationTest extends McpTestCase
     #[Test]
     public function oauth_token_for_another_resource_is_refused(): void
     {
-        $this->extend(new OAuthResource(fn (UrlGenerator $url) => $url->to('forum')->base().'/elsewhere', ['mcp:read']));
+        $this->extend(new OAuthResource(fn (UrlGenerator $url): string => $url->to('forum')->base().'/elsewhere', ['mcp:read']));
         $this->setUpOAuth();
         $jwt = $this->issueOAuthToken('mcp:read', 'http://localhost/elsewhere');
         $this->assertContains('http://localhost/elsewhere', (array) $this->mcpJwtClaims($jwt)['aud']);

@@ -31,6 +31,8 @@ class ConcurrencyTest extends TestCase
         $this->dir = sys_get_temp_dir().'/mw-conc-'.bin2hex(random_bytes(6));
         mkdir($this->dir, 0775, true);
         $this->log = $this->dir.'/done.log';
+
+        (new RunStore(EnglishTranslator::make(), $this->dir))->save(Run::start('r1', time()));
     }
 
     protected function tearDown(): void

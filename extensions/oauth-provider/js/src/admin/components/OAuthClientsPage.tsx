@@ -247,6 +247,7 @@ export default class OAuthClientsPage extends ExtensionPage {
 
   async deleteClient(client: OAuthClient) {
     const confirmed = await app.confirm({
+      title: app.translator.trans('flarum-oauth-provider.admin.clients.delete_confirm_title'),
       message: app.translator.trans('flarum-oauth-provider.admin.clients.delete_confirm'),
       confirmText: app.translator.trans('flarum-oauth-provider.admin.clients.delete_button'),
       danger: true,
@@ -259,6 +260,7 @@ export default class OAuthClientsPage extends ExtensionPage {
 
   async rotateSecret(client: OAuthClient) {
     const confirmed = await app.confirm({
+      title: app.translator.trans('flarum-oauth-provider.admin.clients.rotate_confirm_title'),
       message: app.translator.trans('flarum-oauth-provider.admin.clients.rotate_confirm'),
       confirmText: app.translator.trans('flarum-oauth-provider.admin.clients.rotate_button'),
       danger: true,

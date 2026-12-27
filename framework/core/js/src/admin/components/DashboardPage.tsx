@@ -30,7 +30,9 @@ export default class DashboardPage extends AdminPage {
 
     // After the dashboard has drawn, and once per browser session: a request
     // the server spreads over a second, to see whether it arrives spread too.
-    streamingCheck.runOnce();
+    if (!app.data.streamingWarningDisabled) {
+      streamingCheck.runOnce();
+    }
   }
 
   content() {
@@ -48,7 +50,7 @@ export default class DashboardPage extends AdminPage {
             type: 'error',
             dismissible: false,
             controls: [
-              <Link className="Button Button--link" href={app.route('advanced', { modal: 'extension-bisect' })}>
+              <Link className="Button Button--link" href={app.route('advanced', { modal: 'extension-bisect', tab: 'maintenance' })}>
                 {app.translator.trans('core.lib.notices.bisecting_continue')}
               </Link>,
             ],
@@ -68,7 +70,7 @@ export default class DashboardPage extends AdminPage {
             type: 'warning',
             dismissible: false,
             controls: [
-              <Link className="Button Button--link" href={app.route('advanced')}>
+              <Link className="Button Button--link" href={app.route('advanced', { tab: 'queue' })}>
                 {app.translator.trans('core.admin.dashboard.queue_paused_manage')}
               </Link>,
             ],
@@ -127,7 +129,7 @@ export default class DashboardPage extends AdminPage {
       );
     }
 
-    if (streamingCheck.verdict === 'buffered') {
+    if (!app.data.streamingWarningDisabled && streamingCheck.verdict === 'buffered') {
       items.add(
         'streaming-warning',
         <AlertWidget

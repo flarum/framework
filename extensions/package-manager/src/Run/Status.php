@@ -94,8 +94,8 @@ class Status
 
         if ($ids === []) {
             $records = glob($runs.'/*.json') ?: [];
-            usort($records, fn (string $a, string $b) => (int) @filemtime($b) <=> (int) @filemtime($a));
-            $ids = array_map(fn (string $f) => basename($f, '.json'), array_slice($records, 0, 1));
+            usort($records, fn (string $a, string $b): int => (int) @filemtime($b) <=> (int) @filemtime($a));
+            $ids = array_map(fn (string $f): string => basename($f, '.json'), array_slice($records, 0, 1));
         }
 
         foreach ($ids as $id) {

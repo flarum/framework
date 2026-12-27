@@ -109,7 +109,7 @@ class AppIconUploadTest extends TestCase
     public function a_rejected_background_change_leaves_the_icon_set_alone(): void
     {
         $this->extend(
-            (new Extend\Event())->listen(Saving::class, function (Saving $event) {
+            (new Extend\Event())->listen(Saving::class, function (Saving $event): never {
                 throw new ValidationException(['app_icon_background' => 'Rejected']);
             })
         );

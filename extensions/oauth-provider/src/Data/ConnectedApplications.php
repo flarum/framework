@@ -29,7 +29,7 @@ class ConnectedApplications extends Type
             ->where('user_id', $this->user->id)
             ->orderBy('created_at')
             ->get()
-            ->map(fn (Consent $consent) => [
+            ->map(fn (Consent $consent): array => [
                 'application' => $consent->client?->name,
                 'client_id' => $consent->client_id,
                 'scopes' => array_values($consent->scopes ?? []),

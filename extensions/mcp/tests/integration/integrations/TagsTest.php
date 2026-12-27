@@ -14,6 +14,7 @@ use Flarum\Mcp\Testing\McpTestCase;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class TagsTest extends McpTestCase
@@ -94,6 +95,40 @@ class TagsTest extends McpTestCase
         ], $auth), expectError: true);
 
         $this->assertStringContainsString('Unknown tag(s): nope', $unknown['error']);
+    }
+
+    #[Test]
+    #[DataProvider('childTagRequests')]
+    public function start_discussion_adds_the_parent_of_a_child_tag(int $userId, array $slugs): void
+    {
+        $created = $this->toolOutput($this->callTool('start_discussion', [
+            'title' => 'A billing question',
+            'content' => 'Hello',
+            'tags' => $slugs,
+        ], $this->bearer($this->developerToken($userId))));
+
+        $this->assertEqualsCanonicalizing([2, 3], Discussion::query()->findOrFail($created['id'])->tags()->pluck('tags.id')->all());
+    }
+
+    public static function childTagRequests(): array
+    {
+        return [
+            'admin' => [1, ['billing']],
+            'member' => [2, ['billing']],
+            'member who names the parent too' => [2, ['billing', 'support']],
+        ];
+    }
+
+    #[Test]
+    public function re_tagging_with_a_child_tag_alone_says_which_parent_is_missing(): void
+    {
+        $result = $this->toolOutput($this->callTool('update_resource', [
+            'type' => 'discussions',
+            'id' => '1',
+            'relationships' => ['tags' => ['3']],
+        ], $this->bearer($this->developerToken(1))), expectError: true);
+
+        $this->assertStringContainsString('its parent tag, "Support"', $result['error']);
     }
 
     #[Test]

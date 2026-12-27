@@ -318,7 +318,7 @@ export default class Application {
      * browser's `confirm()`. It opens on top of any modal already open.
      *
      * @example
-     * if (!(await app.confirm({ message: app.translator.trans('acme.forum.delete_confirmation'), confirmText: app.translator.trans('acme.forum.delete_button'), danger: true }))) return;
+     * if (!(await app.confirm({ title: app.translator.trans('acme.forum.delete_title'), message: app.translator.trans('acme.forum.delete_consequence'), confirmText: app.translator.trans('acme.forum.delete_button'), danger: true }))) return;
      *
      * @return Resolves `true` if the user confirmed, `false` if they cancelled or the dialog was closed.
      */

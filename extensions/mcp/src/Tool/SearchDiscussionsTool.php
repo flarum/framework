@@ -109,7 +109,7 @@ class SearchDiscussionsTool extends Tool
         }
 
         $query = $this->applyHandlerExtenders($arguments, $query, $context);
-        $query['filter'] = array_filter((array) ($query['filter'] ?? []), fn ($value) => $value !== null && $value !== '');
+        $query['filter'] = array_filter((array) ($query['filter'] ?? []), fn ($value): bool => $value !== null && $value !== '');
 
         if (! $query['filter']) {
             unset($query['filter']);
@@ -132,13 +132,13 @@ class SearchDiscussionsTool extends Tool
                 'lastPostedAt' => Document::attribute($discussion, 'lastPostedAt'),
                 'commentCount' => Document::attribute($discussion, 'commentCount'),
                 'excerpt' => is_string($html) ? ApiResult::truncate(HtmlToText::convert($html), static::EXCERPT_LENGTH) : null,
-            ], fn ($value) => $value !== null);
+            ], fn ($value): bool => $value !== null);
         }
 
         $meta = array_filter([
             'total' => $result->meta()['page']['total'] ?? null,
             'next' => isset($result->links()['next']) ? ['offset' => $offset + count($discussions)] : null,
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
 
         return ApiResult::fit(['data' => $discussions] + ($meta ? ['meta' => $meta] : []), $offset);
     }

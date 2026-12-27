@@ -70,7 +70,7 @@ class GroupFilter implements FilterInterface
         // ASCII on some databases. There are only ever a handful of groups.
         return Group::whereVisibleTo($actor)
             ->get()
-            ->filter(fn (Group $group) => in_array($group->id, $ids, true)
+            ->filter(fn (Group $group): bool => in_array($group->id, $ids, true)
                 || in_array(mb_strtolower($group->name_singular), $names, true)
                 || in_array(mb_strtolower($group->name_plural), $names, true))
             ->map(fn (Group $group) => $group->id)

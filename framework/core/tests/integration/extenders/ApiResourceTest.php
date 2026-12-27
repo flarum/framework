@@ -82,7 +82,7 @@ class ApiResourceTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->after(function ($context, Discussion $discussion) {
+                    return $endpoint->after(function ($context, Discussion $discussion): Discussion {
                         $discussion->title = 'dataSerializationPrepCustomTitle';
 
                         return $discussion;
@@ -106,10 +106,10 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->endpoints(fn () => [
+                ->endpoints(fn (): array => [
                     Endpoint::make('custom')
                         ->route('GET', '/{id}/custom')
-                        ->action(function (Context $context) {
+                        ->action(function (Context $context): array {
                             $discussion = $context->model;
 
                             return [
@@ -137,10 +137,10 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->endpointsBeforeAll(fn () => [
+                ->endpointsBeforeAll(fn (): array => [
                     Endpoint::make('custom')
                         ->route('GET', '/custom')
-                        ->action(function (Context $context) {
+                        ->action(function (Context $context): array {
                             return [
                                 'data' => [
                                     'message' => 'custom endpoint',
@@ -250,7 +250,7 @@ class ApiResourceTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(AbstractDatabaseResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->before(function () {
+                    return $endpoint->before(function (): never {
                         throw new ValidationException(['field' => 'error on purpose']);
                     });
                 })
@@ -274,13 +274,13 @@ class ApiResourceTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->before(function () {
+                    return $endpoint->before(function (): never {
                         throw new ValidationException(['field' => 'error on purpose from exact resource']);
                     });
                 }),
             (new Extend\ApiResource(AbstractDatabaseResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->before(function () {
+                    return $endpoint->before(function (): never {
                         throw new ValidationException(['field' => 'error on purpose from abstract resource']);
                     });
                 })
@@ -320,7 +320,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('customApiControllerRelation', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('customApiControllerRelation')
                         ->type('discussions')
                         ->includable(),
@@ -348,7 +348,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('customApiControllerRelation2', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('customApiControllerRelation2')
                         ->type('discussions')
                         ->includable(),
@@ -410,7 +410,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('customApiControllerRelation2', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('customApiControllerRelation2')
                         ->type('discussions')
                         ->includable(),
@@ -506,7 +506,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [
+                ->sorts(fn (): array => [
                     SortColumn::make('userId')
                 ]),
         );
@@ -563,7 +563,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [
+                ->sorts(fn (): array => [
                     SortColumn::make('userId')
                 ])
                 ->endpoint(Index::class, function (Index $endpoint): Index {
@@ -610,7 +610,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [
+                ->sorts(fn (): array => [
                     SortColumn::make('owner')->column('user_id'),
                     SortColumn::make('started')->column('created_at'),
                     SortWithCount::make('recentPosts')->relationship('posts')->scope(fn ($query) => $query->where('posts.id', '>', 2)),
@@ -637,8 +637,8 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [new AuthorThenNewestSort('author')])
-                ->endpoint(Index::class, fn (Index $endpoint) => $endpoint->defaultSort('-author'))
+                ->sorts(fn (): array => [new AuthorThenNewestSort('author')])
+                ->endpoint(Index::class, fn (Index $endpoint): Index => $endpoint->defaultSort('-author'))
         );
 
         $response = $this->send(
@@ -656,8 +656,8 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [SortColumn::make('userId')->column('created_at')])
-                ->endpoint(Index::class, fn (Index $endpoint) => $endpoint->defaultSort('userId')),
+                ->sorts(fn (): array => [SortColumn::make('userId')->column('created_at')])
+                ->endpoint(Index::class, fn (Index $endpoint): Index => $endpoint->defaultSort('userId')),
             (new Extend\SearchDriver(DatabaseSearchDriver::class))
                 ->addFilter(DiscussionSearcher::class, OwnerOrderFilter::class)
         );
@@ -683,7 +683,7 @@ class ApiResourceTest extends TestCase
 
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [new AuthorThenNewestSort('author')])
+                ->sorts(fn (): array => [new AuthorThenNewestSort('author')])
         );
 
         $response = $this->send(
@@ -706,7 +706,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [SortColumn::make('owner')->column('user_id')->ascendingAlias('first')])
+                ->sorts(fn (): array => [SortColumn::make('owner')->column('user_id')->ascendingAlias('first')])
         );
 
         $response = $this->send(
@@ -732,7 +732,7 @@ class ApiResourceTest extends TestCase
 
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [SortColumn::make('owner')->column('user_id')]),
+                ->sorts(fn (): array => [SortColumn::make('owner')->column('user_id')]),
             (new Extend\SearchDriver(DatabaseSearchDriver::class))
                 ->addMutator(DiscussionSearcher::class, function (DatabaseSearchState $state, SearchCriteria $searched) use (&$criteria) {
                     $criteria = $searched;
@@ -976,9 +976,9 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(ForumResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Boolean::make('customAttribute')
-                        ->get(fn () => true),
+                        ->get(fn (): bool => true),
                 ])
         );
 
@@ -1000,7 +1000,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->fieldsBefore('title', fn () => [
+                ->fieldsBefore('title', fn (): array => [
                     Schema\Boolean::make('customAttribute')
                         ->writable()
                         ->set(fn (Discussion $discussion) => $this->assertNull($discussion->title))
@@ -1031,7 +1031,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->fieldsAfter('title', fn () => [
+                ->fieldsAfter('title', fn (): array => [
                     Schema\Boolean::make('customAttribute')
                         ->writable()
                         ->set(fn (Discussion $discussion) => $this->assertNotNull($discussion->title))
@@ -1083,9 +1083,9 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(AbstractDatabaseResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Boolean::make('customAttribute')
-                        ->get(fn () => true),
+                        ->get(fn (): bool => true),
                 ])
         );
 
@@ -1107,14 +1107,14 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(AbstractDatabaseResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('customAttribute')
-                        ->get(fn () => 'initialValue')
+                        ->get(fn (): string => 'initialValue')
                 ]),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('customAttribute')
-                        ->get(fn () => 'newValue')
+                        ->get(fn (): string => 'newValue')
                 ]),
         );
 
@@ -1137,19 +1137,19 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('someCustomAttribute')
-                        ->get(fn () => 'newValue'),
+                        ->get(fn (): string => 'newValue'),
                 ])
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('someCustomAttribute')
-                        ->get(fn () => 'secondValue'),
+                        ->get(fn (): string => 'secondValue'),
                     Schema\Str::make('someOtherCustomAttribute')
-                        ->get(fn () => 'secondValue'),
+                        ->get(fn (): string => 'secondValue'),
                 ])
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('someOtherCustomAttribute')
-                        ->get(fn () => 'newValue'),
+                        ->get(fn (): string => 'newValue'),
                 ])
         );
 
@@ -1256,7 +1256,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('customSerializerRelation', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('customSerializerRelation')
                         ->type('discussions')
                         ->includable()
@@ -1285,7 +1285,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasOne('customSerializerRelation', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToOne::make('customSerializerRelation')
                         ->type('discussions')
                         ->includable()
@@ -1314,7 +1314,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('anotherCustomRelation', Discussion::class, 'user_id'),
             (new Extend\ApiResource(AbstractDatabaseResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('anotherCustomRelation')
                         ->type('discussions')
                         ->includable()
@@ -1388,7 +1388,7 @@ class CustomAttributesInvokableClass
     {
         return [
             Schema\Boolean::make('customAttributeFromInvokable')
-                ->get(fn () => true),
+                ->get(fn (): bool => true),
         ];
     }
 }

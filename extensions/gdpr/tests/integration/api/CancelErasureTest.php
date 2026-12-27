@@ -53,7 +53,7 @@ class CancelErasureTest extends TestCase
             ],
             'gdpr_erasure' => [
                 ['id' => 1, 'user_id' => 4, 'verification_token' => 'abc123', 'status' => 'awaiting_user_confirmation', 'reason' => 'I want to be forgotten', 'created_at' => Carbon::now()],
-                ['id' => 2, 'user_id' => 5, 'verification_token' => '123abc', 'status' => 'user_confirmed', 'reason' => 'I also want to be forgotten', 'created_at' => Carbon::now(), 'user_confirmed_at' => Carbon::now()],
+                ['id' => 2, 'user_id' => 5, 'verification_token' => '123abc', 'status' => 'user_confirmed', 'reason' => 'I also want to be forgotten', 'created_at' => Carbon::now(), 'user_confirmed_at' => Carbon::now(), 'confirmation_ip' => '1.2.3.4'],
             ],
         ]);
 
@@ -113,6 +113,7 @@ class CancelErasureTest extends TestCase
 
         $this->assertEquals(ErasureRequest::STATUS_CANCELLED, $erasureRequest->status);
         $this->assertNull($erasureRequest->user_confirmed_at);
+        $this->assertNull($erasureRequest->confirmation_ip);
         $this->assertNotNull($erasureRequest->cancelled_at);
         $this->assertNull($erasureRequest->verification_token);
 

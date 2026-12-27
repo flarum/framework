@@ -21,26 +21,26 @@ class FilesystemServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('files', function () {
+        $this->container->singleton('files', function (): Filesystem {
             return new Filesystem();
         });
 
-        $this->container->singleton('flarum.filesystem.disks', function () {
+        $this->container->singleton('flarum.filesystem.disks', function (): array {
             return [
-                'flarum-assets' => function (Paths $paths, UrlGenerator $url) {
+                'flarum-assets' => function (Paths $paths, UrlGenerator $url): array {
                     return [
                         'root' => "$paths->public/assets",
                         'url' => $url->to('forum')->path('assets'),
                         'visibility' => Visibility::PUBLIC
                     ];
                 },
-                'flarum-avatars' => function (Paths $paths, UrlGenerator $url) {
+                'flarum-avatars' => function (Paths $paths, UrlGenerator $url): array {
                     return [
                         'root' => "$paths->public/assets/avatars",
                         'url' => $url->to('forum')->path('assets/avatars')
                     ];
                 },
-                'flarum-icons' => function (Paths $paths, UrlGenerator $url) {
+                'flarum-icons' => function (Paths $paths, UrlGenerator $url): array {
                     return [
                         'root' => "$paths->public/assets/icons",
                         'url' => $url->to('forum')->path('assets/icons'),
@@ -53,17 +53,17 @@ class FilesystemServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.filesystem.drivers', function () {
+        $this->container->singleton('flarum.filesystem.drivers', function (): array {
             return [];
         });
 
-        $this->container->singleton('flarum.filesystem.resolved_drivers', function (Container $container) {
+        $this->container->singleton('flarum.filesystem.resolved_drivers', function (Container $container): array {
             return array_map(function ($driverClass) use ($container) {
                 return $container->make($driverClass);
             }, $container->make('flarum.filesystem.drivers'));
         });
 
-        $this->container->singleton('filesystem', function (Container $container) {
+        $this->container->singleton('filesystem', function (Container $container): FilesystemManager {
             return new FilesystemManager(
                 $container,
                 $container->make('flarum.filesystem.disks'),

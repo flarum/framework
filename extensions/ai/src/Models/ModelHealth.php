@@ -117,7 +117,7 @@ class ModelHealth
             return;
         }
 
-        $this->update(self::OBSERVED_SETTING, function (array $observed) use ($feature, $entry) {
+        $this->update(self::OBSERVED_SETTING, function (array $observed) use ($feature, $entry): array {
             $observed[$feature] = $entry;
 
             return $observed;
@@ -178,7 +178,7 @@ class ModelHealth
         // Applied to what's stored now, not what was read before asking the
         // providers, so a failure recorded meanwhile is kept: one for a model
         // checked here too, since the call that found it is newer news.
-        $this->update(self::SETTING, function (array $issues) use ($found, $inUse, $startedAt) {
+        $this->update(self::SETTING, function (array $issues) use ($found, $inUse, $startedAt): array {
             foreach ($found as $connection => $models) {
                 foreach ($models as $model => $result) {
                     $current = $issues[$connection][$model] ?? null;
@@ -211,7 +211,7 @@ class ModelHealth
             return;
         }
 
-        $this->update(self::SETTING, function (array $issues) use ($connection, $model) {
+        $this->update(self::SETTING, function (array $issues) use ($connection, $model): array {
             if (($issues[$connection][$model]['status'] ?? null) !== 'failed') {
                 $this->log->warning("[flarum/ai] The AI connection \"$connection\" no longer has the model \"$model\". Choose another one in the AI settings.");
 
@@ -229,7 +229,7 @@ class ModelHealth
     {
         $inUse = $this->inUse();
 
-        $this->update(self::SETTING, fn (array $issues) => $this->onlyInUse($issues, $inUse));
+        $this->update(self::SETTING, fn (array $issues): array => $this->onlyInUse($issues, $inUse));
     }
 
     /**
@@ -405,7 +405,7 @@ class ModelHealth
             if ($changed !== $current || $stored !== $this->settings->get($key)) {
                 // Through the repository, so this request reads it afterwards too.
                 $this->settings->set($key, json_encode(
-                    $key === self::SETTING ? (object) array_map(fn ($models) => (object) $models, $changed) : (object) $changed,
+                    $key === self::SETTING ? (object) array_map(fn ($models): object => (object) $models, $changed) : (object) $changed,
                     JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
                 ));
             }
@@ -424,7 +424,7 @@ class ModelHealth
         }
 
         return array_filter(array_map(
-            fn ($models) => is_array($models) ? array_filter($models, fn ($issue) => is_array($issue) && is_string($issue['status'] ?? null) && is_string($issue['since'] ?? null)) : [],
+            fn ($models): array => is_array($models) ? array_filter($models, fn ($issue): bool => is_array($issue) && is_string($issue['status'] ?? null) && is_string($issue['since'] ?? null)) : [],
             $issues
         ));
     }
@@ -438,7 +438,7 @@ class ModelHealth
 
         return is_array($observed) ? array_filter(
             $observed,
-            fn ($entry) => is_array($entry) && is_string($entry['connection'] ?? null) && is_string($entry['model'] ?? null)
+            fn ($entry): bool => is_array($entry) && is_string($entry['connection'] ?? null) && is_string($entry['model'] ?? null)
         ) : [];
     }
 }

@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import * as string from '../../../../src/common/utils/string';
 
 describe('string', () => {
@@ -164,6 +165,68 @@ describe('string', () => {
   it('should transform a camel case string to snake case', () => {
     const stringToTransform = 'helloWorld';
     expect(string.camelCaseToSnakeCase(stringToTransform)).toBe('hello_world');
+  });
+
+  describe('truncate', () => {
+    it('should leave a string that fits unchanged', () => {
+      expect(string.truncate('Hello', 5)).toBe('Hello');
+      expect(string.truncate('a👍', 3)).toBe('a👍');
+    });
+
+    it('should count length and start in UTF-16 code units', () => {
+      expect(string.truncate('Hello, world!', 5)).toBe('Hello...');
+      expect(string.truncate('Hello, world!', 5, 7)).toBe('...world...');
+      expect(string.truncate('👍👍👍', 4)).toBe('👍👍...');
+    });
+
+    it('should not cut a character outside the BMP in half', () => {
+      expect(string.truncate('a'.repeat(149) + '𠮷b', 150)).toBe('a'.repeat(149) + '...');
+      expect(string.truncate('𠮷abc', 3, 1)).toBe('...ab...');
+      expect(() => encodeURIComponent(string.truncate('a'.repeat(149) + '𠮷b', 150))).not.toThrow();
+    });
+
+    it('should not cut a joined emoji, flag or combining mark apart', () => {
+      expect(string.truncate('a👨‍👩‍👧b', 4)).toBe('a...');
+      expect(string.truncate('a👍🏽b', 3)).toBe('a...');
+      expect(string.truncate('a🇬🇧b', 3)).toBe('a...');
+      expect(string.truncate('cafe\u0301s', 4)).toBe('caf...');
+    });
+  });
+
+  describe('truncate without Intl.Segmenter', () => {
+    const { Segmenter } = Intl;
+
+    afterEach(() => {
+      Intl.Segmenter = Segmenter;
+      jest.resetModules();
+    });
+
+    it('should still not cut a character outside the BMP in half', async () => {
+      // @ts-ignore
+      delete Intl.Segmenter;
+      jest.resetModules();
+      const { truncate } = await import('../../../../src/common/utils/string');
+
+      expect(truncate('a𠮷b', 2)).toBe('a...');
+      expect(truncate('a𠮷b', 3)).toBe('a𠮷...');
+      expect(truncate('𠮷abc', 3, 1)).toBe('...ab...');
+      expect(truncate('a👍🏽b', 3)).toBe('a👍...');
+    });
+  });
+
+  describe('firstCharacter', () => {
+    it.each([
+      ['Fox', 'F'],
+      ['🦊 Fox', '🦊'],
+      ['𠮷野', '𠮷'],
+      ['👨‍👩‍👧 Family', '👨‍👩‍👧'],
+      ['🇬🇧 Team', '🇬🇧'],
+      ['e\u0301clair', 'e\u0301'],
+      ['F', 'F'],
+      ['', ''],
+    ])('should return the first character of "%s" whole', (text, expected) => {
+      expect(string.firstCharacter(text)).toBe(expected);
+    });
   });
 
   describe('generateRandomString', () => {

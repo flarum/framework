@@ -118,7 +118,8 @@ describe('the core Update button', () => {
 
     expect(begun).toEqual([]);
     expect(modals).toHaveLength(1);
-    expect(text(modals[0].message)).toContain('Update Flarum from 2.0.0 to 2.1.0? 1 extension listed below is updated with it');
+    expect(text(modals[0].title)).toBe('Update Flarum to 2.1.0?');
+    expect(text(modals[0].message)).toContain('This forum runs Flarum 2.0.0 now. 1 extension listed below is updated with it');
 
     modals[0].onanswer(true);
     await flush();
@@ -220,6 +221,28 @@ describe('the run panel', () => {
     } as any);
 
     expect(shown[0][1]).toBe('Delete the vendor/ folder');
+  });
+
+  test.each(['file_unwritable', 'file_unreadable', 'lock_failed'])('a run stopped by %s names the file, not "something went wrong"', (code) => {
+    alertOnce().handler({
+      status: 500,
+      response: { errors: [{ code, detail: 'Cannot write /srv/forum/storage' }] },
+      alert: { type: 'error', content: 'Something went wrong' },
+    } as any);
+
+    expect(shown[0][1]).toBe('Cannot write /srv/forum/storage');
+  });
+
+  test('the reason replaces a general alert shown before it, once', () => {
+    const alert = alertOnce();
+    const unwritable = { status: 500, response: { errors: [{ code: 'file_unwritable', detail: 'Cannot write /srv/forum/storage' }] } } as any;
+
+    alert.handler({ status: 502, alert: { type: 'error', content: 'Something went wrong' } } as any);
+    alert.handler(unwritable);
+    alert.handler(unwritable);
+
+    expect(shown.map((args) => args[1])).toEqual(['Something went wrong', 'Cannot write /srv/forum/storage']);
+    expect(dismissed).toEqual([1]);
   });
 
   test('a Stop answered after the next update began changes nothing on it', async () => {
@@ -372,6 +395,22 @@ describe('History', () => {
 
     buttons[0].click();
     expect(undone).toEqual([1]);
+  });
+
+  test('updating all asks about every extension it updates, not only the pinned ones', async () => {
+    const page: any = new (ExtensionManagerPage as any)();
+    const started: any[] = [];
+    page.start = (...args: any[]) => started.push(args);
+    const pinned = { package: 'acme/polls', name: 'Polls', constraint: '1.0.0', update: { to: '1.1.0' } };
+
+    page.confirmRepin([pinned], ['acme/polls', 'acme/likes', 'acme/tags']);
+
+    expect(text(modals[0].title)).toBe('Update these 3 extensions?');
+    expect(text(modals[0].message)).toContain('The extension listed below is required at an exact version');
+
+    modals[0].onanswer(true);
+    await flush();
+    expect(started).toEqual([[['acme/polls', 'acme/likes', 'acme/tags'], 'update', true]]);
   });
 
   test('a dismissed failed run is offered for undo from History, through the same confirmation', () => {

@@ -51,6 +51,11 @@ class ThemeImages
     protected const VERSION = 1;
 
     /**
+     * Raise to draw only these images again, instead of every image.
+     */
+    protected const VERSIONS = ['logo' => 2, 'email_logo' => 2];
+
+    /**
      * How long, in seconds, the files an image no longer uses are kept.
      */
     protected const KEEP_RETIRED_FOR = 30 * 24 * 60 * 60;
@@ -123,7 +128,7 @@ class ThemeImages
      *
      * @return array{url: string, width: int|null, height: int|null}|null
      */
-    public function email(string $image): ?array
+    public function email(string $image, int $height = EmailLogo::DISPLAY_HEIGHT): ?array
     {
         $entry = $this->sync()[$image] ?? null;
 
@@ -131,7 +136,7 @@ class ThemeImages
             return null;
         }
 
-        return ['url' => $this->assets->url($entry['paths']['email'])] + EmailLogo::displaySizeOf($entry['email_size'] ?? null);
+        return ['url' => $this->assets->url($entry['paths']['email'])] + EmailLogo::displaySizeOf($entry['email_size'] ?? null, $height);
     }
 
     public function backgroundOf(string $image): ?string
@@ -255,7 +260,7 @@ class ThemeImages
 
         foreach ($state as $image => $entry) {
             try {
-                $missing = array_values(array_filter($entry['paths'], fn (string $path) => ! $this->assets->exists($path)));
+                $missing = array_values(array_filter($entry['paths'], fn (string $path): bool => ! $this->assets->exists($path)));
             } catch (Throwable) {
                 // The disk can't tell: asked again in a minute rather than on every request.
                 return;
@@ -445,9 +450,9 @@ class ThemeImages
         $files = array_filter([$options['file'], $options['svg'] ?? null, $options['landscape'] ?? null]);
 
         return md5(json_encode([
-            self::VERSION,
+            self::VERSIONS[$image] ?? self::VERSION,
             $image,
-            array_map(fn (string $file) => $this->contents($file), $files),
+            array_map(fn (string $file): ?string => $this->contents($file), $files),
             $image === 'app_icon' ? $this->background($options) : null,
             in_array($image, ['logo', 'logo_dark_mode'], true) ? $this->container->make('flarum.forum.logo') : null,
         ]));
@@ -502,7 +507,7 @@ class ThemeImages
 
         return $this->container->make(Repository::class)->rememberForever(
             'theme-image.'.md5($file.'|'.filesize($file).'|'.filemtime($file)),
-            fn () => md5_file($file)
+            fn (): string|false => md5_file($file)
         );
     }
 

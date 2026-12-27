@@ -38,6 +38,10 @@ export default abstract class ComposerBody<CustomAttrs extends IComposerBodyAttr
      */
     abstract onsubmit(): void;
     /**
+     * A second tap can land before the redraw that disables the button.
+     */
+    protected submitOnce(): void;
+    /**
      * Stop loading.
      */
     loaded(): void;

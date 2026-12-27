@@ -56,7 +56,7 @@ class CompatController implements RequestHandlerInterface
 
         $names = array_values(array_filter(
             (array) Arr::get((array) $request->getParsedBody(), 'packages', []),
-            fn ($n) => is_string($n) && preg_match('#^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$#', $n)
+            fn ($n): bool => is_string($n) && preg_match('#^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$#', $n)
         ));
 
         if ($names === []) {

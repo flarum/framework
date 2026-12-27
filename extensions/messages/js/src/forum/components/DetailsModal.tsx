@@ -101,6 +101,7 @@ export default class DetailsModal<CustomAttrs extends IDetailsModalAttrs = IDeta
 
   async remove(name: string, users: User[], groups: Group[]): Promise<void> {
     const confirmed = await app.confirm({
+      title: app.translator.trans('flarum-messages.forum.dialog_section.details_modal.remove_confirmation_title', { name }),
       message: app.translator.trans('flarum-messages.forum.dialog_section.details_modal.remove_confirmation', { name }),
       confirmText: app.translator.trans('flarum-messages.forum.dialog_section.details_modal.remove_button', { name }),
       danger: true,

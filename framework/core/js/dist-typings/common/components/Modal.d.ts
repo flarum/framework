@@ -38,7 +38,13 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
      * Attributes for an alert component to show below the header.
      */
     alertAttrs: AlertAttrs | null;
+    /**
+     * The element `updateLabel()` last named the dialog by, and its id at the time.
+     */
+    protected dialogLabel: Element | null;
+    protected dialogLabelId: string | null;
     oncreate(vnode: Mithril.VnodeDOM<ModalAttrs, this>): void;
+    onupdate(vnode: Mithril.VnodeDOM<ModalAttrs, this>): void;
     onbeforeremove(vnode: Mithril.VnodeDOM<ModalAttrs, this>): Promise<void> | void;
     view(): JSX.Element;
     protected wrapper(children: Mithril.Children): Mithril.Children;
@@ -51,6 +57,16 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
      * Get the title of the modal dialog.
      */
     abstract title(): Mithril.Children;
+    /**
+     * Get the element whose text names the dialog for assistive technology, or
+     * `null` to name it another way, such as with an `aria-label`.
+     */
+    labelElement(): Element | null;
+    /**
+     * Points the dialog, which the `ModalManager` draws around the modal, at its
+     * label. An `aria-labelledby` that something else has set is left as it is.
+     */
+    protected updateLabel(): void;
     /**
      * Get the content of the modal.
      */

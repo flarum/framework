@@ -33,19 +33,26 @@ class GroupNames
         return (bool) $this->settings->get(self::SETTING);
     }
 
+    /** Whether the dialog can have a name at all, whoever would give it one. */
+    public function allowedFor(Dialog $dialog): bool
+    {
+        return $this->allowed() && $dialog->isGroup();
+    }
+
     /** The name a group goes by, if it has one and names are allowed. */
     public function of(Dialog $dialog): ?string
     {
-        return $this->allowed() && $dialog->isGroup() ? $dialog->name : null;
+        return $this->allowedFor($dialog) ? $dialog->name : null;
     }
 
     /**
      * Whether the actor may name a group they are a member of: anyone who
-     * may write in it. Membership is the caller's to check, as it is for
-     * MessagingPermission::canSendIn().
+     * may write in it. Only the default rule: ask for the `rename` ability,
+     * which other policies may refuse. Membership is the caller's to check, as
+     * it is for MessagingPermission::canSendIn().
      */
     public function canRename(User $actor, Dialog $dialog): bool
     {
-        return $this->allowed() && $dialog->isGroup() && MessagingPermission::canSendIn($actor, $dialog);
+        return $this->allowedFor($dialog) && MessagingPermission::canSendIn($actor, $dialog);
     }
 }

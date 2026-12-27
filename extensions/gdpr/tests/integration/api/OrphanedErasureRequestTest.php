@@ -100,7 +100,7 @@ class OrphanedErasureRequestTest extends TestCase
         ErasureRequest::query()->whereKey(3)->update(['user_confirmed_at' => Carbon::now()->subDays(31)]);
 
         // A queue worker turns PHP warnings into exceptions, so fail on them here too.
-        set_error_handler(function (int $severity, string $message, string $file, int $line) {
+        set_error_handler(function (int $severity, string $message, string $file, int $line): never {
             throw new ErrorException($message, 0, $severity, $file, $line);
         });
 

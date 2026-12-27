@@ -1,8 +1,9 @@
 import Modal, { type IInternalModalAttrs } from './Modal';
 import type Mithril from 'mithril';
 export interface ConfirmOptions {
-    /** Without one, the dialog shows only the message. */
+    /** The question, kept short ("Delete this post?"). Without one, the message asks it. */
     title?: Mithril.Children;
+    /** What confirming will do, or the question itself when there is nothing to add to it. */
     message: Mithril.Children;
     /** Shown under the message, such as a list of what will change. */
     details?: Mithril.Children;
@@ -24,7 +25,13 @@ export default class ConfirmModal<CustomAttrs extends IConfirmModalAttrs = IConf
     title(): Mithril.Children;
     protected inner(): Mithril.Children;
     content(): JSX.Element;
+    labelElement(): Element | null;
     oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
+    /**
+     * Also describes the dialog by its message, unless the message is its name:
+     * a screen reader would read it twice.
+     */
+    protected updateLabel(): void;
     onremove(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     /**
      * Answers once the dialog has gone, so the caller can close a modal this one

@@ -67,7 +67,7 @@ class SuppressBouncedTest extends TestCase
 
         $pushCount = 0;
         $queue = m::mock(Queue::class);
-        $queue->shouldReceive('push')->andReturnUsing(function () use (&$pushCount) {
+        $queue->shouldReceive('push')->andReturnUsing(function () use (&$pushCount): null {
             $pushCount++;
 
             return null;

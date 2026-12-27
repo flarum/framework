@@ -120,14 +120,14 @@ class ListTest extends TestCase
         /** @var Client $client */
         $client = $this->app()->getContainer()->make(Client::class);
 
-        $parent = RequestUtil::withActor(new ServerRequest(), User::query()->findOrFail(1), AccessToken::query()->findOrFail(3));
+        $parent = RequestUtil::withActor(new ServerRequest(), User::query()->findOrFail(2), AccessToken::query()->findOrFail(4));
         $response = $client->withParentRequest($parent)->withActor(User::query()->findOrFail(4))->get('/access-tokens');
 
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
 
         $data = json_decode((string) $response->getBody(), true)['data'];
 
-        $this->assertContains('3', Arr::pluck($data, 'id'));
+        $this->assertContains('4', Arr::pluck($data, 'id'));
         $this->assertSame(array_fill(0, count($data), false), Arr::pluck($data, 'attributes.isCurrent'));
     }
 
@@ -306,8 +306,8 @@ class ListTest extends TestCase
             // Admin can view his and others access tokens.
             [1, [1, 2, 3, 4, 5, 6]],
 
-            // User with moderateAccessTokens permission can view other users access tokens.
-            [4, [1, 2, 3, 4, 5, 6]],
+            // User with moderateAccessTokens permission can view other users access tokens, except admins'.
+            [4, [4, 5, 6]],
 
             // Normal users can only view their own.
             [2, [4, 5]],
@@ -325,8 +325,8 @@ class ListTest extends TestCase
             [1, 3, [null]],
 
             // User with moderateAccessTokens permission can only see his own developer token value.
-            [4, null, [null, null, null, null, null, null]],
-            [4, 1, [null, null, null]],
+            [4, null, [null, null, null]],
+            [4, 1, []],
             [4, 2, [null, null]],
             [4, 3, [null]],
 
@@ -345,8 +345,8 @@ class ListTest extends TestCase
             [1, 3, [6]],
             [1, 4, []],
 
-            // User with moderateAccessTokens permission can use user filter.
-            [4, 1, [1, 2, 3]],
+            // User with moderateAccessTokens permission can use user filter, but not to see admins' tokens.
+            [4, 1, []],
             [4, 2, [4, 5]],
             [4, 3, [6]],
             [4, 4, []],

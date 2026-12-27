@@ -39,7 +39,7 @@ class KeyRotationTest extends TestCase
                 ->exemptRoute('oauthProvider.authorize')
                 ->exemptRoute('oauthProvider.authorize.post'),
             new Scope('mcp:read', 'Read the forum'),
-            new Resource(fn (UrlGenerator $url) => $url->to('forum')->base().'/mcp', ['mcp:read']),
+            new Resource(fn (UrlGenerator $url): string => $url->to('forum')->base().'/mcp', ['mcp:read']),
         );
 
         $this->extension('flarum-oauth-provider');
@@ -95,7 +95,7 @@ class KeyRotationTest extends TestCase
      */
     protected function withoutKeyId(string $jwt): string
     {
-        $encode = fn (string $bytes) => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+        $encode = fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
         $signed = $encode((string) json_encode(['typ' => 'JWT', 'alg' => 'RS256'])).'.'.explode('.', $jwt)[1];
 
         openssl_sign($signed, $signature, $this->keys()->signingKey()->getKeyContents(), OPENSSL_ALGO_SHA256);

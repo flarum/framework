@@ -2,6 +2,7 @@ import AdminPage from './AdminPage';
 import type { IPageAttrs } from '../../common/components/Page';
 import type { AlertIdentifier } from '../../common/states/AlertManagerState';
 import type Mithril from 'mithril';
+import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import ItemList from '../../common/utils/ItemList';
 export interface MailSettings {
     data: {
@@ -35,7 +36,12 @@ export default class MailPage<CustomAttrs extends IPageAttrs = IPageAttrs> exten
         description: string | any[];
     };
     refresh(): void;
-    content(): JSX.Element;
+    content(vnode: Mithril.Vnode<CustomAttrs, this>): Mithril.Children | JSX.Element;
+    settingsTabs(): SettingsTabConfig[];
+    pageItems(): ItemList<Mithril.Children>;
+    sectionItems(): ItemList<Mithril.Children>;
+    notSendingAlert(): Mithril.Children;
+    testMailSection(): Mithril.Children;
     /**
      * The description of a driver's settings, if it has one.
      */

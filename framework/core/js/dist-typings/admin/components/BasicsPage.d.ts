@@ -12,14 +12,13 @@ export type DriverLocale = {
     slug: Record<string, Record<string, string>>;
 };
 export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> extends AdminPage<CustomAttrs> {
-    oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
     headerInfo(): {
         className: string;
         icon: string;
         title: string | any[];
         description: string | any[];
     };
-    content(): Mithril.Children[];
+    content(vnode: Mithril.Vnode<CustomAttrs, this>): Mithril.Children[];
     settingsRegistryKey(): string;
     /**
      * Build a list of options for the default homepage. Each option must be an

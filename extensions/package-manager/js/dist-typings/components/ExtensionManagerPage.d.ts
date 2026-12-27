@@ -199,6 +199,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     ago(unix: number): string;
     /** Anything with a newer version first — that is what somebody came to see. */
     sorted(): Installed[];
+    cardIcon(e: Installed): JSX.Element;
     cardTop(e: Installed): JSX.Element[];
     grid(): JSX.Element;
 }

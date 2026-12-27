@@ -63,7 +63,7 @@ class GroupCreateTest extends TestCase
                         'type' => 'dialog-messages',
                         'attributes' => [
                             'content' => 'Hello, everyone!',
-                            'users' => array_map(fn (int $id) => ['id' => $id], $recipients),
+                            'users' => array_map(fn (int $id): array => ['id' => $id], $recipients),
                         ],
                     ],
                 ],
@@ -102,7 +102,7 @@ class GroupCreateTest extends TestCase
     {
         $this->app();
 
-        DialogMessage::saving(fn () => throw new \RuntimeException('The database went away.'));
+        DialogMessage::saving(fn (): never => throw new \RuntimeException('The database went away.'));
 
         $this->assertEquals(500, $this->sendTo([4, 5])->getStatusCode());
         $this->assertEquals(0, Dialog::query()->count());

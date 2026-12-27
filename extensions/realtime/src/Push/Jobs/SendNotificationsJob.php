@@ -29,7 +29,7 @@ class SendNotificationsJob extends Job
         // this filtering costs no queries.
         $recipients = $this->connectedUsers()
             ->intersect($this->recipients)
-            ->filter(fn (User $user) => $user->shouldAlert($type));
+            ->filter(fn (User $user): bool => $user->shouldAlert($type));
 
         if ($recipients->isEmpty()) {
             return;

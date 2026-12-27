@@ -137,9 +137,9 @@ export default class UpdateBanner extends Component {
           <li key={p.package}>
             <span className="ExtensionManager-banner-name">{p.name}</span>
             {p.from && p.to ? (
-              <span className="ExtensionManager-banner-vers">
+              <bdi className="ExtensionManager-banner-vers">
                 {p.from} → {p.to}
-              </span>
+              </bdi>
             ) : null}
           </li>
         ))}

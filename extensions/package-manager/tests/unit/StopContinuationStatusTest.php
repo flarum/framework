@@ -381,6 +381,6 @@ class StopContinuationStatusTest extends TestCase
             }
         };
 
-        return [new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->runs()), $steps, fn () => time(), $this->storage.'/extension-manager/locks'), $steps];
+        return [new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->runs()), $steps, fn (): int => time(), $this->storage.'/extension-manager/locks'), $steps];
     }
 }

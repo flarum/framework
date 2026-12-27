@@ -30,6 +30,10 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
   protected resizing: { startX: number; startShown: number; others: number; row: number } | null = null;
   protected previousTop = 0;
 
+  /** The first row in view before an update, and how far down the content it started. */
+  protected topRow: HTMLElement | null = null;
+  protected topRowOffset = 0;
+
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
@@ -58,6 +62,15 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
     const body = this.body();
     this.previousHeight = body.scrollHeight;
     this.previousTop = body.scrollTop;
+
+    this.topRow = null;
+
+    if (this.attrs.column.hasTopInsert() && this.previousTop > 0) {
+      const top = body.getBoundingClientRect().top;
+
+      this.topRow = Array.from(body.querySelectorAll<HTMLElement>('li[data-id]')).find((row) => row.getBoundingClientRect().bottom > top) ?? null;
+      this.topRowOffset = this.topRow ? this.offsetOf(this.topRow) : 0;
+    }
   }
 
   onupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
@@ -67,8 +80,19 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
     // their place; someone at the top sees them appear.
     if (this.attrs.column.consumeTopInsert() && this.previousTop > 0) {
       const body = this.body();
-      body.scrollTop = this.previousTop + (body.scrollHeight - this.previousHeight);
+      const moved = this.topRow?.isConnected ? this.offsetOf(this.topRow) - this.topRowOffset : -1;
+
+      // Items below pinned ones may be under the row being read, so go by how
+      // far it moved. Not if it moved up: then it's what went to the top.
+      body.scrollTop = this.previousTop + (moved >= 0 ? moved : body.scrollHeight - this.previousHeight);
     }
+  }
+
+  /** How far down the column's content a row starts, wherever it is scrolled to. */
+  protected offsetOf(row: HTMLElement): number {
+    const body = this.body();
+
+    return row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
   }
 
   onremove(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {

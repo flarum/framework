@@ -32,7 +32,11 @@ export type GeneralIndexGroup = {
         name: string;
         [key: string]: any;
     };
-    link: string;
+    /**
+     * Optional: The URL to navigate to when an item of this group is selected.
+     * The default is the page or extension route, opened on the setting's tab.
+     */
+    link?: string;
 };
 export default class GeneralSearchIndex {
     protected currentId: string;

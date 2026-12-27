@@ -49,7 +49,7 @@ class AiServiceProvider extends LaravelAiServiceProvider
         // Bound under laravel/ai's own name, so its facades and helpers use it too.
         $this->app->singleton(BaseAiManager::class, fn (Application $app) => (new AiManager($app))->extend(
             AiConfig::UNCONFIGURED,
-            fn (Application $app, array $config) => new UnconfiguredProvider($config, $app->make(Dispatcher::class))
+            fn (Application $app, array $config): UnconfiguredProvider => new UnconfiguredProvider($config, $app->make(Dispatcher::class))
         ));
 
         // The same manager under its own name, for what needs its additions.

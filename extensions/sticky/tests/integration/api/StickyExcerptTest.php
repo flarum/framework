@@ -68,7 +68,7 @@ class StickyExcerptTest extends TestCase
         $table = preg_quote($db->getTablePrefix().'posts', '/');
         $postsQueries = array_values(array_filter(
             array_column($db->getQueryLog(), 'query'),
-            fn (string $sql) => (bool) preg_match('/^select [^(]*? from '.$table.'\b/', str_replace(['`', '"'], '', $sql))
+            fn (string $sql): bool => (bool) preg_match('/^select [^(]*? from '.$table.'\b/', str_replace(['`', '"'], '', $sql))
         ));
         $db->flushQueryLog();
 
@@ -80,7 +80,7 @@ class StickyExcerptTest extends TestCase
     {
         [$body] = $this->listDiscussions();
 
-        $includedPosts = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'posts');
+        $includedPosts = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'posts');
 
         // Serializing an included post renders its full HTML through the
         // formatter and runs its visibility policies — for a plain-text
@@ -214,7 +214,7 @@ class StickyExcerptTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
         $body = json_decode($response->getBody()->getContents(), true);
 
-        $includedPosts = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'posts');
+        $includedPosts = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'posts');
         $this->assertCount(3, $includedPosts, 'All three first posts must be included when explicitly requested.');
 
         foreach ($body['data'] as $discussion) {
@@ -242,7 +242,7 @@ class StickyExcerptTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
 
         $body = json_decode($response->getBody()->getContents(), true);
-        $discussions = array_values(array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'discussions'));
+        $discussions = array_values(array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'discussions'));
 
         $this->assertNotEmpty($discussions);
         $this->assertSame('Welcome to the forum everyone', $discussions[0]['attributes']['firstPostExcerpt'] ?? null);

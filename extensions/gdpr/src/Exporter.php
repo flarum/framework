@@ -72,6 +72,10 @@ class Exporter
         }
 
         foreach ($this->processor->types() as $type => $extension) {
+            if (! $this->mayExport($type, $user, $actor)) {
+                continue;
+            }
+
             /** @var DataType $segment */
             $segment = new $type($user, null, $this->factory, $this->settings, $this->url, $this->translator);
 
@@ -104,6 +108,19 @@ class Exporter
         $this->storageManager->storeExport($export, $file);
 
         return $export;
+    }
+
+    /**
+     * Being allowed to export someone's data doesn't include seeing their erasure
+     * request, which takes `processErasure` everywhere else.
+     *
+     * @param class-string<DataType> $type
+     */
+    protected function mayExport(string $type, User $user, User $actor): bool
+    {
+        return ! is_a($type, Data\ErasureRequests::class, true)
+            || $actor->is($user)
+            || $actor->hasPermission('processErasure');
     }
 
     /**

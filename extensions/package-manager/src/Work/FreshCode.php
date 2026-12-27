@@ -109,7 +109,7 @@ class FreshCode
     {
         clearstatcache();
 
-        $times = array_map(fn (string $path) => (int) @filemtime($path), [
+        $times = array_map(fn (string $path): int => (int) @filemtime($path), [
             $this->workDir.'/journal.jsonl',
             $this->installPath.'/vendor/composer/autoload_static.php',
             $this->installPath.'/vendor/composer/installed.php',

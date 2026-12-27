@@ -174,6 +174,22 @@ describe('when the current tag has to be requested', () => {
     await settle();
   });
 
+  // The composer preselects the parent with the child, and the API requires it.
+  it('requests a known child tag that came without its parent', async () => {
+    const child = { id: '20', type: 'tags', attributes: { slug: 'orphan', name: 'Orphan', isChild: true } };
+    app.store.pushPayload({ data: [child] } as any);
+    const find = jest.spyOn(app.store, 'find').mockImplementation((async () => {
+      app.store.pushPayload({ data: [{ ...child, relationships: { parent: { data: { type: 'tags', id: '1' } } } }] } as any);
+    }) as any);
+    routeTagsParam = 'orphan';
+
+    app.currentTag(true);
+    await settle();
+
+    expect((app.currentTag(true)!.parent() as Tag).slug()).toBe('general');
+    expect(find).toHaveBeenCalledTimes(1);
+  });
+
   it('still shows a known tag whose children could not be loaded', async () => {
     app.store.pushPayload({ data: [{ id: '5', type: 'tags', attributes: { slug: 'childless', name: 'Childless' } }] } as any);
     const find = jest.spyOn(app.store, 'find').mockRejectedValue(new Error('unavailable'));

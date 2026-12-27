@@ -1,7 +1,16 @@
 /**
  * Truncate a string to the given length, appending ellipses if necessary.
+ *
+ * `length` and `start` count UTF-16 code units, like `String.length`. A
+ * character that either end would cut in half is left out whole, so the result
+ * can be shorter than `length`.
  */
 export declare function truncate(string: string, length: number, start?: number): string;
+/**
+ * The first character of a string, whole: an emoji or a letter with its marks
+ * can take up several UTF-16 code units.
+ */
+export declare function firstCharacter(string: string): string;
 /**
  * Create a slug out of the given string depending on the selected mode.
  * Invalid characters are converted to hyphens. `UTF8_FOLDED` removes some

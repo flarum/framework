@@ -26,6 +26,7 @@ import './utils/SubtreeRetainer';
 import './utils/setRouteWithForcedRefresh';
 import './utils/extract';
 import './utils/ScrollListener';
+import './utils/PageScrollLock';
 import './utils/stringToColor';
 import './utils/subclassOf';
 import './utils/patchMithril';

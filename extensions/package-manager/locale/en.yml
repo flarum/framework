@@ -99,22 +99,23 @@ flarum-extension-manager:
       # sounds like maintenance, and this is maintenance.
       update: Update
       update_one: "Update {name}"
+      repin_confirm_title: "Update {count, plural, one {this extension} other {these # extensions}}?"
       repin_confirm: >-
-        This forum requires an exact version of {count, plural, one {# extension} other {# extensions}}, so a newer
-        one cannot be installed until that requirement is changed. Continue, and
-        composer.json will be updated to require the new version before anything
-        is downloaded. A rollback puts the requirement back too.
+        {count, plural, one {The extension listed below is} other {The # extensions listed below are}} required at an exact version,
+        so composer.json will be changed to require the new {count, plural, one {version} other {versions}} before anything is downloaded.
+        A rollback puts the requirement back too.
       remove: Remove
       # "Remove files", not "Uninstall". Flarum already has an Uninstall button
       # on the extension's page that purges its DATA; this one takes the code off
       # the server. Two buttons a few pixels apart must not claim the same thing.
       remove_files: Remove files
+      remove_confirm_title: "Remove {name}'s files?"
       # Says how this differs from the Purge button beside it. Flarum's Purge
       # removes the extension's DATA and says plainly that it does not uninstall
       # the extension; this removes the CODE. Together they are a full uninstall,
       # and neither one alone should imply it is.
       remove_confirm: >-
-        Remove {name}'s files from this server? This is the part Composer would do.
+        They will be taken off this server, which is the part Composer would do.
         The old files are kept, so it can be undone. Its database tables and
         settings are left alone — Flarum's own Purge button is what removes those,
         and doing that first is worth considering if you are not coming back.
@@ -171,8 +172,9 @@ flarum-extension-manager:
         current: No newer Flarum has been published since the last check.
         update_to: "Update Flarum to {version}"
         # Asked before a core update, like the nightly build below.
+        confirm_title: "Update Flarum to {version}?"
         confirm: >-
-          Update Flarum from {from} to {to}?{count, plural, =0 {} one { # extension listed below is updated with it, because its current version does not support the new Flarum.} other { # extensions listed below are updated with it, because their current versions do not support the new Flarum.}}
+          This forum runs Flarum {from} now.{count, plural, =0 {} one { # extension listed below is updated with it, because its current version does not support the new Flarum.} other { # extensions listed below are updated with it, because their current versions do not support the new Flarum.}}
           If the site does not work afterwards, everything is put back.
         # Shown until the pre-flight answers; the Update button waits for it.
         preflight: "Checking which of your extensions work with Flarum {version}…"
@@ -205,8 +207,9 @@ flarum-extension-manager:
             For testing what the next release will be: Flarum and its bundled
             extensions move to the development branch together. Not for a live forum.
           button: Try the nightly build
+          confirm_title: Switch to the nightly build?
           confirm: >-
-            Move Flarum and its bundled extensions to the nightly development build?
+            Flarum and its bundled extensions will move to the development build.
             Its database changes are recorded, and "Undo this update" returns the
             forum to the release it is on now.
 
@@ -266,12 +269,14 @@ flarum-extension-manager:
       failed_at_step: "It stopped during: {phase} → {step}"
       roll_back: Undo this update
       rolling_back: Undoing…
+      roll_back_confirm_title: Undo this update?
+      roll_back_confirm_button: Undo
       roll_back_confirm: >-
-        Put the extensions this update changed back to the versions they were
-        before it, along with composer.json and composer.lock?
+        The extensions it changed will go back to the versions they were before
+        it, along with composer.json and composer.lock.
       roll_back_confirm_db: >-
-        Put the extensions this update changed back to the versions they were
-        before it, along with composer.json and composer.lock? This update also
+        The extensions it changed will go back to the versions they were before
+        it, along with composer.json and composer.lock. This update also
         changed the database ({count, plural, one {# change} other {# changes}}). Undoing reverses those too,
         which removes anything stored in what they added.
       rollback_failed: >-
@@ -310,9 +315,11 @@ flarum-extension-manager:
       swapping_now: >-
         The new files are going in. The forum answers again in a few seconds.
       stop: Stop the update
+      stop_confirm_title: Stop this update?
+      stop_confirm_button: Stop
       stop_confirm: >-
-        Stop this update? It has not changed any of the forum's files yet, and
-        composer.json and composer.lock go back to how they were.
+        It has not changed any of the forum's files yet, and composer.json and
+        composer.lock go back to how they were.
       stopping: Stopping…
       stop_failed: The update could not be stopped.
 
@@ -458,10 +465,10 @@ flarum-extension-manager:
         Copies from the last {days} days or the last {runs} updates are kept,
         whichever keeps more. Copies for the latest update, for one still in
         progress and for anything that changed in the last day are always kept.
+      confirm_title: "Remove {count, plural, one {# item} other {# items}} and free {size}?"
       confirm: >-
-        Remove {count, plural, one {# item} other {# items}} and free {size}?
-        They belong to updates that can no longer be rolled back from this
-        screen. The latest update can still be rolled back.
+        {count, plural, one {It belongs to an update} other {They belong to updates}} that can no
+        longer be rolled back from this screen. The latest update can still be rolled back.
       done: "{count, plural, =0 {Nothing needed removing.} one {Removed # item, freeing {size}.} other {Removed # items, freeing {size}.}}"
       failed: The Extension Manager could not read its rollback copies.
 

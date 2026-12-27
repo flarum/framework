@@ -16,11 +16,11 @@ export function confirmRollback(run: Run, onconfirm: () => void): void {
 
   app
     .confirm({
-      title: app.translator.trans('flarum-extension-manager.admin.run.roll_back'),
+      title: app.translator.trans('flarum-extension-manager.admin.run.roll_back_confirm_title'),
       message: count
         ? app.translator.trans('flarum-extension-manager.admin.run.roll_back_confirm_db', { count })
         : app.translator.trans('flarum-extension-manager.admin.run.roll_back_confirm'),
-      confirmText: app.translator.trans('flarum-extension-manager.admin.run.roll_back'),
+      confirmText: app.translator.trans('flarum-extension-manager.admin.run.roll_back_confirm_button'),
       danger: true,
     })
     .then((confirmed) => confirmed && onconfirm());

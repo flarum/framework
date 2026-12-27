@@ -196,8 +196,9 @@ export default class EditGroupModal<CustomAttrs extends IEditGroupModalAttrs = I
 
   async deleteGroup() {
     const confirmed = await app.confirm({
+      title: app.translator.trans('core.admin.edit_group.delete_confirmation_title'),
       message: app.translator.trans('core.admin.edit_group.delete_confirmation'),
-      confirmText: app.translator.trans('core.admin.edit_group.delete_button'),
+      confirmText: app.translator.trans('core.admin.edit_group.delete_confirm_button'),
       danger: true,
     });
 

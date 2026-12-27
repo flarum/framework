@@ -2,17 +2,34 @@
   padding-bottom: var(--page-bottom-padding);
 }
 
+.AdminPage-tabs {
+  margin-top: 20px;
+
+  .Tabs-nav {
+    padding: 0;
+    overflow-x: auto;
+
+    > .Button {
+      white-space: nowrap;
+    }
+  }
+
+  .Tabs-content {
+    padding-top: 8px;
+  }
+
+  // The tab bar already sets the first section apart.
+  .AdminPage-settingsForm--sectioned > .Form-body > :first-child {
+    padding-top: 0;
+  }
+}
+
 // Settings forms split into SettingsSections (see SettingsSection.less).
 .AdminPage-settingsForm--sectioned {
   --gap: 0;
 
   > .Form-body > .SettingsSection:first-child {
     border-top: 0;
-  }
-
-  // A second sectioned form on the same page (Appearance) continues the list.
-  & + & > .Form-body > .SettingsSection:first-child {
-    border-top: 1px solid var(--control-bg);
   }
 
   .AdminPage-ungrouped {

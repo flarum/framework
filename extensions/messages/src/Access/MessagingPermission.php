@@ -59,7 +59,7 @@ class MessagingPermission
 
         // Never to a member nobody may write to, such as one anonymised by
         // flarum/gdpr, however open the dialog is.
-        if ($dialog->directMembers->contains(fn (User $member) => ! $member->is($actor) && $actor->cannot('message', $member))) {
+        if ($dialog->directMembers->contains(fn (User $member): bool => ! $member->is($actor) && $actor->cannot('message', $member))) {
             return false;
         }
 
@@ -73,7 +73,7 @@ class MessagingPermission
 
         // Not to a member who can't reply, in a dialog nobody has opened up.
         return $dialog->directMembers->every(
-            fn (User $member) => $member->is($actor) || self::canReply($member)
+            fn (User $member): bool => $member->is($actor) || self::canReply($member)
         );
     }
 
@@ -89,13 +89,18 @@ class MessagingPermission
 
     /**
      * Whether the actor may take others out of a group, or bring back those who
-     * left or were taken out: whoever started it, and those allowed to.
-     * Only the latter may take administrators out: see canRemoveAdministrators().
+     * left or were taken out: whoever started it, while they may start
+     * conversations, and those allowed to. Holding canSendIn() isn't enough: a
+     * suspended starter has it where anyone can reply. Only holders of the
+     * permission may take administrators out: see canRemoveAdministrators().
      * Membership is the caller's to check.
      */
     public static function canRemoveMembersFrom(User $actor, Dialog $dialog): bool
     {
-        return $dialog->isGroup() && ($dialog->user_id === $actor->id || $actor->hasPermission(self::REMOVE_MEMBERS));
+        return $dialog->isGroup() && (
+            ($dialog->user_id === $actor->id && $actor->can('sendAnyMessage'))
+            || $actor->hasPermission(self::REMOVE_MEMBERS)
+        );
     }
 
     /**

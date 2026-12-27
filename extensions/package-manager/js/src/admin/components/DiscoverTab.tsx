@@ -234,7 +234,7 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
     return (
       <div className="ExtensionManager-card" key={r.name}>
         <div className="ExtensionManager-cardTop">
-          <div className="ExtensionManager-icon ExtensionManager-icon--plain">{(short || vendor || '?').charAt(0).toUpperCase()}</div>
+          <div className="ExtensionIcon ExtensionManager-icon ExtensionManager-icon--plain">{(short || vendor || '?').charAt(0).toUpperCase()}</div>
           <div>
             <a
               className="ExtensionManager-name"
