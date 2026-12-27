@@ -35,7 +35,7 @@ class IpFilterTest extends TestCase
         $this->setting('flarum-audit.limitedIpAddress', '0');
         $this->setting('flarum-audit.limitedActions', '');
 
-        $row = fn (int $id, ?string $ip, bool $indexed = true) => [
+        $row = fn (int $id, ?string $ip, bool $indexed = true): array => [
             'id' => $id,
             'actor_id' => 1,
             'client' => $ip === null ? 'cli' : 'session',

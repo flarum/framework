@@ -30,7 +30,7 @@ class EmitterTest extends TestCase
     {
         $record = function (string $which) use (&$sentTo) {
             $emitter = m::mock(EmitterInterface::class);
-            $emitter->shouldReceive('emit')->andReturnUsing(function () use (&$sentTo, $which) {
+            $emitter->shouldReceive('emit')->andReturnUsing(function () use (&$sentTo, $which): bool {
                 $sentTo = $which;
 
                 return true;
@@ -82,7 +82,7 @@ class EmitterTest extends TestCase
     {
         $sentTo = null;
 
-        $response = (new Response())->withBody(new CallbackStream(fn () => ''));
+        $response = (new Response())->withBody(new CallbackStream(fn (): string => ''));
 
         $this->emitter($sentTo)->emit($response);
 
@@ -101,7 +101,7 @@ class EmitterTest extends TestCase
         $this->emitter($sentTo)->emit(new Response());
         $this->assertSame(0, $this->prepared);
 
-        $this->emitter($sentTo)->emit((new Response())->withBody(new CallbackStream(fn () => '')));
+        $this->emitter($sentTo)->emit((new Response())->withBody(new CallbackStream(fn (): string => '')));
         $this->assertSame(1, $this->prepared);
     }
 
@@ -146,13 +146,13 @@ class EmitterTest extends TestCase
         $seen = null;
 
         $buffered = m::mock(EmitterInterface::class);
-        $buffered->shouldReceive('emit')->once()->andReturnUsing(function (ResponseInterface $r) use (&$seen) {
+        $buffered->shouldReceive('emit')->once()->andReturnUsing(function (ResponseInterface $r) use (&$seen): bool {
             $seen = $r;
 
             return true;
         });
 
-        (new Emitter($buffered, m::mock(EmitterInterface::class), fn () => null))->emit($response);
+        (new Emitter($buffered, m::mock(EmitterInterface::class), fn (): null => null))->emit($response);
 
         $this->assertSame($response, $seen);
     }
@@ -164,7 +164,7 @@ class EmitterTest extends TestCase
         $failing->shouldReceive('emit')->andReturn(false);
 
         $this->assertFalse(
-            (new Emitter($failing, m::mock(EmitterInterface::class), fn () => null))->emit(new Response())
+            (new Emitter($failing, m::mock(EmitterInterface::class), fn (): null => null))->emit(new Response())
         );
     }
 }

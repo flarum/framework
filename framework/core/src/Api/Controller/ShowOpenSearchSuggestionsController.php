@@ -85,7 +85,7 @@ class ShowOpenSearchSuggestionsController implements RequestHandlerInterface
                         ->whereNotIn('discussions.id', $discussions->modelKeys())
                         ->limit(self::CANDIDATES)
                         ->get()
-                        ->filter(fn (Discussion $discussion) => $this->startsWords($discussion->title, $words))
+                        ->filter(fn (Discussion $discussion): bool => $this->startsWords($discussion->title, $words))
                 )->take(self::LIMIT);
             }
 

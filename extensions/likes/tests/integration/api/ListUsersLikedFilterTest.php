@@ -58,7 +58,7 @@ class ListUsersLikedFilterTest extends TestCase
 
         $this->extension('flarum-tags', 'flarum-approval', 'flarum-likes');
 
-        $postRow = fn (int $id, int $discussionId, int $number, int $userId, array $attributes = []) => $attributes + [
+        $postRow = fn (int $id, int $discussionId, int $number, int $userId, array $attributes = []): array => $attributes + [
             'id' => $id,
             'discussion_id' => $discussionId,
             'number' => $number,
@@ -142,7 +142,7 @@ class ListUsersLikedFilterTest extends TestCase
      */
     public static function likedFilterProvider(): array
     {
-        $allBut = fn (int $userId) => array_values(array_diff(self::ALL_USERS, [$userId]));
+        $allBut = fn (int $userId): array => array_values(array_diff(self::ALL_USERS, [$userId]));
 
         $rows = [
             'member filtering by a visible post finds its liker' => ['authenticatedAs' => self::MEMBER, 'postId' => self::VISIBLE_POST, 'negate' => false, 'expectedUserIds' => [self::VISIBLE_POST_LIKER]],
@@ -207,7 +207,7 @@ class ListUsersLikedFilterTest extends TestCase
             'guest excluding an out-of-range post id keeps every user' => ['authenticatedAs' => null, 'postId' => self::OUT_OF_RANGE_POST, 'negate' => true, 'expectedUserIds' => self::ALL_USERS],
         ];
 
-        return array_map(fn (array $row) => array_replace($row, ['postId' => (string) $row['postId']]), $rows);
+        return array_map(fn (array $row): array => array_replace($row, ['postId' => (string) $row['postId']]), $rows);
     }
 
     #[Test]

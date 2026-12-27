@@ -107,19 +107,19 @@ class ErrorHandling implements ExtenderInterface
     public function extend(Container $container, ?Extension $extension = null): void
     {
         if (count($this->statuses)) {
-            $container->extend('flarum.error.statuses', function ($statuses) {
+            $container->extend('flarum.error.statuses', function ($statuses): array {
                 return array_merge($statuses, $this->statuses);
             });
         }
 
         if (count($this->types)) {
-            $container->extend('flarum.error.classes', function ($types) {
+            $container->extend('flarum.error.classes', function ($types): array {
                 return array_merge($types, $this->types);
             });
         }
 
         if (count($this->handlers)) {
-            $container->extend('flarum.error.handlers', function ($handlers) {
+            $container->extend('flarum.error.handlers', function ($handlers): array {
                 return array_merge($handlers, $this->handlers);
             });
         }

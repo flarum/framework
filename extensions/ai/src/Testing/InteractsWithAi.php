@@ -46,7 +46,7 @@ trait InteractsWithAi
         // the connection, not update the first, and break its primary key.
         $this->databaseContent['ai_connection_keys'] = array_values(array_filter(
             $this->databaseContent['ai_connection_keys'] ?? [],
-            fn (array $row) => $row['connection'] !== $name
+            fn (array $row): bool => $row['connection'] !== $name
         ));
 
         if ($key !== null) {

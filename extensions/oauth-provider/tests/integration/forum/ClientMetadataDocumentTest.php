@@ -152,7 +152,7 @@ class ClientMetadataDocumentTest extends TestCase
             'error_description' => MetadataDocumentClients::GENERIC_ERROR,
         ], $this->oauthJson($response));
         $this->assertNotEmpty(
-            array_filter($this->logger->messages, fn (string $message) => str_contains($message, $loggedReason)),
+            array_filter($this->logger->messages, fn (string $message): bool => str_contains($message, $loggedReason)),
             'Expected a log line containing "'.$loggedReason.'"; got: '.implode(' | ', $this->logger->messages)
         );
     }

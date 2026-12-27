@@ -95,7 +95,7 @@ class NotificationMailerTest extends TestCase
 
         $captured = null;
         $this->mailer->shouldReceive('send')->once()
-            ->with(m::any(), m::on(function ($data) use (&$captured) {
+            ->with(m::any(), m::on(function ($data) use (&$captured): bool {
                 $captured = $data;
 
                 return true;

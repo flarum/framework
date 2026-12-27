@@ -73,7 +73,7 @@ class UpdateControllerTest extends TestCase
     {
         $command = m::mock(MigrateCommand::class);
         $ran = false;
-        $command->shouldReceive('run')->andReturnUsing(function () use (&$ran) {
+        $command->shouldReceive('run')->andReturnUsing(function () use (&$ran): int {
             $ran = true;
 
             return 0;

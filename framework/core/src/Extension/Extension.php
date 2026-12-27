@@ -219,16 +219,16 @@ class Extension implements Arrayable
     {
         $this->extensionDependencyIds = (new Collection(Arr::get($this->composerJson, 'require', [])))
             ->keys()
-            ->filter(function ($key) use ($extensionSet) {
+            ->filter(function ($key) use ($extensionSet): bool {
                 return array_key_exists($key, $extensionSet);
             })
-            ->map(function ($key) {
+            ->map(function ($key): string {
                 return static::nameToId($key);
             })
             ->toArray();
 
         $this->optionalDependencyIds = (new Collection(Arr::get($this->composerJson, 'extra.flarum-extension.optional-dependencies', [])))
-            ->map(function ($key) {
+            ->map(function ($key): string {
                 return static::nameToId($key);
             })
             ->toArray();
@@ -295,13 +295,13 @@ class Extension implements Arrayable
             return '';
         }
 
-        $properties = array_filter($properties, function ($item) {
+        $properties = array_filter($properties, function ($item): bool {
             return is_string($item);
         });
 
         unset($properties['name']);
 
-        return implode(';', array_map(function (string $property, string $value) {
+        return implode(';', array_map(function (string $property, string $value): string {
             $property = Str::kebab($property);
 
             return "$property: $value";
@@ -409,7 +409,7 @@ class Extension implements Arrayable
     {
         return array_filter(
             $this->getExtenders(),
-            function ($extender) {
+            function ($extender): bool {
                 return $extender instanceof LifecycleInterface;
             }
         );

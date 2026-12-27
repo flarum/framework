@@ -55,7 +55,7 @@ trait CapturesSentMail
     {
         return count(array_filter(
             $this->sent->getArrayCopy(),
-            fn ($message) => $message instanceof Email && in_array($address, array_map(fn ($to) => $to->getAddress(), $message->getTo()), true)
+            fn ($message): bool => $message instanceof Email && in_array($address, array_map(fn ($to) => $to->getAddress(), $message->getTo()), true)
         ));
     }
 }

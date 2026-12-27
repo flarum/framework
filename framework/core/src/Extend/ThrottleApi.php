@@ -58,7 +58,7 @@ class ThrottleApi implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.api.throttlers', function ($throttlers) use ($container) {
+        $container->extend('flarum.api.throttlers', function ($throttlers) use ($container): array {
             $throttlers = array_diff_key($throttlers, array_flip($this->removeThrottlers));
 
             foreach ($this->setThrottlers as $name => $throttler) {

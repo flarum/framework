@@ -45,7 +45,7 @@ class DataTypeResource extends Resource\AbstractResource implements Resource\Con
             Endpoint\Endpoint::make('user-columns')
                 ->route('GET', '/user-columns')
                 ->admin()
-                ->action(function () {
+                ->action(function (): array {
                     $allColumns = $this->processor->allUserColumns();
 
                     return [
@@ -55,7 +55,7 @@ class DataTypeResource extends Resource\AbstractResource implements Resource\Con
                         'piiKeyExtensions' => $this->processor->getPiiKeysWithExtensions(),
                     ];
                 })
-                ->response(function (OriginalContext $context, array $data) {
+                ->response(function (OriginalContext $context, array $data): JsonResponse {
                     return new JsonResponse(compact('data'));
                 }),
         ];
@@ -90,7 +90,7 @@ class DataTypeResource extends Resource\AbstractResource implements Resource\Con
     {
         $types = $this->processor->types();
 
-        return array_map(function ($class, $extension) {
+        return array_map(function ($class, $extension): object {
             return (object) ['class' => $class, 'extension' => $extension];
         }, array_keys($types), $types);
     }

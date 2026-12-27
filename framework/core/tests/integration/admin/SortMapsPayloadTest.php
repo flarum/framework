@@ -95,7 +95,7 @@ class SortMapsPayloadTest extends TestCase
         // gets it into the admin UI without touching the admin frontend.
         $this->extend(
             (new Extend\ApiResource(\Flarum\Api\Resource\DiscussionResource::class))
-                ->sorts(fn () => [
+                ->sorts(fn (): array => [
                     SortColumn::make('participantCount')
                         ->ascendingAlias('fewest_people')
                         ->descendingAlias('most_people'),
@@ -116,7 +116,7 @@ class SortMapsPayloadTest extends TestCase
         // show in a dropdown, so it has nothing to contribute here.
         $this->extend(
             (new Extend\ApiResource(\Flarum\Api\Resource\DiscussionResource::class))
-                ->sorts(fn () => [
+                ->sorts(fn (): array => [
                     SortColumn::make('slug'),
                 ])
         );
@@ -144,7 +144,7 @@ class SortMapsPayloadTest extends TestCase
         // "Call to undefined method ...SortColumn::sortMap()".
         $this->extend(
             (new Extend\ApiResource(\Flarum\Api\Resource\DiscussionResource::class))
-                ->sorts(fn () => [
+                ->sorts(fn (): array => [
                     new CustomSort('downloads'),
                 ])
         );

@@ -96,7 +96,7 @@ class OwnSessionsRealtimeTest extends TestCase
      */
     private function pushedOf(string $class): array
     {
-        return array_values(array_filter($this->pushed, fn ($job) => $job instanceof $class));
+        return array_values(array_filter($this->pushed, fn ($job): bool => $job instanceof $class));
     }
 
     private function prop(object $job, string $name): mixed
@@ -244,7 +244,7 @@ class OwnSessionsRealtimeTest extends TestCase
 
         $jobs = array_filter(
             $this->pushedOf(SendOwnStateJob::class),
-            fn (SendOwnStateJob $job) => $this->prop($job, 'event') === OwnStateSubscriber::ALL_DISCUSSIONS_READ
+            fn (SendOwnStateJob $job): bool => $this->prop($job, 'event') === OwnStateSubscriber::ALL_DISCUSSIONS_READ
         );
 
         $this->assertCount(1, $jobs);

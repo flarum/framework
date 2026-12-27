@@ -115,7 +115,7 @@ class ServiceWorker
     protected function skippedPaths(): array
     {
         $paths = array_map(
-            fn (string $frontend) => rtrim((string) parse_url($this->url->to($frontend)->base(), PHP_URL_PATH), '/'),
+            fn (string $frontend): string => rtrim((string) parse_url($this->url->to($frontend)->base(), PHP_URL_PATH), '/'),
             ['admin', 'api']
         );
 

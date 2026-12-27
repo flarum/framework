@@ -48,9 +48,9 @@ return [
         ->fields(Websocket\Api\ForumAttributes::class),
 
     (new Extend\ApiResource(Resource\DiscussionResource::class))
-        ->fields(fn () => [
+        ->fields(fn (): array => [
             Schema\Boolean::make('canViewWhoTypes')
-                ->get(function (Discussion $model, Context $context) {
+                ->get(function (Discussion $model, Context $context): bool {
                     $settings = resolve(SettingsRepositoryInterface::class);
 
                     return $settings->get('flarum-realtime.typing-indicator')
@@ -59,10 +59,10 @@ return [
         ]),
 
     (new Extend\ApiResource(Resource\UserResource::class))
-        ->fields(fn () => [
+        ->fields(fn (): array => [
             Schema\Boolean::make('canViewWhoTypes')
-                ->visible(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->get(function (User $model, Context $context) {
+                ->visible(fn (User $user, Context $context): bool => $context->getActor()->id === $user->id)
+                ->get(function (User $model, Context $context): bool {
                     $settings = resolve(SettingsRepositoryInterface::class);
 
                     return $settings->get('flarum-realtime.typing-indicator')
@@ -74,8 +74,8 @@ return [
             // regardless (see AuthController::typingIdentified); this only saves the
             // client a subscription it would be refused.
             Schema\Boolean::make('canViewHiddenTypers')
-                ->visible(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->get(function (User $model, Context $context) {
+                ->visible(fn (User $user, Context $context): bool => $context->getActor()->id === $user->id)
+                ->get(function (User $model, Context $context): bool {
                     $settings = resolve(SettingsRepositoryInterface::class);
 
                     return $settings->get('flarum-realtime.typing-indicator')
@@ -85,8 +85,8 @@ return [
             // Whether the forum-wide typing feed will accept this user. Authorized
             // server-side regardless (AuthController::typingActivity).
             Schema\Boolean::make('canViewAllTyping')
-                ->visible(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->get(function (User $model, Context $context) {
+                ->visible(fn (User $user, Context $context): bool => $context->getActor()->id === $user->id)
+                ->get(function (User $model, Context $context): bool {
                     $settings = resolve(SettingsRepositoryInterface::class);
 
                     return $settings->get('flarum-realtime.typing-indicator')
@@ -111,7 +111,7 @@ return [
     // Only while Tags is enabled: an include the API doesn't know fails the
     // whole request, and every post would fail to load.
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-tags', fn () => [
+        ->whenExtensionEnabled('flarum-tags', fn (): array => [
             (new Extend\ApiResource(Resource\PostResource::class))
                 ->endpoint('show', fn (Endpoint\Show $endpoint) => $endpoint->addDefaultInclude(['discussion.tags'])),
         ]),

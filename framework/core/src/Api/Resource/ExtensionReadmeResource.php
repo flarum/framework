@@ -58,7 +58,7 @@ class ExtensionReadmeResource extends AbstractResource implements Findable
     {
         return [
             Schema\Str::make('content')
-                ->get(fn (Extension $extension) => $extension->getReadme()),
+                ->get(fn (Extension $extension): ?string => $extension->getReadme()),
         ];
     }
 }

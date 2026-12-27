@@ -82,14 +82,14 @@ class AuthorGroupsTest extends TestCase
     /** @return string[] The ids of the groups the payload gives the user. */
     private function groupsOf(array $included, string $userId): array
     {
-        $user = collect($included)->first(fn (array $item) => $item['type'] === 'users' && $item['id'] === $userId);
+        $user = collect($included)->first(fn (array $item): bool => $item['type'] === 'users' && $item['id'] === $userId);
         $this->assertNotNull($user, "User $userId is not included.");
 
         $ids = array_column($user['relationships']['groups']['data'] ?? [], 'id');
 
         foreach ($ids as $id) {
             $this->assertTrue(
-                collect($included)->contains(fn (array $item) => $item['type'] === 'groups' && $item['id'] === $id),
+                collect($included)->contains(fn (array $item): bool => $item['type'] === 'groups' && $item['id'] === $id),
                 "Group $id is linked but not included."
             );
         }

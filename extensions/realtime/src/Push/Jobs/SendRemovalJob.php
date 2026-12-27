@@ -70,7 +70,7 @@ class SendRemovalJob extends Job
             'meta' => ['discussionId' => $this->discussionId !== null ? (string) $this->discussionId : null],
         ];
 
-        $channels = array_map(fn (int $id) => "private-user=$id", $userIds);
+        $channels = array_map(fn (int $id): string => "private-user=$id", $userIds);
 
         foreach (array_chunk($channels, self::CHANNELS_PER_TRIGGER) as $chunk) {
             $pusher->trigger($chunk, self::EVENT, $payload);
@@ -97,8 +97,8 @@ class SendRemovalJob extends Job
         $connected = $audience->connectedUserIds() ?? [];
 
         $userIds = $this->users($connected)
-            ->filter(fn (User $user) => $audience->canSeeDiscussion($this->discussionId, $user))
-            ->filter(fn (User $user) => ! $audience->canSeePost($this->id, $user))
+            ->filter(fn (User $user): bool => $audience->canSeeDiscussion($this->discussionId, $user))
+            ->filter(fn (User $user): bool => ! $audience->canSeePost($this->id, $user))
             ->map(fn (User $user) => $user->id)
             ->values()
             ->all();
@@ -123,7 +123,7 @@ class SendRemovalJob extends Job
             : ($this->snapshot['users'] ?? []);
 
         $userIds = $this->users($candidates)
-            ->filter(fn (User $user) => ! $audience->canSeeDiscussion($this->id, $user))
+            ->filter(fn (User $user): bool => ! $audience->canSeeDiscussion($this->id, $user))
             ->map(fn (User $user) => $user->id)
             ->values()
             ->all();

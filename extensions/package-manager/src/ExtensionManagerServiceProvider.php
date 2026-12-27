@@ -64,14 +64,14 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
          * its own classes: Flarum binds no client of its own, and this must
          * not become one for every other extension.
          */
-        $this->container->singleton('flarum-extension-manager.http', fn () => new Client());
+        $this->container->singleton('flarum-extension-manager.http', fn (): Client => new Client());
 
         $this->container
             ->when(self::NEEDS_HTTP)
             ->needs(ClientInterface::class)
             ->give(fn ($container) => $container->make('flarum-extension-manager.http'));
 
-        $this->container->singleton(RunStore::class, function ($container) {
+        $this->container->singleton(RunStore::class, function ($container): RunStore {
             /*
              * Under storage/, which is already writable, already excluded from
              * the web root, and already backed up with the rest of the site. A
@@ -82,7 +82,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
             return new RunStore($container->make(TranslatorInterface::class), StorageDir::of($paths->storage).'/runs', $paths->vendor);
         });
 
-        $this->container->singleton(Drivers::class, function ($container) {
+        $this->container->singleton(Drivers::class, function ($container): Drivers {
             return new Drivers(
                 $container->make(TranslatorInterface::class),
                 $container->make(QueueFactory::class),
@@ -102,7 +102,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
          *
          * Handing the id in at step() time removes the question entirely.
          */
-        $this->container->singleton(StepsFactory::class, function ($container) {
+        $this->container->singleton(StepsFactory::class, function ($container): ComposerStepsFactory {
             /*
              * Config is REQUIRED here, and this line is why.
              *
@@ -120,7 +120,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
                 $container->make(Config::class),
                 $container->make('flarum-extension-manager.http'),
                 // Not fetched: the plan is made after Composer rewrote the manifests, where waiting on GitHub is a risk.
-                fn () => AbandonedList::fromCore($container->make(AbandonedExtensionsFetcher::class), fetch: false)
+                fn (): AbandonedList => AbandonedList::fromCore($container->make(AbandonedExtensionsFetcher::class), fetch: false)
             );
         });
 
@@ -130,14 +130,14 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
          * at once — without this they both read the same index and a package is
          * applied twice.
          */
-        $this->container->singleton(StepRunner::class, function ($container) {
+        $this->container->singleton(StepRunner::class, function ($container): StepRunner {
             $storage = $container->make(Paths::class)->storage;
 
             return new StepRunner(
                 $container->make(TranslatorInterface::class),
                 $container->make(RunStore::class),
                 $container->make(StepsFactory::class),
-                fn () => time(),
+                fn (): int => time(),
                 StorageDir::of($storage).'/locks'
             );
         });

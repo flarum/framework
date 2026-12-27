@@ -73,7 +73,7 @@ class AuthTokens
             }
         }
 
-        usort($out, fn ($a, $b) => [$a['kind'], $a['host']] <=> [$b['kind'], $b['host']]);
+        usort($out, fn (array $a, array $b): int => [$a['kind'], $a['host']] <=> [$b['kind'], $b['host']]);
 
         return $out;
     }

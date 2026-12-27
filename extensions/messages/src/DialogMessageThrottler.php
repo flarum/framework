@@ -87,7 +87,7 @@ class DialogMessageThrottler
         }
 
         if ($adding) {
-            $reaching = count(array_filter((array) ($attributes['users'] ?? []), fn ($user) => is_array($user)))
+            $reaching = count(array_filter((array) ($attributes['users'] ?? []), fn ($user): bool => is_array($user)))
                 + $this->recipientGroups->countMembers(NewRecipients::ids($attributes['groups'] ?? []) ?? [], $actor);
 
             return $reaching && $this->reachedThisHour($actor) + $reaching > max(self::$newRecipientsPerHour, $this->recipientLimit->get()) ? true : null;
@@ -177,7 +177,7 @@ class DialogMessageThrottler
         $actorId = $actor->id;
         $recipients = array_unique(array_map('intval', array_filter(
             Arr::pluck($attributes['users'] ?? [], 'id'),
-            fn (mixed $id) => $id && (int) $id !== $actorId
+            fn (mixed $id): bool => $id && (int) $id !== $actorId
         )));
 
         $groups = NewRecipients::ids($attributes['groups'] ?? []) ?? [];

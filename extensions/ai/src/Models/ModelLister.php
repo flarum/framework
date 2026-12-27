@@ -75,7 +75,7 @@ class ModelLister
     {
         if ($driver === 'bedrock') {
             $models = (new BedrockModels($this->awsHandler))->list($provider);
-            usort($models, fn (ProviderModel $a, ProviderModel $b) => strcmp($a->id, $b->id));
+            usort($models, fn (ProviderModel $a, ProviderModel $b): int => strcmp($a->id, $b->id));
 
             return $models;
         }
@@ -97,7 +97,7 @@ class ModelLister
             default => $this->openAiShaped($http, $url, $key),
         };
 
-        usort($models, fn (ProviderModel $a, ProviderModel $b) => strcmp($a->id, $b->id));
+        usort($models, fn (ProviderModel $a, ProviderModel $b): int => strcmp($a->id, $b->id));
 
         return $models;
     }
@@ -109,7 +109,7 @@ class ModelLister
     {
         $data = $this->bearer($http, $key)->get("$url/models")->throw()->json('data');
 
-        return array_map(fn (array $model) => new ProviderModel(
+        return array_map(fn (array $model): ProviderModel => new ProviderModel(
             $model['id'],
             null,
             null,
@@ -125,7 +125,7 @@ class ModelLister
     {
         $data = $this->bearer($http, $key)->get("$url/models")->throw()->json('data');
 
-        return array_map(fn (array $model) => new ProviderModel(
+        return array_map(fn (array $model): ProviderModel => new ProviderModel(
             $model['id'],
             is_string($model['name'] ?? null) ? $model['name'] : null,
             null,
@@ -214,7 +214,7 @@ class ModelLister
     {
         $data = $this->bearer($http, $key)->get("$url/api/tags")->throw()->json('models');
 
-        return array_map(fn (array $model) => new ProviderModel($model['name']), $this->items($data, 'name'));
+        return array_map(fn (array $model): ProviderModel => new ProviderModel($model['name']), $this->items($data, 'name'));
     }
 
     protected function bearer(PendingRequest $http, ?string $key): PendingRequest
@@ -235,7 +235,7 @@ class ModelLister
 
         return array_values(array_filter(
             $data,
-            fn ($item) => is_array($item) && is_string($item[$idField] ?? null) && $item[$idField] !== ''
+            fn ($item): bool => is_array($item) && is_string($item[$idField] ?? null) && $item[$idField] !== ''
         ));
     }
 

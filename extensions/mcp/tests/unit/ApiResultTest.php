@@ -51,7 +51,7 @@ class ApiResultTest extends TestCase
     #[Test]
     public function oversized_lists_are_cut_with_a_next_hint(): void
     {
-        $items = array_map(fn (int $i) => ['type' => 'x', 'id' => (string) $i, 'text' => str_repeat('a', 100)], range(1, 50));
+        $items = array_map(fn (int $i): array => ['type' => 'x', 'id' => (string) $i, 'text' => str_repeat('a', 100)], range(1, 50));
 
         $fitted = ApiResult::fit(['data' => $items], offset: 20, limit: 1000);
 
@@ -64,7 +64,7 @@ class ApiResultTest extends TestCase
     #[Test]
     public function a_list_that_cannot_be_paged_is_cut_without_a_next_hint(): void
     {
-        $items = array_map(fn (int $i) => ['type' => 'x', 'id' => (string) $i, 'attributes' => ['text' => str_repeat('a', 200)]], range(1, 1000));
+        $items = array_map(fn (int $i): array => ['type' => 'x', 'id' => (string) $i, 'attributes' => ['text' => str_repeat('a', 200)]], range(1, 1000));
 
         $simple = (new ApiResult(['data' => $items]))->simplify(paginated: false);
 
@@ -111,7 +111,7 @@ class ApiResultTest extends TestCase
     #[Test]
     public function a_resource_too_big_for_its_strings_to_fix_keeps_them(): void
     {
-        $ids = array_map(fn (int $i) => ['type' => 'posts', 'id' => (string) $i], range(1, 100));
+        $ids = array_map(fn (int $i): array => ['type' => 'posts', 'id' => (string) $i], range(1, 100));
 
         $fitted = ApiResult::fit([
             'data' => ['type' => 'discussions', 'id' => '1', 'title' => 'A title', 'relationships' => ['posts' => $ids]],

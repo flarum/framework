@@ -78,7 +78,7 @@ class Theme implements ExtenderInterface
      */
     public function addCustomLessFunction(string $functionName, callable $callable): self
     {
-        $this->customFunctions[$functionName] = function (...$args) use ($callable, $functionName) {
+        $this->customFunctions[$functionName] = function (...$args) use ($callable, $functionName): \Less_Tree_Keyword|\Less_Tree_Quoted|\Less_Tree_Dimension {
             $argVals = array_map(function ($arg) {
                 return $arg->value;
             }, $args);
@@ -158,7 +158,7 @@ class Theme implements ExtenderInterface
      */
     public function logoSize(?int $height = null, ?int $quality = null): self
     {
-        $this->logoSize = array_merge($this->logoSize, array_filter(compact('height', 'quality'), fn (?int $value) => $value !== null));
+        $this->logoSize = array_merge($this->logoSize, array_filter(compact('height', 'quality'), fn (?int $value): bool => $value !== null));
 
         return $this;
     }
@@ -337,29 +337,29 @@ class Theme implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.forum.logo', function (array $logo) {
+        $container->extend('flarum.forum.logo', function (array $logo): array {
             return array_merge($logo, $this->logoSize);
         });
 
-        $container->extend('flarum.forum.manifest', function (array $modifiers) {
+        $container->extend('flarum.forum.manifest', function (array $modifiers): array {
             return array_merge($modifiers, $this->manifestModifiers);
         });
 
         $owner = $extension?->getTitle();
 
-        $container->extend('flarum.theme.images', function (array $images) use ($owner) {
-            return array_merge($images, array_map(fn (array $image) => $image + ['owner' => $owner], $this->images));
+        $container->extend('flarum.theme.images', function (array $images) use ($owner): array {
+            return array_merge($images, array_map(fn (array $image): array => $image + ['owner' => $owner], $this->images));
         });
 
-        $container->extend('flarum.frontend.custom_less_functions', function (array $customFunctions) {
+        $container->extend('flarum.frontend.custom_less_functions', function (array $customFunctions): array {
             return array_merge($customFunctions, $this->customFunctions);
         });
 
-        $container->extend('flarum.less.custom_variables', function (array $lessVariables) {
+        $container->extend('flarum.less.custom_variables', function (array $lessVariables): array {
             return array_merge($this->lessVariables, $lessVariables);
         });
 
-        $container->extend('flarum.assets.factory', function (callable $factory) {
+        $container->extend('flarum.assets.factory', function (callable $factory): Closure {
             return function (...$args) use ($factory) {
                 /** @var Assets $assets */
                 $assets = $factory(...$args);

@@ -66,7 +66,7 @@ class EmailPreviewVisibilityTest extends TestCase
     public function the_plain_text_is_unparsed_for_the_recipient()
     {
         $this->extend((new Extend\Formatter)->unparse(
-            fn (mixed $context, string $xml, ?User $viewer = null) => '<t>Shown to '.($viewer->username ?? 'nobody').'</t>'
+            fn (mixed $context, string $xml, ?User $viewer = null): string => '<t>Shown to '.($viewer->username ?? 'nobody').'</t>'
         ));
 
         $this->assertStringContainsString('Shown to alice', $this->emailTo(3)->getTextBody());

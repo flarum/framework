@@ -319,7 +319,7 @@ function container(): StepRunner
                 storagePath: $this->paths->storage,
             );
         }
-    }, fn () => time(), site('storage/extension-manager/locks'));
+    }, fn (): int => time(), site('storage/extension-manager/locks'));
 
     $c->instance(TranslatorInterface::class, $t);
     $c->instance(Paths::class, $paths);
@@ -394,7 +394,7 @@ function undo(): void
 
 function visit(): string
 {
-    return Unfinished::respond(site('vendor'), [], fn (array $marker) => new class(EnglishTranslator::make(), site('vendor'), $marker['storage'], $marker['run']) extends Unfinished {
+    return Unfinished::respond(site('vendor'), [], fn (array $marker): object => new class(EnglishTranslator::make(), site('vendor'), $marker['storage'], $marker['run']) extends Unfinished {
         protected function composer(string $base): ComposerRunner
         {
             return new FakeComposer($this->translator, $base);
@@ -428,7 +428,7 @@ function packages(bool $core, bool $new): array
 
 function build(bool $core): void
 {
-    $lock = fn (array $packages): string => (string) json_encode(['packages' => array_map(fn ($n, $v) => ['name' => $n, 'version' => $v], array_keys($packages), $packages)]);
+    $lock = fn (array $packages): string => (string) json_encode(['packages' => array_map(fn ($n, $v): array => ['name' => $n, 'version' => $v], array_keys($packages), $packages)]);
     $old = packages($core, false);
     $new = packages($core, true);
     $work = site('storage/extension-manager/runs/'.RUN);
@@ -454,7 +454,7 @@ function build(bool $core): void
     write("$work/plan.json", (string) json_encode(['changes' => $changes, 'sources' => []]));
     write(site('composer.lock'), $lock($new));
     write(site('vendor/composer/installed.json'), (string) json_encode(['packages' => []]));
-    autoloader(array_map(fn ($n, $v) => ['name' => $n, 'version' => $v], array_keys($old), $old));
+    autoloader(array_map(fn ($n, $v): array => ['name' => $n, 'version' => $v], array_keys($old), $old));
 
     touch(site('db.sqlite'));
     $db = db();
@@ -664,7 +664,7 @@ Kill::$site = $dir.'/site';
 // Loaded once here, so each fork starts warm.
 \Flarum\ExtensionManager\Apply\SwapFinisher::preload();
 
-$restore = fn (string $from) => exec('rm -rf '.escapeshellarg(Kill::$site).' && cp -Rp '.escapeshellarg($from).' '.escapeshellarg(Kill::$site));
+$restore = fn (string $from): string|false => exec('rm -rf '.escapeshellarg(Kill::$site).' && cp -Rp '.escapeshellarg($from).' '.escapeshellarg(Kill::$site));
 mkdir(Kill::$site, 0775, true);
 build($core);
 

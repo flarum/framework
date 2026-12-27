@@ -43,7 +43,7 @@ class ActorFilter implements FilterInterface
         }
 
         $ids = array_map(
-            fn (string $username) => $this->users->getIdForUsername($username),
+            fn (string $username): ?int => $this->users->getIdForUsername($username),
             explode(',', $raw)
         );
 
