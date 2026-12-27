@@ -37,6 +37,14 @@ async function leave(selector = 'input.FormControl') {
   await pendingRedraw();
 }
 
+class LabelledInput extends ColorPreviewInput {
+  view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
+    const wrapper = super.view(vnode);
+    if (this.attrs.labelled) (wrapper.children as Mithril.ChildArray).unshift(m('input', { name: 'label' }));
+    return wrapper;
+  }
+}
+
 describe('ColorPreviewInput displays as expected', () => {
   it('renders', () => {
     const input = mq(m(ColorPreviewInput, { value: '#000000' }));
@@ -140,18 +148,40 @@ describe.each([
     expect(color()).toBe('#000000');
   });
 
-  it('when an extension renders something before the field', async () => {
-    class PrecededInput extends ColorPreviewInput {
+  it.each<[string, (wrapper: Mithril.Vnode, first: boolean) => Mithril.Children]>([
+    ['renders something before the wrapper', (wrapper) => [m('p'), wrapper]],
+    ['sets its own oncreate on the wrapper', (wrapper) => Object.assign(wrapper, { attrs: { ...wrapper.attrs, oncreate: () => {} } })],
+    ['renders the parts in its own element', (wrapper) => m('section', wrapper.children)],
+    [
+      'first renders the swatch only',
+      (wrapper, first) => Object.assign(wrapper, { children: (wrapper.children as Mithril.ChildArray).slice(first ? -1 : 0) }),
+    ],
+  ])('when an extension %s', async (_, change) => {
+    let first = true;
+    class ChangedInput extends ColorPreviewInput {
       view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
-        return [m('p'), super.view(vnode)] as unknown as JSX.Element;
+        return change(super.view(vnode), first) as JSX.Element;
       }
     }
     const color = Stream('#12');
-    m.mount(root, { view: () => bidi(m(PrecededInput), color) });
+    m.mount(root, { view: () => bidi(m(ChangedInput), color) });
 
+    first = false;
+    m.redraw.sync();
     await finish();
 
     expect(color()).toBe('#000000');
+  });
+
+  it('and leaves an input alone that an extension puts before the field', async () => {
+    const color = Stream('#12');
+    m.mount(root, { view: () => bidi(m(LabelledInput, { labelled: true }), color) });
+
+    const label = root.querySelector<HTMLInputElement>('input[name=label]')!;
+    label.value = 'Label';
+    await finish();
+
+    expect([color(), label.value]).toEqual(['#000000', 'Label']);
   });
 
   it.each([
@@ -304,6 +334,35 @@ describe('ColorPreviewInput works with its surroundings', () => {
     expect(color()).toBe(saved);
   });
 
+  it('corrects on leaving a field that an extension rebuilds', async () => {
+    class RebuiltInput extends ColorPreviewInput {
+      view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
+        const wrapper = super.view(vnode);
+        const [field, ...others] = wrapper.children as Mithril.Vnode<{}>[];
+        wrapper.children = [m('input', { ...field.attrs, maxlength: 7 }), ...others];
+        return wrapper;
+      }
+    }
+    const color = Stream('#12');
+    m.mount(root, { view: () => bidi(m(RebuiltInput), color) });
+
+    await leave();
+
+    expect(color()).toBe('#000000');
+  });
+
+  it('does nothing on Enter in an input that an extension adds before the field later', async () => {
+    const color = Stream('#12');
+    let labelled = false;
+    m.mount(root, { view: () => bidi(m(LabelledInput, { labelled }), color) });
+
+    labelled = true;
+    m.redraw.sync();
+    await press('Enter', 'input[name=label]');
+
+    expect(color()).toBe('#12');
+  });
+
   describe('when an extension hides the text field', () => {
     let hidden: boolean;
 
@@ -320,6 +379,21 @@ describe('ColorPreviewInput works with its surroundings', () => {
       const input = mq(HideableInput, { value: '#123456' });
 
       expect(() => input.trigger('input[type=color]', 'blur', {})).not.toThrow();
+    });
+
+    it('keeps the colour picked in the swatch', async () => {
+      const color = Stream('#12');
+      hidden = false;
+      m.mount(root, { view: () => bidi(m(HideableInput), color) });
+
+      hidden = true;
+      m.redraw.sync();
+      const swatch = root.querySelector<HTMLInputElement>('input[type=color]')!;
+      swatch.value = '#abcdef';
+      swatch.dispatchEvent(new Event('input', { bubbles: true }));
+      await leave('input[type=color]');
+
+      expect(color()).toBe('#abcdef');
     });
 
     it('corrects on Enter once the field is back', async () => {

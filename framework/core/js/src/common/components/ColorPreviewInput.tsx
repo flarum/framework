@@ -13,7 +13,23 @@ export interface IColorPreviewInputAttrs extends ComponentAttrs {
 export default class ColorPreviewInput<
   CustomAttributes extends IColorPreviewInputAttrs = IColorPreviewInputAttrs,
 > extends Component<CustomAttributes> {
-  protected container!: HTMLElement;
+  protected field?: Mithril.Vnode & { dom?: HTMLInputElement };
+
+  protected handleKeydown = (event: KeyboardEvent) => {
+    if (event.target === this.textField() && this.correctsOnKey(event)) this.correct();
+  };
+
+  oncreate(vnode: Mithril.VnodeDOM<CustomAttributes, this>) {
+    super.oncreate(vnode);
+
+    this.listenForKeys();
+  }
+
+  onupdate(vnode: Mithril.VnodeDOM<CustomAttributes, this>) {
+    super.onupdate(vnode);
+
+    this.listenForKeys();
+  }
 
   view(vnode: Mithril.Vnode<CustomAttributes, this>) {
     const { className, id, ...otherAttrs } = this.attrs;
@@ -24,9 +40,19 @@ export default class ColorPreviewInput<
 
     attrs.onblur = () => this.correct();
 
+    // The field corrects the element that was left: an extension may render a copy of this vnode.
+    this.field = (
+      <input
+        className={classList('FormControl', className)}
+        id={id}
+        {...attrs}
+        onblur={(event: FocusEvent) => this.correct(event.currentTarget as HTMLInputElement)}
+      />
+    );
+
     return (
-      <div className="ColorInput" oncreate={({ dom }: Mithril.VnodeDOM) => this.listenForKeys(dom as HTMLElement)}>
-        <input className={classList('FormControl', className)} id={id} {...attrs} />
+      <div className="ColorInput">
+        {this.field}
 
         <span className="ColorInput-icon" role="presentation">
           <Icon name={'fas fa-exclamation-circle'} />
@@ -37,17 +63,9 @@ export default class ColorPreviewInput<
     );
   }
 
-  protected listenForKeys(container: HTMLElement) {
-    this.container = container;
-
+  protected listenForKeys() {
     // A Mithril handler would redraw on every key, undoing what is typed when the caller passes `value` without `oninput`.
-    container.addEventListener(
-      'keydown',
-      (event) => {
-        if (event.target === this.textField() && this.correctsOnKey(event)) this.correct();
-      },
-      { capture: true }
-    );
+    this.textField()?.addEventListener('keydown', this.handleKeydown, { capture: true });
   }
 
   protected correctsOnKey(event: KeyboardEvent): boolean {
@@ -55,13 +73,11 @@ export default class ColorPreviewInput<
     return event.key === 'Enter' && !event.isComposing && event.keyCode !== 229;
   }
 
-  protected textField(): HTMLInputElement | null {
-    return this.container.querySelector('input:not([type="color"])');
+  protected textField(): HTMLInputElement | undefined {
+    return this.field?.dom;
   }
 
-  protected correct() {
-    const input = this.textField();
-
+  protected correct(input = this.textField()) {
     if (!input) return;
 
     const corrected = this.correctedValue(input.value);
