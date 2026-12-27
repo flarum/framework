@@ -11,6 +11,7 @@ import type User from 'flarum/common/models/User';
 import extendRealtime from './extendRealtime';
 import addMessageSearch from './addMessageSearch';
 import composingMessageTo from './utils/composingMessageTo';
+import openMessageComposer from './utils/openMessageComposer';
 import addMessageLikes from './addMessageLikes';
 import addMessageFlags from './addMessageFlags';
 import addPrivacySettings from './addPrivacySettings';
@@ -74,16 +75,7 @@ app.initializers.add('flarum-messages', () => {
         <Button
           icon="fas fa-envelope"
           disabled={!available}
-          onclick={() => {
-            import('flarum/forum/components/ComposerBody').then(() => {
-              app.composer
-                .load(() => import('./components/MessageComposer'), {
-                  user: app.session.user,
-                  recipients: [user],
-                })
-                .then(() => app.composer.show());
-            });
-          }}
+          onclick={() => openMessageComposer({ recipients: [user] })}
           helperText={
             available
               ? null

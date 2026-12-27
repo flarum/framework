@@ -3,6 +3,7 @@ import IndexSidebar, { type IndexSidebarAttrs } from 'flarum/forum/components/In
 import Mithril from 'mithril';
 import ItemList from 'flarum/common/utils/ItemList';
 import Button from 'flarum/common/components/Button';
+import openMessageComposer from '../utils/openMessageComposer';
 
 export interface IMessagesSidebarAttrs extends IndexSidebarAttrs {}
 
@@ -41,18 +42,6 @@ export default class MessagesSidebar<CustomAttrs extends IMessagesSidebarAttrs =
    * Open the composer for a new message.
    */
   newMessageAction(): Promise<unknown> {
-    return import('flarum/forum/components/ComposerBody').then(() => {
-      app.composer
-        .load(() => import('./MessageComposer'), {
-          user: app.session.user,
-          onsubmit: () => {
-            // The new conversation joins the list without taking it off screen.
-            app.dialogs.hasItems() ? app.dialogs.revalidate() : app.dialogs.refresh();
-          },
-        })
-        .then(() => app.composer.show());
-
-      return app.composer;
-    });
+    return openMessageComposer().then(() => app.composer);
   }
 }
