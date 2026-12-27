@@ -49,7 +49,7 @@ class LoadLikedMessageSubjects
             }
         }
 
-        if (! $messages) {
+        if ($messages === []) {
             return;
         }
 

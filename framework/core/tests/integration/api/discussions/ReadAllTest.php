@@ -202,7 +202,7 @@ class ReadAllTest extends TestCase
 
         $request = $this->request('POST', '/api/discussions/read', ['authenticatedAs' => 2]);
 
-        if (! empty($filter)) {
+        if ($filter !== []) {
             $request = $request->withQueryParams(['filter' => $filter]);
         }
 

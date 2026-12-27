@@ -388,7 +388,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
             // Checked before anything is written: a recipient who doesn't exist
             // used to reach the database, fail on the foreign key, and leave a
             // dialog with no messages behind.
-            if ((! $groups && empty($users)) || User::whereVisibleTo($actor)->whereIn('id', $users)->count() !== count($users)) {
+            if ((! $groups && $users === []) || User::whereVisibleTo($actor)->whereIn('id', $users)->count() !== count($users)) {
                 throw new ValidationException([
                     'users' => str_replace(':attribute', 'users', $this->translator->trans('validation.exists')),
                 ]);
@@ -454,7 +454,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
         $members = $dialog->users()->pluck('users.id')->all();
         $joining = array_diff([...$users, $actor->id], $members);
 
-        if ($joining) {
+        if ($joining !== []) {
             $dialog->users()->attach(array_fill_keys($joining, ['joined_at' => Carbon::now()]));
         }
 

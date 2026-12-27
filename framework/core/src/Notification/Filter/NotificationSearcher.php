@@ -69,7 +69,7 @@ class NotificationSearcher extends AbstractSearcher
         $areMoreResults = count($ids) > $criteria->limit;
         $ids = array_slice($ids, 0, $criteria->limit);
 
-        $results = $ids
+        $results = $ids !== []
             ? $this->notifications->withUnreadCount($candidates->clone())->whereIntegerInRaw('notifications.id', $ids)->get()
             : new Collection();
 

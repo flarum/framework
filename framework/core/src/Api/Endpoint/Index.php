@@ -331,7 +331,7 @@ class Index extends Endpoint
 
     final protected function applyFilters($query, Context $context, array $filters): void
     {
-        if (empty($filters)) {
+        if ($filters === []) {
             return;
         }
 

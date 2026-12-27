@@ -158,7 +158,7 @@ class TagDiscussionCountTest extends TestCase
             ],
         ];
 
-        if ($attributes) {
+        if ($attributes !== []) {
             $data['attributes'] = $attributes;
         }
 
