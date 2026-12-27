@@ -23,6 +23,10 @@ class Link implements ExtenderInterface
     protected ?Closure $setRel = null;
     protected ?Closure $setTarget = null;
 
+    /**
+     * Not called for a URL `Uri` rejects (an invalid port, a scheme other than
+     * http(s)): the link keeps core's defaults.
+     */
     public function setRel(Closure $callable): self
     {
         $this->setRel = $callable;
@@ -30,6 +34,10 @@ class Link implements ExtenderInterface
         return $this;
     }
 
+    /**
+     * Not called for a URL `Uri` rejects (an invalid port, a scheme other than
+     * http(s)): the link keeps core's defaults.
+     */
     public function setTarget(Closure $callable): self
     {
         $this->setTarget = $callable;
