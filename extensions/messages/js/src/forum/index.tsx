@@ -42,7 +42,7 @@ app.initializers.add('flarum-messages', () => {
         <LinkButton
           href={app.route('messages')}
           icon="far fa-envelope"
-          active={app.current.data.routeName && ['messages', 'dialog'].includes(app.current.data.routeName)}
+          active={app.current.data.routeName && ['messages', 'dialog', 'dialog.message'].includes(app.current.data.routeName)}
         >
           {app.translator.trans('flarum-messages.forum.index.messages_link')}
         </LinkButton>,
