@@ -100,7 +100,11 @@ class Tag
         }
         $document->content = $this->view->make('tags::frontend.content.tag', compact('apiDocument', 'page', 'tag'));
         $document->payload['apiDocument'] = $apiDocument;
-        $document->canonicalUrl = $this->url->to('forum')->base().$request->getUri()->getPath();
+
+        // Encoded, because Document can't add the page number to a URL that isn't plain ASCII.
+        $document->canonicalUrl = $this->url->to('forum')->route('tag', [
+            'slug' => rawurlencode($this->slugger->forResource(TagModel::class)->toSlug($tag))
+        ]);
         $document->page = $page;
         $document->hasNextPage = isset($apiDocument->links->next);
 
