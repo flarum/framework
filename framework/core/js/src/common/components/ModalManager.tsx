@@ -2,7 +2,7 @@ import Component from '../Component';
 
 import { createFocusTrap, FocusTrap } from '../utils/focusTrap';
 
-import { disableBodyScroll, clearAllBodyScrollLocks } from 'body-scroll-lock';
+import pageScrollLock from '../utils/PageScrollLock';
 
 import type ModalManagerState from '../states/ModalManagerState';
 import type Mithril from 'mithril';
@@ -35,6 +35,8 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
 
   // The key of the modal being closed
   protected closingModalKey: number | undefined;
+
+  protected removed: boolean = false;
 
   protected keyUpListener: null | ((e: KeyboardEvent) => void) = null;
   protected keyDownListener: null | ((e: KeyboardEvent) => void) = null;
@@ -110,6 +112,13 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
     this.keyDownListener = null;
   }
 
+  onremove(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void {
+    super.onremove(vnode);
+
+    this.removed = true;
+    pageScrollLock.unlock(this);
+  }
+
   onupdate(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void {
     super.onupdate(vnode);
 
@@ -122,19 +131,22 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
     }
 
     requestAnimationFrame(() => {
+      const isOpen = !this.removed && this.attrs.state.isModalOpen();
+
+      if (isOpen) pageScrollLock.lock(this);
+      else pageScrollLock.unlock(this);
+
       try {
         // Main content should gain or lose `aria-hidden` when modals are shown/removed
         // See: http://web-accessibility.carnegiemuseums.org/code/dialogs/
 
-        if (!this.attrs.state.isModalOpen()) {
+        if (!isOpen) {
           document.getElementById('app')?.removeAttribute('aria-hidden');
           this.focusTrap!.deactivate?.();
 
           // Destroy a close watcher instance
           this.closeWatcher?.destroy();
           this.closeWatcher = undefined;
-
-          clearAllBodyScrollLocks();
 
           return;
         }
@@ -147,8 +159,6 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
         // Deactivate focus trap if there's a new dialog/closed
         if (this.focusTrap && this.lastSetFocusTrap !== dialogKey) {
           this.focusTrap!.deactivate?.();
-
-          clearAllBodyScrollLocks();
         }
 
         // Activate focus trap if there's a new dialog which is not trapped yet
@@ -165,15 +175,6 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
             ...(autofocus && { initialFocus: autofocus }),
           });
           this.focusTrap!.activate?.();
-
-          if (this.activeDialogManagerElement) {
-            // Hiding the scrollbar widens the page. Where the browser keeps its
-            // space with `scrollbar-gutter` (see scaffolding.less), nothing moves,
-            // fixed elements included; padding the body as well would double the gap.
-            const reserveScrollBarGap = !(typeof CSS !== 'undefined' && CSS.supports?.('scrollbar-gutter', 'stable'));
-
-            disableBodyScroll(this.activeDialogManagerElement, { reserveScrollBarGap });
-          }
 
           // Only once the trap is set: a redraw that lands before the dialog is
           // drawn must leave it to the next one, or the dialog is never trapped.
@@ -207,13 +208,6 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
    */
   private get activeDialogElement(): HTMLElement | null {
     return document.body.querySelector(`.ModalManager[data-modal-key="${this.attrs.state.modal?.key}"] .Modal`) as HTMLElement | null;
-  }
-
-  /**
-   * Get current active dialog
-   */
-  private get activeDialogManagerElement(): HTMLElement | null {
-    return document.body.querySelector(`.ModalManager[data-modal-key="${this.attrs.state.modal?.key}"]`) as HTMLElement | null;
   }
 
   animateShow(readyCallback: () => void = () => {}): void {

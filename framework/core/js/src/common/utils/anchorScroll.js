@@ -1,3 +1,5 @@
+import pageScrollLock from './PageScrollLock';
+
 /**
  * The `anchorScroll` utility saves the scroll position relative to an element,
  * and then restores it after a callback has been run.
@@ -22,7 +24,8 @@ export default function anchorScroll(element, callback) {
     return;
   }
 
-  const relativeScroll = before.top - $window.scrollTop();
+  const scrollTop = $window.scrollTop();
+  const relativeScroll = before.top - scrollTop;
 
   callback();
 
@@ -30,5 +33,6 @@ export default function anchorScroll(element, callback) {
 
   if (after) {
     $window.scrollTop(after.top - relativeScroll);
+    pageScrollLock.shift($window.scrollTop() - scrollTop);
   }
 }
