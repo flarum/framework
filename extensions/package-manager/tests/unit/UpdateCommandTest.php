@@ -12,6 +12,8 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 use Flarum\ExtensionManager\Console\UpdateCommand;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StartLock;
 use Flarum\ExtensionManager\Run\StepRunner;
@@ -20,7 +22,9 @@ use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
+use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -120,7 +124,7 @@ class UpdateCommandTest extends TestCase
         }
 
         $this->assertSame(1, $tester->getStatusCode());
-        $this->assertStringContainsString('Another update is starting right now', $tester->getDisplay());
+        $this->assertStringContainsString('An update is already in progress', $tester->getDisplay());
         $this->assertNull($this->store()->latest(), 'Nothing may be started.');
     }
 
@@ -620,7 +624,8 @@ class UpdateCommandTest extends TestCase
             public function __construct(Paths $paths, RunStore $runs, StepRunner $runner, callable $recheck)
             {
                 $this->recheckWith = $recheck;
-                parent::__construct(EnglishTranslator::make(), $paths, $runs, $runner, new \GuzzleHttp\Client());
+                $starter = new RunStarter(EnglishTranslator::make(), $runs, $runner, $paths, new RunAnnouncer($runs, new Dispatcher(), new NullLogger()));
+                parent::__construct(EnglishTranslator::make(), $paths, $runs, $runner, $starter, new \GuzzleHttp\Client());
             }
 
             protected function recheck(): void

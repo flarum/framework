@@ -244,8 +244,11 @@ class StepRunner
         $stop = Stopping::allowed($run) ? Stopping::pending($this->store->dir(), $id) : Stopping::close($this->store->dir(), $id);
 
         if ($stop !== null && (Stopping::allowed($run) || ($run->phase === 'apply' && $run->total() === 0))) {
-            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
+            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base'], $stop['actor']);
         }
+
+        // It goes on: whoever stopped or undid it was cut off before they did.
+        (new RunActors($this->store->dir().'/'.$id))->forget(RunActors::STOPPED, RunActors::UNDONE);
 
         $phase = $run->phase;
         $item = null;
@@ -349,7 +352,7 @@ class StepRunner
         // A Stop accepted during this phase's last item is honoured before the
         // next phase can begin (after fetch, that is the swap).
         if (Stopping::allowed($run) && ($stop = Stopping::pending($this->store->dir(), $run->id)) !== null) {
-            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base']);
+            return Stopping::stop($this->translator, $this->store, $run, $stop['name'], $stop['base'], $stop['actor']);
         }
 
         $order = Run::PHASES;

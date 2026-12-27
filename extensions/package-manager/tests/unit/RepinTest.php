@@ -270,8 +270,8 @@ class RepinTest extends TestCase
 
         $this->assertIsString($source);
         // Nightly targets come from Plan\Nightly; every other run still asks repinFor().
-        $this->assertMatchesRegularExpression('/begin\(\$packages, .*\$mode, \$nightly \?\? \$this->repinFor\(/', (string) $source);
-        $this->assertStringContainsString('->remember($packages, $mode, $repin)', (string) $source);
+        $this->assertMatchesRegularExpression('/start\(\$packages, .*\$mode, \$nightly \?\? \$this->repinFor\(/', (string) $source);
+        $this->assertStringContainsString('->remember($packages, $mode, $repin)', (string) file_get_contents(dirname(__DIR__, 2).'/src/Run/RunStarter.php'));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────

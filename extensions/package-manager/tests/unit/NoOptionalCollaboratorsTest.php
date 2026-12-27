@@ -44,7 +44,8 @@ class NoOptionalCollaboratorsTest extends TestCase
             $constructor = $reflection->getConstructor();
 
             // An exception is not a service, and its previous one is optional by nature.
-            if ($constructor === null || $reflection->isSubclassOf(\Throwable::class)) {
+            // Nor is an event: it carries what is known, and who did it may not be.
+            if ($constructor === null || $reflection->isSubclassOf(\Throwable::class) || str_contains($class, '\\Event\\')) {
                 continue;
             }
 
