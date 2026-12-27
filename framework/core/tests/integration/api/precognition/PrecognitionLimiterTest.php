@@ -10,6 +10,7 @@
 namespace Flarum\Tests\integration\api\precognition;
 
 use Carbon\Carbon;
+use Flarum\Api\ApiKey;
 use Flarum\Api\PrecognitionThrottler;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
@@ -47,7 +48,11 @@ class PrecognitionLimiterTest extends TestCase
             ['data' => ['attributes' => ['username' => 'bad name!']]]
         )->withAttribute('bypassCsrfToken', true);
 
-        return $this->send($as ? $this->requestAsUser($request, $as) : $request)->getStatusCode();
+        $response = $this->send($as ? $this->requestAsUser($request, $as) : $request);
+
+        $this->assertEquals($headers['Precognition'] ?? '', $response->getHeaderLine('Precognition'));
+
+        return $response->getStatusCode();
     }
 
     #[Test]
@@ -74,6 +79,21 @@ class PrecognitionLimiterTest extends TestCase
     }
 
     #[Test]
+    public function requests_with_an_api_key_are_not_limited()
+    {
+        $this->prepareDatabase([
+            ApiKey::class => [
+                ['key' => 'secret', 'user_id' => 1, 'created_at' => Carbon::now()],
+            ],
+        ]);
+
+        $headers = ['Precognition' => 'true', 'Authorization' => 'Token secret'];
+
+        $this->assertEquals(422, $this->attempt('10.0.0.1', headers: $headers));
+        $this->assertEquals(422, $this->attempt('10.0.0.1', headers: $headers));
+    }
+
+    #[Test]
     public function a_limiter_bound_after_the_first_request_is_used()
     {
         $this->assertEquals(422, $this->attempt('10.0.0.1'));
@@ -86,6 +106,8 @@ class PrecognitionLimiterTest extends TestCase
     #[Test]
     public function a_counter_expiring_mid_request_still_expires()
     {
+        PrecognitionThrottler::$decaySeconds = 30;
+
         $store = new ExpiresBeforeIncrementStore();
 
         $this->app()->getContainer()->instance('flarum.api.precognition_throttler', new PrecognitionThrottler(new RateLimiter(new Repository($store))));

@@ -12,11 +12,13 @@ namespace Flarum\Tests\integration\api\precognition;
 require_once __DIR__.'/PrecognitionTestHelpers.php';
 
 use Carbon\Carbon;
+use Flarum\Api\Client;
 use Flarum\Api\Context;
 use Flarum\Api\Resource\GroupResource;
 use Flarum\Api\Schema;
 use Flarum\Discussion\Discussion;
 use Flarum\Extend;
+use Flarum\Group\Group;
 use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -126,6 +128,19 @@ class PrecognitionTest extends TestCase
         $this->assertEquals('Renamed', Discussion::query()->find(1)->title);
     }
 
+    #[Test]
+    public function a_call_through_the_api_client_ignores_the_browsers_header()
+    {
+        $_SERVER['HTTP_PRECOGNITION'] = 'true';
+
+        $this->app()->getContainer()->make(Client::class)
+            ->withActor(User::query()->find(1))
+            ->withBody(['data' => ['attributes' => ['nameSingular' => 'precog', 'namePlural' => 'precogs']]])
+            ->post('/groups');
+
+        $this->assertTrue(Group::query()->where('name_singular', 'precog')->exists());
+    }
+
     /**
      * The refused bodies are invalid as well, so the refusal has to come before validation.
      */
@@ -137,6 +152,7 @@ class PrecognitionTest extends TestCase
             'hidden model' => [404, 'PATCH', '/api/discussions/2', 2, ['title' => $tooLong]],
             'guest' => [401, 'POST', '/api/access-tokens', null, ['title' => $tooLong]],
             'missing permission' => [403, 'POST', '/api/groups', 2, ['nameSingular' => $tooLong]],
+            'sign-up closed' => [403, 'POST', '/api/users', null, ['username' => 'bad name!']],
             'field not writable' => [403, 'PATCH', '/api/users/1', 2, ['username' => 'bad name!']],
             'invalid input' => [422, 'POST', '/api/groups', 1, ['nameSingular' => $tooLong, 'namePlural' => '']],
         ];
@@ -148,6 +164,7 @@ class PrecognitionTest extends TestCase
     {
         // Debug mode adds stack traces to the bodies.
         $this->config('debug', false);
+        $this->setting('allow_sign_up', false);
 
         $body = ['data' => ['attributes' => $attributes]];
 

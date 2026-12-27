@@ -31,5 +31,6 @@ trait PrecognitionTestHelpers
     {
         $this->assertEquals(400, $response->getStatusCode(), (string) $response->getBody());
         $this->assertEquals('precognition_not_supported', json_decode((string) $response->getBody(), true)['errors'][0]['code']);
+        $this->assertEquals('true', $response->getHeaderLine('Precognition'));
     }
 }
