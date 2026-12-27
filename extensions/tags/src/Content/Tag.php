@@ -98,13 +98,16 @@ class Tag
         } else {
             $document->meta['description'] = $this->translator->trans('flarum-tags.forum.tag.meta_description_text', ['{tag}' => $tag->name]);
         }
-        $document->content = $this->view->make('tags::frontend.content.tag', ['apiDocument' => $apiDocument, 'page' => $page, 'tag' => $tag]);
-        $document->payload['apiDocument'] = $apiDocument;
 
-        // Encoded, because Document can't add the page number to a URL that isn't plain ASCII.
-        $document->canonicalUrl = $this->url->to('forum')->route('tag', [
+        // Encoded, because a slug can contain URL syntax such as "#", and because
+        // Document can't add the page number to a URL that isn't plain ASCII.
+        $tagUrl = $this->url->to('forum')->route('tag', [
             'slug' => rawurlencode($this->slugger->forResource(TagModel::class)->toSlug($tag))
         ]);
+
+        $document->content = $this->view->make('tags::frontend.content.tag', ['apiDocument' => $apiDocument, 'page' => $page, 'tag' => $tag, 'tagUrl' => $tagUrl]);
+        $document->payload['apiDocument'] = $apiDocument;
+        $document->canonicalUrl = $tagUrl;
         $document->page = $page;
         $document->hasNextPage = isset($apiDocument->links->next);
 
