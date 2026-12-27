@@ -83,14 +83,14 @@ class OptInTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(GroupResource::class))
                 ->endpoints(fn (): array => [
-                    Create::make('draft')->route('POST', '/drafts')->admin(),
+                    Update::make('profile')->route('PATCH', '/{id}/profile')->admin(),
                 ]),
             (new Extend\ApiResource(GroupResource::class))
-                ->endpoint('draft', fn (Create $endpoint): Create => $endpoint->precognitive())
+                ->endpoint('profile', fn (Update $endpoint): Update => $endpoint->precognitive())
         );
 
-        $invalid = $this->dryRun('POST', '/api/groups/drafts', '');
-        $valid = $this->dryRun('POST', '/api/groups/drafts');
+        $invalid = $this->dryRun('PATCH', '/api/groups/4/profile', '');
+        $valid = $this->dryRun('PATCH', '/api/groups/4/profile');
 
         $this->assertEquals(422, $invalid->getStatusCode(), (string) $invalid->getBody());
         $this->assertEquals(204, $valid->getStatusCode(), (string) $valid->getBody());

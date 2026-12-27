@@ -18,9 +18,10 @@ use Tobyz\JsonApiServer\Exception\ForbiddenException;
 use Tobyz\JsonApiServer\Exception\MethodNotAllowedException;
 
 /**
- * A `204` means that the fields pass their validation rules and the endpoint is
- * visible to the actor, not that the write would succeed: authorization in
- * hooks, field setters and `Saving` listeners is skipped.
+ * A `204` means that the endpoint is visible to the actor, its `before()` hooks
+ * let the request through and the fields pass their validation rules, not that
+ * the write would succeed: authorization in `after()` hooks, resource hooks,
+ * field setters and `Saving` listeners is skipped.
  */
 trait HandlesPrecognition
 {
@@ -28,7 +29,8 @@ trait HandlesPrecognition
 
     /**
      * Answer precognitive requests to this endpoint. Only switch this on when
-     * its validation rules can run without a save following them.
+     * its `before()` hooks and validation rules can run without a save following
+     * them.
      */
     public function precognitive(bool $precognitive = true): static
     {
@@ -43,7 +45,8 @@ trait HandlesPrecognition
     }
 
     /**
-     * Must not have side effects.
+     * Do what the action does up to and including validation, `before()` hooks
+     * included. Must not have side effects.
      */
     abstract protected function validatePrecognitive(Context $context): void;
 

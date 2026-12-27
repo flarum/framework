@@ -41,25 +41,12 @@ class Update extends Endpoint
             ->action(function (Context $context): object {
                 $model = $context->model;
 
-                /** @var AbstractResource $resource */
-                $resource = $context->resource($context->collection->resource($model, $context));
+                [$context, $data] = $this->parseAndValidate($context);
 
-                $context = $context->withResource($resource);
-
-                if (! $resource instanceof Updatable) {
-                    throw new RuntimeException(
-                        sprintf('%s must implement %s', get_class($resource), Updatable::class),
-                    );
-                }
-
-                $this->callBeforeHook($context);
-
-                $data = $this->parseData($context);
-
-                $this->assertFieldsValid($context, $data);
-                $this->deserializeValues($context, $data);
-                $this->assertDataValid($context, $data);
                 $this->setValues($context, $data);
+
+                /** @var AbstractResource $resource */
+                $resource = $context->resource;
 
                 $context = $context->withModel($model = $resource->updateAction($model, $context));
 
@@ -74,6 +61,16 @@ class Update extends Endpoint
 
     protected function validatePrecognitive(Context $context): void
     {
+        $this->parseAndValidate($context);
+    }
+
+    /**
+     * The part of the action that a precognitive request runs as well.
+     *
+     * @return array{Context, array<string, mixed>} the context to save with, and the deserialized data
+     */
+    protected function parseAndValidate(Context $context): array
+    {
         /** @var AbstractResource $resource */
         $resource = $context->resource($context->collection->resource($context->model, $context));
 
@@ -85,10 +82,14 @@ class Update extends Endpoint
             );
         }
 
+        $this->callBeforeHook($context);
+
         $data = $this->parseData($context);
 
         $this->assertFieldsValid($context, $data);
         $this->deserializeValues($context, $data);
         $this->assertDataValid($context, $data);
+
+        return [$context, $data];
     }
 }

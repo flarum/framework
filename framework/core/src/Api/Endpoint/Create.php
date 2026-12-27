@@ -47,32 +47,14 @@ class Create extends Endpoint
                     return null;
                 }
 
-                $collection = $context->collection;
+                [$context, $data] = $this->parseAndValidate($context);
 
-                if (! $collection instanceof Creatable) {
-                    throw new RuntimeException(
-                        sprintf('%s must implement %s', get_class($collection), Creatable::class),
-                    );
-                }
-
-                $this->callBeforeHook($context);
-
-                $data = $this->parseData($context);
-
-                /** @var AbstractResource $resource */
-                $resource = $context->resource($data['type']);
-
-                $context = $context
-                    ->withResource($resource)
-                    ->withModel($model = $collection->newModel($context));
-
-                $this->assertFieldsValid($context, $data);
-                $this->fillDefaultValues($context, $data);
-                $this->deserializeValues($context, $data);
-                $this->assertDataValid($context, $data);
                 $this->setValues($context, $data);
 
-                $context = $context->withModel($model = $resource->createAction($model, $context));
+                /** @var AbstractResource $resource */
+                $resource = $context->resource;
+
+                $context = $context->withModel($model = $resource->createAction($context->model, $context));
 
                 $this->saveFields($context, $data);
 
@@ -90,6 +72,16 @@ class Create extends Endpoint
 
     protected function validatePrecognitive(Context $context): void
     {
+        $this->parseAndValidate($context);
+    }
+
+    /**
+     * The part of the action that a precognitive request runs as well.
+     *
+     * @return array{Context, array<string, mixed>} the context to save with, and the deserialized data
+     */
+    protected function parseAndValidate(Context $context): array
+    {
         $collection = $context->collection;
 
         if (! $collection instanceof Creatable) {
@@ -97,6 +89,8 @@ class Create extends Endpoint
                 sprintf('%s must implement %s', get_class($collection), Creatable::class),
             );
         }
+
+        $this->callBeforeHook($context);
 
         $data = $this->parseData($context);
 
@@ -111,6 +105,8 @@ class Create extends Endpoint
         $this->fillDefaultValues($context, $data);
         $this->deserializeValues($context, $data);
         $this->assertDataValid($context, $data);
+
+        return [$context, $data];
     }
 
     final protected function fillDefaultValues(Context $context, array &$data): void
