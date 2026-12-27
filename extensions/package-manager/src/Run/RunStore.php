@@ -12,6 +12,8 @@ namespace Flarum\ExtensionManager\Run;
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Plan\Change;
+use Flarum\ExtensionManager\Work\MigrationLedger;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
@@ -31,6 +33,11 @@ use RuntimeException;
  */
 class RunStore
 {
+    /** Names the run that ended last, until a process that can say so has: see takeEnded(). */
+    public const ENDED = 'ended';
+
+    protected const ID = '/^[A-Za-z0-9_-]{1,64}$/D';
+
     public function __construct(
         protected TranslatorInterface $translator,
         protected string $dir,
@@ -133,9 +140,14 @@ class RunStore
         }
 
         // What undoable() compares against, for the runs it is asked about; see there.
-        // Before the record: nothing saves a finished run again.
+        // Before the record: if this stops once that says finished, nothing comes back to add it.
         if ($this->vendorDir !== null && $run->isFinished() && ($core = self::coreVersion($this->vendorDir)) !== null) {
             @file_put_contents($path.'.core', $core);
+        }
+
+        // Before the record as well. A run already recorded as ended this way is only being reworded.
+        if ($run->isFinished() && $this->load($run->id)?->state !== $run->state) {
+            @file_put_contents($this->dir().'/'.self::ENDED, json_encode(['id' => $run->id, 'state' => $run->state, 'mark' => bin2hex(random_bytes(4))]), LOCK_EX);
         }
 
         // rename() is atomic, so a concurrent reader sees either the whole
@@ -173,6 +185,125 @@ class RunStore
 
         @file_put_contents($live.'.tmp', json_encode(['id' => $run->id, 'movedAt' => $run->movedAt, 'pid' => getmypid()]));
         @rename($live.'.tmp', $live);
+    }
+
+    public static function ended(string $dir): ?string
+    {
+        $marker = $dir.'/'.self::ENDED;
+
+        return is_file($marker) ? ((string) @file_get_contents($marker) ?: null) : null;
+    }
+
+    /**
+     * That run, handed to one caller only.
+     *
+     * @param string|null $mark only when it is still the one ended() answered with
+     */
+    public function takeEnded(?string $mark = null): ?Run
+    {
+        $marker = $this->dir().'/'.self::ENDED;
+        $current = self::ended($this->dir());
+
+        if ($current === null || ($mark !== null && $mark !== $current)) {
+            return null;
+        }
+
+        $run = $this->markedRun($current);
+
+        if ($run === null) {
+            @unlink($marker);   // its record is gone, and never comes back
+
+            return null;
+        }
+
+        // Not recorded (yet): the marker is written just before the record. Or an undo that still has the database to do.
+        if (! $this->endedAs($run, $current) || (new MigrationLedger($this->translator, $this->dir().'/'.$run->id))->pending()) {
+            return null;
+        }
+
+        // Still being recorded: a run that puts itself back only learns afterwards which step to blame.
+        if ($this->driven($run)) {
+            return null;
+        }
+
+        $run = $this->markedRun($current) ?? $run;
+
+        $taken = $marker.'.'.bin2hex(random_bytes(4));
+
+        // Only one process can move it. Where none can, saying nothing beats saying it on every request.
+        if (! @rename($marker, $taken)) {
+            return null;
+        }
+
+        // Replaced since it was read, by an end that may not be this process's to announce.
+        if (@file_get_contents($taken) !== $current) {
+            is_file($marker) ? @unlink($taken) : @rename($taken, $marker);
+
+            return null;
+        }
+
+        @unlink($taken);
+
+        return $run;
+    }
+
+    protected function markedRun(string $mark): ?Run
+    {
+        $id = json_decode($mark, true)['id'] ?? null;
+
+        return is_string($id) && preg_match(self::ID, $id) ? $this->load($id) : null;
+    }
+
+    protected function driven(Run $run): bool
+    {
+        $lock = new RunLock($this->translator, dirname($this->dir()).'/locks');
+
+        try {
+            $held = $lock->acquire($run->id);
+        } catch (RefusedException) {
+            return false;   // nobody can drive it with that lock either
+        }
+
+        if ($held === null) {
+            return true;
+        }
+
+        $lock->release($held);
+
+        return false;
+    }
+
+    protected function endedAs(Run $run, string $mark): bool
+    {
+        return $run->state === (json_decode($mark, true)['state'] ?? null);
+    }
+
+    /** @return array{mode:string, packages:list<string>} what a run was asked to do */
+    public function asked(string $id): array
+    {
+        $asked = $this->readFor($id, 'requested.json');
+
+        return [
+            'mode' => (string) ($asked['mode'] ?? 'update'),
+            'packages' => array_values(array_filter((array) ($asked['packages'] ?? []), 'is_string')),
+        ];
+    }
+
+    /** @return list<Change> what Composer planned for a run; empty before it has */
+    public function changes(string $id): array
+    {
+        $rows = array_filter((array) ($this->readFor($id, 'plan.json')['changes'] ?? []), 'is_array');
+
+        return array_map(fn (array $row): Change => Change::fromArray($row), array_values($rows));
+    }
+
+    /** @return array<string,mixed> a file from a run's folder */
+    protected function readFor(string $id, string $file): array
+    {
+        $this->path($id);   // validates the id before it reaches a path
+        $data = json_decode((string) @file_get_contents($this->dir().'/'.$id.'/'.$file), true);
+
+        return is_array($data) ? $data : [];
     }
 
     /** @return list<array<string,mixed>> what changed recently, newest first */
@@ -238,17 +369,12 @@ class RunStore
             return null;
         }
 
-        $this->path($run->id);   // validates the id before it reaches a path
-        $manifest = json_decode((string) @file_get_contents(rtrim($this->dir, '/').'/'.$run->id.'/requested.json'), true);
+        $migrations = $this->readFor($run->id, 'migrations.json');
+        $plan = $this->readFor($run->id, 'plan.json');
 
-        $migrations = json_decode((string) @file_get_contents(rtrim($this->dir, '/').'/'.$run->id.'/migrations.json'), true);
-        $plan = json_decode((string) @file_get_contents(rtrim($this->dir, '/').'/'.$run->id.'/plan.json'), true);
-
-        return $run->toArray() + [
-            'packages' => array_values(array_filter((array) ($manifest['packages'] ?? []), 'is_string')),
-            'mode' => (string) ($manifest['mode'] ?? 'update'),
+        return $run->toArray() + $this->asked($run->id) + [
             // The database changes undoing would reverse; see MigrationLedger.
-            'migrations' => array_values(array_map(fn ($m): string => (string) ($m['migration'] ?? ''), (array) $migrations)),
+            'migrations' => array_values(array_map(fn ($m): string => (string) ($m['migration'] ?? ''), $migrations)),
             'abandoned' => array_values(array_filter((array) ($plan['abandoned'] ?? []), fn ($a): bool => is_array($a) && is_string($a['package'] ?? null))),
             'undoable' => $this->undoable($run),
         ];
@@ -265,7 +391,7 @@ class RunStore
         // Ids are generated, never taken from a request — but this is the
         // second place a name reaches the filesystem, so it is checked here too
         // rather than trusted because of where it came from.
-        if (! preg_match('/^[A-Za-z0-9_-]{1,64}$/', $id)) {
+        if (! preg_match(self::ID, $id)) {
             throw new RuntimeException("Refusing to build a path from run id: $id");
         }
 

@@ -237,7 +237,7 @@ class CoreBridgeTest extends TestCase
         $failed = Run::fromArray(['id' => 'work', 'state' => 'running', 'phase' => 'apply', 'items' => ['swap'], 'index' => 0])
             ->failed('refused', 'apply → swap', time(), 'refused', 'apply', 'swap');
 
-        // StartController and UpdateCommand call this before the next run.
+        // RunStarter calls this before the next run.
         SavedManifests::afterFailedRun($failed, $this->dir.'/work', $this->dir.'/project');
 
         $this->assertSame('{"new":"lock for 2.0.0"}', file_get_contents($this->dir.'/project/composer.lock'));

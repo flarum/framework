@@ -172,7 +172,7 @@ class ComposerRunner
      *
      * An argv ARRAY, exactly as the subprocess gets, and never a string to
      * be parsed: the only user-supplied values are package names that
-     * StartController has already matched against Composer's own pattern.
+     * RunStarter has already matched against Composer's own pattern.
      *
      * @param list<string> $args
      * @return array{code:int, output:string}
