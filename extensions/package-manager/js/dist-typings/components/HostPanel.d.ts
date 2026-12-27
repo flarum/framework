@@ -1,28 +1,30 @@
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
-import type { HostReport } from '../types';
+import type { HostCheck, HostReport } from '../types';
 export interface HostPanelAttrs extends ComponentAttrs {
     host: HostReport | null;
     onchange?: () => void;
 }
+declare const MARKS: {
+    ok: string;
+    warn: string;
+    fail: string;
+};
 /**
- * What this host will and will not let the Extension Manager do — shown before anything is
- * pressed, which is the entire point.
+ * What this host will and will not let the Extension Manager do, shown before
+ * anything is pressed. Each row says what it means, not just what it is.
  *
- * Every row says what it MEANS, not just what it is. "memory_limit: 128M" is
- * a fact; "Composer cannot resolve dependencies here at all — ask your host for
- * 256 MB" is something somebody can act on. A panel of facts without
- * consequences is the spinner problem wearing a different hat.
- *
- * Rows that arrive as keys (the PHP diagnosis) are translated here; the older
- * rows still arrive as text.
+ * Rows that arrive as keys are translated here; the others arrive as text.
  */
 export default class HostPanel extends Component<HostPanelAttrs> {
     phpPath: string | null;
-    saving: boolean;
+    /** Which button is waiting for the server. */
+    saving: 'save' | 'clear' | null;
     view(): JSX.Element | null;
+    check(c: HostCheck): JSX.Element;
     /** A row's status: an icon for the eye, its name for a screen reader. */
-    mark(status: 'ok' | 'warn' | 'fail'): JSX.Element;
+    mark(status: keyof typeof MARKS): JSX.Element;
     /** Where the admin can point the Extension Manager at the command-line PHP itself. */
-    phpSetting(onchange?: () => void): JSX.Element;
-    save(path: string, onchange?: () => void): void;
+    phpSetting(): JSX.Element;
+    save(button: 'save' | 'clear', path: string): void;
 }
+export {};

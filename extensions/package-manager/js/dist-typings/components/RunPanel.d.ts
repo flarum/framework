@@ -14,18 +14,11 @@ export interface RunPanelAttrs extends ComponentAttrs {
     ondismiss: () => void;
 }
 /**
- * What is happening, while it happens.
+ * What is happening, while it happens: the phase, the item, every line of the
+ * log, and which driver is doing the work.
  *
- * This panel is the product. An update that works but shows a spinner is the
- * thing being replaced — the complaint that started all of this was not "it
- * failed", it was "the status has been showing running for a while and I don't
- * know what is going on". So every piece of state the server knows is on screen:
- * which phase, which item of how many, every line of the log, how long since
- * anything moved, and which driver is turning the handle.
- *
- * It also never advertises progress it has not been told about. When a poll
- * comes back saying another driver holds the run, that is shown as exactly that
- * rather than as a stalled bar.
+ * It never shows progress it has not been told about. When another driver holds
+ * the run, it says so.
  */
 export default class RunPanel extends Component<RunPanelAttrs> {
     /** Consecutive failed polls. A host hiccup is not a failed update. */
@@ -48,7 +41,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     /** The forum answered "the new files are going in": seconds, not a failure. */
     protected swapping: boolean;
     protected stopping: boolean;
-    /** The run Stop was pressed on: a pending "Stopping…" never carries over to another. */
+    /** The run Stop was pressed on: a pending stop never carries over to another. */
     protected stoppedRun: string | null;
     /** Consecutive failures to read progress (GET /state) too. */
     protected failedReads: number;
@@ -68,12 +61,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     announcement(run: Run): string;
     abandonedNews(run: Run): string;
     progress(run: Run): string;
-    /**
-     * A removal only takes things away (it resolves with
-     * `--no-update-with-dependencies`), so it has no Downloading step. Shown and
-     * then skipped, it read as something that had gone wrong (ClaudiusH,
-     * 2026-10-13).
-     */
+    /** A removal downloads nothing, so it has no Downloading step. */
     shownPhases(run: Run): string[];
     phases(run: Run): JSX.Element;
     bar(run: Run): JSX.Element;

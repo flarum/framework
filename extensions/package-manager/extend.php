@@ -7,8 +7,10 @@
  * LICENSE file that was distributed with this source code.
  */
 
+use Flarum\Audit\Extend\Audit;
 use Flarum\Extend;
 use Flarum\ExtensionManager\Api\Controller;
+use Flarum\ExtensionManager\AuditIntegration;
 use Flarum\ExtensionManager\Console\CheckCommand;
 use Flarum\ExtensionManager\Console\PruneCommand;
 use Flarum\ExtensionManager\Console\RebuildAssetsCommand;
@@ -72,6 +74,11 @@ return [
     (new Extend\ErrorHandling())
         ->handler(RefusedException::class, RefusedExceptionHandler::class),
 
+    (new Extend\Conditional())
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
+            (new Audit())->using(new AuditIntegration()),
+        ]),
+
     /*
      * Two endpoints, and the split matters.
      *
@@ -85,6 +92,7 @@ return [
      */
     (new Extend\Routes('api'))
         ->get('/extension-manager/state', 'extension-manager.state', Controller\StateController::class)
+        ->get('/extension-manager/updates', 'extension-manager.updates', Controller\UpdatesController::class)
         ->post('/extension-manager/check', 'extension-manager.check', Controller\CheckController::class)
         ->get('/extension-manager/release-notes', 'extension-manager.release-notes', Controller\ReleaseNotesController::class)
         ->post('/extension-manager/update', 'extension-manager.update', Controller\StartController::class)

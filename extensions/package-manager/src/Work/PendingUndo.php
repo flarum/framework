@@ -27,9 +27,9 @@ use Throwable;
 /**
  * The second half of an undo: reversing the database, in a request booted
  * from the restored code. See MigrationLedger for why it cannot happen in the
- * undo request itself. Called by the admin page's state request
- * (StateController), for the latest run, so it finishes the next time the
- * page is open, even if it was closed meanwhile.
+ * undo request itself. Called for the latest run by the Extension Manager page's
+ * state request (StateController) and the dashboard's (UpdatesController), so it
+ * finishes the next time either is open, even if the page was closed meanwhile.
  */
 class PendingUndo
 {
@@ -74,7 +74,7 @@ class PendingUndo
         }
 
         /*
-         * Reached from the page's polling, so two tabs (or the dashboard banner
+         * Reached from the page's polling, so two tabs (or the dashboard
          * beside the page) can arrive together. Under the run's lock only one
          * reverses anything; the other finds it busy and the next poll sees the
          * work done.

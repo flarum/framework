@@ -4,7 +4,6 @@ flarum-extension-manager:
   admin:
     actions:
       add: Add
-      cancel: Cancel
       remove: Remove
       save: Save
 
@@ -25,7 +24,6 @@ flarum-extension-manager:
         title: Find extensions
         search: Search Packagist for a Flarum extension
         search_button: Search
-        searching: Searching…
         hint: >-
           Flarum extensions published on Packagist, most widely used first. Abandoned ones only appear when you search.
         # Against the version this forum RUNS, not against "Flarum 2". A forum on
@@ -38,7 +36,6 @@ flarum-extension-manager:
         server_error: >-
           The search could not be run. Packagist may be unreachable from this server.
         show_more: Show more
-        loading_more: Loading…
         open_packagist: "{name} on Packagist"
         tabs:
           label: Show
@@ -140,34 +137,26 @@ flarum-extension-manager:
       some_newer: "{count, plural, one {# extension has} other {# extensions have}} a newer version."
       core_newer: Flarum itself has a newer version.
       some_newer_and_core: "{count, plural, one {# extension has} other {# extensions have}} a newer version. So does Flarum itself."
-      # {summary} is one of the four lines above; {when} is one of the "ago" strings below.
+      # {summary} is one of the four lines above; {when} is a time such as "2 hours ago".
       check_line: >-
         <b>{summary}</b> Checked {when}.{uncheckable, plural, =0 {} other { # could not be checked — no repository this forum knows about lists them.}}{tracking, plural, =0 {} other { # track a branch, so there is no version to compare.}}
       check_now: Check now
       check_for_updates: Check for updates
       check_overdue: Check for updates to get the latest security fixes and features for your extensions.
-      checking: Checking…
       update_all: "Update all {count}"
-      starting: Starting…
-      ago:
-        minutes: "{count, plural, one {# minute} other {# minutes}} ago"
-        hours: "{count, plural, one {# hour} other {# hours}} ago"
-        days: "{count, plural, one {# day} other {# days}} ago"
 
       # On the dashboard.
       banner:
         title: "{count, plural, one {# package has} other {# packages have}} a newer version"
-        # {checked} is "yes" when there has been a check; {when} is one of the "ago" strings.
+        # {checked} is "yes" when there has been a check; {when} is a time such as "2 hours ago".
         details: >-
           That does not always mean you can install it — what else has to change, and
           whether anything blocks it, is worked out when you ask.{checked, select, yes { Last checked {when}.} other {}}{uncheckable, plural, =0 {} one { # package could not be checked at all.} other { # packages could not be checked at all.}}
         more: "and {count} more"
         open: Take a look
-        dismiss: Not now
 
       flarum: Flarum itself
       core:
-        loading: Checking Flarum…
         running: "This forum runs Flarum {version}."
         current: No newer Flarum has been published since the last check.
         update_to: "Update Flarum to {version}"
@@ -268,7 +257,6 @@ flarum-extension-manager:
       failed_at: "It stopped during: {step}"
       failed_at_step: "It stopped during: {phase} → {step}"
       roll_back: Undo this update
-      rolling_back: Undoing…
       roll_back_confirm_title: Undo this update?
       roll_back_confirm_button: Undo
       roll_back_confirm: >-
@@ -320,7 +308,6 @@ flarum-extension-manager:
       stop_confirm: >-
         It has not changed any of the forum's files yet, and composer.json and
         composer.lock go back to how they were.
-      stopping: Stopping…
       stop_failed: The update could not be stopped.
 
     composer:
@@ -340,6 +327,7 @@ flarum-extension-manager:
         no_match: "No repository matches “{query}”."
         open: Open in a new tab
         remove_named: "Remove {name}?"
+        remove_confirm: Composer will stop looking here, so it can no longer install or update packages that come from it.
         duplicate: That repository is already listed.
         will_add: "Adds {name} from {where}."
         types:
@@ -403,7 +391,8 @@ flarum-extension-manager:
       add_label: Add a credential
       edit_label: Replace
       remove_host_label: "Remove {name}"
-      remove_q: Remove?
+      remove_confirm_title: "Remove the credential for {host}?"
+      remove_confirm: It is deleted from auth.json. Packages that need it can't be downloaded until you add it again.
       submit_button: Save credential
       token_stored: token stored
       username_stored: "username {username}"
@@ -459,7 +448,6 @@ flarum-extension-manager:
       keep_runs: or for the last
       runs: updates
       prune: Tidy now
-      pruning: Tidying…
       saved: Saved.
       rule: >-
         Copies from the last {days} days or the last {runs} updates are kept,
@@ -883,7 +871,7 @@ flarum-extension-manager:
       in_progress_stale: "An update is already in progress, though nothing has moved for {minutes} minutes."
       undo_unfinished: "An undo is still taking its database changes back. Wait a moment, then try again. Nothing was started."
       swap_unfinished: "An earlier update stopped while it was moving files, and has not been finished or put back yet. Open the forum once so it can settle it, then try again. Nothing was started."
-      lock_unwritable: "Could not create the update lock in {path}. Make sure the web server can write to that folder, then try again. Nothing was started."
+      lock_unwritable: "Could not create the update lock in {path}. Make sure the user PHP runs as can write to that folder, then try again. Nothing was started."
       no_nightly: "There is no nightly build to move to: Packagist has no development branch for this Flarum, or could not be reached. Nothing was started."
       not_a_package: "That is not a package name: {package}"
       not_direct: "{package} is not something this site requires directly — it was installed because another extension depends on it. Removing that extension will take this one with it."
@@ -898,3 +886,22 @@ flarum-extension-manager:
       no_storage: "Flarum's updater was not asked to update the database: it is given a one-time token rather than the database credentials, and this site has no storage directory to keep one in. Update Flarum from the command line instead, with php flarum extension-manager:update."
       token_refused: "Flarum's updater did not accept the one-time token, so the database was not updated. The token is redeemed before Flarum starts, from the config.php and storage directory beside vendor/; on a site that keeps them elsewhere, update Flarum from the command line instead, with php flarum extension-manager:update."
       unreachable: "Flarum's updater did not update the database (it could not be reached: {error})."
+
+# Sentences for the (optional) flarum/audit browser, under its namespace so it finds them.
+flarum-audit:
+  lib:
+    browser:
+      extension_manager:
+        run_started: "{mode, select, install {Started installing} remove {Started removing} other {Started updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}}"
+        run_finished: "{mode, select, install {Installed} remove {Removed} other {Updated}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}} ({changed, plural, =0 {nothing changed} one {# package changed} other {# packages changed}})"
+        run_failed: "{mode, select, install {Installing} remove {Removing} other {Updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}} failed at {step}"
+        run_stopped: "Stopped {mode, select, install {installing} remove {removing} other {updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}}"
+        run_rolled_back: "{automatic, select, true {Automatically undid} other {Undid}} {mode, select, install {installing} remove {removing} other {updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}}"
+        repository_added: "{local, select, true {Added a package source on this server} other {Added a package source at {host}}} ({type})"
+        repository_removed: "{local, select, true {Removed a package source on this server} other {Removed a package source at {host}}}"
+        stability_changed: "Changed the minimum package stability to {minimum_stability}{prefer_stable, select, true {, preferring stable versions} other {}}"
+        credential_saved: Saved a {kind} credential for {host}
+        credential_removed: Removed the {kind} credential for {host}
+        php_path_changed: "{automatic, select, true {Went back to finding the command-line PHP automatically} other {Set the command-line PHP to {path}}}"
+        retention_changed: "Changed how long rollback copies are kept to {keep_days, plural, one {# day} other {# days}} and {keep_runs, plural, one {# update} other {# updates}}"
+        copies_pruned: "Tidied old rollback copies: {removed, plural, one {# item} other {# items}} removed"

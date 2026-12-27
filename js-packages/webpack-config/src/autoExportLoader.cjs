@@ -174,8 +174,19 @@ module.exports = function autoExportLoader(source) {
     return source;
   }
 
+  // Get the path of the module to be exported
+  // relative to the src directory.
+  // Example: src/forum/components/UserCard.js => forum/components/
+  const pathToModule = path
+    .relative(path.resolve(this.rootContext, 'src'), this.resourcePath)
+    .replaceAll(path.sep, '/')
+    .replace(/[^/]+$/, '');
+
+  // Extensions extend these, so they need to be in the registry like `app`.
+  const isApplicationClass = namespace === 'core' && /^(forum\/Forum|admin\/Admin)Application$/.test(pathToModule + moduleName);
+
   // Don't export low level files
-  if ((/(admin|forum)\/$/.test(location) && moduleName !== 'app') || /(compat|ExportRegistry|registry)$/.test(moduleName)) {
+  if ((/(admin|forum)\/$/.test(location) && moduleName !== 'app' && !isApplicationClass) || /(compat|ExportRegistry|registry)$/.test(moduleName)) {
     return source;
   }
 
@@ -188,14 +199,6 @@ module.exports = function autoExportLoader(source) {
   if (namespace !== 'core' && /extend$/.test(moduleName)) {
     return source;
   }
-
-  // Get the path of the module to be exported
-  // relative to the src directory.
-  // Example: src/forum/components/UserCard.js => forum/components/
-  const pathToModule = path
-    .relative(path.resolve(this.rootContext, 'src'), this.resourcePath)
-    .replaceAll(path.sep, '/')
-    .replace(/[^/]+$/, '');
 
   return addAutoExports(source, pathToModule, moduleName, this.resourcePath);
 };

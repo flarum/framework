@@ -17,20 +17,22 @@ use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Host\Opcache;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunActors;
 use Flarum\ExtensionManager\Run\RunLock;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
-use Flarum\ExtensionManager\Run\StartLock;
-use Flarum\ExtensionManager\Run\StartLockUnwritable;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\User\User;
 use Illuminate\Support\Arr;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Throwable;
 
 /**
  * Put everything back the way it was.
@@ -46,6 +48,7 @@ class RollbackController implements RequestHandlerInterface
         protected TranslatorInterface $translator,
         protected RunStore $runs,
         protected Paths $paths,
+        protected RunStarter $starter,
     ) {
     }
 
@@ -56,30 +59,15 @@ class RollbackController implements RequestHandlerInterface
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        RequestUtil::getActor($request)->assertAdmin();
+        $actor = RequestUtil::getActor($request);
+        $actor->assertAdmin();
 
         // No update may start from files this is about to move.
-        $start = new StartLock(StorageDir::of($this->paths->storage).'/locks');
-
-        try {
-            $free = $start->acquire();
-        } catch (StartLockUnwritable $e) {
-            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.lock_unwritable', ['path' => $e->path]), 'start_lock_unwritable', 500);
-        }
-
-        if (! $free) {
-            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.in_progress'), 'run_in_progress', 409);
-        }
-
-        try {
-            return $this->undo(Arr::get((array) $request->getParsedBody(), 'run'));
-        } finally {
-            $start->release();
-        }
+        return $this->starter->exclusively(fn (): ResponseInterface => $this->undo(Arr::get((array) $request->getParsedBody(), 'run'), $actor));
     }
 
     /** @param mixed $confirmed the run the admin confirmed undoing, when the page named one */
-    protected function undo(mixed $confirmed): ResponseInterface
+    protected function undo(mixed $confirmed, User $actor): ResponseInterface
     {
         $run = $this->runs->latest();
 
@@ -142,20 +130,21 @@ class RollbackController implements RequestHandlerInterface
          * record, which fails silently and months later.
          */
         $composer = $this->composer();
+        $finisher = SwapFinisher::for(
+            $this->translator,
+            $this->paths->base,
+            $this->paths->vendor,
+            $this->paths->storage,
+            $run->id,
+            $composer,
+            fn (): array => (new Opcache($this->translator))->clear()
+        );
         $restore = new Restore(
             $this->translator,
             $this->paths->vendor,
             $workDir->root(),
             $journal,
-            SwapFinisher::for(
-                $this->translator,
-                $this->paths->base,
-                $this->paths->vendor,
-                $this->paths->storage,
-                $run->id,
-                $composer,
-                fn (): array => (new Opcache($this->translator))->clear()
-            ),
+            $finisher,
             new Refresh($this->translator, $this->paths->base, $this->paths->storage, $composer)
         );
 
@@ -182,7 +171,19 @@ class RollbackController implements RequestHandlerInterface
 
             // A refusal (a database change that cannot be reversed) changes nothing
             // and reaches the admin as a RefusedException. The put-back records the run.
-            ['undone' => $undone, 'note' => $note] = $restore->run();
+            $actors = new RunActors($workDir->root());
+            $actors->record(RunActors::UNDONE, $actor->id);
+
+            try {
+                ['undone' => $undone, 'note' => $note] = $restore->run();
+            } catch (Throwable $e) {
+                // Refused. Once it is going back, a later request finishes this admin's undo.
+                if (! $finisher->goingBack()) {
+                    $actors->forget(RunActors::UNDONE);
+                }
+
+                throw $e;
+            }
         } finally {
             $lock->release($held);
         }
