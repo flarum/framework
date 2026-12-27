@@ -14,6 +14,7 @@ use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Work\MigrationLedger;
+use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
@@ -66,10 +67,10 @@ class RunStore
     /**
      * Whether Undo may be offered for this run.
      *
-     * Only for a finished or failed run, and only while Flarum is the version
-     * the run last saw: putting a run's files back after the core has moved
-     * under it (by hand, say, which records no version) puts extensions written
-     * for the old core onto the new one.
+     * Only for a finished or failed run that left something to undo, and only
+     * while Flarum is the version the run last saw: putting a run's files back
+     * after the core has moved under it (by hand, say, which records no
+     * version) puts extensions written for the old core onto the new one.
      */
     public function undoable(Run $run): bool
     {
@@ -84,6 +85,10 @@ class RunStore
             return false;
         }
 
+        if (self::putBackWhenStopped($work)) {
+            return false;
+        }
+
         if ($this->vendorDir === null) {
             return true;
         }
@@ -94,6 +99,39 @@ class RunStore
         // A record without the commit was written before it was kept: the version alone.
         return is_string($recorded) && $current !== null
             && ($recorded === $current || (! str_contains($recorded, '#') && $recorded === strstr($current, '#', true)));
+    }
+
+    /**
+     * Why a finished or failed run cannot be undone, as the rollback request
+     * refuses it; null when it can be, or when it is still going. Everything
+     * that offers or suggests Undo (the screen, the rollback request, the
+     * console) asks this or undoable(), so they never disagree.
+     */
+    public function whyNotUndoable(Run $run): ?RefusedException
+    {
+        if (! in_array($run->state, [Run::DONE, Run::FAILED], true) || $this->undoable($run)) {
+            return null;
+        }
+
+        $work = $this->dir().'/'.$run->id;
+
+        return match (true) {
+            is_file($work.'/'.SwapFinisher::ABANDONED) => new RefusedException($this->translator->trans('flarum-extension-manager.api.run.repaired_by_hand'), 'repaired_by_hand'),
+            ! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl') => new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.nothing_changed'), 'nothing_to_roll_back'),
+            self::putBackWhenStopped($work) => new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.put_back_when_stopped'), 'nothing_to_roll_back'),
+            default => new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.core_changed'), 'core_changed'),
+        };
+    }
+
+    /**
+     * Stopped before anything in vendor/ moved, and both manifests have been
+     * put back (by the run itself, or by the next start for a run that was
+     * killed): nothing is left to undo. Undo would put the saved lock back
+     * over whatever has been run since, with the files left as they are.
+     */
+    public static function putBackWhenStopped(string $workDir): bool
+    {
+        return ! is_file($workDir.'/journal.jsonl') && SavedManifests::wereRestored($workDir);
     }
 
     /** Whether this run's packages are moving, or have been moved or put back: what its files say, not its record. */
