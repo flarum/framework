@@ -68,6 +68,7 @@ class StateTest extends TestCase
     {
         return [
             ['GET', '/api/extension-manager/state'],
+            ['GET', '/api/extension-manager/updates'],
             ['POST', '/api/extension-manager/check'],
             ['GET', '/api/extension-manager/release-notes'],
             ['POST', '/api/extension-manager/update'],

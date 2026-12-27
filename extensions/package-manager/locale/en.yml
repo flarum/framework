@@ -4,7 +4,6 @@ flarum-extension-manager:
   admin:
     actions:
       add: Add
-      cancel: Cancel
       remove: Remove
       save: Save
 
@@ -25,7 +24,6 @@ flarum-extension-manager:
         title: Find extensions
         search: Search Packagist for a Flarum extension
         search_button: Search
-        searching: Searching…
         hint: >-
           Flarum extensions published on Packagist, most widely used first. Abandoned ones only appear when you search.
         # Against the version this forum RUNS, not against "Flarum 2". A forum on
@@ -38,7 +36,6 @@ flarum-extension-manager:
         server_error: >-
           The search could not be run. Packagist may be unreachable from this server.
         show_more: Show more
-        loading_more: Loading…
         open_packagist: "{name} on Packagist"
         tabs:
           label: Show
@@ -140,34 +137,26 @@ flarum-extension-manager:
       some_newer: "{count, plural, one {# extension has} other {# extensions have}} a newer version."
       core_newer: Flarum itself has a newer version.
       some_newer_and_core: "{count, plural, one {# extension has} other {# extensions have}} a newer version. So does Flarum itself."
-      # {summary} is one of the four lines above; {when} is one of the "ago" strings below.
+      # {summary} is one of the four lines above; {when} is a time such as "2 hours ago".
       check_line: >-
         <b>{summary}</b> Checked {when}.{uncheckable, plural, =0 {} other { # could not be checked — no repository this forum knows about lists them.}}{tracking, plural, =0 {} other { # track a branch, so there is no version to compare.}}
       check_now: Check now
       check_for_updates: Check for updates
       check_overdue: Check for updates to get the latest security fixes and features for your extensions.
-      checking: Checking…
       update_all: "Update all {count}"
-      starting: Starting…
-      ago:
-        minutes: "{count, plural, one {# minute} other {# minutes}} ago"
-        hours: "{count, plural, one {# hour} other {# hours}} ago"
-        days: "{count, plural, one {# day} other {# days}} ago"
 
       # On the dashboard.
       banner:
         title: "{count, plural, one {# package has} other {# packages have}} a newer version"
-        # {checked} is "yes" when there has been a check; {when} is one of the "ago" strings.
+        # {checked} is "yes" when there has been a check; {when} is a time such as "2 hours ago".
         details: >-
           That does not always mean you can install it — what else has to change, and
           whether anything blocks it, is worked out when you ask.{checked, select, yes { Last checked {when}.} other {}}{uncheckable, plural, =0 {} one { # package could not be checked at all.} other { # packages could not be checked at all.}}
         more: "and {count} more"
         open: Take a look
-        dismiss: Not now
 
       flarum: Flarum itself
       core:
-        loading: Checking Flarum…
         running: "This forum runs Flarum {version}."
         current: No newer Flarum has been published since the last check.
         update_to: "Update Flarum to {version}"
@@ -268,7 +257,6 @@ flarum-extension-manager:
       failed_at: "It stopped during: {step}"
       failed_at_step: "It stopped during: {phase} → {step}"
       roll_back: Undo this update
-      rolling_back: Undoing…
       roll_back_confirm_title: Undo this update?
       roll_back_confirm_button: Undo
       roll_back_confirm: >-
@@ -320,7 +308,6 @@ flarum-extension-manager:
       stop_confirm: >-
         It has not changed any of the forum's files yet, and composer.json and
         composer.lock go back to how they were.
-      stopping: Stopping…
       stop_failed: The update could not be stopped.
 
     composer:
@@ -340,6 +327,7 @@ flarum-extension-manager:
         no_match: "No repository matches “{query}”."
         open: Open in a new tab
         remove_named: "Remove {name}?"
+        remove_confirm: Composer will stop looking here, so it can no longer install or update packages that come from it.
         duplicate: That repository is already listed.
         will_add: "Adds {name} from {where}."
         types:
@@ -403,7 +391,8 @@ flarum-extension-manager:
       add_label: Add a credential
       edit_label: Replace
       remove_host_label: "Remove {name}"
-      remove_q: Remove?
+      remove_confirm_title: "Remove the credential for {host}?"
+      remove_confirm: It is deleted from auth.json. Packages that need it can't be downloaded until you add it again.
       submit_button: Save credential
       token_stored: token stored
       username_stored: "username {username}"
@@ -459,7 +448,6 @@ flarum-extension-manager:
       keep_runs: or for the last
       runs: updates
       prune: Tidy now
-      pruning: Tidying…
       saved: Saved.
       rule: >-
         Copies from the last {days} days or the last {runs} updates are kept,
