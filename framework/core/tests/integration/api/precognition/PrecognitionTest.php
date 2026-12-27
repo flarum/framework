@@ -220,6 +220,20 @@ class PrecognitionTest extends TestCase
     }
 
     #[Test]
+    public function a_real_request_ignores_validate_only()
+    {
+        $response = $this->send($this->jsonRequest('POST', '/api/groups', 1, [
+            'data' => ['attributes' => ['namePlural' => 'precogs']],
+        ])->withHeader('Precognition-Validate-Only', 'namePlural'));
+
+        $errors = json_decode((string) $response->getBody(), true)['errors'] ?? [];
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(['/data/attributes/nameSingular'], Arr::pluck($errors, 'source.pointer'));
+        $this->assertFalse(Group::query()->where('name_plural', 'precogs')->exists());
+    }
+
+    #[Test]
     public function dry_runs_skip_the_throttlers_for_writes()
     {
         $this->extend((new Extend\ThrottleApi)->set('blockEverything', fn (): bool => true));
