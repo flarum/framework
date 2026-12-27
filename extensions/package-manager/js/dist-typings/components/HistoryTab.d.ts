@@ -7,6 +7,11 @@ export interface HistoryTabAttrs extends ComponentAttrs {
     installed: Installed[];
     /** The id of the entry that can still be undone, if any: see ExtensionManagerPage.undoableFromHistory. */
     undoable?: string | null;
+    /** The entry that can no longer be undone, and why: see ExtensionManagerPage.undoRefusedInHistory. */
+    undoRefused?: {
+        id: string;
+        reason: string;
+    } | null;
     rollingBack?: boolean;
     onundo?: () => void;
 }
