@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTable(
     'flags',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->increments('id');
         $table->integer('post_id')->unsigned();
         $table->string('type');

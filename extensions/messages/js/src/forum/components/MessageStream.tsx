@@ -11,6 +11,7 @@ import Dialog from '../../common/models/Dialog';
 import Message from './Message';
 import EventMessage from './EventMessage';
 import { markRead } from '../utils/readState';
+import openMessageComposer from '../utils/openMessageComposer';
 
 export interface IDialogStreamAttrs extends ComponentAttrs {
   dialog: Dialog;
@@ -166,17 +167,12 @@ export default class MessageStream<CustomAttrs extends IDialogStreamAttrs = IDia
           <ReplyPlaceholder
             discussion={this.attrs.dialog}
             headingLevel={2}
-            onclick={() => {
-              import('flarum/forum/components/ComposerBody').then(() => {
-                app.composer
-                  .load(() => import('./MessageComposer'), {
-                    user: app.session.user,
-                    replyingTo: this.attrs.dialog,
-                    onsubmit: (message: DialogMessage) => this.receive(message),
-                  })
-                  .then(() => app.composer.show());
-              });
-            }}
+            onclick={() =>
+              openMessageComposer({
+                replyingTo: this.attrs.dialog,
+                onsubmit: (message: DialogMessage) => this.receive(message),
+              })
+            }
             composingReply={() => app.composer.composingMessageTo(this.attrs.dialog)}
           />
         </div>

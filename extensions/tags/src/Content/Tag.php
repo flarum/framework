@@ -15,6 +15,7 @@ use Flarum\Frontend\Document;
 use Flarum\Http\Exception\RouteNotFoundException;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
+use Flarum\Http\UrlGenerator;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Tags\Tag as TagModel;
 use Flarum\Tags\TagRepository;
@@ -30,7 +31,8 @@ class Tag
         protected TagRepository $tags,
         protected TranslatorInterface $translator,
         protected SlugManager $slugger,
-        protected DiscussionResource $resource
+        protected DiscussionResource $resource,
+        protected UrlGenerator $url
     ) {
     }
 
@@ -96,8 +98,18 @@ class Tag
         } else {
             $document->meta['description'] = $this->translator->trans('flarum-tags.forum.tag.meta_description_text', ['{tag}' => $tag->name]);
         }
-        $document->content = $this->view->make('tags::frontend.content.tag', compact('apiDocument', 'page', 'tag'));
+
+        // Encoded, because a slug can contain URL syntax such as "#", and because
+        // Document can't add the page number to a URL that isn't plain ASCII.
+        $tagUrl = $this->url->to('forum')->route('tag', [
+            'slug' => rawurlencode($this->slugger->forResource(TagModel::class)->toSlug($tag))
+        ]);
+
+        $document->content = $this->view->make('tags::frontend.content.tag', ['apiDocument' => $apiDocument, 'page' => $page, 'tag' => $tag, 'tagUrl' => $tagUrl]);
         $document->payload['apiDocument'] = $apiDocument;
+        $document->canonicalUrl = $tagUrl;
+        $document->page = $page;
+        $document->hasNextPage = isset($apiDocument->links->next);
 
         return $document;
     }

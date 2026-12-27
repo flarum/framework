@@ -18,7 +18,7 @@ use Ratchet\Http\HttpServerInterface;
 use React\EventLoop\Loop;
 use React\EventLoop\StreamSelectLoop;
 
-class RequestTimeoutTest extends TestCase
+final class RequestTimeoutTest extends TestCase
 {
     private HttpServer $server;
 

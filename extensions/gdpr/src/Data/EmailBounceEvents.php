@@ -31,7 +31,7 @@ class EmailBounceEvents extends Type
 
         EmailBounceEvent::query()
             ->where('user_id', $this->user->id)
-            ->each(function (EmailBounceEvent $event) use (&$exportData) {
+            ->each(function (EmailBounceEvent $event) use (&$exportData): void {
                 $exportData[] = [
                     "email-bounce-events/event-{$event->id}.json" => $this->encodeForExport(
                         Arr::except($event->toArray(), ['user_id'])

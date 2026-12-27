@@ -24,7 +24,7 @@ class PostResourceFields
         return [
             Schema\Integer::make('mentionedByCount')
                 ->description('Number of posts you can see that reply to (mention) this post.')
-                ->countRelation('mentionedBy', function (Builder $query, Context $context) {
+                ->countRelation('mentionedBy', function (Builder $query, Context $context): void {
                     $query->whereVisibleTo($context->getActor());
                 }),
 

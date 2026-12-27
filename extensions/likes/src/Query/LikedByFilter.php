@@ -46,7 +46,7 @@ class LikedByFilter implements FilterInterface
 
         $state
             ->getQuery()
-            ->whereIn('id', function ($query) use ($likedId, $negate) {
+            ->whereIn('id', function ($query) use ($likedId, $negate): void {
                 $query->select('post_id')
                     ->from('post_likes')
                     ->where('user_id', $negate ? '!=' : '=', $likedId);

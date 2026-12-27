@@ -44,7 +44,7 @@ class View
                 }
             }
 
-            $query->where(function (Builder $query) use ($patterns, $exacts) {
+            $query->where(function (Builder $query) use ($patterns, $exacts): void {
                 if (count($exacts)) {
                     $query->whereIn('action', $exacts);
                 }

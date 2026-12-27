@@ -247,7 +247,7 @@ class EagerLoadedRelationsAreScopedTest extends TestCase
                             fn ($t): bool => ($api->resources[$t] ?? null) instanceof AbstractDatabaseResource
                         );
 
-                        if (! $scopable) {
+                        if ($scopable === []) {
                             $unresolved[] = "$type: $path (at '$segment')";
                             break;
                         }

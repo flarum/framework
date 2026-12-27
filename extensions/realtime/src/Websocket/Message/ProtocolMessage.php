@@ -48,7 +48,7 @@ class ProtocolMessage extends Message
     {
         $this->manager
             ->connectionPonged($connection)
-            ->then(function () use ($connection) {
+            ->then(function () use ($connection): void {
                 $connection->send(json_encode(['event' => 'pusher:pong']));
             });
     }

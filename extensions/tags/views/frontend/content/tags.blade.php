@@ -8,7 +8,7 @@
             @foreach ($category->pluck('attributes', 'id') as $id => $tag)
                 <li>
                     <a href="{{ $url->to('forum')->route('tag', [
-                                'slug' => $tag['slug']
+                                'slug' => rawurlencode($tag['slug'])
                             ]) }}">
                         {{ $tag['name'] }}
                     </a>
@@ -18,7 +18,7 @@
                             @foreach ($children->get($id) as $child)
                                 <li>
                                     <a href="{{ $url->to('forum')->route('tag', [
-                                                'slug' => $child['attributes']['slug']
+                                                'slug' => rawurlencode($child['attributes']['slug'])
                                             ]) }}">
                                         {{ $child['attributes']['name'] }}
                                     </a>

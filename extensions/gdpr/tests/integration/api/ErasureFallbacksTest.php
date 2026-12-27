@@ -122,7 +122,7 @@ class ErasureFallbacksTest extends TestCase
 
         $mailLocales = $this->captureMailLocales();
 
-        $this->database()->transaction(function () use ($locales, $mailLocales) {
+        $this->database()->transaction(function () use ($locales, $mailLocales): void {
             $this->assertEquals(204, $this->adminDelete(ErasureRequest::MODE_DELETION)->getStatusCode());
             $this->assertEquals([], $mailLocales->all());
             $this->assertEquals('fr', $locales->getLocale());
@@ -142,7 +142,7 @@ class ErasureFallbacksTest extends TestCase
 
         $container->make(Dispatcher::class)->listen(
             MessageSending::class,
-            function () use ($container, $mailLocales) {
+            function () use ($container, $mailLocales): void {
                 $mailLocales->push($container->make(LocaleManager::class)->getLocale());
             }
         );

@@ -90,6 +90,68 @@ class AvatarImageValidationTest extends TestCase
         return $path;
     }
 
+    /**
+     * ImageMagick decodes every page of a TIFF and layer of a PSD, whatever type the browser gives.
+     */
+    #[Test]
+    #[DataProvider('disallowedContents')]
+    public function rejects_contents_of_a_type_that_is_not_allowed(string $contents): void
+    {
+        $path = $this->temporaryFile($contents);
+
+        try {
+            $this->validator()->assertImageValid('avatar', $this->uploadedFile($path, 'image/png', 'avatar.png'));
+            $this->fail('Expected a validation error.');
+        } catch (ValidationException $e) {
+            $this->assertSame(
+                ['avatar' => 'The avatar field must be a file of type: jpeg, jpg, png, bmp, gif, webp.'],
+                $e->getAttributes()
+            );
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public static function disallowedContents(): array
+    {
+        return [
+            'TIFF' => [AnimatedImages::tiff(3)],
+            'PSD' => ['8BPS'.pack('nx6nN2n2N3n', 1, 3, 10, 10, 8, 3, 0, 0, 0, 0).str_repeat("\x00", 3 * 10 * 10)],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('allowedContents')]
+    public function accepts_contents_of_every_allowed_type(string $format, string $mediaType): void
+    {
+        if (! function_exists("image$format")) {
+            $this->markTestSkipped("GD was built without $format support.");
+        }
+
+        ob_start();
+        ("image$format")(imagecreatetruecolor(10, 10));
+        $path = $this->temporaryFile(ob_get_clean());
+
+        try {
+            $this->validator(GdDriver::class)->assertImageValid('avatar', $this->uploadedFile($path, $mediaType, 'avatar'));
+            $this->addToAssertionCount(1);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public static function allowedContents(): array
+    {
+        return [
+            'jpeg' => ['jpeg', 'image/jpeg'],
+            'png' => ['png', 'image/png'],
+            'bmp' => ['bmp', 'image/bmp'],
+            'gif' => ['gif', 'image/gif'],
+            'webp' => ['webp', 'image/webp'],
+            'jpeg given as png' => ['jpeg', 'image/png'],
+        ];
+    }
+
     #[Test]
     public function accepts_an_animated_gif_within_the_maximum_resolution(): void
     {

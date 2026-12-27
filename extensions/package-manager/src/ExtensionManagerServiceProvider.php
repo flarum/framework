@@ -42,6 +42,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
         Api\Controller\ReleaseNotesController::class,
         Api\Controller\StartController::class,
         Api\Controller\StateController::class,
+        Api\Controller\UpdatesController::class,
         Console\CheckCommand::class,
         Console\UpdateCommand::class,
     ];

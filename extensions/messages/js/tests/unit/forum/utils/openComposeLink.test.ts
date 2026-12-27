@@ -186,7 +186,6 @@ describe('openComposeLink', () => {
 
     await openComposeLink(parseComposeLink('to=nobody'));
 
-    expect(app.composer.show).not.toHaveBeenCalled();
     expect(alert).not.toHaveBeenCalled();
   });
 

@@ -57,7 +57,7 @@ class PostIdsVisibilityTest extends TestCase
         // Visibility scopers live in static model state, so ones registered by
         // this test's extenders would leak into every later test in the
         // process. The next app boot re-registers core's scopers.
-        (function () {
+        (function (): void {
             self::$visibilityScopers = [];
         })->bindTo(null, Post::class)();
 

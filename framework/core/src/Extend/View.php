@@ -64,7 +64,7 @@ class View implements ExtenderInterface, LifecycleInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->resolving(Factory::class, function (FactoryImplementation $view) {
+        $container->resolving(Factory::class, function (FactoryImplementation $view): void {
             foreach ($this->namespaces as $namespace => $hints) {
                 $view->addNamespace($namespace, $hints);
             }

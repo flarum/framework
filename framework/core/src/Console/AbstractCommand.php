@@ -60,7 +60,7 @@ abstract class AbstractCommand extends Command
         }
 
         try {
-            return $this->fire() ?: 0;
+            return $this->fire();
         } finally {
             if ($isolated) {
                 $this->commandIsolationMutex()->forget($this);

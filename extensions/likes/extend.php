@@ -79,7 +79,7 @@ return [
     (new Extend\Event())
         ->listen(PostWasLiked::class, Listener\SendNotificationWhenPostIsLiked::class)
         ->listen(PostWasUnliked::class, Listener\SendNotificationWhenPostIsUnliked::class)
-        ->listen(Deleted::class, function (Deleted $event) {
+        ->listen(Deleted::class, function (Deleted $event): void {
             $event->post->likes()->detach();
         }),
 

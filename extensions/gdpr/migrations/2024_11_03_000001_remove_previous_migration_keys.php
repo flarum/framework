@@ -10,14 +10,14 @@
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $db = $schema->getConnection();
 
         $db->table('migrations')
             ->where('extension', 'blomstra-gdpr')
             ->delete();
     },
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // This migration is not reversible
     },
 ];

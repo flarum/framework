@@ -29,7 +29,7 @@ readonly class Locales implements ExtenderInterface, LifecycleInterface
     {
         $container->resolving(
             LocaleManager::class,
-            function (LocaleManager $locales) {
+            function (LocaleManager $locales): void {
                 foreach (new DirectoryIterator($this->directory) as $file) {
                     if (! $file->isFile()) {
                         continue;

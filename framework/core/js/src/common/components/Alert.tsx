@@ -1,6 +1,6 @@
 import Component, { ComponentAttrs } from '../Component';
 import Button from './Button';
-import listItems from '../helpers/listItems';
+import listItems, { type ModdedChildrenWithItemName } from '../helpers/listItems';
 import extract from '../utils/extract';
 import type Mithril from 'mithril';
 import classList from '../utils/classList';
@@ -40,7 +40,7 @@ export default class Alert<T extends AlertAttrs = AlertAttrs> extends Component<
     const title = extract(attrs, 'title');
     const icon = extract(attrs, 'icon');
     const content = extract(attrs, 'content') || vnode.children;
-    const controls = (extract(attrs, 'controls') || []) as Mithril.Vnode[];
+    const controls = (extract(attrs, 'controls') || []) as ModdedChildrenWithItemName[];
 
     // If the alert is meant to be dismissible (which is the case by default),
     // then we will create a dismiss button to append as the final control in
@@ -76,7 +76,11 @@ export default class Alert<T extends AlertAttrs = AlertAttrs> extends Component<
             )}
             <span className="Alert-body">{content}</span>
           </div>
-          <ul className="Alert-controls">{listItems(controls.concat(dismissControl))}</ul>
+          <ul className="Alert-controls">
+            {/* Listed separately, as Mithril can't mix keyed controls (e.g. from an `ItemList`) with the unkeyed dismiss button. */}
+            {listItems(controls)}
+            {listItems(dismissControl)}
+          </ul>
         </div>
       </div>
     );

@@ -14,7 +14,7 @@ use Flarum\Mcp\Api\HtmlToText;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ApiResultTest extends TestCase
+final class ApiResultTest extends TestCase
 {
     #[Test]
     public function simplify_flattens_resources_and_dedupes_included(): void

@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
  * The Composer subprocess gets a fixed environment, plus the proxy and
  * certificate settings a host needs to reach the internet at all.
  */
-class ComposerRunnerEnvTest extends TestCase
+final class ComposerRunnerEnvTest extends TestCase
 {
     private const NAMES = ['HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CURL_CA_BUNDLE', 'COMPOSER_CAFILE', 'HTTP_PROXY'];
 

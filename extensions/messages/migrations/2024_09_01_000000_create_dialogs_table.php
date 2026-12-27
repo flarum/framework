@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTable(
     'dialogs',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->increments('id');
         $table->unsignedInteger('first_message_id')->nullable();
         $table->unsignedInteger('last_message_id')->nullable();

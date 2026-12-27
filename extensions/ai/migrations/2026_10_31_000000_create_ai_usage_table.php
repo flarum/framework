@@ -14,7 +14,7 @@ use Illuminate\Database\Schema\Blueprint;
 // Never the prompt or the reply.
 return Migration::createTable(
     'ai_usage',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->increments('id');
         $table->string('feature', 100)->nullable();
         // Who the call was made for: "member", "guest" or "system". Null when

@@ -17,7 +17,7 @@ class ScopeTagVisibility
 {
     public function __invoke(User $actor, Builder $query): void
     {
-        $query->whereIn('id', function ($query) use ($actor) {
+        $query->whereIn('id', function ($query) use ($actor): void {
             Tag::query()->setQuery($query->from('tags'))->whereHasPermission($actor, 'viewForum')->select('tags.id');
         });
     }

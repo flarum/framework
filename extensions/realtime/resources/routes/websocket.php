@@ -30,7 +30,7 @@ function addRoute(RouteCollection $routes, string $method, string $uri, string $
     $routes->add($uri, new Route($uri, ['_controller' => $action], [], [], null, [], [$method]));
 }
 
-return function (RouteCollection $routes) {
+return function (RouteCollection $routes): void {
     addRoute($routes, 'get', '/app/{appKey}', Connection\Websocket::class);
     addRoute($routes, 'get', '/apps/{appId}/channels', Connection\FetchChannels::class);
     addRoute($routes, 'post', '/apps/{appId}/events', Connection\TriggerEvent::class);

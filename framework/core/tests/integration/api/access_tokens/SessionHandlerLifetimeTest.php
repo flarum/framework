@@ -95,7 +95,7 @@ class SessionHandlerLifetimeTest extends TestCase
     {
         $container = $this->app()->getContainer();
         $autoloaded = [];
-        $logger = function (string $class) use (&$autoloaded) {
+        $logger = function (string $class) use (&$autoloaded): void {
             $autoloaded[] = $class;
         };
 

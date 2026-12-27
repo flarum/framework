@@ -1,26 +1,26 @@
 import type { Found, Verdict } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
-interface DiscoverAttrs extends ComponentAttrs {
+interface Category {
+    /** '' for everything; the rest are the keys of Packagist::CATEGORIES. */
+    id: string;
+    label: Mithril.Children;
+}
+export interface DiscoverTabAttrs extends ComponentAttrs {
     starting: boolean;
     oninstall: (packageName: string) => void;
 }
 /**
- * Finding something to install.
+ * Finding something to install, with whether each result works with this
+ * forum's Flarum said before anything is pressed.
  *
- * The one thing this does that a bare Packagist search does not: it says
- * whether a result works with the Flarum you actually have, BEFORE you press
- * anything — not at install time, after the resolve, after the wait, and in the
- * form of a constraint error rather than a sentence.
- *
- * Verdicts arrive in a second request, so results appear immediately and the
- * badges fill in. Waiting on a dozen round trips before showing anything would
- * be the slower, worse version of the same screen.
+ * The verdicts come in a second request, so results don't wait for them.
  */
-export default class DiscoverTab extends Component<DiscoverAttrs> {
+export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     /** One formatter for every card's download count; the locale does not change while the page is open. */
     protected compact: Intl.NumberFormat | null;
-    oninit(vnode: Mithril.Vnode<DiscoverAttrs, this>): void;
+    oninit(vnode: Mithril.Vnode<DiscoverTabAttrs, this>): void;
     protected query: string;
     /** '' is everything; the rest are the keys of Packagist::CATEGORIES. */
     protected category: string;
@@ -52,6 +52,16 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
     /** The pending debounce, so a new keystroke replaces it rather than adding to it. */
     protected typing: ReturnType<typeof setTimeout> | null;
     view(): JSX.Element;
+    items(): ItemList<Mithril.Children>;
+    searchForm(): JSX.Element;
+    searchControlItems(): ItemList<Mithril.Children>;
+    submitted(e: Event): void;
+    categoryItems(): ItemList<Category>;
+    categories(): JSX.Element;
+    hint(): JSX.Element;
+    empty(): JSX.Element;
+    moreButton(): JSX.Element;
+    typed(value: string): void;
     pickCategory(id: string): void;
     /**
      * A keystroke, considered.
@@ -62,6 +72,13 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
     stopTyping(): void;
     onremove(): void;
     card(r: Found): JSX.Element;
+    cardItems(r: Found, v?: Verdict): ItemList<Mithril.Children>;
+    cardTop(r: Found): JSX.Element;
+    cardMetaItems(r: Found, v?: Verdict): ItemList<Mithril.Children>;
+    cardFoot(r: Found, v?: Verdict): JSX.Element;
+    cardTagItems(r: Found, v?: Verdict): ItemList<Mithril.Children>;
+    replacedTag(r: Found, v?: Verdict): Mithril.Children;
+    protected warningTag(label: Mithril.Children, why: string): JSX.Element;
     /**
      * Four states, and "we don't know yet" is one of them. Collapsing unknown
      * into "no" hides working extensions; collapsing it into "yes" offers ones
@@ -74,20 +91,17 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
      * the verdict has followed the chain, and null there means nothing usable.
      */
     replacement(r: Found, v?: Verdict): string | null;
-    action(r: Found, v?: Verdict): JSX.Element | null;
+    cardActionItems(r: Found, v?: Verdict): ItemList<Mithril.Children>;
+    installedTag(label: Mithril.Children): JSX.Element;
+    installButton(name: string, label: Mithril.Children): JSX.Element;
+    /** Whether a package is known to work here, under this name. */
+    installable(v?: Verdict): boolean;
     /** Whether the forum's minimum stability lets Composer install this release. */
     allowed(v: Verdict): boolean;
     /** A download count, abbreviated the way the forum's locale does it: 220K, 1.5M; 220 k, 1,5 M in French. */
     short(n: number): string;
     search(): void;
-    /**
-     * The next page, appended.
-     *
-     * Appended rather than replacing, because browsing is a scroll and losing
-     * what you already looked at to see more of it is the wrong trade. Each page
-     * costs its own compatibility pass, which is why they are fetched a page at a
-     * time rather than all 2306 at once.
-     */
+    /** The next page, appended to what is already on screen. */
     showMore(): void;
     checkCompat(names: string[], mine: number): void;
 }

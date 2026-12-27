@@ -21,10 +21,11 @@ use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\Fetcher;
+use Flarum\ExtensionManager\Work\Resolver;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-class AbandonedPackagesTest extends TestCase
+final class AbandonedPackagesTest extends TestCase
 {
     private string $dir;
 
@@ -181,10 +182,10 @@ class AbandonedPackagesTest extends TestCase
 
     public function test_the_setting_named_is_the_one_composer_reads(): void
     {
-        $this->assertSame('config.policy.abandoned.ignore', ComposerSteps::abandonedIgnoreKey([]));
-        $this->assertSame('config.policy.abandoned.ignore', ComposerSteps::abandonedIgnoreKey(['config' => ['audit' => []]]));
-        $this->assertSame('config.audit.ignore-abandoned', ComposerSteps::abandonedIgnoreKey(['config' => ['audit' => ['block-abandoned' => true]]]));
-        $this->assertSame('config.policy.abandoned.ignore', ComposerSteps::abandonedIgnoreKey(['config' => ['audit' => ['block-abandoned' => true], 'policy' => ['abandoned' => ['block' => true]]]]));
+        $this->assertSame('config.policy.abandoned.ignore', Resolver::abandonedIgnoreKey([]));
+        $this->assertSame('config.policy.abandoned.ignore', Resolver::abandonedIgnoreKey(['config' => ['audit' => []]]));
+        $this->assertSame('config.audit.ignore-abandoned', Resolver::abandonedIgnoreKey(['config' => ['audit' => ['block-abandoned' => true]]]));
+        $this->assertSame('config.policy.abandoned.ignore', Resolver::abandonedIgnoreKey(['config' => ['audit' => ['block-abandoned' => true], 'policy' => ['abandoned' => ['block' => true]]]]));
     }
 
     /** @param array<string,mixed> $config */
@@ -207,8 +208,8 @@ class AbandonedPackagesTest extends TestCase
               - acme/other[2.0.0] require acme/x -> found acme/x[1.0.0] but these were not loaded, because they are affected by security advisories ("PKSA-1").
             OUT;
 
-        $this->assertSame(['acme/old-lib'], ComposerSteps::blockedAsAbandoned($output));
-        $this->assertSame([], ComposerSteps::blockedAsAbandoned('Your requirements could not be resolved.'));
+        $this->assertSame(['acme/old-lib'], Resolver::blockedAsAbandoned($output));
+        $this->assertSame([], Resolver::blockedAsAbandoned('Your requirements could not be resolved.'));
     }
 
     // ── reading the lock ────────────────────────────────────────────────

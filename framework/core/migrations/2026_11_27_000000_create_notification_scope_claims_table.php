@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTable(
     'notification_scope_claims',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->string('scope', 36);
         $table->unsignedInteger('user_id');
         // The notification driver: alert, email, ...

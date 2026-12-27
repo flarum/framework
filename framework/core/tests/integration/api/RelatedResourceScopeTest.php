@@ -235,7 +235,7 @@ class RelatedResourceScopeTest extends TestCase
             'starting with or' => fn ($query) => $query->orWhereIn('id', [1, 2, 10, 11]),
             'raw or' => fn ($query) => $query->whereRaw('id in (1, 10) or id in (2, 11)'),
             // Eloquent regroups all the conditions there are by then.
-            'or before a local scope' => function ($query) {
+            'or before a local scope' => function ($query): void {
                 $query->whereIn('id', [1, 10])->orWhereIn('id', [2, 11]);
                 (fn () => $this->callScope(fn ($query) => $query->whereNotNull('id')))->call($query->getQuery());
             },

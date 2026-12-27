@@ -46,7 +46,7 @@ class SendDialogMessageJob extends Job
         $message = $this->model;
 
         $this->getConnectedDialogUsers($message->dialog)
-            ->each(function (User $recipient) use ($queue) {
+            ->each(function (User $recipient) use ($queue): void {
                 $queue->push(
                     new SendGeneratedPayloadJob($this->event, $this->model, $recipient, dispatch: $this->dispatch)
                 );

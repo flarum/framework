@@ -101,7 +101,7 @@ class GlobalPolicyRequestCostTest extends TestCase
         $posts = CommentPost::query()->where('discussion_id', 1)->get();
         $this->assertCount(self::POSTS, $posts);
 
-        $count = $this->tagCountQueries(function () use ($posts) {
+        $count = $this->tagCountQueries(function () use ($posts): void {
             foreach ($posts as $post) {
                 $this->assertStringContainsString('Linked', $post->formatContent(), 'the linked discussion\'s title was looked up');
             }
@@ -115,7 +115,7 @@ class GlobalPolicyRequestCostTest extends TestCase
     {
         $this->app();
 
-        $count = $this->tagCountQueries(function () {
+        $count = $this->tagCountQueries(function (): void {
             foreach (range(1, self::POSTS) as $_) {
                 $this->assertTrue(User::query()->findOrFail(2)->can('viewForum'));
             }

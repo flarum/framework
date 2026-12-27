@@ -10,7 +10,7 @@
 use Flarum\Database\Migration;
 use Illuminate\Database\Schema\Blueprint;
 
-return Migration::createTable('oauth_provider_access_tokens', function (Blueprint $table) {
+return Migration::createTable('oauth_provider_access_tokens', function (Blueprint $table): void {
     $table->string('id', 100)->primary();
     $table->string('client_id', 255);
     $table->integer('user_id')->unsigned();

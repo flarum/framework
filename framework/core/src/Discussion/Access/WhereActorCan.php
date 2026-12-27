@@ -40,7 +40,7 @@ class WhereActorCan
 
         // Laravel drops an empty nested where, so without scopers this
         // matches nothing.
-        $query->whereRaw('1 != 1')->orWhere(function (Builder $query) use ($actor, $ability) {
+        $query->whereRaw('1 != 1')->orWhere(function (Builder $query) use ($actor, $ability): void {
             $query->whereVisibleTo($actor, $ability);
         });
     }

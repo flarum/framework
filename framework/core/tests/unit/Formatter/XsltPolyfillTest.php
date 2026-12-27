@@ -14,7 +14,7 @@ use Flarum\Foundation\Config;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class XsltPolyfillTest extends TestCase
+final class XsltPolyfillTest extends TestCase
 {
     #[Test]
     public function find_source_locates_the_vendored_polyfill(): void
