@@ -114,8 +114,8 @@ class LockDiff
      * git source only, as Composer records every package on a git host it
      * does not know, or a folder on this server (a path repository). Nothing
      * fetches them, and apply used to fail on them with "Nothing staged",
-     * putting the whole run back. Metapackages have no files to download and
-     * are left as they were.
+     * putting the whole run back. A metapackage without a dist failed the
+     * same way, so it is stopped too.
      *
      * @param list<Change> $changes
      * @param array<string,mixed> $after
@@ -136,7 +136,7 @@ class LockDiff
         foreach ($changes as $change) {
             $package = $locked[$change->package] ?? null;
 
-            if ($change->op === Change::REMOVE || ! is_array($package) || strtolower((string) ($package['type'] ?? '')) === 'metapackage') {
+            if ($change->op === Change::REMOVE || ! is_array($package)) {
                 continue;
             }
 

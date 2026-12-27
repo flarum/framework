@@ -73,7 +73,7 @@ class SourceOnlyPackageTest extends TestCase
         ];
 
         // kbexit/still is in the lock but not changing; kbexit/gone is going.
-        $this->assertSame(['kbexit/warble', 'acme/local'], array_keys((new LockDiff())->withoutDownload($changes, $after)));
+        $this->assertSame(['kbexit/warble', 'acme/local', 'acme/meta'], array_keys((new LockDiff())->withoutDownload($changes, $after)));
     }
 
     public function test_an_update_stops_while_planning_and_puts_both_manifests_back(): void
@@ -119,6 +119,27 @@ class SourceOnlyPackageTest extends TestCase
 
         $this->assertStringStartsWith('acme/local comes from a folder on this server (a path repository)', $message);
         $this->assertStringEndsWith("\n\ncomposer require acme/local", $message);
+    }
+
+    /** On 2.x it was planned, never fetched, and failed in apply like the rest. */
+    public function test_a_metapackage_without_a_download_stops_the_plan_and_both_files_are_put_back(): void
+    {
+        $meta = fn (string $version): array => ['name' => 'acme/meta', 'version' => $version, 'type' => 'metapackage', 'require' => (object) []];
+        $this->writeJson('project/composer.json', [
+            'require' => ['acme/meta' => '^1.0'],
+            'repositories' => [['type' => 'package', 'package' => [$meta('1.0.0'), $meta('1.1.0')]], ['packagist.org' => false]],
+        ]);
+        $this->writeJson('project/composer.lock', ['packages' => [$meta('1.0.0')], 'packages-dev' => []]);
+        $json = (string) file_get_contents($this->dir.'/project/composer.json');
+        $lock = (string) file_get_contents($this->dir.'/project/composer.lock');
+
+        $message = $this->refused(['acme/meta'], 'update');
+
+        $this->assertStringStartsWith('The author of acme/meta publishes no download for it', $message);
+        $this->assertStringEndsWith("\n\ncomposer update acme/meta --with-dependencies", $message);
+        $this->assertSame($json, file_get_contents($this->dir.'/project/composer.json'));
+        $this->assertSame($lock, file_get_contents($this->dir.'/project/composer.lock'));
+        $this->assertFileDoesNotExist($this->dir.'/work/plan.json');
     }
 
     public function test_an_installed_package_that_does_not_change_does_not_stop_another_update(): void
