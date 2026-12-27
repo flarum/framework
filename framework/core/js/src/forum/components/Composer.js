@@ -420,7 +420,10 @@ export default class Composer extends Component {
    * @private
    */
   show(focus = true) {
-    this.animateHeightChange().then(() => focus && this.focus());
+    this.animateHeightChange().then(() => {
+      if (focus) this.focus();
+      this.state.releaseKeyboard();
+    });
 
     this.updateTop();
 

@@ -33,7 +33,7 @@ function mountEditor(attrs: Record<string, unknown> = {}) {
   const root = document.createElement('div');
   document.body.appendChild(root);
 
-  const composer: any = { editor: null };
+  const composer: any = { editor: null, releaseKeyboard: jest.fn() };
   const onTextEditorBuilt = jest.fn();
 
   m.mount(root, { view: () => m(TextEditor as any, { composer, onTextEditorBuilt, value: '', ...attrs }) });
@@ -68,6 +68,21 @@ describe('TextEditor', () => {
     expect(buildEditor).toHaveBeenCalledWith(editor.root.querySelector('.TextEditor-editorContainer'));
     expect(editor.composer.editor).toBe(driver);
     expect(editor.onTextEditorBuilt).toHaveBeenCalledTimes(1);
+
+    editor.remove();
+  });
+
+  it('lets go of the soft keyboard when it fails to load', () => {
+    let fail!: (error: Error) => void;
+    const loading = { then: (_built: unknown, failed: typeof fail) => (fail = failed) };
+    jest.spyOn(TextEditor.prototype, '_load').mockReturnValue(loading as any);
+    const editor = mountEditor();
+
+    // Still thrown, so that the browser reports it.
+    expect(() => fail(new Error('offline'))).toThrow('offline');
+
+    expect(editor.composer.releaseKeyboard).toHaveBeenCalledTimes(1);
+    expect(editor.onTextEditorBuilt).not.toHaveBeenCalled();
 
     editor.remove();
   });
