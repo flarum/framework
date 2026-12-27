@@ -33,7 +33,13 @@ export default function (): void {
   extend(IndexPage.prototype, 'contentItems', function (this: any, items: ItemList<Mithril.Children>) {
     const websocketUpdates = activity.updates;
 
-    if (websocketUpdates.isEmpty()) return;
+    if (websocketUpdates.isEmpty()) {
+      // Holds the button's place: the items have no keys, so Mithril would
+      // rebuild the list below whenever the button comes or goes.
+      items.add('realtimeNewActivity', [], 95);
+
+      return;
+    }
 
     const releaseUpdates = (): void => {
       activity.release();
