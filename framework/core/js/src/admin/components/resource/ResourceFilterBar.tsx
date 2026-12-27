@@ -192,7 +192,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
       return { top: control.top - box.top, visible: control.bottom > box.top && control.top < box.bottom };
     };
-    // The first record that a pressed "Load more" brings takes the button's place, and the focus with it.
+    // The first unpicked record that a pressed "Load more" brings takes the button's place, and the focus with it.
     const before = menu && !focused!.matches('.ResourceTable-filterMore.disabled') ? position() : null;
 
     return ({ dom }) => {
