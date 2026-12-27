@@ -216,9 +216,8 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
       .createRecord<User>('users', {})
       .save(this.submitData(), {
         errorHandler: async (error) => {
-          const dismissed = !this.element.isConnected || this.element.classList.contains('out');
           // `false` lets the default handler show what a dismissed modal can't.
-          const result = dismissed ? false : await this.onerror(error);
+          const result = this.isDismissed() ? false : await this.onerror(error);
           // Only an API error's message reaches the user; anything else must still reach the console.
           shown = error instanceof RequestError;
 
@@ -229,7 +228,8 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
         (createdUser) => {
           if (this.bulkAdd()) {
             this.resetData();
-          } else {
+          } else if (!this.isDismissed()) {
+            // `hide()` closes the topmost modal, which may be another one by then.
             this.hide();
           }
           this.attrs.onCreated?.(createdUser);
@@ -243,6 +243,13 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
         this.bulkAdd(false);
         this.loaded();
       });
+  }
+
+  /**
+   * Whether the modal is closed or fading out.
+   */
+  protected isDismissed(): boolean {
+    return !this.element.isConnected || this.element.classList.contains('out');
   }
 
   /**

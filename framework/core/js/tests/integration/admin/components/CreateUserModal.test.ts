@@ -13,6 +13,7 @@ describe('CreateUserModal', () => {
   const message = 'The username has already been taken.';
   let root: HTMLElement;
   let modal: CreateUserModal;
+  let onCreated: jest.Mock;
 
   beforeAll(() => app.boot());
 
@@ -20,7 +21,8 @@ describe('CreateUserModal', () => {
     root = document.body.appendChild(document.createElement('div'));
     m.mount(root, { view: () => [m(ModalManager, { state: app.modal }), m(AlertManager, { state: app.alerts })] });
 
-    app.modal.show(CreateUserModal, { oncreate: (vnode: any) => (modal = vnode.state) });
+    onCreated = jest.fn();
+    app.modal.show(CreateUserModal, { onCreated, oncreate: (vnode: any) => (modal = vnode.state) });
     m.redraw.sync();
     modal.username('ada');
     modal.email('ada@machine.local');
@@ -48,6 +50,10 @@ describe('CreateUserModal', () => {
     return new RequestError(422, JSON.stringify({ errors }), {} as any, {} as XMLHttpRequest);
   }
 
+  function createdUser() {
+    return { data: { type: 'users', id: '2', attributes: { username: 'ada' } } };
+  }
+
   function pageAlerts() {
     m.redraw.sync();
 
@@ -61,6 +67,14 @@ describe('CreateUserModal', () => {
     expect(modal.username()).toBe('ada');
     expect(modal.email()).toBe('ada@machine.local');
   }
+
+  test('hides when the user is created', async () => {
+    jest.spyOn(m, 'request').mockResolvedValue(createdUser() as never);
+
+    await submit();
+
+    expect(root.querySelector('.Modal:not(.out)')).toBeNull();
+  });
 
   test('stays usable, without an unhandled rejection, when the API refuses the user', async () => {
     jest.spyOn(m, 'request').mockRejectedValue(refusal() as never);
@@ -143,15 +157,16 @@ describe('CreateUserModal', () => {
   });
 
   describe('dismissed while the request is pending', () => {
+    let resolveRequest: (payload: unknown) => void;
     let rejectRequest: (reason: unknown) => void;
 
     beforeEach(() => {
-      jest.spyOn(m, 'request').mockReturnValue(new Promise((_resolve, reject) => (rejectRequest = reject)));
+      jest.spyOn(m, 'request').mockReturnValue(new Promise((resolve, reject) => ([resolveRequest, rejectRequest] = [resolve, reject])));
     });
 
     const clickClose = () => root.querySelector<HTMLElement>('.Modal-close button')!.click();
 
-    test.each([
+    const dismissals: [string, () => void | Promise<void>][] = [
       [
         'is fading out',
         () => {
@@ -174,7 +189,9 @@ describe('CreateUserModal', () => {
           expect(root.querySelector('.Modal')).toBeNull();
         },
       ],
-    ])('shows the refusal in a page alert when the modal %s', async (_state, dismiss) => {
+    ];
+
+    test.each(dismissals)('shows the refusal in a page alert when the modal %s', async (_state, dismiss) => {
       const submission = submit();
       await dismiss();
       rejectRequest(refusal());
@@ -183,6 +200,22 @@ describe('CreateUserModal', () => {
 
       expect(pageAlerts()).toContain(message);
       expect(root.querySelector('.AlertManager .Alert-dismiss')).not.toBeNull();
+    });
+
+    test.each(dismissals)('leaves the next modal open when the user is created after the modal %s', async (_state, dismiss) => {
+      const openUsername = () => root.querySelector<HTMLInputElement>('.Modal:not(.out) input[name=username]');
+      const submission = submit();
+      await dismiss();
+      app.modal.show(CreateUserModal, {}, true);
+      while (!openUsername()) await new Promise((resolve) => setTimeout(resolve, 5));
+      openUsername()!.value = 'grace';
+
+      resolveRequest(createdUser());
+      await submission;
+      m.redraw.sync();
+
+      expect(openUsername()?.value).toBe('grace');
+      expect(onCreated).toHaveBeenCalledTimes(1);
     });
 
     test('reports an error the default handler does not show', async () => {
