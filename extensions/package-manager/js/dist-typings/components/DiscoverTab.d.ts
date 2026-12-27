@@ -3,7 +3,7 @@ import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 interface Category {
-    /** '' for everything; the rest are the keys of Packagist::CATEGORIES. */
+    /** '' for everything; the rest are ids the server knows (Packagist::CATEGORIES, or another extension's). */
     id: string;
     label: Mithril.Children;
 }
@@ -22,7 +22,7 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     protected compact: Intl.NumberFormat | null;
     oninit(vnode: Mithril.Vnode<DiscoverTabAttrs, this>): void;
     protected query: string;
-    /** '' is everything; the rest are the keys of Packagist::CATEGORIES. */
+    /** '' is everything; the rest are ids the server knows (Packagist::CATEGORIES, or another extension's). */
     protected category: string;
     protected searching: boolean;
     protected searched: boolean;
