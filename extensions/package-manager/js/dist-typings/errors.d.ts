@@ -14,9 +14,9 @@ export declare function serverMessage(e: unknown): string | null;
  * An `errorHandler` for `app.request` that shows why a request failed through
  * Flarum's alerts: the server's words when it sent any, otherwise the string
  * `fallbackKey` names. It replaces Flarum's generic alert rather than adding a
- * second one beside it.
+ * second one beside it. Without a `fallbackKey`, Flarum's is the fallback.
  */
-export declare function alertError(fallbackKey: string): (e: RequestError) => void;
+export declare function alertError(fallbackKey?: string): (e: RequestError) => void | false;
 /**
  * An `errorHandler` for a request that repeats on a timer, such as the run
  * panel's polling: core's alert for the first failure, and nothing more until
