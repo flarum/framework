@@ -229,21 +229,20 @@
 }
 
 .ExtensionManager-icon {
+  --size: 38px;
   flex-shrink: 0;
-  width: 38px;
-  height: 38px;
   border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--button-primary-color);
   font-weight: 700;
   font-size: 15px;
 }
 
+.ExtensionManager-icon--fallback {
+  background-color: var(--primary-color);
+  color: var(--button-primary-color);
+}
+
 // A Packagist result has no icon of its own.
 .ExtensionManager-icon--plain {
-  background: var(--control-bg);
   color: var(--muted-color);
 }
 
@@ -355,12 +354,12 @@ a.ExtensionManager-name {
 
 // The card itself carries the state too, so a card needing attention is
 // findable by shape at a glance down a long grid.
-// Two classes, not one: the plain `.ExtensionManager-card` rule comes later in
-// this file and was overriding the border colour, so only the inset bar showed.
 // In the theme's own colour rather than a fixed orange (ClaudiusH, 2026-10-13).
-.ExtensionManager-card.ExtensionManager-card--update {
+.ExtensionManager-card--update {
   border-color: color-mix(in srgb, var(--button-primary-bg) 45%, transparent);
   box-shadow: inset 3px 0 0 0 color-mix(in srgb, var(--button-primary-bg) 70%, transparent);
+
+  &:dir(rtl) { box-shadow: inset -3px 0 0 0 color-mix(in srgb, var(--button-primary-bg) 70%, transparent); }
 }
 
 // ── the banner's list of what is actually out of date ────────────────────────
@@ -493,7 +492,8 @@ a.ExtensionManager-name {
   align-items: center;
   gap: 8px;
   height: 36px;
-  padding: 0 calc(var(--mw-notch) + 6px) 0 calc(var(--mw-notch) + 10px);
+  padding-block: 0;
+  padding-inline: calc(var(--mw-notch) + 10px) calc(var(--mw-notch) + 6px);
   margin-inline-start: calc(3px - var(--mw-notch));
   clip-path: var(--mw-in);
   background: color-mix(in srgb, var(--text-color) 7%, transparent);
@@ -502,18 +502,20 @@ a.ExtensionManager-name {
 
   &:first-child {
     margin-inline-start: 0;
-    padding-left: 12px;
-    border-radius: 8px 0 0 8px;
+    padding-inline-start: 12px;
+    border-start-start-radius: 8px;
+    border-end-start-radius: 8px;
     clip-path: polygon(0 0, calc(100% - var(--mw-notch)) 0, 100% 50%, calc(100% - var(--mw-notch)) 100%, 0 100%);
   }
 
   &:last-child {
-    padding-right: 14px;
-    border-radius: 0 8px 8px 0;
+    padding-inline-end: 14px;
+    border-start-end-radius: 8px;
+    border-end-end-radius: 8px;
     clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--mw-notch) 50%);
   }
 
-  &:first-child:last-child { clip-path: none; border-radius: 8px; }
+  &:first-child:last-child { clip-path: none; }
 
   &.is-done {
     background: color-mix(in srgb, var(--primary-color) 16%, transparent);
@@ -553,12 +555,12 @@ a.ExtensionManager-name {
 }
 
 // Right to left: the same shapes, mirrored.
-[dir='rtl'] .ExtensionManager-phase {
+.ExtensionManager-phase:dir(rtl) {
   --mw-in: polygon(var(--mw-notch) 0, 100% 0, calc(100% - var(--mw-notch)) 50%, 100% 100%, var(--mw-notch) 100%, 0 50%);
 
-  &:first-child { padding: 0 12px 0 calc(var(--mw-notch) + 6px); border-radius: 0 8px 8px 0; clip-path: polygon(var(--mw-notch) 0, 100% 0, 100% 100%, var(--mw-notch) 100%, 0 50%); }
-  &:last-child { border-radius: 8px 0 0 8px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--mw-notch)) 50%, 100% 100%, 0 100%); }
-  &:first-child:last-child { clip-path: none; border-radius: 8px; }
+  &:first-child { clip-path: polygon(var(--mw-notch) 0, 100% 0, 100% 100%, var(--mw-notch) 100%, 0 50%); }
+  &:last-child { clip-path: polygon(0 0, 100% 0, calc(100% - var(--mw-notch)) 50%, 100% 100%, 0 100%); }
+  &:first-child:last-child { clip-path: none; }
   &.is-now {
     background: linear-gradient(to left,
       var(--button-primary-bg-active) var(--mw-fill, 0%),
@@ -664,8 +666,7 @@ a.ExtensionManager-name {
 
 .ExtensionManager-undo {
   color: var(--muted-color);
-  padding-left: 0;
-  padding-right: 0;
+  padding-inline: 0;
 }
 
 // ── this host ────────────────────────────────────────────────────────────────
@@ -718,7 +719,8 @@ a.ExtensionManager-name {
   align-items: center;
   justify-content: space-between;
   border-inline-start: 3px solid var(--primary-color);
-  border-radius: 0 @mw-radius @mw-radius 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
   padding: 14px @mw-pad;
   margin-bottom: 20px;
 }
@@ -726,43 +728,6 @@ a.ExtensionManager-name {
 .ExtensionManager-banner-title { font-weight: 700; margin-bottom: 2px; }
 .ExtensionManager-banner-body { color: var(--muted-color); font-size: 13px; max-width: 74ch; }
 .ExtensionManager-banner-actions { display: flex; gap: 8px; align-items: center; }
-
-// ── Sources: repositories, stability, credentials ────────────────────────────
-//
-// Cards, not a stack of form rows. The three things on this screen — where
-// Composer looks, what it accepts, how it authenticates — are separate
-// decisions with separate consequences, and a flat list of inputs separated by
-// hairlines makes them read as one long form nobody finishes reading.
-//
-// Every colour is derived from Flarum's own variables with color-mix, so the
-// screen follows the admin theme into dark mode instead of pinning light greys.
-
-.ExtensionManager-card {
-  border: 1px solid color-mix(in srgb, var(--text-color) 12%, transparent);
-  border-radius: 10px;
-  margin-bottom: 20px;
-  overflow: hidden;
-  background: var(--body-bg);
-}
-
-.ExtensionManager-cardHead {
-  padding: 16px 18px 14px;
-
-  h3 {
-    margin: 0 0 4px;
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
-
-  p {
-    margin: 0;
-    color: var(--muted-color);
-    font-size: 13px;
-    line-height: 1.5;
-    max-width: 68ch;
-  }
-}
 
 // ── the rows ────────────────────────────────────────────────────────────────
 //
@@ -888,7 +853,8 @@ a.ExtensionManager-name {
   margin: 0 18px 16px;
   padding: 11px 14px;
   border-inline-start: 3px solid color-mix(in srgb, var(--primary-color) 55%, transparent);
-  border-radius: 0 8px 8px 0;
+  border-start-end-radius: 8px;
+  border-end-end-radius: 8px;
   background: color-mix(in srgb, var(--primary-color) 7%, transparent);
   color: var(--text-color);
   font-size: 13px;
@@ -1195,7 +1161,7 @@ a.ExtensionManager-name {
   gap: 6px;
 }
 
-.ExtensionManager-src-confirm > span { font-size: 13px; font-weight: 600; margin-right: 4px; }
+.ExtensionManager-src-confirm > span { font-size: 13px; font-weight: 600; margin-inline-end: 4px; }
 
 .ExtensionManager-src-icon {
   display: inline-grid;
@@ -1271,7 +1237,7 @@ a.ExtensionManager-name {
   border-radius: 9px;
   background: var(--body-bg);
   color: var(--text-color);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   font: inherit;
   transition: border-color .12s, box-shadow .12s, background .12s;
@@ -1334,7 +1300,7 @@ a.ExtensionManager-name {
 .ExtensionManager-src-hint {
   font-size: 12.5px;
   color: var(--muted-color);
-  padding-left: 46px;
+  padding-inline-start: 46px;
 
   &.is-warn { color: @mw-warn; }
 }
@@ -1365,8 +1331,8 @@ a.ExtensionManager-name {
   position: relative;
   display: block;
 
-  .FormControl { padding-right: 42px; }
-  .ExtensionManager-src-icon { position: absolute; right: 3px; top: 3px; }
+  .FormControl { padding-inline-end: 42px; }
+  .ExtensionManager-src-icon { position: absolute; inset-inline-end: 3px; top: 3px; }
 }
 
 .ExtensionManager-src-addFoot {
@@ -1516,7 +1482,7 @@ a.ExtensionManager-name {
 
   strong { font-weight: 700; }
   > span:not(.ExtensionManager-src-logo):not(.ExtensionManager-src-count) { color: var(--muted-color); }
-  .ExtensionManager-src-count { margin-left: 2px; }
+  .ExtensionManager-src-count { margin-inline-start: 2px; }
 }
 
 .ExtensionManager-src-logo--sm {
@@ -1547,7 +1513,8 @@ a.ExtensionManager-name {
   align-items: center;
   gap: 8px;
   min-height: 42px;
-  padding: 6px 6px 6px 12px;
+  padding: 6px;
+  padding-inline-start: 12px;
   border: 1px solid @mw-border;
   border-radius: 9px;
   background: var(--body-bg);
@@ -1638,7 +1605,7 @@ a.ExtensionManager-name {
   box-shadow: none !important;
 }
 
-.ExtensionManager-checkNow .fa-spin { margin-right: 6px; }
+.ExtensionManager-checkNow .fa-spin { margin-inline-end: 6px; }
 
 .ExtensionManager-checkPrompt { flex-basis: 100%; margin: 0; font-weight: 600; color: var(--text-color); }
 .ExtensionManager-checkline--overdue { border-color: var(--primary-color); }
@@ -1672,7 +1639,7 @@ a.ExtensionManager-name {
   font-size: 13px;
 
   li { overflow-wrap: anywhere; }
-  .ExtensionManager-pkg { margin: 0 6px 0 4px; }
+  .ExtensionManager-pkg { margin-inline: 4px 6px; }
 }
 
 .ExtensionManager-historyVersions { color: var(--muted-color); white-space: nowrap; }
@@ -1715,7 +1682,7 @@ a.ExtensionManager-name {
 
   h1, h2, h3 { font-size: 15px; margin: 14px 0 6px; }
   h4, h5, h6 { font-size: 14px; margin: 12px 0 4px; }
-  ul, ol { padding-left: 22px; }
+  ul, ol { padding-inline-start: 22px; }
   pre { white-space: pre-wrap; }
   table { display: block; overflow-x: auto; }
 }
