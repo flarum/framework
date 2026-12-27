@@ -307,7 +307,7 @@ export default class Composer extends Component {
 
   updateScrollLock() {
     // Until the editor is built, the composer isn't on screen, and may never be if its chunk fails to load.
-    const locked = this.textEditorBuilt && this.state.coversScreen() && (app.screen() === 'phone' || this.state.isShortScreen());
+    const locked = this.textEditorBuilt && this.state.locksPage();
 
     document.documentElement.classList.toggle('Composer-scrollLock', locked);
   }
