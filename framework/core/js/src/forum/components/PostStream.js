@@ -617,7 +617,7 @@ export default class PostStream extends Component {
    */
   scrollToItem($item, animate, force, reply) {
     const $container = $('html, body').stop(true);
-    const index = $item.data('index');
+    let index = $item.data('index');
 
     if ($item.length) {
       const itemTop = $item.offset().top - this.getMarginTop();
@@ -657,6 +657,9 @@ export default class PostStream extends Component {
       // The stream was removed while the jump was under way.
       if (!this.element.isConnected) return;
 
+      // A post that wasn't rendered when the jump started may have rendered during the load.
+      if (index === undefined && !reply) index = this.$(`.PostStream-item[data-number=${this.stream.targetPost?.number}]`).data('index');
+
       // Rendering post contents will probably throw off our position.
       // To counter this, we'll scroll either:
       //   - To the reply placeholder (aligned with composer top)
@@ -689,10 +692,6 @@ export default class PostStream extends Component {
       // beginSettling tears down any previous settling first, preventing event
       // listener and timer leaks on consecutive programmatic jumps.
       this.beginSettling(this.stream.targetPost);
-
-      // The target may only have rendered during the load, after the scroll above
-      // missed it; land on it now so the position and scrubber are measured there.
-      this.reScrollToTarget();
 
       // Emit the URL update immediately now that the scroll has landed and the
       // DOM reflects the rendered posts. If all visible items are loading

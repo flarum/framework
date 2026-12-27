@@ -1,5 +1,6 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import PostStream from '../../../../src/forum/components/PostStream';
+import PostStreamScrubber from '../../../../src/forum/components/PostStreamScrubber';
 import PostStreamState from '../../../../src/forum/states/PostStreamState';
 import Discussion from '../../../../src/common/models/Discussion';
 import Post from '../../../../src/common/models/Post';
@@ -569,13 +570,16 @@ describe('PostStream jump position', () => {
     return { discussion, stream };
   }
 
-  function mount(discussion: Discussion, stream: PostStreamState): any {
+  function mount(discussion: Discussion, stream: PostStreamState, withScrubber = false): any {
     let vnode: any;
     container = document.createElement('div');
     document.body.appendChild(container);
     onPositionChange = jest.fn();
     shown = true;
-    m.mount(container, { view: () => shown && (vnode = m(PostStream, { discussion, stream, onPositionChange })) });
+    // The scrubber comes first, as the page sidebar does.
+    m.mount(container, {
+      view: () => shown && [withScrubber && m(PostStreamScrubber, { stream }), (vnode = m(PostStream, { discussion, stream, onPositionChange }))],
+    });
 
     const instance = vnode.state;
     instance.getMarginTop = () => 0;
@@ -585,15 +589,20 @@ describe('PostStream jump position', () => {
 
   // Stacks the rendered items, postHeight apart, and clamps scrolling to the
   // end of the page as a browser does. Items no longer in the page measure 0.
-  function layOut() {
+  // The scrubber's track is a viewport tall.
+  function layOut(headerHeight = 0) {
     const items = () => Array.from(container.querySelectorAll('.PostStream-item'));
-    const pageHeight = () => items().length * postHeight;
+    const pageHeight = () => headerHeight + items().length * postHeight;
     const isViewport = (el: any) => el === window || el === document || el === document.documentElement || el === document.body;
 
     jest.spyOn($.fn, 'offset').mockImplementation(function (this: JQuery) {
-      return { top: Math.max(0, items().indexOf(this[0] as Element)) * postHeight, left: 0 };
+      const i = items().indexOf(this[0] as Element);
+
+      return { top: i < 0 ? 0 : headerHeight + i * postHeight, left: 0 };
     } as any);
     jest.spyOn($.fn, 'outerHeight').mockImplementation(function (this: JQuery) {
+      if ((this[0] as Element)?.classList?.contains('Scrubber-scrollbar')) return viewport;
+
       return items().includes(this[0] as Element) ? postHeight : 0;
     } as any);
     jest.spyOn($.fn, 'height').mockImplementation(function (this: JQuery) {
@@ -620,6 +629,57 @@ describe('PostStream jump position', () => {
     container.remove();
     jest.restoreAllMocks();
     window.scrollY = 0;
+    $.fx.off = false;
+  });
+
+  // Jumps to a post that isn't loaded, with a redraw while its page is being
+  // fetched, so the stream starts the jump before the post has rendered.
+  async function jumpWithEarlyRedraw(postCount: number, number: number) {
+    const { discussion, stream } = seed(postCount, 20);
+    mount(discussion, stream, true);
+    layOut();
+    $.fx.off = true;
+
+    const page = discussion.postIds().slice(postCount - 20).map((id) => app.store.getById<Post>('posts', id));
+    let respond!: () => void;
+    jest.spyOn(app.store, 'find').mockReturnValue(new Promise((resolve) => (respond = () => resolve(page))) as any);
+
+    const jump = stream.goToNumber(number, true);
+    m.redraw.sync();
+    respond();
+    await jump;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const height = (part: string) => parseFloat((container.querySelector(`.Scrubber-${part}`) as HTMLElement).style.height);
+
+    return { readout: container.querySelector('.Scrubber-index')!.textContent, before: height('before'), after: height('after') };
+  }
+
+  it('shows the target on the scrubber when a redraw starts the jump before its post is loaded', async () => {
+    const { readout, before } = await jumpWithEarlyRedraw(60, 50);
+
+    expect(readout).toBe('50');
+    // 49 posts above the handle, each 1/60 of the track.
+    expect(before).toBeCloseTo((49 * 100) / 60);
+  });
+
+  it('shows the target on the scrubber when the discussion ends before it can reach the top', async () => {
+    const { readout, after } = await jumpWithEarlyRedraw(60, 60);
+
+    expect(readout).toBe('60');
+    expect(after).toBeCloseTo(0);
+  });
+
+  it('keeps an already rendered first post of the page at its place below the header', async () => {
+    const { discussion, stream } = seed(60, 20);
+    stream.reset(40, 60);
+    const instance = mount(discussion, stream);
+    layOut(200);
+
+    stream.targetPost = { number: 41 };
+    await instance.scrollToNumber(41, false);
+
+    expect(window.scrollY).toBe(200);
   });
 
   it('names the target when the loaded posts end before it can reach the top', async () => {
@@ -699,34 +759,6 @@ describe('PostStream jump position', () => {
     window.dispatchEvent(new Event('wheel'));
 
     expect(emitted()).toEqual([]);
-  });
-
-  it('syncs the scrubber with the target when a redraw starts the jump before its post is loaded', async () => {
-    const { discussion, stream } = seed(60, 20);
-    const instance = mount(discussion, stream);
-    layOut();
-
-    let finishLoad!: () => void;
-    stream.loadPromise = new Promise<void>((resolve) => (finishLoad = resolve));
-    stream.paused = true;
-    stream.targetPost = { number: 50 };
-    const jump = instance.scrollToNumber(50, false);
-    // The scrubber consumes the flag on a redraw before the load ends.
-    stream.forceUpdateScrubber = false;
-
-    const original = m.redraw;
-    const seen: { index: number; force: boolean }[] = [];
-    (m as any).redraw = Object.assign(jest.fn(() => seen.push({ index: stream.index, force: stream.forceUpdateScrubber })), original);
-
-    try {
-      stream.reset(40, 60);
-      finishLoad();
-      await jump;
-    } finally {
-      (m as any).redraw = original;
-    }
-
-    expect(seen.pop()).toEqual({ index: 50, force: true });
   });
 });
 
