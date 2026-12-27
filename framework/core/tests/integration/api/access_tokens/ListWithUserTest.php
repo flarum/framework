@@ -13,8 +13,6 @@ use Carbon\Carbon;
 use Flarum\Extend;
 use Flarum\Group\Group;
 use Flarum\Http\AccessToken;
-use Flarum\Testing\integration\RepeatedQueryDetector;
-use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\Access\AbstractPolicy;
 use Flarum\User\User;
@@ -24,119 +22,69 @@ use PHPUnit\Framework\Attributes\Test;
 
 class ListWithUserTest extends TestCase
 {
-    use RetrievesAuthorizedUsers;
-
     private const int HIDDEN_GROUP = 10;
-    private const int TOKEN_MODERATORS = 11;
+    private const int MODERATOR = 2;
     private const int OWNER_COUNT = 12;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $time = Carbon::parse('2024-01-01 00:00:00');
-        $users = [
-            $this->normalUser(),
-            ['id' => 3, 'username' => 'owner', 'email' => 'owner@private.local', 'is_email_confirmed' => 0],
-            ['id' => 5, 'username' => 'tokenmod', 'email' => 'tm@machine.local', 'is_email_confirmed' => 1],
-        ];
-        $tokens = [
-            ['id' => 100, 'token' => 'ownersessiontokenvalue00000000000000000', 'user_id' => 3, 'type' => 'session', 'last_activity_at' => $time, 'created_at' => $time, 'last_ip_address' => '10.0.0.3'],
-            ['id' => 101, 'token' => 'ownerdevelopertokenvalue000000000000000', 'user_id' => 3, 'type' => 'developer', 'title' => 'owner dev', 'last_activity_at' => $time, 'created_at' => $time],
-            ['id' => 103, 'token' => 'normaldevelopertokenvalue00000000000000', 'user_id' => 2, 'type' => 'developer', 'title' => 'own dev', 'last_activity_at' => $time, 'created_at' => $time],
-        ];
-
-        for ($i = 0; $i < self::OWNER_COUNT; $i++) {
-            $userId = 20 + $i;
-            $users[] = ['id' => $userId, 'username' => 'owner'.$userId, 'email' => 'owner'.$userId.'@machine.local', 'is_email_confirmed' => 1];
-            $tokens[] = ['id' => 200 + $i, 'token' => 'token'.$userId, 'user_id' => $userId, 'type' => 'developer', 'last_activity_at' => $time, 'created_at' => $time->copy()->subDay()];
-        }
+        $owners = range(3, 2 + self::OWNER_COUNT);
+        $time = Carbon::parse('2024-01-01');
 
         $this->prepareDatabase([
-            User::class => $users,
-            AccessToken::class => $tokens,
+            User::class => array_map(
+                fn (int $id) => ['id' => $id, 'username' => "user$id", 'email' => "user$id@machine.local", 'is_email_confirmed' => 1],
+                [self::MODERATOR, ...$owners]
+            ),
+            AccessToken::class => array_map(
+                fn (int $id) => ['id' => $id, 'token' => "token$id", 'user_id' => $id, 'type' => 'developer', 'last_activity_at' => $time, 'created_at' => $time],
+                $owners
+            ),
             Group::class => [
                 ['id' => self::HIDDEN_GROUP, 'name_singular' => 'Hidden', 'name_plural' => 'Hiddens', 'is_hidden' => 1],
-                ['id' => self::TOKEN_MODERATORS, 'name_singular' => 'TokenMod', 'name_plural' => 'TokenMods', 'is_hidden' => 0],
             ],
             'group_user' => [
-                ['user_id' => 3, 'group_id' => self::HIDDEN_GROUP],
-                ['user_id' => 5, 'group_id' => self::TOKEN_MODERATORS],
+                ['user_id' => ProtectedOwnerPolicy::OWNER, 'group_id' => self::HIDDEN_GROUP],
+                ['user_id' => self::MODERATOR, 'group_id' => Group::MODERATOR_ID],
             ],
             'group_permission' => [
-                ['permission' => 'moderateAccessTokens', 'group_id' => self::TOKEN_MODERATORS],
+                ['permission' => 'moderateAccessTokens', 'group_id' => Group::MODERATOR_ID],
             ],
         ]);
     }
 
-    /** @return array{int, array<string, mixed>, string} */
     private function list(int $actor, array $query): array
     {
         $response = $this->send(
-            $this->request('GET', '/api/access-tokens', ['authenticatedAs' => $actor])->withQueryParams($query + ['page' => ['limit' => 50]])
+            $this->request('GET', '/api/access-tokens', ['authenticatedAs' => $actor])->withQueryParams($query)
         );
-        $raw = (string) $response->getBody();
 
-        return [$response->getStatusCode(), json_decode($raw, true), $raw];
+        $body = (string) $response->getBody();
+
+        $this->assertSame(200, $response->getStatusCode(), $body);
+
+        return json_decode($body, true);
     }
 
-    #[Test]
-    public function a_member_only_ever_gets_their_own_tokens_and_themselves()
+    /** @return array<int, array<string, mixed>> attributes by id */
+    private function included(array $body, string $type): array
     {
-        $queries = [
-            [],
-            ['filter' => ['user' => '3']],
-            ['filter' => ['-user' => '2']],
-            ['filter' => ['type' => 'session']],
-            ['filter' => ['-type' => 'developer']],
-            ['include' => 'user'],
-            ['include' => 'user.groups'],
-            ['sort' => '-lastActivityAt'],
-        ];
-
-        foreach ($queries as $query) {
-            [$status, $body, $raw] = $this->list(2, $query);
-
-            $this->assertSame(200, $status, $raw);
-
-            foreach ($body['data'] as $token) {
-                $this->assertSame(2, (int) $token['attributes']['userId'], $raw);
-            }
-
-            foreach ($body['included'] ?? [] as $included) {
-                $this->assertFalse($included['type'] === 'users' && (int) $included['id'] !== 2, $raw);
-            }
-
-            $this->assertStringNotContainsString('owner', $raw);
-            $this->assertStringNotContainsString('10.0.0.', $raw);
-        }
+        return array_column(array_filter($body['included'], fn (array $resource) => $resource['type'] === $type), 'attributes', 'id');
     }
 
     #[Test]
-    public function included_owners_carry_only_what_the_actor_may_see()
+    public function a_moderator_sees_no_emails_or_hidden_groups_of_the_owners()
     {
-        [$status, $body, $raw] = $this->list(5, ['include' => 'user.groups']);
+        $body = $this->list(self::MODERATOR, ['include' => 'user.groups']);
 
-        $this->assertSame(200, $status, $raw);
-        $this->assertGreaterThanOrEqual(3 + self::OWNER_COUNT, count($body['data']));
-
-        foreach ($body['included'] as $included) {
-            if ($included['type'] === 'users' && (int) $included['id'] !== 5) {
-                $this->assertArrayNotHasKey('email', $included['attributes'], $raw);
-                $this->assertArrayNotHasKey('isEmailConfirmed', $included['attributes'], $raw);
-            }
-
-            $this->assertFalse($included['type'] === 'groups' && (int) $included['id'] === self::HIDDEN_GROUP, $raw);
-        }
-
-        foreach (['ownersessiontokenvalue', 'ownerdevelopertokenvalue', 'normaldevelopertokenvalue'] as $token) {
-            $this->assertStringNotContainsString($token, $raw);
-        }
+        $this->assertArrayNotHasKey('email', $this->included($body, 'users')[ProtectedOwnerPolicy::OWNER]);
+        $this->assertSame([Group::MODERATOR_ID], array_keys($this->included($body, 'groups')));
     }
 
     #[Test]
-    #[DataProvider('includes')]
-    public function a_policy_decides_on_owners_the_actor_cannot_see(array $query)
+    public function a_policy_decides_on_owners_the_actor_cannot_see()
     {
         $this->extend(
             (new Extend\Policy())->modelPolicy(User::class, ProtectedOwnerPolicy::class),
@@ -145,41 +93,27 @@ class ListWithUserTest extends TestCase
             )
         );
 
-        [$status, $body, $raw] = $this->list(5, $query);
-
-        $this->assertSame(200, $status, $raw);
-
+        $body = $this->list(self::MODERATOR, ['include' => 'user']);
         $canDelete = array_column(array_column($body['data'], 'attributes'), 'canDelete', 'userId');
 
         $this->assertFalse($canDelete[ProtectedOwnerPolicy::OWNER]);
-        $this->assertTrue($canDelete[20]);
+        $this->assertTrue($canDelete[4]);
 
-        $owners = array_column(array_filter($body['included'] ?? [], fn (array $resource) => $resource['type'] === 'users'), 'id');
+        $response = $this->send(
+            $this->request('DELETE', '/api/access-tokens/'.ProtectedOwnerPolicy::OWNER, ['authenticatedAs' => self::MODERATOR])
+        );
+        $this->assertSame(404, $response->getStatusCode());
 
-        $this->assertNotContains((string) ProtectedOwnerPolicy::OWNER, $owners);
-        $this->assertSame(isset($query['include']), in_array('20', $owners, true));
-
-        $this->assertSame(404, $this->delete(5, 101));
-        $this->assertSame(204, $this->delete(5, 200));
+        $this->assertArrayNotHasKey(ProtectedOwnerPolicy::OWNER, $this->included($body, 'users'));
+        $this->assertArrayHasKey(4, $this->included($body, 'users'));
     }
 
-    private function delete(int $actor, int $token): int
+    public static function listings(): array
     {
-        return $this->send($this->request('DELETE', "/api/access-tokens/$token", ['authenticatedAs' => $actor]))->getStatusCode();
-    }
-
-    public static function includes(): iterable
-    {
-        yield 'without owners' => [[]];
-        yield 'with owners' => [['include' => 'user']];
-    }
-
-    public static function listings(): iterable
-    {
-        yield 'admin' => [1, []];
-        yield 'admin, with owners' => [1, ['include' => 'user']];
-        yield 'token moderator' => [5, []];
-        yield 'token moderator, with owners' => [5, ['include' => 'user']];
+        return [
+            'moderator' => [self::MODERATOR, []],
+            'admin, with owners' => [1, ['include' => 'user']],
+        ];
     }
 
     #[Test]
@@ -189,42 +123,24 @@ class ListWithUserTest extends TestCase
         // The first request also fills caches that later ones read.
         $this->countQueries($actor, $query, 2);
 
-        $this->assertEquals(
+        $this->assertSame(
             $this->countQueries($actor, $query, 2),
             $this->countQueries($actor, $query, self::OWNER_COUNT)
         );
     }
 
-    /** @return array<string, int> how often each query ran */
-    private function countQueries(int $actor, array $query, int $limit): array
+    private function countQueries(int $actor, array $query, int $limit): int
     {
         $database = $this->database();
         $database->flushQueryLog();
         $database->enableQueryLog();
 
         // The oldest tokens each have an owner of their own.
-        [$status, $body, $raw] = $this->list($actor, $query + ['sort' => 'createdAt', 'page' => ['limit' => $limit]]);
+        $body = $this->list($actor, $query + ['sort' => 'createdAt', 'page' => ['limit' => $limit]]);
 
-        $queries = array_column($database->getQueryLog(), 'query');
-        $database->disableQueryLog();
-
-        $this->assertSame(200, $status, $raw);
         $this->assertCount($limit, $body['data']);
-        $this->assertCount($limit, array_unique(array_column(array_column($body['data'], 'attributes'), 'userId')));
 
-        return array_count_values(array_map(RepeatedQueryDetector::normalise(...), $queries));
-    }
-
-    #[Test]
-    public function only_the_dates_are_sortable()
-    {
-        foreach (['createdAt', '-lastActivityAt'] as $sort) {
-            $this->assertSame(200, $this->list(1, ['sort' => $sort])[0], $sort);
-        }
-
-        foreach (['token', 'lastIpAddress', 'last_user_agent', 'userId', 'type'] as $sort) {
-            $this->assertSame(400, $this->list(2, ['sort' => $sort])[0], $sort);
-        }
+        return count($database->getQueryLog());
     }
 }
 

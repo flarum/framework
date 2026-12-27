@@ -10,48 +10,42 @@
 namespace Flarum\Tests\integration\api\resource_schemas;
 
 /**
- * Keeps `js/tests/fixtures/descriptors/{type}.json` equal to the live descriptor.
- * The failure message says how to regenerate it.
+ * Keeps the descriptors the JS tests use, `js/tests/fixtures/descriptors/*.json`, equal to what an admin gets.
  */
 trait PinsDescriptorFixture
 {
-    protected function assertDescriptorFixture(string $type, int $actorId = 1): void
+    private function descriptorBody(string $type, int $actorId): string
     {
         $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/'.$type, ['authenticatedAs' => $actorId])
+            $this->request('GET', "/api/resource-schemas/$type", ['authenticatedAs' => $actorId])
         );
 
         $body = (string) $response->getBody();
 
         $this->assertEquals(200, $response->getStatusCode(), $body);
 
-        // As objects, so an empty JSON object stays `{}`.
-        $attributes = json_decode($body)->data->attributes;
-        $descriptor = json_decode($body, true)['data']['attributes'];
+        return $body;
+    }
 
-        $path = dirname(__DIR__, 4).'/js/tests/fixtures/descriptors/'.$type.'.json';
-        $json = json_encode($attributes, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n";
+    protected function describe(string $type, int $actorId): array
+    {
+        $descriptor = json_decode($this->descriptorBody($type, $actorId), true)['data']['attributes'];
+
+        return ['fields' => array_column($descriptor['fields'], null, 'name')] + $descriptor;
+    }
+
+    protected function assertDescriptorFixture(string $type): void
+    {
+        $path = dirname(__DIR__, 4)."/js/tests/fixtures/descriptors/$type.json";
+        $json = json_encode(
+            json_decode($this->descriptorBody($type, 1))->data->attributes,
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+        )."\n";
 
         if (getenv('FLARUM_WRITE_DESCRIPTOR_FIXTURES') === '1') {
-            if (! is_dir(dirname($path))) {
-                mkdir(dirname($path), 0777, true);
-            }
-
             file_put_contents($path, $json);
-            $this->addToAssertionCount(1);
-
-            return;
         }
 
-        $this->assertFileExists($path, "Missing JS descriptor fixture for `$type`. Generate it with FLARUM_WRITE_DESCRIPTOR_FIXTURES=1 (see PinsDescriptorFixture).");
-
-        $this->assertSame(
-            json_decode((string) file_get_contents($path), true),
-            $descriptor,
-            "The committed JS fixture js/tests/fixtures/descriptors/$type.json no longer matches the live `$type` descriptor.\n"
-            ."If the change is intended, regenerate it from framework/core:\n"
-            ."  FLARUM_WRITE_DESCRIPTOR_FIXTURES=1 php ../../vendor/bin/phpunit -c tests/phpunit.integration.xml --filter descriptor_matches_the_js_fixture tests/integration/api/resource_schemas\n"
-            .'then re-run the JS tests (yarn test tests/integration/admin) and review the diff.'
-        );
+        $this->assertJsonStringEqualsJsonFile($path, $json, 'If the change is intended, run this test with FLARUM_WRITE_DESCRIPTOR_FIXTURES=1, then the JS tests.');
     }
 }

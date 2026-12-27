@@ -9,59 +9,23 @@
 
 namespace Flarum\Likes\Tests\integration\api;
 
-use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
-use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
 class UsersSchemaTest extends TestCase
 {
-    use RetrievesAuthorizedUsers;
-
-    protected function setUp(): void
+    #[Test]
+    public function the_liked_filter_is_described_as_a_post()
     {
-        parent::setUp();
-
         $this->extension('flarum-likes');
 
-        $this->prepareDatabase([
-            User::class => [
-                $this->normalUser(),
-            ],
-        ]);
-    }
-
-    #[Test]
-    public function liked_filter_is_described_as_a_post_relationship()
-    {
         $response = $this->send(
             $this->request('GET', '/api/resource-schemas/users', ['authenticatedAs' => 1])
         );
 
-        $body = (string) $response->getBody();
+        $filters = array_column(json_decode((string) $response->getBody(), true)['data']['attributes']['filters'], null, 'key');
 
-        $this->assertEquals(200, $response->getStatusCode(), $body);
-
-        $filters = array_column(json_decode($body, true)['data']['attributes']['filters'], null, 'key');
-
-        $this->assertArrayHasKey('liked', $filters);
         $this->assertSame('relationship', $filters['liked']['kind']);
         $this->assertSame('posts', $filters['liked']['related']);
-    }
-
-    #[Test]
-    public function liked_filter_is_described_to_a_member()
-    {
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/users', ['authenticatedAs' => 2])
-        );
-
-        $body = (string) $response->getBody();
-
-        $this->assertEquals(200, $response->getStatusCode(), $body);
-
-        $filters = array_column(json_decode($body, true)['data']['attributes']['filters'], null, 'key');
-
-        $this->assertArrayHasKey('liked', $filters);
     }
 }

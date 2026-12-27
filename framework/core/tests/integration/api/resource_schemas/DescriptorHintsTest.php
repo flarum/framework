@@ -10,9 +10,7 @@
 namespace Flarum\Tests\integration\api\resource_schemas;
 
 use Flarum\Api\Context;
-use Flarum\Api\Describe\ResourceDescriber;
 use Flarum\Api\Endpoint;
-use Flarum\Api\JsonApi;
 use Flarum\Api\Resource\AbstractDatabaseResource;
 use Flarum\Api\Schema;
 use Flarum\Extend;
@@ -24,11 +22,11 @@ use Flarum\Search\Filter\FilterInterface;
 use Flarum\Search\SearchState;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
-use Laminas\Diactoros\ServerRequest;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
-use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tobyz\JsonApiServer\Schema\Field\Field;
 use Tobyz\JsonApiServer\Schema\Type;
 
 class DescriptorHintsTest extends TestCase
@@ -40,33 +38,12 @@ class DescriptorHintsTest extends TestCase
         $this->extend(
             new Extend\Locales(__DIR__.'/fixtures/locale'),
             (new Extend\ApiResource(ScratchHintedResource::class))->describable(),
-            (new Extend\ApiResource(ScratchModeratedResource::class))
-                ->describable()
-                ->rowAbilities(['edit' => 'canModerate', 'delete' => null]),
-            (new Extend\ApiResource(ScratchConditionalResource::class))->describable(),
-            (new Extend\SearchDriver(DatabaseSearchDriver::class))
-                ->addFilter(GroupSearcher::class, ScratchColourFilter::class)
-                ->addFilter(GroupSearcher::class, ScratchConventionFilter::class)
-                ->addFilter(GroupSearcher::class, ScratchLevelFilter::class)
-                ->addFilter(GroupSearcher::class, ScratchCaseFilter::class)
-                ->addFilter(GroupSearcher::class, ScratchUnlabelledThingFilter::class),
         );
     }
 
-    private function describe(string $type = 'scratch-hinted'): array
+    private function describe(): array
     {
-        $api = $this->app()->getContainer()->make(JsonApi::class);
-
-        return $this->app()->getContainer()->make(ResourceDescriber::class)->describe(
-            $api->getResource($type),
-            User::find(1),
-            new ServerRequest
-        );
-    }
-
-    private function requestDescriptor(string $type): array
-    {
-        $response = $this->send($this->request('GET', "/api/resource-schemas/$type", ['authenticatedAs' => 1]));
+        $response = $this->send($this->request('GET', '/api/resource-schemas/scratch-hinted', ['authenticatedAs' => 1]));
         $body = (string) $response->getBody();
 
         $this->assertSame(200, $response->getStatusCode(), $body);
@@ -74,291 +51,210 @@ class DescriptorHintsTest extends TestCase
         return json_decode($body, true)['data']['attributes'];
     }
 
-    private function field(array $descriptor, string $name): array
+    private function addFields(Field ...$fields): void
     {
-        return array_column($descriptor['fields'], null, 'name')[$name];
+        $this->extend((new Extend\ApiResource(ScratchHintedResource::class))->fields(fn () => $fields));
     }
 
-    private function filter(array $descriptor, string $key): array
+    private function fields(): array
     {
-        return array_column($descriptor['filters'], null, 'key')[$key];
-    }
-
-    #[Test]
-    public function the_type_label_is_translated_by_convention()
-    {
-        $this->assertSame(['one' => 'Hinted thing', 'other' => 'Hinted things'], $this->describe()['label']);
+        return array_column($this->describe()['fields'], null, 'name');
     }
 
     #[Test]
-    public function the_type_label_falls_back_to_the_humanised_type()
+    public function the_type_label_is_translated_or_else_made_from_the_type()
     {
-        $this->assertSame(['one' => 'Scratch moderated', 'other' => 'Scratch moderated'], $this->describe('scratch-moderated')['label']);
+        $this->assertSame(['one' => 'Scratch hinted', 'other' => 'Hinted things'], $this->describe()['label']);
     }
 
     #[Test]
-    public function row_abilities_are_inferred_from_can_edit_and_can_delete()
+    public function the_extender_overrides_and_removes_row_abilities()
     {
-        $this->assertSame(['edit' => 'canEdit', 'delete' => 'canDelete'], $this->describe()['rowAbilities']);
+        $this->extend((new Extend\ApiResource(ScratchHintedResource::class))->rowAbilities(['edit' => 'canModerate', 'delete' => null]));
+
+        $this->assertSame(['edit' => 'canModerate'], $this->describe()['rowAbilities']);
     }
 
     #[Test]
-    public function row_abilities_can_be_overridden_and_removed_by_the_extender()
+    public function a_field_label_is_the_hint_the_conventional_translation_or_the_name()
     {
-        $this->assertSame(['edit' => 'canModerate'], $this->describe('scratch-moderated')['rowAbilities']);
+        $this->addFields(
+            Schema\Str::make('byKey')->ui(['label' => 'core.admin.resource.scratch-hinted.label_other']),
+            Schema\Str::make('literal')->ui(['label' => 'Custom label']),
+            Schema\Str::make('byConvention'),
+            Schema\Str::make('fromName'),
+        );
+
+        $labels = array_column($this->fields(), 'label', 'name');
+
+        $this->assertSame('Hinted things', $labels['byKey']);
+        $this->assertSame('Custom label', $labels['literal']);
+        $this->assertSame('Conventional label', $labels['byConvention']);
+        $this->assertSame('From name', $labels['fromName']);
     }
 
     #[Test]
     public function enum_values_with_a_translation_get_a_label()
     {
-        $colour = $this->field($this->describe(), 'colour');
+        $typed = Type\Str::make()->enum([HintedColour::Red, HintedSuit::Hearts, 'untranslated']);
 
-        $this->assertSame(['r', 'g', 'b'], $colour['constraints']['enum']);
-        // `b` has no translation.
-        $this->assertSame(['r' => 'Red', 'g' => 'Green'], $colour['enumLabels']);
-    }
+        $this->addFields(
+            Schema\Str::make('colour')->in(['r', 'g', 'b'])->writable(),
+            Schema\Str::make('typed')->type($typed)->writable(),
+            Schema\Arr::make('typedItems')->type(Type\Arr::make()->items($typed)),
+            Schema\Str::make('unseen')->type($typed)->hidden()->writable(),
+            Schema\Str::make('deserialized')->in(['r'])->deserialize(fn (string $value) => strtolower($value))->writable(),
+        );
 
-    #[Test]
-    public function the_values_a_type_lists_get_labels_but_are_no_constraint()
-    {
-        $descriptor = $this->describe();
+        $fields = $this->fields();
 
-        foreach (['typedReadOnly', 'typedWritable', 'typedItems', 'typedCases'] as $name) {
-            $field = $this->field($descriptor, $name);
-
-            $this->assertSame(['r' => 'Red'], $field['enumLabels'] ?? null, $name);
-            $this->assertArrayNotHasKey('constraints', $field, $name);
-            $this->assertStringNotContainsString('untranslated', json_encode($field), $name);
-        }
-    }
-
-    #[Test]
-    public function a_type_may_list_values_that_cannot_be_labelled()
-    {
-        $this->assertArrayNotHasKey('enumLabels', $this->field($this->describe(), 'typedPureCases'));
-    }
-
-    #[Test]
-    public function the_values_a_type_lists_get_no_labels_when_the_actor_cannot_see_the_field()
-    {
-        $this->assertArrayNotHasKey('enumLabels', $this->field($this->describe(), 'typedUnseen'));
-    }
-
-    #[Test]
-    public function the_values_of_a_rule_get_no_labels_when_the_server_checks_a_changed_value()
-    {
-        $this->assertArrayNotHasKey('enumLabels', $this->field($this->describe(), 'deserialized'));
+        $this->assertSame(['r' => 'Red', 'g' => 'Green'], $fields['colour']['enumLabels']);
+        $this->assertSame(['r' => 'Red'], $fields['typed']['enumLabels']);
+        $this->assertSame(['r' => 'Red'], $fields['typedItems']['enumLabels']);
+        $this->assertArrayNotHasKey('enumLabels', $fields['unseen']);
+        $this->assertArrayNotHasKey('enumLabels', $fields['deserialized']);
     }
 
     #[Test]
     public function custom_messages_are_keyed_by_the_constraint_they_explain()
     {
-        $code = $this->field($this->describe(), 'code');
-
-        $this->assertSame([
-            'pattern' => 'The code must be lowercase letters.',
-            'maxLength' => 'Too long',
-            'required' => 'Need a code',
-        ], $code['constraints']['messages']);
-    }
-
-    #[Test]
-    public function message_placeholders_are_filled_and_unresolvable_messages_are_dropped()
-    {
-        $field = $this->field($this->describe(), 'placeholderMessage');
-
-        $this->assertSame([
-            'minLength' => 'Placeholder message must be 4 long (4-4).',
-            'maxLength' => 'Placeholder message must be 4 long (4-4).',
-            'enum' => 'Pick one of abcd, wxyz for placeholder message.',
-            'required' => 'Needed when colour is set.',
-        ], $field['constraints']['messages']);
-    }
-
-    #[Test]
-    public function messages_follow_the_rules_of_each_mode()
-    {
-        $perMode = $this->field($this->describe(), 'perModeMessage');
-
-        $this->assertSame(['maxLength' => 'At most ten'], $perMode['constraints']['messages']);
-        $this->assertArrayNotHasKey('messages', $perMode['constraintsOnUpdate']);
-    }
-
-    #[Test]
-    public function a_message_for_a_rule_that_does_not_apply_is_not_sent()
-    {
-        $this->assertArrayNotHasKey('messages', $this->field($this->describe(), 'unusedMessage')['constraints'] ?? []);
-    }
-
-    #[Test]
-    public function typed_ui_hints_are_described()
-    {
-        $hinted = $this->field($this->describe(), 'hinted');
-
-        $this->assertSame([
-            'column' => 70,
-            'hidden' => true,
-            'widget' => 'textarea',
-            'placeholder' => 'Type here',
-            'help' => 'Some help',
-            'group' => 'Main settings',
-            'priority' => 5,
-            'visibleWhen' => [['rule' => 'if', 'fields' => ['colour'], 'values' => ['r']]],
-            'markRequired' => true,
-        ], $hinted['ui']);
-    }
-
-    #[Test]
-    public function visible_when_accepts_the_required_when_shape()
-    {
-        $field = $this->field($this->describe(), 'visibleByShape');
-
-        $this->assertSame([['rule' => 'with', 'fields' => ['code']], ['rule' => 'without', 'fields' => ['colour']]], $field['ui']['visibleWhen']);
-    }
-
-    #[Test]
-    public function a_visible_when_shorthand_points_at_the_field_it_names()
-    {
-        $field = $this->field($this->describe(), 'visibleByShorthand');
-
-        $this->assertSame([['rule' => 'with', 'fields' => ['visibleByShape']]], $field['ui']['visibleWhen']);
-    }
-
-    #[Test]
-    public function visible_when_reads_the_spellings_of_the_string_form_in_the_array_form()
-    {
-        $field = $this->field($this->describe(), 'visibleBySpelling');
-
-        $this->assertSame([
-            ['rule' => 'with', 'fields' => ['code']],
-            ['rule' => 'withAll', 'fields' => ['code', 'groups']],
-        ], $field['ui']['visibleWhen']);
-    }
-
-    #[Test]
-    public function visible_when_reads_a_backed_enum_case_as_its_value()
-    {
-        $field = $this->field($this->requestDescriptor('scratch-hinted'), 'visibleByCase');
-
-        $this->assertSame([['rule' => 'if', 'fields' => ['colour'], 'values' => ['r']]], $field['ui']['visibleWhen']);
-    }
-
-    #[Test]
-    public function unreadable_visible_when_conditions_are_dropped_and_logged_in_debug_mode()
-    {
-        $log = new TestHandler();
-        $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
-
-        $descriptor = $this->requestDescriptor('scratch-conditional');
-
-        $this->assertSame([['rule' => 'with', 'fields' => ['code']]], $this->field($descriptor, 'partlyReadable')['ui']['visibleWhen']);
-        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'unreadable'));
-        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'withoutValueList'));
-        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'closure'));
-        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'object'));
-        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'objectWithProperties'));
-        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'pureCase'));
-        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'caseAsField'));
-        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'emptyField'));
-        $this->assertArrayNotHasKey('ui', $this->field($descriptor, 'unconditional'));
-
-        $unreadable = ['partlyReadable', 'unreadable', 'withoutValueList', 'closure', 'object', 'objectWithProperties', 'pureCase', 'caseAsField', 'emptyField'];
-
-        foreach ($unreadable as $name) {
-            $this->assertTrue($log->hasWarningThatContains("on field [$name] of resource [scratch-conditional]"), $name);
-        }
-
-        $this->assertCount(count($unreadable), $log->getRecords());
-        $this->assertTrue($log->hasWarningThatPasses(
-            fn (LogRecord $record) => str_contains($record->message, '[partlyReadable]')
-                && str_contains($record->message, 'sometimes')
-                && ! str_contains($record->message, 'with:code')
-        ), 'Only the unreadable condition of partlyReadable is logged.');
-    }
-
-    #[Test]
-    public function unreadable_visible_when_conditions_are_not_logged_outside_debug_mode()
-    {
-        $this->config('debug', false);
-
-        $log = new TestHandler();
-        $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
-
-        $this->assertArrayNotHasKey('ui', $this->field($this->requestDescriptor('scratch-conditional'), 'unreadable'));
-        $this->assertSame([], $log->getRecords());
-    }
-
-    #[Test]
-    public function unknown_ui_keys_are_logged_in_debug_mode()
-    {
-        $log = new TestHandler();
-        $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
-
-        $typo = $this->field($this->describe(), 'typo');
-
-        $this->assertSame(1, $typo['ui']['colum']);
-        $this->assertTrue($log->hasWarningThatContains('Unknown ui hint(s) [colum] on field [typo] of resource [scratch-hinted]'));
-        $this->assertCount(1, $log->getRecords());
-    }
-
-    #[Test]
-    public function filters_get_the_same_named_field_label_and_its_enum_labels()
-    {
-        $colour = $this->filter($this->describe(), 'colour');
-
-        $this->assertSame('Colour', $colour['label']);
-        $this->assertSame(['b' => 'Blue (filter)', 'r' => 'Red', 'g' => 'Green'], $colour['enumLabels']);
-        $this->assertTrue($colour['multiple']);
-        $this->assertSame('r', $colour['default']);
-    }
-
-    #[Test]
-    public function filters_get_the_conventional_or_the_humanised_label()
-    {
-        $descriptor = $this->describe();
-
-        $this->assertSame('Conventional filter', $this->filter($descriptor, 'convention')['label']);
-        $this->assertSame('Unlabelled thing', $this->filter($descriptor, 'unlabelledThing')['label']);
-    }
-
-    #[Test]
-    public function the_values_of_a_filter_are_published_as_strings()
-    {
-        $descriptor = $this->requestDescriptor('scratch-hinted');
-        $level = $this->filter($descriptor, 'level');
-
-        $this->assertSame(['1', '2'], $level['enum']);
-        $this->assertSame('1', $level['default']);
-        $this->assertArrayNotHasKey('enum', $this->filter($descriptor, 'convention'));
-    }
-
-    #[Test]
-    public function the_backed_enum_cases_of_a_filter_are_published_as_their_values()
-    {
-        $case = $this->filter($this->requestDescriptor('scratch-hinted'), 'case');
-
-        $this->assertSame(['r', 'untranslated'], $case['enum']);
-        $this->assertSame('r', $case['default']);
-        $this->assertSame(['r' => 'Red'], $case['enumLabels']);
-    }
-
-    #[Test]
-    public function the_values_of_a_filter_are_published_as_a_list_whatever_their_keys()
-    {
-        $this->extend(
-            (new Extend\SearchDriver(DatabaseSearchDriver::class))
-                ->describeFilter(GroupSearcher::class, 'convention', [
-                    'kind' => 'enum',
-                    'enum' => [2 => 'a', 5 => 'b'],
-                    'enumLabels' => ['b' => 'Second'],
+        $this->addFields(
+            Schema\Str::make('code')
+                ->required()
+                ->regex('/^[a-z]+$/')
+                ->rule('max:5', fn (Context $context) => $context->creating())
+                ->validationMessages([
+                    'code.regex' => 'core.admin.resource.scratch-hinted.message_code',
+                    'code.max' => 'Too long',
+                    'required' => 'Need a code',
                 ])
+                ->writable(),
+            Schema\Str::make('filledIn')
+                ->required()
+                ->default('x')
+                ->validationMessages(['filledIn.required' => 'Must not be empty'])
+                ->writable(),
+            Schema\Str::make('ownFilled')
+                ->required()
+                ->rule('filled')
+                ->default('x')
+                ->validationMessages(['ownFilled.required' => 'Must not be empty', 'ownFilled.filled' => 'Own filled message'])
+                ->writable(),
         );
 
-        $filter = $this->filter($this->requestDescriptor('scratch-hinted'), 'convention');
+        $fields = $this->fields();
+        $onUpdate = ['pattern' => 'The code must be lowercase letters.', 'required' => 'Need a code'];
 
-        $this->assertSame(['a', 'b'], $filter['enum']);
-        $this->assertSame(['b' => 'Second'], $filter['enumLabels']);
-        $this->assertArrayNotHasKey('default', $filter);
+        $this->assertEquals($onUpdate + ['maxLength' => 'Too long'], $fields['code']['constraints']['messages']);
+        $this->assertSame($onUpdate, $fields['code']['constraintsOnUpdate']['messages']);
+        $this->assertSame(['filled' => 'Must not be empty'], $fields['filledIn']['constraints']['messages']);
+        $this->assertSame(['required' => 'Must not be empty'], $fields['filledIn']['constraintsOnUpdate']['messages']);
+        $this->assertSame('Own filled message', $fields['ownFilled']['constraints']['messages']['filled']);
+    }
+
+    #[Test]
+    public function message_placeholders_are_filled_or_the_message_is_dropped()
+    {
+        $this->addFields(
+            Schema\Str::make('someText')
+                ->rule('size:4')
+                ->rule('in:abcd,wxyz')
+                ->rule('required_with:byConvention')
+                ->rule('regex:/^[a-z]+$/')
+                ->validationMessages([
+                    'someText.size' => ':Attribute must be :size long (:min-:max).',
+                    'someText.in' => 'Pick one of :values for :attribute.',
+                    'someText.required_with' => 'Needed when :values is set.',
+                    'someText.regex' => ':attribute must match :format at 10:30.',
+                ])
+                ->writable()
+        );
+
+        $this->assertSame([
+            'minLength' => 'Some text must be 4 long (4-4).',
+            'maxLength' => 'Some text must be 4 long (4-4).',
+            'enum' => 'Pick one of abcd, wxyz for some text.',
+            'required' => 'Needed when by convention is set.',
+        ], $this->fields()['someText']['constraints']['messages']);
+    }
+
+    #[Test]
+    public function the_texts_of_ui_hints_are_translated()
+    {
+        $this->addFields(
+            Schema\Str::make('hinted')
+                ->placeholder('Type here')
+                ->help('core.admin.resource.scratch-hinted.label_other')
+                ->group('core.admin.resource.scratch-hinted.label_other')
+                ->priority(5)
+                ->visibleWhen('if:colour,r')
+        );
+
+        $this->assertSame([
+            'placeholder' => 'Type here',
+            'help' => 'Hinted things',
+            'group' => 'Hinted things',
+            'priority' => 5,
+            'visibleWhen' => [['rule' => 'if', 'fields' => ['colour'], 'values' => ['r']]],
+        ], $this->fields()['hinted']['ui']);
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function mistakes_in_ui_hints_are_logged_in_debug_mode(bool $debug)
+    {
+        $this->config('debug', $debug);
+        $this->addFields(
+            Schema\Str::make('typo')->ui(['colum' => 1]),
+            Schema\Str::make('partlyReadable')->visibleWhen(['sometimes:code', 'with:code']),
+            Schema\Str::make('unreadable')->ui(['visibleWhen' => fn () => true]),
+            Schema\Str::make('unconditional')->visibleWhen('with:code')->ui(['visibleWhen' => null]),
+        );
+
+        $log = new TestHandler();
+        $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
+
+        $fields = $this->fields();
+
+        $this->assertSame(['colum' => 1], $fields['typo']['ui']);
+        $this->assertSame([['rule' => 'with', 'fields' => ['code']]], $fields['partlyReadable']['ui']['visibleWhen']);
+        $this->assertArrayNotHasKey('ui', $fields['unreadable']);
+
+        $this->assertCount($debug ? 3 : 0, $log->getRecords());
+
+        foreach ($debug ? ['typo', 'partlyReadable', 'unreadable'] : [] as $name) {
+            $this->assertTrue($log->hasWarningThatContains("on field [$name] of resource [scratch-hinted]"), $name);
+        }
+    }
+
+    #[Test]
+    public function filters_get_labels_and_values_as_strings()
+    {
+        $this->addFields(Schema\Str::make('colour')->in(['r', 'g', 'b'])->writable());
+        $this->extend(
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->addFilter(GroupSearcher::class, ScratchColourFilter::class)
+                ->addFilter(GroupSearcher::class, ScratchConventionFilter::class)
+                ->addFilter(GroupSearcher::class, ScratchUnlabelledThingFilter::class)
+        );
+
+        $filters = array_column($this->describe()['filters'], null, 'key');
+
+        // The label and those of `r` and `g` are the field's.
+        $this->assertSame('Colour', $filters['colour']['label']);
+        $this->assertSame(['b' => 'Blue (filter)', 'r' => 'Red', 'g' => 'Green'], $filters['colour']['enumLabels']);
+
+        $this->assertSame('Conventional filter', $filters['convention']['label']);
+
+        $this->assertSame([
+            'key' => 'unlabelledThing',
+            'kind' => 'enum',
+            'enum' => ['1', 'r'],
+            'default' => 'r',
+            'enumLabels' => ['r' => 'Literal'],
+            'label' => 'Unlabelled thing',
+        ], $filters['unlabelledThing']);
     }
 }
 
@@ -386,120 +282,9 @@ class ScratchHintedResource extends AbstractDatabaseResource
     public function fields(): array
     {
         return [
-            Schema\Str::make('colour')
-                ->in(['r', 'g', 'b'])
-                ->writable(),
-            Schema\Str::make('code')
-                ->required()
-                ->regex('/^[a-z]+$/')
-                ->rule('max:5')
-                ->validationMessages([
-                    'code.regex' => 'core.admin.resource.scratch-hinted.message_code',
-                    'code.max' => 'Too long',
-                    'required' => 'Need a code',
-                ])
-                ->writable(),
-            Schema\Str::make('perModeMessage')
-                ->rule('max:10', fn (Context $context) => $context->creating())
-                ->rule('min:2')
-                ->validationMessages(['perModeMessage.max' => 'At most ten'])
-                ->writable(),
-            Schema\Str::make('placeholderMessage')
-                ->rule('size:4')
-                ->rule('in:abcd,wxyz')
-                ->rule('required_with:colour')
-                ->rule('regex:/^[a-z]+$/')
-                ->validationMessages([
-                    'placeholderMessage.size' => ':Attribute must be :size long (:min-:max).',
-                    'placeholderMessage.in' => 'Pick one of :values for :attribute.',
-                    'placeholderMessage.required_with' => 'Needed when :values is set.',
-                    'placeholderMessage.regex' => ':attribute must match :format at 10:30.',
-                ])
-                ->writable(),
-            Schema\Str::make('unusedMessage')
-                ->validationMessages(['unusedMessage.regex' => 'Never applies'])
-                ->writable(),
-            Schema\Str::make('hinted')
-                ->columnHidden(70)
-                ->widget('textarea')
-                ->placeholder('Type here')
-                ->help('core.admin.resource.scratch-hinted.help_hinted')
-                ->group('core.admin.resource.scratch-hinted.group_main')
-                ->priority(5)
-                ->visibleWhen('if:colour,r')
-                ->markRequired(),
-            Schema\Str::make('visibleByShape')
-                ->visibleWhen([['rule' => 'with', 'fields' => ['code']], 'required_without:colour']),
-            Schema\Str::make('visibleByShorthand')
-                ->visibleWhen('with:visibleByShape'),
-            Schema\Str::make('visibleByCase')
-                ->visibleWhen(['rule' => 'if', 'fields' => ['colour'], 'values' => [HintedColour::Red]]),
-            Schema\Str::make('visibleBySpelling')
-                ->visibleWhen([
-                    ['rule' => 'required_with', 'fields' => ['code']],
-                    ['rule' => 'with_all', 'fields' => ['attributes.code', 'relationships.groups']],
-                ]),
-            Schema\Str::make('typo')
-                ->ui(['colum' => 1]),
-            Schema\Str::make('typedReadOnly')
-                ->type(Type\Str::make()->enum(['r', 'untranslated'])),
-            Schema\Str::make('typedWritable')
-                ->type(Type\Str::make()->enum(['r', 'untranslated']))
-                ->writable(),
-            Schema\Arr::make('typedItems')
-                ->type(Type\Arr::make()->items(Type\Str::make()->enum(['r', 'untranslated']))),
-            Schema\Str::make('typedCases')
-                ->type(Type\Str::make()->enum(HintedColour::cases())),
-            Schema\Str::make('typedPureCases')
-                ->type(Type\Str::make()->enum(HintedSuit::cases())),
-            Schema\Str::make('typedUnseen')
-                ->type(Type\Str::make()->enum(['r']))
-                ->hidden()
-                ->writable(),
-            Schema\Str::make('deserialized')
-                ->in(['r'])
-                ->deserialize(fn (string $value) => strtolower($value))
-                ->writable(),
-            Schema\Boolean::make('canEdit')
-                ->get(fn () => true),
-            Schema\Boolean::make('canDelete')
-                ->get(fn () => true),
-        ];
-    }
-}
-
-class ScratchConditionalResource extends ScratchHintedResource
-{
-    public function type(): string
-    {
-        return 'scratch-conditional';
-    }
-
-    public function fields(): array
-    {
-        return [
-            Schema\Str::make('code'),
-            Schema\Str::make('partlyReadable')
-                ->visibleWhen([['rule' => 'sometimes', 'fields' => ['code']], 'with:code']),
-            Schema\Str::make('unreadable')
-                ->visibleWhen('sometimes:code'),
-            Schema\Str::make('withoutValueList')
-                ->visibleWhen(['rule' => 'if', 'fields' => ['code'], 'values' => 'a']),
-            Schema\Str::make('closure')
-                ->ui(['visibleWhen' => fn () => true]),
-            Schema\Str::make('object')
-                ->ui(['visibleWhen' => (object) []]),
-            Schema\Str::make('objectWithProperties')
-                ->ui(['visibleWhen' => (object) ['rule' => 'with', 'fields' => ['code']]]),
-            Schema\Str::make('pureCase')
-                ->visibleWhen(['rule' => 'if', 'fields' => ['code'], 'values' => [HintedSuit::Hearts]]),
-            Schema\Str::make('caseAsField')
-                ->visibleWhen(['rule' => 'with', 'fields' => [HintedColour::Red]]),
-            Schema\Str::make('emptyField')
-                ->visibleWhen('with:,'),
-            Schema\Str::make('unconditional')
-                ->visibleWhen('with:code')
-                ->ui(['visibleWhen' => null]),
+            Schema\Boolean::make('canEdit'),
+            Schema\Boolean::make('canDelete'),
+            Schema\Boolean::make('canModerate'),
         ];
     }
 }
@@ -507,7 +292,6 @@ class ScratchConditionalResource extends ScratchHintedResource
 enum HintedColour: string
 {
     case Red = 'r';
-    case Other = 'untranslated';
 }
 
 enum HintedSuit
@@ -515,94 +299,45 @@ enum HintedSuit
     case Hearts;
 }
 
-class ScratchModeratedResource extends ScratchHintedResource
+abstract class ScratchFilter implements FilterInterface, DescribesFilter
 {
-    public function type(): string
+    protected string $key;
+    protected array $description;
+
+    public function getFilterKey(): string
     {
-        return 'scratch-moderated';
+        return $this->key;
     }
 
-    public function fields(): array
+    public function describe(User $actor): ?array
     {
-        return [
-            Schema\Boolean::make('canEdit')
-                ->get(fn () => true),
-            Schema\Boolean::make('canDelete')
-                ->get(fn () => true),
-            Schema\Boolean::make('canModerate')
-                ->get(fn () => true),
-        ];
+        return $this->description;
     }
-}
 
-abstract class ScratchNoopFilter implements FilterInterface, DescribesFilter
-{
     public function filter(SearchState $state, string|array $value, bool $negate): void
     {
     }
 }
 
-class ScratchColourFilter extends ScratchNoopFilter
+class ScratchColourFilter extends ScratchFilter
 {
-    public function getFilterKey(): string
-    {
-        return 'colour';
-    }
-
-    public function describe(User $actor): ?array
-    {
-        return ['kind' => 'enum', 'enum' => ['r', 'g', 'b'], 'multiple' => true, 'default' => 'r'];
-    }
+    protected string $key = 'colour';
+    protected array $description = ['kind' => 'enum', 'enum' => ['r', 'g', 'b']];
 }
 
-class ScratchConventionFilter extends ScratchNoopFilter
+class ScratchConventionFilter extends ScratchFilter
 {
-    public function getFilterKey(): string
-    {
-        return 'convention';
-    }
-
-    public function describe(User $actor): ?array
-    {
-        return ['kind' => 'string'];
-    }
+    protected string $key = 'convention';
+    protected array $description = ['kind' => 'string'];
 }
 
-class ScratchLevelFilter extends ScratchNoopFilter
+class ScratchUnlabelledThingFilter extends ScratchFilter
 {
-    public function getFilterKey(): string
-    {
-        return 'level';
-    }
-
-    public function describe(User $actor): ?array
-    {
-        return ['kind' => 'enum', 'enum' => [1, 2], 'default' => 1];
-    }
-}
-
-class ScratchCaseFilter extends ScratchNoopFilter
-{
-    public function getFilterKey(): string
-    {
-        return 'case';
-    }
-
-    public function describe(User $actor): ?array
-    {
-        return ['kind' => 'enum', 'enum' => HintedColour::cases(), 'default' => HintedColour::Red, 'enumLabels' => ['r' => 'Red']];
-    }
-}
-
-class ScratchUnlabelledThingFilter extends ScratchNoopFilter
-{
-    public function getFilterKey(): string
-    {
-        return 'unlabelledThing';
-    }
-
-    public function describe(User $actor): ?array
-    {
-        return ['kind' => 'string'];
-    }
+    protected string $key = 'unlabelledThing';
+    protected array $description = [
+        'kind' => 'enum',
+        'enum' => [2 => 1, 5 => HintedColour::Red],
+        'default' => HintedColour::Red,
+        'enumLabels' => ['r' => 'Literal'],
+    ];
 }

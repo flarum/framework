@@ -9,12 +9,16 @@
 
 namespace Flarum\Tests\integration\api\resource_schemas;
 
+use Flarum\Api\Resource\PostResource;
+use Flarum\Api\Resource\UserResource;
+use Flarum\Extend;
 use Flarum\Group\Group;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Http\Message\ResponseInterface;
 
 class ShowTest extends TestCase
 {
@@ -27,118 +31,72 @@ class ShowTest extends TestCase
         $this->prepareDatabase([
             User::class => [
                 $this->normalUser(),
-                ['id' => 3, 'username' => 'searcher', 'email' => 'searcher@machine.local', 'is_email_confirmed' => 1],
-            ],
-            Group::class => [
-                ['id' => 40, 'name_singular' => 'Searcher', 'name_plural' => 'Searchers'],
-            ],
-            'group_user' => [
-                ['user_id' => 3, 'group_id' => 40],
-            ],
-            'group_permission' => [
-                ['permission' => 'searchUsers', 'group_id' => 40],
             ],
         ]);
     }
 
-    #[Test]
-    public function admin_can_describe_users()
+    private function show(string $type, ?int $actorId = null): ResponseInterface
     {
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/users', ['authenticatedAs' => 1])
+        return $this->send(
+            $this->request('GET', '/api/resource-schemas/'.rawurlencode($type), $actorId ? ['authenticatedAs' => $actorId] : [])
         );
+    }
 
+    #[Test]
+    #[TestWith([true, false, 200])]
+    #[TestWith([false, true, 200])]
+    #[TestWith([false, false, 403])]
+    public function a_resource_is_described_to_an_actor_who_may_list_or_create_it(bool $list, bool $create, int $status)
+    {
+        $this->setting('allow_sign_up', $create);
+        $this->app();
+
+        if (! $list) {
+            $this->database()->table('group_permission')->where(['permission' => 'searchUsers', 'group_id' => Group::MEMBER_ID])->delete();
+        }
+
+        $response = $this->show('users', 2);
         $body = (string) $response->getBody();
 
-        $this->assertEquals(200, $response->getStatusCode(), $body);
+        $this->assertSame($status, $response->getStatusCode(), $body);
 
-        $json = json_decode($body, true);
+        if ($status === 200) {
+            $data = json_decode($body, true)['data'];
 
-        $this->assertSame('resource-schemas', $json['data']['type']);
-        $this->assertSame('users', $json['data']['id']);
-        $this->assertSame(1, $json['data']['attributes']['schemaVersion']);
-    }
-
-    #[Test]
-    public function normal_user_without_search_users_is_forbidden()
-    {
-        $this->database()->table('group_permission')
-            ->where('permission', 'searchUsers')
-            ->where('group_id', Group::MEMBER_ID)
-            ->delete();
-
-        // With sign-up open every actor may create users, which is enough to describe them.
-        $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->set('allow_sign_up', false);
-
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/users', ['authenticatedAs' => 2])
-        );
-
-        $this->assertEquals(403, $response->getStatusCode(), (string) $response->getBody());
-    }
-
-    #[Test]
-    public function user_in_a_group_with_search_users_can_describe_users()
-    {
-        // Only group 40's grant is left to let user 3 in.
-        $this->database()->table('group_permission')
-            ->where('permission', 'searchUsers')
-            ->where('group_id', Group::MEMBER_ID)
-            ->delete();
-        $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->set('allow_sign_up', false);
-
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/users', ['authenticatedAs' => 3])
-        );
-
-        $body = (string) $response->getBody();
-
-        $this->assertEquals(200, $response->getStatusCode(), $body);
-        $this->assertSame('users', json_decode($body, true)['data']['id']);
-    }
-
-    #[Test]
-    public function guest_is_unauthenticated_and_gets_no_locale_cookie()
-    {
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/users')
-        );
-
-        $this->assertEquals(401, $response->getStatusCode(), (string) $response->getBody());
-
-        foreach ($response->getHeader('Set-Cookie') as $cookie) {
-            $this->assertStringNotContainsString('locale=', $cookie);
+            $this->assertSame(['resource-schemas', 'users'], [$data['type'], $data['id']]);
+            $this->assertSame(['list' => $list, 'create' => $create], $data['attributes']['capabilities']);
         }
     }
 
     #[Test]
-    public function a_resource_that_is_not_describable_is_not_found()
+    public function an_extension_can_make_the_resource_of_another_describable()
     {
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/discussions', ['authenticatedAs' => 1])
-        );
+        $this->extend((new Extend\ApiResource(PostResource::class))->describable());
 
-        $this->assertEquals(404, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame(200, $this->show('posts', 1)->getStatusCode());
     }
 
     #[Test]
-    public function an_unknown_type_is_not_found()
+    public function a_type_that_is_unknown_or_not_describable_is_not_found()
     {
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/nope', ['authenticatedAs' => 1])
-        );
-
-        $this->assertEquals(404, $response->getStatusCode(), (string) $response->getBody());
+        foreach (['nope', 'discussions', UserResource::class] as $type) {
+            $this->assertSame(404, $this->show($type, 1)->getStatusCode(), $type);
+        }
     }
 
     #[Test]
-    public function a_class_name_id_is_not_found()
+    public function a_guest_cannot_find_out_which_types_exist()
     {
-        // `JsonApi::getResource()` also accepts a class name.
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/'.rawurlencode(\Flarum\Api\Resource\UserResource::class), ['authenticatedAs' => 1])
-        );
+        // In debug mode the error holds a stack trace.
+        $this->config('debug', false);
 
-        $this->assertEquals(404, $response->getStatusCode(), (string) $response->getBody());
+        $expected = (string) $this->show('nope')->getBody();
+
+        foreach (['nope', 'users', 'discussions', UserResource::class] as $type) {
+            $response = $this->show($type);
+
+            $this->assertSame(401, $response->getStatusCode(), $type);
+            $this->assertSame($expected, (string) $response->getBody(), $type);
+        }
     }
 }

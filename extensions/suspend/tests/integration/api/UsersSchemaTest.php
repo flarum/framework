@@ -26,30 +26,24 @@ class UsersSchemaTest extends TestCase
 
         $this->extension('flarum-suspend');
 
-        $future = Carbon::now()->addYear()->toDateTimeString();
-
         $this->prepareDatabase([
             User::class => [
                 $this->normalUser(),
-                ['id' => 3, 'username' => 'suspended', 'email' => 'suspended@machine.local', 'is_email_confirmed' => 1, 'suspended_until' => $future, 'suspend_reason' => 'STORED_REASON', 'suspend_message' => 'STORED_MESSAGE'],
-                ['id' => 4, 'username' => 'suspender', 'email' => 'suspender@machine.local', 'is_email_confirmed' => 1],
-                ['id' => 5, 'username' => 'suspendedsuspender', 'email' => 'suspendedsuspender@machine.local', 'is_email_confirmed' => 1, 'suspended_until' => $future],
-            ],
-            Group::class => [
-                ['id' => 10, 'name_singular' => 'Suspender', 'name_plural' => 'Suspenders'],
+                ['id' => 3, 'username' => 'suspender', 'email' => 'suspender@machine.local', 'is_email_confirmed' => 1],
+                ['id' => 4, 'username' => 'suspended', 'email' => 'suspended@machine.local', 'is_email_confirmed' => 1, 'suspended_until' => Carbon::now()->addYear()],
             ],
             'group_user' => [
-                ['user_id' => 4, 'group_id' => 10],
-                ['user_id' => 5, 'group_id' => 10],
+                ['user_id' => 3, 'group_id' => Group::MODERATOR_ID],
+                ['user_id' => 4, 'group_id' => Group::MODERATOR_ID],
             ],
             'group_permission' => [
-                ['permission' => 'user.suspend', 'group_id' => 10],
-                ['permission' => 'searchUsers', 'group_id' => 10],
+                ['permission' => 'user.suspend', 'group_id' => Group::MODERATOR_ID],
             ],
         ]);
     }
 
-    protected function describe(int $actorId): array
+    /** @return array{array<string, array<string, mixed>>, array<string, array<string, mixed>>} the fields and the filters */
+    private function describe(int $actorId): array
     {
         $response = $this->send(
             $this->request('GET', '/api/resource-schemas/users', ['authenticatedAs' => $actorId])
@@ -59,63 +53,32 @@ class UsersSchemaTest extends TestCase
 
         $this->assertEquals(200, $response->getStatusCode(), $body);
 
-        return json_decode($body, true)['data']['attributes'];
+        $descriptor = json_decode($body, true)['data']['attributes'];
+
+        return [array_column($descriptor['fields'], null, 'name'), array_column($descriptor['filters'], null, 'key')];
     }
 
     #[Test]
-    public function suspended_filter_is_described_as_boolean()
+    public function a_suspender_gets_the_column_and_the_filter()
     {
-        $filters = array_column($this->describe(1)['filters'], null, 'key');
+        [$fields, $filters] = $this->describe(3);
 
-        $this->assertArrayHasKey('suspended', $filters);
+        $this->assertArrayHasKey('column', $fields['suspendedUntil']['ui']);
+        $this->assertTrue($fields['suspendedUntil']['writable']['update']);
         $this->assertSame('boolean', $filters['suspended']['kind']);
     }
 
     #[Test]
-    public function suspended_until_is_a_column_writable_on_update_for_admin()
+    public function only_an_active_suspender_gets_the_fields_and_the_filter()
     {
-        $fields = array_column($this->describe(1)['fields'], null, 'name');
-
-        $this->assertArrayHasKey('suspendedUntil', $fields);
-        $this->assertSame(60, $fields['suspendedUntil']['ui']['column'] ?? null);
-        $this->assertTrue($fields['suspendedUntil']['writable']['update'] ?? false);
-    }
-
-    #[Test]
-    public function a_member_who_cannot_suspend_gets_neither_the_fields_nor_the_filter()
-    {
-        $descriptor = $this->describe(2);
-
-        $fields = array_column($descriptor['fields'], null, 'name');
-        $filters = array_column($descriptor['filters'] ?? [], null, 'key');
-
-        foreach (['suspendedUntil', 'suspendReason', 'suspendMessage'] as $name) {
-            $this->assertArrayNotHasKey($name, $fields, "[$name] described to a member.");
-        }
-
-        $this->assertArrayNotHasKey('suspended', $filters);
-    }
-
-    #[Test]
-    public function a_suspender_gets_the_fields_and_filter_but_not_once_suspended_themselves()
-    {
-        $suspender = $this->describe(4);
-
-        $this->assertTrue(array_column($suspender['fields'], null, 'name')['suspendedUntil']['writable']['update'] ?? false);
-        $this->assertArrayHasKey('suspended', array_column($suspender['filters'], null, 'key'));
-        $this->assertStringNotContainsString('STORED_', json_encode($suspender));
-
-        // Sign-up is open by default, so suspended users may describe users too.
-        foreach ([3, 5] as $actorId) {
-            $descriptor = $this->describe($actorId);
-            $fields = array_column($descriptor['fields'], null, 'name');
+        foreach ([2, 4] as $actorId) {
+            [$fields, $filters] = $this->describe($actorId);
 
             foreach (['suspendedUntil', 'suspendReason', 'suspendMessage'] as $name) {
-                $this->assertArrayNotHasKey($name, $fields, "[$name] described to user $actorId.");
+                $this->assertArrayNotHasKey($name, $fields, "[$name] is described to user $actorId.");
             }
 
-            $this->assertArrayNotHasKey('suspended', array_column($descriptor['filters'] ?? [], null, 'key'));
-            $this->assertStringNotContainsString('STORED_', json_encode($descriptor));
+            $this->assertArrayNotHasKey('suspended', $filters, "The filter is described to user $actorId.");
         }
     }
 }

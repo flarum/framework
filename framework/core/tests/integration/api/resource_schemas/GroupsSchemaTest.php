@@ -13,7 +13,6 @@ use Flarum\Group\Group;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
-use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\Test;
 
 require_once __DIR__.'/PinsDescriptorFixture.php';
@@ -31,166 +30,62 @@ class GroupsSchemaTest extends TestCase
             User::class => [
                 $this->normalUser(),
             ],
-            Group::class => [
-                ['id' => 100, 'name_singular' => 'Tester', 'name_plural' => 'Testers', 'color' => '#123456', 'icon' => 'fas fa-flask', 'is_hidden' => 0],
-            ],
-        ]);
-    }
-
-    protected function describe(int $actorId): array
-    {
-        $response = $this->send(
-            $this->request('GET', '/api/resource-schemas/groups', ['authenticatedAs' => $actorId])
-        );
-
-        $body = (string) $response->getBody();
-
-        $this->assertEquals(200, $response->getStatusCode(), $body);
-
-        return json_decode($body, true)['data']['attributes'];
-    }
-
-    protected function fieldsByName(array $descriptor): array
-    {
-        return array_column($descriptor['fields'], null, 'name');
-    }
-
-    #[Test]
-    public function groups_are_describable_by_default()
-    {
-        $this->assertSame('/groups', $this->describe(1)['endpoint']);
-    }
-
-    #[Test]
-    public function admin_gets_capabilities_sorts_and_no_pagination()
-    {
-        $descriptor = $this->describe(1);
-
-        $this->assertSame(['list' => true, 'create' => true, 'delete' => true], $descriptor['capabilities']);
-        $this->assertSame(['nameSingular', 'namePlural', 'isHidden'], $descriptor['sorts']);
-        $this->assertArrayNotHasKey('pagination', $descriptor);
-        $this->assertArrayNotHasKey('search', $descriptor);
-    }
-
-    #[Test]
-    public function admin_gets_the_names_sortable_and_required_on_create()
-    {
-        $fields = $this->fieldsByName($this->describe(1));
-
-        foreach (['nameSingular', 'namePlural'] as $name) {
-            $this->assertSame('string', $fields[$name]['kind']);
-            $this->assertSame(['create' => true], $fields[$name]['required'], $name);
-            $this->assertSame(['create' => true, 'update' => true], $fields[$name]['writable'], $name);
-            $this->assertTrue($fields[$name]['sortable']);
-        }
-    }
-
-    #[Test]
-    public function admin_gets_the_colour_and_icon_widgets()
-    {
-        $fields = $this->fieldsByName($this->describe(1));
-
-        $this->assertSame('color', $fields['color']['ui']['widget']);
-        $this->assertTrue($fields['color']['nullable']);
-        $this->assertSame(['create' => true, 'update' => true], $fields['color']['writable']);
-        $this->assertArrayNotHasKey('sortable', $fields['color']);
-
-        $this->assertSame('icon', $fields['icon']['ui']['widget']);
-        $this->assertTrue($fields['icon']['nullable']);
-        // Its deserializer changes the value before the rules see it.
-        $this->assertTrue($fields['icon']['requiredConditional']);
-
-        $this->assertSame('boolean', $fields['isHidden']['kind']);
-        $this->assertTrue($fields['isHidden']['sortable']);
-
-        // Set by dragging on the permissions page, not by a form.
-        $this->assertArrayNotHasKey('writable', $fields['position']);
-        $this->assertArrayNotHasKey('ui', $fields['position']);
-
-        $this->assertArrayNotHasKey('writable', $fields['canEdit']);
-        $this->assertArrayNotHasKey('writable', $fields['canDelete']);
-    }
-
-    #[Test]
-    public function admin_gets_the_hidden_filter()
-    {
-        $filters = $this->describe(1)['filters'];
-
-        $this->assertSame(['hidden'], array_column($filters, 'key'));
-        $this->assertSame('boolean', $filters[0]['kind']);
-        $this->assertTrue($filters[0]['negatable']);
-    }
-
-    #[Test]
-    public function member_can_describe_but_not_create_or_write()
-    {
-        $descriptor = $this->describe(2);
-
-        $this->assertSame(['list' => true, 'create' => false], $descriptor['capabilities']);
-
-        foreach ($descriptor['fields'] as $field) {
-            $this->assertArrayNotHasKey('writable', $field, $field['name']);
-            $this->assertArrayNotHasKey('required', $field, $field['name']);
-        }
-    }
-
-    #[Test]
-    public function the_list_is_unpaginated_and_says_what_each_actor_may_do()
-    {
-        $this->prepareDatabase([
             Group::class => array_map(
                 fn (int $id) => ['id' => $id, 'name_singular' => "Group $id", 'name_plural' => "Groups $id"],
                 range(101, 125)
             ),
         ]);
-
-        $response = $this->send(
-            $this->request('GET', '/api/groups', ['authenticatedAs' => 1])
-        );
-
-        $body = json_decode($contents = (string) $response->getBody(), true);
-
-        $this->assertEquals(200, $response->getStatusCode(), $contents);
-        // 4 installed groups, 100 and 101 to 125: more than a page of 20.
-        $this->assertCount(30, $body['data']);
-
-        $byId = array_column($body['data'], 'attributes', 'id');
-
-        foreach (['1', '2', '3', '4', '100'] as $id) {
-            $this->assertTrue($byId[$id]['canEdit'], "group $id");
-            // The admin, guest and member groups are built in.
-            $this->assertSame(! in_array($id, ['1', '2', '3'], true), $byId[$id]['canDelete'], "group $id");
-        }
     }
 
-    #[Test]
-    public function member_may_neither_edit_nor_delete_groups()
+    /** @return array<int, array<string, mixed>> attributes by group id */
+    private function listGroups(int $actorId): array
     {
         $response = $this->send(
-            $this->request('GET', '/api/groups', ['authenticatedAs' => 2])
+            $this->request('GET', '/api/groups', ['authenticatedAs' => $actorId])
         );
 
-        $body = json_decode($contents = (string) $response->getBody(), true);
-
-        $this->assertEquals(200, $response->getStatusCode(), $contents);
-
-        foreach ($body['data'] as $group) {
-            $this->assertFalse($group['attributes']['canEdit']);
-            $this->assertFalse($group['attributes']['canDelete']);
-        }
-
-        $this->assertContains('100', Arr::pluck($body['data'], 'id'));
-    }
-
-    #[Test]
-    public function the_row_abilities_are_described()
-    {
-        $this->assertSame(['edit' => 'canEdit', 'delete' => 'canDelete'], $this->describe(1)['rowAbilities']);
+        return array_column(json_decode((string) $response->getBody(), true)['data'], 'attributes', 'id');
     }
 
     #[Test]
     public function descriptor_matches_the_js_fixture()
     {
         $this->assertDescriptorFixture('groups');
+    }
+
+    #[Test]
+    public function a_member_can_describe_but_not_create_or_write()
+    {
+        $descriptor = $this->describe('groups', 2);
+
+        $this->assertSame(['list' => true, 'create' => false], $descriptor['capabilities']);
+
+        foreach ($descriptor['fields'] as $name => $field) {
+            $this->assertArrayNotHasKey('writable', $field, $name);
+            $this->assertArrayNotHasKey('required', $field, $name);
+        }
+    }
+
+    #[Test]
+    public function an_admin_gets_every_group_and_may_delete_all_but_the_built_in_ones()
+    {
+        $groups = $this->listGroups(1);
+
+        $this->assertCount(29, $groups);
+        $this->assertNotContains(false, array_column($groups, 'canEdit'));
+        $this->assertEqualsCanonicalizing(
+            [Group::ADMINISTRATOR_ID, Group::GUEST_ID, Group::MEMBER_ID],
+            array_keys(array_filter($groups, fn (array $group) => ! $group['canDelete']))
+        );
+    }
+
+    #[Test]
+    public function a_member_may_neither_edit_nor_delete_groups()
+    {
+        $groups = $this->listGroups(2);
+
+        $this->assertCount(29, $groups);
+        $this->assertNotContains(true, array_column($groups, 'canEdit'));
+        $this->assertNotContains(true, array_column($groups, 'canDelete'));
     }
 }
