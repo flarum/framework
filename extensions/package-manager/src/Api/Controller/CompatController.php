@@ -14,6 +14,7 @@ use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Config\Stability;
 use Flarum\ExtensionManager\Discover\Compatibility;
 use Flarum\ExtensionManager\Discover\Packagist;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\Foundation\Application;
 use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
@@ -49,7 +50,7 @@ class CompatController implements RequestHandlerInterface
 
         $names = array_values(array_filter(
             (array) Arr::get((array) $request->getParsedBody(), 'packages', []),
-            fn ($n): bool => is_string($n) && preg_match('#^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$#', $n)
+            fn ($n): bool => is_string($n) && RunStarter::isPackageName($n)
         ));
 
         if ($names === []) {

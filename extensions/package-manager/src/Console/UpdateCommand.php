@@ -268,13 +268,6 @@ class UpdateCommand extends AbstractCommand
     }
 
     /**
-     * Take over a run somebody else started.
-     *
-     * Worth having on its own: a run left behind by a browser tab that was
-     * closed, or by a worker that died, is exactly the state that used to need
-     * someone to know what a work directory was.
-     */
-    /**
      * Finish a run in a fresh process, after this one replaced its own code.
      */
     protected function handOver(Run $run): int
