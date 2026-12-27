@@ -19,17 +19,16 @@ use Flarum\Settings\UninstalledSettingsRepository;
 use Flarum\Testing\unit\TestCase;
 use Illuminate\Container\Container;
 use Laminas\Diactoros\Response\EmptyResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class RemembererTest extends TestCase
 {
-    protected ?Container $previousContainer = null;
+    protected Container $previousContainer;
 
     protected function tearDown(): void
     {
-        if ($this->previousContainer) {
-            Container::setInstance($this->previousContainer);
-        }
+        Container::setInstance($this->previousContainer);
 
         parent::tearDown();
     }
@@ -103,7 +102,10 @@ class RemembererTest extends TestCase
             $this->token(ShortLivedRememberAccessToken::class)
         );
 
-        $this->assertEquals(0, FigResponseCookies::get($response, 'flarum_remember')->getMaxAge());
+        $cookie = FigResponseCookies::get($response, 'flarum_remember');
+
+        $this->assertEquals('a-remember-token', $cookie->getValue());
+        $this->assertEquals(0, $cookie->getMaxAge());
     }
 
     #[Test]
@@ -175,7 +177,31 @@ class RemembererTest extends TestCase
             $this->token(ShortLivedRememberAccessToken::class)
         );
 
-        $this->assertEquals(0, FigResponseCookies::get($response, 'flarum_remember')->getMaxAge());
+        $cookie = FigResponseCookies::get($response, 'flarum_remember');
+
+        $this->assertEquals('a-remember-token', $cookie->getValue());
+        $this->assertEquals(0, $cookie->getMaxAge());
+    }
+
+    public static function neverExpiringTokens(): array
+    {
+        return [
+            'core token without a configured expiry' => [DayLongRememberer::class, RememberAccessToken::class],
+            'core token with an override returning zero' => [DayLongZeroRememberer::class, RememberAccessToken::class],
+            'token subclass' => [DayLongRememberer::class, NeverExpiringRememberAccessToken::class],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('neverExpiringTokens')]
+    public function a_subclass_can_change_the_cookie_lifetime_for_tokens_that_never_expire(string $rememberer, string $token)
+    {
+        $response = $this->rememberer(['tokens' => ['session_remember' => 0]], $rememberer)->remember(
+            new EmptyResponse(),
+            $this->token($token)
+        );
+
+        $this->assertEquals(24 * 60 * 60, FigResponseCookies::get($response, 'flarum_remember')->getMaxAge());
     }
 }
 
@@ -201,6 +227,16 @@ class SessionOnlyRememberer extends Rememberer
     {
         return null;
     }
+}
+
+class DayLongRememberer extends Rememberer
+{
+    public const int NEVER_EXPIRING_COOKIE_LIFETIME = 24 * 60 * 60;
+}
+
+class DayLongZeroRememberer extends NeverExpiringRememberer
+{
+    public const int NEVER_EXPIRING_COOKIE_LIFETIME = 24 * 60 * 60;
 }
 
 class NeverExpiringRememberAccessToken extends RememberAccessToken
