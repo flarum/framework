@@ -413,15 +413,28 @@ class InternalLinksTest extends TestCase
     }
 
     #[Test]
-    public function a_fragment_with_a_space_is_not_claimed_as_ours()
+    public function a_fragment_with_a_second_hash_is_ours()
     {
         $this->extension('flarum-markdown');
 
-        // Markdown does not turn a destination with a raw space into a link.
-        // Whatever remains must still not be treated as an internal URL.
-        $html = $this->render('[bad](#set up)');
+        $html = $this->render('[Jump](#setup#appendix)');
 
-        $this->assertStringNotContainsString('href=', $html);
+        $this->assertStringContainsString('href="#setup#appendix"', $html);
+        $this->assertStringContainsString('UrlLink--internal', $html);
+        $this->assertStringNotContainsString('nofollow', $html);
+        $this->assertStringNotContainsString('ugc', $html);
+    }
+
+    public function a_fragment_with_a_space_is_not_claimed_as_ours()
+    {
+        // Markdown never makes a link out of a destination with a raw space,
+        // so this is a stored URL element, which is what the formatter
+        // actually classifies. A fragment is only a fragment when it has no
+        // host and no path, and whitespace still keeps it external.
+        $formatter = $this->app()->getContainer()->make(Formatter::class);
+        $html = $formatter->render('<r><URL url="#set up">bad</URL></r>');
+
+        $this->assertStringContainsString('nofollow', $html);
         $this->assertStringNotContainsString('UrlLink--internal', $html);
     }
 

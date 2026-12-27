@@ -36,6 +36,12 @@ export default function routeInternalLinks() {
 
     if (!href) return;
 
+    // `#setup` is this document. Mithril's route change replaces the address
+    // and does not scroll, so the first click has to stay with the browser.
+    // A later click, once the address already ends in that fragment, is
+    // already left alone by the exact-address check below.
+    if (href.startsWith('#') && !href.slice(1).includes('#')) return;
+
     let url: URL;
 
     try {

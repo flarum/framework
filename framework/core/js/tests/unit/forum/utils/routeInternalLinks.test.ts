@@ -80,6 +80,12 @@ describe('routeInternalLinks', () => {
     expect(click(window.location.href)).toEqual({ routed: null, prevented: false });
   });
 
+  it('leaves a fragment-only link to the browser even when the address does not already end in it', () => {
+    expect(window.location.href.endsWith('#setup')).toBe(false);
+
+    expect(click('#setup')).toEqual({ routed: null, prevented: false });
+  });
+
   it('lets a modified click open a new tab', () => {
     expect(click(`${ORIGIN}/d/123-the-slug`, { metaKey: true })).toEqual({ routed: null, prevented: false });
   });

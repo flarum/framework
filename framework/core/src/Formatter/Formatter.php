@@ -586,8 +586,9 @@ class Formatter
         // checks below would treat it as a path-relative link and mark a
         // same-page jump as user-generated content. A fragment that is not
         // the whole URL (`/d/1#setup`, `https://evil.test/#x`) still has to
-        // go through those checks.
-        if (str_starts_with($url, '#') && ! str_contains(substr($url, 1), '#')) {
+        // go through those checks. A second hash (`#setup#appendix`) is still
+        // only a fragment of this document.
+        if (str_starts_with($url, '#')) {
             $fragment = substr($url, 1);
 
             return $fragment !== '' && ! preg_match('/\s/', $fragment);
