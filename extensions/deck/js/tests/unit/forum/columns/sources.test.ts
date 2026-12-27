@@ -606,6 +606,7 @@ describe('re-asking whether discussions still belong', () => {
   describe('in a column of one tag, with stickied discussions pinned', () => {
     function tagColumn(hasNext = false): DiscussionListSource {
       const source = new DiscussionListSource({ filter: { tag: 'news' } });
+      source.state.isPinned = (discussion) => !!discussion.attribute<boolean>('isSticky');
       app.store.pushPayload({ data: discussionData('80', { lastPostedAt: '2026-09-01T10:00:00Z', isSticky: true }) } as any);
       (source.state as any).pages = [
         {
@@ -639,6 +640,44 @@ describe('re-asking whether discussions still belong', () => {
       await source.recheck();
 
       expect(shownIds(source)).toEqual(['80', '84', '81', '82']);
+    });
+
+    describe('and new activity on top of the rest', () => {
+      function activeColumn(): DiscussionListSource {
+        const source = tagColumn(true);
+        source.onRealtime(realtime(POSTED, postEventPayload('280', '82')));
+        dated('82', '2026-10-12T10:00:00Z');
+
+        return source;
+      }
+
+      it('moves a discussion below the stickied ones when someone replies', () => {
+        const source = activeColumn();
+
+        expect(shownIds(source)).toEqual(['80', '82', '81']);
+      });
+
+      it.each([
+        ['newer', '2026-09-02T10:00:00Z', ['84', '80', '82', '81'], true],
+        ['older', '2026-08-01T10:00:00Z', ['80', '84', '82', '81'], false],
+      ])('puts a %s stickied discussion among the stickied ones', async (_, lastPostedAt, order, atTop) => {
+        const source = activeColumn();
+
+        retag(source, '84', { lastPostedAt, isSticky: true });
+
+        expect(await source.recheck()).toBe(atTop);
+        expect(shownIds(source)).toEqual(order);
+      });
+
+      it('puts one that was unstickied while away by its activity', async () => {
+        const source = activeColumn();
+
+        source.onRealtime(realtime(REMOVED, { data: { type: 'discussions', id: '80' } }));
+        retag(source, '80', { lastPostedAt: '2026-10-11T10:00:00Z', isSticky: false });
+        await source.recheck();
+
+        expect(shownIds(source)).toEqual(['82', '80', '81']);
+      });
     });
   });
 

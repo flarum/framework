@@ -60,7 +60,7 @@ class AdminPayload
             'awsSdk' => Drivers::awsSdkInstalled(),
             'lockedConnections' => (object) $this->connections->forAdmin($this->config->lockedConnections()),
             'lockedDefault' => $this->config->lockedDefaultConnection(),
-            'features' => array_values(array_map(fn (Feature $feature) => [
+            'features' => array_values(array_map(fn (Feature $feature): array => [
                 'key' => $feature->key,
                 'label' => $feature->label,
                 'description' => $feature->description,
@@ -74,7 +74,7 @@ class AdminPayload
             'temperatureIgnored' => $this->temperatures->all(),
             // The model each connection uses when a feature names none.
             'defaultModels' => array_filter(array_map(
-                fn (string $name) => $this->catalog->defaultModel($name),
+                fn (string $name): ?string => $this->catalog->defaultModel($name),
                 array_combine($names = array_keys($this->config->connections()), $names)
             )),
             // The address each provider is reached at when a connection gives none.

@@ -36,7 +36,7 @@ class FetchChannels extends Controller
             ->then(function ($channels) use ($filterByPrefix, $attributes) {
                 /** @phpstan-ignore-next-line */
                 $channels = collect($channels)
-                    ->mapWithKeys(function ($channel) use ($attributes) {
+                    ->mapWithKeys(function ($channel) use ($attributes): array {
                         $key = $channel instanceof Channel
                             ? $channel->getName()
                             : $channel;
@@ -71,7 +71,7 @@ class FetchChannels extends Controller
 
                 return $this->manager
                     ->getChannelsMembersCount($channels->keys()->toArray())
-                    ->then(function ($counts) use ($channels, $attributes) {
+                    ->then(function ($counts) use ($channels, $attributes): array {
                         $channels = $channels->map(function ($channel, $name) use ($attributes, $counts) {
                             if (in_array('user_count', $attributes)) {
                                 $channel->user_count = $counts[$name];

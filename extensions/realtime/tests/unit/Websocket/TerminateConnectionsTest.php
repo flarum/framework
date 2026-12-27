@@ -335,7 +335,7 @@ class TerminateConnectionsTest extends TestCase
     #[Test]
     public function a_malformed_signature_is_refused_without_revealing_the_server(): void
     {
-        set_error_handler(fn (int $errno, string $errstr, string $file) => throw new \Exception("$errstr, $file"), E_WARNING);
+        set_error_handler(fn (int $errno, string $errstr, string $file): never => throw new \Exception("$errstr, $file"), E_WARNING);
 
         try {
             $victim = $this->subscribedAs('1.1', 7);
@@ -394,8 +394,8 @@ class TerminateConnectionsTest extends TestCase
         $this->manager->terminateCredentialConnections($this->manager->takeNewCredentials());
 
         $errors = array_values(array_filter(
-            array_map(fn ($frame) => json_decode($frame, true), preg_split('/(?<=\})(?=\{"event")/', $declined->received)),
-            fn ($frame) => ($frame['event'] ?? null) === 'pusher:subscription_error'
+            array_map(fn (string $frame): mixed => json_decode($frame, true), preg_split('/(?<=\})(?=\{"event")/', $declined->received)),
+            fn (array $frame): bool => ($frame['event'] ?? null) === 'pusher:subscription_error'
         ));
         $this->assertEqualsCanonicalizing(['private-user=2', 'private-typing=5'], array_column($errors, 'channel'));
         $this->assertSame(403, json_decode($errors[0]['data'], true)['status']);
@@ -420,7 +420,7 @@ class TerminateConnectionsTest extends TestCase
         $this->opened('1.1');
         $this->manager->terminateCredentialConnections(['token:10', 'token:11']);
         (fn () => $this->revokedCredentials['token:10'] = hrtime(true) - 601 * 1_000_000_000)->call($this->manager);
-        (fn () => $this->openedAt['1.1'] = 0)->call($this->manager);
+        (fn (): int => $this->openedAt['1.1'] = 0)->call($this->manager);
 
         $this->manager->pruneTerminations();
 

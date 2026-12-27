@@ -76,7 +76,7 @@ class ViewTest extends TestCase
         // Collect every warning that would be reported.
         $warnings = [];
         $reporting = error_reporting(E_ALL);
-        set_error_handler(function (int $level, string $message) use (&$warnings) {
+        set_error_handler(function (int $level, string $message) use (&$warnings): bool {
             if (error_reporting() & $level) {
                 $warnings[] = $message;
             }

@@ -55,7 +55,7 @@ class FrameAncestors implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend("flarum.$this->frontend.frame_ancestors_routes", function (array $routes) {
+        $container->extend("flarum.$this->frontend.frame_ancestors_routes", function (array $routes): array {
             return array_merge($routes, $this->routes);
         });
     }

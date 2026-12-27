@@ -43,6 +43,7 @@ export default class Composer extends Component {
       fullScreen: this.state.position === ComposerState.Position.FULLSCREEN,
       active: this.active,
       visible: this.state.isVisible(),
+      compact: this.state.isCompact(),
     };
 
     // Set up a handler so that clicks on the content will show the composer.
@@ -66,6 +67,9 @@ export default class Composer extends Component {
   onupdate(vnode) {
     super.onupdate(vnode);
 
+    // Even before the editor is built: the composer can be closed while it loads.
+    this.updateScrollLock();
+
     if (this.textEditorBuilt) {
       this.updateContainer();
     }
@@ -75,6 +79,7 @@ export default class Composer extends Component {
     this.state.resolveEditorReady();
     this.updateContainer();
     this.textEditorBuilt = true;
+    this.updateScrollLock();
   }
 
   updateContainer() {
@@ -111,6 +116,10 @@ export default class Composer extends Component {
       .on('resize', (this.handlers.onresize = this.onresize.bind(this)))
       .resize();
 
+    this.handlers.onviewportchange = this.onviewportchange.bind(this);
+    window.visualViewport?.addEventListener('resize', this.handlers.onviewportchange);
+    window.visualViewport?.addEventListener('scroll', this.handlers.onviewportchange);
+
     $(document)
       .on('pointermove', (this.handlers.onmousemove = this.onmousemove.bind(this)))
       .on('pointerup pointercancel', (this.handlers.onmouseup = this.onmouseup.bind(this)));
@@ -120,6 +129,10 @@ export default class Composer extends Component {
     super.onremove(vnode);
 
     $(window).off('resize', this.handlers.onresize);
+
+    window.visualViewport?.removeEventListener('resize', this.handlers.onviewportchange);
+    window.visualViewport?.removeEventListener('scroll', this.handlers.onviewportchange);
+    document.documentElement.classList.remove('Composer-scrollLock');
 
     $(document).off('pointermove', this.handlers.onmousemove).off('pointerup pointercancel', this.handlers.onmouseup);
   }
@@ -132,8 +145,22 @@ export default class Composer extends Component {
 
     this.lastWidth = window.innerWidth;
     this.updateHeight();
+    this.updateScrollLock();
 
     if (this.state.isVisible()) this.updateBodyPadding();
+  }
+
+  /**
+   * Keep a composer that covers the screen within the part of it that can be
+   * seen, as a soft keyboard opens or the browser scrolls to the focused field.
+   */
+  onviewportchange() {
+    if (!this.state.coversScreen()) return;
+
+    if (this.$().hasClass('compact') !== this.state.isCompact()) m.redraw();
+
+    this.updateHeight();
+    this.updateTop();
   }
 
   screenChanged() {
@@ -155,7 +182,7 @@ export default class Composer extends Component {
         this.show(false);
       } else {
         this.hideBackdrop();
-        this.$().css('top', '');
+        this.updateTop();
       }
     } else if (this.state.isShortScreen() !== wasShort) {
       // The full-screen controls depend on it.
@@ -248,15 +275,41 @@ export default class Composer extends Component {
     const height = this.state.computedHeight();
     const $flexible = this.$('.Composer-flexible');
 
-    this.$().height(height);
+    // Its padding, which holds the header on a phone, counts towards the height.
+    this.$().outerHeight(height);
 
     if ($flexible.length) {
-      const headerHeight = $flexible.offset().top - this.$().offset().top;
+      const scrolled = this.$('.Composer-content').scrollTop();
+      const headerHeight = $flexible.offset().top - this.$().offset().top + scrolled;
       const paddingBottom = parseInt($flexible.css('padding-bottom'), 10);
       const footerHeight = this.$('.Composer-footer').outerHeight(true);
 
       $flexible.height(this.$().outerHeight() - headerHeight - paddingBottom - footerHeight);
     }
+  }
+
+  updateTop() {
+    this.$().css('top', (this.state.coversScreen() && this.viewportTop()) || '');
+  }
+
+  /**
+   * How far the visible part of the page is from the top of the window. Safari
+   * moves it down to make room for the soft keyboard.
+   *
+   * @return {number}
+   */
+  viewportTop() {
+    const viewport = window.visualViewport;
+
+    // The user moves it too, by panning around a zoomed page.
+    return viewport && viewport.scale <= 1 ? Math.max(0, viewport.offsetTop) : 0;
+  }
+
+  updateScrollLock() {
+    // Until the editor is built, the composer isn't on screen, and may never be if its chunk fails to load.
+    const locked = this.textEditorBuilt && this.state.coversScreen() && (app.screen() === 'phone' || this.state.isShortScreen());
+
+    document.documentElement.classList.toggle('Composer-scrollLock', locked);
   }
 
   /**
@@ -289,6 +342,7 @@ export default class Composer extends Component {
       // The slide-in from `show()` would keep writing the full-screen height.
       this.$().stop(true);
       this.updateHeight();
+      this.updateTop();
       this.updateBodyPadding();
       if (focus) this.focus();
       return;
@@ -300,8 +354,7 @@ export default class Composer extends Component {
       case ComposerState.Position.MINIMIZED:
         return this.minimize();
       case ComposerState.Position.FULLSCREEN:
-        // An inline `top` left by the phone layout would push the fixed composer down the screen.
-        this.$().css('top', '');
+        this.updateTop();
 
         // A hidden or minimized composer must be revealed before it can be focused.
         if (this.prevPosition === ComposerState.Position.HIDDEN || this.prevPosition === ComposerState.Position.MINIMIZED) {
@@ -337,6 +390,9 @@ export default class Composer extends Component {
 
     const animation = $composer.animate({ bottom: 0, height: newHeight }, 'fast').promise();
 
+    // The soft keyboard can open or close, or the device be turned, during the animation.
+    animation.then(() => !$composer.is(':animated') && this.updateHeight());
+
     this.updateBodyPadding();
     $(window).scrollTop(scrollTop);
     return animation;
@@ -366,22 +422,9 @@ export default class Composer extends Component {
   show(focus = true) {
     this.animateHeightChange().then(() => focus && this.focus());
 
-    if (app.screen() === 'phone') {
-      // On safari fixed position doesn't properly work on mobile,
-      // So we use absolute and set the top value.
-      // https://github.com/flarum/core/issues/2652
+    this.updateTop();
 
-      // Due to another safari bug, `scrollTop` is unreliable when
-      // at the very bottom of the page AND opening the composer.
-      // So we fallback to a calculated version of scrollTop.
-      // https://github.com/flarum/core/issues/2683
-      const scrollElement = document.documentElement;
-      const topOfViewport = Math.min(scrollElement.scrollTop, scrollElement.scrollHeight - scrollElement.clientHeight);
-      this.$().css('top', $('.App').is('.mobile-safari') ? topOfViewport : 0);
-      this.showBackdrop();
-    } else {
-      this.$().css('top', '');
-    }
+    if (app.screen() === 'phone') this.showBackdrop();
   }
 
   /**
@@ -409,7 +452,7 @@ export default class Composer extends Component {
   minimize() {
     this.animateHeightChange();
 
-    this.$().css('top', 'auto');
+    this.updateTop();
     this.hideBackdrop();
 
     // The minimize control is gone now: keep focus on the composer's controls.

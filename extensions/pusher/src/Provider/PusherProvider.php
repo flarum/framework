@@ -17,7 +17,7 @@ class PusherProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->bind(Pusher::class, function () {
+        $this->container->bind(Pusher::class, function (): Pusher {
             $settings = $this->container->make(SettingsRepositoryInterface::class);
 
             $options = [];

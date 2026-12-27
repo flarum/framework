@@ -89,7 +89,7 @@ class EnableBundledExtensions implements Step
             );
         }
 
-        $extensionNames = json_encode(array_map(function (Extension $extension) {
+        $extensionNames = json_encode(array_map(function (Extension $extension): string {
             return $extension->getId();
         }, $extensions));
 
@@ -108,11 +108,11 @@ class EnableBundledExtensions implements Step
         $installed = $installed['packages'] ?? $installed;
 
         $installedExtensions = (new Collection($installed))
-            ->filter(function ($package) {
+            ->filter(function ($package): bool {
                 return Arr::get($package, 'type') === 'flarum-extension';
-            })->filter(function ($package) {
+            })->filter(function ($package): bool {
                 return ! empty(Arr::get($package, 'name'));
-            })->map(function ($package) {
+            })->map(function ($package): Extension {
                 $path = isset($package['install-path'])
                     ? "$this->vendorPath/composer/".$package['install-path']
                     : $this->vendorPath.'/'.Arr::get($package, 'name');
@@ -121,14 +121,14 @@ class EnableBundledExtensions implements Step
                 $extension->setVersion(Arr::get($package, 'version'));
 
                 return $extension;
-            })->mapWithKeys(function (Extension $extension) {
+            })->mapWithKeys(function (Extension $extension): array {
                 return [$extension->name => $extension];
             });
 
-        return $installedExtensions->filter(function (Extension $extension) {
+        return $installedExtensions->filter(function (Extension $extension): bool {
             return in_array($extension->getId(), $this->enabledExtensions);
-        })->map(function (Extension $extension) use ($installedExtensions) {
-            $extension->calculateDependencies($installedExtensions->map(function () {
+        })->map(function (Extension $extension) use ($installedExtensions): Extension {
+            $extension->calculateDependencies($installedExtensions->map(function (): bool {
                 return true;
             })->toArray());
 
@@ -139,7 +139,7 @@ class EnableBundledExtensions implements Step
     private function getMigrator(array $extensions): Migrator
     {
         $container = new Container();
-        $enabledExtensions = array_map(fn (Extension $extension) => $extension->getId(), $extensions);
+        $enabledExtensions = array_map(fn (Extension $extension): string => $extension->getId(), $extensions);
         /** @var Builder $schema */
         $schema = $this->database->getSchemaBuilder();
         $container->instance(ContainerContract::class, $container);
@@ -176,7 +176,7 @@ class EnableBundledExtensions implements Step
             new \Illuminate\Filesystem\Filesystem,
             $container
         );
-        $container->singleton(ExtensionManager::class, function () use ($container, $migrator) {
+        $container->singleton(ExtensionManager::class, function () use ($container, $migrator): ExtensionManager {
             if (! $this->paths || ! $this->config) {
                 throw new RuntimeException('ExtensionManager conditions during installation require installation paths and configuration.');
             }

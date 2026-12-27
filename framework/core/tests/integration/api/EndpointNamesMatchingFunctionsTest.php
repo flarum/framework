@@ -77,7 +77,7 @@ class EndpointNamesMatchingFunctionsTest extends TestCase
     #[Test]
     public function it_eager_loads_a_relation_named_like_a_function_returned_by_a_closure()
     {
-        $this->assertEagerLoads('file', fn (Index $endpoint) => $endpoint->eagerLoad(fn () => ['file']), ['include' => 'firstPost']);
+        $this->assertEagerLoads('file', fn (Index $endpoint) => $endpoint->eagerLoad(fn (): array => ['file']), ['include' => 'firstPost']);
     }
 
     #[Test]
@@ -100,7 +100,7 @@ class EndpointNamesMatchingFunctionsTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->endpoint(Show::class, fn (Show $endpoint) => $endpoint->can(fn (Discussion $discussion) => 'rename'))
+                ->endpoint(Show::class, fn (Show $endpoint) => $endpoint->can(fn (Discussion $discussion): string => 'rename'))
         );
 
         $response = $this->send($this->request('GET', '/api/discussions/1', ['authenticatedAs' => $actorId]));

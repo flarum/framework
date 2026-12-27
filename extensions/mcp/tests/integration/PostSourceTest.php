@@ -118,7 +118,7 @@ class PostSourceTest extends McpTestCase
 
         $this->assertEmpty(array_filter(
             $this->database()->getQueryLog(),
-            fn (array $query) => str_contains($query['query'], 'oauth_provider_clients') && ! str_contains($query['query'], 'exists')
+            fn (array $query): bool => str_contains($query['query'], 'oauth_provider_clients') && ! str_contains($query['query'], 'exists')
         ));
     }
 

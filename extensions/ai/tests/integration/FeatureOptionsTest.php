@@ -179,7 +179,7 @@ class FeatureOptionsTest extends TestCase
     #[Test]
     public function they_are_validated_when_saved(): void
     {
-        $save = fn (array $settings) => $this->save(['flarum-ai.features' => json_encode([self::FEATURE => ['enabled' => true] + $settings])]);
+        $save = fn (array $settings): int => $this->save(['flarum-ai.features' => json_encode([self::FEATURE => ['enabled' => true] + $settings])]);
 
         $this->assertSame(204, $save(['temperature' => '0.7', 'max_tokens' => '2048']));
         $this->assertSame(['enabled' => true, 'temperature' => 0.7, 'max_tokens' => 2048], $this->storedFeature());
@@ -219,10 +219,10 @@ class FeatureOptionsTest extends TestCase
         $this->fakeModelWithoutTemperature();
 
         $this->assertSame('Hi', $ai->feature(self::FEATURE)->asSystem()->prompt(agent('Be brief'), 'Hello')->text);
-        $this->assertSame([true, false], Http::recorded()->map(fn ($pair) => array_key_exists('temperature', $pair[0]->data()))->all());
+        $this->assertSame([true, false], Http::recorded()->map(fn ($pair): bool => array_key_exists('temperature', $pair[0]->data()))->all());
 
         $ai->feature(self::FEATURE)->asSystem()->prompt(agent('Be brief'), 'Hello again');
-        $this->assertSame([true, false, false], Http::recorded()->map(fn ($pair) => array_key_exists('temperature', $pair[0]->data()))->all());
+        $this->assertSame([true, false, false], Http::recorded()->map(fn ($pair): bool => array_key_exists('temperature', $pair[0]->data()))->all());
 
         $page = (string) $this->send($this->request('GET', '/admin', ['authenticatedAs' => 1]))->getBody();
         $this->assertStringContainsString('"temperatureIgnored":[{"feature":"test-ext.writer","connection":"claude","model":"claude-sonnet-5-5"}]', $page);
@@ -243,7 +243,7 @@ class FeatureOptionsTest extends TestCase
         $ai->feature('test-ext.other')->asSystem()->prompt(agent('Be brief'), 'Hello');
 
         // The other feature sends its temperature, and learns for itself.
-        $this->assertSame([true, false, true, false], Http::recorded()->map(fn ($pair) => array_key_exists('temperature', $pair[0]->data()))->all());
+        $this->assertSame([true, false, true, false], Http::recorded()->map(fn ($pair): bool => array_key_exists('temperature', $pair[0]->data()))->all());
     }
 
     #[Test]
@@ -274,7 +274,7 @@ class FeatureOptionsTest extends TestCase
         $this->fakeModelWithoutTemperature();
 
         $this->assertSame('Hi', $ai->feature(self::FEATURE)->asSystem()->prompt(new TunedAgent(), 'Hello')->text);
-        $this->assertSame([true, false], Http::recorded()->map(fn ($pair) => array_key_exists('temperature', $pair[0]->data()))->all());
+        $this->assertSame([true, false], Http::recorded()->map(fn ($pair): bool => array_key_exists('temperature', $pair[0]->data()))->all());
     }
 
     #[Test]

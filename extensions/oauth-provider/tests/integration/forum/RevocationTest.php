@@ -159,7 +159,7 @@ class RevocationTest extends TestCase
     #[Test]
     public function a_token_naming_its_key_with_something_other_than_a_string_answers_200(): void
     {
-        $encode = fn (array $part) => rtrim(strtr(base64_encode((string) json_encode($part)), '+/', '-_'), '=');
+        $encode = fn (array $part): string => rtrim(strtr(base64_encode((string) json_encode($part)), '+/', '-_'), '=');
         $token = $encode(['alg' => 'RS256', 'typ' => 'JWT', 'kid' => ['a']]).'.'.$encode(['jti' => 'x']).'.c2ln';
 
         $this->assertSame(200, $this->revoke(['token' => $token, 'client_id' => 'public-client'])->getStatusCode());

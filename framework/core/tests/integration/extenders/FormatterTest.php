@@ -64,7 +64,7 @@ class FormatterTest extends TestCase
     #[Test]
     public function custom_formatter_parsing_works_if_added_with_closure()
     {
-        $this->extend((new Extend\Formatter)->parse(function ($parser, $context, $text) {
+        $this->extend((new Extend\Formatter)->parse(function ($parser, $context, $text): string {
             return 'ReplacedText<a>';
         }));
 
@@ -88,7 +88,7 @@ class FormatterTest extends TestCase
     #[Test]
     public function custom_formatter_unparsing_works_if_added_with_closure()
     {
-        $this->extend((new Extend\Formatter)->unparse(function ($context, $xml) {
+        $this->extend((new Extend\Formatter)->unparse(function ($context, $xml): string {
             return '<t>ReplacedText&lt;a&gt;</t>';
         }));
 
@@ -138,7 +138,7 @@ class FormatterTest extends TestCase
     #[Test]
     public function custom_formatter_rendering_works_if_added_with_closure()
     {
-        $this->extend((new Extend\Formatter)->render(function ($renderer, $context, $xml, $request) {
+        $this->extend((new Extend\Formatter)->render(function ($renderer, $context, $xml, $request): string {
             return '<html>ReplacedText</html>';
         }));
 

@@ -131,7 +131,10 @@ export default function addComposerAutocomplete() {
             }
 
             // Prevent the dropdown from going off screen on mobile
-            top = Math.max(-(parent.offset().top - $(document).scrollTop()), top);
+            // When compact, the composer clips what's above its content.
+            const area = this.attrs.composer.coversScreen?.() && parent.closest('.Composer.compact .Composer-content, .Composer').offset();
+            const ceiling = area ? area.top : $(document).scrollTop();
+            top = Math.max(ceiling - parent.offset().top, top);
             left = Math.max(-parent.offset().left, left);
 
             this.mentionsDropdown.show(left, top);

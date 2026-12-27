@@ -329,7 +329,7 @@ class AuthorizationRaceTest extends TestCase
             return $matches ? strtolower($matches[1]).' '.$matches[2] : 'other';
         }, array_column($db->getQueryLog(), 'query'));
 
-        $statements = array_values(array_filter($statements, fn (string $statement) => $statement !== 'other'));
+        $statements = array_values(array_filter($statements, fn (string $statement): bool => $statement !== 'other'));
         $pass = [
             'update oauth_provider_auth_codes',
             'update oauth_provider_refresh_tokens',

@@ -19,14 +19,14 @@ class NotificationServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.notification.drivers', function () {
+        $this->container->singleton('flarum.notification.drivers', function (): array {
             return [
                 'alert' => Driver\AlertNotificationDriver::class,
                 'email' => Driver\EmailNotificationDriver::class,
             ];
         });
 
-        $this->container->singleton('flarum.notification.blueprints', function () {
+        $this->container->singleton('flarum.notification.blueprints', function (): array {
             return [
                 DiscussionRenamedBlueprint::class => ['alert']
             ];

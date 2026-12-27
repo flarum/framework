@@ -28,7 +28,7 @@ class Csrf implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.http.csrfExemptPaths', function ($existingExemptPaths) {
+        $container->extend('flarum.http.csrfExemptPaths', function ($existingExemptPaths): array {
             return array_merge($existingExemptPaths, $this->csrfExemptRoutes);
         });
     }

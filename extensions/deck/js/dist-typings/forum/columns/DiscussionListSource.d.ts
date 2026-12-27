@@ -1,5 +1,5 @@
-import type DiscussionListState from 'flarum/forum/states/DiscussionListState';
 import type { DiscussionListParams } from 'flarum/forum/states/DiscussionListState';
+import { DeckDiscussionListState } from '../states/deckListStates';
 import type Discussion from 'flarum/common/models/Discussion';
 import type { ApiResponsePlural } from 'flarum/common/Store';
 import type { DeckColumnSource, DeckRealtimeEvent, DeckRealtimeResult } from './DeckColumnType';
@@ -10,7 +10,7 @@ import type { DeckColumnSource, DeckRealtimeEvent, DeckRealtimeResult } from './
  */
 export default class DiscussionListSource implements DeckColumnSource {
     protected belongs?: ((discussion: Discussion) => boolean) | undefined;
-    readonly state: DiscussionListState;
+    readonly state: DeckDiscussionListState;
     /** The newest `lastPostedAt` on screen; checks only ask for activity after it. */
     protected key: Date | null;
     /** Discussions to ask the server about again, by id; see `recheck()`. */
@@ -65,11 +65,6 @@ export default class DiscussionListSource implements DeckColumnSource {
     /** Within this column; realtime's own handler takes it off every other list. */
     protected removeFromList(discussion: Discussion): void;
     protected shows(discussion: Discussion): boolean;
-    /**
-     * flarum/sticky pins stickied discussions above the rest of a list filtered
-     * by one tag alone on the default sort, as on a tag's page.
-     */
-    protected pinsSticky(): boolean;
     /** "To the top" only means something when the column is ordered by activity. */
     protected sortsByActivity(): boolean;
     protected advanceKey(discussion: Discussion): void;
@@ -80,9 +75,8 @@ export default class DiscussionListSource implements DeckColumnSource {
      */
     protected activeSinceKey(): Promise<ApiResponsePlural<Discussion>>;
     /**
-     * `DiscussionListState.addDiscussion()` can't be used here: it removes the
-     * discussion through an emitter shared by every list, so it would vanish
-     * from the other columns and the index. This moves it within this list only.
+     * Not `addDiscussion()`: it takes the discussion off every other list, so it
+     * would vanish from the other columns and the index.
      */
     protected moveToTop(discussion: Discussion): void;
     protected snapshot(): void;

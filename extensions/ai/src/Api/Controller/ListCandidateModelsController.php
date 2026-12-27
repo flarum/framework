@@ -51,7 +51,7 @@ class ListCandidateModelsController implements RequestHandlerInterface
             return new JsonResponse(['models' => null]);
         }
 
-        $models = $this->manager->withCandidate($name, $candidate, function () use ($name, $driver) {
+        $models = $this->manager->withCandidate($name, $candidate, function () use ($name, $driver): array {
             try {
                 /** @var Provider $provider */
                 $provider = $this->manager->instance($name);

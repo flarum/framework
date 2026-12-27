@@ -40,7 +40,7 @@ class Tags
         $primaryTags = $tags->where('attributes.isChild', false)->where('attributes.position', '!==', null)->sortBy('attributes.position');
         $secondaryTags = $tags->where('attributes.isChild', false)->where('attributes.position', '===', null)->sortBy('attributes.name');
 
-        $children = $primaryTags->mapWithKeys(function ($tag) use ($childTags) {
+        $children = $primaryTags->mapWithKeys(function ($tag) use ($childTags): array {
             $childIds = collect((array) Arr::get($tag, 'relationships.children.data'))->pluck('id');
 
             return [$tag['id'] => $childTags->whereIn('id', $childIds)->sortBy('position')];

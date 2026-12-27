@@ -101,7 +101,7 @@ class Middleware implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend("flarum.$this->frontend.middleware", function ($existingMiddleware) {
+        $container->extend("flarum.$this->frontend.middleware", function ($existingMiddleware): array {
             foreach ($this->addMiddlewares as $addMiddleware) {
                 $existingMiddleware[] = $addMiddleware;
             }

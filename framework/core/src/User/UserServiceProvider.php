@@ -46,11 +46,11 @@ class UserServiceProvider extends AbstractServiceProvider
         $this->registerAvatarDrivers();
         $this->registerPasswordCheckers();
 
-        $this->container->singleton('flarum.user.group_processors', function () {
+        $this->container->singleton('flarum.user.group_processors', function (): array {
             return [];
         });
 
-        $this->container->singleton('flarum.policies', function () {
+        $this->container->singleton('flarum.policies', function (): array {
             return [
                 Access\AbstractPolicy::GLOBAL => [],
                 AccessToken::class => [AccessTokenPolicy::class],
@@ -61,7 +61,7 @@ class UserServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->extend('flarum.api.throttlers', function (array $throttlers, Container $container) {
+        $this->container->extend('flarum.api.throttlers', function (array $throttlers, Container $container): array {
             $throttlers['emailChangeTimeout'] = $container->make(EmailChangeThrottler::class);
             $throttlers['emailActivationTimeout'] = $container->make(EmailActivationThrottler::class);
             $throttlers['passwordResetTimeout'] = $container->make(PasswordResetThrottler::class);
@@ -73,7 +73,7 @@ class UserServiceProvider extends AbstractServiceProvider
 
     protected function registerDisplayNameDrivers(): void
     {
-        $this->container->singleton('flarum.user.display_name.supported_drivers', function () {
+        $this->container->singleton('flarum.user.display_name.supported_drivers', function (): array {
             return [
                 'username' => UsernameDriver::class,
             ];
@@ -96,7 +96,7 @@ class UserServiceProvider extends AbstractServiceProvider
 
     protected function registerAvatarDrivers(): void
     {
-        $this->container->singleton('flarum.user.avatar.supported_drivers', function () {
+        $this->container->singleton('flarum.user.avatar.supported_drivers', function (): array {
             return [
                 'default' => AvatarDefaultDriver::class,
             ];
@@ -117,7 +117,7 @@ class UserServiceProvider extends AbstractServiceProvider
 
     protected function registerPasswordCheckers(): void
     {
-        $this->container->singleton('flarum.user.password_checkers', function (Container $container) {
+        $this->container->singleton('flarum.user.password_checkers', function (Container $container): array {
             return [
                 'standard' => function (User $user, #[\SensitiveParameter] $password) use ($container) {
                     if ($container->make('hash')->check($password, $user->password)) {

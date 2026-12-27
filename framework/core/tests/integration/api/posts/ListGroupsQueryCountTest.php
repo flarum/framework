@@ -198,7 +198,7 @@ class ListGroupsQueryCountTest extends TestCase
 
         $groupIds = array_values(array_unique(array_map(
             fn (array $resource) => $resource['id'],
-            array_filter($body['included'] ?? [], fn (array $r) => ($r['type'] ?? null) === 'groups')
+            array_filter($body['included'] ?? [], fn (array $r): bool => ($r['type'] ?? null) === 'groups')
         )));
 
         // Group 101 is hidden and the actor (normal user, id 1) cannot view it.

@@ -57,7 +57,7 @@ class ListDataTypesControllerTest extends TestCase
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        $this->assertCount(7, $body['data']);
+        $this->assertCount(9, $body['data']);
 
         $this->assertEquals(Forum::class, $body['data'][0]['id']);
         $this->assertEquals(Forum::exportDescription(), $body['data'][0]['attributes']['exportDescription']);
@@ -104,7 +104,7 @@ class ListDataTypesControllerTest extends TestCase
         $body = $response->getBody()->getContents();
 
         $this->assertEquals(200, $response->getStatusCode(), $body);
-        $this->assertCount(7, json_decode($body, true)['data']);
+        $this->assertCount(9, json_decode($body, true)['data']);
     }
 
     public static function pagesFromTheStart(): array

@@ -125,8 +125,8 @@ class DatabaseVersioner implements VersionerInterface
      */
     private function write(array $revisions): void
     {
-        $set = array_filter($revisions, fn (?string $revision) => $revision !== null);
-        $forget = array_keys(array_filter($revisions, fn (?string $revision) => $revision === null));
+        $set = array_filter($revisions, fn (?string $revision): bool => $revision !== null);
+        $forget = array_keys(array_filter($revisions, fn (?string $revision): bool => $revision === null));
 
         if ($set !== []) {
             // An upsert on the primary key, so two instances recording the same
@@ -134,7 +134,7 @@ class DatabaseVersioner implements VersionerInterface
             // other asset's row.
             $this->database->table(static::TABLE)->upsert(
                 array_map(
-                    fn (string $file, string $revision) => compact('file', 'revision'),
+                    fn (string $file, string $revision): array => compact('file', 'revision'),
                     array_keys($set),
                     $set
                 ),

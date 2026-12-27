@@ -256,7 +256,7 @@ class CacheClearCommand extends AbstractCommand
         bool $force
     ): void {
         $before = array_map(
-            fn (CompilerInterface $compiler) => $this->versioner->getRevision((string) $compiler->getFilename()),
+            fn (CompilerInterface $compiler): ?string => $this->versioner->getRevision((string) $compiler->getFilename()),
             $compilers
         );
 

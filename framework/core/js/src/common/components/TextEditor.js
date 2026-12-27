@@ -141,6 +141,7 @@ export default class TextEditor extends Component {
         className="Button Button--primary"
         itemClassName="App-primaryControl"
         aria-label={this.attrs.submitLabel}
+        disabled={!!this.attrs.disabled}
         onclick={this.onsubmit.bind(this)}
       >
         {this.attrs.submitLabel}

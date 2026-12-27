@@ -24,7 +24,7 @@ class AutoloadFiles
     /** @return list<string> the files no longer required */
     public static function pruneMissing(string $vendorDir): array
     {
-        return self::prune($vendorDir, false, fn (string $path) => ! is_file($path));
+        return self::prune($vendorDir, false, fn (string $path): bool => ! is_file($path));
     }
 
     /**
@@ -37,7 +37,7 @@ class AutoloadFiles
     public static function withdraw(string $vendorDir, array $packageDirs, string $keep): array
     {
         $vendorDir = rtrim($vendorDir, '/');
-        $prefixes = array_map(fn (string $dir) => $vendorDir.'/'.trim($dir, '/').'/', $packageDirs);
+        $prefixes = array_map(fn (string $dir): string => $vendorDir.'/'.trim($dir, '/').'/', $packageDirs);
 
         return self::prune($vendorDir, true, function (string $path) use ($prefixes, $keep): bool {
             if ($path === $keep) {
@@ -100,7 +100,7 @@ class AutoloadFiles
             }
         }
 
-        return array_map(fn (string $path) => $vendorDir.$path, $files);
+        return array_map(fn (string $path): string => $vendorDir.$path, $files);
     }
 
     /**

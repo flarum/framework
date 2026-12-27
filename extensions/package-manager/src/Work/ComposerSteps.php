@@ -120,7 +120,7 @@ class ComposerSteps implements Steps
     {
         return match ($phase) {
             'plan' => ['check the site', 'work out what changes', self::ARCHIVES, 'check file permissions'],
-            'fetch' => array_map(fn (Change $c) => $c->package, $this->downloadable()),
+            'fetch' => array_map(fn (Change $c): string => $c->package, $this->downloadable()),
             // One item: see Apply\Swapper for why the swaps are not spread over steps.
             'apply' => $this->plan() === [] ? [] : [self::SWAP],
             /*
@@ -330,8 +330,8 @@ class ComposerSteps implements Steps
         );
 
         $plan = (string) json_encode([
-            'changes' => array_map(fn (Change $c) => $c->toArray(), $files),
-            'metadataOnly' => array_map(fn (Change $c) => $c->toArray(), $metadataOnly),
+            'changes' => array_map(fn (Change $c): array => $c->toArray(), $files),
+            'metadataOnly' => array_map(fn (Change $c): array => $c->toArray(), $metadataOnly),
             'sources' => (new LockDiff())->sources($after),
             'fromSource' => $fromSource,
             'reasons' => $reasons,
@@ -356,7 +356,7 @@ class ComposerSteps implements Steps
             };
         }
 
-        $shown = array_map(fn (Change $c) => $c->describe($this->translator), array_slice($changes, 0, 5));
+        $shown = array_map(fn (Change $c): string => $c->describe($this->translator), array_slice($changes, 0, 5));
         $note = $this->translator->trans('flarum-extension-manager.api.composer.will_change', ['count' => count($changes), 'list' => implode(', ', $shown)])
             .(count($changes) > 5 ? $this->translator->trans('flarum-extension-manager.api.composer.and_more', ['count' => count($changes) - 5]) : '');
 
@@ -900,7 +900,7 @@ class ComposerSteps implements Steps
             return false;
         }
 
-        $names = fn (array $lock) => array_column((array) ($lock['packages'] ?? []), 'name');
+        $names = fn (array $lock): array => array_column((array) ($lock['packages'] ?? []), 'name');
 
         $was = $names($before);
         $now = $names($after);
@@ -961,7 +961,7 @@ class ComposerSteps implements Steps
         // first, so a run that replaces this package never mixes two versions of them.
         SwapFinisher::preload();
 
-        $result = $finisher->finishOrPutBack($plan, $this->movesCore($plan) ? fn () => $this->bridgeCore() : null);
+        $result = $finisher->finishOrPutBack($plan, $this->movesCore($plan) ? fn (): string => $this->bridgeCore() : null);
 
         $notes = [$this->translator->trans('flarum-extension-manager.api.composer.swapped', ['count' => count($plan)])];
 
@@ -1214,7 +1214,7 @@ class ComposerSteps implements Steps
         $rebuilt = (new FlarumCommand($this->translator, $this->installPath, $this->composer))->run('extension-manager:rebuild-assets');
         $warnings = array_values(array_filter(
             array_map('trim', explode("\n", (string) $rebuilt['output'])),
-            fn (string $line) => str_starts_with($line, 'Warning:')
+            fn (string $line): bool => str_starts_with($line, 'Warning:')
         ));
 
         return $this->translator->trans('flarum-extension-manager.api.composer.caches_cleared')
@@ -1677,7 +1677,7 @@ class ComposerSteps implements Steps
     protected function plan(): array
     {
         return array_map(
-            fn (array $row) => Change::fromArray($row),
+            fn (array $row): Change => Change::fromArray($row),
             $this->planFile()['changes'] ?? []
         );
     }
@@ -1689,7 +1689,7 @@ class ComposerSteps implements Steps
 
         return array_values(array_filter(
             $this->plan(),
-            fn (Change $c) => $c->op !== Change::REMOVE && isset($sources[$c->package])
+            fn (Change $c): bool => $c->op !== Change::REMOVE && isset($sources[$c->package])
         ));
     }
 

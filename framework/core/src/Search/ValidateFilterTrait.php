@@ -84,7 +84,7 @@ trait ValidateFilterTrait
      */
     protected function asKeyArray(string|array $filterValue, Model $model, ?string $column = null): array
     {
-        $ids = array_map(function (string $value) {
+        $ids = array_map(function (string $value): string {
             $value = trim($value);
 
             if (! is_numeric($value)) {

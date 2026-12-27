@@ -49,7 +49,7 @@ class ModelPrivateTest extends TestCase
     {
         $this->extend(
             (new Extend\ModelPrivate(Discussion::class))
-                ->checker(function ($discussion) {
+                ->checker(function ($discussion): bool {
                     return $discussion->title === 'Private Discussion';
                 })
         );
@@ -105,11 +105,11 @@ class ModelPrivateTest extends TestCase
     {
         $this->extend(
             (new Extend\ModelPrivate(Discussion::class))
-                ->checker(function ($discussion) {
+                ->checker(function ($discussion): bool {
                     return false;
                 })
                 ->checker(CustomPrivateChecker::class)
-                ->checker(function ($discussion) {
+                ->checker(function ($discussion): bool {
                     return false;
                 })
         );

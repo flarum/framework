@@ -111,7 +111,7 @@ class OverviewBuilder
             'core' => array_filter([
                 'types' => $types[ExtensionOwnership::CORE] ?? [],
                 'instructions' => $instructions[ExtensionOwnership::CORE] ?? null,
-            ], fn ($value) => $value !== null),
+            ], fn ($value): bool => $value !== null),
             'extensions' => $extensions,
             'guidance' => static::GUIDANCE,
         ];
@@ -233,7 +233,7 @@ class OverviewBuilder
             // `discussion.reply` is checked globally: tags may still restrict it per tag.
             $allowed = $ability === 'discussion.reply'
                 ? $actor->hasPermission($ability)
-                : $this->failures->attempt(fn () => $actor->can($ability), false);
+                : $this->failures->attempt(fn (): bool => $actor->can($ability), false);
 
             if ($allowed) {
                 $can[] = ['ability' => $ability, 'label' => $label];

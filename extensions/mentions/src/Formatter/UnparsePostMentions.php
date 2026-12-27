@@ -37,7 +37,7 @@ class UnparsePostMentions
                 $xml,
                 'POSTMENTION',
                 $this->translator->trans('flarum-mentions.forum.post_mention.deleted_text'),
-                fn (int $id) => ! $visible->has($id)
+                fn (int $id): bool => ! $visible->has($id)
             );
         }
 

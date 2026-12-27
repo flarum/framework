@@ -25,15 +25,15 @@ class ForumResourceFields
     {
         return [
             Schema\Boolean::make('canUseDeck')
-                ->get(fn (object $model, Context $context) => $context->getActor()->can('deck.use')),
+                ->get(fn (object $model, Context $context): bool => $context->getActor()->can('deck.use')),
 
             Schema\Integer::make('deckPollInterval')
-                ->visible(fn (object $model, Context $context) => $context->getActor()->can('deck.use'))
-                ->get(fn () => DeckLayout::pollInterval($this->settings)),
+                ->visible(fn (object $model, Context $context): bool => $context->getActor()->can('deck.use'))
+                ->get(fn (): int => DeckLayout::pollInterval($this->settings)),
 
             Schema\Integer::make('deckMaxColumns')
-                ->visible(fn (object $model, Context $context) => $context->getActor()->can('deck.use'))
-                ->get(fn () => DeckLayout::maxColumns($this->settings)),
+                ->visible(fn (object $model, Context $context): bool => $context->getActor()->can('deck.use'))
+                ->get(fn (): int => DeckLayout::maxColumns($this->settings)),
         ];
     }
 }

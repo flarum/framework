@@ -32,8 +32,12 @@
     top: 0 !important;
     margin: 0;
 
-    .App.affix &, .Composer & {
+    .App.affix & {
       position: fixed !important;
+    }
+    // The composer's own header, which moves with the visible part of the screen.
+    .App .Composer & {
+      position: absolute !important;
     }
 
     > .Button {
@@ -67,8 +71,11 @@
     inset-inline-end: 0;
     display: flex;
 
-    .App.affix &, .Composer & {
+    .App.affix & {
       position: fixed;
+    }
+    .App .Composer & {
+      position: absolute;
     }
 
     > .App-primaryControl {
