@@ -209,7 +209,7 @@ class ReportTest extends TestCase
     {
         $this->extend(
             (new Extend\Formatter())
-                ->configure(function ($config) {
+                ->configure(function ($config): void {
                     $config->BBCodes->addCustom('[hl]{TEXT}[/hl]', '<b>{TEXT}</b><script>window.loaded = true;</script>');
                     $config->BBCodes->addCustom('[ln]{TEXT}[/ln]', '<p>{TEXT}</p>');
                 })

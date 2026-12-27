@@ -48,7 +48,7 @@ class Ai implements ExtenderInterface
     {
         Feature::assertValidKey($key);
 
-        $this->features[] = compact('key', 'label', 'description') + ['system' => false];
+        $this->features[] = ['key' => $key, 'label' => $label, 'description' => $description] + ['system' => false];
 
         return $this;
     }
@@ -67,7 +67,7 @@ class Ai implements ExtenderInterface
     {
         Feature::assertValidKey($key);
 
-        $this->features[] = compact('key', 'label', 'description') + ['system' => true];
+        $this->features[] = ['key' => $key, 'label' => $label, 'description' => $description] + ['system' => true];
 
         return $this;
     }

@@ -19,14 +19,14 @@ namespace Flarum\ExtensionManager\Run;
  * manifests and vendor/ with a journal each. Neither journal knew about the
  * other's changes, so neither could put them back.
  *
- * Held only around the check and the creation, and while a run is undone.
+ * Held only around the check and the creation, and while a run is undone or retried.
  * Never waited for: a second start that finds it held is told an update is
  * already starting, rather than queued behind the first.
  */
 class StartLock
 {
     /** @var resource|null */
-    protected $handle = null;
+    protected $handle;
 
     public function __construct(
         protected string $lockDir,

@@ -43,7 +43,7 @@ use RuntimeException;
  * there is nothing to bridge. The bridge used to demand that migrate change
  * the recorded version, and undid every such update as a failure.
  */
-class CoreBridgeTest extends TestCase
+final class CoreBridgeTest extends TestCase
 {
     private string $dir;
 
@@ -103,7 +103,7 @@ class CoreBridgeTest extends TestCase
 
     public function test_a_failed_bridge_records_the_migrations_it_did_run_so_restore_reverses_them(): void
     {
-        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '[]'], null, function () {
+        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '[]'], null, function (): void {
             Container::getInstance()->make(ConnectionInterface::class)->table('migrations')->insert(['migration' => '2026_07_23_000000_add_email_bounce_to_users', 'extension' => null]);
         });
         $this->forum(recorded: '2.0.0-rc.8', onDisk: '2.0.0');
@@ -158,7 +158,7 @@ class CoreBridgeTest extends TestCase
         @mkdir($this->dir.'/project/vendor/flarum/core/migrations', 0775, true);
         file_put_contents($this->dir.'/project/vendor/flarum/core/migrations/2026_12_01_000000_irreversible.php', "<?php return ['up' => function () {}];\n");
 
-        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '[]'], null, function () {
+        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '[]'], null, function (): void {
             Container::getInstance()->make(ConnectionInterface::class)->table('migrations')->insert(['migration' => '2026_12_01_000000_irreversible', 'extension' => null]);
         });
         $this->forum(recorded: '2.0.0-rc.8', onDisk: '2.0.0');
@@ -193,7 +193,7 @@ class CoreBridgeTest extends TestCase
     {
         @mkdir($this->dir.'/project/vendor/flarum/core/migrations', 0775, true);
         file_put_contents($this->dir.'/project/vendor/flarum/core/migrations/2026_12_01_000000_irreversible.php', "<?php return ['up' => function () {}];\n");
-        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '[]'], null, function () {
+        $this->settings = new MigrateDropsMissing(['extensions_enabled' => '[]'], null, function (): void {
             Container::getInstance()->make(ConnectionInterface::class)->table('migrations')->insert(['migration' => '2026_12_01_000000_irreversible', 'extension' => null]);
         });
         $this->forum(recorded: '2.0.0-rc.8', onDisk: '2.0.0');
@@ -237,7 +237,7 @@ class CoreBridgeTest extends TestCase
         $failed = Run::fromArray(['id' => 'work', 'state' => 'running', 'phase' => 'apply', 'items' => ['swap'], 'index' => 0])
             ->failed('refused', 'apply → swap', time(), 'refused', 'apply', 'swap');
 
-        // StartController and UpdateCommand call this before the next run.
+        // RunStarter calls this before the next run.
         SavedManifests::afterFailedRun($failed, $this->dir.'/work', $this->dir.'/project');
 
         $this->assertSame('{"new":"lock for 2.0.0"}', file_get_contents($this->dir.'/project/composer.lock'));
@@ -271,12 +271,12 @@ class CoreBridgeTest extends TestCase
         $capsule = new Capsule();
         $capsule->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
         $db = $capsule->getConnection();
-        $db->getSchemaBuilder()->create('settings', function ($table) {
+        $db->getSchemaBuilder()->create('settings', function ($table): void {
             $table->string('key')->primary();
             $table->text('value')->nullable();
         });
         $db->table('settings')->insert(['key' => 'version', 'value' => $recorded]);
-        $db->getSchemaBuilder()->create('migrations', function ($table) {
+        $db->getSchemaBuilder()->create('migrations', function ($table): void {
             $table->increments('id');
             $table->string('migration');
             $table->string('extension')->nullable();
@@ -291,7 +291,7 @@ class CoreBridgeTest extends TestCase
         // Migrate runs right after the enabled list is read.
         if ($settings instanceof MigrateDropsMissing) {
             $db->setEventDispatcher(new \Illuminate\Events\Dispatcher());
-            $db->listen(function ($query) use ($settings) {
+            $db->listen(function ($query) use ($settings): void {
                 if (in_array('extensions_enabled', $query->bindings, true) && ! isset($this->migrated)) {
                     $this->migrated = true;
                     $settings->afterMigrate === null ?: $settings->set('extensions_enabled', $settings->afterMigrate);
@@ -372,7 +372,7 @@ class CoreBridgeTest extends TestCase
         $journal = new Journal(EnglishTranslator::make(), $this->dir.'/work/journal.jsonl');
         $php = new PhpBinary(EnglishTranslator::make(), PHP_BINARY, null, '', null, PHP_BINARY, 'cli', '');
 
-        $steps = new $class(
+        return new $class(
             EnglishTranslator::make(),
             $this->dir.'/project',
             $this->dir.'/work',
@@ -384,8 +384,6 @@ class CoreBridgeTest extends TestCase
             vendorPath: $this->dir.'/project/vendor',
             storagePath: $storage,
         );
-
-        return $steps;
     }
 }
 

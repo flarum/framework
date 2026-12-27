@@ -27,7 +27,8 @@
         "composer/composer": "^2.11.4"
     },
     "require-dev": {
-        "flarum/testing": "^2.1.0"
+        "flarum/testing": "^2.1.0",
+        "flarum/audit": "*"
     },
     "replace": {
         "ernestdefoe/millwright": "*"
@@ -35,6 +36,9 @@
     "extra": {
         "flarum-extension": {
             "title": "Extension Manager",
+            "optional-dependencies": [
+                "flarum/audit"
+            ],
             "icon": {
                 "name": "fas fa-box-open",
                 "backgroundColor": "#117187",

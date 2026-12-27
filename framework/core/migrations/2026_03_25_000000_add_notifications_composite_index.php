@@ -11,8 +11,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('notifications', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->table('notifications', function (Blueprint $table): void {
             // Composite index to support the unread/new notification count queries
             // issued on every page load. Without this, MySQL abandons the single-
             // column user_id index when one user owns a large fraction of the table
@@ -31,12 +31,12 @@ return [
         });
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // Found by its columns: installs from 2.0 may still have the name it was
         // first created with (see 2026_11_14_000000).
         foreach ($schema->getIndexes('notifications') as $index) {
             if ($index['columns'] === ['user_id', 'is_deleted', 'read_at', 'type']) {
-                $schema->table('notifications', function (Blueprint $table) use ($index) {
+                $schema->table('notifications', function (Blueprint $table) use ($index): void {
                     $table->dropIndex($index['name']);
                 });
             }

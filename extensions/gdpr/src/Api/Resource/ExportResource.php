@@ -51,7 +51,7 @@ class ExportResource extends Resource\AbstractDatabaseResource
             Endpoint\Endpoint::make('export')
                 ->route('POST', '/')
                 ->authenticated()
-                ->action(function (Context $context) {
+                ->action(function (Context $context): void {
                     $actor = $context->getActor();
                     $user = User::query()->where('id', Arr::get($context->body(), 'data.attributes.userId'))->firstOrFail();
 

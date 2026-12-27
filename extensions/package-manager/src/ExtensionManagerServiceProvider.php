@@ -11,20 +11,24 @@ namespace Flarum\ExtensionManager;
 
 use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\ExtensionManager\Discover\AbandonedList;
+use Flarum\ExtensionManager\Host\AfterResponse;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Continuation;
 use Flarum\ExtensionManager\Run\Drivers;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\StepsFactory;
 use Flarum\ExtensionManager\Work\ComposerStepsFactory;
 use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\Foundation\Config;
+use Flarum\Foundation\Event\ApplicationBooted;
 use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Contracts\Events\Dispatcher as Events;
 use Illuminate\Contracts\Queue\Factory as QueueFactory;
 
 class ExtensionManagerServiceProvider extends AbstractServiceProvider
@@ -38,6 +42,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
         Api\Controller\ReleaseNotesController::class,
         Api\Controller\StartController::class,
         Api\Controller\StateController::class,
+        Api\Controller\UpdatesController::class,
         Console\CheckCommand::class,
         Console\UpdateCommand::class,
     ];
@@ -143,18 +148,30 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
         });
     }
 
-    /** Continuation, when a run is waiting for a driver. One stat per web request otherwise. */
+    /** What waits for a web request: a run that ended to announce, one nobody drives to carry on. A stat for each otherwise. */
     public function boot(): void
     {
-        if (PHP_SAPI === 'cli' || ! Continuation::canFinishResponseEarly()) {
+        if (PHP_SAPI === 'cli') {
             return;
         }
 
         $runs = StorageDir::of($this->container->make(Paths::class)->storage).'/runs';
-        $id = Continuation::due($runs, time());
 
-        if ($id !== null) {
+        $this->announceEnds($runs);
+
+        if (AfterResponse::canFinishEarly() && ($id = Continuation::due($runs, time())) !== null) {
             $this->container->make(Continuation::class)->afterResponse($id, $runs);
         }
+    }
+
+    protected function announceEnds(string $runs): void
+    {
+        // Once everybody listens: a forum that fails to boot has nobody to tell.
+        $this->container->make(Events::class)->listen(ApplicationBooted::class, function () use ($runs): void {
+            // Only the one seen here: this request may undo it, and then has files of both versions loaded.
+            if (($ended = RunStore::ended($runs)) !== null && is_writable($runs)) {
+                AfterResponse::run(fn () => $this->container->make(RunAnnouncer::class)->announceEnded($ended));
+            }
+        });
     }
 }

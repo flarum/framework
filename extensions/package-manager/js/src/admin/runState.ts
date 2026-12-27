@@ -219,10 +219,7 @@ export function cardOffers(card: CardLike) {
      * Not for a library: nothing says whether the forum's config relies on it
      * (fof/redis is wired in config.php), so removing one could take the site down.
      *
-     * Not beside an update either: Update and Remove together wrapped the
-     * card's foot onto a second line, and with a newer version waiting the
-     * update is the action that matters. Remove comes back once it is current
-     * (ClaudiusH, 2026-10-10).
+     * Not beside an update either: both buttons don't fit the card's foot on one line.
      */
     remove: !card.library && !card.enabled && !card.pathInstall && !hasUpdate,
   };
@@ -272,7 +269,7 @@ export function canStop(run: RunLike | null | undefined): boolean {
 }
 
 /**
- * Whether the panel still shows "Stopping…": only for the run the Stop was
+ * Whether the Stop button still shows it is waiting: only for the run the Stop was
  * pressed on, and only while that run can still be stopped. A stop the run
  * no longer honours, or the next run, must get a working Stop button again.
  */

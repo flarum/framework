@@ -91,7 +91,7 @@ class LessParseCacheTest extends TestCase
         $compiler->setCacheDir($this->cacheDir);
         $compiler->setImportDirs([$this->tmpDir => '']);
         $compiler->setCustomFunctions($customFunctions);
-        $compiler->addSources(function (SourceCollector $sources) use ($source, $customLess) {
+        $compiler->addSources(function (SourceCollector $sources) use ($source, $customLess): void {
             $sources->addFile($source);
 
             if ($customLess !== null) {
@@ -184,10 +184,10 @@ class LessParseCacheTest extends TestCase
     {
         $settings = m::mock(SettingsRepositoryInterface::class);
         $settings->shouldReceive('get')->andReturnUsing(fn ($key) => $this->savedSettings[$key] ?? null);
-        $settings->shouldReceive('set')->andReturnUsing(function ($key, $value) {
+        $settings->shouldReceive('set')->andReturnUsing(function ($key, $value): void {
             $this->savedSettings[$key] = $value;
         });
-        $settings->shouldReceive('delete')->andReturnUsing(function ($key) {
+        $settings->shouldReceive('delete')->andReturnUsing(function ($key): void {
             unset($this->savedSettings[$key]);
         });
 

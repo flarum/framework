@@ -13,7 +13,7 @@ use Flarum\OAuthProvider\Models\Client;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ClientModelTest extends TestCase
+final class ClientModelTest extends TestCase
 {
     #[Test]
     public function hasRedirectUri_matches_exact_uri(): void

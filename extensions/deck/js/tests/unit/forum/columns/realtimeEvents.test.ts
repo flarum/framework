@@ -6,10 +6,10 @@ import { boot, discussionData, postData } from '../helpers';
 beforeAll(() => boot());
 
 describe('subjectPost', () => {
-  // Realtime sends post events as the post's discussion, which includes the
-  // discussion's own first and last posts: the subject is the one appended last.
-  it('is the post appended last to a post event', () => {
-    const payload = { data: discussionData('1'), included: [postData('1', '1'), postData('7', '1')] };
+  // Realtime sends post events as the post's discussion, whose first and
+  // last posts can be included too, after the post the event is about.
+  it('is the first post of a post event, not the discussion’s own', () => {
+    const payload = { data: discussionData('1'), included: [postData('7', '1'), discussionData('1'), postData('1', '1'), postData('8', '1')] };
 
     app.store.pushPayload(payload as any);
 

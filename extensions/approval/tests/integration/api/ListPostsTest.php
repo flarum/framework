@@ -36,7 +36,7 @@ class ListPostsTest extends TestCase
     {
         $response = $this->send(
             $this
-                ->request('GET', '/api/posts', compact('authenticatedAs'))
+                ->request('GET', '/api/posts', ['authenticatedAs' => $authenticatedAs])
                 ->withQueryParams([
                     'filter' => [
                         'discussion' => 7
@@ -56,7 +56,7 @@ class ListPostsTest extends TestCase
     {
         $response = $this->send(
             $this
-                ->request('GET', '/api/posts', compact('authenticatedAs'))
+                ->request('GET', '/api/posts', ['authenticatedAs' => $authenticatedAs])
                 ->withQueryParams([
                     'filter' => [
                         'discussion' => 7

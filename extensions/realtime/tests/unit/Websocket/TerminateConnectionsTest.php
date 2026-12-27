@@ -25,7 +25,7 @@ use Pusher\Pusher;
 use Ratchet\ConnectionInterface;
 use stdClass;
 
-class TerminateConnectionsTest extends TestCase
+final class TerminateConnectionsTest extends TestCase
 {
     private const APP_ID = '1';
     private const APP_KEY = 'test-app-key';
@@ -589,7 +589,7 @@ class TerminateConnectionsTest extends TestCase
         $payload->auth = self::APP_KEY.':'.hash_hmac('sha256', $signed, self::APP_SECRET);
 
         $subscribed = null;
-        $this->manager->subscribeToChannel($connection, $channel, $payload)->then(function ($result) use (&$subscribed) {
+        $this->manager->subscribeToChannel($connection, $channel, $payload)->then(function ($result) use (&$subscribed): void {
             $subscribed = $result;
         });
 

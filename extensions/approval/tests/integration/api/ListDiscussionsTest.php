@@ -35,7 +35,7 @@ class ListDiscussionsTest extends TestCase
     public function can_only_see_approved_if_not_allowed_to_approve(?int $authenticatedAs)
     {
         $response = $this->send(
-            $this->request('GET', '/api/discussions', compact('authenticatedAs'))
+            $this->request('GET', '/api/discussions', ['authenticatedAs' => $authenticatedAs])
         );
 
         $body = json_decode($response->getBody()->getContents(), true);
@@ -49,7 +49,7 @@ class ListDiscussionsTest extends TestCase
     public function can_see_unapproved_if_allowed_to_approve(int $authenticatedAs)
     {
         $response = $this->send(
-            $this->request('GET', '/api/discussions', compact('authenticatedAs'))
+            $this->request('GET', '/api/discussions', ['authenticatedAs' => $authenticatedAs])
         );
 
         $body = json_decode($response->getBody()->getContents(), true);

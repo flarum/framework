@@ -141,7 +141,7 @@ class DeleteTest extends TestCase
         /** @var Reset|null $firedEvent */
         $firedEvent = null;
 
-        $this->app()->getContainer()->make(Dispatcher::class)->listen(Reset::class, function (Reset $event) use (&$firedEvent) {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(Reset::class, function (Reset $event) use (&$firedEvent): void {
             $firedEvent = $event;
         });
 

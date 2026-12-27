@@ -14,7 +14,7 @@ use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ChangeEmailTest extends TestCase
+final class ChangeEmailTest extends TestCase
 {
     #[Test]
     public function each_event_keeps_the_addresses_for_that_change(): void

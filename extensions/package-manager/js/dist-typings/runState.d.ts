@@ -170,7 +170,7 @@ export declare function isSwappingAnswer(status: number | null, body: unknown, h
 /** Stop is offered only before any file has moved (Run\Stopping::PHASES). */
 export declare function canStop(run: RunLike | null | undefined): boolean;
 /**
- * Whether the panel still shows "Stopping…": only for the run the Stop was
+ * Whether the Stop button still shows it is waiting: only for the run the Stop was
  * pressed on, and only while that run can still be stopped. A stop the run
  * no longer honours, or the next run, must get a working Stop button again.
  */

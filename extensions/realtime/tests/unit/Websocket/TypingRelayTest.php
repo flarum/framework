@@ -26,9 +26,8 @@ use stdClass;
  * can see the discussion) and the identified channel (only holders of
  * `user.viewLastSeenAt`). See Message::relayTyping().
  */
-class TypingRelayTest extends TestCase
+final class TypingRelayTest extends TestCase
 {
-    private const DISCUSSION = 42;
     private const CHANNEL = 'private-typing=42';
     private const IDENTIFIED = 'private-typingIdentified=42';
 
@@ -103,7 +102,7 @@ class TypingRelayTest extends TestCase
     {
         $identity = $this->createStub(TypingIdentity::class);
         $identity->method('for')->willReturn(
-            $displayName === null ? null : compact('displayName', 'discloseOnline')
+            $displayName === null ? null : ['displayName' => $displayName, 'discloseOnline' => $discloseOnline]
         );
 
         $this->container->instance(TypingIdentity::class, $identity);

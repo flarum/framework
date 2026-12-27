@@ -43,7 +43,7 @@ class Settings implements ExtenderInterface
      */
     public function serializeToForum(string $attributeName, string $key, callable|string|null $callback = null): self
     {
-        $this->settings[$key] = compact('attributeName', 'callback');
+        $this->settings[$key] = ['attributeName' => $attributeName, 'callback' => $callback];
 
         return $this;
     }
@@ -91,7 +91,7 @@ class Settings implements ExtenderInterface
      */
     public function registerLessConfigVar(string $configName, string $key, callable|string|null $callback = null): self
     {
-        $this->lessConfigs[$configName] = compact('key', 'callback');
+        $this->lessConfigs[$configName] = ['key' => $key, 'callback' => $callback];
 
         return $this;
     }
@@ -149,14 +149,12 @@ class Settings implements ExtenderInterface
             });
         }
 
-        if ($this->resetWhen !== []) {
-            foreach ($this->resetWhen as $key => $callback) {
-                Arr::set(
-                    SetSettingsController::$resetWhen,
-                    $key,
-                    ContainerUtil::wrapCallback($callback, $container)
-                );
-            }
+        foreach ($this->resetWhen as $key => $callback) {
+            Arr::set(
+                SetSettingsController::$resetWhen,
+                $key,
+                ContainerUtil::wrapCallback($callback, $container)
+            );
         }
 
         if ($this->settings !== []) {
@@ -196,7 +194,7 @@ class Settings implements ExtenderInterface
         }
 
         if ($this->resetJsCacheFor !== []) {
-            $container->afterResolving(WhenSavingSettings::class, function (WhenSavingSettings $whenSavingSettings) {
+            $container->afterResolving(WhenSavingSettings::class, function (WhenSavingSettings $whenSavingSettings): void {
                 $whenSavingSettings->resetJsCacheFor($this->resetJsCacheFor);
             });
         }

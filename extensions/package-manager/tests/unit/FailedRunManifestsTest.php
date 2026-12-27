@@ -9,12 +9,13 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
-use Flarum\ExtensionManager\Api\Controller\StartController;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Config\Repositories;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
@@ -27,8 +28,9 @@ use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\Client;
+use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
+use Psr\Log\NullLogger;
 use RuntimeException;
 
 /**
@@ -41,7 +43,7 @@ use RuntimeException;
  * finished "nothing to update" while vendor/ still had the old code, and the
  * update check read the same lock and agreed.
  */
-class FailedRunManifestsTest extends TestCase
+final class FailedRunManifestsTest extends TestCase
 {
     private string $dir;
     private string $work;
@@ -432,19 +434,10 @@ class FailedRunManifestsTest extends TestCase
             }
         };
 
-        $reflection = new ReflectionClass(StartController::class);
-        $controller = $reflection->newInstanceWithoutConstructor();
+        $paths = new Paths(['base' => $base, 'public' => $base, 'storage' => $base.'/storage', 'vendor' => $base.'/vendor']);
+        $runner = new StepRunner($translator, $store, $steps, fn (): int => time());
 
-        foreach ([
-            'translator' => $translator,
-            'runs' => $store,
-            'runner' => new StepRunner($translator, $store, $steps, fn (): int => time()),
-            'paths' => new Paths(['base' => $base, 'public' => $base, 'storage' => $base.'/storage', 'vendor' => $base.'/vendor']),
-        ] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($controller, $value);
-        }
-
-        $reflection->getMethod('begin')->invoke($controller, ['acme/widget'], 'update', []);
+        (new RunStarter($translator, $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger())))->start(['acme/widget']);
     }
 
     private function delete(string $path): void

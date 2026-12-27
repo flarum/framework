@@ -764,7 +764,11 @@ class UserResource extends AbstractDatabaseResource
     {
         $contents = $this->retrieveAvatarFromUrl($url);
 
-        if ($contents === null || ! $this->withinMaxResolution($contents)) {
+        if (
+            $contents === null
+            || ! $this->withinMaxResolution($contents)
+            || ! $this->imageValidator->allowsContents($contents)
+        ) {
             return null;
         }
 

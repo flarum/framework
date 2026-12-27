@@ -108,7 +108,7 @@ class GroupPermissionCacheTest extends TestCase
     {
         $this->app();
 
-        $queries = $this->countPermissionQueries(function () {
+        $queries = $this->countPermissionQueries(function (): void {
             foreach ([10, 11, 12, 13] as $id) {
                 // A fresh instance per user, as relationship hydration produces
                 // during serialization — the per-instance memo cannot help here.
@@ -126,7 +126,7 @@ class GroupPermissionCacheTest extends TestCase
     {
         $this->app();
 
-        $queries = $this->countPermissionQueries(function () {
+        $queries = $this->countPermissionQueries(function (): void {
             $shared = User::query()->findOrFail(10);
             $this->assertContains('custom.five', $shared->getPermissions());
 
@@ -189,14 +189,14 @@ class GroupPermissionCacheTest extends TestCase
         // should be invalidated.
         Permission::unguarded(fn () => Permission::query()->create(['group_id' => 6, 'permission' => 'custom.six-later']));
 
-        $queries = $this->countPermissionQueries(function () {
+        $queries = $this->countPermissionQueries(function (): void {
             // Untouched set: must be served from cache, no new query.
             $this->assertNotContains('custom.six-later', User::query()->findOrFail(11)->getPermissions());
         });
 
         $this->assertSame(0, $queries, 'A permission change to another group must not evict unrelated cached sets.');
 
-        $queries = $this->countPermissionQueries(function () {
+        $queries = $this->countPermissionQueries(function (): void {
             // Affected set: must be reloaded and reflect the change.
             $this->assertContains('custom.six-later', User::query()->findOrFail(14)->getPermissions());
         });
@@ -271,7 +271,7 @@ class GroupPermissionCacheTest extends TestCase
     {
         $this->app();
 
-        $queries = $this->countPermissionQueries(function () {
+        $queries = $this->countPermissionQueries(function (): void {
             $unconfirmed = User::query()->findOrFail(15);
             $permissions = $unconfirmed->getPermissions();
 

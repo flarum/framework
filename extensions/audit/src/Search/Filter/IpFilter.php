@@ -45,7 +45,7 @@ class IpFilter implements FilterInterface
 
         $values = array_map(trim(...), $this->asStringArray($value));
 
-        $matchesAny = function (Builder $query) use ($values) {
+        $matchesAny = function (Builder $query) use ($values): void {
             foreach ($values as $value) {
                 $query->orWhere(fn (Builder $query) => $this->matches($query, $value));
             }

@@ -48,7 +48,7 @@ class ExtensionToggleTest extends TestCase
     #[DataProvider('toggleEvents')]
     public function toggling_an_extension_rebuilds_the_formatter(string $event)
     {
-        $this->extend((new Extend\Formatter)->configure(function ($config) {
+        $this->extend((new Extend\Formatter)->configure(function ($config): void {
             if ($this->boldEnabled) {
                 $config->BBCodes->addFromRepository('B');
             }

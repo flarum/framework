@@ -1,22 +1,23 @@
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
+import Stream from 'flarum/common/utils/Stream';
 import type Mithril from 'mithril';
 import type { ConfigPayload, Repository as Repo, StoredCredential as Stored } from '../types';
 export default class SourcesTab extends Component {
     protected loading: boolean;
-    protected saving: boolean;
+    /** The change waiting for the server. */
+    protected saving: string | null;
     protected data: ConfigPayload | null;
     /** Why the settings could not be read at all, when they could not. */
     protected loadError: string | null;
     protected repoType: string;
-    protected repoUrl: string;
-    protected filter: string;
-    protected confirmRepo: string | null;
+    protected repoUrl: Stream<string>;
+    protected filter: Stream<string>;
     protected authKind: string;
-    protected authHost: string;
-    protected authUser: string;
-    protected authSecret: string;
+    protected authHost: Stream<string>;
+    protected authUser: Stream<string>;
+    protected authSecret: Stream<string>;
     protected reveal: boolean;
-    protected confirmAuth: string | null;
+    protected readonly secretId: string;
     oninit(vnode: Mithril.Vnode<ComponentAttrs, this>): void;
     view(): JSX.Element;
     /**
@@ -26,38 +27,45 @@ export default class SourcesTab extends Component {
      */
     overview(data: ConfigPayload): JSX.Element;
     repositories(data: ConfigPayload): JSX.Element;
+    /** A heading with how many there are beside it. */
+    counted(label: Mithril.Children, count: number): Mithril.Children;
     /**
-     * Grouped by owner and host, so "ernestdefoe · github.com" is said once
-     * instead of twenty-two times. Most forums keep their private extensions
-     * under one account, and the repeated half of every row was the clutter.
+     * Grouped by owner and host, so each is named once: most forums keep their
+     * private extensions under one account.
      */
     groups(repos: Repo[]): {
         key: string;
         owner: string;
         where: string;
         icon: string;
-        tone: string;
         repos: Repo[];
     }[];
     repoTile(r: Repo, owner: string): JSX.Element;
+    removeRepository(r: Repo, name: string): void;
     /** A repository type's name: "Git repository", "Folder on this server"… */
     typeLabel(type: string): string;
     addRepo(data: ConfigPayload, repos: Repo[]): JSX.Element;
     stability(data: ConfigPayload): JSX.Element;
     credentials(data: ConfigPayload): JSX.Element;
     authRow(c: Stored): JSX.Element;
-    /**
-     * Every credential kind links to the page that makes one. A field that asks
-     * for a token without saying where tokens come from sends somebody to search
-     * GitHub's settings for the right screen and the right scope.
-     */
+    /** What kind of credential it is, and whose: one host can have several. */
+    credentialKind(c: Stored): Mithril.Children;
+    /** Replacing is entering a new value for the same host, so the form is filled in and waits for the secret. */
+    replaceCredential(c: Stored): void;
+    removeCredential(c: Stored): void;
+    /** Where to make the chosen kind of token, when that is known. */
     tokenLink(): {
         href: string;
         label: string;
     } | null;
     pickKind(k: string): void;
     addAuth(kinds: string[]): JSX.Element;
+    saveCredential(): void;
     revealLabel(): string;
     load(): void;
-    send(body: Record<string, unknown>, after?: () => void): void;
+    /** Whether a change other than this one is waiting for the server. */
+    busyWithout(action: string): boolean;
+    send(body: {
+        action: string;
+    } & Record<string, unknown>, after?: () => void): void;
 }

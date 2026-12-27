@@ -61,7 +61,7 @@ class RouteCollection
             throw new \RuntimeException("Route $name already exists");
         }
 
-        $this->routes[$name] = $this->pendingRoutes[$name] = compact('method', 'path', 'handler');
+        $this->routes[$name] = $this->pendingRoutes[$name] = ['method' => $method, 'path' => $path, 'handler' => $handler];
 
         return $this;
     }

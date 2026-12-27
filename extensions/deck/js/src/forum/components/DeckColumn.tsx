@@ -30,9 +30,9 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
   protected resizing: { startX: number; startShown: number; others: number; row: number } | null = null;
   protected previousTop = 0;
 
-  /** The first row in view before an update, and how far down the content it started. */
-  protected topRow: HTMLElement | null = null;
-  protected topRowOffset = 0;
+  /** The rows down to the last one in view, before an update, and how far down the content each in view started. */
+  protected rows: HTMLElement[] = [];
+  protected rowOffsets = new Map<HTMLElement, number>();
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -63,13 +63,17 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
     this.previousHeight = body.scrollHeight;
     this.previousTop = body.scrollTop;
 
-    this.topRow = null;
-
     if (this.attrs.column.hasTopInsert() && this.previousTop > 0) {
-      const top = body.getBoundingClientRect().top;
+      const { top, bottom } = body.getBoundingClientRect();
 
-      this.topRow = Array.from(body.querySelectorAll<HTMLElement>('li[data-id]')).find((row) => row.getBoundingClientRect().bottom > top) ?? null;
-      this.topRowOffset = this.topRow ? this.offsetOf(this.topRow) : 0;
+      for (const row of body.querySelectorAll<HTMLElement>('li[data-id]')) {
+        const rect = row.getBoundingClientRect();
+
+        if (rect.top >= bottom) break;
+
+        this.rows.push(row);
+        if (rect.bottom > top) this.rowOffsets.set(row, rect.top - top + this.previousTop);
+      }
     }
   }
 
@@ -80,12 +84,33 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
     // their place; someone at the top sees them appear.
     if (this.attrs.column.consumeTopInsert() && this.previousTop > 0) {
       const body = this.body();
-      const moved = this.topRow?.isConnected ? this.offsetOf(this.topRow) - this.topRowOffset : -1;
 
-      // Items below pinned ones may be under the row being read, so go by how
-      // far it moved. Not if it moved up: then it's what went to the top.
-      body.scrollTop = this.previousTop + (moved >= 0 ? moved : body.scrollHeight - this.previousHeight);
+      body.scrollTop = this.previousTop + (this.rowsMovedBy() ?? body.scrollHeight - this.previousHeight);
     }
+
+    this.rows = [];
+    this.rowOffsets.clear();
+  }
+
+  /**
+   * How far the row being read moved: what went to the top may be under it,
+   * below pinned ones. If it went to the top itself, it goes by the next row in
+   * view. Null if there is none to go by.
+   */
+  protected rowsMovedBy(): number | null {
+    const kept = this.rows.filter((row) => row.isConnected);
+
+    for (const [index, row] of kept.entries()) {
+      if (!this.rowOffsets.has(row)) continue;
+
+      const moved = this.offsetOf(row) - this.rowOffsets.get(row)!;
+      // Moving up isn't enough to tell: something above it may have been removed.
+      const passed = kept.slice(0, index).some((above) => row.compareDocumentPosition(above) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+      if (moved > -1 || !passed) return moved;
+    }
+
+    return null;
   }
 
   /** How far down the column's content a row starts, wherever it is scrolled to. */

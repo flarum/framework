@@ -43,6 +43,21 @@ export interface UpdateHint {
   notes?: string;
 }
 
+/** An out-of-date package, as the dashboard's alert names it. */
+export interface PendingUpdate {
+  package: string;
+  name: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface PendingUpdatesPayload {
+  available: PendingUpdate[];
+  checkedAt: number | null;
+  /** How many packages no repository could answer for. */
+  uncheckable: number;
+}
+
 export interface Updates {
   available: Record<string, UpdateHint>;
   checkedAt: number | null;

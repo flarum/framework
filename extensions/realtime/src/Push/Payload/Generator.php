@@ -120,14 +120,9 @@ class Generator
             $postContents = (string) $postResponse->getBody();
             $decodedPostContents = json_decode($postContents, true);
 
-            // The post and the records its own relationships point at. A
-            // relationship is only usable if the record it points at is
-            // present: the client resolves relations through its store, so a
-            // pointer to a record that never arrived resolves to nothing and
-            // the relation reads as absent. Only `data` was kept, so the post
-            // linked data it did not carry — invisible for relations the
-            // discussion half supplies anyway (authors, tags), but not for
-            // anything the post alone has.
+            // The post comes first, so that clients can tell which one this is
+            // about. The records its relationships point at come with it, as
+            // the client resolves relations through its store.
             $fromPost = array_merge(
                 isset($decodedPostContents['data']) ? [$decodedPostContents['data']] : [],
                 $decodedPostContents['included'] ?? []

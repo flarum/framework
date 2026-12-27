@@ -9,9 +9,8 @@
 
 namespace Flarum\ExtensionManager\Run;
 
+use Flarum\ExtensionManager\Host\AfterResponse;
 use Flarum\ExtensionManager\Work\InProcess;
-use Flarum\Locale\LocaleManager;
-use Flarum\Settings\SettingsRepositoryInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -85,28 +84,14 @@ class Continuation
         }
     }
 
-    public static function canFinishResponseEarly(): bool
-    {
-        return function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request');
-    }
-
     public function afterResponse(string $id, string $runsDir): void
     {
         @touch($runsDir.'/live.attempt');
 
-        register_shutdown_function(function () use ($id, $runsDir): void {
-            if (function_exists('fastcgi_finish_request')) {
-                fastcgi_finish_request();
-            } elseif (function_exists('litespeed_finish_request')) {
-                litespeed_finish_request();
-            }
-
-            ignore_user_abort(true);
+        AfterResponse::run(function () use ($id, $runsDir): void {
             InProcess::raiseLimits();
 
             try {
-                // The log is the admin's: not in the language of whoever came by.
-                resolve(LocaleManager::class)->setLocale(resolve(SettingsRepositoryInterface::class)->get('default_locale', 'en'));
                 $this->drive($id, time() + self::BUDGET_SECONDS, $runsDir);
             } catch (\Throwable $e) {
                 // The response is already gone; the run's own record holds any step's failure.

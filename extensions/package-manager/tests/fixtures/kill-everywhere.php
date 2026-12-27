@@ -33,6 +33,9 @@ use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunActors;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepJob;
 use Flarum\ExtensionManager\Run\StepRunner;
@@ -376,8 +379,10 @@ function drive(): void
 
 function undo(): void
 {
-    container();
-    $controller = new class(resolve(TranslatorInterface::class), resolve(RunStore::class), resolve(Paths::class)) extends RollbackController {
+    $runner = container();
+    $announcer = new RunAnnouncer(resolve(RunStore::class), new \Illuminate\Events\Dispatcher(), new \Psr\Log\NullLogger());
+    $starter = new RunStarter(resolve(TranslatorInterface::class), resolve(RunStore::class), $runner, resolve(Paths::class), $announcer);
+    $controller = new class(resolve(TranslatorInterface::class), resolve(RunStore::class), resolve(Paths::class), $starter) extends RollbackController {
         protected function composer(): ComposerRunner
         {
             return new FakeComposer($this->translator, $this->paths->base);
@@ -458,11 +463,11 @@ function build(bool $core): void
 
     touch(site('db.sqlite'));
     $db = db();
-    $db->getSchemaBuilder()->create('settings', function ($t) {
+    $db->getSchemaBuilder()->create('settings', function ($t): void {
         $t->string('key')->primary();
         $t->text('value')->nullable();
     });
-    $db->getSchemaBuilder()->create('migrations', function ($t) {
+    $db->getSchemaBuilder()->create('migrations', function ($t): void {
         $t->increments('id');
         $t->string('migration');
         $t->string('extension')->nullable();
@@ -561,7 +566,7 @@ function brokenNow(bool $core): array
  *
  * @return list<string>
  */
-function brokenAfter(bool $core): array
+function brokenAfter(bool $core, bool $undo): array
 {
     $broken = brokenNow($core);
     $tree = tree($core);
@@ -584,6 +589,16 @@ function brokenAfter(bool $core): array
         $broken[] = "the old packages are in place but the run reads {$run['state']} at {$run['phase']}";
     }
 
+    // An undo that never started leaves the update as it was announced before it.
+    $announced = json_decode((string) @file_get_contents(site('storage/extension-manager/runs/'.RunStore::ENDED)), true)['state'] ?? null;
+    if ($announced !== $run['state'] && ! ($announced === null && $run['state'] === Run::DONE && $undo)) {
+        $broken[] = "the run reads {$run['state']}, but ".($announced ?? 'nothing').' is announced';
+    }
+
+    if ($undo && $run['state'] === Run::ROLLBACK && ! (new RunActors(site('storage/extension-manager/runs/'.RUN)))->has(RunActors::UNDONE)) {
+        $broken[] = 'the undo is announced as an automatic one';
+    }
+
     if ($core) {
         $db = db();
         $probe = $db->getSchemaBuilder()->hasTable('probe');
@@ -600,7 +615,7 @@ function aftermath(string $queue, bool $updaterExpected): array
 {
     $broken = [];
     // The queue hands the dead worker's job out again and Laravel fails it.
-    $fail = fn () => process(function () {
+    $fail = fn () => process(function (): void {
         container();
         (new StepJob(RUN))->failed(new \RuntimeException('has been attempted too many times'));
     });
@@ -610,7 +625,7 @@ function aftermath(string $queue, bool $updaterExpected): array
 
     $queue === 'queue first' && $threw('the queue', $fail());
 
-    $queue === 'command line' && $threw('the command line', process(function () {
+    $queue === 'command line' && $threw('the command line', process(function (): void {
         container();
         resolve(RunStore::class)->load(RUN)->isFinished() || drive();
     }));
@@ -636,7 +651,7 @@ function aftermath(string $queue, bool $updaterExpected): array
     ! $updaterExpected && ($updated[0] ?? null) === 'updated' && $broken[] = 'visitors got the "Update Flarum" page';
 
     SiteSteps::$migrateFails = false;
-    $threw('the admin page', process(function () {
+    $threw('the admin page', process(function (): void {
         container();
         $run = resolve(RunStore::class)->load(RUN);
         $run->isFinished() || drive();
@@ -644,7 +659,7 @@ function aftermath(string $queue, bool $updaterExpected): array
     }));
 
     // The next Start. The lock is as old as the plan that wrote it.
-    $threw('the next start', process(function () {
+    $threw('the next start', process(function (): void {
         touch(site('composer.lock'), time() - 600);
         container();
         SavedManifests::afterFailedRun(resolve(RunStore::class)->load(RUN), site('storage/extension-manager/runs/'.RUN), Kill::$site);
@@ -718,7 +733,7 @@ for ($n = 1;; $n++) {
                 $now = array_merge($now, brokenNow($core));
             }
 
-            foreach (array_merge($now, aftermath($queue, $failing), brokenAfter($core)) as $problem) {
+            foreach (array_merge($now, aftermath($queue, $failing), brokenAfter($core, $undo)) as $problem) {
                 $broken[] = "killed before operation $n".($m > 0 ? ", the next visit before its operation $m" : '').", $queue: $problem";
             }
 

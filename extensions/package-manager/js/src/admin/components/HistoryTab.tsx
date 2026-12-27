@@ -1,6 +1,8 @@
 import app from 'flarum/admin/app';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import Button from 'flarum/common/components/Button';
+import Placeholder from 'flarum/common/components/Placeholder';
+import fullTime from 'flarum/common/helpers/fullTime';
 import type { HistoryEntry, Installed, RunState } from '../types';
 
 export interface HistoryTabAttrs extends ComponentAttrs {
@@ -12,16 +14,12 @@ export interface HistoryTabAttrs extends ComponentAttrs {
   onundo?: () => void;
 }
 
-/**
- * What changed on this forum, and when — the "recently updated" list an app
- * store keeps. Read from storage/extension-manager/history.json (see History.php).
- */
+/** What changed on this forum, and when. */
 export default class HistoryTab extends Component<HistoryTabAttrs> {
   view() {
     const history = this.attrs.history || [];
 
-    if (!history.length)
-      return <div className="ExtensionManager-empty">{app.translator.trans('flarum-extension-manager.admin.sections.queue.none')}</div>;
+    if (!history.length) return <Placeholder text={app.translator.trans('flarum-extension-manager.admin.sections.queue.none')} />;
 
     const names: Record<string, string> = {};
     (this.attrs.installed || []).forEach((e) => (names[e.package] = e.name));
@@ -33,21 +31,18 @@ export default class HistoryTab extends Component<HistoryTabAttrs> {
           // The packages somebody asked for lead; what came along with them follows.
           const requested = entry.requested || [];
           const changes = [...(entry.changes || [])].sort((a, b) => Number(requested.includes(b.package)) - Number(requested.includes(a.package)));
-          const when = dayjs(entry.at * 1000);
 
           return (
             <li key={entry.id} className={'ExtensionManager-historyItem is-' + entry.state}>
               <div className="ExtensionManager-historyHead">
                 <span className={'ExtensionManager-tag' + this.tone(entry.state)}>{this.outcome(entry)}</span>
-                <time datetime={when.toISOString()} title={when.format('LLLL')}>
-                  {when.format('LLL')}
-                </time>
+                {fullTime(new Date(entry.at * 1000))}
               </div>
               <ul className="ExtensionManager-historyChanges">
                 {changes.length ? (
                   changes.map((c) => (
                     <li key={c.package}>
-                      <b>{names[c.package] || c.package}</b> <span className="ExtensionManager-pkg">{c.package}</span>{' '}
+                      <b>{names[c.package] || c.package}</b> {names[c.package] ? <span className="ExtensionManager-pkg">{c.package} </span> : null}
                       <span className="ExtensionManager-historyVersions">
                         {c.op === 'add' ? (
                           app.translator.trans('flarum-extension-manager.admin.sections.queue.new_version', { version: c.to })
@@ -69,13 +64,9 @@ export default class HistoryTab extends Component<HistoryTabAttrs> {
                 </div>
               ) : null}
               {entry.id === this.attrs.undoable && this.attrs.onundo ? (
-                <div className="ExtensionManager-runActions">
-                  <Button className="Button" disabled={this.attrs.rollingBack} onclick={() => this.attrs.onundo?.()}>
-                    {this.attrs.rollingBack
-                      ? app.translator.trans('flarum-extension-manager.admin.run.rolling_back')
-                      : app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
-                  </Button>
-                </div>
+                <Button className="Button ExtensionManager-historyUndo" loading={this.attrs.rollingBack} onclick={() => this.attrs.onundo?.()}>
+                  {app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
+                </Button>
               ) : null}
             </li>
           );
@@ -96,6 +87,6 @@ export default class HistoryTab extends Component<HistoryTabAttrs> {
   }
 
   protected tone(state: RunState): string {
-    return state === 'done' ? ' ExtensionManager-tag--ok' : state === 'failed' ? ' ExtensionManager-tag--warn' : ' ExtensionManager-tag--muted';
+    return state === 'done' ? ' ExtensionManager-tag--ok' : state === 'failed' ? ' ExtensionManager-tag--warn' : '';
   }
 }

@@ -59,11 +59,11 @@ class Group extends AbstractModel
     {
         parent::boot();
 
-        static::deleted(function (self $group) {
+        static::deleted(function (self $group): void {
             $group->raise(new Deleted($group));
         });
 
-        static::creating(function (self $group) {
+        static::creating(function (self $group): void {
             $group->raise(new Created($group));
         });
     }

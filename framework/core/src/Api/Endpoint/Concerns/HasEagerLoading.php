@@ -185,7 +185,7 @@ trait HasEagerLoading
                 $callback = $callbacks[$path] ?? null;
                 $fields = $this->relationshipFields($owners, $segment, $context);
 
-                $scoped[$path] = function (Relation $query) use ($fields, $parents, $context, $callback) {
+                $scoped[$path] = function (Relation $query) use ($fields, $parents, $context, $callback): void {
                     $field = $this->fieldForRelation($query, $fields, $parents, $context);
 
                     // A relationship marked withoutRelatedScope() is read by
@@ -350,12 +350,10 @@ trait HasEagerLoading
 
     protected function compileWhereEagerLoads(Context $context): array
     {
-        $relations = array_map(
+        return array_map(
             callback: fn ($callable): Closure => fn ($query) => $callable($query, $context),
             array: $this->loadRelationWhere
         );
-
-        return $relations;
     }
 
     /**

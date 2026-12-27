@@ -16,7 +16,7 @@ trait ValidatesMailSettings
      */
     protected function noWhitespace(): callable
     {
-        return function ($attribute, $value, $fail) {
+        return function ($attribute, $value, $fail): void {
             if ($value !== trim($value)) {
                 $fail('The '.str_replace('_', ' ', $attribute).' must not contain leading or trailing whitespace.');
             }

@@ -31,7 +31,7 @@ trait HasIconImage
 {
     public static function bootHasIconImage(): void
     {
-        static::deleted(function (self $model) {
+        static::deleted(function (self $model): void {
             $path = $model->getRawOriginal('icon_image_path');
 
             if ($path) {

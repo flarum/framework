@@ -22,7 +22,7 @@ class Discussions extends Type
             ->where('user_id', $this->user->id)
             ->where('is_private', false) // We don't export discussions marked as private, extensions which handle the private flag must export as neccessary
             ->whereVisibleTo($this->user)
-            ->eachById(function (Discussion $discussion) use (&$exportData) {
+            ->eachById(function (Discussion $discussion) use (&$exportData): void {
                 $exportData[] = ["discussions/discussion-{$discussion->id}.json" => $this->encodeForExport($this->sanitize($discussion))];
             });
 

@@ -15,5 +15,5 @@ export default class ChangePasswordModal<CustomAttrs extends IFormModalAttrs = I
     requestBody(): {
         email: string | undefined;
     };
-    onerror(error: RequestError): void;
+    onerror(error: RequestError): false | void | Promise<false | void>;
 }

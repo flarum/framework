@@ -1151,7 +1151,7 @@ class ComposerSteps implements Steps
          * updater is broken; the real cause was irmmr/flarum-ext-rtl's frozen
          * copy of LessCompiler (ClaudiusH, 2026-10-18).
          */
-        $culprit = CoreOverrides::culpritFor((string) $why.' '.$result['why'], $this->coreOverrides());
+        $culprit = CoreOverrides::culpritFor($why.' '.$result['why'], $this->coreOverrides());
 
         if ($culprit !== null) {
             $said .= ' '.$this->translator->trans('flarum-extension-manager.api.composer.replaced_core_class', $culprit);

@@ -40,7 +40,7 @@ class GroupServiceProvider extends AbstractServiceProvider
 
         // Permission changes made by other processes never reach a worker's
         // cache. Sync jobs run in the dispatching process and share its cache.
-        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($container) {
+        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($container): void {
             if (! $event->job instanceof SyncJob) {
                 $container->make(PermissionCache::class)->flush();
             }

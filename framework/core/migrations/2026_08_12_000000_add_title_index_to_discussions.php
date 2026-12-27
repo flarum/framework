@@ -11,8 +11,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('discussions', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->table('discussions', function (Blueprint $table): void {
             // Supports sorting the discussion list by title, which the A-Z and
             // Z-A options in the sort dropdown do.
             //
@@ -31,8 +31,8 @@ return [
         });
     },
 
-    'down' => function (Builder $schema) {
-        $schema->table('discussions', function (Blueprint $table) {
+    'down' => function (Builder $schema): void {
+        $schema->table('discussions', function (Blueprint $table): void {
             $table->dropIndex(['title']);
         });
     }

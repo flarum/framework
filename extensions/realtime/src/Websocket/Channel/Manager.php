@@ -476,7 +476,7 @@ class Manager
     public function unsubscribeFromAllChannels(ConnectionInterface $connection): PromiseInterface
     {
         // Remove connection from channels.
-        $this->getChannels()->then(function (array $channels) use ($connection) {
+        $this->getChannels()->then(function (array $channels) use ($connection): void {
             /** @var Channel $channel */
             foreach ($channels as $channel) {
                 $channel->unsubscribe($connection);

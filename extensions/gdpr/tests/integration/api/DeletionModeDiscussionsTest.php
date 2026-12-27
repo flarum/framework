@@ -221,7 +221,7 @@ class DeletionModeDiscussionsTest extends TestCase
         $request->forceFill(['status' => ErasureRequest::STATUS_PROCESSING, 'processed_mode' => ErasureRequest::MODE_DELETION, 'processed_by' => 3])->save();
 
         $queuedDuringErasure = null;
-        $container->make('events')->listen('eloquent.deleted: '.User::class, function () use (&$queuedDuringErasure) {
+        $container->make('events')->listen('eloquent.deleted: '.User::class, function () use (&$queuedDuringErasure): void {
             $queuedDuringErasure = $this->database()->table('queue_jobs')->count();
         });
 
@@ -270,10 +270,10 @@ class DeletionModeDiscussionsTest extends TestCase
         $this->database()->table('posts')->insert(['id' => 8, 'discussion_id' => 4, 'number' => 1, 'user_id' => 5, 'type' => 'comment', 'content' => '<t><p>Opening</p></t>', 'created_at' => Carbon::now()]);
 
         $erased = false;
-        $container->make('events')->listen(Erased::class, function () use (&$erased) {
+        $container->make('events')->listen(Erased::class, function () use (&$erased): void {
             $erased = true;
         });
-        $container->make('events')->listen(Deleting::class, function (Deleting $event) {
+        $container->make('events')->listen(Deleting::class, function (Deleting $event): void {
             if ($event->discussion->id === 3) {
                 throw new RuntimeException('Listener failed.');
             }
@@ -294,7 +294,7 @@ class DeletionModeDiscussionsTest extends TestCase
         $this->emptyDiscussions();
 
         $failures = 0;
-        $container->make('events')->listen(Deleted::class, function (Deleted $event) use (&$failures) {
+        $container->make('events')->listen(Deleted::class, function (Deleted $event) use (&$failures): void {
             if ($event->discussion->id === 3 && $failures++ === 0) {
                 throw new RuntimeException('Lock wait timeout exceeded');
             }
@@ -326,7 +326,7 @@ class DeletionModeDiscussionsTest extends TestCase
         $container = $this->app()->getContainer();
         $this->emptyDiscussions();
         $actorIds = [];
-        $container->make('events')->listen(Deleted::class, function (Deleted $event) use (&$actorIds) {
+        $container->make('events')->listen(Deleted::class, function (Deleted $event) use (&$actorIds): void {
             $actorIds[] = $event->actor?->id;
         });
 
@@ -352,7 +352,7 @@ class DeletionModeDiscussionsTest extends TestCase
     public function listeners_can_tell_who_could_see_a_discussion_that_is_deleted()
     {
         $visible = null;
-        $this->app()->getContainer()->make('events')->listen('eloquent.deleting: '.Discussion::class, function (Discussion $discussion) use (&$visible) {
+        $this->app()->getContainer()->make('events')->listen('eloquent.deleting: '.Discussion::class, function (Discussion $discussion) use (&$visible): void {
             $visible = Discussion::query()->whereVisibleTo(new Guest())->whereKey($discussion->id)->exists();
         });
 
@@ -366,10 +366,10 @@ class DeletionModeDiscussionsTest extends TestCase
     {
         $order = [];
         $events = $this->app()->getContainer()->make('events');
-        $events->listen(Erased::class, function () use (&$order) {
+        $events->listen(Erased::class, function () use (&$order): void {
             $order[] = 'erased';
         });
-        $events->listen(Deleted::class, function () use (&$order) {
+        $events->listen(Deleted::class, function () use (&$order): void {
             $order[] = 'discussion deleted';
         });
 
@@ -419,10 +419,10 @@ class DeletionModeDiscussionsTest extends TestCase
 
         $container = $this->app()->getContainer();
         $actors = [];
-        $container->make('events')->listen(Deleting::class, function (Deleting $event) use (&$actors) {
+        $container->make('events')->listen(Deleting::class, function (Deleting $event) use (&$actors): void {
             $actors['deleting'] = $event->actor->isGuest();
         });
-        $container->make('events')->listen(Deleted::class, function (Deleted $event) use (&$actors) {
+        $container->make('events')->listen(Deleted::class, function (Deleted $event) use (&$actors): void {
             $actors['deleted'] = $event->actor;
         });
 
@@ -436,7 +436,7 @@ class DeletionModeDiscussionsTest extends TestCase
     public function discussions_deleted_by_a_moderator_have_them_as_actor()
     {
         $actorId = null;
-        $this->app()->getContainer()->make('events')->listen(Deleted::class, function (Deleted $event) use (&$actorId) {
+        $this->app()->getContainer()->make('events')->listen(Deleted::class, function (Deleted $event) use (&$actorId): void {
             $actorId = $event->actor?->id;
         });
 

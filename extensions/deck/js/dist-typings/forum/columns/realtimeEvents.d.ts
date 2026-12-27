@@ -1,5 +1,6 @@
 import type Discussion from 'flarum/common/models/Discussion';
 import type Model from 'flarum/common/Model';
+import type { ApiPayload } from 'flarum/common/Store';
 import type Post from 'flarum/common/models/Post';
 import type { DeckRealtimeEvent } from './DeckColumnType';
 /** Event names as flarum/realtime and the bundled extensions broadcast them. */
@@ -28,11 +29,12 @@ export declare const STICKIED = "stickiedEvent";
 export declare const membershipEvents: Set<string>;
 /**
  * Events about a post. Realtime sends these as the post's *discussion*, with
- * the post itself appended last to `included`.
+ * the post itself first in `included`. Others, such as the discussion's first
+ * and last posts, can follow it.
  */
 export declare const POST_EVENTS: string[];
-/** The post an event is about: for post events, the one appended last to `included`. */
-export declare function subjectPost(name: string, payload: any): Post | null;
+export declare function subjectPostId(payload: ApiPayload): string | null;
+export declare function subjectPost(name: string, payload: ApiPayload): Post | null;
 /** A to-one relationship's id straight from the model's data, without needing the related model loaded. */
 export declare function relatedId(model: Model, relationship: string): string | null;
 export declare function postOf(event: DeckRealtimeEvent): Post | null;

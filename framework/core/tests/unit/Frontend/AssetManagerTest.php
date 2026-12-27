@@ -145,7 +145,7 @@ class AssetManagerTest extends TestCase
         $container->shouldReceive('make')->with('events')->andReturn(m::mock(Dispatcher::class));
 
         $settings = m::mock(SettingsRepositoryInterface::class);
-        $settings->shouldReceive('set')->andReturnUsing(function (string $key) use (&$flagged) {
+        $settings->shouldReceive('set')->andReturnUsing(function (string $key) use (&$flagged): void {
             $flagged[] = $key;
         });
         $settings->shouldNotReceive('delete');

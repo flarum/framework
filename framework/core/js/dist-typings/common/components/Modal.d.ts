@@ -76,9 +76,17 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
      */
     onready(): void;
     /**
-     * Hides the modal.
+     * Hides the modal. Does nothing if it is already dismissed.
      */
     hide(): void;
+    /**
+     * Whether the modal is closed or fading out, so nothing it shows would be seen.
+     */
+    protected isDismissed(): boolean;
+    /**
+     * The key the `ModalManager` shows the modal under, or `null` if it isn't drawn in one.
+     */
+    protected managedKey(): number | null;
     /**
      * Sets `loading` to false and triggers a redraw.
      */

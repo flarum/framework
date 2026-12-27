@@ -192,7 +192,7 @@ class ShowTest extends TestCase
 
         $queries = 0;
         $db = resolve(ConnectionInterface::class);
-        $db->listen(function ($query) use (&$queries) {
+        $db->listen(function ($query) use (&$queries): void {
             if (str_contains($query->sql, 'pg_attribute')) {
                 $queries++;
             }

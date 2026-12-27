@@ -13,7 +13,7 @@ use Flarum\OAuthProvider\Scope\ScopeRegistry;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ScopeRegistryTest extends TestCase
+final class ScopeRegistryTest extends TestCase
 {
     #[Test]
     public function registered_scope_is_reported_as_present(): void
