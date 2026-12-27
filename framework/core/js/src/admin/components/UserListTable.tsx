@@ -1,11 +1,18 @@
 import type Mithril from 'mithril';
 
+import app from '../../admin/app';
+
 import type User from '../../common/models/User';
-import type ItemList from '../../common/utils/ItemList';
+import { renderColumn } from '../../common/resource/fieldValues';
+import type { Field } from '../../common/resource/types';
+import ItemList from '../../common/utils/ItemList';
 import classList from '../../common/utils/classList';
 import ResourceTable, { type ColumnData as ResourceColumnData, type ResourceTableAttrs } from './resource/ResourceTable';
 
 type ColumnData = ResourceColumnData<User>;
+
+/** Descriptor fields the page has its own columns for. */
+const FIELD_COLUMNS = new Set(['username', 'displayName', 'joinTime', 'groups']);
 
 export interface UserListTableAttrs extends ResourceTableAttrs<User> {
   createUser: () => void;
@@ -19,6 +26,40 @@ export interface UserListTableAttrs extends ResourceTableAttrs<User> {
  * `UserListPage-grid*` classes, the rows and body cells `data-user-id`.
  */
 export default class UserListTable extends ResourceTable<User, UserListTableAttrs> {
+  /**
+   * The page's columns, plus the descriptor fields with a `ui.column` hint that the page doesn't show
+   * itself. The page passes the result as `columns`, so that extensions of `columns()` get the whole list.
+   */
+  static mergeColumns(pageColumns: ItemList<ColumnData>, fields: ItemList<Field<User>> | null): ItemList<ColumnData> {
+    const columns = new ItemList<ColumnData>();
+
+    Object.entries(pageColumns.toObject()).forEach(([key, item]) => {
+      const column = item.content as ColumnData;
+
+      columns.add(
+        key,
+        { ...column, content: (user: User) => column.content(user) || app.translator.trans('core.admin.users.grid.invalid_column_content') },
+        item.priority
+      );
+    });
+
+    if (!fields) return columns;
+
+    Object.entries(fields.toObject()).forEach(([key, item]) => {
+      const field = item.content as Field<User>;
+
+      if (!field.column || !field.descriptor?.ui?.column || FIELD_COLUMNS.has(key) || columns.has(key)) return;
+
+      columns.add(
+        key,
+        { name: field.label, content: (user: User) => renderColumn(key, field, user), sort: field.column.sort, hidden: field.column.hidden },
+        field.column.priority ?? item.priority
+      );
+    });
+
+    return columns;
+  }
+
   oninit(vnode: Mithril.Vnode<UserListTableAttrs, this>) {
     super.oninit(vnode);
 

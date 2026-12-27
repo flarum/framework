@@ -16,7 +16,6 @@ import extractText from '../../common/utils/extractText';
 import AdminPage from './AdminPage';
 import CreateUserModal from './CreateUserModal';
 import Icon from '../../common/components/Icon';
-import { renderColumn } from '../../common/resource/field';
 import type ResourceDefinition from '../../common/resource/ResourceDefinition';
 import type ResourceListState from '../../common/resource/ResourceListState';
 import type { Field } from '../../common/resource/types';
@@ -28,9 +27,6 @@ export type ColumnData = ResourceColumnData<User>;
 
 /** A modal class or a loader of one. */
 export type UserListModal = Parameters<ModalManagerState['show']>[0];
-
-/** Descriptor fields the page has its own columns for. */
-const FIELD_COLUMNS = new Set(['username', 'displayName', 'joinTime', 'groups']);
 
 const loadEditUserModal = () => import('../../common/components/EditUserModal');
 
@@ -348,35 +344,9 @@ export default class UserListPage extends AdminPage {
     });
   }
 
-  /** `columns()`, plus the descriptor fields with a `ui.column` hint that the page doesn't show itself. */
   private tableColumns(): ItemList<ColumnData> {
-    const columns = new ItemList<ColumnData>();
-    Object.entries(this.columns().toObject()).forEach(([key, item]) => {
-      const column = item.content as ColumnData;
+    if (this.definition.descriptor) this.descriptorFields ??= this.definition.fields();
 
-      columns.add(
-        key,
-        { ...column, content: (user: User) => column.content(user) || app.translator.trans('core.admin.users.grid.invalid_column_content') },
-        item.priority
-      );
-    });
-
-    if (!this.definition.descriptor) return columns;
-
-    this.descriptorFields ??= this.definition.fields();
-
-    Object.entries(this.descriptorFields.toObject()).forEach(([key, item]) => {
-      const field = item.content as Field<User>;
-
-      if (!field.column || !field.descriptor?.ui?.column || FIELD_COLUMNS.has(key) || columns.has(key)) return;
-
-      columns.add(
-        key,
-        { name: field.label, content: (user: User) => renderColumn(key, field, user), sort: field.column.sort, hidden: field.column.hidden },
-        field.column.priority ?? item.priority
-      );
-    });
-
-    return columns;
+    return this.Table!.mergeColumns(this.columns(), this.descriptorFields);
   }
 }

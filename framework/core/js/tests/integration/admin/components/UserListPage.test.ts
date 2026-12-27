@@ -3,11 +3,13 @@ import m from 'mithril';
 import mq from 'mithril-query';
 import { app } from '../../../../src/admin';
 import UserListPage from '../../../../src/admin/components/UserListPage';
+import UserListTable from '../../../../src/admin/components/UserListTable';
 import UserResourceDefinition from '../../../../src/admin/resource/definitions/UsersDefinition';
 import CreateUserModal from '../../../../src/admin/components/CreateUserModal';
 import ResourceDeleteModal from '../../../../src/admin/components/resource/ResourceDeleteModal';
 import BulkResultModal from '../../../../src/admin/components/resource/BulkResultModal';
 import ResourceActionModal from '../../../../src/admin/components/resource/ResourceActionModal';
+import ResourceTable from '../../../../src/admin/components/resource/ResourceTable';
 import AutocompleteDropdown from '../../../../src/common/components/AutocompleteDropdown';
 import Button from '../../../../src/common/components/Button';
 import EditUserModal from '../../../../src/common/components/EditUserModal';
@@ -67,8 +69,8 @@ describe('UserListPage', () => {
   const restore: (() => void)[] = [];
 
   function patch<T extends object>(proto: T, method: keyof T & string): void {
-    const original = (proto as any)[method];
-    restore.push(() => ((proto as any)[method] = original));
+    const own = Object.getOwnPropertyDescriptor(proto, method);
+    restore.push(() => (own ? Object.defineProperty(proto, method, own) : delete (proto as any)[method]));
   }
 
   function group(id: string, nameSingular: string) {
@@ -321,6 +323,52 @@ describe('UserListPage', () => {
     expect(out).toHaveElement('th[data-column-name=plain]');
     expect(out).not.toHaveElement('th[data-column-name=plain] button');
     expect(out).toContainRaw('plain-user2');
+  });
+
+  test("a described column keeps its place by priority, and only the page's own columns get a text for an empty cell", async () => {
+    descriptor.fields.push({ name: 'location', kind: 'string', label: 'Location', ui: { column: 60 } });
+    patch(UserListPage.prototype, 'columns');
+    extend(UserListPage.prototype, 'columns', (items) => {
+      items.add('plain', { name: 'Plain', content: () => null }, 50);
+    });
+
+    const { out } = await rendered();
+    const order = out.find('thead th').map((header: Element) => header.getAttribute('data-column-name'));
+    const cell = (key: string) => out.first(`tr[data-user-id="2"] td[data-column-name=${key}]`).textContent;
+
+    expect(order.slice(-4)).toEqual(['emailAddress', 'location', 'plain', 'userActions']);
+    expect(cell('plain')).toBe(app.translator.trans('core.admin.users.grid.invalid_column_content', {}, true));
+    expect(cell('location')).toBe('');
+  });
+
+  test.each([
+    ['UserListTable', UserListTable],
+    ['resource/ResourceTable', ResourceTable],
+  ])('an extension extends the columns of the lazy %s by its module path at boot', async (id, table: any) => {
+    descriptor.fields.push(
+      { name: 'location', kind: 'string', label: 'Location', ui: { column: 60 } },
+      { name: 'phone', kind: 'string', label: 'Phone', ui: { column: 50 } }
+    );
+    let given: string[] | undefined;
+
+    patch(table.prototype, 'columns');
+    extend<ResourceTable, 'columns'>(`flarum/admin/components/${id}`, 'columns', (items) => {
+      given ??= Object.keys(items.toObject());
+      items.remove('location');
+      items.add('extra', { name: 'Extra', content: (account) => `extra-${account.id()}` });
+      items.add('blank', { name: 'Blank', content: () => null });
+    });
+
+    // Stands in for webpack's export loader, which registers the module when its chunk is evaluated.
+    flarum.reg.add('core', `admin/components/${id}`, table);
+
+    const { out } = await rendered();
+
+    expect(given).toEqual(expect.arrayContaining(['username', 'location', 'phone']));
+    expect(out.first('tr[data-user-id="2"] td[data-column-name=extra]').textContent).toBe('extra-2');
+    expect(out.first('tr[data-user-id="2"] td[data-column-name=blank]').textContent).toBe('');
+    expect(out).not.toHaveElement('th[data-column-name=location]');
+    expect(out).toHaveElement('th[data-column-name=phone]');
   });
 
   test('an actionItems item from an extension renders in the toolbar before "New User"', async () => {

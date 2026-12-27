@@ -8,7 +8,7 @@ import recordLabel from './recordLabel';
 import { fieldsFromDescriptor } from './fieldsFromDescriptor';
 import type * as ResourceInputs from './inputs';
 import type InputFactory from './inputs/InputFactory';
-import { defaultFilterResolvers, defaultInputResolvers, resolveFilterInput, resolveInput } from './resolvers';
+import { resolveFilterInput, resolveInput } from './resolvers';
 import type ResourceListState from './ResourceListState';
 import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, InputResolver, ResourceDescriptor } from './types';
 
@@ -51,16 +51,16 @@ export default class ResourceDefinition<M extends Model = Model> {
 
   /**
    * Maps described fields to inputs, see `defaultInputResolvers()`. Add a keyed resolver with a higher
-   * priority to handle your fields.
+   * priority to handle your fields. Throws before `load()`.
    */
   inputResolvers(): ItemList<InputResolver> {
-    return defaultInputResolvers();
+    return this.loadedInputs('inputResolvers').defaultInputResolvers();
   }
 
   /**
    * A described field's input and the value, serialize and column overrides that go with it; null or `{
    * input: false }` for no input. Override it to decide single fields outright, returning the parent's
-   * result for the rest.
+   * result for the rest. Without `resolvers` it throws before `load()`.
    */
   fieldInput(descriptor: FieldDescriptor, resolvers: ItemList<InputResolver> = this.inputResolvers()): Partial<Field<M>> | null {
     return resolveInput(descriptor, resolvers);
@@ -103,14 +103,14 @@ export default class ResourceDefinition<M extends Model = Model> {
     return fieldsFromDescriptor<M>(this.descriptor, (descriptor) => this.fieldInput(descriptor, resolvers));
   }
 
-  /** Maps described filters to inputs, extended like `inputResolvers()`. */
+  /** Maps described filters to inputs, extended like `inputResolvers()`. Throws before `load()`. */
   filterResolvers(): ItemList<FilterResolver> {
-    return defaultFilterResolvers();
+    return this.loadedInputs('filterResolvers').defaultFilterResolvers();
   }
 
   /**
    * A described filter's input; `descriptor` is the same-named field's, null when there is none.
-   * Overridden like `fieldInput()`.
+   * Overridden like `fieldInput()`. Without `resolvers` it throws before `load()`.
    */
   filterInput(
     filter: FilterDescriptor,

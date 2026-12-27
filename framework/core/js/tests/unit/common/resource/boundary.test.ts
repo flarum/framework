@@ -39,6 +39,30 @@ describe('resource import boundary', () => {
     expect(offending).toEqual([]);
   });
 
+  test('the admin entry point reaches the default resolvers and the value helpers only through a chunk', () => {
+    const source = path.join(__FLARUM_CORE_DIR__, 'src');
+    const reached = new Set([path.join(source, 'admin', 'admin.ts')]);
+
+    for (const file of reached) {
+      for (const match of fs.readFileSync(file, 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'"]*?\sfrom\s+)?['"](\.[^'"]+)['"]/gm)) {
+        const base = path.resolve(path.dirname(file), match[1]);
+        const resolved = ['', '.ts', '.tsx', '.js', '/index.ts']
+          .map((suffix) => base + suffix)
+          .find((candidate) => fs.statSync(candidate, { throwIfNoEntry: false })?.isFile());
+
+        if (!resolved) throw new Error(`${path.relative(source, file)}: cannot resolve ${match[1]}`);
+
+        reached.add(resolved);
+      }
+    }
+
+    const modules = [...reached].filter((file) => file.startsWith(root + path.sep)).map((file) => path.relative(root, file));
+
+    expect(modules).toContain('ResourceDefinition.ts');
+    expect(modules).not.toContain(path.join('inputs', 'resolvers.ts'));
+    expect(modules).not.toContain('fieldValues.ts');
+  });
+
   test('uses only core.lib.* translation keys, never core.admin.* or core.forum.*', () => {
     const offending = files(root).flatMap((file) =>
       [...fs.readFileSync(file, 'utf8').matchAll(/['"`](core\.(?:admin|forum)\.[\w.]+)/g)].map((match) => `${path.relative(root, file)}: ${match[1]}`)

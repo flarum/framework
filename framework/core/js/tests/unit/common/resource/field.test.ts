@@ -2,7 +2,8 @@ import { app } from '../../../../src/admin';
 import Model from '../../../../src/common/Model';
 import m from 'mithril';
 import ItemList from '../../../../src/common/utils/ItemList';
-import { fieldSave, fieldValue, mergeSaveData, patchInput, renderColumn } from '../../../../src/common/resource/field';
+import { patchInput } from '../../../../src/common/resource/field';
+import { fieldSave, fieldValue, mergeSaveData, renderColumn } from '../../../../src/common/resource/fieldValues';
 import type { Field } from '../../../../src/common/resource/types';
 import { bootAdmin, fd } from './fixtures';
 

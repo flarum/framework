@@ -24,6 +24,17 @@ const things = descriptor([
   fd('category', 'toOne', { relationship: { types: ['categories'] } }),
 ]);
 
+class ResolvingDefinition extends ResourceDefinition<Thing> {
+  inputResolvers(): ItemList<InputResolver> {
+    return super.inputResolvers().add('title', (field) => (field.name === 'title' ? { input: { type: 'textarea' } } : null), 100);
+  }
+}
+
+const DEFINITIONS = [
+  ['ResourceDefinition', ResourceDefinition, 'input'],
+  ['a subclass that adds to super.inputResolvers()', ResolvingDefinition, 'textarea'],
+] as [string, typeof ResourceDefinition<Thing>, string][];
+
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const FORMS = [
@@ -78,7 +89,7 @@ describe.each(FORMS)('%s', (_name, component, formAttrs) => {
     expect(out).not.toHaveElement('.LoadingIndicator');
   });
 
-  test('renders an input an extension registered at boot', async () => {
+  test.each(DEFINITIONS)('renders an input an extension registered at boot, with %s', async (_name, Definition, titleControl) => {
     restoreAfterTest(ResourceDefinition.prototype, 'formInputs');
     restoreAfterTest(ResourceDefinition.prototype, 'inputResolvers');
 
@@ -91,11 +102,12 @@ describe.each(FORMS)('%s', (_name, component, formAttrs) => {
       resolvers.add('stars', (field) => (field.name === 'rating' ? { input: { type: 'stars', stars: 5 } } : null), 100);
     });
 
-    const { out } = await render(component, formAttrs({ definition: new ResourceDefinition<Thing>('things'), model: null }));
+    const { out } = await render(component, formAttrs({ definition: new Definition('things'), model: null }));
 
     expect(out).toHaveElement('.ResourceForm-field--rating input.Stars[max=5]');
     expect(out.first('.ResourceForm-field--rating label').getAttribute('for')).toBe(out.first('input.Stars').id);
     expect(out).toHaveElement('.ResourceForm-field--status select');
+    expect(out).toHaveElement(`.ResourceForm-field--title ${titleControl}`);
   });
 });
 

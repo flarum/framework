@@ -12,15 +12,8 @@ import RelationInput from '../../../../src/common/resource/inputs/RelationInput'
 import ResourceDefinition from '../../../../src/common/resource/ResourceDefinition';
 import ResourceForm from '../../../../src/common/resource/ResourceForm';
 import { rangeLabel } from '../../../../src/common/resource/inputs/filterValues';
-import {
-  defaultFilterResolvers,
-  defaultInputResolvers,
-  formatRange,
-  parseRange,
-  relatedRecordLabel,
-  resolveFilterInput,
-  resolveInput,
-} from '../../../../src/common/resource/resolvers';
+import { defaultFilterResolvers, defaultInputResolvers } from '../../../../src/common/resource/inputs/resolvers';
+import { formatRange, parseRange, relatedRecordLabel, resolveFilterInput, resolveInput } from '../../../../src/common/resource/resolvers';
 import ItemList from '../../../../src/common/utils/ItemList';
 import type { FieldDescriptor, InputContext, InputResolver, InputSpec } from '../../../../src/common/resource/types';
 import { bootAdmin, descriptor, fd, requestError, schemaDocument } from './fixtures';

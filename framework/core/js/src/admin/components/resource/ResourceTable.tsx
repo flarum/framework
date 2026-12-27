@@ -27,7 +27,7 @@ import {
 import type { ResourceAction, ResourceActionContext } from '../../../common/resource/actions';
 import { ConcurrentBulkRunner, type BulkActionContext, type BulkRunner, type BulkSummary } from '../../../common/resource/BulkRunner';
 import ColumnPreferences from '../../../common/resource/ColumnPreferences';
-import { renderColumn } from '../../../common/resource/field';
+import { renderColumn } from '../../../common/resource/fieldValues';
 import type ResourceDefinition from '../../../common/resource/ResourceDefinition';
 import ResourceListState from '../../../common/resource/ResourceListState';
 import type { Field } from '../../../common/resource/types';

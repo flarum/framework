@@ -7,7 +7,7 @@ import generateElementId from '../utils/generateElementId';
 import { conditionHolds, isRequired } from './constraints';
 import { isWritable } from './descriptor';
 import { mapErrors } from './errors';
-import { fieldSave, fieldValue, mergeSaveData, snapshot } from './field';
+import { fieldSave, fieldValue, mergeSaveData, snapshot } from './fieldValues';
 import type ResourceDefinition from './ResourceDefinition';
 import type { Field, FieldError, FormMode, JsonApiError, ResolvedError, SaveData } from './types';
 import { ValidationError, validateValue } from './validation';

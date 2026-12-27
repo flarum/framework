@@ -5,7 +5,8 @@ import ItemList from '../../../../src/common/utils/ItemList';
 import Stream from '../../../../src/common/utils/Stream';
 import { clearDescriptorCache } from '../../../../src/common/resource/descriptor';
 import { fieldsFromDescriptor, patchField, patchFilter } from '../../../../src/common/resource/fieldsFromDescriptor';
-import { defaultInputResolvers, serializer, toLocalDateTime } from '../../../../src/common/resource/resolvers';
+import { defaultInputResolvers } from '../../../../src/common/resource/inputs/resolvers';
+import { serializer, toLocalDateTime } from '../../../../src/common/resource/resolvers';
 import { defaultFormInputs } from '../../../../src/common/resource/inputs/defaults';
 import InputFactory from '../../../../src/common/resource/inputs/InputFactory';
 import RelationInput from '../../../../src/common/resource/inputs/RelationInput';
@@ -319,7 +320,7 @@ describe('ResourceDefinition', () => {
     expect(() => new ResourceDefinition('things').fields()).toThrow(/load\(\)/);
   });
 
-  test.each(['formInputs', 'filterInputs'] as const)('%s() throws before load() and builds a factory after', async (method) => {
+  test.each(['formInputs', 'filterInputs', 'inputResolvers', 'filterResolvers'] as const)('%s() throws before load(), not after', async (method) => {
     app.request = jest.fn(() => Promise.resolve(schemaDocument(descriptor([])))) as any;
 
     const definition = new ResourceDefinition('things');
@@ -329,6 +330,10 @@ describe('ResourceDefinition', () => {
     await definition.load();
 
     expect(definition[method]().has('relation')).toBe(true);
+  });
+
+  test('filters() is empty before load()', () => {
+    expect(new ResourceDefinition('things').filters().isEmpty()).toBe(true);
   });
 
   test('a failed load() leaves the definition unloaded; the next one succeeds', async () => {
