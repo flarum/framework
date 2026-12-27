@@ -29,7 +29,7 @@ export function focusFirstControl(root: Element | null | undefined): void {
   const typed = /^(text|textarea|email|url|tel|password|number|date|datetime-local|month|week|time)$/;
   const controls = Array.from(root.querySelectorAll<HTMLInputElement>('input, select, textarea'));
 
-  for (const control of [...controls.filter(({ type }) => typed.test(type)), ...controls]) {
+  for (const control of [...controls.filter(({ type, readOnly }) => typed.test(type) && !readOnly), ...controls]) {
     const chosen =
       control.type === 'radio' && control.name && controls.find((radio) => radio.type === 'radio' && radio.name === control.name && radio.checked);
 

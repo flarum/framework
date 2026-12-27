@@ -646,13 +646,18 @@ describe('ResourceForm', () => {
       await nextFrame();
     }
 
-    test.each(['file', 'range', 'search'])('is the text field after a %s input', async (type) => {
+    test.each([
+      ['file', { type: 'file' }],
+      ['range', { type: 'range' }],
+      ['search', { type: 'search' }],
+      ['read-only text', { type: 'text', readonly: true }],
+    ])('is the text field after a %s input', async (_, attrs) => {
       await open(
-        () => m('input', { type }),
-        () => m('input[type=text]')
+        () => m('input', attrs),
+        () => m('input[type=text][name=second]')
       );
 
-      expect(document.activeElement).toBe(root.querySelector('input[type=text]'));
+      expect(document.activeElement).toBe(root.querySelector('input[name=second]'));
     });
 
     test('is a date input, which one types in, before a select', async () => {
