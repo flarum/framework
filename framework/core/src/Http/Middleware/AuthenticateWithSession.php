@@ -65,14 +65,23 @@ class AuthenticateWithSession implements Middleware
     }
 
     /**
-     * Whether a valid session token may still authenticate this request. Override it
-     * to check with an external authority, such as an identity provider.
+     * Whether a valid session token may still authenticate this request: every checker
+     * added with {@see \Flarum\Extend\Auth::addSessionTokenChecker()} has to return `true`.
+     * Use that extender to add a check, for example with an identity provider. An
+     * override keeps those checks by calling this method.
      *
-     * Returning `false` deletes the token and resets the session, and the request
-     * continues as a guest. It is not called for a token in an `Authorization` header.
+     * Returning `false` deletes the token and resets the session. The request continues as
+     * a guest, but if it needs a CSRF token it fails with a CSRF error, because the reset
+     * session has a new one. It is not called for a token in an `Authorization` header.
      */
     protected function acceptsToken(AccessToken $token, Request $request): bool
     {
+        foreach (resolve('flarum.http.session_token_checkers') as $checker) {
+            if ($checker($token, $request) !== true) {
+                return false;
+            }
+        }
+
         return true;
     }
 }

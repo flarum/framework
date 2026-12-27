@@ -83,6 +83,10 @@ class HttpServiceProvider extends AbstractServiceProvider
                 SessionAccessToken::class,
             ];
         });
+
+        $this->container->singleton('flarum.http.session_token_checkers', function (): array {
+            return [];
+        });
     }
 
     public function boot(): void

@@ -17,6 +17,8 @@ class Auth implements ExtenderInterface
 {
     private array $addPasswordCheckers = [];
     private array $removePasswordCheckers = [];
+    private array $addSessionTokenCheckers = [];
+    private array $removeSessionTokenCheckers = [];
 
     /**
      * Add a new password checker.
@@ -55,6 +57,44 @@ class Auth implements ExtenderInterface
         return $this;
     }
 
+    /**
+     * Add a check that a session token has to pass on every request it signs in, for
+     * example with an external identity provider. It covers the forum, admin and API.
+     *
+     * @param string $identifier: Unique identifier for session token checker.
+     * @param callable|string $callback: A closure or invokable class that contains the logic of the session token checker.
+     *
+     * The callable should accept:
+     * - $token: An instance of the AccessToken model. Its `user` is the user to be signed in;
+     *           the request's actor is still a guest.
+     * - $request: An instance of \Psr\Http\Message\ServerRequestInterface.
+     *
+     * The callable should return:
+     * - `true` if the session may continue. Every checker has to return `true`.
+     * - Anything else, including `null` or not returning anything, refuses the token. No other
+     *   checkers run, the token is deleted and the session is reset.
+     *
+     * It is not called for a token in an `Authorization` header.
+     */
+    public function addSessionTokenChecker(string $identifier, callable|string $callback): self
+    {
+        $this->addSessionTokenCheckers[$identifier] = $callback;
+
+        return $this;
+    }
+
+    /**
+     * Remove a session token checker.
+     *
+     * @param string $identifier: The unique identifier of the session token checker to remove.
+     */
+    public function removeSessionTokenChecker(string $identifier): self
+    {
+        $this->removeSessionTokenCheckers[] = $identifier;
+
+        return $this;
+    }
+
     public function extend(Container $container, ?Extension $extension = null): void
     {
         $container->extend('flarum.user.password_checkers', function ($passwordCheckers) use ($container) {
@@ -69,6 +109,18 @@ class Auth implements ExtenderInterface
             }
 
             return $passwordCheckers;
+        });
+
+        $container->extend('flarum.http.session_token_checkers', function ($sessionTokenCheckers) use ($container) {
+            foreach ($this->removeSessionTokenCheckers as $identifier) {
+                unset($sessionTokenCheckers[$identifier]);
+            }
+
+            foreach ($this->addSessionTokenCheckers as $identifier => $checker) {
+                $sessionTokenCheckers[$identifier] = ContainerUtil::wrapCallback($checker, $container);
+            }
+
+            return $sessionTokenCheckers;
         });
     }
 }
