@@ -4,8 +4,24 @@ export default class PostQuoteButton extends Fragment {
     hideHandler: () => void;
     view(): JSX.Element;
     show(left: any, top: any): void;
-    showStart(left: any, top: any): void;
-    showEnd(right: any, bottom: any): void;
+    /**
+     * The highest and the lowest the button's top can be with all of it in view,
+     * clear of the header and the composer.
+     */
+    verticalBounds(): {
+        minTop: number;
+        maxTop: number;
+    };
+    /**
+     * Show the button at the first of the given places that is in view, or as
+     * close to the first one as the view allows.
+     *
+     * @param {number} left
+     * @param {number[]} tops
+     */
+    showInView(left: number, tops: number[]): void;
+    showStart(left: any, top: any, bottom?: any): void;
+    showEnd(right: any, bottom: any, top?: any): void;
     /**
      * Show the button beside the selected line, clear of its end handle.
      * A single line can also use the space just below its middle. Otherwise,
