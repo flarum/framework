@@ -223,6 +223,28 @@ describe('the run panel', () => {
     expect(shown[0][1]).toBe('Delete the vendor/ folder');
   });
 
+  test.each(['file_unwritable', 'file_unreadable', 'lock_failed'])('a run stopped by %s names the file, not "something went wrong"', (code) => {
+    alertOnce().handler({
+      status: 500,
+      response: { errors: [{ code, detail: 'Cannot write /srv/forum/storage' }] },
+      alert: { type: 'error', content: 'Something went wrong' },
+    } as any);
+
+    expect(shown[0][1]).toBe('Cannot write /srv/forum/storage');
+  });
+
+  test('the reason replaces a general alert shown before it, once', () => {
+    const alert = alertOnce();
+    const unwritable = { status: 500, response: { errors: [{ code: 'file_unwritable', detail: 'Cannot write /srv/forum/storage' }] } } as any;
+
+    alert.handler({ status: 502, alert: { type: 'error', content: 'Something went wrong' } } as any);
+    alert.handler(unwritable);
+    alert.handler(unwritable);
+
+    expect(shown.map((args) => args[1])).toEqual(['Something went wrong', 'Cannot write /srv/forum/storage']);
+    expect(dismissed).toEqual([1]);
+  });
+
   test('a Stop answered after the next update began changes nothing on it', async () => {
     const progress: any[] = [];
     const panel: any = new (RunPanel as any)();

@@ -1,3 +1,4 @@
+import type { Extension } from 'flarum/admin/AdminApplication';
 import type { RunLike, RunState } from './runState';
 
 export type { RunState };
@@ -50,11 +51,8 @@ export interface Updates {
   tracking: string[];
 }
 
-export interface ExtensionIcon {
-  name?: string;
-  color?: string;
-  backgroundColor?: string;
-}
+/** Core's type requires a `name`, which an image icon has none of. */
+export type ExtensionIcon = Partial<NonNullable<Extension['icon']>>;
 
 export interface Installed {
   id: string;
