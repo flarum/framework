@@ -233,7 +233,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
   /**
    * Keeps a redraw from reusing an item, and the focus in it, for another one when a list above it changes.
-   * An item is told apart by its own key, its name in an `ItemList` or its `data-value`, any other, even an empty one, by its place among those without any of them.
+   * An item is told apart by its own key, its name in an `ItemList` or its `data-value`, any other, also a `false` or `null` slot, by its place among those without any of them.
    */
   protected withKeys(group: string, items: Mithril.Children[]): Mithril.Children[] {
     const counts: Record<string, number> = {};
@@ -252,7 +252,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
       if (!item) return item;
 
-      // listItems() renders a separator itself, any other item in an `<li>` with the key, name and classes of the fragment.
+      // listItems() renders an `isListItem` component, such as a separator, as it is, any other item in an `<li>` with the key, name and classes of the fragment.
       if (tag?.isListItem) return { ...(item as Mithril.Vnode), attrs: { ...attrs, key } };
 
       return Object.assign(
