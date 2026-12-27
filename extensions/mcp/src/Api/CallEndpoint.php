@@ -25,7 +25,7 @@ class CallEndpoint implements RequestHandlerInterface
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        // As RouteHandlerFactory::toApiResource() does, after the middleware:
+        // As ApiResourceHandler does, after the middleware:
         // some endpoints read `id` from the query rather than the path.
         $request = $request->withQueryParams([...$request->getQueryParams(), ...$request->getAttribute('routeParameters', [])]);
 
