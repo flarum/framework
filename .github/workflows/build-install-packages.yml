@@ -27,5 +27,7 @@ jobs:
         with:
           workflow: Build Flarum Install Packages
           repo: flarum/installation-packages
+          # Defaults to the release tag here, which does not exist in that repository yet.
+          ref: main
           token: ${{ secrets.PACKAGES_BUILD_TOKEN }}
           inputs: ${{ format(env.INSTALL_PACKAGES_INPUTS, env.VERSION, env.PHP_VERSIONS) }}
