@@ -138,7 +138,7 @@ class QueueCommandTest extends ConsoleTestCase
         $this->app();
 
         // This command should run without error even with no failed jobs
-        $output = $this->runCommand(['command' => 'queue:failed']);
+        $this->runCommand(['command' => 'queue:failed']);
 
         // Should not throw an exception
         $this->assertTrue(true);

@@ -60,7 +60,7 @@ class Repin
      */
     public function pins(array $packages): array
     {
-        $available = (array) $this->cachedUpdates();
+        $available = $this->cachedUpdates();
         $rule = StabilityRule::fromComposerJson($this->composerJsonPath);
         $core = $this->installedCore();
         $out = [];
