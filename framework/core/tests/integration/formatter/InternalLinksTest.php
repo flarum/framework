@@ -374,6 +374,79 @@ class InternalLinksTest extends TestCase
     }
 
     #[Test]
+    public function a_same_page_fragment_is_ours()
+    {
+        // `[Jump](#setup)` stays on the page it was read on. It is not a link
+        // off the forum, so it must not be marked as user-generated content.
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[Jump](#setup)');
+
+        $this->assertStringContainsString('href="#setup"', $html);
+        $this->assertStringContainsString('UrlLink--internal', $html);
+        $this->assertStringContainsString('rel="noopener"', $html);
+        $this->assertStringContainsString('target="_self"', $html);
+        $this->assertStringNotContainsString('nofollow', $html);
+        $this->assertStringNotContainsString('ugc', $html);
+    }
+
+    #[Test]
+    public function an_encoded_same_page_fragment_is_ours()
+    {
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[Jump](#set%20up)');
+
+        $this->assertStringContainsString('UrlLink--internal', $html);
+        $this->assertStringNotContainsString('nofollow', $html);
+    }
+
+    #[Test]
+    public function a_bare_hash_is_not_claimed_as_ours()
+    {
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[nowhere](#)');
+
+        $this->assertStringContainsString('nofollow', $html);
+        $this->assertStringNotContainsString('UrlLink--internal', $html);
+    }
+
+    #[Test]
+    public function a_fragment_with_a_space_is_not_claimed_as_ours()
+    {
+        $this->extension('flarum-markdown');
+
+        // Markdown does not turn a destination with a raw space into a link.
+        // Whatever remains must still not be treated as an internal URL.
+        $html = $this->render('[bad](#set up)');
+
+        $this->assertStringNotContainsString('href=', $html);
+        $this->assertStringNotContainsString('UrlLink--internal', $html);
+    }
+
+    #[Test]
+    public function a_javascript_link_is_not_claimed_as_ours()
+    {
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[script](javascript:alert(1))');
+
+        $this->assertStringNotContainsString('UrlLink--internal', $html);
+    }
+
+    #[Test]
+    public function a_fragment_on_another_site_is_not_ours()
+    {
+        $this->extension('flarum-markdown');
+
+        $html = $this->render('[away](https://example.com/page#setup)');
+
+        $this->assertStringContainsString('nofollow', $html);
+        $this->assertStringNotContainsString('UrlLink--internal', $html);
+    }
+
+    #[Test]
     public function a_discussion_link_is_shown_as_the_discussion_it_points_at()
     {
         // A pasted address is unreadable in a sentence. What the reader cares

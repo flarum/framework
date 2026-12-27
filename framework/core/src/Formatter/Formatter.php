@@ -582,6 +582,17 @@ class Formatter
      */
     protected function isInternalUrl(string $url): bool
     {
+        // `#setup` is the current page. It has no host and no path, so the
+        // checks below would treat it as a path-relative link and mark a
+        // same-page jump as user-generated content. A fragment that is not
+        // the whole URL (`/d/1#setup`, `https://evil.test/#x`) still has to
+        // go through those checks.
+        if (str_starts_with($url, '#') && ! str_contains(substr($url, 1), '#')) {
+            $fragment = substr($url, 1);
+
+            return $fragment !== '' && ! preg_match('/\s/', $fragment);
+        }
+
         // A scheme with no host — `mailto:`, `tel:`, `data:` — does not address
         // a place on this or any other site.
         if (preg_match('~^[a-z][a-z0-9+.-]*:~i', $url) && ! preg_match('~^https?://~i', $url)) {
