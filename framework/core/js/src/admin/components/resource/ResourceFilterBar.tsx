@@ -448,7 +448,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return (items.length ? items : [menu]).flatMap((item) => Array.from(item.querySelectorAll<HTMLElement>('input, button')));
   }
 
-  /** Moves the focus to the first record the load brought, or to the filter's last control if the button is gone. */
+  /** Moves the focus to the first unpicked record the load brought, or to the filter's last control if the button is gone. */
   protected async loadFromButton(event: MouseEvent, key: string, options: RelationOptions, load: Promise<void>): Promise<void> {
     const button = event.currentTarget as HTMLElement;
     const menu = button.closest('.Dropdown-menu') ?? (button.closest('.ResourceTable-filterError') ?? button).parentElement!;
@@ -456,7 +456,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
     const brought = () => {
       const ids = options.items.slice(known).map((model) => model.id());
 
-      return this.filterControls(menu, key).find((control) => ids.includes(control.dataset.value));
+      return this.filterControls(menu, key).find((control) => ids.includes(control.dataset.value) && control.getAttribute('aria-pressed') !== 'true');
     };
 
     await RelationInput.keepFocus(button, load, () => brought() ?? this.filterControls(menu, key).pop());

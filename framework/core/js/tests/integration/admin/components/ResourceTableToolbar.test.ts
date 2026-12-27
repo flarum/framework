@@ -316,6 +316,18 @@ describe('ResourceTable toolbar', () => {
       expect(focused()).toBe('9');
     });
 
+    test('"Load more" moves the focus past a picked record it brought', async () => {
+      setUrl('filter[owner]=9');
+      owner('9');
+      await openMenu(definitionWith({ owner: { input: { type: 'relation', related: 'owners', multiple: true } } }));
+      await respond(['7', '8'], true);
+
+      await press(more());
+      await respond(['9', '10'], true);
+
+      expect(focused()).toBe('10');
+    });
+
     test('"Load more" that fails moves the focus to "Retry", and that to the first record it brings', async () => {
       await openMenu();
       await respond(['7', '8'], true);
