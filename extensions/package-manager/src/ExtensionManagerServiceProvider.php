@@ -84,7 +84,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
              */
             $paths = $container->make(Paths::class);
 
-            return new RunStore($container->make(TranslatorInterface::class), StorageDir::of($paths->storage).'/runs', $paths->vendor);
+            return new RunStore($container->make(TranslatorInterface::class), StorageDir::of($paths->storage).'/runs', $paths->vendor, $paths->base);
         });
 
         $this->container->singleton(Drivers::class, function ($container): Drivers {

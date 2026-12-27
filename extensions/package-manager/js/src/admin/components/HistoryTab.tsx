@@ -13,6 +13,8 @@ export interface HistoryTabAttrs extends ComponentAttrs {
   installed: Installed[];
   /** The id of the entry that can still be undone, if any: see ExtensionManagerPage.undoableFromHistory. */
   undoable?: string | null;
+  /** The entry that can no longer be undone, and why: see ExtensionManagerPage.undoRefusedInHistory. */
+  undoRefused?: { id: string; reason: string } | null;
   rollingBack?: boolean;
   onundo?: () => void;
 }
@@ -77,6 +79,10 @@ export default class HistoryTab extends Component<HistoryTabAttrs> {
         </Button>,
         10
       );
+    }
+
+    if (entry.id === this.attrs.undoRefused?.id) {
+      items.add('undoRefused', <div className="ExtensionManager-historyNote">{this.attrs.undoRefused.reason}</div>, 10);
     }
 
     return items;

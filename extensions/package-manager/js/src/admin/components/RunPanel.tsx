@@ -295,6 +295,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
 
     if (this.attrs.rollbackNote) items.add('rollback', this.notice(this.attrs.rollbackNote), 60);
 
+    if (run.undoRefused) items.add('undoRefused', this.notice(run.undoRefused, 'info'), 55);
+
     if (runIsOver(run)) return items;
 
     if (this.swapping) items.add('swapping', this.notice(app.translator.trans('flarum-extension-manager.admin.run.swapping_now'), 'info'), 50);
