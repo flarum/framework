@@ -15,6 +15,7 @@ use Flarum\Frontend\Document;
 use Flarum\Http\Exception\RouteNotFoundException;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
+use Flarum\Http\UrlGenerator;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Tags\Tag as TagModel;
 use Flarum\Tags\TagRepository;
@@ -30,7 +31,8 @@ class Tag
         protected TagRepository $tags,
         protected TranslatorInterface $translator,
         protected SlugManager $slugger,
-        protected DiscussionResource $resource
+        protected DiscussionResource $resource,
+        protected UrlGenerator $url
     ) {
     }
 
@@ -98,6 +100,13 @@ class Tag
         }
         $document->content = $this->view->make('tags::frontend.content.tag', ['apiDocument' => $apiDocument, 'page' => $page, 'tag' => $tag]);
         $document->payload['apiDocument'] = $apiDocument;
+
+        // Encoded, because Document can't add the page number to a URL that isn't plain ASCII.
+        $document->canonicalUrl = $this->url->to('forum')->route('tag', [
+            'slug' => rawurlencode($this->slugger->forResource(TagModel::class)->toSlug($tag))
+        ]);
+        $document->page = $page;
+        $document->hasNextPage = isset($apiDocument->links->next);
 
         return $document;
     }

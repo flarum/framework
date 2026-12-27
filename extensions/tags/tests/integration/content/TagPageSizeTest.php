@@ -118,6 +118,89 @@ class TagPageSizeTest extends TestCase
         $this->assertEquals(['Discussion 1'], $third['titles']);
     }
 
+    /**
+     * @return array{title: string, links: array<string, string>} The links are keyed by their `rel`.
+     */
+    protected function head(string $path, int $page = 1): array
+    {
+        $response = $this->send(
+            $this->request('GET', $path)->withQueryParams($page > 1 ? ['page' => $page] : [])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $body = (string) $response->getBody();
+
+        preg_match('/<title>(.*?)<\/title>/s', $body, $title);
+        preg_match_all('/<link rel="(canonical|prev|next)" href="([^"]*)">/', $body, $links);
+
+        return [
+            'title' => $title[1],
+            'links' => array_combine($links[1], $links[2]),
+        ];
+    }
+
+    #[Test]
+    public function later_pages_carry_their_page_number_and_pagination_links()
+    {
+        $head = $this->head('/t/plain', 2);
+
+        $this->assertStringContainsString('Plain: Page 2', $head['title']);
+        $this->assertEquals([
+            'prev' => 'http://localhost/t/plain',
+            'next' => 'http://localhost/t/plain?page=3',
+            'canonical' => 'http://localhost/t/plain?page=2',
+        ], $head['links']);
+    }
+
+    #[Test]
+    public function the_first_page_links_to_the_next_one_without_a_page_parameter_of_its_own()
+    {
+        $head = $this->head('/t/plain');
+
+        $this->assertStringNotContainsString('Page', $head['title']);
+        $this->assertEquals([
+            'next' => 'http://localhost/t/plain?page=2',
+            'canonical' => 'http://localhost/t/plain',
+        ], $head['links']);
+    }
+
+    #[Test]
+    public function the_last_page_has_no_next_link()
+    {
+        $this->assertEquals([
+            'prev' => 'http://localhost/t/plain?page=2',
+            'canonical' => 'http://localhost/t/plain?page=3',
+        ], $this->head('/t/plain', 3)['links']);
+    }
+
+    #[Test]
+    public function the_canonical_is_the_tags_own_url_whichever_one_was_requested()
+    {
+        $this->setting('slug_driver_'.Tag::class, 'id_with_slug');
+
+        $this->assertEquals([
+            'prev' => 'http://localhost/t/1-plain',
+            'next' => 'http://localhost/t/1-plain?page=3',
+            'canonical' => 'http://localhost/t/1-plain?page=2',
+        ], $this->head('/t/1-an-old-slug', 2)['links']);
+    }
+
+    #[Test]
+    public function a_slug_outside_ascii_keeps_its_page_parameter()
+    {
+        $this->app();
+        Tag::query()->whereKey(1)->update(['slug' => '标签']);
+
+        $url = 'http://localhost/t/'.rawurlencode('标签');
+
+        $this->assertEquals([
+            'prev' => $url,
+            'next' => "$url?page=3",
+            'canonical' => "$url?page=2",
+        ], $this->head('/t/'.rawurlencode('标签'), 2)['links']);
+    }
+
     #[Test]
     public function a_page_past_the_last_one_is_not_found()
     {
