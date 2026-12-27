@@ -174,6 +174,20 @@ describe('when the current tag has to be requested', () => {
     await settle();
   });
 
+  it.each([
+    ['c#', 'c%23'],
+    ['why?', 'why%3F'],
+    ['100%', '100%25'],
+  ])('asks for %s by its encoded slug', async (slug, id) => {
+    const find = jest.spyOn(app.store, 'find').mockResolvedValue(undefined as any);
+    routeTagsParam = slug;
+
+    app.currentTag(true);
+    await settle();
+
+    expect(find).toHaveBeenCalledWith('tags', id, expect.anything());
+  });
+
   // The composer preselects the parent with the child, and the API requires it.
   it('requests a known child tag that came without its parent', async () => {
     const child = { id: '20', type: 'tags', attributes: { slug: 'orphan', name: 'Orphan', isChild: true } };
