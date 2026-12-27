@@ -36,6 +36,11 @@ describe('highlight', () => {
     expect(highlight('axb axb axb a.b', 'a.b', 6).children).toBe('...xb <mark>a.b</mark>');
   });
 
+  it('should not cut a character in half when truncating around a phrase', () => {
+    // @ts-ignore
+    expect(highlight('x𠮷abcdef match c𠮷y', 'match', 16).children).toBe('...abcdef <mark>match</mark> c...');
+  });
+
   it('should escape plain text, and highlight within it', () => {
     // @ts-ignore
     expect(highlight('Write <username> & more', 'more').children).toBe('Write &lt;username&gt; &amp; <mark>more</mark>');

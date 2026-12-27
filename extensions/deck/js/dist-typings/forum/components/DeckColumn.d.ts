@@ -19,13 +19,19 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
         row: number;
     } | null;
     protected previousTop: number;
-    /** The first row in view before an update, and how far down the content it started. */
-    protected topRow: HTMLElement | null;
-    protected topRowOffset: number;
+    /** The rows down to the last one in view, before an update, and how far down the content each in view started. */
+    protected rows: HTMLElement[];
+    protected rowOffsets: Map<HTMLElement, number>;
     oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
     oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     onbeforeupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     onupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
+    /**
+     * How far the row being read moved: what went to the top may be under it,
+     * below pinned ones. If it went to the top itself, it goes by the next row in
+     * view. Null if there is none to go by.
+     */
+    protected rowsMovedBy(): number | null;
     /** How far down the column's content a row starts, wherever it is scrolled to. */
     protected offsetOf(row: HTMLElement): number;
     onremove(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;

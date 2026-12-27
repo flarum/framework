@@ -1,6 +1,7 @@
 import app from '../../forum/app';
 import Component from '../../common/Component';
 import ScrollListener from '../../common/utils/ScrollListener';
+import pageScrollLock from '../../common/utils/PageScrollLock';
 import LoadingPost from './LoadingPost';
 import ReplyPlaceholder from './ReplyPlaceholder';
 import Button from '../../common/components/Button';
@@ -279,6 +280,8 @@ export default class PostStream extends Component {
    * @param {number} top
    */
   onscroll(top = window.scrollY) {
+    if (pageScrollLock.movedForKeyboard()) return;
+
     const readerDelta = top - this.lastScrollTop - (this.stream.scrollAdjustment - this.lastScrollAdjustment);
     this.lastScrollTop = top;
     this.lastScrollAdjustment = this.stream.scrollAdjustment;

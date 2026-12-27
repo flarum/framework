@@ -11,6 +11,7 @@ namespace Flarum\ExtensionManager\Run;
 
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Apply\Swapping;
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
 
@@ -115,12 +116,12 @@ class RunStore
         $handle = @fopen($temp, 'wb');
 
         if ($handle === false) {
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.state_write_failed', ['path' => $temp]));
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.state_write_failed', ['path' => $path]), 'file_unwritable', 500);
         }
 
         // A full disk truncates the write; renaming that into place would
         // replace a good state with half of one.
-        $written = fwrite($handle, (string) $json);
+        $written = @fwrite($handle, (string) $json);
         fflush($handle);
         fsync($handle);
         fclose($handle);
@@ -128,7 +129,7 @@ class RunStore
         if ($json === false || $written !== strlen($json)) {
             @unlink($temp);
 
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.state_write_failed', ['path' => $temp]));
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.state_write_failed', ['path' => $path]), 'file_unwritable', 500);
         }
 
         // What undoable() compares against, for the runs it is asked about; see there.
@@ -142,7 +143,7 @@ class RunStore
         if (! @rename($temp, $path)) {
             @unlink($temp);
 
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.state_move_failed', ['path' => $path]));
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.state_move_failed', ['path' => $path]), 'file_unwritable', 500);
         }
 
         $this->markLive($run);
@@ -273,8 +274,8 @@ class RunStore
 
     protected function ensureDir(): void
     {
-        if (! is_dir($this->dir) && ! mkdir($this->dir, 0775, true) && ! is_dir($this->dir)) {
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.run.dir_failed', ['path' => $this->dir]));
+        if (! is_dir($this->dir) && ! @mkdir($this->dir, 0775, true) && ! is_dir($this->dir)) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.dir_failed', ['path' => $this->dir]), 'file_unwritable', 500);
         }
     }
 }

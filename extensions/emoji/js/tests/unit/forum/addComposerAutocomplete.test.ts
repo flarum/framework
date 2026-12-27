@@ -1,6 +1,7 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from 'flarum/forum/app';
 import TextEditor from 'flarum/common/components/TextEditor';
+import type EditorDriverInterface from 'flarum/common/utils/EditorDriverInterface';
 import { jest } from '@jest/globals';
 import m from 'mithril';
 import addComposerAutocomplete from '../../../src/forum/addComposerAutocomplete';
@@ -8,7 +9,7 @@ import emojiMap from '../../../src/forum/emojiMap';
 
 let root: HTMLElement;
 let textarea: HTMLTextAreaElement;
-let composerState: { editor: null; coversScreen?: () => boolean };
+let composerState: { editor: EditorDriverInterface | null; coversScreen?: () => boolean };
 
 // BasicEditorDriver runs the input listeners on both `input` and `keyup` for each keystroke.
 function type(value: string) {
@@ -43,7 +44,11 @@ function dropdownVisible(): boolean {
   return !!dropdown && dropdown.style.display !== 'none';
 }
 
+// jsdom has no visual viewport.
+const viewport = new EventTarget();
+
 beforeAll(() => {
+  Object.defineProperty(window, 'visualViewport', { value: viewport });
   // simple-emoji-map also exports `variants`, which the webpack bundle leaves out but Jest's CommonJS interop keeps.
   delete (emojiMap as any).variants;
   bootstrapForum();
@@ -186,32 +191,103 @@ test('reopens the dropdown once the dismissed emoji changes', () => {
 });
 
 describe('a composer that covers the screen', () => {
-  // jsdom has no layout: a list above the caret would start at 175px.
-  const tops: Record<string, number> = { Composer: 180, 'Composer-content': 186, editor: 190 };
+  // jsdom has no layout: the header ends 4px above an editor of 300px, and the list is 200px tall.
+  let tops: Record<string, number>;
+  let composer: HTMLElement;
+  let style: HTMLElement;
 
-  afterEach(() => jest.restoreAllMocks());
+  beforeEach(() => {
+    tops = { 'Composer-content': 186, editor: 190 };
+    style = document.createElement('style');
+    style.textContent = '.EmojiDropdown { height: 200px; }';
+    document.head.append(style);
 
-  test.each([
-    ['its own top', 'Composer', '-10px'],
-    ['the top of its scrolling content when compact', 'Composer compact', '-4px'],
-  ])('keeps the suggestions below %s', (_, className, top) => {
-    const composer = document.createElement('div');
-    composer.className = className;
+    composer = document.createElement('div');
+    composer.className = 'Composer';
     composer.innerHTML = '<div class="Composer-content"></div>';
     root.replaceWith(composer);
     composer.firstElementChild!.append(root);
     root.className = 'editor';
     root.style.position = 'relative';
-    jest.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(root);
+    root.style.height = '300px';
     composerState.coversScreen = () => true;
+
+    jest.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(root);
     jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
     jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       return { top: tops[this.classList[0]] ?? 0, left: 0 } as DOMRect;
     });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    style.remove();
+    composer.replaceWith(root);
+  });
+
+  test.each([
+    ['below the caret, scrolling, when there is more room there', 120, 135, '165px'],
+    ['above the caret, scrolling, when there is more room there', 180, -4, '169px'],
+  ])('puts the suggestions %s', (_, caret, top, maxHeight) => {
+    jest.spyOn(composerState.editor!, 'getCaretCoordinates').mockReturnValue({ top: caret, left: 0 });
 
     type('Hi :smi');
 
-    expect(root.querySelector<HTMLElement>('.EmojiDropdown')!.style.top).toBe(top);
-    composer.replaceWith(root);
+    const dropdown = root.querySelector<HTMLElement>('.EmojiDropdown')!;
+    expect(dropdown.style.top).toBe(`${top}px`);
+    expect(dropdown.style.maxHeight).toBe(maxHeight);
   });
+
+  test('starts the suggestions at the top of the content, over its header, when there is too little room beside the caret', () => {
+    tops['ComposerBody-header'] = 186;
+    composer.firstElementChild!.insertAdjacentHTML('afterbegin', '<ul class="ComposerBody-header" style="height: 44px"></ul>');
+    root.style.height = '60px';
+    jest.spyOn(composerState.editor!, 'getCaretCoordinates').mockReturnValue({ top: 20, left: 0 });
+
+    type('Hi :smi');
+
+    const dropdown = root.querySelector<HTMLElement>('.EmojiDropdown')!;
+    expect(dropdown.style.top).toBe('-4px');
+    expect(dropdown.style.maxHeight).toBe('120px');
+  });
+
+  test('puts the suggestions below the line the text has wrapped onto', () => {
+    jest.spyOn(composerState.editor!, 'getCaretCoordinates').mockImplementation((position) => ({ top: position === 7 ? 41 : 20, left: 0 }));
+
+    type('Hi :smi');
+
+    expect(root.querySelector<HTMLElement>('.EmojiDropdown')!.style.top).toBe('56px');
+  });
+
+  test('places the open suggestions again when a soft keyboard resizes the editor', async () => {
+    jest.spyOn(composerState.editor!, 'getCaretCoordinates').mockReturnValue({ top: 20, left: 0 });
+    type('Hi :smi');
+
+    const dropdown = root.querySelector<HTMLElement>('.EmojiDropdown')!;
+    expect(dropdown.style.maxHeight).toBe('');
+
+    root.style.height = '180px';
+    viewport.dispatchEvent(new Event('resize'));
+    await new Promise(requestAnimationFrame);
+
+    expect(dropdown.style.maxHeight).toBe('145px');
+  });
+});
+
+test('keeps the scroll position when an arrow key is released', () => {
+  type('Hi :smi');
+  const dropdown = root.querySelector<HTMLElement>('.EmojiDropdown')!;
+  textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, which: 40 } as KeyboardEventInit));
+  dropdown.scrollTop = 60;
+  textarea.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown' }));
+
+  expect(dropdown.scrollTop).toBe(60);
+});
+
+test('unmounts the suggestions with the editor, for their tooltips to go too', () => {
+  type('Hi :smi');
+  const container = root.querySelector('.ComposerBody-emojiDropdownContainer')!;
+  m.mount(root, null);
+
+  expect(container.childElementCount).toBe(0);
 });

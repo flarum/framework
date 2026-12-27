@@ -84,9 +84,9 @@ export default function addPostQuoteButton() {
           if (e.type === 'selectionchange') {
             button.showTouch(firstRect, lastRect, rects);
           } else if (e.clientY < firstRect.bottom && e.clientX - firstRect.right < firstRect.left - e.clientX) {
-            button.showStart(firstRect.left, firstRect.top);
+            button.showStart(firstRect.left, firstRect.top, lastRect.bottom);
           } else {
-            button.showEnd(lastRect.right, lastRect.bottom);
+            button.showEnd(lastRect.right, lastRect.bottom, firstRect.top);
           }
         } else if (e.type === 'selectionchange' && !window.getSelection().isCollapsed) {
           // Text was selected somewhere else, such as in another post, with

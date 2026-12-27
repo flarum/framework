@@ -30,11 +30,20 @@
 
   .minimized & {
     pointer-events: none;
+
+    h3 {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
 
   > li {
     display: inline-block;
     margin-inline-end: -4px;
+
+    .minimized & {
+      max-width: 100%;
+    }
   }
   h3 {
     margin: 0;
@@ -165,7 +174,8 @@
   }
   .ComposerBody-content {
     .minimized & {
-      margin-inline-end: 50px;
+      // The restore and close buttons.
+      margin-inline-end: 82px;
     }
   }
   .ComposerBody-avatar {
@@ -199,6 +209,9 @@
         justify-content: center;
 
         h3 {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
           color: var(--header-control-color);
         }
       }
@@ -271,7 +284,7 @@
 
     .minimized & {
       overflow: hidden;
-      margin-inline-end: 32px;
+      margin-inline-end: 62px;
     }
   }
   .Composer-content {

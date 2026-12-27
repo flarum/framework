@@ -71,6 +71,51 @@ describe('Button displays as expected', () => {
   });
 });
 
+describe('Button in a form', () => {
+  let root: HTMLElement;
+  let onsubmit: jest.Mock<(e: Event) => void>;
+
+  beforeEach(() => {
+    root = document.body.appendChild(document.createElement('div'));
+    onsubmit = jest.fn((e: Event) => e.preventDefault());
+  });
+
+  afterEach(() => {
+    m.mount(root, null);
+    root.remove();
+  });
+
+  function click(attrs: Record<string, unknown>) {
+    m.mount(root, { view: () => m('form', { onsubmit }, m(Button, { type: 'submit', ...attrs }, 'Save')) });
+    root.querySelector('button')!.click();
+  }
+
+  it('submits the form', () => {
+    click({});
+
+    expect(onsubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reset the form while loading', () => {
+    const onreset = jest.fn();
+    m.mount(root, { view: () => m('form', { onreset }, m(Button, { type: 'reset', loading: true }, 'Reset')) });
+    root.querySelector('button')!.click();
+
+    expect(onreset).not.toHaveBeenCalled();
+  });
+
+  it('does not submit the form while loading, but can still take focus', () => {
+    const onclick = jest.fn();
+    click({ loading: true, onclick });
+
+    expect(onsubmit).not.toHaveBeenCalled();
+    expect(onclick).not.toHaveBeenCalled();
+
+    root.querySelector('button')!.focus();
+    expect(document.activeElement).toBe(root.querySelector('button'));
+  });
+});
+
 describe('Button forwards noStyleOverride to its icon', () => {
   beforeAll(() => app.boot());
 
