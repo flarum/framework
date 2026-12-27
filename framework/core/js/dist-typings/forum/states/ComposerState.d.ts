@@ -57,6 +57,7 @@ declare class ComposerState {
      * If the composer was loaded and mounted.
      */
     mounted: boolean;
+    protected keyboardHolder?: HTMLInputElement;
     protected onExit: {
         callback: () => boolean;
         message: string;
@@ -90,6 +91,28 @@ declare class ComposerState {
      * Close the composer.
      */
     hide(): void;
+    /**
+     * Bring up the soft keyboard on iOS while the composer opens.
+     *
+     * iOS opens it only for a field focused during the tap itself, and the
+     * composer's own fields come later: they load on demand and slide in. Once
+     * open, it stays when the focus moves on to them from another field.
+     */
+    holdKeyboard(): void;
+    /**
+     * Remove the field `holdKeyboard()` added. The keyboard closes with it,
+     * unless the focus has moved on to another field.
+     */
+    releaseKeyboard(): void;
+    /**
+     * Pass on what the user typed before the composer's own field was ready.
+     */
+    protected insertEarlyTyping(text: string): void;
+    /**
+     * Whether the browser ignores a field focused after the tap when it comes to
+     * the keyboard. All of them on iOS do, and only they support this property.
+     */
+    protected keyboardNeedsTap(): boolean;
     /**
      * Confirm with the user so they don't lose their content, then close the
      * composer.
