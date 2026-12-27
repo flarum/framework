@@ -1,6 +1,6 @@
 import bootstrapAdmin from '@flarum/jest-config/src/bootstrap/admin';
 import { app } from 'flarum/admin';
-import ExtensionManagerPage from '../../../src/admin/components/ExtensionManagerPage';
+import InstalledTab from '../../../src/admin/components/InstalledTab';
 import type { Installed } from '../../../src/admin/types';
 
 beforeAll(() => {
@@ -9,10 +9,10 @@ beforeAll(() => {
 });
 
 function icon(installed: Partial<Installed>): HTMLElement {
-  const page = Object.create(ExtensionManagerPage.prototype);
+  const tab = Object.create(InstalledTab.prototype);
   // Into jsdom rather than mithril-query, whose own DOM drops data: images.
   const root = document.createElement('div');
-  m.render(root, page.cardTop({ id: 'acme-foo', name: 'Foo', package: 'acme/foo', icon: null, ...installed }));
+  m.render(root, tab.cardTop({ id: 'acme-foo', name: 'Foo', package: 'acme/foo', icon: null, ...installed }));
 
   return root.querySelector<HTMLElement>('.ExtensionManager-icon')!;
 }

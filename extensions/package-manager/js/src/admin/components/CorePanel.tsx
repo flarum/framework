@@ -4,7 +4,9 @@ import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import Alert from 'flarum/common/components/Alert';
 import Button from 'flarum/common/components/Button';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
+import keyedItems from '../keyedItems';
 
 interface CoreAttrs extends ComponentAttrs {
   starting: boolean;
@@ -53,42 +55,64 @@ export default class CorePanel extends Component<CoreAttrs> {
   view() {
     if (this.loading) return <LoadingIndicator />;
 
+    return <div className="ExtensionManager-core">{keyedItems(this.items())}</div>;
+  }
+
+  items(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add('head', this.head(), 50);
+
+    if (this.failed) {
+      items.add(
+        'failed',
+        <Alert type="error" dismissible={false}>
+          {app.translator.trans('flarum-extension-manager.admin.updater.core.failed')}
+        </Alert>,
+        40
+      );
+    } else if (!this.newest) {
+      items.add('current', <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.current')}</p>, 40);
+    }
+
+    if (this.newest) {
+      items.add('summary', this.summary(), 30);
+      items.add('extensions', this.rows(), 20);
+    }
+
+    items.add('nightly', this.nightly(), 10);
+
+    return items;
+  }
+
+  head() {
     return (
-      <div className="ExtensionManager-core">
-        <div className="ExtensionManager-coreHead">
-          <div>
-            <h3>{app.translator.trans('flarum-extension-manager.admin.updater.flarum')}</h3>
-            {this.current ? (
-              <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.running', { version: this.current })}</p>
-            ) : null}
-          </div>
-          {this.newest ? (
-            <Button className="Button Button--primary" disabled={this.attrs.starting || !this.ready()} onclick={() => this.confirmUpdate()}>
-              {app.translator.trans('flarum-extension-manager.admin.updater.core.update_to', { version: this.newest.to })}
-            </Button>
+      <div className="ExtensionManager-coreHead">
+        <div>
+          <h3>{app.translator.trans('flarum-extension-manager.admin.updater.flarum')}</h3>
+          {this.current ? (
+            <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.running', { version: this.current })}</p>
           ) : null}
         </div>
-
-        {this.failed ? (
-          <Alert type="error" dismissible={false}>
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.failed')}
-          </Alert>
-        ) : !this.newest ? (
-          <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.current')}</p>
-        ) : null}
-
-        {this.newest ? this.summary() : null}
-        {this.newest ? this.rows() : null}
-
-        <div className="ExtensionManager-coreNightly">
-          <div className="helpText">
-            <strong>{app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.title')}</strong>{' '}
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.help')}
-          </div>
-          <Button className="Button" disabled={this.attrs.starting} onclick={() => this.confirmNightly()}>
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.button')}
+        {this.newest ? (
+          <Button className="Button Button--primary" disabled={this.attrs.starting || !this.ready()} onclick={() => this.confirmUpdate()}>
+            {app.translator.trans('flarum-extension-manager.admin.updater.core.update_to', { version: this.newest.to })}
           </Button>
+        ) : null}
+      </div>
+    );
+  }
+
+  nightly() {
+    return (
+      <div className="ExtensionManager-coreNightly">
+        <div className="helpText">
+          <strong>{app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.title')}</strong>{' '}
+          {app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.help')}
         </div>
+        <Button className="Button" disabled={this.attrs.starting} onclick={() => this.confirmNightly()}>
+          {app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.button')}
+        </Button>
       </div>
     );
   }

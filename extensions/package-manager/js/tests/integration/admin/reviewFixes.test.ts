@@ -11,6 +11,7 @@ import RunPanel from '../../../src/admin/components/RunPanel';
 import DiscoverTab from '../../../src/admin/components/DiscoverTab';
 import HistoryTab from '../../../src/admin/components/HistoryTab';
 import ExtensionManagerPage from '../../../src/admin/components/ExtensionManagerPage';
+import InstalledTab from '../../../src/admin/components/InstalledTab';
 import { alertOnce } from '../../../src/admin/errors';
 
 /*
@@ -29,6 +30,10 @@ let dismissed: any[] = [];
 const text = (v: any): string => (Array.isArray(v) ? v.flat(Infinity).join('') : String(v));
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
+
+const waitFor = async (condition: () => unknown) => {
+  for (let i = 0; i < 200 && !condition(); i++) await new Promise((r) => setTimeout(r, 5));
+};
 
 beforeAll(() => {
   bootstrapAdmin();
@@ -337,6 +342,7 @@ describe('Discover', () => {
     };
     const ok = { compatible: true, version: '1.0.0', requires: '^2.0', stability: 'stable', replaced: false, replacedBy: null };
     const found = { name: 'acme/a', abandoned: 'acme/b', installed: false };
+    const actions = (t: any): any[] => t.cardActionItems(found, t.verdicts['acme/a']).toArray();
     const label = (vnode: any) => text(vnode?.children?.map((c: any) => c.children ?? c));
 
     test('offers the replacement the search named until the verdict arrives, then only what the verdict names', () => {
@@ -345,24 +351,24 @@ describe('Discover', () => {
       // A cycle: the server followed the chain and found nothing usable.
       const t = tab({ 'acme/a': { ...ok, replaced: true, replacedBy: null }, 'acme/b': ok });
       expect(t.replacement(found, t.verdicts['acme/a'])).toBeNull();
-      expect(t.action(found, t.verdicts['acme/a'])).toBeNull();
+      expect(actions(t)).toHaveLength(0);
     });
 
     test('does not offer a replacement that is itself replaced', () => {
       const t = tab({ 'acme/a': { ...ok, replaced: true, replacedBy: 'acme/b' }, 'acme/b': { ...ok, replaced: true } });
 
-      expect(t.action(found, t.verdicts['acme/a'])).toBeNull();
+      expect(actions(t)).toHaveLength(0);
 
       t.verdicts['acme/b'] = ok;
-      expect(label(t.action(found, t.verdicts['acme/a']))).toContain('Install acme/b');
+      expect(label(actions(t)[0])).toContain('Install acme/b');
     });
 
     test('says "installed as" only for a repository that moved', () => {
       const abandoned = tab({ 'acme/a': { ...ok, replaced: true, replacedBy: 'acme/b' } }, ['acme/b']);
       const moved = tab({ 'acme/a': { ...ok, replaced: true, replacedBy: 'acme/b', moved: true } }, ['acme/b']);
 
-      expect(label(abandoned.action(found, abandoned.verdicts['acme/a']))).toBe('acme/b is installed');
-      expect(label(moved.action(found, moved.verdicts['acme/a']))).toBe('installed as acme/b');
+      expect(label(actions(abandoned)[0])).toBe('acme/b is installed');
+      expect(label(actions(moved)[0])).toBe('installed as acme/b');
     });
   });
 
@@ -398,12 +404,12 @@ describe('History', () => {
   });
 
   test('updating all asks about every extension it updates, not only the pinned ones', async () => {
-    const page: any = new (ExtensionManagerPage as any)();
+    const tab: any = new (InstalledTab as any)();
     const started: any[] = [];
-    page.start = (...args: any[]) => started.push(args);
+    tab.attrs = { onstart: (...args: any[]) => started.push(args) };
     const pinned = { package: 'acme/polls', name: 'Polls', constraint: '1.0.0', update: { to: '1.1.0' } };
 
-    page.confirmRepin([pinned], ['acme/polls', 'acme/likes', 'acme/tags']);
+    tab.confirmRepin([pinned], ['acme/polls', 'acme/likes', 'acme/tags']);
 
     expect(text(modals[0].title)).toBe('Update these 3 extensions?');
     expect(text(modals[0].message)).toContain('The extension listed below is required at an exact version');
@@ -438,6 +444,8 @@ describe('the page', () => {
     const late = calls.shift()!;
 
     page.start(['acme/one']);
+    // The run panel is loaded first.
+    await waitFor(() => calls.length);
     calls.shift()!.resolve({ run: run({ id: 'new', state: 'pending' }), driver: 'browser' });
     await flush();
 

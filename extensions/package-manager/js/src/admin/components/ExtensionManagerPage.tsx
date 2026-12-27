@@ -1,8 +1,9 @@
 import app from 'flarum/admin/app';
 import type RequestError from 'flarum/common/utils/RequestError';
-import { alertError, errorPayload, serverMessage } from '../errors';
+import { alertError, serverMessage } from '../errors';
 import { confirmRollback, requestRollback } from '../rollback';
-import { cardOffers, dismissalApplies, hidesPage, reloadAfter, requestSequence, runIsLive, showingRun, sortForGrid } from '../runState';
+import { loadRunPanel, runPanelReady } from '../runPanel';
+import { cardOffers, dismissalApplies, hidesPage, reloadAfter, requestSequence, runIsLive, showingRun } from '../runState';
 import type {
   CheckPayload,
   Installed,
@@ -18,22 +19,11 @@ import type {
 } from '../types';
 import ExtensionPage, { type ExtensionPageAttrs } from 'flarum/admin/components/ExtensionPage';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
-import Link from 'flarum/common/components/Link';
-import Button from 'flarum/common/components/Button';
-import Icon from 'flarum/common/components/Icon';
-import Alert from 'flarum/common/components/Alert';
-import humanTime from 'flarum/common/helpers/humanTime';
-import classList from 'flarum/common/utils/classList';
 import ItemList from 'flarum/common/utils/ItemList';
 import type { TabItem } from 'flarum/common/components/Tabs';
 import type Mithril from 'mithril';
-import HostPanel from './HostPanel';
-import TrashPanel from './TrashPanel';
-import RunPanel from './RunPanel';
-import DiscoverTab from './DiscoverTab';
-import CorePanel from './CorePanel';
-import SourcesTab from './SourcesTab';
-import HistoryTab from './HistoryTab';
+import LazyComponent from './LazyComponent';
+import LoadError from './LoadError';
 
 /** This extension's own package: updating it means this page's code is out of date. */
 const SELF_PACKAGE = 'flarum/extension-manager';
@@ -45,7 +35,14 @@ function extensionId(name: string): string {
   return (at < 0 ? name : name.slice(0, at)) + '-' + pkg.replace(/flarum-ext-|flarum-/g, '');
 }
 
-type CheckAge = 'fresh' | 'recent' | 'overdue';
+/** Each tab is a chunk of its own: this page's code is part of every admin page, and few of those are this one. */
+const tabs = {
+  discover: () => import('./DiscoverTab'),
+  installed: () => import('./InstalledTab'),
+  history: () => import('./HistoryTab'),
+  sources: () => import('./SourcesTab'),
+  host: () => import('./HostTab'),
+};
 
 export interface ExtensionManagerPageAttrs extends ExtensionPageAttrs {
   /** The dashboard's update banner links here with ?tab=installed. */
@@ -74,6 +71,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   starting = false;
   rollbackNote: string | null = null;
   dismissed = false;
+  protected left = false;
   /** An undo started from the History tab, while the run panel is dismissed. */
   rollingBack = false;
 
@@ -113,7 +111,17 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   oninit(vnode: Mithril.Vnode<ExtensionManagerPageAttrs, this>) {
     super.oninit(vnode);
 
+    this.preloadTab(this.attrs.tab || 'discover');
     this.attemptLoad();
+  }
+
+  /** Fetched alongside the page's state, or the open tab would wait for one and then the other. */
+  protected preloadTab(tab: unknown) {
+    // From the URL, so it can be anything: "constructor", or an object.
+    if (typeof tab !== 'string' || !Object.prototype.hasOwnProperty.call(tabs, tab)) return;
+
+    // The tab says so itself when it can't be loaded.
+    LazyComponent.fetch(tabs[tab as keyof typeof tabs]).catch(() => {});
   }
 
   /** The first load, and each "Try again": guarded by the timeout, and never allowed to throw. */
@@ -151,6 +159,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   /** A timer that outlives its page fires into whatever the admin opened next. */
   onremove(vnode: Mithril.VnodeDOM<ExtensionManagerPageAttrs, this>) {
     super.onremove(vnode);
+    this.left = true;
 
     if (this.loadTimeout !== null) {
       clearTimeout(this.loadTimeout);
@@ -210,17 +219,10 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     }
 
     if (this.loadError && !this.host) {
-      // Nothing loaded at all. Say what happened and offer the one useful action.
       return (
         <div className="ExtensionPage-settings">
           <div className="container">
-            <Alert type="error" dismissible={false} className="ExtensionManager-alert">
-              {this.loadError}
-              {this.loadErrorDetail ? <code className="ExtensionManager-alertDetail">{this.loadErrorDetail}</code> : null}
-            </Alert>
-            <Button className="Button" onclick={() => this.attemptLoad()}>
-              {app.translator.trans('flarum-extension-manager.admin.page.try_again')}
-            </Button>
+            <LoadError message={this.loadError} detail={this.loadErrorDetail} onretry={() => this.attemptLoad()} />
           </div>
         </div>
       );
@@ -262,42 +264,62 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   }
 
   pageTabContent(tab: string, vnode: Mithril.VnodeDOM<ExtensionManagerPageAttrs, this>): Mithril.Children {
-    let content: Mithril.Children;
+    const content = this.managerTab(tab);
 
-    switch (tab) {
-      case 'discover':
-        content = <DiscoverTab starting={this.starting} oninstall={(name: string) => this.start([name], 'install')} />;
-        break;
-      case 'installed':
-        content = this.installedTab();
-        break;
-      case 'history':
-        content = (
-          <HistoryTab
-            history={this.history}
-            installed={this.installed}
-            undoable={this.undoableFromHistory()}
-            rollingBack={this.rollingBack}
-            onundo={() => this.rollBackFromHistory()}
-          />
-        );
-        break;
-      case 'sources':
-        content = <SourcesTab />;
-        break;
-      case 'host':
-        content = (
-          <>
-            <HostPanel host={this.host} onchange={() => this.load()} />
-            <TrashPanel />
-          </>
-        );
-        break;
-      default:
-        return super.pageTabContent(tab, vnode);
-    }
+    if (content === null) return super.pageTabContent(tab, vnode);
 
     return <div className={'ExtensionPage-settings ExtensionManager-tab ExtensionManager-tab--' + tab}>{content}</div>;
+  }
+
+  /** The content of one of this page's own tabs, or null for a tab that isn't one. */
+  protected managerTab(tab: string): Mithril.Children {
+    switch (tab) {
+      case 'discover':
+        return this.discoverTab();
+      case 'installed':
+        return this.installedTab();
+      case 'history':
+        return this.historyTab();
+      case 'sources':
+        return this.sourcesTab();
+      case 'host':
+        return this.hostTab();
+      default:
+        return null;
+    }
+  }
+
+  discoverTab(): Mithril.Children {
+    return LazyComponent.of(tabs.discover, { starting: this.starting, oninstall: (name: string) => this.start([name], 'install') });
+  }
+
+  installedTab(): Mithril.Children {
+    return LazyComponent.of(tabs.installed, {
+      installed: this.installed,
+      updates: this.updates,
+      checking: this.checking,
+      starting: this.starting,
+      oncheck: () => this.checkNow(),
+      onstart: this.start.bind(this),
+    });
+  }
+
+  historyTab(): Mithril.Children {
+    return LazyComponent.of(tabs.history, {
+      history: this.history,
+      installed: this.installed,
+      undoable: this.undoableFromHistory(),
+      rollingBack: this.rollingBack,
+      onundo: () => this.rollBackFromHistory(),
+    });
+  }
+
+  sourcesTab(): Mithril.Children {
+    return LazyComponent.of(tabs.sources, {});
+  }
+
+  hostTab(): Mithril.Children {
+    return LazyComponent.of(tabs.host, { host: this.host, onchange: () => this.load() });
   }
 
   /** A finished run keeps its panel, and its log, until somebody dismisses it. */
@@ -347,33 +369,44 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     window.location.reload();
   }
 
-  runPanel() {
-    return (
-      <RunPanel
-        run={this.run}
-        driver={this.driver}
-        busy={this.busy}
-        stale={this.stale}
-        rollbackNote={this.rollbackNote}
-        ondismiss={() => {
-          this.dismissed = true;
-          this.rememberDismissed(this.run?.id ?? null);
-          this.rollbackNote = null;
-        }}
-        onprogress={(data: StepPayload) => {
-          this.run = data.run;
-          this.busy = !!data.busy;
-          this.stale = !!data.stale;
-        }}
-        ondone={(run: Run | null) => {
-          this.run = run;
-          // Versions on the cards are stale the moment an update lands.
-          this.load();
-          this.reloadIfSelf(run);
-        }}
-        onrollback={(data: RollbackPayload) => this.rolledBack(data)}
-      />
-    );
+  runPanel(): Mithril.Children {
+    return LazyComponent.of(loadRunPanel, {
+      run: this.run,
+      driver: this.driver,
+      busy: this.busy,
+      stale: this.stale,
+      rollbackNote: this.rollbackNote,
+      ondismiss: () => this.dismissRun(),
+      onprogress: (data: StepPayload) => this.runProgressed(data),
+      ondone: (run: Run | null) => this.runEnded(run),
+      onrollback: (data: RollbackPayload) => this.rolledBack(data),
+    });
+  }
+
+  /** Rejects when the page was left meanwhile: a run it started then would have nothing to move it along. */
+  protected async runPanelReady(): Promise<void> {
+    await runPanelReady();
+
+    if (this.left) throw new Error('The page was left before the run started.');
+  }
+
+  dismissRun() {
+    this.dismissed = true;
+    this.rememberDismissed(this.run?.id ?? null);
+    this.rollbackNote = null;
+  }
+
+  runProgressed(data: StepPayload) {
+    this.run = data.run;
+    this.busy = !!data.busy;
+    this.stale = !!data.stale;
+  }
+
+  runEnded(run: Run | null) {
+    this.run = run;
+    // Versions on the cards are stale the moment an update lands.
+    this.load();
+    this.reloadIfSelf(run);
   }
 
   rolledBack(data: RollbackPayload) {
@@ -419,76 +452,6 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   }
 
   /**
-   * Every package with a newer version, resolved together: two that each have
-   * one can still be impossible to install side by side, and only asking about
-   * them all finds that out before anything moves.
-   */
-  updateAll() {
-    const updatable = this.installed.filter((e) => cardOffers(e).update);
-    const names = updatable.map((e) => e.package);
-
-    if (names.length === 0) return null;
-
-    // Pinned ones need their requirement changed, which is asked for first.
-    const pinned = updatable.filter((e) => cardOffers(e).repin);
-
-    return (
-      <div className="ExtensionManager-updateAll">
-        <Button
-          className="Button Button--primary"
-          loading={this.starting}
-          onclick={() => (pinned.length ? this.confirmRepin(pinned, names) : this.start(names))}
-        >
-          {names.length === 1
-            ? app.translator.trans('flarum-extension-manager.admin.extensions.update_one', { name: updatable[0].name })
-            : app.translator.trans('flarum-extension-manager.admin.updater.update_all', { count: names.length })}
-        </Button>
-      </div>
-    );
-  }
-
-  /**
-   * Raising a pin edits composer.json, so it is asked for in those words. The
-   * request carries only a yes: the server takes the new version from its own
-   * check, never from the browser.
-   */
-  confirmRepin(entry: Installed | Installed[], packages?: string[]) {
-    const list = Array.isArray(entry) ? entry : [entry];
-    const names = packages ?? list.map((e) => e.package);
-
-    app
-      .confirm({
-        title: app.translator.trans('flarum-extension-manager.admin.extensions.repin_confirm_title', { count: names.length }),
-        message: app.translator.trans('flarum-extension-manager.admin.extensions.repin_confirm', { count: list.length }),
-        details: (
-          <ul className="ExtensionManager-confirm-list">
-            {list.map((e) => (
-              <li key={e.package}>
-                <code>{e.package}</code>{' '}
-                <bdi>
-                  {e.constraint} → {e.update?.to ?? '?'}
-                </bdi>
-              </li>
-            ))}
-          </ul>
-        ),
-        confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.update'),
-      })
-      .then((confirmed) => confirmed && this.start(names, 'update', true));
-  }
-
-  confirmRemove(e: Installed) {
-    app
-      .confirm({
-        title: app.translator.trans('flarum-extension-manager.admin.extensions.remove_confirm_title', { name: e.name }),
-        message: app.translator.trans('flarum-extension-manager.admin.extensions.remove_confirm', { name: e.name }),
-        confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.remove'),
-        danger: true,
-      })
-      .then((confirmed) => confirmed && this.start([e.package], 'remove'));
-  }
-
-  /**
    * @param mode 'install' adds a package that is not here yet: `composer update`
    *        on one does nothing and exits 0, so the wrong mode would report success.
    */
@@ -497,13 +460,15 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     this.rollbackNote = null;
     m.redraw();
 
-    app
-      .request<StartPayload>({
-        method: 'POST',
-        url: app.forum.attribute('apiUrl') + '/extension-manager/update',
-        body: { packages, mode, repin, nightly },
-        errorHandler: alertError('flarum-extension-manager.admin.run.start_failed'),
-      })
+    this.runPanelReady()
+      .then(() =>
+        app.request<StartPayload>({
+          method: 'POST',
+          url: app.forum.attribute('apiUrl') + '/extension-manager/update',
+          body: { packages, mode, repin, nightly },
+          errorHandler: alertError('flarum-extension-manager.admin.run.start_failed'),
+        })
+      )
       .then((data) => {
         this.starting = false;
         // Only once the new run exists, or the panel would come back on the old one.
@@ -525,84 +490,9 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       });
   }
 
-  /**
-   * The installed tab: whether anything is newer, then Flarum itself, then
-   * anything to update, then the cards.
-   */
-  installedTab() {
-    return [
-      this.checkLine(),
-      <CorePanel
-        starting={this.starting}
-        checkedAt={this.updates?.checkedAt ?? null}
-        onbegin={(pkgs: string[]) => this.start(pkgs)}
-        onnightly={() => this.start(['flarum/core'], 'update', false, true)}
-      />,
-      this.updateAll(),
-      this.grid(),
-    ].filter(Boolean);
-  }
-
   /** How many extensions "Update all" would update. Flarum itself has its own panel, and isn't one of them. */
   updateCount(): number {
     return this.installed.filter((e) => cardOffers(e).update).length;
-  }
-
-  coreHasUpdate(): boolean {
-    return !!this.updates.available?.['flarum/core'];
-  }
-
-  /** What the last check found, always with its age and what it could not check. */
-  checkLine() {
-    const age = this.checkAge();
-    const checkedAt = this.updates.checkedAt;
-
-    return (
-      <div className="ExtensionManager-checkline">
-        <div>
-          {age === 'overdue' ? <strong>{app.translator.trans('flarum-extension-manager.admin.updater.check_overdue')}</strong> : null}
-          {checkedAt ? (
-            <p className="helpText">
-              {app.translator.trans('flarum-extension-manager.admin.updater.check_line', {
-                summary: this.checkSummary(this.updateCount()),
-                when: humanTime(new Date(checkedAt * 1000)),
-                uncheckable: (this.updates.uncheckable || []).length,
-                tracking: (this.updates.tracking || []).length,
-              })}
-            </p>
-          ) : null}
-        </div>
-        {this.checkButton(age)}
-      </div>
-    );
-  }
-
-  /** The check line's first sentence: what the last check found. */
-  checkSummary(n: number): string {
-    const core = this.coreHasUpdate();
-    const key = n === 0 ? (core ? 'core_newer' : 'up_to_date') : core ? 'some_newer_and_core' : 'some_newer';
-
-    return app.translator.trans('flarum-extension-manager.admin.updater.' + key, { count: n }, true);
-  }
-
-  /** How hard to ask for a new check: more than a week old, or never, gets the prompt and a primary button. */
-  checkAge(): CheckAge {
-    const at = this.updates.checkedAt;
-    if (!at) return 'overdue';
-
-    const days = (Date.now() / 1000 - at) / 86400;
-
-    return days < 1 ? 'fresh' : days <= 7 ? 'recent' : 'overdue';
-  }
-
-  checkButton(age: CheckAge) {
-    return (
-      <Button className={classList('Button', { 'Button--primary': age === 'overdue' })} loading={this.checking} onclick={() => this.checkNow()}>
-        {age === 'fresh'
-          ? app.translator.trans('flarum-extension-manager.admin.updater.check_now')
-          : app.translator.trans('flarum-extension-manager.admin.updater.check_for_updates')}
-      </Button>
-    );
   }
 
   checkNow() {
@@ -625,128 +515,5 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
         this.checking = false;
         m.redraw();
       });
-  }
-
-  /** Anything with a newer version first. */
-  sorted(): Installed[] {
-    return sortForGrid(this.installed);
-  }
-
-  cardIcon(e: Installed) {
-    const name = e.library ? 'fas fa-box' : e.icon?.name;
-
-    return (
-      <span className={classList('ExtensionIcon ExtensionManager-icon', { 'ExtensionManager-icon--fallback': !e.icon })} style={e.icon}>
-        {name ? <Icon name={name} /> : e.icon?.backgroundImage ? null : e.name.charAt(0)}
-      </span>
-    );
-  }
-
-  cardTop(e: Installed) {
-    return [
-      this.cardIcon(e),
-      <div className="ExtensionManager-cardId">
-        <div className="ExtensionManager-name">{e.name}</div>
-        <div className="ExtensionManager-pkg">
-          {e.library ? app.translator.trans('flarum-extension-manager.admin.extensions.library') : e.package}
-        </div>
-      </div>,
-    ];
-  }
-
-  grid() {
-    return (
-      <div className="ExtensionManager-grid">
-        {this.sorted().map((e) => (
-          <div className={'ExtensionManager-card' + (cardOffers(e).highlight ? ' ExtensionManager-card--update' : '')} key={e.id}>
-            {/* The extension's own settings page, the way the Extensions list opens it. A library has none. */}
-            {e.library ? (
-              <div
-                className="ExtensionManager-cardTop"
-                title={app.translator.trans('flarum-extension-manager.admin.extensions.library_why', {}, true)}
-              >
-                {this.cardTop(e)}
-              </div>
-            ) : (
-              <Link
-                className="ExtensionManager-cardTop"
-                href={app.route('extension', { id: e.id })}
-                title={app.translator.trans('flarum-extension-manager.admin.extensions.open_settings', { name: e.name }, true)}
-              >
-                {this.cardTop(e)}
-              </Link>
-            )}
-
-            <div className="ExtensionManager-meta">
-              <bdi>
-                {e.update
-                  ? `${e.update.from} → ${e.update.to}`
-                  : e.version || app.translator.trans('flarum-extension-manager.admin.extensions.version_unknown')}
-              </bdi>
-            </div>
-
-            <div className="ExtensionManager-foot">
-              {/* What is true of this extension at the start, what can be done with it at the end. */}
-              <span className="ExtensionManager-tags">
-                {e.library ? (
-                  <span
-                    className="ExtensionManager-tag"
-                    title={app.translator.trans('flarum-extension-manager.admin.extensions.library_why', {}, true)}
-                  >
-                    {app.translator.trans('flarum-extension-manager.admin.extensions.library')}
-                  </span>
-                ) : (
-                  <span className={'ExtensionManager-tag' + (e.enabled ? ' ExtensionManager-tag--ok' : '')}>
-                    {e.enabled
-                      ? app.translator.trans('flarum-extension-manager.admin.extensions.enabled')
-                      : app.translator.trans('flarum-extension-manager.admin.extensions.disabled')}
-                  </span>
-                )}
-                {e.pathInstall ? (
-                  <span
-                    className="ExtensionManager-tag"
-                    title={app.translator.trans('flarum-extension-manager.admin.extensions.path_install_why', {}, true)}
-                  >
-                    {app.translator.trans('flarum-extension-manager.admin.extensions.path_install')}
-                  </span>
-                ) : null}
-              </span>
-
-              <span className="ExtensionManager-actions">
-                {e.update?.notes ? (
-                  <Button
-                    className="Button Button--link"
-                    onclick={() =>
-                      app.modal.show(() => import('./ReleaseNotesModal'), {
-                        name: e.name,
-                        package: e.package,
-                        from: e.update!.from,
-                        to: e.update!.to,
-                      })
-                    }
-                  >
-                    {app.translator.trans('flarum-extension-manager.admin.extensions.learn_more')}
-                  </Button>
-                ) : null}
-                {cardOffers(e).update ? (
-                  <Button
-                    className="Button Button--primary"
-                    disabled={this.starting}
-                    onclick={() => (cardOffers(e).repin ? this.confirmRepin(e) : this.start([e.package]))}
-                  >
-                    {app.translator.trans('flarum-extension-manager.admin.extensions.update')}
-                  </Button>
-                ) : null}
-                {cardOffers(e).remove ? (
-                  <Button className="Button" disabled={this.starting} onclick={() => this.confirmRemove(e)}>
-                    {app.translator.trans('flarum-extension-manager.admin.extensions.remove')}
-                  </Button>
-                ) : null}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-    );
   }
 }
