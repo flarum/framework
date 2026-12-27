@@ -118,6 +118,44 @@ class TagPageSizeTest extends TestCase
         $this->assertEquals(['Discussion 1'], $third['titles']);
     }
 
+#[Test]
+    public function later_pages_carry_their_page_number_and_pagination_links()
+    {
+        $response = $this->send(
+            $this->request('GET', '/t/plain')->withQueryParams(['page' => 2])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $body = (string) $response->getBody();
+
+        $this->assertStringContainsString('Plain: Page 2', $body);
+        $this->assertStringContainsString('rel="canonical" href="', $body);
+        $this->assertStringContainsString('/t/plain?page=2"', $body);
+        $this->assertStringContainsString('rel="prev"', $body);
+        $this->assertStringContainsString('/t/plain"', $body);
+        $this->assertStringContainsString('rel="next"', $body);
+        $this->assertStringContainsString('/t/plain?page=3"', $body);
+    }
+
+    #[Test]
+    public function the_first_page_links_to_the_next_one_without_a_page_parameter_of_its_own()
+    {
+        $response = $this->send(
+            $this->request('GET', '/t/plain')
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $body = (string) $response->getBody();
+
+        $this->assertStringNotContainsString('Plain: Page', $body);
+        $this->assertStringContainsString('rel="canonical"', $body);
+        $this->assertStringNotContainsString('rel="prev"', $body);
+        $this->assertStringContainsString('rel="next"', $body);
+        $this->assertStringContainsString('/t/plain?page=2"', $body);
+    }
+
     #[Test]
     public function a_page_past_the_last_one_is_not_found()
     {
