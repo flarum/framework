@@ -13,21 +13,7 @@ export interface IColorPreviewInputAttrs extends ComponentAttrs {
 export default class ColorPreviewInput<
   CustomAttributes extends IColorPreviewInputAttrs = IColorPreviewInputAttrs,
 > extends Component<CustomAttributes> {
-  oncreate(vnode: Mithril.VnodeDOM<CustomAttributes, this>) {
-    super.oncreate(vnode);
-
-    // A Mithril handler would redraw on every key, putting the old value back over what is being typed.
-    (this.element as HTMLElement).addEventListener(
-      'keydown',
-      (event) => {
-        // Safari ends an IME composition before the Enter that commits it, which only keyCode 229 gives away.
-        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
-
-        if (event.target === this.textField()) this.correct();
-      },
-      { capture: true }
-    );
-  }
+  protected container!: HTMLElement;
 
   view(vnode: Mithril.Vnode<CustomAttributes, this>) {
     const { className, id, ...otherAttrs } = this.attrs;
@@ -39,7 +25,7 @@ export default class ColorPreviewInput<
     attrs.onblur = () => this.correct();
 
     return (
-      <div className="ColorInput">
+      <div className="ColorInput" oncreate={({ dom }: Mithril.VnodeDOM) => this.listenForKeys(dom as HTMLElement)}>
         <input className={classList('FormControl', className)} id={id} {...attrs} />
 
         <span className="ColorInput-icon" role="presentation">
@@ -51,8 +37,24 @@ export default class ColorPreviewInput<
     );
   }
 
+  protected listenForKeys(container: HTMLElement) {
+    this.container = container;
+
+    // A Mithril handler would redraw on every key, undoing what is typed when the caller passes `value` without `oninput`.
+    container.addEventListener(
+      'keydown',
+      (event) => {
+        // Safari ends an IME composition before the Enter that commits it, which only keyCode 229 gives away.
+        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+
+        if (event.target === this.textField()) this.correct();
+      },
+      { capture: true }
+    );
+  }
+
   protected textField(): HTMLInputElement | null {
-    return this.element.querySelector('.ColorInput .FormControl');
+    return this.container.querySelector('input:not([type="color"])');
   }
 
   protected correct() {

@@ -127,6 +127,71 @@ describe('ColorPreviewInput saves on Enter what blur would save', () => {
   });
 });
 
+describe.each([
+  ['Enter', (selector?: string) => press('Enter', selector)],
+  ['leaving the field', leave],
+])('ColorPreviewInput corrects on %s', (_, finish) => {
+  it('when the caller passes class instead of className', async () => {
+    const color = Stream('#12');
+    m.mount(root, { view: () => bidi(m(ColorPreviewInput, { class: 'Custom' }), color) });
+
+    await finish('input:not([type=color])');
+
+    expect(color()).toBe('#000000');
+  });
+
+  it('when an extension renders something before the field', async () => {
+    class PrecededInput extends ColorPreviewInput {
+      view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
+        return [m('p'), super.view(vnode)] as unknown as JSX.Element;
+      }
+    }
+    const color = Stream('#12');
+    m.mount(root, { view: () => bidi(m(PrecededInput), color) });
+
+    await finish();
+
+    expect(color()).toBe('#000000');
+  });
+
+  it.each([
+    ['renders the field later', false],
+    ['removes the field and renders it again', true],
+  ])('when an extension %s', async (_, initiallyShown) => {
+    let shown = initiallyShown;
+    class OptionalInput extends ColorPreviewInput {
+      view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
+        return (shown ? super.view(vnode) : null) as JSX.Element;
+      }
+    }
+    const color = Stream('#12');
+    m.mount(root, { view: () => bidi(m(OptionalInput), color) });
+
+    shown = false;
+    m.redraw.sync();
+    color('#abc');
+    shown = true;
+    m.redraw.sync();
+    await finish();
+
+    expect(color()).toBe('#aabbcc');
+  });
+
+  it('only what an extension does not accept', async () => {
+    class AlphaInput extends ColorPreviewInput {
+      protected correctedValue(value: string) {
+        return /^#[a-f0-9]{8}$/i.test(value) ? value : super.correctedValue(value);
+      }
+    }
+    const color = Stream('#11223344');
+    m.mount(root, { view: () => bidi(m(AlphaInput), color) });
+
+    await finish();
+
+    expect(color()).toBe('#11223344');
+  });
+});
+
 describe('ColorPreviewInput works with its surroundings', () => {
   it.each([
     ['Enter', 'oninput', () => press('Enter')],
