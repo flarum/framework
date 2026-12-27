@@ -15,9 +15,7 @@ export default class ColorPreviewInput<
 > extends Component<CustomAttributes> {
   protected field?: Mithril.Vnode & { dom?: HTMLInputElement };
 
-  protected handleKeydown = (event: KeyboardEvent) => {
-    if (event.target === this.textField() && this.correctsOnKey(event)) this.correct();
-  };
+  protected keydownListener = (event: KeyboardEvent) => this.handleKeydown(event);
 
   oncreate(vnode: Mithril.VnodeDOM<CustomAttributes, this>) {
     super.oncreate(vnode);
@@ -46,7 +44,8 @@ export default class ColorPreviewInput<
         className={classList('FormControl', className)}
         id={id}
         {...attrs}
-        onblur={(event: FocusEvent) => this.correct(event.currentTarget as HTMLInputElement)}
+        data-color-field
+        onblur={(event?: FocusEvent) => this.correct(event?.currentTarget as HTMLInputElement | undefined)}
       />
     );
 
@@ -65,7 +64,11 @@ export default class ColorPreviewInput<
 
   protected listenForKeys() {
     // A Mithril handler would redraw on every key, undoing what is typed when the caller passes `value` without `oninput`.
-    this.textField()?.addEventListener('keydown', this.handleKeydown, { capture: true });
+    this.textField()?.addEventListener('keydown', this.keydownListener, { capture: true });
+  }
+
+  protected handleKeydown(event: KeyboardEvent) {
+    if (event.target === this.textField() && this.correctsOnKey(event)) this.correct();
   }
 
   protected correctsOnKey(event: KeyboardEvent): boolean {
@@ -74,7 +77,10 @@ export default class ColorPreviewInput<
   }
 
   protected textField(): HTMLInputElement | undefined {
-    return this.field?.dom;
+    const input = this.field?.dom;
+
+    // Mithril may reuse the element for another input, which then lacks this attribute.
+    return input?.hasAttribute('data-color-field') ? input : undefined;
   }
 
   protected correct(input = this.textField()) {

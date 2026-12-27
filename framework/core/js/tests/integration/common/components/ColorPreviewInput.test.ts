@@ -37,14 +37,6 @@ async function leave(selector = 'input.FormControl') {
   await pendingRedraw();
 }
 
-class LabelledInput extends ColorPreviewInput {
-  view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
-    const wrapper = super.view(vnode);
-    if (this.attrs.labelled) (wrapper.children as Mithril.ChildArray).unshift(m('input', { name: 'label' }));
-    return wrapper;
-  }
-}
-
 describe('ColorPreviewInput displays as expected', () => {
   it('renders', () => {
     const input = mq(m(ColorPreviewInput, { value: '#000000' }));
@@ -186,8 +178,15 @@ describe.each([
   });
 
   it('and leaves an input alone that an extension puts before the field', async () => {
+    class LabelledInput extends ColorPreviewInput {
+      view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
+        const wrapper = super.view(vnode);
+        (wrapper.children as Mithril.ChildArray).unshift(m('input', { name: 'label' }));
+        return wrapper;
+      }
+    }
     const color = Stream('#12');
-    m.mount(root, { view: () => bidi(m(LabelledInput, { labelled: true }), color) });
+    m.mount(root, { view: () => bidi(m(LabelledInput), color) });
 
     const label = root.querySelector<HTMLInputElement>('input[name=label]')!;
     label.value = 'Label';
@@ -220,18 +219,21 @@ describe.each([
     expect(color()).toBe('#aabbcc');
   });
 
-  it('only what an extension does not accept', async () => {
+  it.each([
+    ['#11223344', '#11223344'],
+    ['#12', '#000000'],
+  ])('only what an extension does not accept: %s becomes %s', async (typed, saved) => {
     class AlphaInput extends ColorPreviewInput {
       protected correctedValue(value: string) {
         return /^#[a-f0-9]{8}$/i.test(value) ? value : super.correctedValue(value);
       }
     }
-    const color = Stream('#11223344');
+    const color = Stream(typed);
     m.mount(root, { view: () => bidi(m(AlphaInput), color) });
 
     await finish();
 
-    expect(color()).toBe('#11223344');
+    expect(color()).toBe(saved);
   });
 });
 
@@ -347,33 +349,61 @@ describe('ColorPreviewInput works with its surroundings', () => {
     expect(color()).toBe(saved);
   });
 
-  it('corrects on leaving a field that an extension rebuilds', async () => {
-    class RebuiltInput extends ColorPreviewInput {
+  it.each<[string, (field: Mithril.Vnode<Mithril.Attributes>) => Mithril.Vnode]>([
+    ['rebuilds the field', (field) => m('input', { ...field.attrs, maxlength: 7 })],
+    [
+      'calls its onblur without the event',
+      (field) => {
+        const { onblur } = field.attrs;
+        field.attrs.onblur = () => onblur();
+        return field;
+      },
+    ],
+  ])('corrects on leaving the field when an extension %s', async (_, change) => {
+    class ChangedFieldInput extends ColorPreviewInput {
       view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
         const wrapper = super.view(vnode);
-        const [field, ...others] = wrapper.children as Mithril.Vnode<{}>[];
-        wrapper.children = [m('input', { ...field.attrs, maxlength: 7 }), ...others];
+        const [field, ...others] = wrapper.children as Mithril.Vnode<Mithril.Attributes>[];
+        wrapper.children = [change(field), ...others];
         return wrapper;
       }
     }
     const color = Stream('#12');
-    m.mount(root, { view: () => bidi(m(RebuiltInput), color) });
+    m.mount(root, { view: () => bidi(m(ChangedFieldInput), color) });
 
     await leave();
 
     expect(color()).toBe('#000000');
   });
 
-  it('does nothing on Enter in an input that an extension adds before the field later', async () => {
+  it.each<[string, (original: () => Mithril.Vnode) => Mithril.Vnode]>([
+    [
+      'before the field',
+      (original) => {
+        const wrapper = original();
+        (wrapper.children as Mithril.ChildArray).unshift(m('input', { name: 'label' }));
+        return wrapper;
+      },
+    ],
+    ['instead of the field', () => m('div', { className: 'ColorInput' }, m('input', { name: 'label' }))],
+  ])('does nothing on Enter in an input that an extension later renders %s', async (_, change) => {
+    let changed = false;
+    class ChangingInput extends ColorPreviewInput {
+      view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
+        return changed ? change(() => super.view(vnode)) : super.view(vnode);
+      }
+    }
     const color = Stream('#12');
-    let labelled = false;
-    m.mount(root, { view: () => bidi(m(LabelledInput, { labelled }), color) });
+    m.mount(root, { view: () => bidi(m(ChangingInput), color) });
 
-    labelled = true;
+    changed = true;
     m.redraw.sync();
+    const label = root.querySelector<HTMLInputElement>('input[name=label]')!;
+    label.value = 'Label';
     await press('Enter', 'input[name=label]');
 
     expect(color()).toBe('#12');
+    expect(label.value).toBe('Label');
   });
 
   describe('when an extension hides the text field', () => {
