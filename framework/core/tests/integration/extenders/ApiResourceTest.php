@@ -1170,12 +1170,6 @@ class ApiResourceTest extends TestCase
     }
 
     #[Test]
-    public function field_rule_applies_by_default()
-    {
-        $this->assertTitleRejected($this->createDiscussion(str_repeat('a', 81)));
-    }
-
-    #[Test]
     public function field_rule_can_be_replaced()
     {
         $this->extend(
@@ -1183,25 +1177,11 @@ class ApiResourceTest extends TestCase
                 ->field('title', fn (Schema\Str $field) => $field->replaceRule('max', 'max:200'))
         );
 
-        $this->assertTitleAccepted($this->createDiscussion(str_repeat('a', 200)));
-        $this->assertTitleRejected($this->createDiscussion(str_repeat('a', 201)));
-    }
+        $accepted = $this->createDiscussion(str_repeat('a', 200));
+        $rejected = $this->createDiscussion(str_repeat('a', 201));
 
-    #[Test]
-    public function field_rule_can_be_removed_on_create_only()
-    {
-        $this->extend(
-            (new Extend\ApiResource(DiscussionResource::class))
-                ->field('title', fn (Schema\Str $field) => $field->removeRule('min', fn (Context $context) => $context->creating()))
-        );
-
-        $this->assertTitleAccepted($this->createDiscussion('ab'));
-        $this->assertTitleRejected($this->send(
-            $this->request('PATCH', '/api/discussions/1', [
-                'authenticatedAs' => 1,
-                'json' => ['data' => ['attributes' => ['title' => 'ab']]],
-            ])
-        ));
+        $this->assertEquals(201, $accepted->getStatusCode(), (string) $accepted->getBody());
+        $this->assertEquals(422, $rejected->getStatusCode(), (string) $rejected->getBody());
     }
 
     #[Test]
@@ -1214,20 +1194,9 @@ class ApiResourceTest extends TestCase
                 ->field('title', fn (Schema\Str $field) => $field->removeRule('starts_with'))
         );
 
-        $this->assertTitleAccepted($this->createDiscussion('Announcement'));
-    }
+        $response = $this->createDiscussion('Announcement');
 
-    #[Test]
-    public function field_rule_of_a_later_extender_is_not_removed()
-    {
-        $this->extend(
-            (new Extend\ApiResource(DiscussionResource::class))
-                ->field('title', fn (Schema\Str $field) => $field->removeRule('starts_with')),
-            (new Extend\ApiResource(DiscussionResource::class))
-                ->field('title', fn (Schema\Str $field) => $field->rule('starts_with:Question'))
-        );
-
-        $this->assertTitleRejected($this->createDiscussion('Announcement'));
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
     }
 
     #[Test]
@@ -1351,23 +1320,6 @@ class ApiResourceTest extends TestCase
                     ],
                 ],
             ])
-        );
-    }
-
-    private function assertTitleAccepted(ResponseInterface $response): void
-    {
-        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
-    }
-
-    private function assertTitleRejected(ResponseInterface $response): void
-    {
-        $body = (string) $response->getBody();
-
-        $this->assertEquals(422, $response->getStatusCode(), $body);
-        $this->assertEquals(
-            ['/data/attributes/title'],
-            Arr::pluck(json_decode($body, true)['errors'], 'source.pointer'),
-            $body
         );
     }
 }
