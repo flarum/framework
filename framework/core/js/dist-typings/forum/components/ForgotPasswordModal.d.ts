@@ -23,5 +23,5 @@ export default class ForgotPasswordModal<CustomAttrs extends IForgotPasswordModa
     fields(): ItemList<unknown>;
     onsubmit(e: SubmitEvent): void;
     requestParams(): Record<string, unknown>;
-    onerror(error: RequestError): void;
+    onerror(error: RequestError): false | void | Promise<false | void>;
 }
