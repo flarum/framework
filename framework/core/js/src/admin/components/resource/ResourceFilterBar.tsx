@@ -169,22 +169,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
     const searchFilters = this.searchFilterItems();
 
-    // The redraw may remove the control that has the focus, such as an unpicked record that is not among the loaded ones.
-    const focused = document.activeElement;
-    const focusedItem = focused?.closest('.ResourceTable-filterGroupItem');
-    const focusedFilter = filters.find(([key]) => focusedItem?.classList.contains(`ResourceTable-filterGroupItem--${key}`));
-
-    // The redraw may also move that control out of the visible part of the menu. One that the admin has scrolled out of it stays there.
-    const menu = focused?.closest('.ResourceTable-filterPanel > .Dropdown-menu');
-    const position = () => {
-      const control = focused!.getBoundingClientRect();
-      const box = menu!.getBoundingClientRect();
-
-      return { top: control.top - box.top, visible: control.bottom > box.top && control.top < box.bottom };
-    };
-    // The first record that a pressed "Load more" brings takes the button's place, and the focus with it.
-    const before = menu && !focused!.matches('.ResourceTable-filterMore.disabled') && position();
-
     items.push(...this.withKeys('search', [searchFilters.length > 0 && items.length > 0 && <Separator />, ...searchFilters]));
 
     return (
@@ -201,14 +185,37 @@ export default class ResourceFilterBar<M extends Model = Model> {
         accessibleToggleLabel={app.translator.trans('core.admin.resource.table.filter_toggle_label', { count }, true)}
         helperText={null}
         onshow={() => filters.forEach(([key, filter]) => this.loadRelation(key, filter))}
-        onupdate={({ dom }: Mithril.VnodeDOM) => {
-          if (focusedFilter && !focused!.isConnected) this.filterControls(dom, focusedFilter[0]).pop()?.focus();
-          else if (before?.visible && position().top !== before.top) focused!.scrollIntoView({ block: 'nearest' });
-        }}
+        onupdate={this.keepFocusInMenu(filters)}
       >
         {items}
       </Dropdown>
     );
+  }
+
+  /**
+   * Called before a redraw of the menu, returns what to run after it. The focus stays in its filter when the redraw removes the
+   * focused control, and a control that the redraw pushes out of view comes back; one that the admin has scrolled away stays there.
+   */
+  protected keepFocusInMenu(filters: [string, Filter][]): (vnode: Mithril.VnodeDOM) => void {
+    const focused = document.activeElement;
+    const focusedItem = focused?.closest('.ResourceTable-filterGroupItem');
+    const focusedFilter = filters.find(([key]) => focusedItem?.classList.contains(`ResourceTable-filterGroupItem--${key}`));
+
+    const menu = focused?.closest('.ResourceTable-filterPanel > .Dropdown-menu');
+    const position = () => {
+      const control = focused!.getBoundingClientRect();
+      const box = menu!.getBoundingClientRect();
+
+      return { top: control.top - box.top, visible: control.bottom > box.top && control.top < box.bottom };
+    };
+    // The first record that a pressed "Load more" brings takes the button's place, and the focus with it.
+    const before = menu && !focused!.matches('.ResourceTable-filterMore.disabled') ? position() : null;
+
+    return ({ dom }) => {
+      // An unpicked record that is not among the loaded ones is gone, for example.
+      if (focusedFilter && !focused!.isConnected) this.filterControls(dom, focusedFilter[0]).pop()?.focus();
+      else if (before?.visible && position().top !== before.top) focused!.scrollIntoView({ block: 'nearest' });
+    };
   }
 
   inGroup(item: Mithril.Children, key: string): Mithril.Children {
