@@ -13,6 +13,7 @@ use Flarum\Api\Exception\PrecognitionNotSupportedException;
 use Flarum\Api\JsonApi;
 use Flarum\Api\Precognition;
 use Flarum\Api\Resource\AbstractResource;
+use Flarum\Http\ApiResourceHandler;
 use Illuminate\Contracts\Container\Container;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -54,17 +55,19 @@ class HandlePrecognitiveRequests implements Middleware
 
     protected function supportsPrecognition(Request $request): bool
     {
-        $routeName = $request->getAttribute('routeName');
+        // The route's name may belong to a controller that replaced the endpoint.
+        $handler = $request->getAttribute('routeHandler');
 
-        // Endpoint names may contain dots, so the route name can't be split into type and endpoint.
+        if (! $handler instanceof ApiResourceHandler) {
+            return false;
+        }
+
         /** @var AbstractResource $resource */
-        foreach ($this->container->make(JsonApi::class)->resources as $resource) {
-            $resourceName = implode('.', array_filter([$resource->routeNamePrefix(), $resource->type()]));
+        $resource = $this->container->make(JsonApi::class)->getCollection($handler->resourceClass);
 
-            foreach ($resource->resolveEndpoints() as $endpoint) {
-                if ("$resourceName.$endpoint->name" === $routeName) {
-                    return $endpoint->isPrecognitive();
-                }
+        foreach ($resource->resolveEndpoints() as $endpoint) {
+            if ($endpoint->name === $handler->endpointName) {
+                return $endpoint->isPrecognitive();
             }
         }
 

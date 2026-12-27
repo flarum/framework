@@ -71,6 +71,21 @@ class RefusalTest extends TestCase
     }
 
     #[Test]
+    public function a_replaced_api_route_is_refused_without_running()
+    {
+        $controller = $this->createMock(RequestHandlerInterface::class);
+        $controller->expects($this->never())->method('handle');
+
+        $this->extend(
+            (new Extend\Routes('api'))
+                ->remove('groups.create')
+                ->post('/groups', 'groups.create', fn (): RequestHandlerInterface => $controller)
+        );
+
+        $this->assertRefused($this->send($this->precognitive($this->jsonRequest('POST', '/api/groups', 1))));
+    }
+
+    #[Test]
     public function a_dry_run_still_needs_a_csrf_token()
     {
         $response = $this->send($this->precognitive($this->request('POST', '/api/users')));

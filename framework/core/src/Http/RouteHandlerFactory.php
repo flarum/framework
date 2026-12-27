@@ -10,7 +10,6 @@
 namespace Flarum\Http;
 
 use Closure;
-use Flarum\Api\JsonApi;
 use Flarum\Frontend\Controller as FrontendController;
 use Illuminate\Contracts\Container\Container;
 use InvalidArgumentException;
@@ -41,28 +40,9 @@ class RouteHandlerFactory
     /**
      * @param class-string<\Tobyz\JsonApiServer\Resource\AbstractResource> $resourceClass
      */
-    public function toApiResource(string $resourceClass, string $endpointName): Closure
+    public function toApiResource(string $resourceClass, string $endpointName): ApiResourceHandler
     {
-        return function (Request $request, array $routeParams) use ($resourceClass, $endpointName) {
-            /** @var JsonApi $api */
-            $api = $this->container->make(JsonApi::class);
-
-            // Internal requests (e.g. a frontend page preloading its API
-            // document via Api\Client) forward the browser's query string,
-            // which may carry params like `fbclid` that the JSON:API spec
-            // requires us to reject on external requests. Skip that strict
-            // validation internally so such params don't 400 the page; the
-            // resource still only acts on the params it understands.
-            if (! RequestUtil::isInternal($request)) {
-                $api->validateQueryParameters($request);
-            }
-
-            $request = $request->withQueryParams(array_merge($request->getQueryParams(), $routeParams));
-
-            return $api->forResource($resourceClass)
-                ->forEndpoint($endpointName)
-                ->handle($request);
-        };
+        return new ApiResourceHandler($this->container, $resourceClass, $endpointName);
     }
 
     public function toFrontend(string $frontend, callable|string|null $content = null): Closure
