@@ -44,7 +44,7 @@ class LoginProvider extends AbstractModel
      */
     public static function logIn(string $provider, string $identifier): ?User
     {
-        if ($provider = static::where(compact('provider', 'identifier'))->first()) {
+        if ($provider = static::where(['provider' => $provider, 'identifier' => $identifier])->first()) {
             $provider->touch();
 
             return $provider->user;

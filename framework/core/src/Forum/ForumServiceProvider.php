@@ -283,7 +283,7 @@ class ForumServiceProvider extends AbstractServiceProvider
                 }
             }
 
-            $page->with(compact('canSearch', 'discussionsUrl', 'searchUrl'));
+            $page->with(['canSearch' => $canSearch, 'discussionsUrl' => $discussionsUrl, 'searchUrl' => $searchUrl]);
         });
 
         $events->listen(

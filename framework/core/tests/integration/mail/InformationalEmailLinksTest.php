@@ -43,7 +43,7 @@ class InformationalEmailLinksTest extends TestCase
             'username' => 'Recipient',
         ]);
 
-        return $view->make('mail::html.information.generic', compact('infoContent'))->render();
+        return $view->make('mail::html.information.generic', ['infoContent' => $infoContent])->render();
     }
 
     /**

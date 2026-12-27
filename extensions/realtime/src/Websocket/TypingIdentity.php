@@ -57,7 +57,7 @@ class TypingIdentity
         if (isset($this->cache[$userId]) && ($now - $this->cache[$userId][2]) < self::TTL_MS) {
             [$displayName, $discloseOnline] = $this->cache[$userId];
 
-            return compact('displayName', 'discloseOnline');
+            return ['displayName' => $displayName, 'discloseOnline' => $discloseOnline];
         }
 
         $user = User::query()->find($userId);
@@ -75,7 +75,7 @@ class TypingIdentity
 
         $this->cache[$userId] = [$displayName, $discloseOnline, $now];
 
-        return compact('displayName', 'discloseOnline');
+        return ['displayName' => $displayName, 'discloseOnline' => $discloseOnline];
     }
 
     protected function prune(float $now): void
