@@ -80,6 +80,36 @@ class HasValidationRulesTest extends TestCase
         $this->assertAccepted($field->removeRule('string'), 123);
     }
 
+    #[Test]
+    public function removing_required_makes_a_field_optional_on_create(): void
+    {
+        $field = Attribute::make('value')->requiredOnCreate();
+
+        $this->assertSame(['value' => ['Required' => []]], $this->failures($field, []));
+        $this->assertSame([], $this->failures($field->removeRule('required'), []));
+    }
+
+    public static function nullableFields(): array
+    {
+        return [
+            'type rule' => [Str::class, ['String']],
+            'no other rule' => [Attribute::class, []],
+        ];
+    }
+
+    /**
+     * @param class-string<Attribute> $class
+     */
+    #[Test]
+    #[DataProvider('nullableFields')]
+    public function removing_nullable_leaves_null_to_the_other_rules(string $class, array $failedRules): void
+    {
+        $field = $class::make('value')->nullable();
+
+        $this->assertAccepted($field, null);
+        $this->assertSame($failedRules, $this->failedRules($field->removeRule('nullable'), null));
+    }
+
     public static function differentRules(): array
     {
         return [
@@ -522,6 +552,14 @@ class HasValidationRulesTest extends TestCase
      */
     private function failedRules(Attribute $field, mixed $value, ?Endpoint $endpoint = null, ?string $takenColumn = null): array
     {
+        return array_keys($this->failures($field, [$field->name => $value], $endpoint, $takenColumn)[$field->name] ?? []);
+    }
+
+    /**
+     * @return array<string, array<string, array>> parameters by attribute and failed rule
+     */
+    private function failures(Attribute $field, array $data, ?Endpoint $endpoint = null, ?string $takenColumn = null): array
+    {
         $presenceVerifier = m::mock(PresenceVerifierInterface::class);
         $presenceVerifier->allows('getCount')->andReturnUsing(
             fn (string $table, string $column) => $column === $takenColumn ? 1 : 0
@@ -530,11 +568,11 @@ class HasValidationRulesTest extends TestCase
         $factory = new Factory(new Translator(new ArrayLoader(), 'en'));
         $factory->setPresenceVerifier($presenceVerifier);
 
-        $validator = $factory->make([$field->name => $value], $field->getValidationRules($this->context($endpoint)));
+        $validator = $factory->make($data, $field->getValidationRules($this->context($endpoint)));
 
         $validator->passes();
 
-        return array_keys($validator->failed()[$field->name] ?? []);
+        return $validator->failed();
     }
 
     private function context(?Endpoint $endpoint = null): Context

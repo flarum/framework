@@ -98,6 +98,7 @@ trait HasValidationRules
      * only (`Rule::enum()` as `in`), as do the rules of `in()` and `notIn()`.
      *
      * Removing a type rule such as `string` or `integer` removes the field's only type check.
+     * Removing `nullable` drops only that rule: a type rule then rejects null, a field without one may accept it.
      *
      * @param bool|callable $condition evaluated with the context and the model when validating, as in `rule()`.
      */
