@@ -42,11 +42,7 @@ class ReturnUrlValidator
      */
     public function validate(?string $url, ?array $allowedHosts = null): ?Uri
     {
-        if (empty($url)) {
-            return null;
-        }
-
-        if ($this->containsInvalidCharacters($url)) {
+        if (empty($url) || $this->containsInvalidCharacters($url)) {
             return null;
         }
 
@@ -81,18 +77,13 @@ class ReturnUrlValidator
     /**
      * Validate a same-origin relative path, falling back to `/`.
      *
-     * Backslashes are rejected because browsers read them as slashes, which turns
-     * `/\host` into the protocol-relative `//host`.
-     *
-     * ASCII control characters and invalid UTF-8 are rejected too.
+     * Rejects a path that starts with `//` or contains `://`, a backslash, an ASCII
+     * control character or invalid UTF-8.
      */
     public function validatePath(?string $path, string $fallback = '/'): string
     {
-        if (empty($path)) {
-            return $fallback;
-        }
-
-        if (! str_starts_with($path, '/')
+        if (empty($path)
+            || ! str_starts_with($path, '/')
             || str_starts_with($path, '//')
             || str_contains($path, '://')
             || $this->containsInvalidCharacters($path)

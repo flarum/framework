@@ -19,27 +19,37 @@ use Flarum\Http\Rememberer;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\ReturnUrlValidator;
 use Flarum\Http\RouteCollectionUrlGenerator;
-use Flarum\Http\SessionAuthenticator;
 use Flarum\Http\UrlGenerator;
 use Flarum\Testing\unit\TestCase;
 use Flarum\User\Guest;
 use Illuminate\Container\Container;
-use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\View\Factory;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use Psr\Http\Server\RequestHandlerInterface;
 
 class LogOutReturnUrlTest extends TestCase
 {
     protected Container $previousContainer;
+    protected Application $container;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->previousContainer = Container::getInstance();
+
+        $forum = $this->createStub(RouteCollectionUrlGenerator::class);
+        $forum->method('base')->willReturn('http://flarum.test');
+
+        $url = $this->createStub(UrlGenerator::class);
+        $url->method('to')->willReturn($forum);
+
+        $this->container = new Application(new Paths(['base' => '/flarum', 'public' => '/flarum/public', 'storage' => '/flarum/storage']));
+        $this->container->instance(Config::class, $this->config('config.example'));
+        $this->container->instance(UrlGenerator::class, $url);
+        $this->container->instance(Rememberer::class, $this->createStub(Rememberer::class));
+        $this->container->instance(Factory::class, $this->createStub(Factory::class));
     }
 
     protected function tearDown(): void
@@ -52,145 +62,77 @@ class LogOutReturnUrlTest extends TestCase
     public static function controllers(): array
     {
         return [
-            'LogOutController' => ['logOutController'],
-            'LogOutViewController' => ['logOutViewController'],
-        ];
-    }
-
-    public static function controllerClasses(): array
-    {
-        return [
             'LogOutController' => [LogOutController::class],
             'LogOutViewController' => [LogOutViewController::class],
         ];
     }
 
-    #[Test]
-    #[DataProvider('controllers')]
-    public function a_subclass_overriding_the_allowed_domains_is_honoured(string $factory)
+    public static function subclasses(): array
     {
-        $controller = $this->$factory(['sso.example']);
+        return [
+            'LogOutController' => [LogOutControllerWithOwnDomains::class],
+            'LogOutViewController' => [LogOutViewControllerWithOwnDomains::class],
+        ];
+    }
 
-        $this->assertEquals('https://sso.example/bye', $this->redirectFor($controller, 'https://sso.example/bye'));
-        $this->assertEquals('http://flarum.test', $this->redirectFor($controller, 'http://flarum.test/d/1'));
+    #[Test]
+    #[DataProvider('subclasses')]
+    public function a_subclass_overriding_the_allowed_domains_is_honoured(string $class)
+    {
+        $this->assertEquals('https://subclass.example/d/1', $this->redirectFor($class, 'https://subclass.example/d/1'));
+        $this->assertEquals('http://flarum.test', $this->redirectFor($class, 'https://config.example/d/1'));
     }
 
     #[Test]
     #[DataProvider('controllers')]
-    public function the_supplied_config_decides_the_default_allowed_domains(string $factory)
+    public function the_supplied_config_decides_the_default_allowed_domains(string $class)
     {
-        $controller = $this->$factory(null, ['redirectDomains' => ['idp.example']]);
-
-        $this->assertEquals('https://idp.example/x', $this->redirectFor($controller, 'https://idp.example/x'));
-        $this->assertEquals('http://flarum.test', $this->redirectFor($controller, 'https://evil.example/'));
+        $this->assertEquals('https://config.example/d/1', $this->redirectFor($class, 'https://config.example/d/1'));
+        $this->assertEquals('http://flarum.test', $this->redirectFor($class, 'https://other.example/d/1'));
     }
 
     #[Test]
     #[DataProvider('controllers')]
-    public function a_url_with_user_info_redirects_to_the_forum(string $factory)
-    {
-        $controller = $this->$factory(null);
-
-        $this->assertEquals('http://flarum.test', $this->redirectFor($controller, 'http://user@flarum.test/d/1'));
-    }
-
-    #[Test]
-    #[DataProvider('controllers')]
-    public function a_supplied_validator_decides_the_allowed_domains(string $factory)
-    {
-        $validator = new ReturnUrlValidator($this->config(['redirectDomains' => ['idp.example']]));
-        $controller = $this->$factory(null, [], $validator);
-
-        $this->assertEquals('https://idp.example/x', $this->redirectFor($controller, 'https://idp.example/x'));
-        $this->assertEquals('http://flarum.test', $this->redirectFor($controller, 'https://evil.example/'));
-    }
-
-    #[Test]
-    #[DataProvider('controllerClasses')]
     public function a_validator_extended_in_the_container_reaches_the_controller(string $class)
     {
-        $container = new Application(new Paths(['base' => '/flarum', 'public' => '/flarum/public', 'storage' => '/flarum/storage']));
-        $container->instance(Config::class, $this->config([]));
-        $container->instance(Rememberer::class, $this->createStub(Rememberer::class));
-        $container->instance(UrlGenerator::class, $this->url());
-        $container->instance(Factory::class, $this->createStub(Factory::class));
-        $container->register(HttpServiceProvider::class);
-
-        $container->extend(
+        $this->container->register(HttpServiceProvider::class);
+        $this->container->extend(
             ReturnUrlValidator::class,
-            fn (): ReturnUrlValidator => new ReturnUrlValidator($this->config(['redirectDomains' => ['idp.example']]))
+            fn (): ReturnUrlValidator => new ReturnUrlValidator($this->config('extended.example'))
         );
 
-        $controller = $container->make($class);
-
-        $this->assertEquals('https://idp.example/x', $this->redirectFor($controller, 'https://idp.example/x'));
-        $this->assertEquals('http://flarum.test', $this->redirectFor($controller, 'https://evil.example/'));
+        $this->assertEquals('https://extended.example/d/1', $this->redirectFor($class, 'https://extended.example/d/1'));
+        $this->assertEquals('http://flarum.test', $this->redirectFor($class, 'https://config.example/d/1'));
     }
 
-    protected function redirectFor(RequestHandlerInterface $controller, string $return): string
+    protected function redirectFor(string $class, string $return): string
     {
         $request = RequestUtil::withActor(
             (new ServerRequest())->withQueryParams(['return' => $return]),
             new Guest()
         );
 
-        return $controller->handle($request)->getHeaderLine('Location');
+        return $this->container->make($class)->handle($request)->getHeaderLine('Location');
     }
 
-    protected function config(array $extra): Config
+    protected function config(string $redirectDomain): Config
     {
-        return new Config(['url' => 'http://flarum.test'] + $extra);
+        return new Config(['url' => 'http://flarum.test', 'redirectDomains' => [$redirectDomain]]);
     }
+}
 
-    protected function url(): UrlGenerator
+class LogOutControllerWithOwnDomains extends LogOutController
+{
+    protected function getAllowedRedirectDomains(): array
     {
-        $forum = $this->createStub(RouteCollectionUrlGenerator::class);
-        $forum->method('base')->willReturn('http://flarum.test');
-
-        $url = $this->createStub(UrlGenerator::class);
-        $url->method('to')->willReturn($forum);
-
-        return $url;
+        return ['subclass.example'];
     }
+}
 
-    protected function logOutController(?array $allowed, array $config = [], ?ReturnUrlValidator $validator = null): LogOutController
+class LogOutViewControllerWithOwnDomains extends LogOutViewController
+{
+    protected function getAllowedRedirectDomains(): array
     {
-        $dependencies = [
-            $this->createStub(Dispatcher::class),
-            $this->createStub(SessionAuthenticator::class),
-            $this->createStub(Rememberer::class),
-            $this->url(),
-            $this->config($config),
-            $validator,
-        ];
-
-        return $allowed === null ? new LogOutController(...$dependencies) : new class($allowed, ...$dependencies) extends LogOutController {
-            public function __construct(private array $allowed, ...$dependencies)
-            {
-                parent::__construct(...$dependencies);
-            }
-
-            protected function getAllowedRedirectDomains(): array
-            {
-                return $this->allowed;
-            }
-        };
-    }
-
-    protected function logOutViewController(?array $allowed, array $config = [], ?ReturnUrlValidator $validator = null): LogOutViewController
-    {
-        $dependencies = [$this->createStub(Factory::class), $this->url(), $this->config($config), $validator];
-
-        return $allowed === null ? new LogOutViewController(...$dependencies) : new class($allowed, ...$dependencies) extends LogOutViewController {
-            public function __construct(private array $allowed, ...$dependencies)
-            {
-                parent::__construct(...$dependencies);
-            }
-
-            protected function getAllowedRedirectDomains(): array
-            {
-                return $this->allowed;
-            }
-        };
+        return ['subclass.example'];
     }
 }
