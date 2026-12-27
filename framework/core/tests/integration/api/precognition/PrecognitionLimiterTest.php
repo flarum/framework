@@ -9,8 +9,6 @@
 
 namespace Flarum\Tests\integration\api\precognition;
 
-require_once __DIR__.'/PrecognitionTestHelpers.php';
-
 use Carbon\Carbon;
 use Flarum\Api\PrecognitionThrottler;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -19,13 +17,12 @@ use Flarum\User\User;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Cache\Repository;
+use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\Attributes\Test;
-use Psr\Http\Message\ServerRequestInterface;
 
 class PrecognitionLimiterTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
-    use PrecognitionTestHelpers;
 
     protected function setUp(): void
     {
@@ -37,99 +34,71 @@ class PrecognitionLimiterTest extends TestCase
             ],
         ]);
 
-        PrecognitionThrottler::$maxAttempts = 3;
+        PrecognitionThrottler::$maxAttempts = 1;
     }
 
-    protected function guestRegistration(string $ip): ServerRequestInterface
+    /**
+     * Sends invalid input: 422 while the limit allows it, 429 after.
+     */
+    protected function attempt(string $ip, ?int $as = null, array $headers = ['Precognition' => 'true']): int
     {
-        return $this->precognitive($this->jsonRequest('POST', '/api/users', ['data' => ['type' => 'users', 'attributes' => [
-            'username' => 'bad name!',
-            'email' => 'newcomer@machine.local',
-            'password' => 'long-enough-password',
-        ]]], null, $ip), 'username');
+        $request = $this->requestWithJsonBody(
+            new ServerRequest(['REMOTE_ADDR' => $ip], [], '/api/users', 'POST', headers: $headers),
+            ['data' => ['attributes' => ['username' => 'bad name!']]]
+        )->withAttribute('bypassCsrfToken', true);
+
+        return $this->send($as ? $this->requestAsUser($request, $as) : $request)->getStatusCode();
     }
 
     #[Test]
     public function guests_are_limited_per_ip_whatever_the_headers_say()
     {
-        for ($i = 0; $i < 3; $i++) {
-            $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
-        }
-
-        $this->assertEquals(429, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
-
-        foreach (['X-Forwarded-For' => '1.2.3.4', 'X-Real-IP' => '1.2.3.5', 'Forwarded' => 'for=1.2.3.6', 'Client-IP' => '1.2.3.7'] as $header => $value) {
-            $response = $this->send($this->guestRegistration('10.0.0.1')->withHeader($header, $value));
-            $this->assertEquals(429, $response->getStatusCode(), "$header changed the limiter key");
-        }
-
-        $response = $this->send($this->guestRegistration('10.0.0.1')->withHeader('Precognition', 'TRUE')->withoutHeader('Precognition-Validate-Only'));
-        $this->assertEquals(429, $response->getStatusCode());
-        $this->assertEquals('true', $response->getHeaderLine('Precognition'));
-
-        $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.2'))->getStatusCode());
+        $this->assertEquals(422, $this->attempt('10.0.0.1'));
+        $this->assertEquals(429, $this->attempt('10.0.0.1', headers: [
+            'Precognition' => 'true',
+            'X-Forwarded-For' => '1.2.3.4',
+            'X-Real-IP' => '1.2.3.4',
+            'Forwarded' => 'for=1.2.3.4',
+            'Client-IP' => '1.2.3.4',
+        ]));
+        $this->assertEquals(422, $this->attempt('10.0.0.2'));
     }
 
     #[Test]
-    public function users_are_limited_per_user_across_ips_and_tokens()
+    public function users_are_limited_per_user_and_can_still_write()
     {
-        $rename = fn (string $ip): ServerRequestInterface => $this->precognitive($this->jsonRequest('PATCH', '/api/users/2', [
-            'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['username' => 'renamed']],
-        ], 1, $ip));
-
-        for ($i = 0; $i < 3; $i++) {
-            $this->assertEquals(204, $this->send($rename("10.1.0.$i"))->getStatusCode());
-        }
-
-        // Every authenticated test request creates its own access token.
-        $this->assertEquals(429, $this->send($rename('10.2.0.1'))->getStatusCode());
-
-        $this->assertEquals(204, $this->send($this->precognitive($this->jsonRequest('PATCH', '/api/users/2', [
-            'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['preferences' => ['discloseOnline' => false]]],
-        ], 2)))->getStatusCode());
-
-        $this->assertEquals(200, $this->send($this->jsonRequest('PATCH', '/api/users/2', [
-            'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['username' => 'renamed']],
-        ], 1))->getStatusCode());
-
-        $this->assertEquals(422, $this->send($this->guestRegistration('10.1.0.0'))->getStatusCode());
+        $this->assertEquals(422, $this->attempt('10.0.0.1', 1));
+        $this->assertEquals(429, $this->attempt('10.0.0.2', 1));
+        $this->assertEquals(422, $this->attempt('10.0.0.1', 2));
+        $this->assertEquals(422, $this->attempt('10.0.0.1', 1, headers: []));
     }
 
     #[Test]
     public function a_limiter_bound_after_the_first_request_is_used()
     {
-        $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
+        $this->assertEquals(422, $this->attempt('10.0.0.1'));
 
         $this->app()->getContainer()->instance('flarum.api.precognition_throttler', fn (): bool => true);
 
-        $this->assertEquals(429, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
+        $this->assertEquals(429, $this->attempt('10.0.0.2'));
     }
 
     #[Test]
     public function a_counter_expiring_mid_request_still_expires()
     {
-        PrecognitionThrottler::$maxAttempts = 1;
-        PrecognitionThrottler::$decaySeconds = 30;
-
         $store = new ExpiresBeforeIncrementStore();
 
-        $this->app()->getContainer()->singleton('flarum.api.precognition_throttler', function () use ($store): PrecognitionThrottler {
-            return new PrecognitionThrottler(new RateLimiter(new Repository($store)));
-        });
+        $this->app()->getContainer()->instance('flarum.api.precognition_throttler', new PrecognitionThrottler(new RateLimiter(new Repository($store))));
 
-        $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
+        $this->assertEquals(422, $this->attempt('10.0.0.1'));
 
         $store->expireBeforeNextIncrement = true;
-        $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
-        $this->assertEquals(429, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
+        $this->assertEquals(422, $this->attempt('10.0.0.1'));
+        $this->assertEquals(429, $this->attempt('10.0.0.1'));
 
-        Carbon::setTestNow(Carbon::now()->addSeconds(31));
+        Carbon::setTestNow(Carbon::now()->addSeconds(PrecognitionThrottler::$decaySeconds + 1));
 
-        try {
-            $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
-        } finally {
-            Carbon::setTestNow();
-        }
+        $this->assertEquals(422, $this->attempt('10.0.0.1'));
     }
 }
 

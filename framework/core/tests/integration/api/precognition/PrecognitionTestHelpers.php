@@ -9,7 +9,6 @@
 
 namespace Flarum\Tests\integration\api\precognition;
 
-use Laminas\Diactoros\ServerRequest;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -18,37 +17,19 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 trait PrecognitionTestHelpers
 {
-    protected function precognitive(ServerRequestInterface $request, ?string $only = null): ServerRequestInterface
+    protected function jsonRequest(string $method, string $path, ?int $as, ?array $json = null): ServerRequestInterface
     {
-        $request = $request->withHeader('Precognition', 'true');
-
-        return $only === null ? $request : $request->withHeader('Precognition-Validate-Only', $only);
+        return $this->request($method, $path, ['json' => $json, 'authenticatedAs' => $as])->withAttribute('bypassCsrfToken', true);
     }
 
-    protected function jsonRequest(string $method, string $path, ?array $json = null, ?int $as = null, ?string $ip = null): ServerRequestInterface
+    protected function precognitive(ServerRequestInterface $request): ServerRequestInterface
     {
-        if ($ip === null) {
-            $request = $this->request($method, $path, array_filter([
-                'json' => $json,
-                'authenticatedAs' => $as,
-            ], fn ($value): bool => $value !== null));
-        } else {
-            $request = new ServerRequest(['REMOTE_ADDR' => $ip], [], $path, $method);
-
-            if ($json !== null) {
-                $request = $this->requestWithJsonBody($request, $json);
-            }
-
-            if ($as !== null) {
-                $request = $this->requestAsUser($request, $as);
-            }
-        }
-
-        return $as === null ? $request->withAttribute('bypassCsrfToken', true) : $request;
+        return $request->withHeader('Precognition', 'true');
     }
 
-    protected function errorCode(ResponseInterface $response): ?string
+    protected function assertRefused(ResponseInterface $response): void
     {
-        return json_decode((string) $response->getBody(), true)['errors'][0]['code'] ?? null;
+        $this->assertEquals(400, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('precognition_not_supported', json_decode((string) $response->getBody(), true)['errors'][0]['code']);
     }
 }

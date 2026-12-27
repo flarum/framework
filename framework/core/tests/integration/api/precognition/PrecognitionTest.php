@@ -11,17 +11,19 @@ namespace Flarum\Tests\integration\api\precognition;
 
 require_once __DIR__.'/PrecognitionTestHelpers.php';
 
+use Carbon\Carbon;
 use Flarum\Api\Context;
 use Flarum\Api\Resource\GroupResource;
 use Flarum\Api\Schema;
+use Flarum\Discussion\Discussion;
 use Flarum\Extend;
-use Flarum\Group\Event\Saving as GroupSaving;
-use Flarum\Group\Group;
+use Flarum\Notification\Notification;
+use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
-use Flarum\User\Event\Saving as UserSaving;
 use Flarum\User\User;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
@@ -31,6 +33,11 @@ class PrecognitionTest extends TestCase
     use RetrievesAuthorizedUsers;
     use PrecognitionTestHelpers;
 
+    protected const TABLES = [
+        'users', 'groups', 'group_user', 'discussions', 'posts', 'access_tokens',
+        'email_tokens', 'password_tokens', 'notifications', 'discussion_user',
+    ];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -39,218 +46,171 @@ class PrecognitionTest extends TestCase
             User::class => [
                 $this->normalUser(),
             ],
-        ]);
-    }
-
-    protected function updateUsername(string $username, int $as = 1): ServerRequestInterface
-    {
-        return $this->request('PATCH', '/api/users/2', [
-            'authenticatedAs' => $as,
-            'json' => ['data' => ['type' => 'users', 'id' => '2', 'attributes' => ['username' => $username]]],
-        ]);
-    }
-
-    protected function createGroup(array $attributes, int $as = 1): ServerRequestInterface
-    {
-        return $this->request('POST', '/api/groups', [
-            'authenticatedAs' => $as,
-            'json' => ['data' => ['type' => 'groups', 'attributes' => $attributes]],
+            Discussion::class => [
+                ['id' => 1, 'title' => 'Public', 'user_id' => 2, 'first_post_id' => 1, 'comment_count' => 1, 'created_at' => Carbon::now()],
+                ['id' => 2, 'title' => 'Private', 'user_id' => 1, 'is_private' => 1, 'created_at' => Carbon::now()],
+            ],
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>Hello</p></t>', 'number' => 1, 'created_at' => Carbon::now()],
+            ],
+            Notification::class => [
+                ['id' => 1, 'user_id' => 2, 'from_user_id' => 1, 'type' => 'discussionRenamed', 'subject_id' => 1, 'created_at' => Carbon::now()],
+            ],
         ]);
     }
 
     #[Test]
-    public function invalid_update_returns_422_with_precognition_header()
+    public function valid_dry_runs_of_core_endpoints_write_nothing_and_dispatch_no_events()
     {
-        $response = $this->send($this->precognitive($this->updateUsername('not valid!')));
+        // Authenticating as a user creates an access token, so this comes before the snapshot.
+        $requests = [
+            $this->jsonRequest('POST', '/api/users', null, ['data' => ['attributes' => ['username' => 'newcomer', 'email' => 'newcomer@machine.local', 'password' => 'long-enough-password']]]),
+            $this->jsonRequest('PATCH', '/api/users/2', 1, ['data' => ['attributes' => ['email' => 'changed@machine.local', 'isEmailConfirmed' => false], 'relationships' => ['groups' => ['data' => [['type' => 'groups', 'id' => '4']]]]]]),
+            $this->jsonRequest('POST', '/api/groups', 1, ['data' => ['attributes' => ['nameSingular' => 'precog', 'namePlural' => 'precogs']]]),
+            $this->jsonRequest('PATCH', '/api/groups/4', 1, ['data' => ['attributes' => ['nameSingular' => 'precog', 'namePlural' => 'precogs', 'isHidden' => true]]]),
+            $this->jsonRequest('POST', '/api/discussions', 2, ['data' => ['attributes' => ['title' => 'A new discussion', 'content' => 'Some content']]]),
+            $this->jsonRequest('PATCH', '/api/discussions/1', 2, ['data' => ['attributes' => ['title' => 'Renamed']]]),
+            $this->jsonRequest('POST', '/api/posts', 2, ['data' => ['attributes' => ['content' => 'A reply'], 'relationships' => ['discussion' => ['data' => ['type' => 'discussions', 'id' => '1']]]]]),
+            $this->jsonRequest('PATCH', '/api/posts/1', 2, ['data' => ['attributes' => ['content' => 'Edited']]]),
+            $this->jsonRequest('PATCH', '/api/notifications/1', 2, ['data' => ['attributes' => ['isRead' => true]]]),
+            $this->jsonRequest('POST', '/api/access-tokens', 1, ['data' => ['attributes' => ['title' => 'Precog']]]),
+        ];
 
-        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('true', $response->getHeaderLine('Precognition'));
-        $this->assertStringContainsString('Precognition', $response->getHeaderLine('Vary'));
-        $this->assertEquals('/data/attributes/username', json_decode((string) $response->getBody(), true)['errors'][0]['source']['pointer']);
-    }
+        // Authenticating updates last_seen_at when it is older than three minutes.
+        User::query()->update(['last_seen_at' => Carbon::now()]);
 
-    #[Test]
-    public function valid_update_returns_204_and_does_not_save()
-    {
-        $saving = 0;
+        $before = $this->snapshot();
 
-        $this->app()->getContainer()->make(Dispatcher::class)->listen(UserSaving::class, function () use (&$saving) {
-            $saving++;
+        $events = [];
+        $this->app()->getContainer()->make(Dispatcher::class)->listen('Flarum\\*\\Event\\*', function (string $name) use (&$events) {
+            $events[] = $name;
         });
 
-        $response = $this->send($this->precognitive($this->updateUsername('renamed_user')));
+        foreach ($requests as $request) {
+            $response = $this->send($this->precognitive($request));
 
-        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('true', $response->getHeaderLine('Precognition-Success'));
-        $this->assertEquals('true', $response->getHeaderLine('Precognition'));
-        $this->assertSame('', (string) $response->getBody());
-        $this->assertEquals('normal', User::query()->find(2)->username);
-        $this->assertEquals(0, $saving);
+            $this->assertEquals(204, $response->getStatusCode(), $request->getMethod().' '.$request->getUri()->getPath().': '.$response->getBody());
+            $this->assertEquals('true', $response->getHeaderLine('Precognition-Success'));
+        }
+
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame([], $events);
+    }
+
+    /**
+     * @return array<string, array<string, mixed>[]>
+     */
+    protected function snapshot(): array
+    {
+        $snapshot = [];
+
+        foreach (static::TABLES as $table) {
+            $snapshot[$table] = $this->database()->table($table)->get()
+                // Authenticating updates these columns of the access token.
+                ->map(fn (object $row): array => Arr::except((array) $row, ['last_activity_at', 'last_ip_address', 'last_user_agent']))
+                ->sort()
+                ->values()
+                ->all();
+        }
+
+        return $snapshot;
     }
 
     #[Test]
-    public function valid_create_returns_204_and_creates_nothing()
+    public function a_request_without_the_header_is_unaffected()
     {
-        $saving = 0;
+        $response = $this->send($this->jsonRequest('PATCH', '/api/discussions/1', 2, ['data' => ['attributes' => ['title' => 'Renamed']]]));
 
-        $this->app()->getContainer()->make(Dispatcher::class)->listen(GroupSaving::class, function () use (&$saving) {
-            $saving++;
-        });
-
-        $count = Group::query()->count();
-
-        $response = $this->send($this->precognitive($this->createGroup([
-            'nameSingular' => 'flarumite',
-            'namePlural' => 'flarumites',
-        ])));
-
-        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('true', $response->getHeaderLine('Precognition-Success'));
-        $this->assertEquals($count, Group::query()->count());
-        $this->assertNull(Group::query()->where('name_singular', 'flarumite')->first());
-        $this->assertEquals(0, $saving);
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertFalse($response->hasHeader('Precognition'));
+        $this->assertEquals('Renamed', Discussion::query()->find(1)->title);
     }
 
-    #[Test]
-    public function invalid_create_returns_422()
+    /**
+     * The refused bodies are invalid as well, so the refusal has to come before validation.
+     */
+    public static function failingRequests(): array
     {
-        $response = $this->send($this->precognitive($this->createGroup(['namePlural' => 'flarumites'])));
+        $tooLong = str_repeat('x', 300);
 
-        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('true', $response->getHeaderLine('Precognition'));
-        $this->assertEquals('/data/attributes/nameSingular', json_decode((string) $response->getBody(), true)['errors'][0]['source']['pointer']);
-    }
-
-    #[Test]
-    public function validate_only_limits_validation_to_listed_fields()
-    {
-        // nameSingular is required on create but not listed.
-        $response = $this->send($this->precognitive(
-            $this->createGroup(['namePlural' => 'flarumites']),
-            'unknownField, namePlural'
-        ));
-
-        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals(0, Group::query()->where('name_plural', 'flarumites')->count());
-    }
-
-    #[Test]
-    public function validate_only_still_reports_listed_invalid_fields()
-    {
-        $response = $this->send($this->precognitive($this->updateUsername('not valid!'), 'username'));
-
-        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
-    }
-
-    public static function nestedRules(): array
-    {
         return [
-            'listed' => ['aliases', 422],
-            'not listed' => ['namePlural', 204],
+            'hidden model' => [404, 'PATCH', '/api/discussions/2', 2, ['title' => $tooLong]],
+            'guest' => [401, 'POST', '/api/access-tokens', null, ['title' => $tooLong]],
+            'missing permission' => [403, 'POST', '/api/groups', 2, ['nameSingular' => $tooLong]],
+            'field not writable' => [403, 'PATCH', '/api/users/1', 2, ['username' => 'bad name!']],
+            'invalid input' => [422, 'POST', '/api/groups', 1, ['nameSingular' => $tooLong, 'namePlural' => '']],
         ];
     }
 
     #[Test]
-    #[DataProvider('nestedRules')]
-    public function validate_only_covers_the_nested_rules_of_a_field(string $only, int $status)
+    #[DataProvider('failingRequests')]
+    public function a_dry_run_fails_like_the_real_request(int $status, string $method, string $path, ?int $as, array $attributes)
+    {
+        // Debug mode adds stack traces to the bodies.
+        $this->config('debug', false);
+
+        $body = ['data' => ['attributes' => $attributes]];
+
+        $real = $this->send($this->jsonRequest($method, $path, $as, $body));
+        $dryRun = $this->send($this->precognitive($this->jsonRequest($method, $path, $as, $body)));
+
+        $this->assertEquals($status, $real->getStatusCode(), (string) $real->getBody());
+        $this->assertEquals($status, $dryRun->getStatusCode(), (string) $dryRun->getBody());
+        $this->assertEquals((string) $real->getBody(), (string) $dryRun->getBody());
+
+        $this->assertEquals('true', $dryRun->getHeaderLine('Precognition'));
+        $this->assertStringContainsString('Precognition', $dryRun->getHeaderLine('Vary'));
+    }
+
+    public static function validateOnly(): array
+    {
+        return [
+            'listed' => ['nameSingular', ['nameSingular']],
+            'listed with nested rules' => ['aliases', ['aliases.0']],
+            'not listed' => ['unknownField, namePlural', []],
+            'empty list' => [' ', ['nameSingular', 'aliases.0']],
+            'only unknown names' => ['unknownField, other', ['nameSingular', 'aliases.0']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('validateOnly')]
+    public function validate_only_limits_validation_to_the_listed_fields(string $only, array $invalidFields)
     {
         $this->extend(
             (new Extend\ApiResource(GroupResource::class))
                 ->fields(fn (): array => [AliasesField::make('aliases')->writable()])
         );
 
-        $response = $this->send($this->precognitive(
-            $this->createGroup(['namePlural' => 'flarumites', 'aliases' => ['too long']]),
-            $only
-        ));
+        $response = $this->send($this->precognitive($this->jsonRequest('POST', '/api/groups', 1, [
+            'data' => ['attributes' => ['namePlural' => 'precogs', 'aliases' => ['too long']]],
+        ]))->withHeader('Precognition-Validate-Only', $only));
 
-        $this->assertEquals($status, $response->getStatusCode(), (string) $response->getBody());
+        $errors = json_decode((string) $response->getBody(), true)['errors'] ?? [];
+
+        $this->assertEquals($invalidFields ? 422 : 204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(array_map(fn (string $field): string => "/data/attributes/$field", $invalidFields), Arr::pluck($errors, 'source.pointer'));
     }
 
     #[Test]
-    public function unauthorized_actor_gets_403()
+    public function validate_only_does_not_skip_field_authorization()
     {
-        $response = $this->send($this->precognitive($this->createGroup([
-            'nameSingular' => 'flarumite',
-            'namePlural' => 'flarumites',
-        ], 2)));
+        $response = $this->send($this->precognitive($this->jsonRequest('PATCH', '/api/users/2', 2, [
+            'data' => ['attributes' => ['isEmailConfirmed' => true, 'preferences' => ['followAfterReply' => true]]],
+        ]))->withHeader('Precognition-Validate-Only', 'preferences'));
 
         $this->assertEquals(403, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('true', $response->getHeaderLine('Precognition'));
     }
 
     #[Test]
-    public function non_writable_field_is_forbidden()
+    public function dry_runs_skip_the_throttlers_for_writes()
     {
-        $response = $this->send($this->precognitive($this->request('PATCH', '/api/users/1', [
-            'authenticatedAs' => 2,
-            'json' => ['data' => ['type' => 'users', 'id' => '1', 'attributes' => ['username' => 'hijack']]],
-        ])));
+        $this->extend((new Extend\ThrottleApi)->set('blockEverything', fn (): bool => true));
 
-        $this->assertEquals(403, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('admin', User::query()->find(1)->username);
-    }
+        $request = fn (): ServerRequestInterface => $this->jsonRequest('PATCH', '/api/discussions/1', 1, ['data' => ['attributes' => ['title' => 'Renamed']]]);
 
-    #[Test]
-    public function precognitive_requests_skip_the_endpoint_throttlers()
-    {
-        $this->extend((new Extend\ThrottleApi)->set('blockGroupCreate', function ($request) {
-            if ($request->getAttribute('routeName') === 'groups.create') {
-                return true;
-            }
-        }));
-
-        $attributes = ['nameSingular' => 'flarumite', 'namePlural' => 'flarumites'];
-
-        $response = $this->send($this->precognitive($this->createGroup($attributes)));
-        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
-
-        $response = $this->send($this->createGroup($attributes));
-        $this->assertEquals(429, $response->getStatusCode(), (string) $response->getBody());
-    }
-
-    #[Test]
-    public function token_route_without_precognition_header_is_still_throttled()
-    {
-        $this->extend((new Extend\ThrottleApi)->set('blockLogin', function ($request) {
-            if ($request->getAttribute('routeName') === 'token') {
-                return true;
-            }
-        }));
-
-        $response = $this->send($this->request('POST', '/api/token', [
-            'json' => ['identification' => 'normal', 'password' => 'too-obscure'],
-        ]));
-
-        $this->assertEquals(429, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertFalse($response->hasHeader('Precognition'));
-    }
-
-    #[Test]
-    public function empty_validate_only_header_validates_every_field()
-    {
-        $response = $this->send($this->precognitive($this->createGroup(['namePlural' => 'flarumites']), ' '));
-
-        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
-    }
-
-    #[Test]
-    public function validate_only_naming_no_field_validates_every_field()
-    {
-        $response = $this->send($this->precognitive($this->createGroup(['namePlural' => 'flarumites']), 'unknownField, other'));
-
-        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('/data/attributes/nameSingular', json_decode((string) $response->getBody(), true)['errors'][0]['source']['pointer']);
-    }
-
-    #[Test]
-    public function normal_requests_are_unaffected()
-    {
-        $response = $this->send($this->updateUsername('renamed_user'));
-
-        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertFalse($response->hasHeader('Precognition'));
-        $this->assertEquals('renamed_user', User::query()->find(2)->username);
+        $this->assertEquals(429, $this->send($request())->getStatusCode());
+        $this->assertEquals(204, $this->send($this->precognitive($request()))->getStatusCode());
     }
 }
 
