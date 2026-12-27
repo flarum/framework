@@ -90,12 +90,12 @@ trait HasValidationRules
      * Matches by name (`max`), name and leading parameters in order (`unique:users`) or class (`Password::class`).
      * The whole rule is removed: `in:a` removes all of `in:a,b`, not just the value `a`.
      *
-     * `Rule::email()`, `Rule::file()` and `Rule::enum()` match this way only. Only stringable rule
-     * objects can be passed directly to `rule()`: they are stored as strings and match by name only
-     * (`Rule::enum()` as `in`), as do the rules of `in()` and `notIn()`.
+     * A rule object that a closure returns or that `rules()` received stays an object. As objects,
+     * `Rule::email()`, `Rule::file()`, `Rule::enum()`, fluent type rules (`Rule::numeric()->max(3)`)
+     * and conditional rules (`Rule::when()`) match by class only.
      *
-     * Fluent type rules (`Rule::numeric()->max(3)`) and conditional rules (`Rule::when()`) can hold
-     * several constraints. As objects, they match by class only and are removed as a whole.
+     * A stringable rule object passed directly to `rule()` is stored as a string and matches by name
+     * only (`Rule::enum()` as `in`), as do the rules of `in()` and `notIn()`.
      *
      * Removing a type rule such as `string` or `integer` removes the field's only type check.
      *
