@@ -25,4 +25,13 @@ describe('Avatar displays as expected', () => {
     expect(avatar).toHaveElement('img.Avatar');
     expect(avatar).toHaveElementAttr('img.Avatar', 'src', 'http://example.com/avatar.png');
   });
+
+  it.each([
+    ['fox', 'F'],
+    ['🦊 Fox', '🦊'],
+  ])('renders the first character of "%s" when the user has no avatar', (displayName, initial) => {
+    const user = new User({ attributes: { avatarUrl: null, color: '#000000', username: 'fox', displayName } });
+
+    expect(mq(m(Avatar, { user })).first('span.Avatar').textContent).toBe(initial);
+  });
 });
