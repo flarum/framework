@@ -75,6 +75,91 @@ class MiddlewareTest extends TestCase
     }
 
     #[Test]
+    public function insertions_at_the_same_anchor_are_all_kept_in_call_order()
+    {
+        $this->assertEquals(['a', 'b', 'x', 'c'], $this->stack(
+            ['x', 'c'],
+            (new Extend\Middleware('forum'))->insertBefore('x', 'a')->insertBeforeIfPresent('x', 'b')
+        ));
+        $this->assertEquals(['x', 'a', 'b', 'c'], $this->stack(
+            ['x', 'c'],
+            (new Extend\Middleware('forum'))->insertAfter('x', 'a')->insertAfterIfPresent('x', 'b')
+        ));
+    }
+
+    #[Test]
+    public function insertions_at_a_core_class_and_at_its_binding_are_kept_in_call_order()
+    {
+        $this->assertEquals(['a', 'b', 'flarum.forum.route_resolver', 'c', 'd'], $this->stack(
+            ['flarum.forum.route_resolver'],
+            (new Extend\Middleware('forum'))
+                ->insertBefore(ResolveRoute::class, 'a')
+                ->insertBefore('flarum.forum.route_resolver', 'b')
+                ->insertAfter(ResolveRoute::class, 'c')
+                ->insertAfter('flarum.forum.route_resolver', 'd')
+        ));
+    }
+
+    #[Test]
+    public function insertions_at_the_same_missing_anchor_are_kept_in_call_order_with_a_warning_each()
+    {
+        $this->assertEquals(['a', 'b', 'first', 'second'], $this->stack(
+            ['first', 'second'],
+            (new Extend\Middleware('forum'))->insertBefore('gone', 'a')->insertBefore('gone', 'b')
+        ));
+        $this->assertEquals([LogLevel::WARNING, LogLevel::WARNING], array_column($this->logs, 0));
+
+        $this->assertEquals(['first', 'a', 'b', 'second'], $this->stack(
+            ['first', 'second'],
+            (new Extend\Middleware('forum'))->insertAfter('gone', 'a')->insertAfterIfPresent('gone', 'skipped')->insertAfter('gone', 'b')
+        ));
+        $this->assertEquals([LogLevel::WARNING, LogLevel::DEBUG, LogLevel::WARNING], array_column($this->logs, 0));
+    }
+
+    #[Test]
+    public function an_insertion_can_be_relative_to_one_made_earlier_by_the_same_extender()
+    {
+        $this->assertEquals(['x', 'a', 'after a', 'b'], $this->stack(
+            ['x'],
+            (new Extend\Middleware('forum'))->insertAfter('x', 'a')->insertAfter('a', 'after a')->insertAfter('x', 'b')
+        ));
+        $this->assertEquals(['x', HandleErrors::class, 'new', 'flarum.forum.error_handler'], $this->stack(
+            ['x', 'flarum.forum.error_handler'],
+            (new Extend\Middleware('forum'))->insertAfter('x', HandleErrors::class)->insertAfter(HandleErrors::class, 'new')
+        ));
+        $this->assertEmpty($this->logs);
+    }
+
+    #[Test]
+    public function an_anchor_whose_insertion_was_skipped_is_looked_up_under_its_binding()
+    {
+        $this->assertEquals(['x', 'flarum.forum.error_handler', 'new'], $this->stack(
+            ['x', 'flarum.forum.error_handler'],
+            (new Extend\Middleware('forum'))->insertAfterIfPresent('gone', HandleErrors::class)->insertAfter(HandleErrors::class, 'new')
+        ));
+    }
+
+    #[Test]
+    public function insertions_at_different_missing_anchors_each_go_next_to_the_first_middleware()
+    {
+        $this->assertEquals(['x', 'b', 'a'], $this->stack(
+            ['x'],
+            (new Extend\Middleware('forum'))->insertAfter('gone', 'a')->insertAfter('also gone', 'b')
+        ));
+    }
+
+    #[Test]
+    public function insertions_by_different_extenders_at_the_same_anchor_put_the_latest_closest_to_it()
+    {
+        $container = $this->container(['x']);
+
+        (new Extend\Middleware('forum'))->insertAfter('x', 'a')->extend($container);
+        (new Extend\Middleware('forum'))->insertAfter('x', 'b')->extend($container);
+
+        $this->assertEquals(['x', 'b', 'a'], array_values($container->make('flarum.forum.middleware')));
+    }
+
+    #[Test]
     public function insert_before_a_missing_anchor_goes_to_the_start_with_a_warning()
     {
         $this->assertEquals(['new', 'a', 'b'], $this->stack(

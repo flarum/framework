@@ -89,7 +89,7 @@ class Middleware implements ExtenderInterface
      */
     public function insertBefore(string $originalMiddleware, string $newMiddleware): self
     {
-        $this->insertBeforeMiddlewares[$originalMiddleware] = [$newMiddleware, false];
+        $this->insertBeforeMiddlewares[] = [$originalMiddleware, $newMiddleware, false];
 
         return $this;
     }
@@ -107,7 +107,7 @@ class Middleware implements ExtenderInterface
      */
     public function insertAfter(string $originalMiddleware, string $newMiddleware): self
     {
-        $this->insertAfterMiddlewares[$originalMiddleware] = [$newMiddleware, false];
+        $this->insertAfterMiddlewares[] = [$originalMiddleware, $newMiddleware, false];
 
         return $this;
     }
@@ -124,7 +124,7 @@ class Middleware implements ExtenderInterface
      */
     public function insertBeforeIfPresent(string $originalMiddleware, string $newMiddleware): self
     {
-        $this->insertBeforeMiddlewares[$originalMiddleware] = [$newMiddleware, true];
+        $this->insertBeforeMiddlewares[] = [$originalMiddleware, $newMiddleware, true];
 
         return $this;
     }
@@ -140,7 +140,7 @@ class Middleware implements ExtenderInterface
      */
     public function insertAfterIfPresent(string $originalMiddleware, string $newMiddleware): self
     {
-        $this->insertAfterMiddlewares[$originalMiddleware] = [$newMiddleware, true];
+        $this->insertAfterMiddlewares[] = [$originalMiddleware, $newMiddleware, true];
 
         return $this;
     }
@@ -148,7 +148,7 @@ class Middleware implements ExtenderInterface
     public function extend(Container $container, ?Extension $extension = null): void
     {
         $container->extend("flarum.$this->frontend.middleware", function ($existingMiddleware) use ($container): array {
-            // remove() leaves gaps in the keys, and the insertions below use keys as offsets.
+            // remove() leaves gaps in the keys, and insert() uses keys as offsets.
             $existingMiddleware = array_values($existingMiddleware);
 
             foreach ($this->addMiddlewares as $addMiddleware) {
@@ -170,21 +170,8 @@ class Middleware implements ExtenderInterface
 
             $container->instance("flarum.$this->frontend.middleware.replacements", $replacements);
 
-            foreach ($this->insertBeforeMiddlewares as $originalMiddleware => [$newMiddleware, $optional]) {
-                $offset = $this->offsetOf($originalMiddleware, $newMiddleware, $optional, $existingMiddleware, $replacements, $container);
-
-                if ($offset !== null) {
-                    array_splice($existingMiddleware, $offset, 0, $newMiddleware);
-                }
-            }
-
-            foreach ($this->insertAfterMiddlewares as $originalMiddleware => [$newMiddleware, $optional]) {
-                $offset = $this->offsetOf($originalMiddleware, $newMiddleware, $optional, $existingMiddleware, $replacements, $container);
-
-                if ($offset !== null) {
-                    array_splice($existingMiddleware, $offset + 1, 0, $newMiddleware);
-                }
-            }
+            $existingMiddleware = $this->insert($this->insertBeforeMiddlewares, 0, $existingMiddleware, $replacements, $container);
+            $existingMiddleware = $this->insert($this->insertAfterMiddlewares, 1, $existingMiddleware, $replacements, $container);
 
             return array_diff($existingMiddleware, array_map(
                 fn (string $middleware): string => $this->nameInStack($middleware, $existingMiddleware),
@@ -241,17 +228,49 @@ class Middleware implements ExtenderInterface
     }
 
     /**
+     * Insertions at the same middleware go in together, so that they end up in call order.
+     *
+     * @param array<array{string, string, bool}> $insertions The original middleware, the new one, and whether to skip it if the original is missing.
+     * @param int $shift 0 to insert before the original middleware, 1 to insert after it.
      * @param array<string> $existingMiddleware
      * @param array<string, string> $replacements
+     * @return array<string>
      */
-    private function offsetOf(string $originalMiddleware, string $newMiddleware, bool $optional, array $existingMiddleware, array $replacements, Container $container): ?int
+    private function insert(array $insertions, int $shift, array $existingMiddleware, array $replacements, Container $container): array
     {
-        $offset = array_search($this->nameInStack($originalMiddleware, $existingMiddleware, $replacements), $existingMiddleware, true);
+        $insertionsByAnchor = [];
+        $possibleAnchors = $existingMiddleware;
 
-        if ($offset !== false) {
-            return $offset;
+        foreach ($insertions as $insertion) {
+            [$originalMiddleware, $newMiddleware] = $insertion;
+
+            $insertionsByAnchor[$this->nameInStack($originalMiddleware, $possibleAnchors, $replacements)][] = $insertion;
+            $possibleAnchors[] = $newMiddleware;
         }
 
+        foreach ($insertionsByAnchor as $anchor => $insertionsAtAnchor) {
+            // Resolved again, because an insertion that would have added the anchor may have been skipped.
+            $offset = array_search($this->nameInStack($anchor, $existingMiddleware, $replacements), $existingMiddleware, true);
+            $newMiddlewares = [];
+
+            foreach ($insertionsAtAnchor as [$originalMiddleware, $newMiddleware, $optional]) {
+                if ($offset === false) {
+                    $this->logMissingAnchor($originalMiddleware, $newMiddleware, $optional, $container);
+                }
+
+                if ($offset !== false || ! $optional) {
+                    $newMiddlewares[] = $newMiddleware;
+                }
+            }
+
+            array_splice($existingMiddleware, (int) $offset + $shift, 0, $newMiddlewares);
+        }
+
+        return $existingMiddleware;
+    }
+
+    private function logMissingAnchor(string $originalMiddleware, string $newMiddleware, bool $optional, Container $container): void
+    {
         $message = "Cannot insert middleware [$newMiddleware] relative to [$originalMiddleware]:"
             ." it is not present in the [$this->frontend] middleware stack.";
 
@@ -259,15 +278,11 @@ class Middleware implements ExtenderInterface
 
         if ($optional) {
             $logger->debug($message.' The insertion was skipped.');
-
-            return null;
+        } else {
+            $logger->warning($message
+                .' Another extension may have removed it, or it was never registered.'
+                .' It was inserted relative to the first middleware instead; use insertBeforeIfPresent() or'
+                .' insertAfterIfPresent() to skip the insertion.');
         }
-
-        $logger->warning($message
-            .' Another extension may have removed it, or it was never registered.'
-            .' It was inserted relative to the first middleware instead; use insertBeforeIfPresent() or'
-            .' insertAfterIfPresent() to skip the insertion.');
-
-        return 0;
     }
 }
