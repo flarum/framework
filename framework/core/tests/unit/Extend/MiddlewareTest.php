@@ -11,10 +11,12 @@ namespace Flarum\Tests\unit\Extend;
 
 use Flarum\Extend;
 use Flarum\Http\Middleware\CheckForMaintenanceMode;
+use Flarum\Http\Middleware\FrameAncestorsHeader;
 use Flarum\Http\Middleware\HandleErrors;
 use Flarum\Http\Middleware\ResolveRoute;
 use Flarum\Testing\unit\TestCase;
 use Illuminate\Container\Container;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
@@ -151,18 +153,24 @@ class MiddlewareTest extends TestCase
         ));
     }
 
-    #[Test]
-    public function core_middleware_registered_under_a_binding_can_be_named_by_class()
+    public static function coreMiddlewareListedByBinding(): array
     {
-        $this->assertEquals(
-            ['flarum.forum.error_handler', 'before', 'flarum.forum.route_resolver', 'flarum.forum.check_for_maintenance', 'after'],
-            $this->stack(
-                ['flarum.forum.error_handler', 'flarum.forum.route_resolver', 'flarum.forum.check_for_maintenance'],
-                (new Extend\Middleware('forum'))
-                    ->insertBefore(ResolveRoute::class, 'before')
-                    ->insertAfter(CheckForMaintenanceMode::class, 'after')
-            )
-        );
+        return [
+            [HandleErrors::class, 'flarum.forum.error_handler'],
+            [ResolveRoute::class, 'flarum.forum.route_resolver'],
+            [CheckForMaintenanceMode::class, 'flarum.forum.check_for_maintenance'],
+            [FrameAncestorsHeader::class, 'flarum.forum.frame_ancestors'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('coreMiddlewareListedByBinding')]
+    public function core_middleware_registered_under_a_binding_can_be_named_by_class(string $class, string $binding)
+    {
+        $this->assertEquals(['first', 'before', $binding, 'after'], $this->stack(
+            ['first', $binding],
+            (new Extend\Middleware('forum'))->insertBefore($class, 'before')->insertAfter($class, 'after')
+        ));
 
         $this->assertEmpty($this->logs);
     }

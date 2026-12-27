@@ -11,6 +11,7 @@ namespace Flarum\Extend;
 
 use Flarum\Extension\Extension;
 use Flarum\Http\Middleware\CheckForMaintenanceMode;
+use Flarum\Http\Middleware\FrameAncestorsHeader;
 use Flarum\Http\Middleware\HandleErrors;
 use Flarum\Http\Middleware\ResolveRoute;
 use Illuminate\Contracts\Container\Container;
@@ -210,6 +211,7 @@ class Middleware implements ExtenderInterface
             HandleErrors::class => "flarum.$this->frontend.error_handler",
             ResolveRoute::class => "flarum.$this->frontend.route_resolver",
             CheckForMaintenanceMode::class => "flarum.$this->frontend.check_for_maintenance",
+            FrameAncestorsHeader::class => "flarum.$this->frontend.frame_ancestors",
         ];
     }
 

@@ -12,6 +12,7 @@ namespace Flarum\Tests\integration\extenders;
 use Flarum\Extend;
 use Flarum\Http\Middleware\ResolveRoute;
 use Flarum\Testing\integration\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -127,6 +128,33 @@ class MiddlewareTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
         $this->assertEquals('none', $response->getHeaderLine('X-Route-Before'));
         $this->assertEquals('default', $response->getHeaderLine('X-Route-After'));
+    }
+
+    public static function frontends(): array
+    {
+        return [['forum'], ['admin'], ['api']];
+    }
+
+    #[Test]
+    #[DataProvider('frontends')]
+    public function every_core_middleware_registered_under_a_binding_can_be_named_by_its_class(string $frontend)
+    {
+        $container = $this->app()->getContainer();
+        $extender = new Extend\Middleware($frontend);
+        $expected = [];
+
+        foreach ($container->make("flarum.$frontend.middleware") as $middleware) {
+            $expected[] = $middleware;
+
+            if (! class_exists($middleware)) {
+                $extender->insertAfterIfPresent($container->make($middleware)::class, "after $middleware");
+                $expected[] = "after $middleware";
+            }
+        }
+
+        $extender->extend($container);
+
+        $this->assertEquals($expected, array_values($container->make("flarum.$frontend.middleware")));
     }
 }
 
