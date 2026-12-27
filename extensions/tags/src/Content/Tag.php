@@ -41,7 +41,8 @@ class Tag
         $queryParams = $request->getQueryParams();
         $actor = RequestUtil::getActor($request);
 
-        $slug = Arr::pull($queryParams, 'slug');
+        // Route parameters are still percent-encoded.
+        $slug = rawurldecode(Arr::pull($queryParams, 'slug'));
         $sort = Arr::pull($queryParams, 'sort');
         $q = Arr::pull($queryParams, 'q', '');
         $page = max(1, intval(Arr::pull($queryParams, 'page')));
@@ -66,7 +67,8 @@ class Tag
         $params = [
             'sort' => $sort && isset($sortMap[$sort]) ? $sortMap[$sort] : '',
             'filter' => [
-                'tag' => "$slug"
+                // The filter splits its value on commas and strips quotes, so a slug with either stays encoded.
+                'tag' => strpbrk($slug, ',"') !== false ? rawurlencode($slug) : $slug
             ],
             'page' => ['number' => $page]
         ];
@@ -131,7 +133,7 @@ class Tag
                 ->withQueryParams([
                     'include' => 'children,children.parent,parent,parent.children.parent'
                 ])
-                ->get("/tags/$slug")
+                ->get('/tags/'.rawurlencode($slug))
                 ->getBody()
         );
     }
