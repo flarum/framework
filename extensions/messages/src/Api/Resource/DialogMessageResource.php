@@ -171,7 +171,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                     $queryParams = $context->request->getQueryParams();
                     $near = intval(Arr::get($queryParams, 'page.near'));
 
-                    if ($near > 1) {
+                    if ($near > 0) {
                         $sort = $defaultExtracts['sort'];
                         $filter = $defaultExtracts['filter'];
                         $dialogId = $filter['dialog'] ?? null;
@@ -196,7 +196,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                                 ->count();
                         }
 
-                        return max(0, $index - intdiv($limit, 2));
+                        return max(0, $index - max(1, intdiv($limit, 2)));
                     }
 
                     return $defaultExtracts['offset'];
