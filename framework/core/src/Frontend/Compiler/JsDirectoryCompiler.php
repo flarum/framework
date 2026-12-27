@@ -206,7 +206,7 @@ class JsDirectoryCompiler implements CompilerInterface
         ]);
 
         $jsCompiler->addSources(
-            fn (SourceCollector $sources) => $sources->addFile($filesystem->path($relativeFilePath), $source->getExtensionId())
+            fn (SourceCollector $sources): SourceCollector => $sources->addFile($filesystem->path($relativeFilePath), $source->getExtensionId())
         );
 
         return $jsCompiler;

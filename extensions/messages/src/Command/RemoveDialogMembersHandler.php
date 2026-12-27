@@ -69,13 +69,13 @@ class RemoveDialogMembersHandler
             $dialog->refresh();
             $actor->assertCan('removeMembers', $dialog);
 
-            if (array_diff($users, $dialog->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all())) {
+            if (array_diff($users, $dialog->users()->pluck('users.id')->map(fn ($id): int => (int) $id)->all())) {
                 throw new ValidationException(['users' => $this->translator->trans('flarum-messages.lib.not_members_message')]);
             }
 
             // Only Groups the actor may see: a hidden one isn't theirs to find or take out.
-            $dialogGroups = $dialog->groups()->pluck('groups.id')->map(fn ($id) => (int) $id)->all();
-            $visible = Group::whereVisibleTo($actor)->whereIn('id', $dialogGroups)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $dialogGroups = $dialog->groups()->pluck('groups.id')->map(fn ($id): int => (int) $id)->all();
+            $visible = Group::whereVisibleTo($actor)->whereIn('id', $dialogGroups)->pluck('id')->map(fn ($id): int => (int) $id)->all();
 
             if (array_diff($groups, $visible)) {
                 throw new ValidationException(['groups' => $this->translator->trans('flarum-messages.lib.not_members_message')]);

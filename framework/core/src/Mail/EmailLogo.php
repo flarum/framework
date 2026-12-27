@@ -32,17 +32,21 @@ use Intervention\Image\Interfaces\ImageInterface;
  */
 class EmailLogo
 {
-    /** The height, in CSS pixels, the logo is shown at in emails. */
+    /** The height, in CSS pixels, the logo is shown at in emails unless the admin sets another. */
     public const DISPLAY_HEIGHT = 60;
+
+    public const MIN_DISPLAY_HEIGHT = 20;
+    public const MAX_DISPLAY_HEIGHT = 100;
 
     /** The widest the logo is shown, in CSS pixels: the 600px email body less its padding. */
     public const MAX_DISPLAY_WIDTH = 560;
 
-    /** Images are stored at twice their display size so they stay sharp on HiDPI screens. */
+    /** Images are stored at up to twice the largest size they can be shown at, so they stay sharp on HiDPI screens. */
     protected const SCALE = 2;
 
     public const PATH_KEY = 'email_logo_path';
     public const SIZE_KEY = 'email_logo_size';
+    public const HEIGHT_KEY = 'email_logo_height';
     public const COPY_PATH_KEY = 'logo_email_copy_path';
     public const COPY_SIZE_KEY = 'logo_email_copy_size';
 
@@ -68,7 +72,7 @@ class EmailLogo
     public function encode(ImageInterface $image): array
     {
         // One dimension at a time: each call keeps the aspect ratio.
-        $image->scaleDown(height: self::DISPLAY_HEIGHT * self::SCALE);
+        $image->scaleDown(height: self::MAX_DISPLAY_HEIGHT * self::SCALE);
         $image->scaleDown(width: self::MAX_DISPLAY_WIDTH * self::SCALE);
 
         $size = $image->width().'x'.$image->height();
@@ -128,20 +132,20 @@ class EmailLogo
      */
     public function resolve(): ?array
     {
-        if ($logo = $this->themeImages->email('email_logo')) {
+        if ($logo = $this->themeImages->email('email_logo', $this->displayHeight())) {
             return $logo;
         }
 
         if ($path = $this->settings->get(self::PATH_KEY)) {
-            return ['url' => $this->assetsDir->url($path)] + self::displaySizeOf($this->settings->get(self::SIZE_KEY));
+            return ['url' => $this->assetsDir->url($path)] + $this->displaySize($this->settings->get(self::SIZE_KEY));
         }
 
         if ($this->themeImages->has('logo')) {
-            return $this->themeImages->email('logo');
+            return $this->themeImages->email('logo', $this->displayHeight());
         }
 
         if ($path = $this->settings->get(self::COPY_PATH_KEY)) {
-            return ['url' => $this->assetsDir->url($path)] + self::displaySizeOf($this->settings->get(self::COPY_SIZE_KEY));
+            return ['url' => $this->assetsDir->url($path)] + $this->displaySize($this->settings->get(self::COPY_SIZE_KEY));
         }
 
         $logoPath = $this->settings->get('logo_path');
@@ -160,10 +164,27 @@ class EmailLogo
      */
     protected function displaySize(?string $storedSize): array
     {
-        return self::displaySizeOf($storedSize);
+        return self::displaySizeOf($storedSize, $this->displayHeight());
     }
 
-    public static function displaySizeOf(?string $storedSize): array
+    /**
+     * The height the admin has set, before a very wide logo is shrunk to fit.
+     */
+    public function displayHeight(): int
+    {
+        $height = $this->settings->get(self::HEIGHT_KEY);
+
+        if (! is_numeric($height)) {
+            return self::DISPLAY_HEIGHT;
+        }
+
+        return max(self::MIN_DISPLAY_HEIGHT, min(self::MAX_DISPLAY_HEIGHT, (int) $height));
+    }
+
+    /**
+     * @return array{width: int|null, height: int|null}
+     */
+    public static function displaySizeOf(?string $storedSize, int $displayHeight = self::DISPLAY_HEIGHT): array
     {
         if (! $storedSize || ! preg_match('/^(\d+)x(\d+)$/', $storedSize, $matches) || ! (int) $matches[1] || ! (int) $matches[2]) {
             return ['width' => null, 'height' => null];
@@ -171,8 +192,7 @@ class EmailLogo
 
         [, $width, $height] = array_map('intval', $matches);
 
-        $displayHeight = self::DISPLAY_HEIGHT;
-        $displayWidth = (int) round($width * $displayHeight / $height);
+        $displayWidth = max(1, (int) round($width * $displayHeight / $height));
 
         if ($displayWidth > self::MAX_DISPLAY_WIDTH) {
             $displayWidth = self::MAX_DISPLAY_WIDTH;

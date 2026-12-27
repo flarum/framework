@@ -29,7 +29,7 @@ class InfoCommand extends Command
 
         /** @phpstan-ignore-next-line */
         $this->table(['channel'], collect($pusher->getChannels()->channels)
-            ->map(function ($_, $channel) use (&$userCount) {
+            ->map(function ($_, $channel) use (&$userCount): array {
                 if (Str::startsWith($channel, 'private-user=')) {
                     $userCount++;
                 }

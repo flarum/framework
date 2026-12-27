@@ -5,6 +5,7 @@ import type Mithril from 'mithril';
 import type SearchState from '../states/SearchState';
 import KeyboardNavigatable from '../utils/KeyboardNavigatable';
 import SearchManager from '../SearchManager';
+import RequestError from '../utils/RequestError';
 import extractText from '../utils/extractText';
 import Input from './Input';
 import Button from './Button';
@@ -44,6 +45,14 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
    * The sources that are still loading results.
    */
   protected loadingSources: string[] = [];
+
+  protected loadingQueries: Record<string, Set<string>> = {};
+
+  /**
+   * Kept because a source may count a query as cached from the moment it
+   * requests it, so `isCached()` can't tell whether it has results.
+   */
+  protected failedQueries: Record<string, Set<string>> = {};
 
   /**
    * The index of the currently-selected <li> in the results list. This can be
@@ -96,7 +105,7 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
           <Input
             key="search"
             type="search"
-            loading={!!this.loadingSources.length}
+            loading={this.isLoadingResults()}
             clearable={true}
             clearLabel={app.translator.trans('core.lib.search.search_clear_button_accessible_label')}
             prefixIcon="fas fa-search"
@@ -155,8 +164,9 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
   activeTabItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
-    const loading = this.loadingSources.includes(this.activeSource().resource);
+    const loading = this.isLoadingResults();
     const shouldShowResults = !!this.query() && !loading;
+    const failed = this.hasFailed(this.activeSource(), this.query());
     const gambits = this.gambits();
     const fullPageLink = this.activeSource().fullPage(this.query());
     const results = this.activeSource()?.view(this.query());
@@ -199,7 +209,12 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
             </li>
           )}
           {shouldShowResults && results}
-          {shouldShowResults && !results?.length && (
+          {shouldShowResults && failed && (
+            <li className="Dropdown-message">
+              <InfoTile icon="fas fa-exclamation-triangle">{app.translator.trans('core.lib.search.failed_text')}</InfoTile>
+            </li>
+          )}
+          {shouldShowResults && !results?.length && !failed && (
             <li className="Dropdown-message">
               <InfoTile icon="far fa-tired">{app.translator.trans('core.lib.search.no_results_text')}</InfoTile>
             </li>
@@ -314,7 +329,8 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
     if (this.searchTimeout) clearTimeout(this.searchTimeout);
 
     this.searchTimeout = window.setTimeout(() => {
-      if (source.isCached(query)) return;
+      if (this.isLoading(source, query)) return;
+      if (source.isCached(query) && !this.hasFailed(source, query)) return;
 
       // Some existing sources use `minSearchLength` as a number property.
       const minSearchLength = typeof source.minSearchLength === 'function' ? source.minSearchLength() : SearchManager.minSearchLength();
@@ -322,17 +338,63 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
       if (SearchManager.queryLength(query) >= minSearchLength) {
         if (!source.search) return;
 
-        this.loadingSources.push(source.resource);
-
-        source.search(query, SearchModal.LIMIT).then(() => {
-          this.loadingSources = this.loadingSources.filter((resource) => resource !== source.resource);
-          m.redraw();
-        });
+        this.loadResults(source, query);
       }
 
       this.searchState.cache(query);
       m.redraw();
     }, SearchManager.SEARCH_DEBOUNCE_TIME_MS);
+  }
+
+  /**
+   * Resolves when the request fails too, as the request has already shown its
+   * error by then (see `Application.request()`). Any other error is passed on.
+   */
+  protected async loadResults(source: GlobalSearchSource, query: string): Promise<void> {
+    const key = query.toLowerCase();
+    const loading = (this.loadingQueries[source.resource] ||= new Set());
+    const failed = (this.failedQueries[source.resource] ||= new Set());
+
+    failed.delete(key);
+    loading.add(key);
+    this.loadingSources.push(source.resource);
+
+    try {
+      await source.search(query, SearchModal.LIMIT);
+    } catch (error) {
+      failed.add(key);
+
+      if (!(error instanceof RequestError)) throw error;
+    } finally {
+      loading.delete(key);
+
+      // Only this request's entry: the source may be loading another query.
+      const index = this.loadingSources.indexOf(source.resource);
+      if (index !== -1) this.loadingSources.splice(index, 1);
+
+      m.redraw();
+    }
+  }
+
+  protected isLoading(source: GlobalSearchSource, query: string): boolean {
+    return !!this.loadingQueries[source.resource]?.has(query.toLowerCase());
+  }
+
+  /**
+   * Whether the active source has yet to load results for what is typed.
+   */
+  protected isLoadingResults(): boolean {
+    const source = this.activeSource();
+    const query = this.query();
+
+    if (this.isLoading(source, query)) return true;
+
+    // Typed while an earlier query loads, and not requested until typing pauses.
+    return this.loadingSources.includes(source.resource) && !this.hasFailed(source, query) && !source.isCached(query);
+  }
+
+  protected hasFailed(source: GlobalSearchSource, query: string): boolean {
+    return !!this.failedQueries[source.resource]?.has(query.toLowerCase());
   }
 
   /**

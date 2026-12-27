@@ -5,6 +5,7 @@ import GeneralSearchSource from '../../../../src/admin/components/GeneralSearchS
 import SearchState from '../../../../src/common/states/SearchState';
 import { app } from '../../../../src/admin';
 import Stream from '../../../../src/common/utils/Stream';
+import RequestError from '../../../../src/common/utils/RequestError';
 import m from 'mithril';
 
 beforeAll(() => bootstrapAdmin());
@@ -226,6 +227,7 @@ describe('SearchModal.activeTabItems', () => {
     (modal as any).loadingSources = ['discussions'];
     const fakeSource = {
       resource: 'discussions',
+      isCached: () => false,
       fullPage: () => m('li', 'Search all discussions for "test"'),
       view: () => [],
       customGrouping: () => false,
@@ -235,6 +237,7 @@ describe('SearchModal.activeTabItems', () => {
 
     const items = modal.activeTabItems();
 
+    expect(JSON.stringify(items.get('results'))).not.toContain('It looks like there are no results here.');
     expect(items.has('fullPageLink')).toBe(true);
     expect(items.getPriority('fullPageLink')).toBe(80);
   });
@@ -274,5 +277,205 @@ describe('SearchModal.activeTabItems', () => {
     const items = modal.activeTabItems();
 
     expect(items.has('fullPageLink')).toBe(false);
+  });
+});
+
+describe('SearchModal.search', () => {
+  beforeAll(() => app.boot());
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  /** Like core's sources, it counts a query as cached from the moment it is requested. */
+  function makeSource() {
+    const results = new Map<string, any[]>();
+    const request = jest.fn<(query: string) => Promise<any[]>>();
+
+    return {
+      resource: 'discussions',
+      request,
+      isCached: (query: string) => results.has(query),
+      search: async (query: string) => {
+        results.set(query, []);
+        results.set(query, await request(query));
+      },
+      view: (query: string) => results.get(query) ?? [],
+      fullPage: () => null,
+      customGrouping: () => false,
+    };
+  }
+
+  function makeModal(source: ReturnType<typeof makeSource>) {
+    const modal = new SearchModal() as any;
+    modal.query = Stream('');
+    modal.activeSource = Stream(source);
+    modal.searchState = new SearchState();
+    modal.sources = [source];
+    modal.gambits = () => [];
+
+    return modal;
+  }
+
+  async function searchFor(modal: any, query: string) {
+    modal.query(query);
+    modal.search(query);
+    await jest.advanceTimersByTimeAsync(1000);
+  }
+
+  const requestError = () => new RequestError(500, '', { url: '/api/discussions' } as any, {} as any);
+
+  const FAILED = 'Something went wrong with this search.';
+  const NO_RESULTS = 'It looks like there are no results here.';
+
+  const messages = (modal: any): string => JSON.stringify(modal.activeTabItems().get('results'));
+
+  it('stops loading when the request fails, without calling it an empty result', async () => {
+    const source = makeSource();
+    const modal = makeModal(source);
+    source.request.mockRejectedValue(requestError());
+
+    await searchFor(modal, 'hello');
+
+    expect(modal.loadingSources).toEqual([]);
+    expect(messages(modal)).toContain(FAILED);
+    expect(messages(modal)).not.toContain(NO_RESULTS);
+  });
+
+  it('requests a failed query again the next time it is searched', async () => {
+    const source = makeSource();
+    const modal = makeModal(source);
+    source.request.mockRejectedValueOnce(requestError()).mockResolvedValue([]);
+
+    await searchFor(modal, 'hello');
+    await searchFor(modal, 'hello world');
+    await searchFor(modal, 'hello');
+
+    expect(source.request.mock.calls.map(([query]) => query)).toEqual(['hello', 'hello world', 'hello']);
+    expect(messages(modal)).toContain(NO_RESULTS);
+    expect(messages(modal)).not.toContain(FAILED);
+
+    await searchFor(modal, 'hello');
+
+    expect(source.request).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not send a retry twice while it is still loading', async () => {
+    const source = makeSource();
+    const modal = makeModal(source);
+    source.request.mockRejectedValueOnce(requestError()).mockReturnValue(new Promise(() => {}));
+
+    await searchFor(modal, 'hello');
+    await searchFor(modal, 'hello');
+    await searchFor(modal, 'hello');
+
+    expect(source.request).toHaveBeenCalledTimes(2);
+    expect(modal.loadingSources).toEqual(['discussions']);
+  });
+
+  it('only marks the query that failed', async () => {
+    const source = makeSource();
+    const modal = makeModal(source);
+    source.request.mockRejectedValueOnce(requestError()).mockResolvedValue([]);
+
+    await searchFor(modal, 'hello');
+    await searchFor(modal, 'hello world');
+
+    expect(messages(modal)).toContain(NO_RESULTS);
+  });
+
+  it('keeps a newer search loading when an older one fails', async () => {
+    const source = makeSource();
+    const modal = makeModal(source);
+    let failOlder!: (error: unknown) => void;
+    source.request.mockReturnValueOnce(new Promise((_, reject) => (failOlder = reject))).mockReturnValue(new Promise(() => {}));
+
+    await searchFor(modal, 'hel');
+    await searchFor(modal, 'hello');
+    failOlder(requestError());
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(modal.loadingSources).toEqual(['discussions']);
+    expect(messages(modal)).not.toContain(NO_RESULTS);
+    expect(messages(modal)).not.toContain(FAILED);
+  });
+
+  it('keeps loading while more is typed during a request', async () => {
+    const source = makeSource();
+    const modal = makeModal(source);
+    source.request.mockReturnValue(new Promise(() => {}));
+
+    await searchFor(modal, 'hel');
+    modal.query('hello');
+    modal.search('hello');
+
+    expect(messages(modal)).not.toContain(NO_RESULTS);
+    expect(modal.isLoadingResults()).toBe(true);
+  });
+
+  it('stops loading when a newer search fails while an older one is still loading', async () => {
+    const source = makeSource();
+    source.isCached = () => false;
+    const modal = makeModal(source);
+    source.request.mockReturnValueOnce(new Promise(() => {})).mockRejectedValue(requestError());
+
+    await searchFor(modal, 'hel');
+    await searchFor(modal, 'hello');
+
+    expect(messages(modal)).toContain(FAILED);
+    expect(modal.isLoadingResults()).toBe(false);
+  });
+
+  it('shows the results of a newer search while an older one is still loading', async () => {
+    const source = makeSource();
+    const modal = makeModal(source);
+    source.request.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue([]);
+
+    await searchFor(modal, 'hel');
+    await searchFor(modal, 'hello');
+
+    expect(messages(modal)).toContain(NO_RESULTS);
+  });
+
+  it('requests a query once at a time from a source that only caches its results', async () => {
+    const source = makeSource();
+    source.isCached = () => false;
+    const modal = makeModal(source);
+    source.request.mockReturnValue(new Promise(() => {}));
+
+    await searchFor(modal, 'hello');
+    await searchFor(modal, 'hello');
+
+    expect(source.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the search failed next to results that did not need the request', async () => {
+    const source = makeSource();
+    source.view = () => [m('li', 'Known user')];
+    const modal = makeModal(source);
+    source.request.mockRejectedValue(requestError());
+
+    await searchFor(modal, 'hello');
+
+    expect(messages(modal)).toContain('Known user');
+    expect(messages(modal)).toContain(FAILED);
+  });
+
+  it('settles for a failed request, which has already shown its error', async () => {
+    const source = makeSource();
+    source.request.mockRejectedValue(requestError());
+
+    await expect(makeModal(source).loadResults(source, 'hello')).resolves.toBeUndefined();
+  });
+
+  it('still reports an error that is not a failed request', async () => {
+    const source = makeSource();
+    const modal = makeModal(source);
+    const error = new TypeError('Broken source');
+    source.request.mockRejectedValue(error);
+
+    await expect(modal.loadResults(source, 'hello')).rejects.toBe(error);
+    expect(modal.loadingSources).toEqual([]);
   });
 });

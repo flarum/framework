@@ -30,7 +30,7 @@ export default class GlobalUsersSearchSource implements GlobalSearchSource {
         page: { limit },
       })
       .then((results) => {
-        this.results.set(query, results);
+        this.results.set(query.toLowerCase(), results);
         m.redraw();
       });
   }

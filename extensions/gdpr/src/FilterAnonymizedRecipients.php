@@ -25,6 +25,6 @@ class FilterAnonymizedRecipients
      */
     public function __invoke(BlueprintInterface $blueprint, array $recipients): array
     {
-        return array_values(array_filter($recipients, fn (User $user) => ! $user->anonymized));
+        return array_values(array_filter($recipients, fn (User $user): bool => ! $user->anonymized));
     }
 }

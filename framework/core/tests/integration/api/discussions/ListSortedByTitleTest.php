@@ -80,7 +80,7 @@ class ListSortedByTitleTest extends TestCase
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        return array_map(fn ($d) => $d['attributes']['title'], $body['data']);
+        return array_map(fn (array $d) => $d['attributes']['title'], $body['data']);
     }
 
     #[Test]

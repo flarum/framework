@@ -47,7 +47,7 @@ $composer = new class($translator, dirname($vendor)) extends ComposerRunner {
     }
 };
 
-$plan = array_map(fn (array $row) => Change::fromArray($row), json_decode((string) file_get_contents($storage.'/extension-manager/runs/'.$run.'/plan.json'), true)['changes']);
+$plan = array_map(fn (array $row): Change => Change::fromArray($row), json_decode((string) file_get_contents($storage.'/extension-manager/runs/'.$run.'/plan.json'), true)['changes']);
 $bridge = function () use ($mode): string {
     $GLOBALS['seen']['bridge'] = Acme\Used\Bridge::VERSION.' added:'.Acme\Added\Bridge::VERSION;
 
@@ -57,7 +57,7 @@ $bridge = function () use ($mode): string {
 SwapFinisher::preload();
 
 try {
-    $finisher = SwapFinisher::for($translator, dirname($vendor), $vendor, $storage, $run, $composer, fn () => null);
+    $finisher = SwapFinisher::for($translator, dirname($vendor), $vendor, $storage, $run, $composer, fn (): null => null);
     in_array($mode, ['undo', 'recover-back'], true) ? $finisher->putBack('undone') : $finisher->finishOrPutBack($plan, $bridge);
 } catch (Reverted) {
 }

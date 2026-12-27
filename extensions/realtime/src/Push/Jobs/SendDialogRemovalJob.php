@@ -49,7 +49,7 @@ class SendDialogRemovalJob extends Job
             'meta' => ['dialogId' => (string) $this->dialogId, 'dialogDeleted' => $this->dialogDeleted],
         ];
 
-        $channels = array_map(fn (int $id) => "private-user=$id", $userIds);
+        $channels = array_map(fn (int $id): string => "private-user=$id", $userIds);
 
         foreach (array_chunk($channels, self::CHANNELS_PER_TRIGGER) as $chunk) {
             $pusher->trigger($chunk, $this->event, $payload);

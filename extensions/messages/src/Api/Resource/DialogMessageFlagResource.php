@@ -90,7 +90,7 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
             Endpoint\Show::make()
                 ->authenticated()
                 ->defaultInclude(['user', 'author', 'reports', 'reports.user', 'snapshotUsers'])
-                ->beforeSerialization(fn (Context $context, DialogMessageFlag $flag) => $this->loadPeople($flag, $context->getActor())),
+                ->beforeSerialization(fn (Context $context, DialogMessageFlag $flag): DialogMessageFlag => $this->loadPeople($flag, $context->getActor())),
             Endpoint\Index::make()
                 ->authenticated()
                 ->defaultInclude(['user', 'author'])
@@ -151,7 +151,7 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
                 ->description('The reported message, as plain text, shortened.'),
             Schema\Arr::make('messages')
                 ->description('The copy the report holds: the reported message, and the messages around it if the reporter shared them, oldest first.')
-                ->visible(fn (DialogMessageFlag $flag, Context $context) => ! $context->listing(self::class))
+                ->visible(fn (DialogMessageFlag $flag, Context $context): bool => ! $context->listing(self::class))
                 ->get(fn (DialogMessageFlag $flag) => $flag->snapshot['messages'] ?? []),
 
             Schema\Relationship\ToOne::make('message')
@@ -179,13 +179,13 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
                 ->description('Every open report of the same message, this one among them.')
                 ->type('dialog-message-flags')
                 ->includable()
-                ->visible(fn (DialogMessageFlag $flag, Context $context) => $context->showing(self::class))
+                ->visible(fn (DialogMessageFlag $flag, Context $context): bool => $context->showing(self::class))
                 ->get(fn (DialogMessageFlag $flag, Context $context) => $this->loadPeople($flag, $context->getActor())->getRelation('reports')->all()),
             Schema\Relationship\ToMany::make('snapshotUsers')
                 ->description('Who wrote the messages in the copies the reports of the message hold.')
                 ->type('users')
                 ->includable()
-                ->visible(fn (DialogMessageFlag $flag, Context $context) => $context->showing(self::class))
+                ->visible(fn (DialogMessageFlag $flag, Context $context): bool => $context->showing(self::class))
                 ->get(fn (DialogMessageFlag $flag, Context $context) => $this->loadPeople($flag, $context->getActor())->getRelation('snapshotUsers')->all()),
         ];
     }
@@ -225,8 +225,18 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
     public function delete(object $model, OriginalContext $context): void
     {
         $message = $model->message;
+        // Read outside the transaction, which would otherwise not see a member
+        // who leaves while it waits for the conversation's lock.
+        $dialog = $message?->dialog;
 
-        $count = DialogMessageFlag::query()->where('dialog_message_id', $model->dialog_message_id)->delete();
+        // Together, and before anyone is told: once its last report is gone,
+        // nothing comes back for a conversation nobody is in any more.
+        $count = $model->getConnection()->transaction(function () use ($model, $dialog): int {
+            $count = DialogMessageFlag::query()->where('dialog_message_id', $model->dialog_message_id)->delete();
+            $dialog?->deleteIfDeserted();
+
+            return $count;
+        });
 
         if ($count) {
             $this->events->dispatch(new Dismissed($model->dialog_message_id, $message?->dialog_id, $message?->user_id, $count, $context->getActor()));
@@ -257,7 +267,7 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
 
         $this->loadMentions($messages, $context);
 
-        return $messages->map(fn (DialogMessage $item) => [
+        return $messages->map(fn (DialogMessage $item): array => [
             'id' => $item->id,
             'number' => $item->number,
             'userId' => $item->user_id,
@@ -311,7 +321,7 @@ class DialogMessageFlagResource extends AbstractDatabaseResource
             ->orderBy('created_at')
             ->get();
         $authorId = DialogMessage::query()->whereKey($flag->dialog_message_id)->value('user_id');
-        $copied = $reports->flatMap(fn (DialogMessageFlag $report) => array_column($report->snapshot['messages'] ?? [], 'userId'))->filter()->unique()->all();
+        $copied = $reports->flatMap(fn (DialogMessageFlag $report): array => array_column($report->snapshot['messages'] ?? [], 'userId'))->filter()->unique()->all();
 
         $users = User::query()
             ->whereVisibleTo($actor)

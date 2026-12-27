@@ -52,7 +52,7 @@
     <div class="Header-title">
         <a href="{{ $url->to('forum')->base() }}" id="home-link">
             @if ($logoUrl)
-                <img src="{{ $logoUrl }}" alt="{{ $settings->get('forum_title') }}" class="Header-logo"@if ($logoWidth ?? null) width="{{ $logoWidth }}" height="{{ $logoHeight }}"@endif style="display: block; border: 0; height: auto; max-width: 100%;">
+                <img src="{{ $logoUrl }}" alt="{{ $settings->get('forum_title') }}" class="Header-logo"@if ($logoWidth ?? null) width="{{ $logoWidth }}" height="{{ $logoHeight }}"@endif style="display: block; border: 0; height: auto; max-width: 100%;@if ($logoMaxHeight ?? null) max-height: {{ $logoMaxHeight }}px;@endif">
             @else
                 {{ $settings->get('forum_title') }}
             @endif

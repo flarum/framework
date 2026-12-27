@@ -14,9 +14,7 @@ use DateTimeImmutable;
 use Defuse\Crypto\Crypto;
 use Defuse\Crypto\Exception\WrongKeyOrModifiedCiphertextException;
 use Defuse\Crypto\Key;
-use Flarum\OAuthProvider\Models\AccessToken;
 use Flarum\OAuthProvider\Models\AuthCode;
-use Flarum\OAuthProvider\Models\RefreshToken;
 use Flarum\OAuthProvider\ResourceServer\ResourceRegistry;
 use Flarum\OAuthProvider\Server\Entity\AccessTokenEntity;
 use Flarum\OAuthProvider\Server\RedirectUriMatcher;
@@ -176,33 +174,20 @@ trait IssuesResourceBoundTokens
         return $requested;
     }
 
-    /**
-     * Revokes every access and refresh token descending from one
-     * authorization code; other grants of the same user and client stay valid.
-     *
-     * The family is marked revoked first: a request still issuing tokens into
-     * it checks the mark once they are stored (see assertFamilyNotRevoked()),
-     * so tokens stored after these updates are revoked as well.
-     */
     protected function revokeTokenFamily(string $grantId): void
     {
-        AuthCode::query()->whereKey($grantId)->update(['family_revoked' => true]);
-        AccessToken::query()->where('grant_id', $grantId)->update(['revoked' => true]);
-        RefreshToken::query()->where('grant_id', $grantId)->update(['revoked' => true]);
+        AuthCode::revokeFamily($grantId);
     }
 
     /**
-     * Runs once the new tokens are stored: when the family was revoked in the
-     * meantime, revokes them too and fails. That is a request that presented
-     * the same code or refresh token, the member disconnecting the client, or
-     * an admin rotating its secret (AuthCode::revokeWithTokens()), so the
-     * error names none of them.
+     * Must run once the new tokens are stored, to catch a family revoked in
+     * the meantime. The mark doesn't say why it was, so neither does the error.
      *
      * @throws OAuthServerException
      */
     protected function assertFamilyNotRevoked(?string $grantId): void
     {
-        if ($grantId === null || ! AuthCode::query()->whereKey($grantId)->where('family_revoked', true)->exists()) {
+        if ($grantId === null || ! AuthCode::query()->useWritePdo()->whereKey($grantId)->where('family_revoked', true)->exists()) {
             return;
         }
 

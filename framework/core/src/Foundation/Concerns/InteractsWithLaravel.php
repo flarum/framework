@@ -182,7 +182,7 @@ trait InteractsWithLaravel
     {
         $name = is_string($provider) ? $provider : $provider::class;
 
-        return Arr::where($this->serviceProviders, fn ($value) => $value instanceof $name);
+        return Arr::where($this->serviceProviders, fn ($value): bool => $value instanceof $name);
     }
 
     /**

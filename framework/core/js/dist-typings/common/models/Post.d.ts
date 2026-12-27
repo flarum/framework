@@ -14,7 +14,7 @@ export default class Post extends Model {
     ipAddress(): string | null | undefined;
     /**
      * How the post was made when not in the forum's own interface (`api`, `mcp`,
-     * …), or null. Undefined when the forum does not show post sources.
+     * …), or null. Undefined when the actor may not view post sources.
      */
     source(): string | null | undefined;
     /**

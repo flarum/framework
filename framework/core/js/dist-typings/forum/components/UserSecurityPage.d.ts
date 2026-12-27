@@ -9,6 +9,11 @@ import UserSecurityPageState from '../states/UserSecurityPageState';
 export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUserPageAttrs> extends UserPage<CustomAttrs, UserSecurityPageState> {
     state: UserSecurityPageState;
     oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
+    /**
+     * Send a visitor who may not see this page to the forum's home, keeping it
+     * out of the history so that going back doesn't return to it.
+     */
+    protected leave(): void;
     content(): JSX.Element;
     /**
      * Build an item list for the user's settings controls. Developer tokens

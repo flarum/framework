@@ -11,7 +11,11 @@ namespace Flarum\Gdpr\tests\integration\api;
 
 use Carbon\Carbon;
 use Flarum\Database\Eloquent\Collection;
+use Flarum\Discussion\Discussion;
+use Flarum\Gdpr\Data\Discussions;
+use Flarum\Gdpr\Data\Posts;
 use Flarum\Gdpr\Models\Export;
+use Flarum\Gdpr\Testing\InteractsWithGdpr;
 use Flarum\Notification\Notification;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
@@ -28,6 +32,7 @@ use Symfony\Component\Mime\Email;
 
 class ExportTest extends TestCase
 {
+    use InteractsWithGdpr;
     use RetrievesAuthorizedUsers;
 
     public function setUp(): void
@@ -209,7 +214,7 @@ class ExportTest extends TestCase
 
         $this->assertEquals(201, $this->makeExportRequest(3, 2)->getStatusCode());
 
-        $toUser = array_values(array_filter((array) $sent, fn (Email $email) => $email->getTo()[0]->getAddress() === 'normal@machine.local'));
+        $toUser = array_values(array_filter((array) $sent, fn (Email $email): bool => $email->getTo()[0]->getAddress() === 'normal@machine.local'));
 
         $this->assertCount(1, $toUser);
         $this->assertSame('Your data has been exported', $toUser[0]->getSubject());
@@ -544,7 +549,7 @@ class ExportTest extends TestCase
         }
 
         // Check for dynamic expected files
-        $accessTokenFiles = array_filter($actualFiles, function ($fileName) {
+        $accessTokenFiles = array_filter($actualFiles, function ($fileName): bool {
             return strpos($fileName, 'tokens/token-AccessToken-') === 0 && preg_match('/tokens\/token-AccessToken-\d+\.json/', $fileName);
         });
 
@@ -630,5 +635,48 @@ class ExportTest extends TestCase
 
         $export = $this->getExportRecordFor(1);
         $this->assertNull($export);
+    }
+
+    #[Test]
+    public function every_post_is_exported_once_when_many_share_a_timestamp()
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 1, 'title' => 'Imported', 'user_id' => 2, 'created_at' => Carbon::now(), 'comment_count' => 3000],
+            ],
+        ]);
+
+        $now = Carbon::now();
+        $this->insertMany('posts', fn (int $id) => [
+            'id' => $id, 'discussion_id' => 1, 'number' => $id, 'user_id' => 2, 'type' => 'comment', 'content' => '<t>Hi</t>', 'created_at' => $now,
+        ]);
+
+        $this->assertExportsEachOnce('posts/post-%d.json', $this->gdprDataType(Posts::class, 2)->export());
+    }
+
+    #[Test]
+    public function every_discussion_is_exported_once_when_many_share_a_timestamp()
+    {
+        $now = Carbon::now();
+        $this->insertMany('discussions', fn (int $id) => [
+            'id' => $id, 'title' => "Imported $id", 'slug' => "imported-$id", 'user_id' => 2, 'comment_count' => 1, 'created_at' => $now,
+        ]);
+
+        $this->assertExportsEachOnce('discussions/discussion-%d.json', $this->gdprDataType(Discussions::class, 2)->export());
+    }
+
+    protected function insertMany(string $table, callable $row): void
+    {
+        foreach (array_chunk(range(1, 3000), 100) as $ids) {
+            $this->database()->table($table)->insert(array_map($row, $ids));
+        }
+    }
+
+    protected function assertExportsEachOnce(string $name, array $export): void
+    {
+        $this->assertEqualsCanonicalizing(
+            array_map(fn (int $id) => sprintf($name, $id), range(1, 3000)),
+            array_map(array_key_first(...), $export)
+        );
     }
 }

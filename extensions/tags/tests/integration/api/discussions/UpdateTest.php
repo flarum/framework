@@ -18,6 +18,7 @@ use Flarum\Tags\Testing\RetrievesRepresentativeTags;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class UpdateTest extends TestCase
@@ -243,11 +244,6 @@ class UpdateTest extends TestCase
                 'authenticatedAs' => 2,
                 'json' => [
                     'data' => [
-                        'type' => 'discussions',
-                        'attributes' => [
-                            'title' => 'test - too-obscure',
-                            'content' => 'predetermined content for automated testing - too-obscure',
-                        ],
                         'relationships' => [
                             'tags' => [
                                 'data' => [
@@ -260,7 +256,54 @@ class UpdateTest extends TestCase
             ])
         );
 
-        $this->assertEquals(403, $response->getStatusCode(), $response->getBody());
+        $this->assertEquals(422, $response->getStatusCode(), $response->getBody());
+    }
+
+    #[Test]
+    #[DataProvider('tagsLeavingAChildWithoutItsParent')]
+    public function a_child_tag_needs_its_parent_whoever_changes_the_tags(int $userId, bool $bypassTagCounts, array $currentTagIds, array $newTagIds): void
+    {
+        $this->setting('allow_tag_change', '-1');
+
+        $this->prepareDatabase([
+            'group_permission' => $bypassTagCounts ? [
+                ['group_id' => Group::MEMBER_ID, 'permission' => 'bypassTagCounts'],
+            ] : [],
+            'discussion_tag' => array_map(fn (int $id) => ['discussion_id' => 1, 'tag_id' => $id], $currentTagIds),
+        ]);
+
+        $response = $this->send(
+            $this->request('PATCH', '/api/discussions/1', [
+                'authenticatedAs' => $userId,
+                'json' => [
+                    'data' => [
+                        'relationships' => [
+                            'tags' => [
+                                'data' => array_map(fn (int $id) => ['type' => 'tags', 'id' => $id], $newTagIds),
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $body = json_decode((string) $response->getBody(), true);
+
+        $this->assertEquals(422, $response->getStatusCode(), json_encode($body));
+        $this->assertEquals('/data/relationships/tags', $body['errors'][0]['source']['pointer']);
+        $this->assertEquals('The tag "Primary 2 Child 2" can only be used together with its parent tag, "Primary 2".', $body['errors'][0]['detail']);
+    }
+
+    public static function tagsLeavingAChildWithoutItsParent(): array
+    {
+        return [
+            'admin adding a child' => [1, false, [], [1, 4]],
+            'member adding a child' => [2, false, [], [1, 4]],
+            'member who bypasses tag counts adding a child' => [2, true, [], [1, 4]],
+            'removing the parent' => [1, false, [2, 4], [1, 4]],
+            'keeping a child that already lacked its parent' => [1, false, [4], [1, 4, 9]],
+            'sending unchanged tags that already lacked the parent' => [1, false, [4], [1, 4]],
+        ];
     }
 
     #[Test]

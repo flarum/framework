@@ -36,8 +36,8 @@ class PromptHandler implements PromptHandlerInterface
     public function get(array $arguments, ClientGateway $gateway): mixed
     {
         $result = $this->invoker->run(
-            fn () => $this->prompt->get($arguments, $this->context),
-            fn (string $message) => new PromptGetException($message),
+            fn (): array|string => $this->prompt->get($arguments, $this->context),
+            fn (string $message): PromptGetException => new PromptGetException($message),
         );
 
         if (is_string($result)) {
@@ -45,7 +45,7 @@ class PromptHandler implements PromptHandlerInterface
         }
 
         return array_map(
-            fn (array $message) => new PromptMessage(
+            fn (array $message): PromptMessage => new PromptMessage(
                 $message['role'] === 'assistant' ? Role::Assistant : Role::User,
                 new TextContent($message['text']),
             ),

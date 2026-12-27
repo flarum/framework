@@ -73,7 +73,7 @@ class FailedRunManifestsTest extends TestCase
     public function test_a_failed_download_puts_the_old_manifests_back(): void
     {
         // No archive for the package in the plan: the fetch fails.
-        $this->expectFailure(fn () => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
 
         $this->assertSame('OLD-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('OLD-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -81,7 +81,7 @@ class FailedRunManifestsTest extends TestCase
 
     public function test_a_failed_apply_puts_the_old_manifests_back(): void
     {
-        $this->expectFailure(fn () => $this->steps()->doItem('apply', 'not/in-the-plan', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('apply', 'not/in-the-plan', Run::start('r1', time())));
 
         $this->assertSame('OLD-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('OLD-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -145,7 +145,7 @@ class FailedRunManifestsTest extends TestCase
      */
     public function test_a_failure_while_finishing_up_leaves_the_new_lock_in_place(): void
     {
-        $this->expectFailure(fn () => $this->steps()->doItem('finalise', 'register', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('finalise', 'register', Run::start('r1', time())));
 
         $this->assertSame('NEW-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('NEW-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -238,7 +238,7 @@ class FailedRunManifestsTest extends TestCase
     {
         [$oldJson, $oldLock] = $this->manifestsAsJson();
 
-        $this->expectFailure(fn () => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
         $this->assertSame($oldJson, file_get_contents($this->dir.'/composer.json'));
 
         $this->repositories()->add('composer', 'https://repo.example.test');

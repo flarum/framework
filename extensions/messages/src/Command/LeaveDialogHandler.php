@@ -36,8 +36,7 @@ class LeaveDialogHandler
 
         $actor->assertCan('leave', $dialog);
 
-        // What they wrote stays for the others. A group nobody is left in
-        // goes, with its messages: there is no one left to read them.
+        // What they wrote stays for the others.
         $notice = $this->db->transaction(function () use ($dialog, $actor): ?DialogMessage {
             // Locked first: two members leaving at once would otherwise each
             // still see the other, and neither take the emptied group away.
@@ -54,17 +53,11 @@ class LeaveDialogHandler
             $state->save();
 
             // Those still in it are told who left, in its stream.
-            if ($dialog->users()->exists() || $dialog->groups()->exists()) {
+            if ($dialog->hasMembers()) {
                 return $this->eventMessages->post($dialog, $actor, DialogMessage::USER_LEFT);
             }
 
-            // Nobody is: the group goes, with its messages. Not left to the
-            // foreign key's cascade, which SQLite only honours when told to.
-            // In one query: each message's own delete hook would repair the
-            // pointers of a dialog going too, so their notifications go here.
-            DialogMessage::deleteNotificationsAbout($dialog->messages()->select('id')->toBase());
-            $dialog->messages()->delete();
-            $dialog->delete();
+            $dialog->deleteIfDeserted();
 
             return null;
         });

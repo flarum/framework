@@ -218,7 +218,7 @@ class ListTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(GroupResource::class))
                 ->endpoint(Index::class, function (Index $endpoint): Index {
-                    return $endpoint->extractLimit(fn () => null);
+                    return $endpoint->extractLimit(fn (): null => null);
                 })
         );
 
@@ -257,7 +257,7 @@ class ListTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(GroupResource::class))
                 ->endpoint(Index::class, function (Index $endpoint): Index {
-                    return $endpoint->extractLimit(fn () => 2);
+                    return $endpoint->extractLimit(fn (): int => 2);
                 })
         );
 
@@ -281,7 +281,7 @@ class ListTest extends TestCase
             (new Extend\ApiResource(GroupResource::class))
                 ->endpoint(Index::class, function (Index $endpoint): Index {
                     return $endpoint
-                        ->extractLimit(fn () => 2)
+                        ->extractLimit(fn (): int => 2)
                         ->extractOffset(fn ($context, array $defaults) => $defaults['limit']);
                 })
         );
@@ -351,7 +351,7 @@ class ListTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(GroupResource::class))
                 ->endpoint(Index::class, function (Index $endpoint): Index {
-                    return $endpoint->extractLimit(fn () => null);
+                    return $endpoint->extractLimit(fn (): null => null);
                 })
         );
 

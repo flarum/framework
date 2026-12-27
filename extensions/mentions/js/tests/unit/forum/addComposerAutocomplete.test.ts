@@ -15,6 +15,7 @@ const AFTER_THROTTLE = 300;
 
 let root: HTMLElement;
 let textarea: HTMLTextAreaElement;
+let composerState: { editor: null; coversScreen?: () => boolean };
 let resolveSearch: (users: User[]) => void;
 let search: jest.SpiedFunction<UserMention['search']>;
 
@@ -74,9 +75,11 @@ beforeEach(async () => {
   root = document.createElement('div');
   document.body.append(root);
 
+  composerState = { editor: null };
+
   const built = new Promise<void>((resolve) => {
     m.mount(root, {
-      view: () => m(TextEditor, { composer: { editor: null }, value: '', onchange: () => {}, onsubmit: () => {}, onTextEditorBuilt: resolve }),
+      view: () => m(TextEditor, { composer: composerState, value: '', onchange: () => {}, onsubmit: () => {}, onTextEditorBuilt: resolve }),
     });
   });
 
@@ -255,4 +258,38 @@ test('reopens the dropdown once the dismissed mention changes', async () => {
   await wait(0);
 
   expect(dropdownText()).toContain('adrian');
+});
+
+describe('a composer that covers the screen', () => {
+  // jsdom has no layout: a list above the caret would start at 175px.
+  const tops: Record<string, number> = { Composer: 180, 'Composer-content': 186, editor: 190 };
+
+  test.each([
+    ['its own top', 'Composer', '-10px'],
+    ['the top of its scrolling content when compact', 'Composer compact', '-4px'],
+  ])('keeps the suggestions below %s', async (_, className, top) => {
+    const composer = document.createElement('div');
+    composer.className = className;
+    composer.innerHTML = '<div class="Composer-content"></div>';
+    root.replaceWith(composer);
+    composer.firstElementChild!.append(root);
+    root.className = 'editor';
+    root.style.position = 'relative';
+    const offsetParent = jest.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(root);
+    composerState.coversScreen = () => true;
+    const rects = jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    const boxes = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { top: tops[this.classList[0]] ?? 0, left: 0 } as DOMRect;
+    });
+
+    type('Hi @ad');
+    resolveSearch([adrian()]);
+    await wait(0);
+
+    expect(root.querySelector<HTMLElement>('.MentionsDropdown')!.style.top).toBe(top);
+    offsetParent.mockRestore();
+    rects.mockRestore();
+    boxes.mockRestore();
+    composer.replaceWith(root);
+  });
 });

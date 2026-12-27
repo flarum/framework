@@ -11,6 +11,7 @@ namespace Flarum\Foundation;
 
 use Flarum\Extension\Exception as ExtensionException;
 use Flarum\Foundation\ErrorHandling as Handling;
+use Flarum\Foundation\ErrorHandling\Registry;
 use Flarum\Http\Exception\InvalidParameterException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -21,7 +22,7 @@ class ErrorServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.error.statuses', function () {
+        $this->container->singleton('flarum.error.statuses', function (): array {
             return [
                 // 400 Bad Request
                 'csrf_token_mismatch' => 400,
@@ -52,14 +53,14 @@ class ErrorServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.error.classes', function () {
+        $this->container->singleton('flarum.error.classes', function (): array {
             return [
                 InvalidParameterException::class => 'invalid_parameter',
                 ModelNotFoundException::class => 'not_found',
             ];
         });
 
-        $this->container->singleton('flarum.error.handlers', function () {
+        $this->container->singleton('flarum.error.handlers', function (): array {
             return [
                 IlluminateValidationException::class => Handling\ExceptionHandler\IlluminateValidationExceptionHandler::class,
                 ValidationException::class => Handling\ExceptionHandler\ValidationExceptionHandler::class,
@@ -71,7 +72,7 @@ class ErrorServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton(Handling\Registry::class, function () {
+        $this->container->singleton(Handling\Registry::class, function (): Registry {
             return new Handling\Registry(
                 $this->container->make('flarum.error.statuses'),
                 $this->container->make('flarum.error.classes'),

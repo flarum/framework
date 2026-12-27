@@ -54,7 +54,7 @@ class GlobalPolicy extends AbstractPolicy
         $enoughTags = $this->remember(
             $actor,
             "$ability.$minPrimary.$minSecondary",
-            fn () => $this->enoughTagsWithPermission($actor, $ability, $minPrimary, $minSecondary)
+            fn (): bool => $this->enoughTagsWithPermission($actor, $ability, $minPrimary, $minSecondary)
         );
 
         return $enoughTags ? $this->allow() : $this->deny();

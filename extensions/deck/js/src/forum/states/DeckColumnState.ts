@@ -201,6 +201,10 @@ export default class DeckColumnState {
     return run;
   }
 
+  hasTopInsert(): boolean {
+    return this.insertedAtTop;
+  }
+
   consumeTopInsert(): boolean {
     const inserted = this.insertedAtTop;
     this.insertedAtTop = false;

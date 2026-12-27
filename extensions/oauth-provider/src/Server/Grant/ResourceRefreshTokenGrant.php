@@ -155,8 +155,8 @@ class ResourceRefreshTokenGrant extends RefreshTokenGrant
      */
     protected function revokeReusedGrant(RefreshToken $refreshToken): OAuthServerException
     {
-        // A family already revoked was disconnected by the member (or caught
-        // reusing a token earlier): the client is not told it reused this one.
+        // A family may have been revoked for other reasons than reuse: the
+        // client is not told it reused this token.
         $disconnected = $refreshToken->grant_id !== null
             && AuthCode::query()->whereKey($refreshToken->grant_id)->value('family_revoked');
 

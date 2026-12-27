@@ -31,7 +31,7 @@ class Scope implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend(ScopeRegistry::class, function (ScopeRegistry $registry) {
+        $container->extend(ScopeRegistry::class, function (ScopeRegistry $registry): ScopeRegistry {
             $registry->register($this->identifier, $this->description);
 
             return $registry;

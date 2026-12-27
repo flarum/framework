@@ -46,7 +46,7 @@ class QueueRedeliveryTest extends TestCase
         $c->instance(\Illuminate\Contracts\Container\Container::class, $c);
         $c->instance(RunStore::class, $store);
         $c->instance(TranslatorInterface::class, EnglishTranslator::make());
-        $c->instance(StepRunner::class, new StepRunner(EnglishTranslator::make(), $store, $this->createStub(Steps::class), fn () => time()));
+        $c->instance(StepRunner::class, new StepRunner(EnglishTranslator::make(), $store, $this->createStub(Steps::class), fn (): int => time()));
         $c->instance(\Illuminate\Contracts\Bus\Dispatcher::class, $this->createStub(\Illuminate\Contracts\Bus\Dispatcher::class));
         $events = new \Illuminate\Events\Dispatcher($c);
         $c->instance('events', $events);
@@ -80,7 +80,7 @@ class QueueRedeliveryTest extends TestCase
             $this->createStub(\Illuminate\Queue\QueueManager::class),
             $events,
             $this->createStub(\Illuminate\Contracts\Debug\ExceptionHandler::class),
-            fn () => false
+            fn (): bool => false
         );
 
         try {
@@ -143,7 +143,7 @@ class QueueRedeliveryTest extends TestCase
         $store->save(Run::start('r1', time()));
 
         try {
-            $test($store, new StepRunner(EnglishTranslator::make(), $store, $this->createStub(Steps::class), fn () => time(), "$dir/locks"), "$dir/locks");
+            $test($store, new StepRunner(EnglishTranslator::make(), $store, $this->createStub(Steps::class), fn (): int => time(), "$dir/locks"), "$dir/locks");
         } finally {
             exec('rm -rf '.escapeshellarg($dir));
         }

@@ -145,7 +145,7 @@ class Middleware implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend("flarum.$this->frontend.middleware", function ($existingMiddleware) use ($container) {
+        $container->extend("flarum.$this->frontend.middleware", function ($existingMiddleware) use ($container): array {
             // remove() leaves gaps in the keys, and the insertions below use keys as offsets.
             $existingMiddleware = array_values($existingMiddleware);
 

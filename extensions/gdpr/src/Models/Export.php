@@ -36,6 +36,9 @@ class Export extends AbstractModel
         'downloaded_at' => 'datetime',
     ];
 
+    // Whoever has the file name can download the export.
+    protected $hidden = ['file'];
+
     public static function byFile(?string $file): ?self
     {
         if ($file === null || $file === '') {

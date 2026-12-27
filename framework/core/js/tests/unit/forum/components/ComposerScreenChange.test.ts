@@ -97,7 +97,9 @@ describe('moving the composer into and out of full screen', () => {
   });
 
   test('resizes the page padding when it docks on a wider screen', () => {
-    const { component } = transition(ComposerState.Position.FULLSCREEN, ComposerState.Position.NORMAL);
+    const { component, $el } = transition(ComposerState.Position.FULLSCREEN, ComposerState.Position.NORMAL);
+
+    expect($el[0].style.top).toBe('');
 
     expect(component.show).not.toHaveBeenCalled();
     expect(component.updateHeight).toHaveBeenCalled();

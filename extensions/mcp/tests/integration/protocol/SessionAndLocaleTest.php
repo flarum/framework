@@ -30,7 +30,7 @@ class SessionAndLocaleTest extends McpTestCase
         $this->extend(new class implements ExtenderInterface {
             public function extend(Container $container, ?Extension $extension = null): void
             {
-                $container->extend(LocaleManager::class, function (LocaleManager $locales) {
+                $container->extend(LocaleManager::class, function (LocaleManager $locales): LocaleManager {
                     $locales->addLocale('de', 'Deutsch');
 
                     return $locales;

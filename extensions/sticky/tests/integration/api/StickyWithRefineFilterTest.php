@@ -45,7 +45,7 @@ class StickyWithRefineFilterTest extends TestCase
         );
 
         $at = fn (int $minutes) => Carbon::parse('2026-01-01 00:00:00')->addMinutes($minutes);
-        $discussion = fn (int $id, bool $sticky, int $minutes) => ['id' => $id, 'title' => "Discussion $id", 'user_id' => 1, 'comment_count' => 1, 'last_post_number' => 1, 'is_sticky' => $sticky, 'created_at' => $at($minutes), 'last_posted_at' => $at($minutes)];
+        $discussion = fn (int $id, bool $sticky, int $minutes): array => ['id' => $id, 'title' => "Discussion $id", 'user_id' => 1, 'comment_count' => 1, 'last_post_number' => 1, 'is_sticky' => $sticky, 'created_at' => $at($minutes), 'last_posted_at' => $at($minutes)];
 
         $this->prepareDatabase([
             Tag::class => [

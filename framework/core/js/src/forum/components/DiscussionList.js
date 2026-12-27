@@ -35,7 +35,11 @@ export default class DiscussionList extends Component {
       );
     }
 
-    if (state.isEmpty()) {
+    const pages = this.shownPages(state);
+    const hasRows = pages.some((discussions) => discussions.length);
+
+    // An extension can hide everything loaded so far while there is more to load.
+    if (!hasRows && (state.isEmpty() || !loading)) {
       const text = app.translator.trans('core.forum.discussion_list.empty_text');
       return (
         <div className="DiscussionList">
@@ -44,21 +48,38 @@ export default class DiscussionList extends Component {
       );
     }
 
-    const pageSize = state.pageSize;
+    let position = 0;
 
     return (
       <div className={classList('DiscussionList', { 'DiscussionList--searchResults': state.isSearchResults() })}>
         <ul role="feed" aria-busy={isLoading} className="DiscussionList-discussions">
-          {state.getPages().map((pg, pageNum) => {
-            return pg.items.map((discussion, itemNum) => (
-              <li key={discussion.id()} data-id={discussion.id()} role="article" aria-setsize="-1" aria-posinset={pageNum * pageSize + itemNum + 1}>
+          {pages.map((discussions) =>
+            discussions.map((discussion) => (
+              <li key={discussion.id()} data-id={discussion.id()} role="article" aria-setsize="-1" aria-posinset={++position}>
                 <DiscussionListItem discussion={discussion} params={params} />
               </li>
-            ));
-          })}
+            ))
+          )}
         </ul>
         <div className="DiscussionList-loadMore">{loading}</div>
       </div>
     );
+  }
+
+  /**
+   * The discussions to show from each loaded page, in new arrays that are safe
+   * to change.
+   *
+   * Pages are requested by offset, so when a new post moves a discussion up,
+   * the next page can repeat some already listed. They are left out here and
+   * not in the state, whose pages a list can work out its next offset from.
+   *
+   * @param {import('../states/DiscussionListState').default} state
+   * @return {import('../../common/models/Discussion').default[][]}
+   */
+  shownPages(state) {
+    const listed = new Set();
+
+    return state.getPages().map((page) => page.items.filter((discussion) => !listed.has(discussion.id()) && listed.add(discussion.id())));
   }
 }

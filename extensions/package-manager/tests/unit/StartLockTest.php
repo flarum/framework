@@ -170,7 +170,7 @@ class StartLockTest extends TestCase
 
         $this->assertCount(1, array_keys($outcomes, 'started', true), 'Outcomes: '.implode(', ', $outcomes));
         $this->assertCount(7, array_keys($outcomes, 'refused', true), 'Outcomes: '.implode(', ', $outcomes));
-        $this->assertCount(1, array_filter($runs, fn (string $f) => basename($f) !== 'history.json'));
+        $this->assertCount(1, array_filter($runs, fn (string $f): bool => basename($f) !== 'history.json'));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@ import { app } from '../../../src/forum';
 import mq from 'mithril-query';
 import m from 'mithril';
 import ModalManager from '../../../src/common/components/ModalManager';
-import Modal from '../../../src/common/components/Modal';
+import Modal, { type IInternalModalAttrs } from '../../../src/common/components/Modal';
 import ModalManagerState from '../../../src/common/states/ModalManagerState';
 import AlertManager from '../../../src/common/components/AlertManager';
 
@@ -119,6 +119,186 @@ describe('ModalManager', () => {
 
     expect(consoleError).toHaveBeenCalledTimes(1);
     expect(consoleError).toHaveBeenCalledWith(error);
+  });
+
+  test('a modal is named by its title', () => {
+    const manager = mq(ModalManager, { state: app.modal });
+
+    app.modal.show(MyModal);
+
+    manager.redraw();
+
+    const labelledBy = manager.find('.ModalManager')[0].getAttribute('aria-labelledby');
+
+    expect(labelledBy).toBeTruthy();
+    expect(manager.find(`#${labelledBy}`)[0].textContent).toBe('My Modal');
+
+    app.modal.close();
+  });
+
+  describe('the name of a modal', () => {
+    let manager: ReturnType<typeof mq>;
+
+    const open = (modal: typeof MyModal) => {
+      manager = mq(ModalManager, { state: app.modal });
+      app.modal.show(modal);
+      manager.redraw();
+    };
+
+    const dialog = () => manager.find('.ModalManager')[0];
+
+    const names = () => {
+      const id = dialog().getAttribute('aria-labelledby');
+      return id === null ? null : Array.from(dialog().querySelectorAll(`[id="${id}"]`), (element) => element.textContent);
+    };
+
+    afterEach(() => {
+      app.modal.close();
+      manager.onremove();
+    });
+
+    test('follows a header that is drawn again', () => {
+      let draws = 0;
+
+      open(
+        class extends MyModal {
+          inner() {
+            return m('div', { key: draws }, super.inner());
+          }
+        }
+      );
+
+      const heading = dialog().querySelector('h3');
+      draws++;
+      manager.redraw();
+
+      expect(dialog().querySelector('h3')).not.toBe(heading);
+      expect(names()).toEqual(['My Modal']);
+    });
+
+    test('appears and goes with the header', () => {
+      let loaded = false;
+
+      open(
+        class extends MyModal {
+          inner() {
+            return loaded ? super.inner() : 'Loading';
+          }
+        }
+      );
+      expect(names()).toBeNull();
+
+      loaded = true;
+      manager.redraw();
+      expect(names()).toEqual(['My Modal']);
+
+      loaded = false;
+      manager.redraw();
+      expect(names()).toBeNull();
+    });
+
+    test('can come from another element, and move to a new one', () => {
+      let selector = '.first';
+
+      open(
+        class extends MyModal {
+          content() {
+            return [m('p.first', 'First'), m('p.second', { id: 'my-own-id' }, 'Second')];
+          }
+
+          labelElement() {
+            return this.element.querySelector(selector);
+          }
+        }
+      );
+      expect(names()).toEqual(['First']);
+
+      selector = '.second';
+      manager.redraw();
+      expect(names()).toEqual(['Second']);
+      expect(dialog().querySelector('.second')!.id).toBe('my-own-id');
+
+      selector = '.Modal-header h3';
+      manager.redraw();
+      expect(names()).toEqual(['My Modal']);
+
+      selector = '.first';
+      manager.redraw();
+      expect(names()).toEqual(['First']);
+    });
+
+    test('leaves no generated id behind on an element outside the dialog', () => {
+      const outside = document.body.appendChild(document.createElement('p'));
+      let useOutside = true;
+
+      open(
+        class extends MyModal {
+          labelElement() {
+            return useOutside ? outside : super.labelElement();
+          }
+        }
+      );
+      expect(dialog().getAttribute('aria-labelledby')).toBe(outside.id);
+
+      useOutside = false;
+      manager.redraw();
+      expect(outside.id).toBe('');
+      expect(names()).toEqual(['My Modal']);
+
+      outside.remove();
+    });
+
+    test('set by the modal itself stays, until the modal removes it', () => {
+      let loaded = false;
+
+      open(
+        class extends MyModal {
+          oncreate(vnode: m.VnodeDOM<IInternalModalAttrs, this>) {
+            super.oncreate(vnode);
+            this.element.closest('.ModalManager')!.setAttribute('aria-labelledby', 'my-label');
+          }
+
+          inner() {
+            return loaded ? super.inner() : 'Loading';
+          }
+        }
+      );
+      expect(dialog().getAttribute('aria-labelledby')).toBe('my-label');
+
+      loaded = true;
+      manager.redraw();
+      expect(dialog().getAttribute('aria-labelledby')).toBe('my-label');
+
+      dialog().removeAttribute('aria-labelledby');
+      manager.redraw();
+      expect(names()).toEqual(['My Modal']);
+
+      dialog().setAttribute('aria-labelledby', 'my-label');
+      manager.redraw();
+      expect(dialog().getAttribute('aria-labelledby')).toBe('my-label');
+
+      dialog().removeAttribute('aria-labelledby');
+      manager.redraw();
+      expect(names()).toEqual(['My Modal']);
+    });
+
+    test('can be an aria-label, for a modal with no element to name it by', () => {
+      open(
+        class extends MyModal {
+          oncreate(vnode: m.VnodeDOM<IInternalModalAttrs, this>) {
+            super.oncreate(vnode);
+            this.element.closest('.ModalManager')!.setAttribute('aria-label', 'My label');
+          }
+
+          labelElement() {
+            return null;
+          }
+        }
+      );
+
+      expect(dialog().getAttribute('aria-label')).toBe('My label');
+      expect(names()).toBeNull();
+    });
   });
 
   test('can show and close a modal', () => {
@@ -440,7 +620,7 @@ class MyModal extends Modal {
     return '';
   }
 
-  content() {
+  content(): m.Children {
     return 'Hello, world!';
   }
 

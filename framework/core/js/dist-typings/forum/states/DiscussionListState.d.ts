@@ -7,6 +7,12 @@ export interface DiscussionListParams extends PaginatedListParams {
 }
 export default class DiscussionListState<P extends DiscussionListParams = DiscussionListParams> extends PaginatedListState<Discussion, P> {
     protected extraDiscussions: Discussion[];
+    /**
+     * The ids of the discussions that stay above any new activity. Recorded when
+     * the list is loaded or added to, not worked out on every render: reading a
+     * pinned discussion can unpin it, and rows shouldn't move under the reader.
+     */
+    protected pinnedIds: Set<string>;
     protected eventEmitter: EventEmitter;
     protected deletionListener: (discussion: Discussion) => void;
     constructor(params: P, page?: number);
@@ -20,6 +26,14 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
     requestParams(): PaginatedListRequestParams;
     protected loadPage(page?: number): Promise<ApiResponsePlural<Discussion>>;
     clear(): void;
+    protected parseResults(page: number, results: ApiResponsePlural<Discussion>): void;
+    protected recordPinned(): void;
+    /**
+     * Whether the API lists a discussion at the top of this list whatever its
+     * latest activity. Nothing is in core: an extension that pins discussions on
+     * the server overrides this to match, so that new activity goes below them.
+     */
+    isPinned(discussion: Discussion): boolean;
     /**
      * Get a map of sort keys (which appear in the URL, and are used for
      * translation) to the API sort value that they represent.
@@ -28,19 +42,26 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
     removeDiscussion(discussion: Discussion): void;
     deleteDiscussion(discussion: Discussion): void;
     /**
-     * Add a discussion to the top of the list.
+     * Add a discussion to the top of the list, below any pinned ones unless it is
+     * pinned too. Takes it off every other list; see `moveToTop()`.
      */
     addDiscussion(discussion: Discussion): void;
+    /**
+     * What `addDiscussion()` does, within this list only.
+     */
+    moveToTop(discussion: Discussion): void;
+    protected putOnTop(discussion: Discussion): void;
+    /**
+     * Whether a discussion is already where `moveToTop()` would put it.
+     */
+    isAtTop(discussion: Discussion): boolean;
     /**
      * Reconcile the realtime additions after a background revalidation.
      *
      * `refresh()` empties `extraDiscussions`, because it routes through
      * `clear()`. `revalidate()` deliberately does not clear anything before it
-     * asks the API, so it rebuilds `pages` and leaves `extraDiscussions` alone —
-     * and the first page it gets back contains exactly the discussions realtime
-     * put there, since a new post is what moved them to the top. Left unhandled
-     * they render from both places at once, which is what a reader coming back
-     * to an idle tab sees as a duplicate.
+     * asks the API, so a discussion realtime added can be in the new `pages` too.
+     * Its added copy goes, or it would stay at the top whatever the API's order.
      *
      * Only the ids the new pages actually contain are dropped. A revalidation
      * that failed resolves rather than rejecting and leaves `pages` untouched,

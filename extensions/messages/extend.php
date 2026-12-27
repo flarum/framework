@@ -102,6 +102,10 @@ return [
 
     (new Extend\Event())
         ->listen(MessageSending::class, Listener\CheckMessageEmailAccess::class)
+        // Before the emails, which can fail on the sync queue. Not a
+        // subscriber: those are registered after every listener.
+        ->listen(DialogMessage\Event\Created::class, [Listener\RecordSending::class, 'whenMessageCreated'])
+        ->listen(Dialog\Event\MembersAdded::class, [Listener\RecordSending::class, 'whenMembersAdded'])
         ->listen(DialogMessage\Event\Created::class, Listener\SendNotificationWhenMessageSent::class)
         ->listen(DialogMessage\Event\Created::class, Listener\UpdateMentionsMetadataWhenVisible::class)
         ->listen(DialogMessage\Event\Revised::class, Listener\UpdateMentionsMetadataWhenVisible::class)
@@ -110,19 +114,19 @@ return [
     (new Extend\Conditional())
         // The mention relationships, on by default only where their resources
         // exist. A default include the API can't resolve fails the whole request.
-        ->whenExtensionEnabled('flarum-mentions', fn () => [
+        ->whenExtensionEnabled('flarum-mentions', fn (): array => [
             (new Extend\ApiResource(Api\Resource\DialogMessageResource::class))
                 ->endpoint([Endpoint\Show::class, Endpoint\Index::class], fn (Endpoint\Show|Endpoint\Index $endpoint) => $endpoint
                     ->addDefaultInclude(['mentionsUsers', 'mentionsPosts', 'mentionsGroups'])),
         ])
-        ->when(fn (ExtensionManager $extensions) => $extensions->isEnabled('flarum-mentions') && $extensions->isEnabled('flarum-tags'), fn () => [
+        ->when(fn (ExtensionManager $extensions): bool => $extensions->isEnabled('flarum-mentions') && $extensions->isEnabled('flarum-tags'), fn (): array => [
             (new Extend\ApiResource(Api\Resource\DialogMessageResource::class))
                 ->endpoint([Endpoint\Show::class, Endpoint\Index::class], fn (Endpoint\Show|Endpoint\Index $endpoint) => $endpoint
                     ->addDefaultInclude(['mentionsTags'])),
         ])
         // Members can like what's said in their conversations, under the
         // rules for liking posts.
-        ->whenExtensionEnabled('flarum-likes', fn () => [
+        ->whenExtensionEnabled('flarum-likes', fn (): array => [
             (new Extend\ApiResource(Api\Resource\DialogMessageResource::class))
                 ->fields(Api\DialogMessageLikeFields::class)
                 ->endpoints(Api\DialogMessageLikeEndpoints::class)
@@ -147,7 +151,7 @@ return [
         ])
         // Members report messages to moderators, who read the report's copy:
         // reports never let anyone into a conversation.
-        ->whenExtensionEnabled('flarum-flags', fn () => [
+        ->whenExtensionEnabled('flarum-flags', fn (): array => [
             new Extend\ApiResource(Api\Resource\DialogMessageFlagResource::class),
 
             (new Extend\ApiResource(Api\Resource\DialogMessageResource::class))
@@ -162,7 +166,7 @@ return [
             (new Extend\ModelVisibility(DialogMessageFlag::class))
                 ->scope(Access\ScopeDialogMessageFlagVisibility::class),
         ])
-        ->when(fn (ExtensionManager $extensions) => $extensions->isEnabled('flarum-flags') && $extensions->isEnabled('flarum-realtime'), fn () => [
+        ->when(fn (ExtensionManager $extensions): bool => $extensions->isEnabled('flarum-flags') && $extensions->isEnabled('flarum-realtime'), fn (): array => [
             (new RealtimeExtend())
                 ->broadcastToUsers(
                     [DialogMessageFlag\Event\Created::class, DialogMessageFlag\Event\Dismissed::class],
@@ -171,11 +175,11 @@ return [
         ])
         // Messages are personal data: exported with the member, addresses removed
         // when they are anonymised, gone when they are erased.
-        ->whenExtensionEnabled('flarum-gdpr', fn () => [
+        ->whenExtensionEnabled('flarum-gdpr', fn (): array => [
             (new GdprUserData())
                 ->addType(Data\Messages::class),
         ])
-        ->whenExtensionEnabled('flarum-realtime', fn () => [
+        ->whenExtensionEnabled('flarum-realtime', fn (): array => [
             (new RealtimeExtend())
                 ->broadcastDialogEvent(
                     DialogMessage\Event\Created::class,
@@ -195,7 +199,7 @@ return [
                 // Deleted for good: there is nothing left to send but which it was.
                 ->broadcastDialogRemoval(
                     DialogMessage\Event\Deleted::class,
-                    fn (DialogMessage\Event\Deleted $event) => [
+                    fn (DialogMessage\Event\Deleted $event): array => [
                         'id' => $event->message->id,
                         'dialogId' => $event->dialogId,
                         'dialogDeleted' => $event->dialogDeleted,
@@ -209,14 +213,14 @@ return [
                 ->registerModelEndpoint(DialogMessage::class, 'dialog-messages')
                 ->registerModelEndpoint(Dialog::class, 'dialogs'),
         ])
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new AuditExtend())
                 ->group('flarum-messages')
                 ->using(new AuditIntegration()),
         ])
         // How much private messaging there is: conversations started, and the
         // replies that continue them.
-        ->whenExtensionEnabled('flarum-statistics', fn () => [
+        ->whenExtensionEnabled('flarum-statistics', fn (): array => [
             (new StatisticsExtend())
                 ->entity('dialogs', fn () => Dialog::query(), 'created_at')
                 ->entity('dialog_replies', fn () => DialogMessage::query()->where('number', '>', 1)->where('type', DialogMessage::COMMENT), 'created_at'),

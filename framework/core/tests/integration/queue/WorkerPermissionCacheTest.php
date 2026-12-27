@@ -68,7 +68,7 @@ class WorkerPermissionCacheTest extends TestCase
 
         $callback();
 
-        return count(array_filter($db->getQueryLog(), fn (array $query) => str_contains($query['query'], 'group_permission')));
+        return count(array_filter($db->getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'group_permission')));
     }
 
     #[Test]

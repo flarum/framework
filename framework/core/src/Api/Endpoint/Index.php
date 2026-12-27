@@ -55,7 +55,7 @@ class Index extends Endpoint
     {
         parent::__construct($name);
 
-        $this->paginationResolver = fn () => null;
+        $this->paginationResolver = fn (): null => null;
     }
 
     public static function make(?string $name = null): static
@@ -108,7 +108,7 @@ class Index extends Endpoint
 
                 return $context;
             })
-            ->action(function (\Tobyz\JsonApiServer\Context $context) {
+            ->action(function (\Tobyz\JsonApiServer\Context $context): ?array {
                 if (str_contains($context->path(), '/')) {
                     return null;
                 }
@@ -412,7 +412,7 @@ class Index extends Endpoint
 
         // page[total] only asks whether to count the list.
         $others = is_array($page)
-            ? array_filter(array_diff_key($page, ['limit' => 0, 'offset' => 0, 'number' => 0, 'total' => 0]), fn ($value) => $value !== null && $value !== '')
+            ? array_filter(array_diff_key($page, ['limit' => 0, 'offset' => 0, 'number' => 0, 'total' => 0]), fn ($value): bool => $value !== null && $value !== '')
             : [];
 
         if ($name = $this->pageAskedFor($context) ?? array_key_first($others)) {
@@ -512,7 +512,7 @@ class Index extends Endpoint
         $this->limit = $defaultLimit;
         $this->maxLimit = $maxLimit;
 
-        $this->paginationResolver = fn (Context $context) => new OffsetPagination(
+        $this->paginationResolver = fn (Context $context): OffsetPagination => new OffsetPagination(
             $context,
             $this->limit,
             $this->maxLimit,

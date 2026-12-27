@@ -34,7 +34,7 @@ class Delete extends Endpoint
     public function setUp(): void
     {
         $this->route('DELETE', '/{id}')
-            ->action(function (Context $context) {
+            ->action(function (Context $context): null {
                 $model = $context->model;
 
                 /** @var AbstractResource $resource */

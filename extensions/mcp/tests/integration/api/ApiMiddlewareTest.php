@@ -90,7 +90,7 @@ class ApiMiddlewareTest extends McpTestCase
             new class implements ExtenderInterface {
                 public function extend(Container $container, ?Extension $extension = null): void
                 {
-                    $container->extend('flarum.api_client.exclude_middleware', fn (array $exclude) => [...$exclude, RecordsApiActor::class]);
+                    $container->extend('flarum.api_client.exclude_middleware', fn (array $exclude): array => [...$exclude, RecordsApiActor::class]);
                 }
             }
         );
@@ -114,11 +114,11 @@ class ApiMiddlewareTest extends McpTestCase
     public function calls_are_throttled_even_where_the_api_client_skips_throttling(): void
     {
         $this->extend(
-            (new Extend\ThrottleApi())->set('always', fn () => true),
+            (new Extend\ThrottleApi())->set('always', fn (): bool => true),
             new class implements ExtenderInterface {
                 public function extend(Container $container, ?Extension $extension = null): void
                 {
-                    $container->extend('flarum.api_client.exclude_middleware', fn (array $exclude) => [...$exclude, ThrottleApi::class]);
+                    $container->extend('flarum.api_client.exclude_middleware', fn (array $exclude): array => [...$exclude, ThrottleApi::class]);
                 }
             }
         );

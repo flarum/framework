@@ -64,7 +64,7 @@ class WebManifest
             'theme_color' => $this->settings->get('theme_primary_color'),
             'background_color' => $this->splashScreen->background(),
             'icons' => $this->icons(),
-        ], fn ($value) => $value !== null && $value !== '' && $value !== []);
+        ], fn ($value): bool => $value !== null && $value !== '' && $value !== []);
 
         foreach ($this->container->make('flarum.forum.manifest') as $modifier) {
             $manifest = $modifier($manifest);

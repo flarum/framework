@@ -89,7 +89,7 @@ export default function addTagFilter() {
     // for a tag the last answer did not bring would repeat for as long as the page is open.
     const page = this.current;
 
-    if (page.get('requestedTag') !== slug && ((slug && !tag) || (tag && !tag.isChild() && !tag.children()))) {
+    if (page.get('requestedTag') !== slug && ((slug && !tag) || (tag && (tag.isChild() ? !tag.parent() : !tag.children())))) {
       if (this.currentTagLoading) {
         return;
       }

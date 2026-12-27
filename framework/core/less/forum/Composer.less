@@ -122,15 +122,10 @@
     &:not(.minimized) {
       position: fixed;
       top: 0;
-      height: 350px !important;
+      // Before it opens: then `updateHeight()` fits it to the visible part of the screen.
+      height: 350px;
       max-height: 100%;
       padding-top: var(--header-height-phone);
-
-      // Fixes a bug where fixed position doesn't properly work in Safari mobile
-      // https://github.com/flarum/core/issues/2652
-      .mobile-safari & {
-        position: absolute;
-      }
 
       &:before {
         content: " ";
@@ -165,6 +160,8 @@
     z-index: calc(~"var(--zindex-composer) - 1");
     background-color: var(--overlay-bg);
     opacity: 0.9;
+    // iOS moves the page under a soft keyboard even when it can't scroll.
+    touch-action: none;
   }
   .ComposerBody-content {
     .minimized & {
@@ -211,7 +208,7 @@
     }
   }
   .ComposerBody-editor {
-    padding: 15px;
+    padding: 15px 15px 0;
   }
   .ComposerBody-editor .TextEditor-controls .item-submit {
     position: absolute !important;
@@ -325,6 +322,56 @@
   }
   .ComposerBody--discussion .ComposerBody-header .item-title {
     display: none;
+  }
+}
+
+.Composer-scrollLock {
+  overflow: hidden;
+}
+
+// With a soft keyboard up on a phone held sideways, there's room for little more
+// than a line of text: tighten the spacing, and scroll what still doesn't fit.
+.Composer.compact {
+  display: flex;
+  flex-direction: column;
+
+  .Composer-content {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .TextEditor-editor {
+    min-height: 1lh;
+    padding-bottom: 0;
+  }
+  .TextEditor-controls {
+    padding-block: 0;
+  }
+  .ComposerBody-header {
+    padding: 0;
+  }
+
+  @media @phone {
+    // It sits above the content, which would clip it now that it scrolls.
+    .ComposerBody-header > li:first-child {
+      position: absolute;
+      top: 0;
+      inset-inline: 50px;
+      margin: 0;
+    }
+    .ComposerBody-editor {
+      padding-top: 0;
+    }
+  }
+  @media @tablet-up {
+    .Composer-content {
+      padding-block: 8px 0;
+    }
+    .ComposerBody-header {
+      margin-bottom: 4px;
+    }
   }
 }
 

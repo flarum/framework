@@ -47,6 +47,48 @@ const has = (item: string) => !!root.querySelector(`.DeckColumn-menu .item-${ite
 const click = (item: string) => root.querySelector<HTMLButtonElement>(`.DeckColumn-menu .item-${item} button`)!.click();
 const order = (deck: DeckState) => deck.columns().map((column) => column.config.id);
 
+describe('keeping the reader’s place when something is inserted', () => {
+  const ROW = 50;
+
+  /** A column scrolled to `scrollTop`, where every row is 50px high; returns where it ends up. */
+  function scrollAfter(before: string[], after: string[], scrollTop: number): number {
+    const deck = deckOf(['a', 0]);
+    const state = deck.columns()[0];
+    let rows = before;
+
+    state.source.view = () => rows.map((id) => m('li', { 'key': id, 'data-id': id }));
+    render(deck, 'a');
+
+    const body = root.querySelector<HTMLElement>('.DeckColumn-body')!;
+    const list = () => Array.from(body.querySelectorAll('li[data-id]'));
+
+    Object.defineProperty(body, 'scrollHeight', { get: () => list().length * ROW });
+    jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const index = list().indexOf(this);
+      const top = index === -1 ? 0 : index * ROW - body.scrollTop;
+
+      return { top, bottom: top + ROW } as DOMRect;
+    });
+
+    body.scrollTop = scrollTop;
+    rows = after;
+    (state as any).insertedAtTop = true;
+    m.redraw.sync();
+
+    return body.scrollTop;
+  }
+
+  it.each([
+    ['above the row being read', ['new', '1', '2', '3'], 60, 110],
+    ['below it, under the pinned ones', ['1', '2', 'new', '3'], 10, 10],
+    ['on both sides of it', ['new', '1', '2', 'other', '3'], 60, 110],
+    ['above it, when the row itself goes to the top', ['2', 'new', '1', '3'], 60, 110],
+    ['while at the very top', ['new', '1', '2', '3'], 0, 0],
+  ])('%s', (_, after, from, to) => {
+    expect(scrollAfter(['1', '2', '3'], after, from)).toBe(to);
+  });
+});
+
 describe('moving left and right from the column menu', () => {
   it('offers only the moves there is room for', () => {
     const deck = deckOf(['a', 0], ['b', 0], ['c', 0]);

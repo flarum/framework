@@ -33,7 +33,7 @@ class ExtensionServiceProvider extends AbstractServiceProvider
         $this->container->singleton(ExtensionManager::class);
         $this->container->alias(ExtensionManager::class, 'flarum.extensions');
 
-        $this->container->singleton(AbandonedExtensionsFetcher::class, function ($container) {
+        $this->container->singleton(AbandonedExtensionsFetcher::class, function ($container): AbandonedExtensionsFetcher {
             return new AbandonedExtensionsFetcher(
                 $container->make(ExtensionManager::class),
                 $container->make('flarum.settings'),
@@ -62,13 +62,13 @@ class ExtensionServiceProvider extends AbstractServiceProvider
         // `flarum.console.scheduled` array in its own boot() method, and it is registered
         // before this provider, so appending in boot() would happen too late and the task
         // would never be scheduled.
-        $this->container->extend('flarum.console.commands', function (array $commands) {
+        $this->container->extend('flarum.console.commands', function (array $commands): array {
             $commands[] = SyncAbandonedExtensionsCommand::class;
 
             return $commands;
         });
 
-        $this->container->extend('flarum.console.scheduled', function (array $scheduled, Container $container) {
+        $this->container->extend('flarum.console.scheduled', function (array $scheduled, Container $container): array {
             $scheduled[] = [
                 'command' => SyncAbandonedExtensionsCommand::class,
                 'args' => ['--notify'],

@@ -42,7 +42,7 @@ class AuthorGroupFilter implements FilterInterface
         $groupIds = Group::whereVisibleTo($state->getActor())
             ->whereIn('id', $this->asKeyArray($value, new Group))
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
 
         if (! $groupIds) {

@@ -16,6 +16,7 @@ use Illuminate\Contracts\Filesystem\Filesystem;
 use Intervention\Image\ImageManager;
 use Laminas\Diactoros\Stream;
 use Laminas\Diactoros\UploadedFile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 
@@ -96,8 +97,8 @@ class EmailLogoUploadTest extends TestCase
         $this->assertNotNull($copyPath);
         $this->assertStringEndsWith('.png', $copyPath);
         $this->assertTrue($this->assets()->exists($copyPath));
-        $this->assertEquals('480x120', $this->storedSetting('logo_email_copy_size'));
-        $this->assertEquals([480, 120], array_slice(getimagesizefromstring($this->assets()->get($copyPath)), 0, 2));
+        $this->assertEquals('800x200', $this->storedSetting('logo_email_copy_size'));
+        $this->assertEquals([800, 200], array_slice(getimagesizefromstring($this->assets()->get($copyPath)), 0, 2));
     }
 
     #[Test]
@@ -112,7 +113,7 @@ class EmailLogoUploadTest extends TestCase
         $this->assertNotEquals($firstCopy, $secondCopy);
         $this->assertFalse($this->assets()->exists($firstCopy));
         $this->assertTrue($this->assets()->exists($secondCopy));
-        $this->assertEquals('240x120', $this->storedSetting('logo_email_copy_size'));
+        $this->assertEquals('400x200', $this->storedSetting('logo_email_copy_size'));
     }
 
     #[Test]
@@ -201,7 +202,7 @@ class EmailLogoUploadTest extends TestCase
 
         $this->assertStringEndsWith('.png', $path);
         $this->assertTrue($this->assets()->exists($path));
-        $this->assertEquals('240x120', $this->storedSetting('email_logo_size'));
+        $this->assertEquals('400x200', $this->storedSetting('email_logo_size'));
 
         $body = json_decode((string) $response->getBody(), true);
         $this->assertStringEndsWith($path, $body['data']['attributes']['emailLogoUrl']);
@@ -244,5 +245,31 @@ class EmailLogoUploadTest extends TestCase
 
         $this->assertNotEmpty($asAdmin['data']['attributes']['emailLogoUrl'] ?? null);
         $this->assertArrayNotHasKey('emailLogoUrl', $asUser['data']['attributes']);
+    }
+
+    #[Test]
+    #[DataProvider('heights')]
+    public function the_email_logo_height_must_be_within_range(?string $height, int $status): void
+    {
+        $response = $this->send($this->request('POST', '/api/settings', [
+            'authenticatedAs' => 1,
+            'json' => ['email_logo_height' => $height],
+        ]));
+
+        $this->assertEquals($status, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    public static function heights(): array
+    {
+        return [
+            'smallest' => ['20', 204],
+            'largest' => ['100', 204],
+            'cleared' => ['', 204],
+            'null' => [null, 422],
+            'too small' => ['19', 422],
+            'too large' => ['101', 422],
+            'not a whole number' => ['30.5', 422],
+            'not a number' => ['tall', 422],
+        ];
     }
 }

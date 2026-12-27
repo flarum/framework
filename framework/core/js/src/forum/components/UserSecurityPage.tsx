@@ -27,7 +27,7 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
     const routeUsername = m.route.param('username');
 
     if (routeUsername !== app.session.user?.slug() && !app.forum.attribute<boolean>('canModerateAccessTokens')) {
-      m.route.set('/');
+      this.leave();
     }
 
     app.setTitle(extractText(app.translator.trans('core.forum.security.title')));
@@ -37,10 +37,25 @@ export default class UserSecurityPage<CustomAttrs extends IUserPageAttrs = IUser
     this.loadUser(routeUsername).then(
       () => {
         // A failure would show its alert on the page the visitor went to.
-        if (app.current === page) this.loadTokens();
+        if (app.current !== page) return;
+
+        if (this.user !== app.session.user && !this.user!.canModerateAccessTokens()) {
+          this.leave();
+          return;
+        }
+
+        this.loadTokens();
       },
       () => {} // `loadUser` has the page show the error.
     );
+  }
+
+  /**
+   * Send a visitor who may not see this page to the forum's home, keeping it
+   * out of the history so that going back doesn't return to it.
+   */
+  protected leave(): void {
+    m.route.set((app.forum.attribute<string>('basePath') || '') + '/', null, { replace: true });
   }
 
   content() {

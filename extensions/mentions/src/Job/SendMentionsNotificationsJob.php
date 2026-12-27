@@ -45,7 +45,7 @@ class SendMentionsNotificationsJob extends AbstractJob
         $users = User::whereIn('id', $mentioned)
             ->with('groups')
             ->get()
-            ->filter(function ($user) use ($post) {
+            ->filter(function ($user) use ($post): bool {
                 return $post->isVisibleTo($user) && $user->id !== $post->user_id;
             })
             ->all();
@@ -59,7 +59,7 @@ class SendMentionsNotificationsJob extends AbstractJob
             ->whereIn('id', $mentioned)
             ->with('user.groups')
             ->get()
-            ->filter(function (Post $post) use ($reply) {
+            ->filter(function (Post $post) use ($reply): bool {
                 return $post->user && $post->user_id !== $reply->user_id && $reply->isVisibleTo($post->user);
             })
             ->all();
@@ -76,7 +76,7 @@ class SendMentionsNotificationsJob extends AbstractJob
         })
             ->with('groups')
             ->get()
-            ->filter(function (User $user) use ($post) {
+            ->filter(function (User $user) use ($post): bool {
                 return $post->isVisibleTo($user) && $user->id !== $post->user_id;
             })
             ->all();

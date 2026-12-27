@@ -29,6 +29,7 @@ export default class User extends Model {
     canEditAvatar(): boolean | undefined;
     canEditCredentials(): boolean | undefined;
     canEditGroups(): boolean | undefined;
+    canModerateAccessTokens(): boolean | undefined;
     canDelete(): boolean | undefined;
     color(): string;
     protected avatarColor: Color | null;

@@ -80,7 +80,7 @@ class Ledger
             ->groupBy('connection')
             ->selectRaw('connection, SUM(input_tokens + output_tokens) as tokens')
             ->pluck('tokens', 'connection')
-            ->map(fn ($tokens) => (int) $tokens)
+            ->map(fn ($tokens): int => (int) $tokens)
             ->all();
     }
 
@@ -101,7 +101,7 @@ class Ledger
             ->selectRaw("$column as name, COUNT(*) as calls, $tokens as tokens")
             ->orderByDesc('tokens')
             ->get()
-            ->map(fn (object $row) => ['name' => $row->name, 'calls' => (int) $row->calls, 'tokens' => (int) $row->tokens])
+            ->map(fn (object $row): array => ['name' => $row->name, 'calls' => (int) $row->calls, 'tokens' => (int) $row->tokens])
             ->all();
 
         $members = $this->table()
@@ -116,7 +116,7 @@ class Ledger
         $usernames = $this->db->table('users')->whereIn('id', $members->pluck('id'))->pluck('username', 'id');
 
         $members = $members
-            ->map(fn (object $row) => [
+            ->map(fn (object $row): array => [
                 'id' => (int) $row->id,
                 'username' => $usernames[$row->id] ?? null,
                 'calls' => (int) $row->calls,
@@ -152,7 +152,7 @@ class Ledger
             'connections' => $grouped('connection'),
             'features' => $grouped('feature'),
             'members' => $members,
-            'days' => array_map(fn ($date, $tokens) => ['date' => $date, 'tokens' => $tokens], array_keys($days), $days),
+            'days' => array_map(fn ($date, $tokens): array => ['date' => $date, 'tokens' => $tokens], array_keys($days), $days),
         ];
     }
 

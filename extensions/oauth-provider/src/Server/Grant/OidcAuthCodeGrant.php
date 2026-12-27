@@ -253,8 +253,8 @@ class OidcAuthCodeGrant extends AuthCodeGrant
             return null;
         }
 
-        // A family already revoked was disconnected by the member (or caught
-        // replaying earlier): the client is not told it used the code twice.
+        // A family may have been revoked for other reasons than a replay: the
+        // client is not told it used the code twice.
         if (AuthCodeModel::query()->whereKey($authCode->id)->value('family_revoked')) {
             $this->revokeTokenFamily($authCode->id);
 

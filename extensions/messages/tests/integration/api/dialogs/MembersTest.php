@@ -19,6 +19,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\ResponseInterface;
 
 class MembersTest extends TestCase
@@ -120,8 +121,8 @@ class MembersTest extends TestCase
         return $this->send($this->request('POST', "/api/dialogs/$dialogId/$action", [
             'authenticatedAs' => $actor,
             'json' => ['data' => ['attributes' => [
-                'users' => array_map(fn ($id) => ['id' => (string) $id], $users),
-                'groups' => array_map(fn ($id) => ['id' => (string) $id], $groups),
+                'users' => array_map(fn ($id): array => ['id' => (string) $id], $users),
+                'groups' => array_map(fn ($id): array => ['id' => (string) $id], $groups),
             ]]],
         ]));
     }
@@ -181,7 +182,7 @@ class MembersTest extends TestCase
         $this->assertContains('6', array_column($body['data']['relationships']['users']['data'], 'id'));
 
         [$messages] = $this->messages(90, 6);
-        $this->assertEquals([90, 91], array_slice(array_map(fn ($m) => (int) $m['id'], $messages), 0, 2));
+        $this->assertEquals([90, 91], array_slice(array_map(fn (array $m): int => (int) $m['id'], $messages), 0, 2));
     }
 
     #[Test]
@@ -196,7 +197,7 @@ class MembersTest extends TestCase
         $this->assertEquals(['users' => [6, 10]], $notice['attributes']['eventData']);
         $this->assertEquals('4', $notice['relationships']['user']['data']['id']);
         $this->assertEqualsCanonicalizing(['6', '10'], array_column($notice['relationships']['eventUsers']['data'], 'id'));
-        $this->assertContains('gina', array_column(array_column(array_filter($included, fn ($i) => $i['type'] === 'users'), 'attributes'), 'username'));
+        $this->assertContains('gina', array_column(array_column(array_filter($included, fn (array $i): bool => $i['type'] === 'users'), 'attributes'), 'username'));
         $this->assertEquals($notice['id'], (string) Dialog::query()->findOrFail(90)->last_message_id);
     }
 
@@ -430,7 +431,7 @@ class MembersTest extends TestCase
         $body = json_decode((string) $response->getBody(), true);
 
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
-        $notice = collect($body['included'])->first(fn ($item) => $item['type'] === 'dialog-messages' && $item['attributes']['type'] === 'usersAdded');
+        $notice = collect($body['included'])->first(fn ($item): bool => $item['type'] === 'dialog-messages' && $item['attributes']['type'] === 'usersAdded');
         $this->assertEquals(['6'], array_column($notice['relationships']['eventUsers']['data'], 'id'));
     }
 
@@ -469,7 +470,7 @@ class MembersTest extends TestCase
 
         [$messages] = $this->messages(90, 5);
 
-        $this->assertEquals(['comment', 'comment', 'usersAdded', 'groupsAdded'], array_map(fn ($m) => $m['attributes']['type'], $messages));
+        $this->assertEquals(['comment', 'comment', 'usersAdded', 'groupsAdded'], array_map(fn (array $m) => $m['attributes']['type'], $messages));
     }
 
     #[Test]
@@ -586,6 +587,39 @@ class MembersTest extends TestCase
     }
 
     #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function whoever_started_the_group_cannot_take_anyone_out_without_permission_to_send_messages(bool $anyoneCanReply): void
+    {
+        $this->app();
+        // Only the Guest group's permissions, as for a suspended member.
+        User::query()->whereKey(3)->update(['is_email_confirmed' => false]);
+        Dialog::query()->whereKey([90, 94])->update(['anyone_can_reply' => $anyoneCanReply]);
+
+        $attributes = $this->dialog(90, 3)['attributes'];
+        $this->assertSame($anyoneCanReply, $attributes['canSendMessage']);
+        $this->assertFalse($attributes['canRemoveMembers']);
+
+        $this->assertRefused(403, $this->remove(90, 3, users: [4, 5, 7, 9]));
+        $this->assertRefused(403, $this->remove(94, 3, groups: [10]));
+
+        $this->assertEquals(204, $this->send($this->request('POST', '/api/dialogs/90/leave', ['authenticatedAs' => 3]))->getStatusCode());
+        $this->assertEquals(200, $this->showStatus(90, 4));
+        $this->assertEquals(200, $this->showStatus(94, 10));
+    }
+
+    #[Test]
+    public function only_moderators_can_take_someone_out_when_members_may_not_send_messages(): void
+    {
+        $this->app();
+        $this->database()->table('group_permission')->where('permission', 'dialog.sendMessage')->delete();
+
+        $this->assertRefused(403, $this->remove(90, 3, users: [4]));
+        $this->assertOk($this->remove(90, 7, users: [4]));
+        $this->assertEquals(404, $this->showStatus(90, 4));
+    }
+
+    #[Test]
     public function whoever_started_the_group_cannot_take_an_administrator_out(): void
     {
         $this->assertRefused(422, $this->remove(96, 3, users: [1, 4]), '/data/attributes/users');
@@ -642,7 +676,7 @@ class MembersTest extends TestCase
         $this->setting('flarum-messages.recipient_groups', '[10,11]');
 
         $this->assertRefused(422, $this->remove(94, 3, groups: [10, 11]), '/data/attributes/groups');
-        $this->assertEqualsCanonicalizing([10, 11], Dialog::query()->findOrFail(94)->groups()->pluck('groups.id')->map(fn ($id) => (int) $id)->all());
+        $this->assertEqualsCanonicalizing([10, 11], Dialog::query()->findOrFail(94)->groups()->pluck('groups.id')->map(fn ($id): int => (int) $id)->all());
 
         $this->assertOk($this->remove(94, 3, groups: [10]));
         $this->assertEquals(200, $this->showStatus(94, 1));
@@ -700,7 +734,7 @@ class MembersTest extends TestCase
     {
         $this->assertOk($this->remove(96, 7, users: [1]));
 
-        $this->assertNotContains(1, Dialog::query()->findOrFail(96)->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all());
+        $this->assertNotContains(1, Dialog::query()->findOrFail(96)->users()->pluck('users.id')->map(fn ($id): int => (int) $id)->all());
     }
 
     #[Test]
@@ -715,7 +749,7 @@ class MembersTest extends TestCase
     #[Test]
     public function members_are_told_what_they_may_change(): void
     {
-        $abilities = fn (int $dialogId, int $actor) => array_intersect_key(
+        $abilities = fn (int $dialogId, int $actor): array => array_intersect_key(
             $this->dialog($dialogId, $actor)['attributes'],
             ['canAddMembers' => true, 'canRemoveMembers' => true]
         );

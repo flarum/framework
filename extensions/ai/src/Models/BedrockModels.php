@@ -135,7 +135,7 @@ class BedrockModels
             'http' => ['timeout' => 15],
             'handler' => $this->handler,
             ...$this->resolveAuthConfig($provider->providerCredentials(), $config, 15),
-        ], fn ($value) => $value !== null));
+        ], fn ($value): bool => $value !== null));
 
         // As laravel/ai sends them with every call, for a proxy that needs them.
         if ($headers = $config['headers'] ?? []) {
