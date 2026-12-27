@@ -148,25 +148,37 @@ describe.each([
     expect(color()).toBe('#000000');
   });
 
-  it.each<[string, (wrapper: Mithril.Vnode, first: boolean) => Mithril.Children]>([
+  it.each<[string, (wrapper: Mithril.Vnode) => Mithril.Children]>([
     ['renders something before the wrapper', (wrapper) => [m('p'), wrapper]],
     ['sets its own oncreate on the wrapper', (wrapper) => Object.assign(wrapper, { attrs: { ...wrapper.attrs, oncreate: () => {} } })],
     ['renders the parts in its own element', (wrapper) => m('section', wrapper.children)],
-    [
-      'first renders the swatch only',
-      (wrapper, first) => Object.assign(wrapper, { children: (wrapper.children as Mithril.ChildArray).slice(first ? -1 : 0) }),
-    ],
   ])('when an extension %s', async (_, change) => {
-    let first = true;
     class ChangedInput extends ColorPreviewInput {
       view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
-        return change(super.view(vnode), first) as JSX.Element;
+        return change(super.view(vnode)) as JSX.Element;
       }
     }
     const color = Stream('#12');
     m.mount(root, { view: () => bidi(m(ChangedInput), color) });
 
-    first = false;
+    await finish();
+
+    expect(color()).toBe('#000000');
+  });
+
+  it('when an extension first renders the swatch only', async () => {
+    let swatchOnly = true;
+    class SwatchFirstInput extends ColorPreviewInput {
+      view(vnode: Mithril.Vnode<IColorPreviewInputAttrs, this>) {
+        const wrapper = super.view(vnode);
+        if (swatchOnly) wrapper.children = (wrapper.children as Mithril.ChildArray).slice(-1);
+        return wrapper;
+      }
+    }
+    const color = Stream('#12');
+    m.mount(root, { view: () => bidi(m(SwatchFirstInput), color) });
+
+    swatchOnly = false;
     m.redraw.sync();
     await finish();
 
@@ -181,7 +193,8 @@ describe.each([
     label.value = 'Label';
     await finish();
 
-    expect([color(), label.value]).toEqual(['#000000', 'Label']);
+    expect(color()).toBe('#000000');
+    expect(label.value).toBe('Label');
   });
 
   it.each([
