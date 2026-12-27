@@ -58,23 +58,20 @@ class Auth implements ExtenderInterface
     }
 
     /**
-     * Add a check that a session token has to pass on every request it signs in, for
-     * example with an external identity provider. It covers the forum, admin and API.
+     * Add a new session token checker. It runs on every forum, admin and API request
+     * that a session signs in, but not for a token in an `Authorization` header.
      *
      * @param string $identifier: Unique identifier for session token checker.
      * @param callable|string $callback: A closure or invokable class that contains the logic of the session token checker.
      *
      * The callable should accept:
-     * - $token: An instance of the AccessToken model. Its `user` is the user to be signed in;
-     *           the request's actor is still a guest.
-     * - $request: An instance of \Psr\Http\Message\ServerRequestInterface.
+     * - $token: An instance of the AccessToken model.
+     * - $request: An instance of \Psr\Http\Message\ServerRequestInterface. Its actor is still a guest.
      *
      * The callable should return:
-     * - `true` if the session may continue. Every checker has to return `true`.
-     * - Anything else, including `null` or not returning anything, refuses the token. No other
+     * - `true` if the session may continue.
+     * - Anything else, including `null` (or not return anything), to refuse the token. No other
      *   checkers run, the token is deleted and the session is reset.
-     *
-     * It is not called for a token in an `Authorization` header.
      */
     public function addSessionTokenChecker(string $identifier, callable|string $callback): self
     {

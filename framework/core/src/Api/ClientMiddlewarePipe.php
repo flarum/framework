@@ -92,8 +92,8 @@ class ClientMiddlewarePipe implements MiddlewarePipeInterface
     /**
      * Drops the excluded middleware and their subclasses from a stack.
      *
-     * @param array<string> $middlewares class names or container binding names
-     * @param array<string> $exclude class names or container binding names
+     * @param array<string> $middlewares
+     * @param array<string> $exclude
      * @return list<string>
      */
     public static function excluding(array $middlewares, array $exclude): array

@@ -163,7 +163,7 @@ class ClientMiddlewarePipeTest extends TestCase
     }
 
     #[Test]
-    public function excluding_drops_excluded_middleware_and_their_subclasses_in_stack_order()
+    public function excluding_drops_excluded_middleware_and_their_subclasses()
     {
         $middlewares = [
             'flarum.api.error_handler',

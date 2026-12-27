@@ -32,7 +32,6 @@ class RememberFromCookie implements Middleware
         if ($id) {
             $token = AccessToken::findValid($id);
 
-            // AuthenticateWithSession touches the token once it has accepted it.
             if ($token instanceof RememberAccessToken) {
                 /** @var \Illuminate\Contracts\Session\Session $session */
                 $session = $request->getAttribute('session');

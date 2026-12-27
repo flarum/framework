@@ -65,13 +65,8 @@ class AuthenticateWithSession implements Middleware
     }
 
     /**
-     * Whether a valid session token may still authenticate this request. To add a check,
-     * use {@see \Flarum\Extend\Auth::addSessionTokenChecker()}; an override keeps those
-     * checks by calling the parent method.
-     *
-     * Returning `false` deletes the token and resets the session. The request continues as
-     * a guest, but if it needs a CSRF token it fails with a CSRF error, because the reset
-     * session has a new one.
+     * Returning `false` deletes the token and resets the session. An override that doesn't call the
+     * parent method skips the checks added with {@see \Flarum\Extend\Auth::addSessionTokenChecker()}.
      */
     protected function acceptsToken(AccessToken $token, Request $request): bool
     {

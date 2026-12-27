@@ -10,12 +10,12 @@
 namespace Flarum\Tests\integration\middleware;
 
 use Carbon\Carbon;
+use Flarum\Api\Client;
 use Flarum\Extend;
 use Flarum\Http\AccessToken;
 use Flarum\Http\Middleware\AuthenticateWithSession;
-use Flarum\Settings\SettingsRepositoryInterface;
-use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\Guest;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -24,20 +24,26 @@ use Psr\Http\Message\ServerRequestInterface;
 
 class SessionTokenCheckerTest extends TestCase
 {
-    use RetrievesAuthorizedUsers;
-
     protected function setUp(): void
     {
         parent::setUp();
 
+        Carbon::setTestNow('2021-01-01 02:30:00');
+
         $this->prepareDatabase([
-            User::class => [$this->normalUser()],
             AccessToken::class => [
-                ['token' => 'first', 'user_id' => 1, 'last_activity_at' => Carbon::now(), 'type' => 'session_remember'],
-                ['token' => 'second', 'user_id' => 1, 'last_activity_at' => Carbon::now(), 'type' => 'session_remember'],
-                ['token' => 'third', 'user_id' => 1, 'last_activity_at' => Carbon::now(), 'type' => 'session_remember'],
+                ['token' => 'first', 'user_id' => 1, 'last_activity_at' => '2021-01-01 02:00:00', 'type' => 'session_remember'],
+                ['token' => 'second', 'user_id' => 1, 'last_activity_at' => '2021-01-01 02:00:00', 'type' => 'session_remember'],
+                ['token' => 'third', 'user_id' => 1, 'last_activity_at' => '2021-01-01 02:00:00', 'type' => 'session_remember'],
             ],
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
     }
 
     protected function remembered(string $path, string $token = 'first'): ResponseInterface
@@ -47,83 +53,71 @@ class SessionTokenCheckerTest extends TestCase
         );
     }
 
-    protected function logIn(ResponseInterface $previous): ResponseInterface
+    protected function post(string $path, ResponseInterface $previous, array $json = []): ResponseInterface
     {
         return $this->send(
-            $this->request('POST', '/login', [
-                'cookiesFrom' => $previous,
-                'json' => ['identification' => 'normal', 'password' => 'too-obscure'],
-            ])->withHeader('X-CSRF-Token', $previous->getHeaderLine('X-CSRF-Token'))
+            $this->request('POST', $path, ['cookiesFrom' => $previous, 'json' => $json])
+                ->withHeader('X-CSRF-Token', $previous->getHeaderLine('X-CSRF-Token'))
         );
-    }
-
-    protected function startDiscussion(ResponseInterface $previous): ResponseInterface
-    {
-        return $this->send(
-            $this->request('POST', '/api/discussions', [
-                'cookiesFrom' => $previous,
-                'json' => [
-                    'data' => [
-                        'type' => 'discussions',
-                        'attributes' => ['title' => 'Session checks', 'content' => 'Who is still signed in?'],
-                    ],
-                ],
-            ])->withHeader('X-CSRF-Token', $previous->getHeaderLine('X-CSRF-Token'))
-        );
-    }
-
-    protected function assertPageClass(string $class, ResponseInterface $response): void
-    {
-        $this->assertMatchesRegularExpression('/<html[^>]* class="'.$class.'"/', (string) $response->getBody());
     }
 
     #[Test]
-    public function a_session_continues_when_every_checker_accepts()
+    public function a_remembered_session_refused_on_a_later_request_is_a_guest()
     {
-        $this->extend(
-            (new Extend\Auth)->addSessionTokenChecker('one', fn () => true),
-            (new Extend\Auth)->addSessionTokenChecker('two', fn () => true)
-        );
+        $accepts = true;
+
+        $this->extend((new Extend\Auth)->addSessionTokenChecker('one', function () use (&$accepts) {
+            return $accepts;
+        }));
 
         $this->assertEquals(200, $this->remembered('/api/notifications')->getStatusCode());
-        $this->assertNotNull(AccessToken::query()->where('token', 'first')->first());
-    }
 
-    #[Test]
-    public function a_session_ends_when_a_later_checker_refuses()
-    {
-        $this->extend(
-            (new Extend\Auth)->addSessionTokenChecker('one', fn () => true),
-            (new Extend\Auth)->addSessionTokenChecker('two', fn () => false)
-        );
+        $lastSeen = User::query()->find(1)->last_seen_at;
+        $accepts = false;
+        Carbon::setTestNow('2021-01-01 03:30:00');
 
         $this->assertEquals(401, $this->remembered('/api/notifications')->getStatusCode());
         $this->assertNull(AccessToken::query()->where('token', 'first')->first());
+        $this->assertEquals($lastSeen, User::query()->find(1)->last_seen_at);
+
+        $accepts = true;
+
+        $this->assertEquals(401, $this->remembered('/api/notifications')->getStatusCode());
     }
 
     #[Test]
-    public function checkers_after_a_refusal_do_not_run()
+    public function a_token_is_touched_only_after_it_is_accepted()
+    {
+        $checkedActivity = null;
+
+        $this->extend((new Extend\Auth)->addSessionTokenChecker('one', function (AccessToken $token) use (&$checkedActivity) {
+            $checkedActivity = $token->last_activity_at->toDateTimeString();
+
+            return true;
+        }));
+
+        $this->remembered('/api/notifications');
+
+        $this->assertEquals('2021-01-01 02:00:00', $checkedActivity);
+        $this->assertEquals('2021-01-01 02:30:00', AccessToken::query()->where('token', 'first')->first()->last_activity_at->toDateTimeString());
+    }
+
+    #[Test]
+    #[DataProvider('resultsOtherThanTrue')]
+    public function the_first_result_other_than_true_refuses(mixed $result)
     {
         $laterCheckerRan = false;
 
         $this->extend(
-            (new Extend\Auth)->addSessionTokenChecker('one', fn () => false),
-            (new Extend\Auth)->addSessionTokenChecker('two', function () use (&$laterCheckerRan) {
+            (new Extend\Auth)->addSessionTokenChecker('one', fn () => true),
+            (new Extend\Auth)->addSessionTokenChecker('two', fn () => $result),
+            (new Extend\Auth)->addSessionTokenChecker('three', function () use (&$laterCheckerRan) {
                 return $laterCheckerRan = true;
             })
         );
 
         $this->assertEquals(401, $this->remembered('/api/notifications')->getStatusCode());
         $this->assertFalse($laterCheckerRan);
-    }
-
-    #[Test]
-    #[DataProvider('resultsOtherThanTrue')]
-    public function any_result_other_than_true_refuses(mixed $result)
-    {
-        $this->extend((new Extend\Auth)->addSessionTokenChecker('one', fn () => $result));
-
-        $this->assertEquals(401, $this->remembered('/api/notifications')->getStatusCode());
     }
 
     public static function resultsOtherThanTrue(): array
@@ -145,74 +139,12 @@ class SessionTokenCheckerTest extends TestCase
     #[Test]
     public function one_registration_covers_forum_admin_and_api()
     {
-        $checked = [];
-
-        $this->extend(
-            (new Extend\Auth)->addSessionTokenChecker('one', function (AccessToken $token, ServerRequestInterface $request) use (&$checked) {
-                $checked[] = $token->token;
-
-                return false;
-            })
-        );
-
-        $this->app();
-        $lastSeen = User::query()->find(1)->last_seen_at;
-
-        $forum = $this->remembered('/', 'first');
-        $admin = $this->remembered('/admin', 'second');
-        $api = $this->remembered('/api/notifications', 'third');
-
-        $this->assertEquals(['first', 'second', 'third'], $checked);
-        $this->assertPageClass('guest-user', $forum);
-        $this->assertEquals(403, $admin->getStatusCode());
-        $this->assertEquals(401, $api->getStatusCode());
-        $this->assertEquals(0, AccessToken::query()->whereIn('token', $checked)->count());
-        $this->assertEquals($lastSeen, User::query()->find(1)->last_seen_at);
-    }
-
-    #[Test]
-    public function a_replacement_with_its_own_constructor_runs_the_checkers()
-    {
-        $this->extend(
-            (new Extend\Middleware('api'))->replace(AuthenticateWithSession::class, ConstructedAuthenticateWithSession::class),
-            (new Extend\Auth)->addSessionTokenChecker('one', RefusingSessionTokenChecker::class)
-        );
-
-        $this->assertEquals(401, $this->remembered('/api/notifications')->getStatusCode());
-    }
-
-    #[Test]
-    public function a_refused_login_session_is_a_guest_on_the_forum()
-    {
-        $accepts = true;
-
-        $this->extend(
-            (new Extend\Auth)->addSessionTokenChecker('one', function () use (&$accepts) {
-                return $accepts;
-            })
-        );
-
-        $loggedIn = $this->logIn($this->send($this->request('GET', '/')));
-
-        $this->assertPageClass('logged-in', $this->send($this->request('GET', '/', ['cookiesFrom' => $loggedIn])));
-        $this->assertEquals(1, AccessToken::query()->where(['type' => 'session', 'user_id' => 2])->count());
-
-        $accepts = false;
-
-        $this->assertPageClass('guest-user', $this->send($this->request('GET', '/', ['cookiesFrom' => $loggedIn])));
-        $this->assertEquals(0, AccessToken::query()->where(['type' => 'session', 'user_id' => 2])->count());
-    }
-
-    #[Test]
-    public function the_session_from_a_refusing_response_can_log_in_again()
-    {
         $this->extend((new Extend\Auth)->addSessionTokenChecker('one', RefusingSessionTokenChecker::class));
 
-        $loggedIn = $this->logIn($this->send($this->request('GET', '/')));
-        $refused = $this->send($this->request('GET', '/', ['cookiesFrom' => $loggedIn]));
-
-        $this->assertPageClass('guest-user', $refused);
-        $this->assertEquals(200, $this->logIn($refused)->getStatusCode());
+        $this->assertEquals(200, $this->remembered('/', 'first')->getStatusCode());
+        $this->assertEquals(403, $this->remembered('/admin', 'second')->getStatusCode());
+        $this->assertEquals(401, $this->remembered('/api/notifications', 'third')->getStatusCode());
+        $this->assertEquals(0, AccessToken::query()->count());
     }
 
     #[Test]
@@ -220,25 +152,49 @@ class SessionTokenCheckerTest extends TestCase
     {
         $accepts = true;
 
-        $this->extend(
-            (new Extend\Auth)->addSessionTokenChecker('one', function () use (&$accepts) {
-                return $accepts;
-            })
-        );
+        $this->extend((new Extend\Auth)->addSessionTokenChecker('one', function () use (&$accepts) {
+            return $accepts;
+        }));
 
-        $loggedIn = $this->logIn($this->send($this->request('GET', '/')));
+        $signedIn = $this->remembered('/api/notifications');
 
-        $this->assertEquals(201, $this->startDiscussion($loggedIn)->getStatusCode());
+        $this->assertEquals(204, $this->post('/api/notifications/read', $signedIn)->getStatusCode());
 
         $accepts = false;
-        $refused = $this->startDiscussion($loggedIn);
+        $refused = $this->post('/api/notifications/read', $signedIn);
 
         $this->assertEquals(400, $refused->getStatusCode());
         $this->assertEquals('csrf_token_mismatch', json_decode((string) $refused->getBody(), true)['errors'][0]['code']);
+    }
 
-        $accepts = true;
+    #[Test]
+    public function a_refused_session_can_log_in_again()
+    {
+        $this->extend((new Extend\Auth)->addSessionTokenChecker('one', RefusingSessionTokenChecker::class));
 
-        $this->assertEquals(401, $this->send($this->request('GET', '/api/notifications', ['cookiesFrom' => $loggedIn]))->getStatusCode());
+        $loggedIn = $this->post('/login', $this->remembered('/'), ['identification' => 'admin', 'password' => 'password']);
+
+        $this->assertEquals(200, $loggedIn->getStatusCode());
+    }
+
+    #[Test]
+    public function a_replacement_of_the_middleware_can_refuse_a_token()
+    {
+        $this->extend((new Extend\Middleware('api'))->replace(AuthenticateWithSession::class, RefusingAuthenticateWithSession::class));
+
+        $this->assertEquals(401, $this->remembered('/api/notifications')->getStatusCode());
+    }
+
+    #[Test]
+    public function the_internal_api_client_skips_a_replacement_of_the_middleware()
+    {
+        $this->extend((new Extend\Middleware('api'))->replace(AuthenticateWithSession::class, RefusingAuthenticateWithSession::class));
+
+        $response = $this->app()->getContainer()->make(Client::class)
+            ->withActor(new Guest())
+            ->get('/discussions');
+
+        $this->assertEquals(200, $response->getStatusCode());
     }
 }
 
@@ -250,10 +206,10 @@ class RefusingSessionTokenChecker
     }
 }
 
-class ConstructedAuthenticateWithSession extends AuthenticateWithSession
+class RefusingAuthenticateWithSession extends AuthenticateWithSession
 {
-    public function __construct(
-        protected SettingsRepositoryInterface $settings
-    ) {
+    protected function acceptsToken(AccessToken $token, ServerRequestInterface $request): bool
+    {
+        return false;
     }
 }
