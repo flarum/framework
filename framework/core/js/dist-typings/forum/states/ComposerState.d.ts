@@ -162,6 +162,11 @@ declare class ComposerState {
      */
     coversScreen(): boolean;
     /**
+     * Whether the page behind the composer stays still, as on a phone or a short
+     * screen, where nothing of it shows.
+     */
+    locksPage(): boolean;
+    /**
      * Whether the composer covers a screen with too little of it visible for the
      * usual spacing, as on a phone held sideways with its soft keyboard up.
      */
