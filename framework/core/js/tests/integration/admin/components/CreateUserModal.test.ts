@@ -157,6 +157,17 @@ describe('CreateUserModal', () => {
     expect(pageAlerts()).toContain(message);
   });
 
+  test('reports an error the default handler throws while showing the refusal', async () => {
+    const error = new Error('The alert could not be shown.');
+    jest.spyOn(m, 'request').mockRejectedValue(refusal() as never);
+    jest.spyOn(app.alerts, 'show').mockImplementation(() => {
+      throw error;
+    });
+    modal.onerror = async () => false;
+
+    await expect(submit()).rejects.toBe(error);
+  });
+
   test('shows no page alert when `onerror` handles the refusal and hides the modal', async () => {
     jest.spyOn(m, 'request').mockRejectedValue(refusal() as never);
     modal.onerror = () => modal.hide();

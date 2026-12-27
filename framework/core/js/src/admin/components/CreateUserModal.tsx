@@ -212,7 +212,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
 
     this.loading = true;
 
-    let shown = false;
+    let handled: unknown;
 
     app.store
       .createRecord<User>('users', {})
@@ -220,8 +220,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
         errorHandler: async (error) => {
           // `false` lets the default handler show what a dismissed modal can't.
           const result = this.isDismissed() ? false : await this.onerror(error);
-          // Only an API error's message reaches the user; anything else must still reach the console.
-          shown = error instanceof RequestError;
+          handled = error;
 
           return result;
         },
@@ -238,7 +237,8 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
           this.alertAttrs = null;
         },
         (error) => {
-          if (!shown) throw error;
+          // Only an API error's message reaches the user; anything else must still reach the console.
+          if (error !== handled || !(error instanceof RequestError)) throw error;
         }
       )
       .finally(() => {
