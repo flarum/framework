@@ -243,6 +243,16 @@ class AvatarUrlFetchTest extends TestCase
     }
 
     #[Test]
+    public function it_does_not_decode_an_avatar_of_a_type_that_cannot_be_uploaded(): void
+    {
+        $uploader = $this->createMock(AvatarUploader::class);
+        $uploader->expects($this->never())->method('upload');
+        $uploader->expects($this->never())->method('uploadPresized');
+
+        $this->uploadFromLocalServer(['/1x' => AnimatedImages::tiff(3)], $uploader, undecodable: 0);
+    }
+
+    #[Test]
     #[DataProvider('undecodableAvatars')]
     public function it_keeps_the_avatar_when_only_a_hidpi_variant_cannot_be_decoded(string $avatar): void
     {
@@ -290,7 +300,7 @@ class AvatarUrlFetchTest extends TestCase
     /**
      * @param array<string, string> $files request path => contents
      */
-    private function uploadFromLocalServer(array $files, AvatarUploader $uploader): void
+    private function uploadFromLocalServer(array $files, AvatarUploader $uploader, int $undecodable = 1): void
     {
         if (! extension_loaded('curl') || ! function_exists('pcntl_fork') || ! function_exists('posix_kill')) {
             $this->markTestSkipped('Requires cURL, pcntl and posix for a local HTTP server.');
@@ -319,7 +329,7 @@ class AvatarUrlFetchTest extends TestCase
 
         try {
             $logger = $this->createMock(LoggerInterface::class);
-            $logger->expects($this->once())
+            $logger->expects($this->exactly($undecodable))
                 ->method('warning')
                 ->with($this->stringContains('could not be decoded'));
 
@@ -328,8 +338,10 @@ class AvatarUrlFetchTest extends TestCase
             $api = $this->createStub(JsonApi::class);
             $api->method('getContainer')->willReturn($container);
 
-            $validator = $this->createStub(AvatarValidator::class);
-            $validator->method('getMaxSize')->willReturn(2048);
+            $validator = $this->getStubBuilder(AvatarValidator::class)
+                ->disableOriginalConstructor()
+                ->onlyMethods(['getMaxResolution'])
+                ->getStub();
             $validator->method('getMaxResolution')->willReturn(1_000_000);
 
             $resource = (new ReflectionClass(PinnedAvatarResource::class))->newInstanceWithoutConstructor();
