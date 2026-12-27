@@ -12,6 +12,7 @@ namespace Flarum\Tests\integration\api\precognition;
 require_once __DIR__.'/PrecognitionTestHelpers.php';
 
 use Flarum\Extend;
+use Flarum\Foundation\Config;
 use Flarum\Group\Group;
 use Flarum\Http\AccessToken;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -126,5 +127,22 @@ class RefusalTest extends TestCase
         );
 
         $this->assertRefused($this->send($this->precognitive($this->jsonRequest('POST', $path, 1))));
+    }
+
+    #[Test]
+    public function a_pending_update_is_refused_without_migrating()
+    {
+        $this->setting('version', '0.1.0');
+
+        $config = $this->app()->getContainer()->make(Config::class);
+
+        $response = $this->send($this->precognitive($this->request('POST', '/')->withParsedBody([
+            'databaseUsername' => $config['database.username'],
+            'databasePassword' => $config['database.password'],
+            'databaseName' => $config['database.database'],
+        ])));
+
+        $this->assertRefused($response);
+        $this->assertEquals('0.1.0', $this->database()->table('settings')->where('key', 'version')->value('value'));
     }
 }
