@@ -181,7 +181,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
     items.add(
       'submit',
       <div className="Form-group">
-        <Button className="Button Button--primary Button--block" type="submit" loading={this.loading} disabled={this.loading}>
+        <Button className="Button Button--primary Button--block" type="submit" loading={this.loading}>
           {app.translator.trans('core.admin.create_user.submit_button')}
         </Button>
       </div>,

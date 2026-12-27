@@ -90,13 +90,17 @@ describe('CreateUserModal', () => {
     expect(pageAlerts()).toBe('');
   });
 
-  test('sends no second request when the submit button is clicked again while the first is pending', () => {
+  test('keeps the submit button focusable while the request is pending, and sends no second one when it is clicked again', () => {
     const request = jest.spyOn(m, 'request').mockReturnValue(new Promise(() => {}));
     const submitButton = root.querySelector<HTMLButtonElement>('button[type=submit]')!;
 
     submitButton.click();
     m.redraw.sync();
     expect(request).toHaveBeenCalledTimes(1);
+
+    submitButton.blur();
+    submitButton.focus();
+    expect(document.activeElement).toBe(submitButton);
 
     submitButton.click();
     expect(request).toHaveBeenCalledTimes(1);
