@@ -20,6 +20,7 @@ use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\Fetcher;
+use Flarum\ExtensionManager\Work\NoDownload;
 use GuzzleHttp\Client;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -210,10 +211,10 @@ class SourceOnlyPackageTest extends TestCase
     {
         $then = ['php flarum migrate', 'php flarum assets:publish', 'php flarum cache:clear'];
 
-        $this->assertSame(['composer update acme/normal --with-dependencies', ...$then], ComposerSteps::wayOut('update', ['acme/normal']));
-        $this->assertSame(['composer require --no-update "acme/normal:2.0.0"', 'composer update acme/normal --with-dependencies', ...$then], ComposerSteps::wayOut('update', ['acme/normal'], ['acme/normal' => '2.0.0']));
-        $this->assertSame(['composer require acme/a acme/b'], ComposerSteps::wayOut('install', ['acme/a', 'acme/b']));
-        $this->assertSame(['composer remove acme/a --no-update-with-dependencies', ...$then], ComposerSteps::wayOut('remove', ['acme/a']));
+        $this->assertSame(['composer update acme/normal --with-dependencies', ...$then], NoDownload::commands('update', ['acme/normal']));
+        $this->assertSame(['composer require --no-update "acme/normal:2.0.0"', 'composer update acme/normal --with-dependencies', ...$then], NoDownload::commands('update', ['acme/normal'], ['acme/normal' => '2.0.0']));
+        $this->assertSame(['composer require acme/a acme/b'], NoDownload::commands('install', ['acme/a', 'acme/b']));
+        $this->assertSame(['composer remove acme/a --no-update-with-dependencies', ...$then], NoDownload::commands('remove', ['acme/a']));
     }
 
     public function test_the_way_out_names_what_was_asked_for_and_only_the_pins_the_run_raised(): void
@@ -238,16 +239,16 @@ class SourceOnlyPackageTest extends TestCase
     public function test_a_version_is_only_printed_in_a_command_when_it_is_plain(): void
     {
         foreach (['2.0.0', '2.1.0-beta.5', 'dev-main', 'v1.0.0+build.7', '1.0.0_rc1'] as $plain) {
-            $this->assertTrue(ComposerSteps::plainVersion($plain), $plain);
+            $this->assertTrue(NoDownload::isPlain($plain), $plain);
         }
 
         foreach (['2.0.0+$(id)', '2.0.0+`id`', "2.0.0\n", "2.0.0\nid", '2.0.0;id', '2.0.0 ', '2.0.0"', '', '2.0.0|id', '^2.0'] as $unsafe) {
-            $this->assertFalse(ComposerSteps::plainVersion($unsafe), var_export($unsafe, true));
+            $this->assertFalse(NoDownload::isPlain($unsafe), var_export($unsafe, true));
         }
 
         $this->assertSame(
             ['composer update acme/normal --with-dependencies', 'php flarum migrate', 'php flarum assets:publish', 'php flarum cache:clear'],
-            ComposerSteps::wayOut('update', ['acme/normal'], ['acme/normal' => '2.0.0+$(id)'])
+            NoDownload::commands('update', ['acme/normal'], ['acme/normal' => '2.0.0+$(id)'])
         );
     }
 

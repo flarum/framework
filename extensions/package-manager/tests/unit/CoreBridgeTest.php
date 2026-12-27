@@ -28,6 +28,7 @@ use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\Fetcher;
 use Flarum\ExtensionManager\Work\MigrationLedger;
+use Flarum\ExtensionManager\Work\PlanFile;
 use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Container\Container;
@@ -315,7 +316,7 @@ final class CoreBridgeTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('could not be read');
-        (new \ReflectionMethod($this->steps(), 'planFile'))->invoke($this->steps());
+        (new PlanFile(EnglishTranslator::make(), $this->dir.'/work'))->changes();
     }
 
     /** A run started from the CLI must not take over another run's unfinished put-back. */
@@ -433,7 +434,7 @@ class ResetTiming extends ComposerSteps
     {
         $vendor = $this->vendor();
 
-        return new class($this->translator, new Swapper($this->translator, $this->applier, $vendor), $this->registrar(), new Rollback($this->translator, $vendor, $this->workDir.'/trash', $this->journal, $this->installPath, $this->workDir), SwapRecord::for($this->translator, $this->storagePath, $vendor, 'work'), $vendor, $this->workDir, $this->storagePath, fn () => $this->dropStaleCode()) extends SwapFinisher {
+        return new class($this->translator, new Swapper($this->translator, $this->applier, $vendor), $this->registrar(), new Rollback($this->translator, $vendor, $this->workDir.'/trash', $this->journal, $this->installPath, $this->workDir), SwapRecord::for($this->translator, $this->storagePath, $vendor, 'work'), $vendor, $this->workDir, $this->storagePath, fn () => $this->compiledCode()->drop()) extends SwapFinisher {
             public function finishOrPutBack(array $plan, ?\Closure $bridge = null): array
             {
                 ResetTiming::$pendingDuringSwap = Opcache::webResetPending($this->storagePath);

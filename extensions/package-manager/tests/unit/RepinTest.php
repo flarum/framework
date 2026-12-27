@@ -11,7 +11,7 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Api\Controller\StartController;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
-use Flarum\ExtensionManager\Work\ComposerSteps;
+use Flarum\ExtensionManager\Work\PinnedRequirements;
 use Flarum\ExtensionManager\Work\WorkDir;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -301,20 +301,7 @@ final class RepinTest extends TestCase
     {
         file_put_contents($this->dir.'/composer.json', json_encode($composerJson));
 
-        $reflection = new ReflectionClass(ComposerSteps::class);
-        $steps = $reflection->newInstanceWithoutConstructor();
-
-        foreach ([
-            'installPath' => $this->dir,
-            'requested' => $requested,
-            'mode' => 'update',
-            'repin' => $repin,
-            'translator' => EnglishTranslator::make(),
-        ] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($steps, $value);
-        }
-
-        $reflection->getMethod('raisePins')->invoke($steps);
+        (new PinnedRequirements(EnglishTranslator::make(), $this->dir.'/composer.json', $requested, $repin))->raise();
 
         return json_decode((string) file_get_contents($this->dir.'/composer.json'), true);
     }

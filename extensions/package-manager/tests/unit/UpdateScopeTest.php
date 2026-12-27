@@ -9,10 +9,16 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
+use Flarum\ExtensionManager\Apply\Applier;
+use Flarum\ExtensionManager\Apply\Journal;
+use Flarum\ExtensionManager\Apply\Tree;
+use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
+use Flarum\ExtensionManager\Work\Fetcher;
+use Flarum\ExtensionManager\Work\PinnedRequirements;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
 
 /**
  * What an update is allowed to move, and what it says when it moves nothing.
@@ -24,18 +30,17 @@ final class UpdateScopeTest extends TestCase
 {
     private string $dir;
 
+    private RecordingComposer $composer;
+
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir().'/mw-scope-'.bin2hex(random_bytes(6));
-        mkdir($this->dir, 0775, true);
+        mkdir($this->dir.'/work', 0775, true);
     }
 
     protected function tearDown(): void
     {
-        foreach (glob($this->dir.'/*') ?: [] as $f) {
-            @unlink($f);
-        }
-        @rmdir($this->dir);
+        Tree::delete($this->dir);
     }
 
     /**
@@ -49,15 +54,9 @@ final class UpdateScopeTest extends TestCase
      */
     public function test_an_update_does_not_move_root_requirements(): void
     {
-        $source = file_get_contents(dirname(__DIR__, 2).'/src/Work/ComposerSteps.php');
+        $this->plan(['require' => ['a/one' => '^1.0']], ['a/one']);
 
-        $this->assertIsString($source);
-        $this->assertStringContainsString("'--with-dependencies'", $source);
-        $this->assertStringNotContainsString(
-            "'--with-all-dependencies'",
-            $source,
-            '-W re-resolves packages the admin has deliberately fixed. Use -w.'
-        );
+        $this->assertSame(['update', 'a/one', '--with-dependencies', '--no-install'], $this->composer->ran);
     }
 
     /**
@@ -80,24 +79,11 @@ final class UpdateScopeTest extends TestCase
         $this->assertStringContainsString('cannot be installed until that requirement is changed', $message);
     }
 
-    /**
-     * And the update path actually CALLS it.
-     *
-     * The first version of this test exercised whyNothingMoved() directly and
-     * passed while the update branch still returned the old useless sentence —
-     * the same shape of hole that let the health check sit disconnected for its
-     * whole life. Testing a function is not testing that anything reaches it.
-     */
-    public function test_the_update_branch_uses_that_explanation(): void
+    public function test_an_update_that_moves_nothing_says_so_in_the_run(): void
     {
-        $source = file_get_contents(dirname(__DIR__, 2).'/src/Work/ComposerSteps.php');
+        $note = $this->plan(['require' => ['ernestdefoe/page-builder' => '3.5.1']], ['ernestdefoe/page-builder']);
 
-        $this->assertIsString($source);
-        $this->assertMatchesRegularExpression(
-            "/default\s*=>\s*\\\$this->whyNothingMoved\(\)/",
-            $source,
-            'An update that moves nothing must explain why, not repeat the stock sentence.'
-        );
+        $this->assertStringContainsString('page-builder is pinned to 3.5.1', $note);
     }
 
     public function test_a_range_is_not_reported_as_a_pin(): void
@@ -142,13 +128,47 @@ final class UpdateScopeTest extends TestCase
     {
         file_put_contents($this->dir.'/composer.json', json_encode($composerJson));
 
-        $reflection = new ReflectionClass(ComposerSteps::class);
-        $steps = $reflection->newInstanceWithoutConstructor();
+        return (new PinnedRequirements(EnglishTranslator::make(), $this->dir.'/composer.json', $requested))->whyNothingMoved();
+    }
 
-        foreach (['installPath' => $this->dir, 'requested' => $requested, 'mode' => 'update', 'translator' => EnglishTranslator::make()] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($steps, $value);
-        }
+    /** The plan phase of an update Composer finds nothing to do for. */
+    private function plan(array $composerJson, array $requested): string
+    {
+        file_put_contents($this->dir.'/composer.json', json_encode($composerJson));
+        file_put_contents($this->dir.'/composer.lock', '{"packages":[]}');
+        $translator = EnglishTranslator::make();
+        $journal = new Journal($translator, $this->dir.'/journal.jsonl');
+        $this->composer = new RecordingComposer($translator, $this->dir, __FILE__, $this->dir.'/home');
 
-        return $reflection->getMethod('whyNothingMoved')->invoke($steps);
+        return (string) (new ComposerSteps(
+            $translator,
+            $this->dir,
+            $this->dir.'/work',
+            $this->composer,
+            new Fetcher($translator, new \GuzzleHttp\Client(), $this->dir.'/work/staging'),
+            new Applier($translator, $this->dir.'/vendor', $this->dir.'/work/staging', $this->dir.'/work/trash', $journal),
+            $journal,
+            new \GuzzleHttp\Client(),
+            $requested,
+        ))->doItem('plan', 'work out what changes', Run::start('r1', time()));
+    }
+}
+
+/** Succeeds without changing the lock, and keeps what it was asked. */
+class RecordingComposer extends ComposerRunner
+{
+    /** @var list<string> */
+    public array $ran = [];
+
+    public function inProcess(): bool
+    {
+        return false;
+    }
+
+    public function run(array $args, int $timeout = 600): array
+    {
+        $this->ran = $args;
+
+        return ['code' => 0, 'output' => ''];
     }
 }
