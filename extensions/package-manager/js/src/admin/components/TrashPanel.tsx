@@ -5,8 +5,10 @@ import Alert from 'flarum/common/components/Alert';
 import Button from 'flarum/common/components/Button';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import humanTime from 'flarum/common/helpers/humanTime';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 import { alertError, serverMessage } from '../errors';
+import keyedItems from '../keyedItems';
 import type { TrashPayload } from '../types';
 
 type TrashAction = 'settings' | 'prune';
@@ -61,9 +63,6 @@ export default class TrashPanel extends Component {
       );
     }
 
-    const d = this.data;
-    const last = d.lastPrune;
-
     return (
       <SettingsSection
         className="ExtensionManager-trash"
@@ -71,90 +70,157 @@ export default class TrashPanel extends Component {
         label={app.translator.trans('flarum-extension-manager.admin.trash.title')}
         description={app.translator.trans('flarum-extension-manager.admin.trash.help')}
       >
-        <dl className="ExtensionManager-trashStats">
-          <div>
-            <dt>{app.translator.trans('flarum-extension-manager.admin.trash.size')}</dt>
-            <dd>
-              {app.translator.trans('flarum-extension-manager.admin.trash.size_value', { size: human(d.trashBytes || 0), count: d.trashCount })}
-            </dd>
-          </div>
-          <div>
-            <dt>{app.translator.trans('flarum-extension-manager.admin.trash.freeable')}</dt>
-            <dd>
-              {d.removeCount > 0
-                ? app.translator.trans('flarum-extension-manager.admin.trash.freeable_value', { size: human(d.removeBytes), count: d.removeCount })
-                : app.translator.trans('flarum-extension-manager.admin.trash.freeable_none')}
-            </dd>
-          </div>
-          <div>
-            <dt>{app.translator.trans('flarum-extension-manager.admin.trash.last')}</dt>
-            <dd>
-              {last
-                ? app.translator.trans('flarum-extension-manager.admin.trash.last_value', {
-                    when: humanTime(new Date(last.at * 1000)),
-                    count: last.removed,
-                    size: human(last.freed || 0),
-                  })
-                : app.translator.trans('flarum-extension-manager.admin.trash.last_never')}
-            </dd>
-          </div>
-        </dl>
-
-        <form
-          className="ExtensionManager-trashForm"
-          onsubmit={(e: Event) => {
-            e.preventDefault();
-            this.send(
-              { action: 'settings', keepDays: this.keepDays, keepRuns: this.keepRuns },
-              app.translator.trans('flarum-extension-manager.admin.trash.saved', {}, true)
-            );
-          }}
-        >
-          <label className="ExtensionManager-trashField">
-            <span>{app.translator.trans('flarum-extension-manager.admin.trash.keep_days')}</span>
-            <input
-              className="FormControl"
-              type="number"
-              min="0"
-              max="3650"
-              value={this.keepDays}
-              oninput={(e: InputEvent) => (this.keepDays = (e.target as HTMLInputElement).value)}
-            />
-            <span>{app.translator.trans('flarum-extension-manager.admin.trash.days')}</span>
-          </label>
-          <label className="ExtensionManager-trashField">
-            <span>{app.translator.trans('flarum-extension-manager.admin.trash.keep_runs')}</span>
-            <input
-              className="FormControl"
-              type="number"
-              min="0"
-              max="1000"
-              value={this.keepRuns}
-              oninput={(e: InputEvent) => (this.keepRuns = (e.target as HTMLInputElement).value)}
-            />
-            <span>{app.translator.trans('flarum-extension-manager.admin.trash.runs')}</span>
-          </label>
-          <Button className="Button Button--primary" type="submit" loading={this.busy === 'settings'} disabled={this.busy === 'prune'}>
-            {app.translator.trans('flarum-extension-manager.admin.actions.save')}
-          </Button>
-        </form>
-
-        <p className="helpText">
-          {app.translator.trans('flarum-extension-manager.admin.trash.rule', { days: d.settings.keepDays, runs: d.settings.keepRuns })}
-        </p>
-
-        <div>
-          <Button
-            className="Button"
-            icon="fas fa-broom"
-            loading={this.busy === 'prune'}
-            disabled={this.busy === 'settings' || d.removeCount === 0}
-            onclick={() => this.confirmPrune(d)}
-          >
-            {app.translator.trans('flarum-extension-manager.admin.trash.prune')}
-          </Button>
-        </div>
+        {keyedItems(this.items(this.data))}
       </SettingsSection>
+    );
+  }
+
+  items(d: TrashPayload): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add('stats', <dl className="ExtensionManager-trashStats">{keyedItems(this.statItems(d))}</dl>, 40);
+    items.add('settings', this.settings(), 30);
+    items.add(
+      'rule',
+      <p className="helpText">
+        {app.translator.trans('flarum-extension-manager.admin.trash.rule', { days: d.settings.keepDays, runs: d.settings.keepRuns })}
+      </p>,
+      20
+    );
+    items.add('prune', this.pruneButton(d), 10);
+
+    return items;
+  }
+
+  statItems(d: TrashPayload): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const last = d.lastPrune;
+
+    items.add(
+      'size',
+      this.stat(
+        app.translator.trans('flarum-extension-manager.admin.trash.size'),
+        app.translator.trans('flarum-extension-manager.admin.trash.size_value', { size: human(d.trashBytes || 0), count: d.trashCount })
+      ),
+      30
+    );
+    items.add(
+      'freeable',
+      this.stat(
+        app.translator.trans('flarum-extension-manager.admin.trash.freeable'),
+        d.removeCount > 0
+          ? app.translator.trans('flarum-extension-manager.admin.trash.freeable_value', { size: human(d.removeBytes), count: d.removeCount })
+          : app.translator.trans('flarum-extension-manager.admin.trash.freeable_none')
+      ),
+      20
+    );
+    items.add(
+      'last',
+      this.stat(
+        app.translator.trans('flarum-extension-manager.admin.trash.last'),
+        last
+          ? app.translator.trans('flarum-extension-manager.admin.trash.last_value', {
+              when: humanTime(new Date(last.at * 1000)),
+              count: last.removed,
+              size: human(last.freed || 0),
+            })
+          : app.translator.trans('flarum-extension-manager.admin.trash.last_never')
+      ),
+      10
+    );
+
+    return items;
+  }
+
+  stat(label: Mithril.Children, value: Mithril.Children) {
+    return (
+      <div>
+        <dt>{label}</dt>
+        <dd>{value}</dd>
+      </div>
+    );
+  }
+
+  settings() {
+    return (
+      <form
+        className="ExtensionManager-trashForm"
+        onsubmit={(e: Event) => {
+          e.preventDefault();
+          this.saveSettings();
+        }}
+      >
+        {keyedItems(this.settingItems())}
+      </form>
+    );
+  }
+
+  settingItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add(
+      'keepDays',
+      <label className="ExtensionManager-trashField">
+        <span>{app.translator.trans('flarum-extension-manager.admin.trash.keep_days')}</span>
+        <input
+          className="FormControl"
+          type="number"
+          min="0"
+          max="3650"
+          value={this.keepDays}
+          oninput={(e: InputEvent) => (this.keepDays = (e.target as HTMLInputElement).value)}
+        />
+        <span>{app.translator.trans('flarum-extension-manager.admin.trash.days')}</span>
+      </label>,
+      30
+    );
+    items.add(
+      'keepRuns',
+      <label className="ExtensionManager-trashField">
+        <span>{app.translator.trans('flarum-extension-manager.admin.trash.keep_runs')}</span>
+        <input
+          className="FormControl"
+          type="number"
+          min="0"
+          max="1000"
+          value={this.keepRuns}
+          oninput={(e: InputEvent) => (this.keepRuns = (e.target as HTMLInputElement).value)}
+        />
+        <span>{app.translator.trans('flarum-extension-manager.admin.trash.runs')}</span>
+      </label>,
+      20
+    );
+    items.add(
+      'save',
+      <Button className="Button Button--primary" type="submit" loading={this.busy === 'settings'} disabled={this.busy === 'prune'}>
+        {app.translator.trans('flarum-extension-manager.admin.actions.save')}
+      </Button>,
+      10
+    );
+
+    return items;
+  }
+
+  saveSettings() {
+    this.send(
+      { action: 'settings', keepDays: this.keepDays, keepRuns: this.keepRuns },
+      app.translator.trans('flarum-extension-manager.admin.trash.saved', {}, true)
+    );
+  }
+
+  pruneButton(d: TrashPayload) {
+    return (
+      <div>
+        <Button
+          className="Button"
+          icon="fas fa-broom"
+          loading={this.busy === 'prune'}
+          disabled={this.busy === 'settings' || d.removeCount === 0}
+          onclick={() => this.confirmPrune(d)}
+        >
+          {app.translator.trans('flarum-extension-manager.admin.trash.prune')}
+        </Button>
+      </div>
     );
   }
 

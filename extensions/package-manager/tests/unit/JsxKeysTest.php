@@ -21,10 +21,10 @@ use PHPUnit\Framework\TestCase;
  * so whatever was on screen stays there, which is invariably the spinner. The
  * screen looks hung and the console holds the only evidence.
  *
- * Keys exist to track identity across reorders, which is `.map()` and nothing
- * else. A static child never needs one. So the rule is mechanical: no literal
- * `key="..."` anywhere. Then no children list can mix, because nothing static
- * is keyed, and this class of bug cannot recur.
+ * Keys track identity in a list that changes: a `.map()`, or an ItemList drawn
+ * with `keyedItems()`, which keys every item. A child written out in JSX beside
+ * others never needs one. So the rule is mechanical: no literal `key="..."`
+ * anywhere. Then no children list can mix, and this class of bug cannot recur.
  *
  * A PHP test guarding TypeScript is odd, but this suite is what runs on every
  * commit, and a rule nothing checks is a rule that lasts until the next time.
@@ -55,7 +55,7 @@ final class JsxKeysTest extends TestCase
         $this->assertSame(
             [],
             $offenders,
-            "Static keys found. Mithril needs a key only inside .map(); a literal key on a static\n"
+            "Static keys found. Key a list with .map() or keyedItems(); a literal key on a static\n"
             ."child risks a children list where some vnodes are keyed and some are not, which\n"
             ."throws during view and leaves the last frame — a spinner — on screen:\n  "
             .implode("\n  ", $offenders)
