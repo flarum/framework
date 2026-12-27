@@ -111,13 +111,13 @@ class ForumServiceProvider extends AbstractServiceProvider
                 }
             }
 
-            return new HttpMiddleware\FrameAncestorsHeader($container->make('flarum.config'), $policies);
+            return new FrameAncestorsHeader($container->make('flarum.config'), $policies);
         });
 
         $this->container->bind('flarum.forum.error_handler', function (Container $container): HandleErrors {
             $inDebugMode = $container['flarum.config']->inDebugMode();
 
-            return new HttpMiddleware\HandleErrors(
+            return new HandleErrors(
                 $container->make(Registry::class),
                 new ContentNegotiationFormatter(
                     new JsonApiFormatter($inDebugMode),
@@ -128,11 +128,11 @@ class ForumServiceProvider extends AbstractServiceProvider
         });
 
         $this->container->bind('flarum.forum.route_resolver', function (Container $container): ResolveRoute {
-            return new HttpMiddleware\ResolveRoute($container->make('flarum.forum.routes'));
+            return new ResolveRoute($container->make('flarum.forum.routes'));
         });
 
         $this->container->bind('flarum.forum.check_for_maintenance', function (Container $container): CheckForMaintenanceMode {
-            return new HttpMiddleware\CheckForMaintenanceMode(
+            return new CheckForMaintenanceMode(
                 $container->make(MaintenanceMode::class),
                 $container->make('flarum.forum.maintenance_route_exclusions')
             );
