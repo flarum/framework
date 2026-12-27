@@ -208,6 +208,8 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
   onsubmit(e: SubmitEvent | null = null) {
     e?.preventDefault();
 
+    if (this.loading) return;
+
     this.loading = true;
 
     let shown = false;

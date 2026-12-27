@@ -102,6 +102,17 @@ describe('CreateUserModal', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  test('sends no second request when it is submitted again before a redraw', () => {
+    const request = jest.spyOn(m, 'request').mockReturnValue(new Promise(() => {}));
+    const secondSubmit = new Event('submit', { cancelable: true }) as SubmitEvent;
+
+    modal.onsubmit();
+    modal.onsubmit(secondSubmit);
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(secondSubmit.defaultPrevented).toBe(true);
+  });
+
   test.each([
     ['an error', new Error('The response could not be stored.')],
     ['undefined', undefined],
