@@ -1,13 +1,13 @@
 import type Mithril from 'mithril';
 
 import app from '../../admin/app';
-
 import type User from '../../common/models/User';
 import { renderColumn } from '../../common/resource/fieldValues';
-import type { Field } from '../../common/resource/types';
 import ItemList from '../../common/utils/ItemList';
 import classList from '../../common/utils/classList';
 import ResourceTable, { type ColumnData as ResourceColumnData, type ResourceTableAttrs } from './resource/ResourceTable';
+
+import type { Field } from '../../common/resource/types';
 
 type ColumnData = ResourceColumnData<User>;
 
@@ -28,7 +28,8 @@ export interface UserListTableAttrs extends ResourceTableAttrs<User> {
 export default class UserListTable extends ResourceTable<User, UserListTableAttrs> {
   /**
    * The page's columns, plus the descriptor fields with a `ui.column` hint that the page doesn't show
-   * itself. The page passes the result as `columns`, so that extensions of `columns()` get the whole list.
+   * itself. The page passes the result as `columns`, so that extensions of the table's `columns()` get
+   * the whole list.
    */
   static mergeColumns(pageColumns: ItemList<ColumnData>, fields: ItemList<Field<User>> | null): ItemList<ColumnData> {
     const columns = new ItemList<ColumnData>();

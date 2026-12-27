@@ -1,12 +1,14 @@
-import type Mithril from 'mithril';
 import app from '../app';
-import Model, { type ModelIdentifier } from '../Model';
+import Model from '../Model';
 import { isRelation } from './descriptor';
 import { deepMerge } from './field';
 import { relatedRecordLabel, valueLabel } from './resolvers';
+
+import type Mithril from 'mithril';
+import type { ModelIdentifier } from '../Model';
 import type { Field, SaveData } from './types';
 
-// Only the table and form chunks import this module, which keeps it out of `admin.js`.
+// Import this only from modules in a chunk, to keep it out of `admin.js`.
 
 /** The related model(s) as currently held in the store. */
 export function relatedValue(model: Model | null, key: string, many: boolean): Model | Model[] | null {

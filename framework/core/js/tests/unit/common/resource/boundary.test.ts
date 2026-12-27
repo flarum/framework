@@ -40,6 +40,7 @@ describe('resource import boundary', () => {
   });
 
   test('the admin entry point reaches the default resolvers and the value helpers only through a chunk', () => {
+    const chunkOnly = [path.join('inputs', 'resolvers.ts'), 'fieldValues.ts'];
     const source = path.join(__FLARUM_CORE_DIR__, 'src');
     const reached = new Set([path.join(source, 'admin', 'admin.ts')]);
 
@@ -56,11 +57,12 @@ describe('resource import boundary', () => {
       }
     }
 
-    const modules = [...reached].filter((file) => file.startsWith(root + path.sep)).map((file) => path.relative(root, file));
+    const modules = files(root).map((file) => path.relative(root, file));
+    const eager = modules.filter((module) => reached.has(path.join(root, module)));
 
-    expect(modules).toContain('ResourceDefinition.ts');
-    expect(modules).not.toContain(path.join('inputs', 'resolvers.ts'));
-    expect(modules).not.toContain('fieldValues.ts');
+    expect(modules).toEqual(expect.arrayContaining(chunkOnly));
+    expect(eager).toContain('ResourceDefinition.ts');
+    expect(eager.filter((module) => chunkOnly.includes(module))).toEqual([]);
   });
 
   test('uses only core.lib.* translation keys, never core.admin.* or core.forum.*', () => {

@@ -3,8 +3,7 @@ import { RECORD_LABEL_ATTRIBUTES } from './recordLabel';
 import type ItemList from '../utils/ItemList';
 import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, InputResolver } from './types';
 
-// Loaded at boot, unlike the default resolvers in the inputs chunk, so that an extension can import these
-// statically for a resolver of its own.
+// These stay in `admin.js`, so that admin extensions can import them statically for their own resolvers.
 
 const empty = (value: unknown): boolean => value === '' || value === null || value === undefined;
 
