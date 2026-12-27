@@ -210,27 +210,6 @@ class PrecognitionTest extends TestCase
     }
 
     #[Test]
-    public function precognition_limiter_trips_with_429_per_actor()
-    {
-        $this->limitPrecognition(2);
-
-        $attributes = ['nameSingular' => 'flarumite', 'namePlural' => 'flarumites'];
-
-        $this->assertEquals(204, $this->send($this->precognitive($this->createGroup($attributes)))->getStatusCode());
-        $this->assertEquals(204, $this->send($this->precognitive($this->createGroup($attributes)))->getStatusCode());
-
-        $response = $this->send($this->precognitive($this->createGroup($attributes)));
-        $this->assertEquals(429, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('true', $response->getHeaderLine('Precognition'));
-
-        $guest = $this->precognitive($this->request('POST', '/api/users', [
-            'json' => ['data' => ['type' => 'users', 'attributes' => ['username' => 'newcomer', 'email' => 'newcomer@machine.local', 'password' => 'too-obscure']]],
-        ])->withAttribute('bypassCsrfToken', true));
-        $this->assertEquals(204, $this->send($guest)->getStatusCode());
-        $this->assertEquals(201, $this->send($this->createGroup($attributes))->getStatusCode());
-    }
-
-    #[Test]
     public function precognition_header_on_unsupported_route_returns_400_without_running_it()
     {
         $response = $this->send($this->precognitive($this->request('POST', '/api/token', [

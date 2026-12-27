@@ -18,13 +18,8 @@ use Psr\Http\Server\RequestHandlerInterface as Handler;
 
 class ThrottleApi implements Middleware
 {
-    /**
-     * @param array<string, callable> $throttlers
-     * @param (callable(Request): bool)|null $precognitionThrottler
-     */
     public function __construct(
-        protected array $throttlers,
-        protected $precognitionThrottler = null
+        protected array $throttlers
     ) {
     }
 
@@ -44,10 +39,8 @@ class ThrottleApi implements Middleware
                 return false;
             }
 
-            // Without a limit, `unique` rules would let anyone enumerate taken usernames and emails.
-            $this->precognitionThrottler ??= resolve('flarum.api.precognition_throttler');
-
-            return ($this->precognitionThrottler)($request) === true;
+            // Dry runs skip the throttlers for writes, but must not be unlimited.
+            return resolve('flarum.api.precognition_throttler')($request) === true;
         }
 
         $throttle = false;

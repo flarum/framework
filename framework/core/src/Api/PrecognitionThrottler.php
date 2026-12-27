@@ -13,12 +13,17 @@ use Flarum\Http\RequestUtil;
 use Illuminate\Cache\RateLimiter;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
+/**
+ * Limits precognitive requests, per user or per IP address for guests.
+ */
 class PrecognitionThrottler
 {
+    public static int $maxAttempts = 60;
+
+    public static int $decaySeconds = 60;
+
     public function __construct(
-        protected RateLimiter $limiter,
-        protected int $limit = 60,
-        protected int $window = 60
+        protected RateLimiter $limiter
     ) {
     }
 
@@ -30,6 +35,6 @@ class PrecognitionThrottler
             ? 'ip.'.sha1((string) $request->getAttribute('ipAddress'))
             : 'user.'.$actor->id);
 
-        return $this->limiter->hit($key, $this->window) > $this->limit;
+        return $this->limiter->hit($key, static::$decaySeconds) > static::$maxAttempts;
     }
 }

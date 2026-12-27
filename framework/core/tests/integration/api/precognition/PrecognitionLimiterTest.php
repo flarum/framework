@@ -12,7 +12,6 @@ namespace Flarum\Tests\integration\api\precognition;
 require_once __DIR__.'/PrecognitionTestHelpers.php';
 
 use Carbon\Carbon;
-use Flarum\Api\Middleware\ThrottleApi;
 use Flarum\Api\PrecognitionThrottler;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
@@ -38,7 +37,7 @@ class PrecognitionLimiterTest extends TestCase
             ],
         ]);
 
-        $this->limitPrecognition(3);
+        PrecognitionThrottler::$maxAttempts = 3;
     }
 
     protected function guestRegistration(string $ip): ServerRequestInterface
@@ -97,15 +96,11 @@ class PrecognitionLimiterTest extends TestCase
     }
 
     #[Test]
-    public function throttle_middleware_built_without_a_precognition_throttler_still_limits()
+    public function a_limiter_bound_after_the_first_request_is_used()
     {
-        $this->app()->getContainer()->bind(ThrottleApi::class, function ($container): ThrottleApi {
-            return new ThrottleApi($container->make('flarum.api.throttlers'));
-        });
+        $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
 
-        for ($i = 0; $i < 3; $i++) {
-            $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
-        }
+        $this->app()->getContainer()->instance('flarum.api.precognition_throttler', fn (): bool => true);
 
         $this->assertEquals(429, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
     }
@@ -113,10 +108,13 @@ class PrecognitionLimiterTest extends TestCase
     #[Test]
     public function a_counter_expiring_mid_request_still_expires()
     {
+        PrecognitionThrottler::$maxAttempts = 1;
+        PrecognitionThrottler::$decaySeconds = 30;
+
         $store = new ExpiresBeforeIncrementStore();
 
         $this->app()->getContainer()->singleton('flarum.api.precognition_throttler', function () use ($store): PrecognitionThrottler {
-            return new PrecognitionThrottler(new RateLimiter(new Repository($store)), 1, 60);
+            return new PrecognitionThrottler(new RateLimiter(new Repository($store)));
         });
 
         $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
@@ -125,7 +123,7 @@ class PrecognitionLimiterTest extends TestCase
         $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
         $this->assertEquals(429, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());
 
-        Carbon::setTestNow(Carbon::now()->addSeconds(61));
+        Carbon::setTestNow(Carbon::now()->addSeconds(31));
 
         try {
             $this->assertEquals(422, $this->send($this->guestRegistration('10.0.0.1'))->getStatusCode());

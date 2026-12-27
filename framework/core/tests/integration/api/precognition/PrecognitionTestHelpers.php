@@ -9,9 +9,6 @@
 
 namespace Flarum\Tests\integration\api\precognition;
 
-use Flarum\Api\PrecognitionThrottler;
-use Illuminate\Cache\RateLimiter;
-use Illuminate\Contracts\Cache\Repository as Cache;
 use Laminas\Diactoros\ServerRequest;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -48,13 +45,6 @@ trait PrecognitionTestHelpers
         }
 
         return $as === null ? $request->withAttribute('bypassCsrfToken', true) : $request;
-    }
-
-    protected function limitPrecognition(int $limit): void
-    {
-        $this->app()->getContainer()->singleton('flarum.api.precognition_throttler', function ($container) use ($limit): PrecognitionThrottler {
-            return new PrecognitionThrottler(new RateLimiter($container->make(Cache::class)), $limit, 60);
-        });
     }
 
     protected function errorCode(ResponseInterface $response): ?string
