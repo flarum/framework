@@ -44,13 +44,15 @@ export default class ColorPreviewInput<
     container.addEventListener(
       'keydown',
       (event) => {
-        // Safari ends an IME composition before the Enter that commits it, which only keyCode 229 gives away.
-        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
-
-        if (event.target === this.textField()) this.correct();
+        if (event.target === this.textField() && this.correctsOnKey(event)) this.correct();
       },
       { capture: true }
     );
+  }
+
+  protected correctsOnKey(event: KeyboardEvent): boolean {
+    // Safari ends an IME composition before the Enter that commits it, which only keyCode 229 gives away.
+    return event.key === 'Enter' && !event.isComposing && event.keyCode !== 229;
   }
 
   protected textField(): HTMLInputElement | null {

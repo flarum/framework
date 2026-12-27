@@ -264,6 +264,20 @@ describe('ColorPreviewInput works with its surroundings', () => {
     expect(onkeydown).toHaveBeenCalledTimes(1);
   });
 
+  it('corrects on another key that an extension chooses', async () => {
+    class EscapableInput extends ColorPreviewInput {
+      protected correctsOnKey(event: KeyboardEvent) {
+        return event.key === 'Escape' || super.correctsOnKey(event);
+      }
+    }
+    const color = Stream('#12');
+    m.mount(root, { view: () => bidi(m(EscapableInput), color) });
+
+    await press('Escape');
+
+    expect(color()).toBe('#000000');
+  });
+
   it('shows the corrected colour in the swatch on Enter', async () => {
     const color = Stream('#abc');
     m.mount(root, { view: () => bidi(m(ColorPreviewInput), color) });
