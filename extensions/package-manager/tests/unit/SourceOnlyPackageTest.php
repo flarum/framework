@@ -135,7 +135,7 @@ class SourceOnlyPackageTest extends TestCase
         $message = $this->refused(['kbexit/warble', 'acme/meta', 'acme/local'], 'install');
 
         $this->assertSame(
-            "The author of kbexit/warble publishes no download for it, and Composer needs git\non the server to install it. acme/meta is a metapackage without a download, which\nthe Extension Manager can't install or update yet. acme/local comes from a\nfolder on this server (a path repository), which the Extension Manager does not\ninstall from. Nothing was downloaded or changed. To make this change, run this\nwith Composer on the command line instead:\n\ncomposer require kbexit/warble acme/meta acme/local",
+            "The author of kbexit/warble publishes no download for it, and Composer needs git\non the server to install it. acme/meta is a metapackage without a download,\nwhich the Extension Manager can't install or update yet. acme/local comes from a\nfolder on this server (a path repository), which the Extension Manager does not\ninstall from. Nothing was downloaded or changed. To make this change, run this\nwith Composer on the command line instead:\n\ncomposer require kbexit/warble acme/meta acme/local",
             $message
         );
     }
