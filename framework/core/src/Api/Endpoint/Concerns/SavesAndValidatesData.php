@@ -69,7 +69,7 @@ trait SavesAndValidatesData
 
         $only = $this->precognitiveFields($context);
 
-        if ($only !== null && array_intersect($only, array_keys($context->fields($context->resource)))) {
+        if ($only !== null && array_intersect($only, array_keys($context->fields($context->resource))) !== []) {
             // An overridden `getValidationRules()` may add nested keys such as `name.*`.
             $rules = array_map(fn (array $typeRules): array => array_filter(
                 $typeRules,

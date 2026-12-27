@@ -84,7 +84,7 @@ class PrecognitionTest extends TestCase
         $before = $this->snapshot();
 
         $events = [];
-        $this->app()->getContainer()->make(Dispatcher::class)->listen('Flarum\\*\\Event\\*', function (string $name) use (&$events) {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen('Flarum\\*\\Event\\*', function (string $name) use (&$events): void {
             $events[] = $name;
         });
 
@@ -205,7 +205,7 @@ class PrecognitionTest extends TestCase
 
         $errors = json_decode((string) $response->getBody(), true)['errors'] ?? [];
 
-        $this->assertEquals($invalidFields ? 422 : 204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals($invalidFields !== [] ? 422 : 204, $response->getStatusCode(), (string) $response->getBody());
         $this->assertEquals(array_map(fn (string $field): string => "/data/attributes/$field", $invalidFields), Arr::pluck($errors, 'source.pointer'));
     }
 
