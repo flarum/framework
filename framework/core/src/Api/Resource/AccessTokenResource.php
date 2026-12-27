@@ -85,7 +85,7 @@ class AccessTokenResource extends AbstractDatabaseResource
     {
         return [
             Schema\Str::make('token')
-                ->visible(function (#[\SensitiveParameter] AccessToken $token, Context $context) {
+                ->visible(function (#[\SensitiveParameter] AccessToken $token, Context $context): bool {
                     return $context->getActor()->id === $token->user_id && ! in_array('token', $token->getHidden(), true);
                 }),
             Schema\Integer::make('userId'),
@@ -99,11 +99,11 @@ class AccessTokenResource extends AbstractDatabaseResource
             Schema\DateTime::make('lastActivityAt')
                 ->ui(['column' => 40, 'label' => 'core.admin.access_tokens.columns.last_activity_at']),
             Schema\Boolean::make('isCurrent')
-                ->get(function (#[\SensitiveParameter] AccessToken $token, Context $context) {
+                ->get(function (#[\SensitiveParameter] AccessToken $token, Context $context): bool {
                     return RequestUtil::getAccessToken($context->request)?->id === $token->id;
                 }),
             Schema\Boolean::make('isSessionToken')
-                ->get(function (#[\SensitiveParameter] AccessToken $token) {
+                ->get(function (#[\SensitiveParameter] AccessToken $token): bool {
                     return in_array($token->type, [SessionAccessToken::$type, RememberAccessToken::$type], true);
                 }),
             // Must agree with `delete()`, which lets a token sent in a header revoke itself.
@@ -120,7 +120,7 @@ class AccessTokenResource extends AbstractDatabaseResource
             Schema\Str::make('device')
                 ->ui(['column' => 70, 'label' => 'core.admin.access_tokens.columns.device'])
                 ->nullable()
-                ->get(fn (#[\SensitiveParameter] AccessToken $token) => $this->describeDevice($token->last_user_agent)),
+                ->get(fn (#[\SensitiveParameter] AccessToken $token): ?string => $this->describeDevice($token->last_user_agent)),
         ];
     }
 

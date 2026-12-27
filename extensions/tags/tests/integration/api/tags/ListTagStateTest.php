@@ -39,9 +39,9 @@ class ListTagStateTest extends TestCase
 
         $this->extend(
             (new Extend\ApiResource(TagResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Boolean::make('hiddenByActor')
-                        ->get(fn (Tag $tag, Context $context) => (bool) $tag->stateFor($context->getActor())->is_hidden),
+                        ->get(fn (Tag $tag, Context $context): bool => (bool) $tag->stateFor($context->getActor())->is_hidden),
                 ])
         );
 
@@ -144,6 +144,6 @@ class ListTagStateTest extends TestCase
             }
         }
 
-        return [$tags, count(array_filter($queries, fn (string $sql) => str_contains($sql, 'tag_user')))];
+        return [$tags, count(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'tag_user')))];
     }
 }

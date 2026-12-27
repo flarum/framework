@@ -38,7 +38,7 @@ class FilesystemTest extends TestCase
     #[Test]
     public function custom_disk_exists_if_added_and_uses_local_adapter_by_default()
     {
-        $this->extend((new Extend\Filesystem)->disk('flarum-uploads', function (Paths $paths, UrlGenerator $url) {
+        $this->extend((new Extend\Filesystem)->disk('flarum-uploads', function (Paths $paths, UrlGenerator $url): array {
             return [
                 'root' => "$paths->public/assets/uploads",
                 'url' => $url->to('forum')->path('assets/uploads')

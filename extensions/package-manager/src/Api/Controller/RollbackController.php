@@ -154,7 +154,7 @@ class RollbackController implements RequestHandlerInterface
                 $this->paths->storage,
                 $run->id,
                 $composer,
-                fn () => (new Opcache($this->translator))->clear()
+                fn (): array => (new Opcache($this->translator))->clear()
             ),
             new Refresh($this->translator, $this->paths->base, $this->paths->storage, $composer)
         );

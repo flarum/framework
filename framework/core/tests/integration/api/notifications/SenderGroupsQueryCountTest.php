@@ -100,7 +100,7 @@ class SenderGroupsQueryCountTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Integer::make('groupCount')
                         ->get(fn (User $user) => $user->groups->count()),
                 ])
@@ -135,7 +135,7 @@ class SenderGroupsQueryCountTest extends TestCase
 
         $senders = collect($document['included'])
             ->where('type', 'users')
-            ->filter(fn (array $user) => str_starts_with($user['attributes']['username'], 'sender'));
+            ->filter(fn (array $user): bool => str_starts_with($user['attributes']['username'], 'sender'));
 
         $this->assertCount($limit, $senders);
 
@@ -143,6 +143,6 @@ class SenderGroupsQueryCountTest extends TestCase
             $this->assertSame($seesEmails, isset($sender['attributes']['email']));
         }
 
-        return collect($queries)->filter(fn (array $query) => str_contains($query['query'], 'group_user'))->count();
+        return collect($queries)->filter(fn (array $query): bool => str_contains($query['query'], 'group_user'))->count();
     }
 }

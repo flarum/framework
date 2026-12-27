@@ -22,7 +22,7 @@ class AkismetProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->bind(Akismet::class, function (Container $container) {
+        $this->container->bind(Akismet::class, function (Container $container): Akismet {
             /** @var SettingsRepositoryInterface $settings */
             $settings = $container->make(SettingsRepositoryInterface::class);
             /** @var UrlGenerator $url */

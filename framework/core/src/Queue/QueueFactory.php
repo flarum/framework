@@ -90,7 +90,7 @@ class QueueFactory implements Factory
     {
         return array_values(array_filter(
             $queues,
-            fn ($queue) => $this->isPaused($connection, $queue)
+            fn ($queue): bool => $this->isPaused($connection, $queue)
         ));
     }
 

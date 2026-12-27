@@ -26,7 +26,7 @@ class ClientMiddlewarePipeTest extends TestCase
     {
         $container = new Container();
 
-        $container->bind('flarum.api.error_handler', fn () => new class implements MiddlewareInterface {
+        $container->bind('flarum.api.error_handler', fn (): object => new class implements MiddlewareInterface {
             public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
             {
                 try {
@@ -37,7 +37,7 @@ class ClientMiddlewarePipeTest extends TestCase
             }
         });
 
-        $container->bind('route', fn () => new class implements MiddlewareInterface {
+        $container->bind('route', fn (): object => new class implements MiddlewareInterface {
             public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
             {
                 throw new \RuntimeException('boom');
@@ -81,7 +81,7 @@ class ClientMiddlewarePipeTest extends TestCase
     {
         $container = new Container();
 
-        $container->bind('flarum.api.error_handler', fn () => new class implements MiddlewareInterface {
+        $container->bind('flarum.api.error_handler', fn (): object => new class implements MiddlewareInterface {
             public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
             {
                 try {
@@ -92,7 +92,7 @@ class ClientMiddlewarePipeTest extends TestCase
             }
         });
 
-        $container->bind('passthrough', fn () => new class implements MiddlewareInterface {
+        $container->bind('passthrough', fn (): object => new class implements MiddlewareInterface {
             public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
             {
                 return $handler->handle($request);
@@ -119,7 +119,7 @@ class ClientMiddlewarePipeTest extends TestCase
     {
         $container = new Container();
 
-        $container->bind('flarum.api.error_handler', fn () => new class implements MiddlewareInterface {
+        $container->bind('flarum.api.error_handler', fn (): object => new class implements MiddlewareInterface {
             public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
             {
                 try {
@@ -131,14 +131,14 @@ class ClientMiddlewarePipeTest extends TestCase
         });
 
         // Configured outside the error handler, so it sees the error response.
-        $container->bind('outer', fn () => new class implements MiddlewareInterface {
+        $container->bind('outer', fn (): object => new class implements MiddlewareInterface {
             public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
             {
                 return $handler->handle($request)->withHeader('X-Outer', 'seen');
             }
         });
 
-        $container->bind('route', fn () => new class implements MiddlewareInterface {
+        $container->bind('route', fn (): object => new class implements MiddlewareInterface {
             public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
             {
                 throw new \RuntimeException('boom');

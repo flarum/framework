@@ -23,8 +23,8 @@ class LockDiffTest extends TestCase
 {
     private function lock(array $packages, array $dev = []): array
     {
-        $shape = fn (array $p) => array_map(
-            fn ($name, $version) => ['name' => $name, 'version' => $version],
+        $shape = fn (array $p): array => array_map(
+            fn ($name, $version): array => ['name' => $name, 'version' => $version],
             array_keys($p),
             array_values($p)
         );
@@ -82,7 +82,7 @@ class LockDiffTest extends TestCase
         $before = $this->lock(['z/last' => '1.0.0', 'a/first' => '1.0.0', 'm/mid' => '1.0.0']);
         $after = $this->lock(['z/last' => '2.0.0', 'a/first' => '2.0.0', 'm/mid' => '2.0.0']);
 
-        $names = fn (array $cs) => array_map(fn ($c) => $c->package, $cs);
+        $names = fn (array $cs): array => array_map(fn ($c) => $c->package, $cs);
 
         $this->assertSame(['a/first', 'm/mid', 'z/last'], $names((new LockDiff())->between($before, $after)));
     }
@@ -161,7 +161,7 @@ class LockDiffTest extends TestCase
     private function lockWithRefs(array $packages, string $where = 'dist'): array
     {
         return ['packages' => array_map(
-            fn (string $name, array $p) => ['name' => $name, 'version' => $p[0], $where => ['type' => 'zip', 'url' => "https://example.test/$name.zip", 'reference' => $p[1]]],
+            fn (string $name, array $p): array => ['name' => $name, 'version' => $p[0], $where => ['type' => 'zip', 'url' => "https://example.test/$name.zip", 'reference' => $p[1]]],
             array_keys($packages),
             array_values($packages)
         )];
@@ -180,7 +180,7 @@ class LockDiffTest extends TestCase
         );
 
         $this->assertCount(2, $changes);
-        $this->assertSame(['a/main', 'flarum/core'], array_map(fn (Change $c) => $c->package, $changes));
+        $this->assertSame(['a/main', 'flarum/core'], array_map(fn (Change $c): string => $c->package, $changes));
         $this->assertSame(Change::REPLACE, $changes[1]->op);
         $this->assertSame('2.x-dev', $changes[1]->from);
         $this->assertSame('2.x-dev', $changes[1]->to);

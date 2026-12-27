@@ -59,7 +59,7 @@ class ExportResource extends Resource\AbstractDatabaseResource
 
                     $this->queue->push(new ExportJob($user, $actor));
                 })
-                ->response(fn () => new EmptyResponse(201)),
+                ->response(fn (): EmptyResponse => new EmptyResponse(201)),
         ];
     }
 

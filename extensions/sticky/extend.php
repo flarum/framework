@@ -36,7 +36,8 @@ return [
         ->default('flarum-sticky.only_sticky_unread_discussions', true)
         ->default('flarum-sticky.pin_sticky_on_all_discussions', true)
         ->serializeToForum('excerptDisplayEnabled', 'flarum-sticky.enable_display_excerpt', 'boolval')
-        ->serializeToForum('onlyStickyUnreadDiscussions', 'flarum-sticky.only_sticky_unread_discussions', 'boolval'),
+        ->serializeToForum('onlyStickyUnreadDiscussions', 'flarum-sticky.only_sticky_unread_discussions', 'boolval')
+        ->serializeToForum('pinStickyOnAllDiscussions', 'flarum-sticky.pin_sticky_on_all_discussions', 'boolval'),
 
     (new Extend\Model(Discussion::class))
         ->cast('is_sticky', 'bool'),
@@ -56,7 +57,7 @@ return [
         ->addMutator(DiscussionSearcher::class, PinStickiedDiscussionsToTop::class),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-realtime', fn () => [
+        ->whenExtensionEnabled('flarum-realtime', fn (): array => [
             (new RealtimeExtend())
                 ->broadcastModelEvent(
                     [DiscussionWasStickied::class, DiscussionWasUnstickied::class],
@@ -65,10 +66,10 @@ return [
                     'stickiedEvent'
                 ),
         ])
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new \Flarum\Audit\Extend\Audit())
                 ->group('flarum-sticky')
-                ->listen(DiscussionWasStickied::class, 'discussion.stickied', fn ($e) => ['discussion_id' => $e->discussion->id])
-                ->listen(DiscussionWasUnstickied::class, 'discussion.unstickied', fn ($e) => ['discussion_id' => $e->discussion->id]),
+                ->listen(DiscussionWasStickied::class, 'discussion.stickied', fn ($e): array => ['discussion_id' => $e->discussion->id])
+                ->listen(DiscussionWasUnstickied::class, 'discussion.unstickied', fn ($e): array => ['discussion_id' => $e->discussion->id]),
         ]),
 ];

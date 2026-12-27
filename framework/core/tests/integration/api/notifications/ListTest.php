@@ -158,7 +158,7 @@ class ListTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
 
         $body = json_decode((string) $response->getBody(), true);
-        $included = array_map(fn ($resource) => $resource['type'].':'.$resource['id'], $body['included'] ?? []);
+        $included = array_map(fn (array $resource): string => $resource['type'].':'.$resource['id'], $body['included'] ?? []);
 
         $this->assertContains('discussions:1', $included, 'The post subject\'s discussion should be eager-loaded.');
     }
@@ -383,7 +383,7 @@ class ListTest extends TestCase
             ->query($user)
             ->orderBy('notifications.id', 'desc')
             ->get()
-            ->map(fn (Notification $notification) => [(string) $notification->id, (int) $notification->unread_count])
+            ->map(fn (Notification $notification): array => [(string) $notification->id, (int) $notification->unread_count])
             ->all();
 
         $this->assertCount(9, $expected);
@@ -425,7 +425,7 @@ class ListTest extends TestCase
             ->query(Notification::class, new SearchCriteria($user, [], 100))
             ->getResults();
 
-        $this->assertSame($expected, $results->map(fn (Notification $notification) => [(string) $notification->id, (int) $notification->unread_count])->all());
+        $this->assertSame($expected, $results->map(fn (Notification $notification): array => [(string) $notification->id, (int) $notification->unread_count])->all());
 
         return $fellBack;
     }
@@ -517,7 +517,7 @@ class ListTest extends TestCase
 
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
 
-        $grouped = array_values(array_filter($queries, fn (string $sql) => stripos($sql, 'group by') !== false));
+        $grouped = array_values(array_filter($queries, fn (string $sql): bool => stripos($sql, 'group by') !== false));
 
         return [json_decode((string) $response->getBody(), true), $grouped];
     }

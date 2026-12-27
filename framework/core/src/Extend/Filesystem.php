@@ -84,7 +84,7 @@ class Filesystem implements ExtenderInterface
             return $existingDisks;
         });
 
-        $container->extend('flarum.filesystem.drivers', function ($existingDrivers) {
+        $container->extend('flarum.filesystem.drivers', function ($existingDrivers): array {
             return array_merge($existingDrivers, $this->drivers);
         });
     }

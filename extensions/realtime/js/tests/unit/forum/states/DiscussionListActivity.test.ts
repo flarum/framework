@@ -178,6 +178,63 @@ describe('DiscussionListActivity', () => {
     expect(activity.updates.isEmpty()).toBe(true);
   });
 
+  describe('with a discussion pinned to the top', () => {
+    beforeEach(async () => {
+      const state = new DiscussionListState({});
+      state.isPinned = (discussion) => discussion.id() === '1';
+      (state as any).loadPage = () => Promise.resolve(Object.assign([d1, d2, d3], { payload: {} }));
+      app.discussions = state;
+      await state.refresh();
+
+      activity.hideList();
+    });
+
+    it('releases activity below it', () => {
+      channel.emit(POSTED, reply('31', '3', '2026-10-06T10:10:00Z'));
+      activity.showList('index');
+
+      expect(listedIds()).toEqual(['1', '3', '2']);
+    });
+
+    it('remembers activity in the pinned one, for when it no longer is', () => {
+      activity.showList('index');
+      channel.emit(POSTED, reply('31', '3', '2026-10-06T10:10:00Z'));
+      activity.release();
+
+      channel.emit(POSTED, reply('11', '1', '2026-10-06T10:20:00Z'));
+      expect(activity.updates.isEmpty()).toBe(true);
+      expect(listedIds()).toEqual(['1', '3', '2']);
+
+      app.discussions.isPinned = () => false;
+      channel.emit(POSTED, reply('21', '2', '2026-10-06T10:30:00Z'));
+      activity.release();
+      expect(listedIds()).toEqual(['2', '1', '3']);
+    });
+
+    it('leaves the first discussion below it in place, and remembers its activity too', () => {
+      activity.showList('index');
+      channel.emit(POSTED, reply('21', '2', '2026-10-06T10:10:00Z'));
+
+      expect(activity.updates.isEmpty()).toBe(true);
+      expect(listedIds()).toEqual(['1', '2', '3']);
+
+      app.discussions.isPinned = () => false;
+      channel.emit(POSTED, reply('31', '3', '2026-10-06T10:20:00Z'));
+      activity.release();
+      expect(listedIds()).toEqual(['3', '2', '1']);
+    });
+  });
+
+  it('redraws the discussion already at the top while the list is shown', () => {
+    activity.showList('index');
+    const redraw = jest.spyOn(m, 'redraw');
+
+    channel.emit(POSTED, reply('11', '1', '2026-10-06T10:10:00Z'));
+
+    expect(redraw).toHaveBeenCalled();
+    redraw.mockRestore();
+  });
+
   it('breaks a tie in the same second by which activity arrived last', () => {
     activity.hideList();
     channel.emit(POSTED, reply('31', '3', '2026-10-06T10:10:00Z'));

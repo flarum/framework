@@ -81,7 +81,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
             Endpoint\Endpoint::make('read')
                 ->route('POST', '/read')
                 ->authenticated()
-                ->action(function (Context $context) {
+                ->action(function (Context $context): void {
                     // Only the member's own conversations: the column is in their GDPR export.
                     $actor = $context->getActor();
                     $latest = (int) Dialog::whereVisibleTo($actor)->max('last_message_id');
@@ -91,29 +91,29 @@ class DialogResource extends Resource\AbstractDatabaseResource
                         ->where('marked_all_dialogs_read_id', '<', $latest)
                         ->update(['marked_all_dialogs_read_id' => $latest]);
                 })
-                ->response(fn () => new EmptyResponse(204)),
+                ->response(fn (): EmptyResponse => new EmptyResponse(204)),
             Endpoint\Endpoint::make('leave')
                 ->route('POST', '/{id}/leave')
                 ->authenticated()
                 ->can('leave')
-                ->action(function (Context $context) {
+                ->action(function (Context $context): void {
                     $this->bus->dispatch(
                         new LeaveDialog((int) $context->modelId, $context->getActor())
                     );
                 })
-                ->response(fn () => new EmptyResponse(204)),
+                ->response(fn (): EmptyResponse => new EmptyResponse(204)),
             // Bring people or recipient Groups into a group, or take them out:
             // `{"data": {"attributes": {"users": [{id}], "groups": [{id}]}}}`.
             Endpoint\Endpoint::make('addMembers')
                 ->route('POST', '/{id}/add-members')
                 ->authenticated()
                 ->defaultInclude(['users', 'groups'])
-                ->action(fn (Context $context) => $this->changeMembers(AddDialogMembers::class, $context)),
+                ->action(fn (Context $context): Dialog => $this->changeMembers(AddDialogMembers::class, $context)),
             Endpoint\Endpoint::make('removeMembers')
                 ->route('POST', '/{id}/remove-members')
                 ->authenticated()
                 ->defaultInclude(['users', 'groups'])
-                ->action(fn (Context $context) => $this->changeMembers(RemoveDialogMembers::class, $context)),
+                ->action(fn (Context $context): Dialog => $this->changeMembers(RemoveDialogMembers::class, $context)),
             Endpoint\Index::make()
                 ->authenticated()
                 ->defaultSort('-lastMessageAt')
@@ -148,9 +148,9 @@ class DialogResource extends Resource\AbstractDatabaseResource
             Schema\Str::make('name')
                 ->nullable()
                 ->maxLength(GroupNames::MAX_LENGTH)
-                ->get(fn (Dialog $dialog) => $this->names->of($dialog))
-                ->writable(fn (Dialog $dialog, Context $context) => $context->updating() && $this->canRename($dialog, $context))
-                ->set(function (Dialog $dialog, ?string $value, Context $context) {
+                ->get(fn (Dialog $dialog): ?string => $this->names->of($dialog))
+                ->writable(fn (Dialog $dialog, Context $context): bool => $context->updating() && $this->canRename($dialog, $context))
+                ->set(function (Dialog $dialog, ?string $value, Context $context): void {
                     $name = trim((string) $value) ?: null;
 
                     if ($name === $dialog->name) {
@@ -160,24 +160,24 @@ class DialogResource extends Resource\AbstractDatabaseResource
                     $dialog->name = $name;
 
                     // The group is told who named it, and what.
-                    $dialog->afterSave(function (Dialog $dialog) use ($name, $context) {
+                    $dialog->afterSave(function (Dialog $dialog) use ($name, $context): void {
                         $notice = $this->eventMessages->post($dialog, $context->getActor(), DialogMessage::RENAMED, ['name' => $name]);
 
                         $this->events->dispatch(new DialogMessage\Event\Created($notice));
                     });
                 }),
             Schema\Boolean::make('canRename')
-                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
-                ->get(fn (Dialog $dialog, Context $context) => $this->canRename($dialog, $context)),
+                ->visible(fn (Dialog $dialog, Context $context): bool => $context->collection instanceof self)
+                ->get(fn (Dialog $dialog, Context $context): bool => $this->canRename($dialog, $context)),
             Schema\Boolean::make('canAddMembers')
-                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
-                ->get(fn (Dialog $dialog, Context $context) => $this->allows('addMembers', $dialog, $context)),
+                ->visible(fn (Dialog $dialog, Context $context): bool => $context->collection instanceof self)
+                ->get(fn (Dialog $dialog, Context $context): bool => $this->allows('addMembers', $dialog, $context)),
             Schema\Boolean::make('canRemoveMembers')
-                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
-                ->get(fn (Dialog $dialog, Context $context) => $this->allows('removeMembers', $dialog, $context)),
+                ->visible(fn (Dialog $dialog, Context $context): bool => $context->collection instanceof self)
+                ->get(fn (Dialog $dialog, Context $context): bool => $this->allows('removeMembers', $dialog, $context)),
             Schema\Boolean::make('canRemoveAdministrators')
-                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self && $this->allows('removeMembers', $dialog, $context))
-                ->get(fn (Dialog $dialog, Context $context) => MessagingPermission::canRemoveAdministrators($context->getActor())),
+                ->visible(fn (Dialog $dialog, Context $context): bool => $context->collection instanceof self && $this->allows('removeMembers', $dialog, $context))
+                ->get(fn (Dialog $dialog, Context $context): bool => MessagingPermission::canRemoveAdministrators($context->getActor())),
             Schema\Str::make('type')
                 ->description('The dialog type. direct is a conversation between members.')
                 ->minLength(3)
@@ -188,20 +188,20 @@ class DialogResource extends Resource\AbstractDatabaseResource
 
             Schema\Integer::make('unreadCount')
                 ->description('Number of messages you have not read.')
-                ->countRelation('messages', function (Builder $query, Context $context) {
+                ->countRelation('messages', function (Builder $query, Context $context): void {
                     // Only what members wrote: a notice is nothing to read.
-                    $query->leftJoin('dialog_user', function ($join) use ($context) {
+                    $query->leftJoin('dialog_user', function ($join) use ($context): void {
                         $join->on('dialog_messages.dialog_id', '=', 'dialog_user.dialog_id')
                             ->where('dialog_user.user_id', $context->getActor()->id);
                     })->where('dialog_messages.type', DialogMessage::COMMENT)
                         ->where('dialog_messages.id', '>', (int) $context->getActor()->marked_all_dialogs_read_id)
-                        ->where(function ($query) {
+                        ->where(function ($query): void {
                             $query->whereNull('dialog_user.id')
                                 ->orWhereColumn('dialog_messages.id', '>', 'dialog_user.last_read_message_id');
                         });
                 }),
             Schema\DateTime::make('lastReadAt')
-                ->visible(fn (Dialog $dialog) => $dialog->state !== null)
+                ->visible(fn (Dialog $dialog): bool => $dialog->state !== null)
                 ->get(function (Dialog $dialog) {
                     return $dialog->state->last_read_at;
                 }),
@@ -209,32 +209,32 @@ class DialogResource extends Resource\AbstractDatabaseResource
             Schema\Arr::make('readReceipts')
                 ->description('Who has read your messages: how many other members share read receipts, the last message sent before read receipts began, and the latest of your messages each member has read. Null when you do not share yours.')
                 ->nullable()
-                ->visible(fn (Dialog $dialog, Context $context) => $this->opensStream($dialog, $context))
-                ->get(fn (Dialog $dialog, Context $context) => $this->receipts->for($dialog, $context->getActor())),
+                ->visible(fn (Dialog $dialog, Context $context): bool => $this->opensStream($dialog, $context))
+                ->get(fn (Dialog $dialog, Context $context): ?array => $this->receipts->for($dialog, $context->getActor())),
             Schema\Boolean::make('anyoneCanReply')
                 ->description('Whether members without messaging permission may reply.')
-                ->get(fn (Dialog $dialog) => (bool) $dialog->anyone_can_reply),
+                ->get(fn (Dialog $dialog): bool => (bool) $dialog->anyone_can_reply),
             // Only where dialogs are what was asked for, whose endpoints load
             // the members' groups; a dialog included with each of its messages
             // would look them up every time.
             Schema\Boolean::make('canSendMessage')
                 ->description('Whether you can send a message in this dialog.')
-                ->visible(fn (Dialog $dialog, Context $context) => $context->collection instanceof self)
-                ->get(fn (Dialog $dialog, Context $context) => $this->allows('sendMessage', $dialog, $context)),
+                ->visible(fn (Dialog $dialog, Context $context): bool => $context->collection instanceof self)
+                ->get(fn (Dialog $dialog, Context $context): bool => $this->allows('sendMessage', $dialog, $context)),
             Schema\Integer::make('lastReadMessageId')
                 ->description('ID of the last message you have read. Set it to mark the dialog as read up to that message.')
                 ->get(function (Dialog $dialog) {
                     return $dialog->state->last_read_message_id ?? 0;
                 })
                 ->writableOnUpdate()
-                ->set(function (Dialog $dialog, int $value, Context $context) {
+                ->set(function (Dialog $dialog, int $value, Context $context): void {
                     // No further than the last message: reading only ever moves
                     // forward, so a made-up id would hide every later message
                     // from the unread count for good.
                     $readId = min($value, (int) $dialog->last_message_id);
 
                     if ($readId > 0) {
-                        $dialog->afterSave(function (Dialog $dialog) use ($readId, $context) {
+                        $dialog->afterSave(function (Dialog $dialog) use ($readId, $context): void {
                             $this->bus->dispatch(
                                 new ReadDialog($dialog->id, $context->getActor(), $readId)
                             );
@@ -247,7 +247,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
             Schema\Relationship\ToMany::make('groups')
                 ->type('groups')
                 ->get(fn (Dialog $dialog, Context $context) => $dialog->groups
-                    ->filter(fn ($group) => ! $group->is_hidden || $context->getActor()->can('viewHiddenGroups'))->values()->all())
+                    ->filter(fn ($group): bool => ! $group->is_hidden || $context->getActor()->can('viewHiddenGroups'))->values()->all())
                 ->withLinkage()
                 ->includable(),
             // Readers in a recipient Group may be users the browser has never loaded.
@@ -255,7 +255,7 @@ class DialogResource extends Resource\AbstractDatabaseResource
                 ->description('Members who share read receipts and have read any of your messages.')
                 ->type('users')
                 ->includable()
-                ->visible(fn (Dialog $dialog, Context $context) => $context->showing(self::class))
+                ->visible(fn (Dialog $dialog, Context $context): bool => $context->showing(self::class))
                 ->get(function (Dialog $dialog, Context $context) {
                     $ids = array_column($this->receipts->for($dialog, $context->getActor())['readers'] ?? [], 'userId');
 
@@ -338,14 +338,14 @@ class DialogResource extends Resource\AbstractDatabaseResource
         $names = $dialog->users
             ->reject(fn (User $user) => $user->is($actor))
             ->map(fn (User $user) => $user->display_name)
-            ->concat($dialog->groups->filter(fn (Group $group) => ! $group->is_hidden || $actor->can('viewHiddenGroups'))
+            ->concat($dialog->groups->filter(fn (Group $group): bool => ! $group->is_hidden || $actor->can('viewHiddenGroups'))
                 ->map(function (Group $group): string {
                     $key = 'core.group.'.strtolower($group->name_plural);
                     $name = $this->translator->trans($key);
 
                     return $name === $key ? $group->name_plural : $name;
                 }))
-            ->sort(fn (string $a, string $b) => strnatcasecmp($a, $b))
+            ->sort(fn (string $a, string $b): int => strnatcasecmp($a, $b))
             ->values();
 
         if ($names->isEmpty()) {

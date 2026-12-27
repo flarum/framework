@@ -83,7 +83,7 @@ class Group extends AbstractModel
         // being renamed, so it raises none.
         $this->pendingEvents = array_values(array_filter(
             $this->pendingEvents,
-            fn (object $event) => ! $event instanceof Renamed
+            fn (object $event): bool => ! $event instanceof Renamed
         ));
 
         if ($this->exists && $this->isDirty(['name_singular', 'name_plural'])) {

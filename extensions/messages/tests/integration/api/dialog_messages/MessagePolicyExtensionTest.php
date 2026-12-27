@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Flarum\Extend;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogMessage;
+use Flarum\Messages\DialogMessage\Event\Deleted;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\Access\AbstractPolicy;
@@ -40,7 +41,7 @@ class MessagePolicyExtensionTest extends TestCase
 
         $this->extend(
             (new Extend\Policy())->modelPolicy(DialogMessage::class, BobMayDoAnything::class),
-            (new Extend\Event())->listen(DialogMessage\Event\Deleted::class, fn (DialogMessage\Event\Deleted $event) => self::$deleted[] = $event)
+            (new Extend\Event())->listen(DialogMessage\Event\Deleted::class, fn (DialogMessage\Event\Deleted $event): Deleted => self::$deleted[] = $event)
         );
 
         // Nothing for members' own messages: what bob may do is the other policy's.

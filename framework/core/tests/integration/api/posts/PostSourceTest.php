@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Flarum\Api\ApiKey;
 use Flarum\Api\Client;
 use Flarum\Discussion\Discussion;
+use Flarum\Group\Group;
 use Flarum\Http\AccessToken;
 use Flarum\Http\RequestUtil;
 use Flarum\Post\Post;
@@ -21,6 +22,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Laminas\Diactoros\ServerRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -35,6 +37,10 @@ class PostSourceTest extends TestCase
         $this->prepareDatabase([
             User::class => [
                 $this->normalUser(),
+                ['id' => 3, 'username' => 'mod', 'email' => 'mod@machine.local', 'is_email_confirmed' => 1],
+            ],
+            'group_user' => [
+                ['group_id' => Group::MODERATOR_ID, 'user_id' => 3],
             ],
             Discussion::class => [
                 ['id' => 1, 'title' => __CLASS__, 'created_at' => Carbon::now()->subDay(), 'user_id' => 2, 'first_post_id' => 1, 'comment_count' => 3, 'last_post_number' => 4],
@@ -51,9 +57,10 @@ class PostSourceTest extends TestCase
             AccessToken::class => [
                 ['token' => 'developertoken', 'user_id' => 2, 'type' => 'developer', 'created_at' => Carbon::now(), 'last_activity_at' => Carbon::now()],
             ],
+            'group_permission' => [
+                ['permission' => 'viewPostSource', 'group_id' => Group::MODERATOR_ID],
+            ],
         ]);
-
-        $this->setting('show_post_source', '1');
     }
 
     #[Test]
@@ -118,43 +125,60 @@ class PostSourceTest extends TestCase
         $this->assertEquals(4, Post::query()->count());
     }
 
-    #[Test]
-    public function source_is_serialized()
+    public static function actorsAllowed(): array
     {
-        $response = $this->send($this->request('GET', '/api/posts/3', ['authenticatedAs' => 2]));
-        $attributes = json_decode((string) $response->getBody(), true)['data']['attributes'];
+        return [
+            'admin' => [1],
+            'group with the permission' => [3],
+        ];
+    }
+
+    public static function actorsNotAllowed(): array
+    {
+        return [
+            'guest' => [null],
+            'member' => [2],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('actorsAllowed')]
+    public function source_is_shown_to_those_allowed(int $actorId)
+    {
+        $attributes = $this->attributes('/api/posts/3', $actorId);
 
         $this->assertSame('mcp', $attributes['source']);
         $this->assertSame('claude.ai', $attributes['sourceName']);
 
-        $response = $this->send($this->request('GET', '/api/posts/1'));
-        $attributes = json_decode((string) $response->getBody(), true)['data']['attributes'];
+        $attributes = $this->attributes('/api/posts/1', $actorId);
 
         $this->assertArrayHasKey('source', $attributes);
         $this->assertNull($attributes['source']);
+
+        $this->assertTrue($this->attributes('/api', $actorId)['showPostSource']);
     }
 
     #[Test]
-    public function source_is_hidden_when_the_setting_is_off()
+    #[DataProvider('actorsNotAllowed')]
+    public function source_is_hidden_from_everyone_else(?int $actorId)
     {
-        $this->setting('show_post_source', '0');
-
-        $response = $this->send($this->request('GET', '/api/posts/3'));
-        $attributes = json_decode((string) $response->getBody(), true)['data']['attributes'];
+        $attributes = $this->attributes('/api/posts/3', $actorId);
 
         $this->assertArrayNotHasKey('source', $attributes);
         $this->assertArrayNotHasKey('sourceName', $attributes);
 
-        $forum = json_decode((string) $this->send($this->request('GET', '/api'))->getBody(), true);
-        $this->assertFalse($forum['data']['attributes']['showPostSource']);
+        $this->assertFalse($this->attributes('/api', $actorId)['showPostSource']);
     }
 
     #[Test]
-    public function forum_shows_sources_when_enabled()
+    public function guests_see_sources_when_everyone_is_allowed()
     {
-        $forum = json_decode((string) $this->send($this->request('GET', '/api'))->getBody(), true);
+        $this->database()->table('group_permission')->insert(['permission' => 'viewPostSource', 'group_id' => Group::GUEST_ID]);
 
-        $this->assertTrue($forum['data']['attributes']['showPostSource']);
+        $this->assertSame('mcp', $this->attributes('/api/posts/3', null)['source']);
+        $this->assertSame('mcp', $this->attributes('/api/posts/3', 2)['source']);
+        $this->assertTrue($this->attributes('/api', null)['showPostSource']);
+        $this->assertEquals(['3'], $this->listIds(['source' => 'mcp'], null));
     }
 
     #[Test]
@@ -221,11 +245,11 @@ class PostSourceTest extends TestCase
     }
 
     #[Test]
-    public function filter_is_ignored_when_the_setting_is_off()
+    #[DataProvider('actorsNotAllowed')]
+    public function filter_is_ignored_for_those_not_allowed(?int $actorId)
     {
-        $this->setting('show_post_source', '0');
-
-        $this->assertEquals(['1', '2', '3'], $this->listIds(['source' => 'mcp']));
+        $this->assertEquals(['1', '2', '3'], $this->listIds(['source' => 'mcp'], $actorId));
+        $this->assertEquals(['1', '2', '3'], $this->listIds(['-source' => 'mcp'], $actorId));
     }
 
     protected function replyBody(): array
@@ -248,13 +272,22 @@ class PostSourceTest extends TestCase
         return Post::query()->findOrFail(json_decode((string) $response->getBody(), true)['data']['id']);
     }
 
+    protected function attributes(string $path, ?int $actorId): array
+    {
+        $response = $this->send($this->request('GET', $path, $actorId ? ['authenticatedAs' => $actorId] : []));
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+
+        return json_decode((string) $response->getBody(), true)['data']['attributes'];
+    }
+
     /**
      * @return list<string>
      */
-    protected function listIds(array $filter): array
+    protected function listIds(array $filter, ?int $actorId = 3): array
     {
         $response = $this->send(
-            $this->request('GET', '/api/posts', ['authenticatedAs' => 2])
+            $this->request('GET', '/api/posts', $actorId ? ['authenticatedAs' => $actorId] : [])
                 ->withQueryParams(['filter' => [...$filter, 'type' => 'comment'], 'sort' => 'createdAt'])
         );
 

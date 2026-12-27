@@ -38,20 +38,27 @@ export default class PostList<CustomAttrs extends IPostListAttrs = IPostListAttr
       );
     }
 
-    const pageSize = state.pageSize || 0;
+    let position = 0;
 
     return (
-      <div className={classList('PostList', { 'PostList--searchResults': state.isSearchResults() })}>
-        <ul role="feed" aria-busy={isLoading} className="PostList-discussions">
-          {state.getPages().map((pg, pageNum) => {
-            return pg.items.map((post, itemNum) => (
-              <li key={post.id()} data-id={post.id()} role="article" aria-setsize="-1" aria-posinset={pageNum * pageSize + itemNum + 1}>
-                <PostListItem post={post} params={params} />
+      <div
+        className={classList('PostList', { 'PostList--searchResults': state.isSearchResults() })}
+        role="feed"
+        aria-busy={isLoading ? 'true' : 'false'}
+      >
+        {/* ARIA doesn't allow `feed` on a `ul`, and themes style the `ul` and `li`, so they stay, without a role. */}
+        <ul role="none" className="PostList-discussions">
+          {state.getPages().map((pg) => {
+            return pg.items.map((post) => (
+              <li key={post.id()} data-id={post.id()} role="none">
+                <PostListItem post={post} params={params} feedPosition={++position} />
               </li>
             ));
           })}
         </ul>
-        <div className="PostList-loadMore">{loading}</div>
+        <div className="PostList-loadMore" role={loading ? 'article' : undefined}>
+          {loading}
+        </div>
       </div>
     );
   }

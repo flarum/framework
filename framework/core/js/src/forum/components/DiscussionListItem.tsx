@@ -31,6 +31,11 @@ export interface IDiscussionListItemAttrs extends ComponentAttrs {
   jumpTo?: number;
   author?: User;
   slidable?: boolean;
+  /**
+   * Where the item is in the feed that lists it, counting from 1. Leave it out
+   * where the item isn't part of a feed.
+   */
+  feedPosition?: number;
 }
 
 /**
@@ -55,7 +60,8 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
         const time = app.session.user && app.session.user.markedAllAsReadAt();
         return time && time.getTime();
       },
-      () => this.active()
+      () => this.active(),
+      () => this.attrs.feedPosition
     );
   }
 
@@ -66,6 +72,7 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
         'DiscussionListItem--hidden': this.attrs.discussion.isHidden(),
         Slidable: this.isSlidableEnabled(),
       }),
+      ...(this.attrs.feedPosition && { role: 'article', 'aria-setsize': '-1', 'aria-posinset': this.attrs.feedPosition }),
     };
   }
 

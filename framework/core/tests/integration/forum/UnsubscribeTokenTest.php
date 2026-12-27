@@ -63,7 +63,7 @@ class UnsubscribeTokenTest extends TestCase
     private function used(): array
     {
         return UnsubscribeToken::query()->orderBy('id')->get()
-            ->mapWithKeys(fn (UnsubscribeToken $token) => [$token->email_type => $token->unsubscribed_at !== null])
+            ->mapWithKeys(fn (UnsubscribeToken $token): array => [$token->email_type => $token->unsubscribed_at !== null])
             ->all();
     }
 

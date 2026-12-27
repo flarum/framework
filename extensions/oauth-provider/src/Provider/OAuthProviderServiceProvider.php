@@ -22,7 +22,7 @@ class OAuthProviderServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton(ScopeRegistry::class, function () {
+        $this->container->singleton(ScopeRegistry::class, function (): ScopeRegistry {
             $registry = new ScopeRegistry();
 
             $registry->register('openid', 'Identify you to the application');
@@ -38,7 +38,7 @@ class OAuthProviderServiceProvider extends AbstractServiceProvider
         // Always the cURL handler: Guzzle's default stack hands requests to the
         // stream handler in some cases (stream option, TLS fallback), which
         // ignores the CURLOPT_RESOLVE pin the metadata document fetch relies on.
-        $this->container->bind(MetadataDocumentClients::HTTP_CLIENT, function () {
+        $this->container->bind(MetadataDocumentClients::HTTP_CLIENT, function (): HttpClient {
             return new HttpClient(['handler' => HandlerStack::create(new CurlHandler())]);
         });
     }

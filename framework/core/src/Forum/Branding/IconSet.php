@@ -58,7 +58,7 @@ class IconSet
     {
         $longest = $this->longestSide($source);
 
-        $sizes = array_values(array_filter(self::FAVICON_SIZES, fn (int $size) => $size <= $longest)) ?: [$longest];
+        $sizes = array_values(array_filter(self::FAVICON_SIZES, fn (int $size): bool => $size <= $longest)) ?: [$longest];
         $pngs = [];
 
         foreach ($sizes as $size) {

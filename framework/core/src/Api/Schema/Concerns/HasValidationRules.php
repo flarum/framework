@@ -35,7 +35,7 @@ trait HasValidationRules
             $rules = explode('|', $rules);
         }
 
-        $rules = array_map(function ($rule) use ($condition) {
+        $rules = array_map(function ($rule) use ($condition): array {
             return compact('rule', 'condition');
         }, $rules);
 
@@ -117,12 +117,12 @@ trait HasValidationRules
 
     public function requiredOnCreate(): static
     {
-        return $this->required(fn (Context $context) => $context->creating());
+        return $this->required(fn (Context $context): bool => $context->creating());
     }
 
     public function requiredOnUpdate(): static
     {
-        return $this->required(fn (Context $context) => $context->updating());
+        return $this->required(fn (Context $context): bool => $context->updating());
     }
 
     public function requiredWith(array $fields, bool|callable $condition): static
@@ -137,22 +137,22 @@ trait HasValidationRules
 
     public function requiredOnCreateWith(array $fields): static
     {
-        return $this->requiredWith($fields, fn (Context $context) => $context->creating());
+        return $this->requiredWith($fields, fn (Context $context): bool => $context->creating());
     }
 
     public function requiredOnUpdateWith(array $fields): static
     {
-        return $this->requiredWith($fields, fn (Context $context) => $context->updating());
+        return $this->requiredWith($fields, fn (Context $context): bool => $context->updating());
     }
 
     public function requiredOnCreateWithout(array $fields): static
     {
-        return $this->requiredWithout($fields, fn (Context $context) => $context->creating());
+        return $this->requiredWithout($fields, fn (Context $context): bool => $context->creating());
     }
 
     public function requiredOnUpdateWithout(array $fields): static
     {
-        return $this->requiredWithout($fields, fn (Context $context) => $context->updating());
+        return $this->requiredWithout($fields, fn (Context $context): bool => $context->updating());
     }
 
     public function unique(string $table, string $column, bool $ignorable = false, bool|callable $condition = true): static

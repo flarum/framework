@@ -144,10 +144,20 @@ export default class DiscussionListActivity {
 
     if (this.updates.has(discussion)) return;
 
-    // Already on top, and nothing waiting would be released above it. If
+    // Already on top (below any pinned ones), and nothing waiting would be released above it. If
     // something is waiting, this one has to go with it, or the older activity
     // would end up on top.
-    if (this.updates.isEmpty() && (app as any).discussions.getPages()[0]?.items[0]?.id() === discussion.id()) return;
+    if (this.updates.isEmpty() && app.discussions.isAtTop(discussion)) {
+      // It stays where it is, but once what is pinned changes, its place goes by
+      // this activity.
+      if (app.discussions.isPinned(discussion) || app.discussions.getPages()[0].items[0].id() !== discussion.id()) {
+        app.discussions.moveToTop(discussion);
+      } else if (this.listShown) {
+        m.redraw();
+      }
+
+      return;
+    }
 
     this.updates.push(discussion);
 

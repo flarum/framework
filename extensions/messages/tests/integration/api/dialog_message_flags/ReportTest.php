@@ -38,7 +38,7 @@ class ReportTest extends TestCase
 
         $this->extend(
             (new Extend\Event())
-                ->listen(Created::class, fn (Created $event) => self::$events[] = $event)
+                ->listen(Created::class, fn (Created $event): Created => self::$events[] = $event)
         );
 
         // Fifteen messages between alice and bob: number 5 deleted, 9 a notice.
@@ -134,7 +134,7 @@ class ReportTest extends TestCase
         $snapshot = $this->snapshot(307, 3);
 
         $this->assertEquals([1, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13], array_column($snapshot, 'number'));
-        $this->assertEquals([307], array_column(array_filter($snapshot, fn ($message) => $message['reported']), 'id'));
+        $this->assertEquals([307], array_column(array_filter($snapshot, fn (array $message) => $message['reported']), 'id'));
     }
 
     #[Test]

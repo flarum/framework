@@ -25,7 +25,13 @@ export default class ConfirmModal<CustomAttrs extends IConfirmModalAttrs = IConf
     title(): Mithril.Children;
     protected inner(): Mithril.Children;
     content(): JSX.Element;
+    labelElement(): Element | null;
     oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
+    /**
+     * Also describes the dialog by its message, unless the message is its name:
+     * a screen reader would read it twice.
+     */
+    protected updateLabel(): void;
     onremove(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     /**
      * Answers once the dialog has gone, so the caller can close a modal this one

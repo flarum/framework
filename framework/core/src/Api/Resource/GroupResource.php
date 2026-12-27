@@ -74,7 +74,7 @@ class GroupResource extends AbstractDatabaseResource
             Schema\Str::make('nameSingular')
                 ->description('Name for one member, such as Moderator.')
                 ->requiredOnCreate()
-                ->get(function (Group $group) {
+                ->get(function (Group $group): string {
                     return $this->translateGroupName($group->name_singular);
                 })
                 ->set(function (Group $group, $value) {
@@ -86,7 +86,7 @@ class GroupResource extends AbstractDatabaseResource
             Schema\Str::make('namePlural')
                 ->description('Name for several members, such as Moderators.')
                 ->requiredOnCreate()
-                ->get(function (Group $group) {
+                ->get(function (Group $group): string {
                     return $this->translateGroupName($group->name_plural);
                 })
                 ->set(function (Group $group, $value) {

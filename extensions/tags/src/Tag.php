@@ -262,8 +262,8 @@ class Tag extends AbstractModel
     {
         return collect($user->getPermissions())
             ->map(fn (string $p) => preg_match('/^tag(\d+)\.(.+)$/', $p, $matches) ? $matches : null)
-            ->filter(fn (?array $matches) => $matches && in_array($matches[2], [$permission, "discussion.$permission"], true))
-            ->map(fn (array $matches) => (int) $matches[1])
+            ->filter(fn (?array $matches): bool => $matches && in_array($matches[2], [$permission, "discussion.$permission"], true))
+            ->map(fn (array $matches): int => (int) $matches[1])
             ->values()
             ->all();
     }

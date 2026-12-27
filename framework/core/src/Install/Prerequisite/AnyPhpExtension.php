@@ -31,7 +31,7 @@ class AnyPhpExtension implements PrerequisiteInterface
             }
         }
 
-        $names = Arr::join(array_map(fn (string $extension) => "'$extension'", $this->extensions), ', ', ' or ');
+        $names = Arr::join(array_map(fn (string $extension): string => "'$extension'", $this->extensions), ', ', ' or ');
 
         return new Collection([
             ['message' => "One of the PHP extensions $names is required."],

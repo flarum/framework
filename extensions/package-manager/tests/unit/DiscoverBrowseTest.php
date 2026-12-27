@@ -50,7 +50,7 @@ class DiscoverBrowseTest extends TestCase
     {
         $urls = new \ArrayObject();
 
-        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(function (string $url) use ($urls, $body) {
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(function (string $url) use ($urls, $body): string {
             $urls->append($url);
 
             return $body;
@@ -218,7 +218,7 @@ class DiscoverBrowseTest extends TestCase
     {
         $urls = new \ArrayObject();
 
-        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(function (string $url) use ($urls, $pages) {
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(function (string $url) use ($urls, $pages): string|false {
             $urls->append($url);
             preg_match('/&page=(\d+)/', $url, $m);
 
@@ -235,7 +235,7 @@ class DiscoverBrowseTest extends TestCase
          * screen and mean opposite things: the first ends a search, the second
          * means try again in a minute.
          */
-        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn () => null), new AbandonedList());
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn (): null => null), new AbandonedList());
         $found = $p->search('');
 
         $this->assertSame([], $found['results']);

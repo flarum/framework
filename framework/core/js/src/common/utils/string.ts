@@ -1,8 +1,60 @@
+// `flarum-tsconfig` stops at the ES2020 lib.
+/// <reference lib="es2022.intl" />
+
 /**
  * Truncate a string to the given length, appending ellipses if necessary.
+ *
+ * `length` and `start` count UTF-16 code units, like `String.length`. A
+ * character that either end would cut in half is left out whole, so the result
+ * can be shorter than `length`.
  */
 export function truncate(string: string, length: number, start: number = 0): string {
-  return (start > 0 ? '...' : '') + string.substring(start, start + length) + (string.length > start + length ? '...' : '');
+  const from = characterBoundary(string, start, 'after');
+  const to = Math.max(from, characterBoundary(string, start + length, 'before'));
+
+  return (from > 0 ? '...' : '') + string.slice(from, to) + (to < string.length ? '...' : '');
+}
+
+/**
+ * The first character of a string, whole: an emoji or a letter with its marks
+ * can take up several UTF-16 code units.
+ */
+export function firstCharacter(string: string): string {
+  return string.slice(0, characterBoundary(string, 1, 'after'));
+}
+
+const Segmenter: typeof Intl.Segmenter | undefined = Intl.Segmenter;
+
+let graphemes: Intl.Segmenter | undefined;
+
+/**
+ * The given index, or where the character it falls inside starts (`before`) or
+ * ends (`after`). A character is what a reader sees as one, such as a joined
+ * emoji or a letter with its marks; where the browser has no
+ * `Intl.Segmenter`, a code point.
+ */
+function characterBoundary(string: string, index: number, side: 'before' | 'after'): number {
+  index = Math.floor(index);
+
+  if (index <= 0) return 0;
+  if (index >= string.length) return string.length;
+
+  let start = index;
+  let end = index;
+
+  if (Segmenter) {
+    graphemes ??= new Segmenter(undefined, { granularity: 'grapheme' });
+
+    const character = graphemes.segment(string).containing(index)!;
+
+    start = character.index;
+    end = start + character.segment.length;
+  } else if (string.codePointAt(index - 1)! > 0xffff) {
+    start = index - 1;
+    end = index + 1;
+  }
+
+  return start === index || side === 'before' ? start : end;
 }
 
 /**

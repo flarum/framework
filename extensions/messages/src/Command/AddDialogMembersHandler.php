@@ -75,11 +75,11 @@ class AddDialogMembersHandler
             $actor->assertCan('addMembers', $dialog);
 
             // A hidden Group it has is, to someone who can't see it, one it doesn't.
-            $attached = $dialog->groups()->pluck('groups.id')->map(fn ($id) => (int) $id)->all();
-            $visible = Group::whereVisibleTo($actor)->whereIn('id', $attached)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $attached = $dialog->groups()->pluck('groups.id')->map(fn ($id): int => (int) $id)->all();
+            $visible = Group::whereVisibleTo($actor)->whereIn('id', $attached)->pluck('id')->map(fn ($id): int => (int) $id)->all();
             $groups = $this->newRecipients->groupIds($actor, $command->data['groups'] ?? [], $visible, count($attached));
 
-            $members = $dialog->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+            $members = $dialog->users()->pluck('users.id')->map(fn ($id): int => (int) $id)->all();
             $users = array_values(array_diff($users, $members));
 
             // As for a new conversation: everyone in it but one is a recipient.
@@ -100,11 +100,11 @@ class AddDialogMembersHandler
             // Those who left, or read along through a recipient Group, have a
             // row already: what they had read stays read.
             $states = UserDialogState::query()->where('dialog_id', $dialog->id)->whereIn('user_id', $users)->get();
-            $returning = $states->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+            $returning = $states->pluck('user_id')->map(fn ($id): int => (int) $id)->all();
 
             // Someone who left, or was taken out, isn't brought straight back by
             // whoever they left behind.
-            if ($states->contains(fn (UserDialogState $state) => $state->left_at !== null) && $actor->cannot('removeMembers', $dialog)) {
+            if ($states->contains(fn (UserDialogState $state): bool => $state->left_at !== null) && $actor->cannot('removeMembers', $dialog)) {
                 throw new ValidationException([
                     'users' => $this->translator->trans('flarum-messages.lib.cannot_bring_back_message'),
                 ]);
@@ -116,7 +116,7 @@ class AddDialogMembersHandler
                 ->update(['is_recipient' => true, 'left_at' => null, 'last_notified_message_id' => 0]);
 
             UserDialogState::query()->insert(array_map(
-                fn (int $userId) => ['dialog_id' => $dialog->id, 'user_id' => $userId, 'joined_at' => Carbon::now(), 'is_recipient' => true, 'last_notified_message_id' => 0],
+                fn (int $userId): array => ['dialog_id' => $dialog->id, 'user_id' => $userId, 'joined_at' => Carbon::now(), 'is_recipient' => true, 'last_notified_message_id' => 0],
                 array_values(array_diff($users, $returning))
             ));
 

@@ -19,10 +19,15 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
         row: number;
     } | null;
     protected previousTop: number;
+    /** The first row in view before an update, and how far down the content it started. */
+    protected topRow: HTMLElement | null;
+    protected topRowOffset: number;
     oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
     oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     onbeforeupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     onupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
+    /** How far down the column's content a row starts, wherever it is scrolled to. */
+    protected offsetOf(row: HTMLElement): number;
     onremove(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     view(): JSX.Element;
     controlItems(): ItemList<Mithril.Children>;

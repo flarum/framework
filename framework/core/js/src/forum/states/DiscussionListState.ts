@@ -12,6 +12,14 @@ const globalEventEmitter = new EventEmitter();
 
 export default class DiscussionListState<P extends DiscussionListParams = DiscussionListParams> extends PaginatedListState<Discussion, P> {
   protected extraDiscussions: Discussion[] = [];
+
+  /**
+   * The ids of the discussions that stay above any new activity. Recorded when
+   * the list is loaded or added to, not worked out on every render: reading a
+   * pinned discussion can unpin it, and rows shouldn't move under the reader.
+   */
+  protected pinnedIds: Set<string> = new Set();
+
   protected eventEmitter: EventEmitter;
   protected deletionListener: (discussion: Discussion) => void;
 
@@ -78,6 +86,30 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
     super.clear();
 
     this.extraDiscussions = [];
+    this.pinnedIds = new Set();
+  }
+
+  protected parseResults(page: number, results: ApiResponsePlural<Discussion>): void {
+    super.parseResults(page, results);
+
+    this.recordPinned();
+  }
+
+  protected recordPinned(): void {
+    this.pinnedIds = new Set(
+      this.getAllItems()
+        .filter((discussion) => this.isPinned(discussion))
+        .map((discussion) => discussion.id()!)
+    );
+  }
+
+  /**
+   * Whether the API lists a discussion at the top of this list whatever its
+   * latest activity. Nothing is in core: an extension that pins discussions on
+   * the server overrides this to match, so that new activity goes below them.
+   */
+  public isPinned(discussion: Discussion): boolean {
+    return false;
   }
 
   /**
@@ -108,18 +140,17 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
     // Match by id, not by object reference: realtime hands us a discussion
     // resolved through the store, which is a fresh instance whenever the store
     // no longer holds the one already on screen. A reference check would miss
-    // that copy and leave the discussion showing twice.
+    // that copy and leave it in the list.
     const id = discussion.id();
 
     if (id == null) return;
 
+    // Every page, not only the first that has it: a later one can repeat it
+    // (see DiscussionList), and would bring it back.
     for (const page of this.pages) {
       const index = page.items.findIndex((d) => d.id() === id);
 
-      if (index !== -1) {
-        page.items.splice(index, 1);
-        break;
-      }
+      if (index !== -1) page.items.splice(index, 1);
     }
 
     const index = this.extraDiscussions.findIndex((d) => d.id() === id);
@@ -132,13 +163,47 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
   }
 
   /**
-   * Add a discussion to the top of the list.
+   * Add a discussion to the top of the list, below any pinned ones unless it is
+   * pinned too. Takes it off every other list; see `moveToTop()`.
    */
   addDiscussion(discussion: Discussion): void {
     this.removeDiscussion(discussion);
+    this.putOnTop(discussion);
+  }
+
+  /**
+   * What `addDiscussion()` does, within this list only.
+   */
+  public moveToTop(discussion: Discussion): void {
+    this.deleteDiscussion(discussion);
+    this.putOnTop(discussion);
+  }
+
+  protected putOnTop(discussion: Discussion): void {
     this.extraDiscussions.unshift(discussion);
+    this.recordPinned();
 
     m.redraw();
+  }
+
+  /**
+   * Whether a discussion is already where `moveToTop()` would put it.
+   */
+  public isAtTop(discussion: Discussion): boolean {
+    const id = discussion.id();
+    const pinned = this.isPinned(discussion);
+    let first: Discussion | undefined;
+
+    for (const item of this.getAllItems()) {
+      const itemIsPinned = this.isPinned(item);
+
+      // Pinned since the list last moved: it would go above this one.
+      if (itemIsPinned && item.id() !== id && !this.pinnedIds.has(item.id()!)) return false;
+
+      if (pinned || !itemIsPinned) first ??= item;
+    }
+
+    return first?.id() === id;
   }
 
   /**
@@ -146,11 +211,8 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
    *
    * `refresh()` empties `extraDiscussions`, because it routes through
    * `clear()`. `revalidate()` deliberately does not clear anything before it
-   * asks the API, so it rebuilds `pages` and leaves `extraDiscussions` alone —
-   * and the first page it gets back contains exactly the discussions realtime
-   * put there, since a new post is what moved them to the top. Left unhandled
-   * they render from both places at once, which is what a reader coming back
-   * to an idle tab sees as a duplicate.
+   * asks the API, so a discussion realtime added can be in the new `pages` too.
+   * Its added copy goes, or it would stay at the top whatever the API's order.
    *
    * Only the ids the new pages actually contain are dropped. A revalidation
    * that failed resolves rather than rejecting and leaves `pages` untouched,
@@ -176,17 +238,24 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
   public getPages(): Page<Discussion>[] {
     const pages = super.getPages();
 
-    if (this.extraDiscussions.length) {
-      return [
-        {
-          number: -1,
-          items: this.extraDiscussions,
-        },
-        ...pages,
-      ];
-    }
+    if (!this.extraDiscussions.length) return pages;
 
-    return pages;
+    if (!this.pinnedIds.size) return [{ number: -1, items: this.extraDiscussions }, ...pages];
+
+    const isPinned = (discussion: Discussion) => this.pinnedIds.has(discussion.id()!);
+    const isNotPinned = (discussion: Discussion) => !isPinned(discussion);
+
+    return [
+      {
+        number: -1,
+        items: [
+          ...this.extraDiscussions.filter(isPinned),
+          ...pages.flatMap((page) => page.items.filter(isPinned)),
+          ...this.extraDiscussions.filter(isNotPinned),
+        ],
+      },
+      ...pages.map((page) => (page.items.some(isPinned) ? { ...page, items: page.items.filter(isNotPinned) } : page)),
+    ];
   }
 
   /**

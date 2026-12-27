@@ -186,7 +186,7 @@ class TagFilterTest extends TestCase
         // on the slug column to look up tag IDs from slugs.
         $slugResolutionQueries = array_filter(
             $log,
-            fn (array $q) => str_contains($q['query'], '"slug"') || str_contains($q['query'], '`slug`')
+            fn (array $q): bool => str_contains($q['query'], '"slug"') || str_contains($q['query'], '`slug`')
         );
 
         $this->assertCount(

@@ -278,6 +278,33 @@ class ComposerState {
   }
 
   /**
+   * Whether the composer is open over the whole screen, rather than docked,
+   * minimized or hidden.
+   */
+  coversScreen(): boolean {
+    return this.position === ComposerState.Position.FULLSCREEN || (this.position === ComposerState.Position.NORMAL && app.screen() === 'phone');
+  }
+
+  /**
+   * Whether the composer covers a screen with too little of it visible for the
+   * usual spacing, as on a phone held sideways with its soft keyboard up.
+   */
+  isCompact(): boolean {
+    return this.coversScreen() && this.visibleHeight() < 250;
+  }
+
+  /**
+   * The height of the screen that a soft keyboard leaves visible. Browsers
+   * shrink only the visual viewport for it, not the window.
+   */
+  protected visibleHeight(): number {
+    const viewport = window.visualViewport;
+
+    // Zooming in shrinks the visual viewport too, but the composer should stay the size it was.
+    return viewport ? Math.round(viewport.height * viewport.scale) : $(window).height()!;
+  }
+
+  /**
    * Whether the screen is wider than a phone's but too short for the page and
    * a docked composer to share it, as on a phone held sideways.
    */
@@ -431,12 +458,11 @@ class ComposerState {
    */
   computedHeight(): number | string {
     // If the composer is minimized, then we don't want to set a height; we'll
-    // let the CSS decide how high it is. If it's fullscreen, then we need to
-    // make it as high as the window.
+    // let the CSS decide how high it is.
     if (this.position === ComposerState.Position.MINIMIZED) {
       return '';
-    } else if (this.position === ComposerState.Position.FULLSCREEN) {
-      return $(window).height()!;
+    } else if (this.coversScreen()) {
+      return this.visibleHeight();
     }
 
     // Otherwise, if it's normal or hidden, then we use the intended height.

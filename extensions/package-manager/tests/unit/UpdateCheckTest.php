@@ -211,7 +211,7 @@ class UpdateCheckTest extends TestCase
 
         $result = $check->refresh(
             ['vendor/branchy' => 'dev-main', 'vendor/tagged' => '1.0.0'],
-            fn (string $name) => $name === 'vendor/tagged' ? ['1.0.0', '1.1.0'] : null
+            fn (string $name): ?array => $name === 'vendor/tagged' ? ['1.0.0', '1.1.0'] : null
         );
 
         $this->assertSame(['vendor/branchy'], $result['tracking']);
@@ -227,7 +227,7 @@ class UpdateCheckTest extends TestCase
 
         $check->refresh(
             ['vendor/branchy' => 'dev-main', 'vendor/other' => '1.x-dev'],
-            function (string $name) use (&$asked) {
+            function (string $name) use (&$asked): null {
                 $asked[] = $name;
 
                 return null;
@@ -242,7 +242,7 @@ class UpdateCheckTest extends TestCase
     {
         $check = new UpdateCheck($this->cache, new \GuzzleHttp\Client());
 
-        $result = $check->refresh(['vendor/private' => '1.0.0'], fn () => null);
+        $result = $check->refresh(['vendor/private' => '1.0.0'], fn (): null => null);
 
         $this->assertSame(['vendor/private'], $result['uncheckable']);
         $this->assertSame([], $result['tracking']);
@@ -258,7 +258,7 @@ class UpdateCheckTest extends TestCase
         $dir = sys_get_temp_dir().'/mw-fresh-'.bin2hex(random_bytes(6));
         $check = new UpdateCheck($dir.'/extension-manager/updates.json', new \GuzzleHttp\Client());
 
-        $check->refresh(['a/b' => '1.0.0'], fn () => ['1.0.0', '1.1.0']);
+        $check->refresh(['a/b' => '1.0.0'], fn (): array => ['1.0.0', '1.1.0']);
 
         $this->assertSame(['from' => '1.0.0', 'to' => '1.1.0'], $check->cached()['updates']['a/b'] ?? null);
         $this->assertFalse($check->isStale());
@@ -358,7 +358,7 @@ class UpdateCheckTest extends TestCase
         $result = $this->check()->refresh(
             ['acme/paid' => '1.0.0'],
             $this->feed(['acme/paid' => ['1.0.0', '1.1.0']]),
-            fn (string $name) => $name === 'acme/paid' ? ['1.1.0' => 'https://github.com/acme/paid/releases/tag/1.1.0'] : [],
+            fn (string $name): array => $name === 'acme/paid' ? ['1.1.0' => 'https://github.com/acme/paid/releases/tag/1.1.0'] : [],
         );
 
         $this->assertSame('https://github.com/acme/paid/releases/tag/1.1.0', $result['updates']['acme/paid']['notes']);
@@ -455,7 +455,7 @@ class UpdateCheckTest extends TestCase
     {
         $base = $this->site(['require' => ['flarum/core' => '^2.0', 'acme/thing' => '^1.0']], ['acme/thing' => '1.0.0']);
 
-        $check = new UpdateCheck($this->cache, FakeHttp::client(fn (string $url) => str_contains($url, 'acme/thing')
+        $check = new UpdateCheck($this->cache, FakeHttp::client(fn (string $url): string|false|null => str_contains($url, 'acme/thing')
             ? json_encode(['packages' => ['acme/thing' => [['version' => '1.1.0-RC1'], ['version' => '1.0.0']]]])
             : null));
 
@@ -530,7 +530,7 @@ class UpdateCheckTest extends TestCase
             'acme/fits' => ['from' => '1.0.0', 'to' => '1.1.0', 'core' => '^2.1'],
         ]]));
 
-        $result = $this->check()->refresh(['flarum/core' => 'v2.1.0', 'acme/new' => '1.0.0', 'acme/fits' => '1.0.0'], fn () => false);
+        $result = $this->check()->refresh(['flarum/core' => 'v2.1.0', 'acme/new' => '1.0.0', 'acme/fits' => '1.0.0'], fn (): bool => false);
 
         $this->assertSame(['acme/fits'], array_keys($result['updates']));
     }
@@ -558,7 +558,7 @@ class UpdateCheckTest extends TestCase
             }
         };
 
-        $check = new UpdateCheck($this->cache, FakeHttp::client(fn () => null));
+        $check = new UpdateCheck($this->cache, FakeHttp::client(fn (): null => null));
         $result = $check->refreshWith(['flarum/core' => 'v2.1.0', 'acme/paid' => '1.0.0'], $protected);
 
         $this->assertSame(['from' => '1.0.0', 'to' => '1.0.1', 'core' => '^2.1'], $result['updates']['acme/paid']);
@@ -621,7 +621,7 @@ class UpdateCheckTest extends TestCase
         $check = $this->check();
         $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], $this->feed(['a/b' => ['1.1.0'], 'c/d' => ['1.2.0']]));
 
-        $result = $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], fn (string $name) => $name === 'a/b' ? false : ['1.0.0']);
+        $result = $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], fn (string $name): bool|array => $name === 'a/b' ? false : ['1.0.0']);
 
         $this->assertSame(['from' => '1.0.0', 'to' => '1.1.0'], $result['updates']['a/b'] ?? null);
         $this->assertArrayNotHasKey('c/d', $result['updates'], 'answered: up to date now, so dropped');
@@ -636,7 +636,7 @@ class UpdateCheckTest extends TestCase
         $check = $this->check();
         $check->refresh(['a/b' => '1.0.0'], $this->feed(['a/b' => ['1.1.0']]));
 
-        $result = $check->refresh(['a/b' => '1.0.0'], fn () => null);
+        $result = $check->refresh(['a/b' => '1.0.0'], fn (): null => null);
 
         $this->assertSame([], $result['updates']);
         $this->assertSame(['a/b'], $result['uncheckable']);
@@ -648,7 +648,7 @@ class UpdateCheckTest extends TestCase
         $check = $this->check();
         $check->refresh(['a/b' => '1.0.0', 'gone/pkg' => '1.0.0'], $this->feed(['a/b' => ['1.1.0'], 'gone/pkg' => ['2.0.0']]));
 
-        $result = $check->refresh(['a/b' => '1.0.0'], fn () => false);
+        $result = $check->refresh(['a/b' => '1.0.0'], fn (): bool => false);
 
         $this->assertSame(['a/b'], array_keys($result['updates']));
     }
@@ -659,7 +659,7 @@ class UpdateCheckTest extends TestCase
         $check = $this->check();
         $check->refresh(['a/b' => '1.0.0'], $this->feed(['a/b' => ['1.1.0']]));
 
-        $result = $check->refresh(['a/b' => 'dev-main'], fn () => false);
+        $result = $check->refresh(['a/b' => 'dev-main'], fn (): bool => false);
 
         $this->assertSame([], $result['updates']);
         $this->assertSame(['a/b'], $result['tracking']);
@@ -688,7 +688,7 @@ class UpdateCheckTest extends TestCase
             }
         };
 
-        $check = new UpdateCheck($this->cache, FakeHttp::client(fn () => null));
+        $check = new UpdateCheck($this->cache, FakeHttp::client(fn (): null => null));
         $result = $check->refreshWith(['acme/paid' => '1.0.0', 'acme/public' => '1.0.0'], $protected);
 
         $this->assertSame(['from' => '1.0.0', 'to' => '1.1.0'], $result['updates']['acme/paid']);
@@ -705,7 +705,7 @@ class UpdateCheckTest extends TestCase
         $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], $this->feed(['a/b' => ['1.1.0'], 'c/d' => ['1.2.0']]));
         $asked = [];
 
-        $result = $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], function (string $name) use (&$asked) {
+        $result = $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], function (string $name) use (&$asked): array {
             $asked[] = $name;
 
             return ['1.0.0'];
@@ -725,7 +725,7 @@ class UpdateCheckTest extends TestCase
         $check = $this->check();
         $seen = null;
 
-        $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], function (string $name) use (&$seen) {
+        $check->refresh(['a/b' => '1.0.0', 'c/d' => '1.0.0'], function (string $name) use (&$seen): array {
             if ($name === 'c/d') {
                 $seen = UpdateCheck::cachedIn($this->cache)['updates'] ?? null;
             }
@@ -764,7 +764,7 @@ class UpdateCheckTest extends TestCase
     /** @param array<string,list<array<string,mixed>>> $packages minified p2 entries per package */
     private function packagist(array $packages): \GuzzleHttp\ClientInterface
     {
-        return FakeHttp::client(function (string $url) use ($packages) {
+        return FakeHttp::client(function (string $url) use ($packages): ?string {
             foreach ($packages as $name => $entries) {
                 if (str_contains($url, '/p2/'.$name.'.json')) {
                     return (string) json_encode(['packages' => [$name => $entries]]);
@@ -799,7 +799,7 @@ class UpdateCheckTest extends TestCase
         @mkdir($base);
         file_put_contents($base.'/composer.json', json_encode($composerJson));
         file_put_contents($base.'/composer.lock', json_encode(['packages' => array_map(
-            fn (string $name, string $version) => ['name' => $name, 'version' => $version, 'type' => 'flarum-extension'],
+            fn (string $name, string $version): array => ['name' => $name, 'version' => $version, 'type' => 'flarum-extension'],
             array_keys($installed),
             array_values($installed)
         )]));

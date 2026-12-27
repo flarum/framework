@@ -146,7 +146,7 @@ class Assets
      */
     protected function getUrls(array $compilers): array
     {
-        return array_filter(array_map(function (CompilerInterface $compiler) {
+        return array_filter(array_map(function (CompilerInterface $compiler): ?string {
             return $compiler->getUrl();
         }, $compilers));
     }

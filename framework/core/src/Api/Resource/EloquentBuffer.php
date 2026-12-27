@@ -94,7 +94,7 @@ abstract class EloquentBuffer
         // keys). Passing them to Laravel's load()/loadAggregate() would crash
         // when mapping query results back to the collection.
         $collection = $model->newCollection($models)
-            ->filter(fn (Model $m) => $m->exists && $m->getKey() !== null);
+            ->filter(fn (Model $m): bool => $m->exists && $m->getKey() !== null);
 
         self::setBuffer($model, $relationName, $aggregate, []);
 

@@ -158,7 +158,7 @@ class SearchDriver implements ExtenderInterface
             return $oldDescriptions;
         });
 
-        $container->extend('flarum.search.drivers', function (array $oldDrivers) {
+        $container->extend('flarum.search.drivers', function (array $oldDrivers): array {
             $oldDrivers[$this->driverClass] = array_merge(
                 $oldDrivers[$this->driverClass] ?? [],
                 $this->searchers
@@ -167,7 +167,7 @@ class SearchDriver implements ExtenderInterface
             return $oldDrivers;
         });
 
-        $container->extend('flarum.search.fulltext', function (array $oldFulltextFilters) {
+        $container->extend('flarum.search.fulltext', function (array $oldFulltextFilters): array {
             foreach ($this->fulltext as $searcherClass => $fulltextClass) {
                 $oldFulltextFilters[$searcherClass] = $fulltextClass;
             }
@@ -175,12 +175,12 @@ class SearchDriver implements ExtenderInterface
             return $oldFulltextFilters;
         });
 
-        $container->extend('flarum.search.filters', function (array $oldFilters) {
+        $container->extend('flarum.search.filters', function (array $oldFilters): array {
             foreach ($this->filters as $searcherClass => $filters) {
                 // Start by removing any filters that will be replaced.
                 $oldFilters[$searcherClass] = array_filter(
                     $oldFilters[$searcherClass] ?? [],
-                    function ($filter) use ($filters) {
+                    function ($filter) use ($filters): bool {
                         return ! in_array($filter, Arr::pluck($filters, 'replace'));
                     }
                 );
@@ -195,7 +195,7 @@ class SearchDriver implements ExtenderInterface
             return $oldFilters;
         });
 
-        $container->extend('flarum.search.mutators', function (array $oldMutators) {
+        $container->extend('flarum.search.mutators', function (array $oldMutators): array {
             foreach ($this->mutators as $searcherClass => $mutators) {
                 $oldMutators[$searcherClass] = array_merge(
                     $oldMutators[$searcherClass] ?? [],

@@ -38,7 +38,7 @@ class AccessToken implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.http.access_token_types', function (array $existing) {
+        $container->extend('flarum.http.access_token_types', function (array $existing): array {
             return array_merge($existing, $this->types);
         });
     }

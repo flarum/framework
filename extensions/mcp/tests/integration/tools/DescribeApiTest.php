@@ -56,7 +56,7 @@ class DescribeApiTest extends McpTestCase
         $admin = $this->bearer($this->developerToken(1));
         $member = $this->bearer($this->developerToken(2));
 
-        $attributes = fn (array $auth, string $type) => array_column(
+        $attributes = fn (array $auth, string $type): array => array_column(
             $this->toolOutput($this->callTool('describe_api', ['type' => $type], $auth))['attributes'],
             'name'
         );
@@ -85,7 +85,7 @@ class DescribeApiTest extends McpTestCase
     #[Test]
     public function operations_the_actor_is_refused_are_not_listed(): void
     {
-        $operations = fn (int $userId) => array_column(
+        $operations = fn (int $userId): array => array_column(
             $this->toolOutput($this->callTool('describe_api', [], $this->bearer($this->developerToken($userId))))['types'],
             'operations',
             'type'

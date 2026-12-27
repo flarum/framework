@@ -42,7 +42,7 @@ class ResourceMetadataController implements RequestHandlerInterface
 
         $forum = $this->url->to('forum');
 
-        return $this->servers->cors()->process($request, new CallbackHandler(fn () => new JsonResponse([
+        return $this->servers->cors()->process($request, new CallbackHandler(fn (): JsonResponse => new JsonResponse([
             'resource' => $forum->route('mcp'),
             'authorization_servers' => [rtrim($forum->base(), '/')],
             'scopes_supported' => [McpContext::SCOPE_READ, McpContext::SCOPE_WRITE],
