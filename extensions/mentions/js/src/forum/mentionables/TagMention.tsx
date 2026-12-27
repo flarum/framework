@@ -5,6 +5,7 @@ import type Tag from 'ext:flarum/tags/common/models/Tag';
 import type Mithril from 'mithril';
 import MentionableModel from './MentionableModel';
 import type HashMentionFormat from './formats/HashMentionFormat';
+import tagMentionSlug from '../utils/tagMentionSlug';
 
 export default class TagMention extends MentionableModel<Tag, HashMentionFormat> {
   type(): string {
@@ -25,7 +26,7 @@ export default class TagMention extends MentionableModel<Tag, HashMentionFormat>
    * forTag(tag) // Tag display name is 'Tag', tag ID is 5
    */
   public replacement(tag: Tag): string {
-    return this.format.format(tag.slug());
+    return this.format.format(tagMentionSlug(tag));
   }
 
   matches(model: Tag, typed: string): boolean {
