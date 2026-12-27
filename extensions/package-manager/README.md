@@ -196,6 +196,12 @@ developers work — replacing it would leave your forum running a downloaded cop
 while you carry on editing a directory nothing reads. Those are labelled *local
 checkout* and offered no buttons.
 
+**It does not install or update a package that has no download:** one on a git
+host Composer does not know, a metapackage without a download, or one from a
+path repository. The run stops while it is still planning, changes nothing, and
+prints the commands to run on the command line instead. An author on another git
+host can avoid this by declaring a `dist` in the package's `composer.json`.
+
 **It does not flip symlinks between prepared slots.** This was planned, and
 measurement killed it: `opcache.revalidate_path` is off by default, so PHP
 resolves a symlink once and caches the result, and `realpath_cache_ttl` holds the

@@ -64,6 +64,9 @@ class ComposerSteps implements Steps
     /** A cache reset asked of the web server went unanswered: see clearWebCache(). */
     protected bool $webDoesNotAnswer = false;
 
+    /** @var array<string,string> what raisePins() changed in composer.json, package => version */
+    protected array $raisedPins = [];
+
     public const SWAP = 'put the new files in place';
 
     public const BRIDGE_STARTED = SwapFinisher::BRIDGE_STARTED;
@@ -299,10 +302,9 @@ class ComposerSteps implements Steps
         $changes = (new LockDiff())->between($before, $after);
 
         /*
-         * Before plan.json and before anything is downloaded: a package with
-         * nothing to download would otherwise fail in apply, after every
-         * other package had been fetched. The throw puts both manifests back
-         * (see doItem).
+         * Before plan.json and before anything is downloaded: nothing can
+         * fetch these packages, and the plan cannot be applied without them.
+         * The throw puts both manifests back (see doItem).
          */
         $missing = (new LockDiff())->withoutDownload($changes, $after);
 
@@ -349,47 +351,63 @@ class ComposerSteps implements Steps
     }
 
     /**
-     * Why, then the Composer commands for what was asked for (not for a
-     * dependency the restored manifests may not even name), with any
-     * requirement this run was allowed to raise. Each command on a line of
-     * its own, because the error box does not wrap.
+     * Why, then the commands for what was asked for (not for a dependency the
+     * restored manifests may not even name), with any requirement this run
+     * raised. Each command on a line of its own, because the error box does
+     * not wrap.
      *
      * @param array<string,array<string,mixed>> $missing
      */
     protected function noDownload(array $missing): string
     {
         $paths = array_keys(array_filter($missing, fn (array $package): bool => LockDiff::isPath($package)));
-        $git = array_values(array_diff(array_keys($missing), $paths));
-        // Asked for together with others ("update all"): those can still go one at a time.
+        $meta = array_keys(array_filter($missing, fn (array $package): bool => ! LockDiff::isPath($package) && ($package['type'] ?? '') === 'metapackage'));
+        $git = array_values(array_diff(array_keys($missing), $paths, $meta));
+        // Asked for together with others ("update all"): those may go one at a time.
         $asked = array_intersect($this->requested, array_keys($missing));
         $others = $this->mode === 'update' && $asked !== [] ? array_diff($this->requested, $asked) : [];
-        $commands = self::wayOut($this->mode, $this->requested, $this->repin);
+        $commands = self::wayOut($this->mode, $this->requested, $this->raisedPins);
+        $composer = count(array_filter($commands, fn (string $command): bool => str_starts_with($command, 'composer ')));
 
         $why = implode(' ', array_filter([
             $git === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_download', ['packages' => implode(', ', $git), 'count' => count($git)]),
+            $meta === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_download_metapackage', ['packages' => implode(', ', $meta), 'count' => count($meta)]),
             $paths === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_download_path', ['packages' => implode(', ', $paths), 'count' => count($paths)]),
             $others === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_download_one_by_one'),
-            $this->translator->trans('flarum-extension-manager.api.composer.no_download_way_out', ['count' => count($commands)]),
+            $composer === count($commands)
+                ? $this->translator->trans('flarum-extension-manager.api.composer.no_download_way_out', ['count' => $composer])
+                : $this->translator->trans('flarum-extension-manager.api.composer.no_download_way_out_then_flarum'),
         ]));
 
         return wordwrap($why, 80)."\n\n".implode("\n", $commands);
     }
 
     /**
+     * The commands that make the change this run was asked for, with the
+     * Composer options the run passes that decide what moves. The options
+     * that are only there because the run installs the files itself
+     * (--no-install, --no-scripts, --no-plugins) are left out.
+     *
+     * An update or a removal ends with the migrations and the cache clear the
+     * run would have done after it. An install does not: the new extension is
+     * not enabled yet, and enabling it does both.
+     *
      * @param list<string> $requested
-     * @param array<string,string> $repin
+     * @param array<string,string> $raised requirements the run raised, package => version
      * @return list<string>
      */
-    public static function wayOut(string $mode, array $requested, array $repin = []): array
+    public static function wayOut(string $mode, array $requested, array $raised = []): array
     {
         $names = implode(' ', $requested);
+        $then = ['php flarum migrate', 'php flarum cache:clear'];
 
         return match ($mode) {
             'install' => ["composer require $names"],
-            'remove' => ["composer remove $names"],
+            'remove' => ["composer remove $names --no-update-with-dependencies", ...$then],
             default => [
-                ...($repin === [] ? [] : ['composer require --no-update '.implode(' ', array_map(fn (string $package, string $version): string => '"'.$package.':'.$version.'"', array_keys($repin), $repin))]),
+                ...($raised === [] ? [] : ['composer require --no-update '.implode(' ', array_map(fn (string $package, string $version): string => '"'.$package.':'.$version.'"', array_keys($raised), $raised))]),
                 "composer update $names --with-dependencies",
+                ...$then,
             ],
         };
     }
@@ -705,6 +723,7 @@ class ComposerSteps implements Steps
             }
 
             $json['require'][$package] = $version;
+            $this->raisedPins[$package] = $version;
             $raised[] = $this->translator->trans('flarum-extension-manager.api.composer.pin_raised', ['package' => $package, 'version' => $version, 'current' => $current]);
         }
 

@@ -25,11 +25,11 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 /**
- * A package with a git source and no dist in the lock, as Composer records
- * every package on a git host it does not know (kbexit/warble on a Forgejo,
- * flarum/framework#5995). It used to be planned, never fetched, and fail in
- * apply with "Nothing staged … fetch must run before apply". Now the plan
- * stops before anything is downloaded and says what to run instead.
+ * Packages the plan cannot download: a git source and no dist in the lock, as
+ * Composer records every package on a git host it does not know (kbexit/warble
+ * on a Forgejo, flarum/framework#5995), a metapackage without a dist, or a
+ * path repository. The plan stops before anything is downloaded, puts both
+ * manifests back, and says what to run on the command line instead.
  */
 class SourceOnlyPackageTest extends TestCase
 {
@@ -85,7 +85,7 @@ class SourceOnlyPackageTest extends TestCase
         $message = $this->refused(['kbexit/warble'], 'update');
 
         $this->assertSame(
-            "The author of kbexit/warble publishes no download for it, and Composer needs git\non the server to install it. Nothing was downloaded or changed. To make this\nchange, run this with Composer on the command line instead:\n\ncomposer update kbexit/warble --with-dependencies",
+            "The author of kbexit/warble publishes no download for it, and Composer needs git\non the server to install it. Nothing was downloaded or changed. To make this\nchange, run these on the command line instead, in this order. The two after\nComposer run the new code's migrations and clear Flarum's cache:\n\ncomposer update kbexit/warble --with-dependencies\nphp flarum migrate\nphp flarum cache:clear",
             $message
         );
         $this->assertSame($json, file_get_contents($this->dir.'/project/composer.json'), 'composer.json is put back');
@@ -121,7 +121,25 @@ class SourceOnlyPackageTest extends TestCase
         $this->assertStringEndsWith("\n\ncomposer require acme/local", $message);
     }
 
-    /** On 2.x it was planned, never fetched, and failed in apply like the rest. */
+    /** Each kind gets its own reason, and an install needs no Flarum commands after Composer. */
+    public function test_a_git_source_a_metapackage_and_a_path_repository_together_each_get_their_reason(): void
+    {
+        $local = $this->dir.'/local';
+        mkdir($local);
+        file_put_contents($local.'/composer.json', json_encode(['name' => 'acme/local', 'version' => '1.0.0']));
+        $this->project(extra: [
+            ['type' => 'path', 'url' => $local, 'options' => ['symlink' => false]],
+            ['type' => 'package', 'package' => [['name' => 'acme/meta', 'version' => '1.0.0', 'type' => 'metapackage', 'require' => (object) []]]],
+        ]);
+
+        $message = $this->refused(['kbexit/warble', 'acme/meta', 'acme/local'], 'install');
+
+        $this->assertSame(
+            "The author of kbexit/warble publishes no download for it, and Composer needs git\non the server to install it. acme/meta is a metapackage without a download, which\nthe Extension Manager can't install or update yet. acme/local comes from a\nfolder on this server (a path repository), which the Extension Manager does not\ninstall from. Nothing was downloaded or changed. To make this change, run this\nwith Composer on the command line instead:\n\ncomposer require kbexit/warble acme/meta acme/local",
+            $message
+        );
+    }
+
     public function test_a_metapackage_without_a_download_stops_the_plan_and_both_files_are_put_back(): void
     {
         $meta = fn (string $version): array => ['name' => 'acme/meta', 'version' => $version, 'type' => 'metapackage', 'require' => (object) []];
@@ -135,8 +153,9 @@ class SourceOnlyPackageTest extends TestCase
 
         $message = $this->refused(['acme/meta'], 'update');
 
-        $this->assertStringStartsWith('The author of acme/meta publishes no download for it', $message);
-        $this->assertStringEndsWith("\n\ncomposer update acme/meta --with-dependencies", $message);
+        $this->assertStringStartsWith("acme/meta is a metapackage without a download, which the Extension Manager can't\ninstall or update yet.", $message);
+        $this->assertStringNotContainsString('git', $message);
+        $this->assertStringEndsWith("\n\ncomposer update acme/meta --with-dependencies\nphp flarum migrate\nphp flarum cache:clear", $message);
         $this->assertSame($json, file_get_contents($this->dir.'/project/composer.json'));
         $this->assertSame($lock, file_get_contents($this->dir.'/project/composer.lock'));
         $this->assertFileDoesNotExist($this->dir.'/work/plan.json');
@@ -164,40 +183,51 @@ class SourceOnlyPackageTest extends TestCase
 
     /**
      * "Update all" asks for every extension with a newer version at once, so
-     * one of these with a new version stops it every time. The others can
-     * still be updated from their own cards.
+     * one of these with a new version stops it every time. It is an update,
+     * so its commands end with the same two Flarum commands.
      */
-    public function test_update_all_with_one_of_them_says_the_others_can_go_one_at_a_time(): void
+    public function test_update_all_with_one_of_them_suggests_trying_the_others_one_at_a_time(): void
     {
         $this->project(installed: '2.0.0', normalUpdate: true);
 
         $message = $this->refused(['acme/normal', 'kbexit/warble'], 'update');
 
         $this->assertStringStartsWith('The author of kbexit/warble publishes no download for it', $message);
-        $this->assertStringContainsString('The other extensions can still be updated here one at a time.', str_replace("\n", ' ', $message));
-        $this->assertStringEndsWith("\n\ncomposer update acme/normal kbexit/warble --with-dependencies", $message);
+        $this->assertStringContainsString('You can try updating the others one at a time.', str_replace("\n", ' ', $message));
+        $this->assertStringEndsWith("\n\ncomposer update acme/normal kbexit/warble --with-dependencies\nphp flarum migrate\nphp flarum cache:clear", $message);
 
         // And one at a time works.
         $this->steps(['acme/normal'], 'update')->doItem('plan', 'work out what changes', new Run('r2'));
         $this->assertSame(['acme/normal'], array_column($this->plan()['changes'], 'package'));
     }
 
-    public function test_the_way_out_names_what_was_asked_for_with_any_pin_raised(): void
+    /**
+     * The same Composer options the run passes that decide what moves, and
+     * none of the ones that are only there because the run installs the files
+     * itself (--no-install, --no-scripts, --no-plugins).
+     */
+    public function test_the_way_out_uses_the_options_the_run_uses(): void
     {
-        $this->assertSame(['composer update acme/normal --with-dependencies'], ComposerSteps::wayOut('update', ['acme/normal']));
-        $this->assertSame(['composer require --no-update "acme/normal:2.0.0"', 'composer update acme/normal --with-dependencies'], ComposerSteps::wayOut('update', ['acme/normal'], ['acme/normal' => '2.0.0']));
-        $this->assertSame(['composer require acme/a acme/b'], ComposerSteps::wayOut('install', ['acme/a', 'acme/b']));
-        $this->assertSame(['composer remove acme/a'], ComposerSteps::wayOut('remove', ['acme/a']));
+        $then = ['php flarum migrate', 'php flarum cache:clear'];
 
+        $this->assertSame(['composer update acme/normal --with-dependencies', ...$then], ComposerSteps::wayOut('update', ['acme/normal']));
+        $this->assertSame(['composer require --no-update "acme/normal:2.0.0"', 'composer update acme/normal --with-dependencies', ...$then], ComposerSteps::wayOut('update', ['acme/normal'], ['acme/normal' => '2.0.0']));
+        $this->assertSame(['composer require acme/a acme/b'], ComposerSteps::wayOut('install', ['acme/a', 'acme/b']));
+        $this->assertSame(['composer remove acme/a --no-update-with-dependencies', ...$then], ComposerSteps::wayOut('remove', ['acme/a']));
+    }
+
+    public function test_the_way_out_names_what_was_asked_for_and_only_the_pins_the_run_raised(): void
+    {
         // A dependency that only the new version brings in is not what to run Composer on.
         $this->project(installed: '2.0.0', normalNeedsDep: true);
-        $this->repin = ['acme/normal' => '2.0.0'];
+        // kbexit/dep is not a requirement of the site, so the run does not raise it, and neither may the command.
+        $this->repin = ['acme/normal' => '2.0.0', 'kbexit/dep' => '1.0.0'];
 
         $message = $this->refused(['acme/normal'], 'update');
 
         $this->assertStringStartsWith('The author of kbexit/dep publishes no download for it', $message);
         $this->assertStringNotContainsString('one at a', $message, 'the package that was asked for is the one that needs it');
-        $this->assertStringEndsWith("these with Composer on the command line instead:\n\ncomposer require --no-update \"acme/normal:2.0.0\"\ncomposer update acme/normal --with-dependencies", $message);
+        $this->assertStringEndsWith("\n\ncomposer require --no-update \"acme/normal:2.0.0\"\ncomposer update acme/normal --with-dependencies\nphp flarum migrate\nphp flarum cache:clear", $message);
     }
 
     /** @param list<string> $packages */

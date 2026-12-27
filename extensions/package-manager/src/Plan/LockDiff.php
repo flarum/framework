@@ -112,10 +112,9 @@ class LockDiff
     /**
      * The packages this plan adds or moves that have nothing to download: a
      * git source only, as Composer records every package on a git host it
-     * does not know, or a folder on this server (a path repository). Nothing
-     * fetches them, and apply used to fail on them with "Nothing staged",
-     * putting the whole run back. A metapackage without a dist failed the
-     * same way, so it is stopped too.
+     * does not know, a metapackage without a dist, or a folder on this server
+     * (a path repository). The fetch phase cannot get them, and apply needs
+     * every changed package staged.
      *
      * @param list<Change> $changes
      * @param array<string,mixed> $after
