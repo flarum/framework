@@ -10,6 +10,11 @@ import reply from '../utils/reply';
 const VIEWPORT_MARGIN = 10;
 
 /**
+ * The space between the button and text selected with a mouse.
+ */
+const MOUSE_GAP = 5;
+
+/**
  * Fallback clearance for a native menu when the button cannot fit on the
  * selected line without covering its text.
  */
@@ -25,6 +30,19 @@ function fixedHeaderBottom() {
     .toArray()
     .filter((header) => getComputedStyle(header).position === 'fixed')
     .reduce((bottom, header) => Math.max(bottom, header.getBoundingClientRect().bottom), 0);
+}
+
+/**
+ * The top edge of the composer while it covers the bottom of the page, or the
+ * bottom of the window.
+ */
+function composerTop() {
+  const composer = document.querySelector('#composer .Composer.visible');
+
+  // While its editor loads, the composer has the class but isn't displayed.
+  if (!composer?.getClientRects().length) return window.innerHeight;
+
+  return Math.min(composer.getBoundingClientRect().top, window.innerHeight);
 }
 
 export default class PostQuoteButton extends Fragment {
@@ -74,16 +92,43 @@ export default class PostQuoteButton extends Fragment {
     $(document).off('mouseup', this.hideHandler).on('mouseup', this.hideHandler);
   }
 
-  showStart(left, top) {
-    const $this = this.$();
+  /**
+   * The highest and the lowest the button's top can be with all of it in view,
+   * clear of the header and the composer.
+   */
+  verticalBounds() {
+    const viewport = window.visualViewport;
+    const top = Math.max(viewport ? viewport.offsetTop : 0, fixedHeaderBottom());
+    const bottom = Math.min(viewport ? viewport.offsetTop + viewport.height : window.innerHeight, composerTop());
+    const height = this.$().outerHeight();
+    // A tall composer can leave little more than the button's own height.
+    const margin = Math.max(0, Math.min(VIEWPORT_MARGIN, (bottom - top - height) / 2));
 
-    this.show(left, $(window).scrollTop() + top - $this.outerHeight() - 5);
+    return { minTop: top + margin, maxTop: bottom - height - margin };
   }
 
-  showEnd(right, bottom) {
+  /**
+   * Show the button at the first of the given places that is in view, or as
+   * close to the first one as the view allows.
+   *
+   * @param {number} left
+   * @param {number[]} tops
+   */
+  showInView(left, tops) {
+    const { minTop, maxTop } = this.verticalBounds();
+    const top = tops.find((top) => top >= minTop && top <= maxTop) ?? Math.max(minTop, Math.min(tops[0], maxTop));
+
+    this.show(left, $(window).scrollTop() + top);
+  }
+
+  showStart(left, top, bottom = top) {
+    this.showInView(left, [top - this.$().outerHeight() - MOUSE_GAP, bottom + MOUSE_GAP]);
+  }
+
+  showEnd(right, bottom, top = bottom) {
     const $this = this.$();
 
-    this.show(right - $this.outerWidth(), $(window).scrollTop() + bottom + 5);
+    this.showInView(right - $this.outerWidth(), [bottom + MOUSE_GAP, top - $this.outerHeight() - MOUSE_GAP]);
   }
 
   /**
@@ -106,9 +151,7 @@ export default class PostQuoteButton extends Fragment {
     const height = $this.outerHeight();
     const viewport = window.visualViewport;
     const viewportTop = viewport ? viewport.offsetTop : 0;
-    const viewportBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-    const minTop = Math.max(viewportTop, fixedHeaderBottom()) + VIEWPORT_MARGIN;
-    const maxTop = viewportBottom - height - VIEWPORT_MARGIN;
+    const { minTop, maxTop } = this.verticalBounds();
     const fits = (top) => top >= minTop && top <= maxTop;
 
     const width = $this.outerWidth();
