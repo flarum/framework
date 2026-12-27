@@ -43,7 +43,6 @@ export default class ResourceDefinition<M extends Model = Model> {
     return this;
   }
 
-  /** Give your own resolver a higher priority. */
   inputResolvers(): ItemList<InputResolver> {
     return this.loadedInputs('inputResolvers').defaultInputResolvers();
   }

@@ -605,7 +605,6 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return this.storedChoices().get(key) ?? !column.hidden;
   }
 
-  /** Stores only what the user toggled, so the other columns keep following their `hidden` default. */
   toggleColumn(key: string, visible: boolean): void {
     const choices = new Map(this.storedChoices());
 

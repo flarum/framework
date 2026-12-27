@@ -237,11 +237,19 @@ class ApiResource implements ExtenderInterface
      *
      * Whoever can write a field is sent the limits of its rules and, on create, its scalar
      * default, also when these come from a setting. Of a rule that a closure returns, only
-     * the name is sent.
+     * the name is sent. "Can write" means that `writable()` passes or throws (then without
+     * the default). On create, the Create endpoint must also admit the actor. On update, the
+     * Update endpoint must, or the actor can see the attribute of the `edit` row ability.
+     *
+     * No rules are sent for a field with its own `deserialize()` or a custom type that has
+     * one, nor for any field if the resource overrides `mutateDataBeforeValidation()`.
      *
      * A rule's condition runs against a blank record and a request without query or body.
      * One that reads either must check `$context instanceof DescribeContext` and return false,
      * or throw when its rule relaxes the others (`sometimes`, `numeric`).
+     *
+     * If a closure default always gives a value, make the field optional on create with
+     * `->rule('sometimes', fn (Context $context) => $context->creating())`.
      */
     public function describable(): self
     {

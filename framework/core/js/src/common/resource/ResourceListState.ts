@@ -167,7 +167,6 @@ export default class ResourceListState<M extends Model = Model> extends Paginate
     return { filter };
   }
 
-  /** `''` marks a cleared filter, so that its default does not come back. */
   protected withClearedDefaults(filter: Record<string, string> = {}): Record<string, string> {
     const out = { ...filter };
 

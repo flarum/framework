@@ -133,8 +133,10 @@ class SearchDriver implements ExtenderInterface
      * @param class-string<SearcherInterface> $searcherClass : The class of the Searcher the filter is registered on.
      * @param string $filterKey : The filter key, as returned by FilterInterface::getFilterKey().
      * @param array<string, mixed>|(callable(\Flarum\User\User): (array<string, mixed>|null))|class-string $description
-     *        In the shape that DescribesFilter::describe() returns. A callable or the class name of an
-     *        invokable class can return null to hide the filter from the actor.
+     *        In the shape that DescribesFilter::describe() returns. An array is shown to everyone who
+     *        can list or create the resource; a callable can return null to hide the filter.
+     *        `[Foo::class, 'method']` works only for a static method, else it is published as an
+     *        array. Pass an object instead of the class, or the name of an invokable class.
      */
     public function describeFilter(string $searcherClass, string $filterKey, array|callable|string $description): self
     {

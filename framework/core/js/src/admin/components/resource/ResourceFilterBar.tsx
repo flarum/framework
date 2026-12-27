@@ -276,7 +276,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return null;
   }
 
-  /** Whether the value is a comma-separated list. */
   isMultiple(filter: Filter): boolean {
     return typeof filter.input !== 'function' && !!filter.input.multiple;
   }

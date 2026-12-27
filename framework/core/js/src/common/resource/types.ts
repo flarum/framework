@@ -9,7 +9,7 @@ export type FieldKind = 'string' | 'integer' | 'number' | 'boolean' | 'date' | '
 
 export type FormMode = 'create' | 'update';
 
-/** A rule the client can't check exactly as the server does is skipped. */
+/** A client check should never be stricter than the server's; a rule it can't check that way is skipped. */
 export interface FieldConstraints {
   /** Custom messages by constraint name. */
   messages?: Record<string, string>;
@@ -45,7 +45,10 @@ export interface FieldConstraints {
 export interface RequiredCondition {
   rule: 'with' | 'withAll' | 'without' | 'withoutAll' | 'if' | 'unless' | 'ifAccepted' | 'ifDeclined';
   fields: string[];
-  /** `if` and `unless` only; null matches a missing value. */
+  /**
+   * `if` and `unless` only; null matches a missing value. In `requiredWhen`, `unless` also matches
+   * '' and [] with null, and an `if` on an empty value is left to the server.
+   */
   values?: Array<string | null>;
 }
 
@@ -226,7 +229,6 @@ export interface FieldValidationContext<M extends Model, V = unknown> {
   descriptor?: FieldDescriptor;
   mode: FormMode;
   initial: V;
-  /** `form.values()`. */
   values: Record<string, unknown>;
   /** Whether an unchanged value is checked too, as on save while creating. */
   includeUnchanged: boolean;

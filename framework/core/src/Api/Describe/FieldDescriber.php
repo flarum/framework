@@ -482,6 +482,7 @@ class FieldDescriber
             }
         }
 
+        // An unknown name is absent on both sides.
         return true;
     }
 
@@ -592,7 +593,8 @@ class FieldDescriber
         }
 
         $custom = $field->getValidationMessages($context->withField($field));
-        // The first message for a constraint wins, and `required` may also produce `filled`.
+        // The first message for a constraint wins, and `required` may also produce `filled`,
+        // so an own `filled` message goes first.
         $custom = array_intersect_key($custom, ['filled' => true, $field->name.'.filled' => true]) + $custom;
         $attributes = method_exists($field, 'getValidationAttributes') ? $field->getValidationAttributes($context->withField($field)) : [];
 

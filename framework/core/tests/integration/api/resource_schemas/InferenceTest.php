@@ -325,6 +325,22 @@ class InferenceTest extends TestCase
     }
 
     #[Test]
+    public function a_field_whose_rules_cannot_be_inspected_is_left_to_the_server()
+    {
+        $fields = $this->describeFields(
+            (new class('unreadable') extends Schema\Str {
+                public function getEvaluatedRules(Context $context): array
+                {
+                    // Not the expected shape, so reading it throws.
+                    return ['required'];
+                }
+            })->writable()
+        );
+
+        $this->assertLeftToServer($fields['unreadable']);
+    }
+
+    #[Test]
     public function a_field_that_cannot_be_described_is_left_out_alone()
     {
         $fields = $this->describeFields(

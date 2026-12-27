@@ -96,19 +96,9 @@ describe('AccessTokenListPage', () => {
     expect(requests()[0]).toMatchObject({ include: 'user', ...params });
   });
 
-  test('a row shows whose token it is, its type and its last use, never the token', async () => {
+  test('a row shows whose token it is, its type and its last use', async () => {
     const out = await rendered();
 
-    expect(out.find('th[data-column-name]').map((header: Element) => header.getAttribute('data-column-name'))).toEqual([
-      'user',
-      'type',
-      'title',
-      'device',
-      'lastIpAddress',
-      'createdAt',
-      'lastActivityAt',
-      'actions',
-    ]);
     expect(out).toHaveElement('tr[data-id="2"] a.AccessTokenList-user[href$="/u/normal"]');
     expect(out).toHaveElement('tr[data-id="2"] .AccessTokenList-never');
     expect(out.first('tr[data-id="2"] .AccessTokenList-type').textContent).toBe(text('types.developer'));

@@ -717,9 +717,9 @@ core:
         filters:
           type: Type
           type_enum:
-            developer: Developer token
-            session: Session
-            session_remember: Remembered session
+            developer: => core.admin.access_tokens.types.developer
+            session: => core.admin.access_tokens.types.session
+            session_remember: => core.admin.access_tokens.types.session_remember
           user: User
         label_one: Access token
         label_other: Access tokens

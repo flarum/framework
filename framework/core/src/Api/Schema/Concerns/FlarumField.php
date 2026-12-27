@@ -100,6 +100,7 @@ trait FlarumField
 
     /**
      * The form input to use; `hidden` keeps the field out of forms.
+     * An array field has no input without one.
      */
     public function widget(string $widget): static
     {
@@ -150,6 +151,7 @@ trait FlarumField
      * Show the form input only when any of the conditions holds: a `required_*` rule, with or
      * without that prefix (`'if:type,developer'`, `'without_all:a,b'`), or
      * `['rule' => 'if', 'fields' => ['type'], 'values' => ['developer']]`.
+     * A condition that can't be read is dropped, and logged in debug mode.
      *
      * @param string|array<mixed> $conditions
      */

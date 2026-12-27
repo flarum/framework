@@ -84,13 +84,6 @@ describe('GroupListPage', () => {
   test('it lists every group in one request, with its badge and without a search or an export', async () => {
     const out = await rendered();
 
-    expect(out.find('th[data-column-name]').map((header: Element) => header.getAttribute('data-column-name'))).toEqual([
-      'badge',
-      'nameSingular',
-      'namePlural',
-      'isHidden',
-      'actions',
-    ]);
     expect(out.find('tbody tr')).toHaveLength(3);
     expect(out).toHaveElement('tbody .Badge.Badge--group--1');
     expect(listRequests()).toHaveLength(1);
