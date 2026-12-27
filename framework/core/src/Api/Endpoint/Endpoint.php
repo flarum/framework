@@ -96,8 +96,7 @@ class Endpoint implements \Tobyz\JsonApiServer\Endpoint\Endpoint
     }
 
     /**
-     * Whether a precognitive request may reach this endpoint. Only an endpoint
-     * using `HandlesPrecognition` may say so: any other runs its action.
+     * Use `HandlesPrecognition` to support precognitive requests: without it, they would run the action.
      */
     public function isPrecognitive(): bool
     {

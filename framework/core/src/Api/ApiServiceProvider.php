@@ -84,9 +84,7 @@ class ApiServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.api.precognition_throttler', function (Container $container): PrecognitionThrottler {
-            return $container->make(PrecognitionThrottler::class);
-        });
+        $this->container->singleton('flarum.api.precognition_throttler', PrecognitionThrottler::class);
 
         $this->container->bind(Middleware\ThrottleApi::class, function (Container $container): ThrottleApi {
             return new Middleware\ThrottleApi($container->make('flarum.api.throttlers'));

@@ -65,9 +65,7 @@ class Update extends Endpoint
     }
 
     /**
-     * The part of the action that a precognitive request runs as well.
-     *
-     * @return array{Context, array<string, mixed>} the context to save with, and the deserialized data
+     * @return array{Context, array<string, mixed>}
      */
     protected function parseAndValidate(Context $context): array
     {

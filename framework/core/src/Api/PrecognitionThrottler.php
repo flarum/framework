@@ -14,7 +14,7 @@ use Illuminate\Cache\RateLimiter;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 /**
- * Limits precognitive requests, per user or per IP address for guests.
+ * Dry runs skip the write throttlers, so they are limited here: per user, or per IP address for guests.
  */
 class PrecognitionThrottler
 {

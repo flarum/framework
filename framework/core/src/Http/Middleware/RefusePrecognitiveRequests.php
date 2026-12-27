@@ -12,9 +12,6 @@ namespace Flarum\Http\Middleware;
 use Flarum\Api\Middleware\HandlePrecognitiveRequests;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
-/**
- * Forum and admin routes can't validate without running, whatever API endpoint their name matches.
- */
 class RefusePrecognitiveRequests extends HandlePrecognitiveRequests
 {
     protected function supportsPrecognition(Request $request): bool

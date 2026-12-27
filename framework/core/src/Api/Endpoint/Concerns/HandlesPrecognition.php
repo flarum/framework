@@ -27,9 +27,7 @@ trait HandlesPrecognition
     protected bool $precognitive = false;
 
     /**
-     * Answer precognitive requests to this endpoint. Only switch this on when
-     * its `before()` hooks and validation rules can run without a save following
-     * them.
+     * Only switch this on when the `before()` hooks and validation rules can run without a save.
      */
     public function precognitive(bool $precognitive = true): static
     {
@@ -44,8 +42,7 @@ trait HandlesPrecognition
     }
 
     /**
-     * Do what the action does up to and including validation, `before()` hooks
-     * included. Must not have side effects.
+     * The action up to and including validation, `before()` hooks included, without side effects.
      */
     abstract protected function validatePrecognitive(Context $context): void;
 

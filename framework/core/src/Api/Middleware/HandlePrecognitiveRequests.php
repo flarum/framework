@@ -35,7 +35,7 @@ class HandlePrecognitiveRequests implements Middleware
         if (Precognition::wellFormed($request) && $this->supportsPrecognition($request)) {
             $request = $request->withAttribute(Precognition::ATTRIBUTE, true);
         } else {
-            // Running the request normally would write what the client only meant to validate.
+            // Ignoring the header would save what the client only meant to validate.
             $handler = new class implements Handler {
                 public function handle(Request $request): Response
                 {
@@ -56,21 +56,10 @@ class HandlePrecognitiveRequests implements Middleware
     {
         $routeName = $request->getAttribute('routeName');
 
-        if (! is_string($routeName)) {
-            return false;
-        }
-
         // Endpoint names may contain dots, so the route name can't be split into type and endpoint.
+        /** @var AbstractResource $resource */
         foreach ($this->container->make(JsonApi::class)->resources as $resource) {
-            if (! $resource instanceof AbstractResource) {
-                continue;
-            }
-
             $resourceName = implode('.', array_filter([$resource->routeNamePrefix(), $resource->type()]));
-
-            if (! str_starts_with($routeName, "$resourceName.")) {
-                continue;
-            }
 
             foreach ($resource->resolveEndpoints() as $endpoint) {
                 if ("$resourceName.$endpoint->name" === $routeName) {

@@ -53,15 +53,12 @@ final class Precognition
     }
 
     /**
-     * @return string[]|null null validates every field
+     * @return string[]|null
      */
     public static function validateOnly(Request $request): ?array
     {
-        $names = array_values(array_filter(
-            array_map('trim', explode(',', $request->getHeaderLine(self::VALIDATE_ONLY_HEADER))),
-            fn (string $name): bool => $name !== ''
-        ));
+        $names = trim($request->getHeaderLine(self::VALIDATE_ONLY_HEADER));
 
-        return $names ?: null;
+        return preg_split('/\s*,\s*/', $names, -1, PREG_SPLIT_NO_EMPTY) ?: null;
     }
 }

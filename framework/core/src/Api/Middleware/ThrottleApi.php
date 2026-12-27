@@ -35,12 +35,8 @@ class ThrottleApi implements Middleware
     public function throttle(Request $request): bool
     {
         if (Precognition::active($request)) {
-            if ($request->getAttribute('bypassThrottling')) {
-                return false;
-            }
-
-            // Dry runs skip the throttlers for writes, but must not be unlimited.
-            return resolve('flarum.api.precognition_throttler')($request) === true;
+            return ! $request->getAttribute('bypassThrottling')
+                && resolve('flarum.api.precognition_throttler')($request) === true;
         }
 
         $throttle = false;
