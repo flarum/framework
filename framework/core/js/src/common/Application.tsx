@@ -1059,7 +1059,7 @@ export default class Application {
 
     if (!route) throw new Error(`Route '${name}' does not exist`);
 
-    const url = route.path.replace(/:([^\/]+)/g, (m, key) => `${extract(params, key)}`);
+    const url = route.path.replace(/:([^\/]+)/g, (m, key) => this.encodeRouteParam(extract(params, key)));
 
     // Remove falsy values in params to avoid having urls like '/?sort&q'
     for (const key in params) {
@@ -1070,6 +1070,15 @@ export default class Application {
     const prefix = m.route.prefix === '' ? this.forum.attribute('basePath') : '';
 
     return prefix + url + (queryString ? '?' + queryString : '');
+  }
+
+  /**
+   * Encode what a parameter can't hold in the path of a route. Characters that
+   * are legal there, and non-ASCII ones, which `m.route.get()` has decoded, stay
+   * as they are: links compare their `href` with the current route.
+   */
+  protected encodeRouteParam(value: unknown): string {
+    return encodeURIComponent(String(value)).replace(/%(?:24|26|2B|2C|3A|3B|3D|40)|(?:%[89A-F][0-9A-F])+/g, decodeURIComponent);
   }
 
   public handleErrorOnce(extension: null | string, errorId: string, userTitle: string, consoleTitle: string, error: any) {
