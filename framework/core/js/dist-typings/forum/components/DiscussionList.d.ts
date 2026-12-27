@@ -10,7 +10,7 @@ export default class DiscussionList extends Component<import("../../common/Compo
     view(): JSX.Element;
     /**
      * The discussions to show from each loaded page, in new arrays that are safe
-     * to change.
+     * to change. Each can only be listed once, as its row goes by its id.
      *
      * Pages are requested by offset, so when a new post moves a discussion up,
      * the next page can repeat some already listed. They are left out here and

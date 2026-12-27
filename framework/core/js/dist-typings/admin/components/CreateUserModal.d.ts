@@ -48,6 +48,10 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
     onready(): void;
     onsubmit(e?: SubmitEvent | null): void;
     /**
+     * Whether the modal is closed or fading out.
+     */
+    protected isDismissed(): boolean;
+    /**
      * Get the data that should be submitted in the sign-up request.
      */
     submitData(): SignupBody;
