@@ -172,7 +172,7 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
       return Promise.resolve();
     }
 
-    const loaded = app.store.find<User>('users', username, { bySlug: true }).then(
+    const loaded = app.store.find<User>('users', encodeURIComponent(username), { bySlug: true }).then(
       (user) => {
         profileLoaded.add(user);
 
@@ -216,7 +216,7 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
     profileLoaded.add(user);
 
     app.store
-      .find<User>('users', user.slug(), { bySlug: true }, { errorHandler: () => {} })
+      .find<User>('users', encodeURIComponent(user.slug()), { bySlug: true }, { errorHandler: () => {} })
       // Requests are in the background by default, so Mithril doesn't redraw after them.
       .then(() => m.redraw())
       .catch(() => profileLoaded.delete(user));
