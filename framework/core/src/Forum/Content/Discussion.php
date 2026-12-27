@@ -46,12 +46,12 @@ class Discussion
         };
 
         $getResource = function ($link) use ($apiDocument) {
-            return Arr::first($apiDocument->included, function ($value) use ($link) {
+            return Arr::first($apiDocument->included, function ($value) use ($link): bool {
                 return $value->type === $link->type && $value->id === $link->id;
             });
         };
 
-        $url = function ($newQueryParams) use ($queryParams, $apiDocument) {
+        $url = function ($newQueryParams) use ($queryParams, $apiDocument): string {
             $newQueryParams = array_merge($queryParams, $newQueryParams);
             unset($newQueryParams['id'], $newQueryParams['near']);
 
@@ -105,7 +105,7 @@ class Discussion
         $document->content = $this->view->make('flarum.forum::frontend.content.discussion', compact('apiDocument', 'page', 'hasPrevPage', 'hasNextPage', 'getResource', 'posts', 'url'));
 
         $apiDocument->included = $this->mergePosts($apiDocument->included, $postsApiDocument);
-        $apiDocument->included = array_values(array_filter($apiDocument->included, function ($value) use ($apiDocument) {
+        $apiDocument->included = array_values(array_filter($apiDocument->included, function ($value) use ($apiDocument): bool {
             return $value->type !== 'discussions' || $value->id !== $apiDocument->data->id;
         }));
 
@@ -145,7 +145,7 @@ class Discussion
             }
         }
 
-        $included = array_filter($included, function (object $resource) use ($listedPosts) {
+        $included = array_filter($included, function (object $resource) use ($listedPosts): bool {
             if ($resource->type !== 'posts' || ! isset($listedPosts[$resource->id])) {
                 return true;
             }

@@ -21,7 +21,9 @@ import ExtensionPage, { type ExtensionPageAttrs } from 'flarum/admin/components/
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import Link from 'flarum/common/components/Link';
 import Button from 'flarum/common/components/Button';
+import Icon from 'flarum/common/components/Icon';
 import Alert from 'flarum/common/components/Alert';
+import classList from 'flarum/common/utils/classList';
 import ItemList from 'flarum/common/utils/ItemList';
 import type { TabItem } from 'flarum/common/components/Tabs';
 import type Mithril from 'mithril';
@@ -555,7 +557,10 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
           <ul className="ExtensionManager-confirm-list">
             {list.map((e) => (
               <li key={e.package}>
-                <code>{e.package}</code> {e.constraint} → {e.update?.to ?? '?'}
+                <code>{e.package}</code>{' '}
+                <bdi>
+                  {e.constraint} → {e.update?.to ?? '?'}
+                </bdi>
               </li>
             ))}
           </ul>
@@ -773,7 +778,11 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     m.redraw();
 
     app
-      .request<CheckPayload>({ method: 'POST', url: apiUrl() + '/extension-manager/check' })
+      .request<CheckPayload>({
+        method: 'POST',
+        url: apiUrl() + '/extension-manager/check',
+        errorHandler: alertError(),
+      })
       .then((data) => {
         this.updates = data.updates || this.updates;
         this.checking = false;
@@ -803,14 +812,19 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     return sortForGrid(this.installed);
   }
 
+  cardIcon(e: Installed) {
+    const name = e.library ? 'fas fa-box' : e.icon?.name;
+
+    return (
+      <span className={classList('ExtensionIcon ExtensionManager-icon', { 'ExtensionManager-icon--fallback': !e.icon })} style={e.icon}>
+        {name ? <Icon name={name} /> : e.icon?.backgroundImage ? null : e.name.charAt(0)}
+      </span>
+    );
+  }
+
   cardTop(e: Installed) {
     return [
-      <div
-        className="ExtensionManager-icon"
-        style={{ background: e.icon?.backgroundColor || 'var(--primary-color)', color: e.icon?.color || 'var(--button-primary-color)' }}
-      >
-        {e.library ? <i className="fas fa-box" /> : e.icon?.name ? <i className={e.icon.name} /> : e.name.charAt(0)}
-      </div>,
+      this.cardIcon(e),
       <div className="ExtensionManager-cardId">
         <div className="ExtensionManager-name">{e.name}</div>
         <div className="ExtensionManager-pkg">
@@ -850,11 +864,11 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
              * time only crowded the package name out (ClaudiusH, 2026-10-13).
              */}
             <div className="ExtensionManager-meta">
-              <span>
+              <bdi>
                 {e.update
                   ? `${e.update.from} → ${e.update.to}`
                   : e.version || app.translator.trans('flarum-extension-manager.admin.extensions.version_unknown')}
-              </span>
+              </bdi>
             </div>
 
             <div className="ExtensionManager-foot">

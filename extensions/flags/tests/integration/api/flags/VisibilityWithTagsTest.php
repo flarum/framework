@@ -81,7 +81,7 @@ class VisibilityWithTagsTest extends TestCase
             ],
             'group_permission' => [
                 ['group_id' => Group::MODERATOR_ID, 'permission' => 'discussion.viewFlags'],
-                ...Arr::flatten(array_map(fn (int $group) => [
+                ...Arr::flatten(array_map(fn (int $group): array => [
                     ['group_id' => $group, 'permission' => 'tag2.viewForum'],
                     ['group_id' => $group, 'permission' => 'tag3.viewForum'],
                     ['group_id' => $group, 'permission' => 'tag3.discussion.viewFlags'],
@@ -91,10 +91,10 @@ class VisibilityWithTagsTest extends TestCase
                     ['group_id' => $group, 'permission' => 'tag5.discussion.viewFlags'],
                 ], [Group::MODERATOR_ID, 100]), 1),
             ],
-            Discussion::class => array_map(fn (int $id) => ['id' => $id, 'title' => "Discussion $id", 'user_id' => 1, 'comment_count' => 1, 'first_post_id' => $id], $ids),
+            Discussion::class => array_map(fn (int $id): array => ['id' => $id, 'title' => "Discussion $id", 'user_id' => 1, 'comment_count' => 1, 'first_post_id' => $id], $ids),
             'discussion_tag' => $pivot,
-            Post::class => array_map(fn (int $id) => ['id' => $id, 'discussion_id' => $id, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p></p></t>'], $ids),
-            Flag::class => array_map(fn (int $id) => ['id' => $id, 'post_id' => $id, 'user_id' => 2, 'created_at' => Carbon::now()], $ids),
+            Post::class => array_map(fn (int $id): array => ['id' => $id, 'discussion_id' => $id, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p></p></t>'], $ids),
+            Flag::class => array_map(fn (int $id): array => ['id' => $id, 'post_id' => $id, 'user_id' => 2, 'created_at' => Carbon::now()], $ids),
         ]);
     }
 
@@ -121,7 +121,7 @@ class VisibilityWithTagsTest extends TestCase
 
         $this->assertEquals(200, $response->getStatusCode(), $body);
 
-        $flags = array_filter(json_decode($body, true)['included'] ?? [], fn (array $resource) => $resource['type'] === 'flags');
+        $flags = array_filter(json_decode($body, true)['included'] ?? [], fn (array $resource): bool => $resource['type'] === 'flags');
 
         return array_map(intval(...), array_values(Arr::pluck($flags, 'id')));
     }

@@ -109,6 +109,16 @@ export default class PermissionsPage extends AdminPage {
       },
       'view'
     );
+
+    app.registry.registerPermission(
+      {
+        icon: 'fas fa-plug',
+        label: app.translator.trans('core.admin.permissions.view_post_source_label'),
+        permission: 'viewPostSource',
+        allowGuest: true,
+      },
+      'view'
+    );
   }
 
   static registerStartPermissions() {

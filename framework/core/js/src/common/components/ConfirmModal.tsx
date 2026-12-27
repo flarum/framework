@@ -70,28 +70,35 @@ export default class ConfirmModal<CustomAttrs extends IConfirmModalAttrs = IConf
     );
   }
 
+  labelElement(): Element | null {
+    return this.element.querySelector('.ConfirmModal-title') ?? this.element.querySelector('.ConfirmModal-message');
+  }
+
   oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
     super.oncreate(vnode);
 
-    // The dialog role lives on the ModalManager's wrapper, which knows only the
-    // modal's class: without these, a screen reader announces the focused button but not the question.
-    const wrapper = this.element.closest('.ModalManager');
+    // The dialog role lives on the ModalManager's wrapper, which knows only the modal's class.
+    this.element.closest('.ModalManager')?.setAttribute('role', 'alertdialog');
+  }
 
-    if (wrapper) {
-      const id = `ConfirmModal-${wrapper.getAttribute('data-modal-key')}`;
-      const title = this.element.querySelector('.ConfirmModal-title');
-      const message = this.element.querySelector('.ConfirmModal-message')!;
+  /**
+   * Also describes the dialog by its message, unless the message is its name:
+   * a screen reader would read it twice.
+   */
+  protected updateLabel(): void {
+    super.updateLabel();
 
-      message.id = `${id}-message`;
-      wrapper.setAttribute('role', 'alertdialog');
+    const dialog = this.element.closest('.ModalManager');
+    const message = this.element.querySelector('.ConfirmModal-message');
 
-      if (title) {
-        title.id = `${id}-title`;
-        wrapper.setAttribute('aria-labelledby', title.id);
-        wrapper.setAttribute('aria-describedby', message.id);
-      } else {
-        wrapper.setAttribute('aria-labelledby', message.id);
-      }
+    if (!dialog || !message) return;
+
+    message.id ||= `ConfirmModal-${dialog.getAttribute('data-modal-key')}-message`;
+
+    if (dialog.getAttribute('aria-labelledby') !== message.id) {
+      if (!dialog.hasAttribute('aria-describedby')) dialog.setAttribute('aria-describedby', message.id);
+    } else if (dialog.getAttribute('aria-describedby') === message.id) {
+      dialog.removeAttribute('aria-describedby');
     }
   }
 

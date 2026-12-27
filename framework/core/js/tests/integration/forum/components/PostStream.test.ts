@@ -5,6 +5,7 @@ import Discussion from '../../../../src/common/models/Discussion';
 import Post from '../../../../src/common/models/Post';
 import ItemList from '../../../../src/common/utils/ItemList';
 import { extend } from '../../../../src/common/extend';
+import pageScrollLock from '../../../../src/common/utils/PageScrollLock';
 import app from '../../../../src/forum/app';
 import m from 'mithril';
 import mq from 'mithril-query';
@@ -379,6 +380,29 @@ describe('PostStream position sync (immediate emit + settling lifecycle)', () =>
     instance.onscroll(14000);
 
     expect((instance.loadPostsIfNeeded as jest.Mock).mock.calls[2]).toEqual([14000, -1]);
+  });
+
+  it('does not count the page being moved for the keyboard as the reader scrolling', () => {
+    const moved = jest.spyOn(pageScrollLock, 'movedForKeyboard');
+    const instance = new (PostStream as any)();
+    instance.stream = { paused: false, pagesLoading: 0, scrollAdjustment: 0 };
+    instance.element = document.createElement('div');
+    instance.updateScrubber = jest.fn();
+    instance.loadPostsIfNeeded = jest.fn();
+    instance.calculatePosition = jest.fn();
+
+    instance.onscroll(4000);
+    instance.onscroll(5000);
+    moved.mockReturnValue(true);
+    instance.onscroll(4904);
+    moved.mockReturnValue(false);
+    instance.onscroll(5000);
+    moved.mockRestore();
+
+    expect((instance.loadPostsIfNeeded as jest.Mock).mock.calls.slice(1)).toEqual([
+      [5000, 1],
+      [5000, 1],
+    ]);
   });
 
   it('endSettling calls calculatePosition for reconciliation', () => {

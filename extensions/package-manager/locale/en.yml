@@ -877,7 +877,7 @@ flarum-extension-manager:
       in_progress_stale: "An update is already in progress, though nothing has moved for {minutes} minutes."
       undo_unfinished: "An undo is still taking its database changes back. Wait a moment, then try again. Nothing was started."
       swap_unfinished: "An earlier update stopped while it was moving files, and has not been finished or put back yet. Open the forum once so it can settle it, then try again. Nothing was started."
-      lock_unwritable: "Could not create the update lock in {path}. Make sure the web server can write to that folder, then try again. Nothing was started."
+      lock_unwritable: "Could not create the update lock in {path}. Make sure the user PHP runs as can write to that folder, then try again. Nothing was started."
       no_nightly: "There is no nightly build to move to: Packagist has no development branch for this Flarum, or could not be reached. Nothing was started."
       not_a_package: "That is not a package name: {package}"
       not_direct: "{package} is not something this site requires directly — it was installed because another extension depends on it. Removing that extension will take this one with it."
@@ -892,3 +892,22 @@ flarum-extension-manager:
       no_storage: "Flarum's updater was not asked to update the database: it is given a one-time token rather than the database credentials, and this site has no storage directory to keep one in. Update Flarum from the command line instead, with php flarum extension-manager:update."
       token_refused: "Flarum's updater did not accept the one-time token, so the database was not updated. The token is redeemed before Flarum starts, from the config.php and storage directory beside vendor/; on a site that keeps them elsewhere, update Flarum from the command line instead, with php flarum extension-manager:update."
       unreachable: "Flarum's updater did not update the database (it could not be reached: {error})."
+
+# Sentences for the (optional) flarum/audit browser, under its namespace so it finds them.
+flarum-audit:
+  lib:
+    browser:
+      extension_manager:
+        run_started: "{mode, select, install {Started installing} remove {Started removing} other {Started updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}}"
+        run_finished: "{mode, select, install {Installed} remove {Removed} other {Updated}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}} ({changed, plural, =0 {nothing changed} one {# package changed} other {# packages changed}})"
+        run_failed: "{mode, select, install {Installing} remove {Removing} other {Updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}} failed at {step}"
+        run_stopped: "Stopped {mode, select, install {installing} remove {removing} other {updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}}"
+        run_rolled_back: "{automatic, select, true {Automatically undid} other {Undid}} {mode, select, install {installing} remove {removing} other {updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}}"
+        repository_added: "{local, select, true {Added a package source on this server} other {Added a package source at {host}}} ({type})"
+        repository_removed: "{local, select, true {Removed a package source on this server} other {Removed a package source at {host}}}"
+        stability_changed: "Changed the minimum package stability to {minimum_stability}{prefer_stable, select, true {, preferring stable versions} other {}}"
+        credential_saved: Saved a {kind} credential for {host}
+        credential_removed: Removed the {kind} credential for {host}
+        php_path_changed: "{automatic, select, true {Went back to finding the command-line PHP automatically} other {Set the command-line PHP to {path}}}"
+        retention_changed: "Changed how long rollback copies are kept to {keep_days, plural, one {# day} other {# days}} and {keep_runs, plural, one {# update} other {# updates}}"
+        copies_pruned: "Tidied old rollback copies: {removed, plural, one {# item} other {# items}} removed"

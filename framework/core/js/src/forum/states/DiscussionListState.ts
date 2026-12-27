@@ -12,6 +12,14 @@ const globalEventEmitter = new EventEmitter();
 
 export default class DiscussionListState<P extends DiscussionListParams = DiscussionListParams> extends PaginatedListState<Discussion, P> {
   protected extraDiscussions: Discussion[] = [];
+
+  /**
+   * The ids of the discussions that stay above any new activity. Recorded when
+   * the list is loaded or added to, not worked out on every render: reading a
+   * pinned discussion can unpin it, and rows shouldn't move under the reader.
+   */
+  protected pinnedIds: Set<string> = new Set();
+
   protected eventEmitter: EventEmitter;
   protected deletionListener: (discussion: Discussion) => void;
 
@@ -78,6 +86,30 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
     super.clear();
 
     this.extraDiscussions = [];
+    this.pinnedIds = new Set();
+  }
+
+  protected parseResults(page: number, results: ApiResponsePlural<Discussion>): void {
+    super.parseResults(page, results);
+
+    this.recordPinned();
+  }
+
+  protected recordPinned(): void {
+    this.pinnedIds = new Set(
+      this.getAllItems()
+        .filter((discussion) => this.isPinned(discussion))
+        .map((discussion) => discussion.id()!)
+    );
+  }
+
+  /**
+   * Whether the API lists a discussion at the top of this list whatever its
+   * latest activity. Nothing is in core: an extension that pins discussions on
+   * the server overrides this to match, so that new activity goes below them.
+   */
+  public isPinned(discussion: Discussion): boolean {
+    return false;
   }
 
   /**
@@ -131,13 +163,47 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
   }
 
   /**
-   * Add a discussion to the top of the list.
+   * Add a discussion to the top of the list, below any pinned ones unless it is
+   * pinned too. Takes it off every other list; see `moveToTop()`.
    */
   addDiscussion(discussion: Discussion): void {
     this.removeDiscussion(discussion);
+    this.putOnTop(discussion);
+  }
+
+  /**
+   * What `addDiscussion()` does, within this list only.
+   */
+  public moveToTop(discussion: Discussion): void {
+    this.deleteDiscussion(discussion);
+    this.putOnTop(discussion);
+  }
+
+  protected putOnTop(discussion: Discussion): void {
     this.extraDiscussions.unshift(discussion);
+    this.recordPinned();
 
     m.redraw();
+  }
+
+  /**
+   * Whether a discussion is already where `moveToTop()` would put it.
+   */
+  public isAtTop(discussion: Discussion): boolean {
+    const id = discussion.id();
+    const pinned = this.isPinned(discussion);
+    let first: Discussion | undefined;
+
+    for (const item of this.getAllItems()) {
+      const itemIsPinned = this.isPinned(item);
+
+      // Pinned since the list last moved: it would go above this one.
+      if (itemIsPinned && item.id() !== id && !this.pinnedIds.has(item.id()!)) return false;
+
+      if (pinned || !itemIsPinned) first ??= item;
+    }
+
+    return first?.id() === id;
   }
 
   /**
@@ -172,17 +238,24 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
   public getPages(): Page<Discussion>[] {
     const pages = super.getPages();
 
-    if (this.extraDiscussions.length) {
-      return [
-        {
-          number: -1,
-          items: this.extraDiscussions,
-        },
-        ...pages,
-      ];
-    }
+    if (!this.extraDiscussions.length) return pages;
 
-    return pages;
+    if (!this.pinnedIds.size) return [{ number: -1, items: this.extraDiscussions }, ...pages];
+
+    const isPinned = (discussion: Discussion) => this.pinnedIds.has(discussion.id()!);
+    const isNotPinned = (discussion: Discussion) => !isPinned(discussion);
+
+    return [
+      {
+        number: -1,
+        items: [
+          ...this.extraDiscussions.filter(isPinned),
+          ...pages.flatMap((page) => page.items.filter(isPinned)),
+          ...this.extraDiscussions.filter(isNotPinned),
+        ],
+      },
+      ...pages.map((page) => (page.items.some(isPinned) ? { ...page, items: page.items.filter(isNotPinned) } : page)),
+    ];
   }
 
   /**

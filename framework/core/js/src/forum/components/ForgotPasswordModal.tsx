@@ -132,6 +132,6 @@ export default class ForgotPasswordModal<CustomAttrs extends IForgotPasswordModa
       error.alert.content = app.translator.trans('core.forum.forgot_password.too_many_requests_message');
     }
 
-    super.onerror(error);
+    return super.onerror(error);
   }
 }

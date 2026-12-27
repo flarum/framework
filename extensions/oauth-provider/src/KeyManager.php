@@ -101,7 +101,7 @@ class KeyManager
      */
     public function verificationKeys(): array
     {
-        return array_map(fn (array $key) => [
+        return array_map(fn (array $key): array => [
             'id' => $key['id'],
             'publicKey' => $this->publicKeys[$key['id']] ??= self::publicKeyOf($key['key']),
         ], $this->keys(self::SIGNING));
@@ -164,7 +164,7 @@ class KeyManager
      */
     public function rotate(bool $revokeReplaced = false): void
     {
-        $types = array_values(array_filter(array_keys(self::CONFIG), fn (string $type) => ! $this->configured($type)));
+        $types = array_values(array_filter(array_keys(self::CONFIG), fn (string $type): bool => ! $this->configured($type)));
 
         if ($types === []) {
             throw new RuntimeException('Keys set in config.php are replaced there.');
@@ -288,7 +288,7 @@ class KeyManager
             $keys["{$previous}.$index"] = $key;
         }
 
-        return array_values(array_map(function (string $name) use ($keys, $type, $current) {
+        return array_values(array_map(function (string $name) use ($keys, $type, $current): array {
             $key = $keys[$name];
 
             // Most likely an environment variable that isn't set.
@@ -346,7 +346,7 @@ class KeyManager
             throw new RuntimeException("Could not store the OAuth $type key.");
         }
 
-        return array_map(fn (array $key) => ['id' => $key['id'], 'key' => $key['key']], $this->stored[$type]);
+        return array_map(fn (array $key): array => ['id' => $key['id'], 'key' => $key['key']], $this->stored[$type]);
     }
 
     /**
@@ -398,7 +398,7 @@ class KeyManager
             ->all();
 
         // In PHP: databases sort NULLs differently.
-        usort($rows, fn (object $a, object $b) => [(bool) $b->in_use, (string) $b->retired_at] <=> [(bool) $a->in_use, (string) $a->retired_at]);
+        usort($rows, fn (object $a, object $b): int => [(bool) $b->in_use, (string) $b->retired_at] <=> [(bool) $a->in_use, (string) $a->retired_at]);
 
         $keys = array_fill_keys(array_keys(self::CONFIG), []);
 

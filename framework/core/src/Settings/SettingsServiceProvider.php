@@ -21,10 +21,10 @@ class SettingsServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.settings.default', fn () => self::defaults());
-        $this->container->singleton('flarum.settings.default.extensions', fn () => new Collection());
+        $this->container->singleton('flarum.settings.default', fn (): Collection => self::defaults());
+        $this->container->singleton('flarum.settings.default.extensions', fn (): Collection => new Collection());
 
-        $this->container->singleton(SettingsRepositoryInterface::class, function (Container $container) {
+        $this->container->singleton(SettingsRepositoryInterface::class, function (Container $container): DefaultSettingsRepository {
             return new DefaultSettingsRepository(
                 new MemoryCacheSettingsRepository(
                     new DatabaseSettingsRepository(
@@ -58,7 +58,6 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'maintenance_mode' => 'none',
             'show_language_selector' => true,
             'show_theme_selector' => true,
-            'show_post_source' => false,
             'slug_driver_Flarum\Discussion\Discussion' => 'default',
             'slug_driver_Flarum\User\User' => 'default',
             'search_driver_Flarum\User\User' => 'default',

@@ -364,7 +364,14 @@ describe('sync', () => {
     const state = new DeckState();
     const [a, b] = state.columns();
 
-    app.session.user!.pushAttributes({ preferences: { [PREFERENCE_KEY]: [{ ...column('a'), name: 'Renamed' }, { ...column('b'), params: { query: 'is:unread' } }] } });
+    app.session.user!.pushAttributes({
+      preferences: {
+        [PREFERENCE_KEY]: [
+          { ...column('a'), name: 'Renamed' },
+          { ...column('b'), params: { query: 'is:unread' } },
+        ],
+      },
+    });
     state.sync();
 
     const columns = state.columns();
@@ -431,6 +438,16 @@ describe('realtime events', () => {
     state.onEvent('public', POSTED, postEventPayload('104', '13'));
 
     expect(sourceOf('a').events.map((event) => event.post?.id())).toEqual(['103', '104']);
+  });
+
+  it('matches both channels’ copies of two replies in the same discussion', () => {
+    const state = deckWith(column('a'));
+
+    for (const kind of ['public', 'user'] as const) {
+      for (const id of ['107', '108']) state.onEvent(kind, POSTED, postEventPayload(id, '17'));
+    }
+
+    expect(sourceOf('a').events.map((event) => event.post?.id())).toEqual(['107', '108']);
   });
 
   it('dispatches the same event again once the duplicate window has passed', () => {

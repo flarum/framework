@@ -134,6 +134,21 @@ declare class ComposerState {
      */
     isFullScreen(): boolean;
     /**
+     * Whether the composer is open over the whole screen, rather than docked,
+     * minimized or hidden.
+     */
+    coversScreen(): boolean;
+    /**
+     * Whether the composer covers a screen with too little of it visible for the
+     * usual spacing, as on a phone held sideways with its soft keyboard up.
+     */
+    isCompact(): boolean;
+    /**
+     * The height of the screen that a soft keyboard leaves visible. Browsers
+     * shrink only the visual viewport for it, not the window.
+     */
+    protected visibleHeight(): number;
+    /**
      * Whether the screen is wider than a phone's but too short for the page and
      * a docked composer to share it, as on a phone held sideways.
      */

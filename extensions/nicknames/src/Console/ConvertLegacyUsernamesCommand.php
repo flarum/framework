@@ -65,7 +65,7 @@ class ConvertLegacyUsernamesCommand extends Command
 
         // Users are renamed one at a time, so the command can be stopped at any
         // point and run again to finish: those already renamed no longer match.
-        $this->chunkLegacyUsers(function (Collection $ids) use ($generator, $events, $progress) {
+        $this->chunkLegacyUsers(function (Collection $ids) use ($generator, $events, $progress): void {
             foreach (User::query()->whereIn('id', $ids)->get() as $user) {
                 $user->rename($generator->generate());
                 $user->save();
@@ -95,7 +95,7 @@ class ConvertLegacyUsernamesCommand extends Command
         $count = 0;
         $withoutNickname = 0;
 
-        User::query()->select(['id', 'username', 'nickname'])->chunkById(self::CHUNK_SIZE, function (Collection $users) use (&$count, &$withoutNickname) {
+        User::query()->select(['id', 'username', 'nickname'])->chunkById(self::CHUNK_SIZE, function (Collection $users) use (&$count, &$withoutNickname): void {
             foreach ($users as $user) {
                 if (! $this->isLegacy($user->username)) {
                     continue;
@@ -120,8 +120,8 @@ class ConvertLegacyUsernamesCommand extends Command
      */
     protected function chunkLegacyUsers(callable $callback): void
     {
-        $this->withNickname()->select(['id', 'username'])->chunkById(self::CHUNK_SIZE, function (Collection $users) use ($callback) {
-            $ids = $users->filter(fn (User $user) => $this->isLegacy($user->username))->pluck('id');
+        $this->withNickname()->select(['id', 'username'])->chunkById(self::CHUNK_SIZE, function (Collection $users) use ($callback): void {
+            $ids = $users->filter(fn (User $user): bool => $this->isLegacy($user->username))->pluck('id');
 
             if ($ids->isNotEmpty()) {
                 $callback($ids);

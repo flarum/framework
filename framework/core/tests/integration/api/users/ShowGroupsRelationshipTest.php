@@ -71,7 +71,7 @@ class ShowGroupsRelationshipTest extends TestCase
     {
         $included = $body['included'] ?? [];
 
-        $groups = array_filter($included, fn (array $resource) => ($resource['type'] ?? null) === 'groups');
+        $groups = array_filter($included, fn (array $resource): bool => ($resource['type'] ?? null) === 'groups');
 
         return array_values(Arr::pluck($groups, 'id'));
     }

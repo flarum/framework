@@ -287,7 +287,7 @@ class CustomLessFileAccessTest extends TestCase
     {
         $sources = new SourceCollector();
 
-        $sources->addString(fn () => '.marker { color: red; }', 'custom_less');
+        $sources->addString(fn (): string => '.marker { color: red; }', 'custom_less');
 
         $this->assertInstanceOf(
             StringSource::class,

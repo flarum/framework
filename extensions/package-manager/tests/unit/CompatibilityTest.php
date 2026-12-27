@@ -208,7 +208,7 @@ class CompatibilityTest extends TestCase
         $dir = sys_get_temp_dir().'/mw-compat-'.bin2hex(random_bytes(4));
         $calls = 0;
 
-        $packagist = new Packagist(EnglishTranslator::make(), new Cache($dir), FakeHttp::client(function () use (&$calls) {
+        $packagist = new Packagist(EnglishTranslator::make(), new Cache($dir), FakeHttp::client(function () use (&$calls): null {
             $calls++;
 
             return null;

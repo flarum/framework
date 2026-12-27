@@ -47,8 +47,8 @@ class ServiceWorker implements ExtenderInterface
     {
         $owner = $extension?->getId();
 
-        $container->extend('flarum.forum.service_worker', function (array $parts) use ($owner) {
-            return array_merge($parts, array_map(fn (string $file) => ['file' => $file, 'owner' => $owner], $this->files));
+        $container->extend('flarum.forum.service_worker', function (array $parts) use ($owner): array {
+            return array_merge($parts, array_map(fn (string $file): array => ['file' => $file, 'owner' => $owner], $this->files));
         });
     }
 }

@@ -29,7 +29,7 @@ class DiscussionFilter implements FilterInterface
     public function filter(SearchState $state, string|array $value, bool $negate): void
     {
         $ids = array_map(
-            fn (string $id) => (int) $id, // SQLite's json_extract() yields an INTEGER, which a string binding never equals
+            fn (string $id): int => (int) $id, // SQLite's json_extract() yields an INTEGER, which a string binding never equals
             $this->asStringArray($value)
         );
 

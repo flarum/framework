@@ -136,7 +136,7 @@ class ClientResource extends Resource\AbstractDatabaseResource
             Schema\Str::make('name')
                 ->writable()
                 ->requiredOnCreate()
-                ->rule('filled', fn (Context $context) => $context->updating())
+                ->rule('filled', fn (Context $context): bool => $context->updating())
                 ->maxLength(255),
             Schema\Arr::make('redirectUris')
                 ->writable()
@@ -153,7 +153,7 @@ class ClientResource extends Resource\AbstractDatabaseResource
                 ->writable(),
             Schema\Str::make('plainSecret')
                 ->nullable()
-                ->get(fn (Client $client) => $client->plainSecret),
+                ->get(fn (Client $client): ?string => $client->plainSecret),
             Schema\Str::make('source'),
             Schema\Str::make('logoUri')
                 ->nullable()
@@ -168,7 +168,7 @@ class ClientResource extends Resource\AbstractDatabaseResource
             Schema\DateTime::make('updatedAt'),
             Schema\Integer::make('connectionCount')
                 ->description('How many members have connected the client.')
-                ->get(fn (Client $client) => (int) $client->connection_count),
+                ->get(fn (Client $client): int => (int) $client->connection_count),
             Schema\DateTime::make('lastUsedAt')
                 ->description('When any member last used the client, or null if nobody has.')
                 ->nullable()

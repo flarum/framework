@@ -99,8 +99,8 @@ class JournalTest extends TestCase
 
         $seq = $journal->begin(['change' => ['package' => 'a/second']]);
 
-        $this->assertSame(['a/first', 'a/second'], array_map(fn ($e) => $e['change']['package'], $journal->entries()));
-        $this->assertSame([$seq], array_map(fn ($e) => $e['seq'], $journal->interrupted()));
+        $this->assertSame(['a/first', 'a/second'], array_map(fn (array $e) => $e['change']['package'], $journal->entries()));
+        $this->assertSame([$seq], array_map(fn (array $e) => $e['seq'], $journal->interrupted()));
     }
 
     public function test_a_blank_or_junk_line_does_not_derail_the_record(): void

@@ -102,7 +102,7 @@ class ListPaginationStabilityTest extends TestCase
             $seen = array_merge($seen, $this->idsOnPage($offset, $limit, $sort));
         }
 
-        $duplicates = array_keys(array_filter(array_count_values($seen), fn ($n) => $n > 1));
+        $duplicates = array_keys(array_filter(array_count_values($seen), fn ($n): bool => $n > 1));
         $missing = array_values(array_diff(range(1, self::COUNT), $seen));
 
         $this->assertSame([], $duplicates, 'No discussion should appear on more than one page');

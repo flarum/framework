@@ -9,12 +9,13 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
-use Flarum\ExtensionManager\Api\Controller\StartController;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Config\Repositories;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
@@ -27,8 +28,9 @@ use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\Client;
+use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
+use Psr\Log\NullLogger;
 use RuntimeException;
 
 /**
@@ -73,7 +75,7 @@ class FailedRunManifestsTest extends TestCase
     public function test_a_failed_download_puts_the_old_manifests_back(): void
     {
         // No archive for the package in the plan: the fetch fails.
-        $this->expectFailure(fn () => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
 
         $this->assertSame('OLD-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('OLD-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -81,7 +83,7 @@ class FailedRunManifestsTest extends TestCase
 
     public function test_a_failed_apply_puts_the_old_manifests_back(): void
     {
-        $this->expectFailure(fn () => $this->steps()->doItem('apply', 'not/in-the-plan', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('apply', 'not/in-the-plan', Run::start('r1', time())));
 
         $this->assertSame('OLD-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('OLD-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -145,7 +147,7 @@ class FailedRunManifestsTest extends TestCase
      */
     public function test_a_failure_while_finishing_up_leaves_the_new_lock_in_place(): void
     {
-        $this->expectFailure(fn () => $this->steps()->doItem('finalise', 'register', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('finalise', 'register', Run::start('r1', time())));
 
         $this->assertSame('NEW-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('NEW-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -238,7 +240,7 @@ class FailedRunManifestsTest extends TestCase
     {
         [$oldJson, $oldLock] = $this->manifestsAsJson();
 
-        $this->expectFailure(fn () => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
         $this->assertSame($oldJson, file_get_contents($this->dir.'/composer.json'));
 
         $this->repositories()->add('composer', 'https://repo.example.test');
@@ -432,19 +434,10 @@ class FailedRunManifestsTest extends TestCase
             }
         };
 
-        $reflection = new ReflectionClass(StartController::class);
-        $controller = $reflection->newInstanceWithoutConstructor();
+        $paths = new Paths(['base' => $base, 'public' => $base, 'storage' => $base.'/storage', 'vendor' => $base.'/vendor']);
+        $runner = new StepRunner($translator, $store, $steps, fn (): int => time());
 
-        foreach ([
-            'translator' => $translator,
-            'runs' => $store,
-            'runner' => new StepRunner($translator, $store, $steps, fn (): int => time()),
-            'paths' => new Paths(['base' => $base, 'public' => $base, 'storage' => $base.'/storage', 'vendor' => $base.'/vendor']),
-        ] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($controller, $value);
-        }
-
-        $reflection->getMethod('begin')->invoke($controller, ['acme/widget'], 'update', []);
+        (new RunStarter($translator, $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger())))->start(['acme/widget']);
     }
 
     private function delete(string $path): void

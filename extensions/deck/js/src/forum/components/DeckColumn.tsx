@@ -30,6 +30,10 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
   protected resizing: { startX: number; startShown: number; others: number; row: number } | null = null;
   protected previousTop = 0;
 
+  /** The rows down to the last one in view, before an update, and how far down the content each in view started. */
+  protected rows: HTMLElement[] = [];
+  protected rowOffsets = new Map<HTMLElement, number>();
+
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
@@ -58,6 +62,19 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
     const body = this.body();
     this.previousHeight = body.scrollHeight;
     this.previousTop = body.scrollTop;
+
+    if (this.attrs.column.hasTopInsert() && this.previousTop > 0) {
+      const { top, bottom } = body.getBoundingClientRect();
+
+      for (const row of body.querySelectorAll<HTMLElement>('li[data-id]')) {
+        const rect = row.getBoundingClientRect();
+
+        if (rect.top >= bottom) break;
+
+        this.rows.push(row);
+        if (rect.bottom > top) this.rowOffsets.set(row, rect.top - top + this.previousTop);
+      }
+    }
   }
 
   onupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
@@ -67,8 +84,40 @@ export default class DeckColumn<CustomAttrs extends IDeckColumnAttrs = IDeckColu
     // their place; someone at the top sees them appear.
     if (this.attrs.column.consumeTopInsert() && this.previousTop > 0) {
       const body = this.body();
-      body.scrollTop = this.previousTop + (body.scrollHeight - this.previousHeight);
+
+      body.scrollTop = this.previousTop + (this.rowsMovedBy() ?? body.scrollHeight - this.previousHeight);
     }
+
+    this.rows = [];
+    this.rowOffsets.clear();
+  }
+
+  /**
+   * How far the row being read moved: what went to the top may be under it,
+   * below pinned ones. If it went to the top itself, it goes by the next row in
+   * view. Null if there is none to go by.
+   */
+  protected rowsMovedBy(): number | null {
+    const kept = this.rows.filter((row) => row.isConnected);
+
+    for (const [index, row] of kept.entries()) {
+      if (!this.rowOffsets.has(row)) continue;
+
+      const moved = this.offsetOf(row) - this.rowOffsets.get(row)!;
+      // Moving up isn't enough to tell: something above it may have been removed.
+      const passed = kept.slice(0, index).some((above) => row.compareDocumentPosition(above) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+      if (moved > -1 || !passed) return moved;
+    }
+
+    return null;
+  }
+
+  /** How far down the column's content a row starts, wherever it is scrolled to. */
+  protected offsetOf(row: HTMLElement): number {
+    const body = this.body();
+
+    return row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
   }
 
   onremove(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {

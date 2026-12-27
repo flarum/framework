@@ -27,7 +27,7 @@ class ErasureModes
         return array_values(array_filter(
             [ErasureRequest::MODE_ANONYMIZATION, ErasureRequest::MODE_DELETION],
             // A switch that is off is saved as a string, so it is not false.
-            fn (string $mode) => (bool) $this->settings->get("flarum-gdpr.allow-$mode")
+            fn (string $mode): bool => (bool) $this->settings->get("flarum-gdpr.allow-$mode")
         ));
     }
 

@@ -186,9 +186,9 @@ class MailgunDriver implements DriverInterface, HandlesWebhooks, ProvisionsWebho
      */
     protected function withoutEndpoint(array $urls, string $url): array
     {
-        $endpoint = fn (string $url) => preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@]*@#i', '$1', $url);
+        $endpoint = fn (string $url): ?string => preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@]*@#i', '$1', $url);
 
-        return array_values(array_filter($urls, fn (string $existing) => $endpoint($existing) !== $endpoint($url)));
+        return array_values(array_filter($urls, fn (string $existing): bool => $endpoint($existing) !== $endpoint($url)));
     }
 
     /**

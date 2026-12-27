@@ -48,27 +48,36 @@ export default class DiscussionList extends Component {
       );
     }
 
-    let position = 0;
-
     return (
-      <div className={classList('DiscussionList', { 'DiscussionList--searchResults': state.isSearchResults() })}>
-        <ul role="feed" aria-busy={isLoading} className="DiscussionList-discussions">
-          {pages.map((discussions) =>
-            discussions.map((discussion) => (
-              <li key={discussion.id()} data-id={discussion.id()} role="article" aria-setsize="-1" aria-posinset={++position}>
-                <DiscussionListItem discussion={discussion} params={params} />
+      <div
+        className={classList('DiscussionList', { 'DiscussionList--searchResults': state.isSearchResults() })}
+        role="feed"
+        aria-busy={isLoading ? 'true' : 'false'}
+      >
+        {/* ARIA doesn't allow `feed` on a `ul`, and themes style the `ul` and `li`, so they stay, without a role. */}
+        <ul role="none" className="DiscussionList-discussions">
+          {/*
+            One list, not one per page, or Mithril would recreate the rows after one that moves to another page.
+            In an array of its own, so that an extension can add something without a key next to it.
+          */}
+          {[
+            pages.flat().map((discussion, index) => (
+              <li key={discussion.id()} data-id={discussion.id()} role="none">
+                <DiscussionListItem discussion={discussion} params={params} feedPosition={index + 1} />
               </li>
-            ))
-          )}
+            )),
+          ]}
         </ul>
-        <div className="DiscussionList-loadMore">{loading}</div>
+        <div className="DiscussionList-loadMore" role={loading ? 'article' : undefined}>
+          {loading}
+        </div>
       </div>
     );
   }
 
   /**
    * The discussions to show from each loaded page, in new arrays that are safe
-   * to change.
+   * to change. Each can only be listed once, as its row goes by its id.
    *
    * Pages are requested by offset, so when a new post moves a discussion up,
    * the next page can repeat some already listed. They are left out here and

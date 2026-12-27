@@ -617,7 +617,7 @@ export default class SourcesTab extends Component {
       };
     }
 
-    if (this.authKind === 'gitlab-token' && /^[a-z0-9.-]+$/i.test(host)) {
+    if (this.authKind === 'gitlab-token' && /^([a-z0-9._-]+|\[[0-9a-f:.]+\])(:\d+)?$/i.test(host)) {
       return {
         href: 'https://' + host + '/-/user_settings/personal_access_tokens',
         label: app.translator.trans('flarum-extension-manager.admin.auth_config.create_gitlab_token', {}, true),

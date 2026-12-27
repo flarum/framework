@@ -27,6 +27,8 @@ class DataProcessorTest extends TestCase
             Data\Posts::class => null,
             Data\Tokens::class => null,
             Data\Discussions::class => null,
+            Data\ErasureRequests::class => null,
+            Data\Exports::class => null,
             Data\User::class => null,
         ]);
         DataProcessor::resetRemovableUserColumns();
@@ -119,6 +121,10 @@ class DataProcessorTest extends TestCase
         $this->assertContains('preferences', $keys);     // Data\User
         $this->assertContains('ip_address', $keys);      // Data\Posts
         $this->assertContains('last_ip_address', $keys); // Data\Tokens
+        $this->assertContains('confirmation_ip', $keys); // Data\ErasureRequests
+        $this->assertContains('processor_comment', $keys); // Data\ErasureRequests
+        $this->assertContains('downloaded_ip', $keys); // Data\Exports
+        $this->assertContains('downloaded_user_agent', $keys); // Data\Exports
     }
 
     #[Test]
@@ -144,8 +150,8 @@ class DataProcessorTest extends TestCase
 
         $keys = $processor->getPiiKeysForSerialization();
 
-        $this->assertCount(1, array_filter($keys, fn ($k) => $k === 'email'));
-        $this->assertCount(1, array_filter($keys, fn ($k) => $k === 'custom_field'));
+        $this->assertCount(1, array_filter($keys, fn (string $k): bool => $k === 'email'));
+        $this->assertCount(1, array_filter($keys, fn (string $k): bool => $k === 'custom_field'));
     }
 
     #[Test]

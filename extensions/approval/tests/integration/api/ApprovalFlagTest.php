@@ -121,7 +121,7 @@ class ApprovalFlagTest extends TestCase
         $postId = $this->replyAwaitingApproval();
 
         $approved = 0;
-        $this->app()->getContainer()->make(Dispatcher::class)->listen(PostWasApproved::class, function () use (&$approved) {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(PostWasApproved::class, function () use (&$approved): void {
             $approved++;
         });
 
@@ -147,7 +147,7 @@ class ApprovalFlagTest extends TestCase
         $postId = $this->replyAwaitingApproval();
 
         $approved = 0;
-        $this->app()->getContainer()->make(Dispatcher::class)->listen(PostWasApproved::class, function () use (&$approved) {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(PostWasApproved::class, function () use (&$approved): void {
             $approved++;
         });
 
@@ -166,14 +166,14 @@ class ApprovalFlagTest extends TestCase
 
         $approved = 0;
         $dispatcher = $this->app()->getContainer()->make(Dispatcher::class);
-        $dispatcher->listen(PostWasApproved::class, function () use (&$approved) {
+        $dispatcher->listen(PostWasApproved::class, function () use (&$approved): void {
             $approved++;
         });
 
         $this->patchPost($postId, 3, ['isHidden' => true]);
 
         $hold = true;
-        $dispatcher->listen(Saving::class, function (Saving $event) use (&$hold) {
+        $dispatcher->listen(Saving::class, function (Saving $event) use (&$hold): void {
             if ($hold) {
                 $event->post->hide();
             }
@@ -197,8 +197,8 @@ class ApprovalFlagTest extends TestCase
 
         $approved = false;
         $dispatcher = $this->app()->getContainer()->make(Dispatcher::class);
-        $dispatcher->listen(Saving::class, fn (Saving $event) => $event->post->is_approved = false);
-        $dispatcher->listen(PostWasApproved::class, function () use (&$approved) {
+        $dispatcher->listen(Saving::class, fn (Saving $event): bool => $event->post->is_approved = false);
+        $dispatcher->listen(PostWasApproved::class, function () use (&$approved): void {
             $approved = true;
         });
 
@@ -221,10 +221,10 @@ class ApprovalFlagTest extends TestCase
 
         $events = [];
         $dispatcher = $this->app()->getContainer()->make(Dispatcher::class);
-        $dispatcher->listen(PostWasApproved::class, function () use (&$events) {
+        $dispatcher->listen(PostWasApproved::class, function () use (&$events): void {
             $events[] = 'approved';
         });
-        $dispatcher->listen(Cleared::class, function () use (&$events) {
+        $dispatcher->listen(Cleared::class, function () use (&$events): void {
             $events[] = 'cleared';
         });
 

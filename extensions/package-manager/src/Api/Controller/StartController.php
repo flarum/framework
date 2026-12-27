@@ -11,7 +11,6 @@ namespace Flarum\ExtensionManager\Api\Controller;
 
 use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\Extension\ExtensionManager;
-use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Discover\Cache;
 use Flarum\ExtensionManager\Discover\Compatibility;
@@ -22,14 +21,8 @@ use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Plan\Nightly;
 use Flarum\ExtensionManager\Plan\Repin;
 use Flarum\ExtensionManager\Run\Drivers;
-use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
-use Flarum\ExtensionManager\Run\StartLock;
-use Flarum\ExtensionManager\Run\StartLockUnwritable;
-use Flarum\ExtensionManager\Run\StepRunner;
-use Flarum\ExtensionManager\Work\PendingUndo;
-use Flarum\ExtensionManager\Work\SavedManifests;
-use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Application;
 use Flarum\Foundation\Paths;
 use Flarum\Foundation\ValidationException;
@@ -55,7 +48,7 @@ class StartController implements RequestHandlerInterface
     public function __construct(
         protected TranslatorInterface $translator,
         protected RunStore $runs,
-        protected StepRunner $runner,
+        protected RunStarter $starter,
         protected Drivers $drivers,
         protected Paths $paths,
         protected ExtensionManager $extensions,
@@ -128,7 +121,8 @@ class StartController implements RequestHandlerInterface
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        RequestUtil::getActor($request)->assertAdmin();
+        $actor = RequestUtil::getActor($request);
+        $actor->assertAdmin();
 
         $body = (array) $request->getParsedBody();
         $packages = array_values(array_filter((array) Arr::get($body, 'packages', [])));
@@ -153,8 +147,7 @@ class StartController implements RequestHandlerInterface
             : 'update';
 
         foreach ($packages as $package) {
-            // The only user-supplied value that reaches a command line.
-            if (! preg_match('#^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$#D', (string) $package)) {
+            if (! RunStarter::isPackageName((string) $package)) {
                 throw new ValidationException(['packages' => $this->translator->trans('flarum-extension-manager.api.start.not_a_package', ['package' => (string) $package])]);
             }
         }
@@ -177,7 +170,7 @@ class StartController implements RequestHandlerInterface
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.not_enough_memory'), 'not_enough_memory');
         }
 
-        $run = $this->begin($packages, $nightly !== null ? 'update' : $mode, $nightly ?? $this->repinFor($packages, $body, $mode));
+        $run = $this->starter->start($packages, $nightly !== null ? 'update' : $mode, $nightly ?? $this->repinFor($packages, $body, $mode), $actor);
 
         // A worker if there is one; the page keeps polling either way.
         $queued = $this->drivers->nudge($run->id);
@@ -187,78 +180,6 @@ class StartController implements RequestHandlerInterface
             'queued' => $queued,
             'driver' => $this->drivers->describe(),
         ]);
-    }
-
-    /**
-     * Check that nothing is in the way, then create the run, as one step.
-     *
-     * Under the installation-wide start lock: two starts arriving together
-     * used to both pass the check before either had written its run, and both
-     * runs then went on to rewrite the manifests and vendor/. See StartLock.
-     *
-     * @param list<string> $packages
-     * @param array<string,string> $repin
-     */
-    protected function begin(array $packages, string $mode, array $repin): Run
-    {
-        $lock = new StartLock(StorageDir::of($this->paths->storage).'/locks');
-
-        try {
-            $held = ! $lock->acquire();
-        } catch (StartLockUnwritable $e) {
-            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.lock_unwritable', ['path' => $e->path]), 'start_lock_unwritable', 500);
-        }
-
-        if ($held) {
-            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.in_progress'), 'run_in_progress', 409);
-        }
-
-        try {
-            // An undo that was cut off may still have the database to take back, which only the latest run is asked for.
-            if (($unfinished = PendingUndo::refusal($this->translator, $this->runs->latest(), $this->paths)) !== null) {
-                throw new RefusedException($unfinished, 'undo_unfinished', 409);
-            }
-
-            $existing = $this->runs->latest();
-
-            if ($existing !== null && ! $existing->isFinished()) {
-                /*
-                 * Refused, but loudly, and with the age of the thing in the way so
-                 * the admin can tell a working update from a dead one. The screen
-                 * reloads the state, which carries the run, and offers to abandon
-                 * it; this endpoint never decides that for them.
-                 */
-                $age = time() - $existing->movedAt;
-
-                throw new RefusedException($age > 120
-                    ? $this->translator->trans('flarum-extension-manager.api.start.in_progress_stale', ['minutes' => round($age / 60)])
-                    : $this->translator->trans('flarum-extension-manager.api.start.in_progress'), 'run_in_progress', 409);
-            }
-
-            // A swap still being finished or put back: a new run would take its marker over.
-            if (Swapping::present($this->paths->vendor)) {
-                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.swap_unfinished'), 'run_in_progress', 409);
-            }
-
-            /*
-             * A run that failed before its new lock was meant to stay, and
-             * could not put the old one back itself (a worker killed mid-item,
-             * a request the host cut off). Without this the new run saves the
-             * already-new lock as its starting point, plans nothing and reports
-             * the site up to date while vendor/ still has the old code.
-             */
-            if ($existing !== null) {
-                SavedManifests::afterFailedRun($existing, (new WorkDir($this->translator, $this->paths->storage, $existing->id))->root(), $this->paths->base);
-            }
-
-            $id = 'r'.date('Ymd-His').'-'.bin2hex(random_bytes(3));
-
-            (new WorkDir($this->translator, $this->paths->storage, $id))->create()->remember($packages, $mode, $repin);
-
-            return $this->runner->begin($id);
-        } finally {
-            $lock->release();
-        }
     }
 
     /**

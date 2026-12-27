@@ -30,8 +30,8 @@ class ResourceTemplateHandler implements ResourceTemplateHandlerInterface
     public function read(string $uri, array $variables, ClientGateway $gateway): mixed
     {
         $result = $this->invoker->run(
-            fn () => $this->template->read($variables, $this->context),
-            fn (string $message) => new ResourceNotFoundException($uri),
+            fn (): mixed => $this->template->read($variables, $this->context),
+            fn (string $message): ResourceNotFoundException => new ResourceNotFoundException($uri),
         );
 
         return ResourceContents::make($uri, $this->template->mimeType(), $result);

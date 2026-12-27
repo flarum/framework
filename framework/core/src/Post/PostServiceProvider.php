@@ -18,7 +18,7 @@ class PostServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->extend('flarum.api.throttlers', function (array $throttlers, Container $container) {
+        $this->container->extend('flarum.api.throttlers', function (array $throttlers, Container $container): array {
             $throttlers['postTimeout'] = $container->make(PostCreationThrottler::class);
 
             return $throttlers;

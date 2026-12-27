@@ -25,14 +25,14 @@ class HtmlToText
         // The random key stops text that already holds a placeholder from being expanded.
         $blocks = [];
         $key = bin2hex(random_bytes(8));
-        $html = (string) preg_replace_callback('#<pre\b[^>]*>(.*?)</pre>#is', function (array $match) use (&$blocks, $key) {
+        $html = (string) preg_replace_callback('#<pre\b[^>]*>(.*?)</pre>#is', function (array $match) use (&$blocks, $key): string {
             $placeholder = "\u{E000}$key-".count($blocks)."\u{E000}";
             $blocks[$placeholder] = html_entity_decode(strip_tags($match[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
             return "\n\n$placeholder\n\n";
         }, $html);
 
-        $html = (string) preg_replace_callback('#<a\b[^>]*\bhref\s*=\s*(["\'])(.*?)\1[^>]*>(.*?)</a>#is', function (array $match) {
+        $html = (string) preg_replace_callback('#<a\b[^>]*\bhref\s*=\s*(["\'])(.*?)\1[^>]*>(.*?)</a>#is', function (array $match): string {
             $url = html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
             $text = trim(strip_tags($match[3]));
 

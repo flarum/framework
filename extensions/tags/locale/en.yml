@@ -88,6 +88,7 @@ flarum-tags:
   api:
     cannot_change_is_primary_message: A tag is made primary or secondary by changing the tag order.
     parent_must_be_primary_message: The parent must be a primary tag that is not a child itself.
+    parent_tag_required_message: 'The tag "{tag}" can only be used together with its parent tag, "{parent}".'
 
   # Translations in this namespace are used by the forum user interface.
   forum:

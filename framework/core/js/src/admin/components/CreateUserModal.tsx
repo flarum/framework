@@ -1,6 +1,7 @@
 import app from '../../admin/app';
 import FormModal, { IFormModalAttrs } from '../../common/components/FormModal';
 import Button from '../../common/components/Button';
+import RequestError from '../../common/utils/RequestError';
 import extractText from '../../common/utils/extractText';
 import ItemList from '../../common/utils/ItemList';
 import Stream from '../../common/utils/Stream';
@@ -207,22 +208,38 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
   onsubmit(e: SubmitEvent | null = null) {
     e?.preventDefault();
 
+    // "Create and add another" calls this directly, not through the form.
+    if (this.loading) return;
+
     this.loading = true;
+
+    let handled: unknown;
 
     app.store
       .createRecord<User>('users', {})
       .save(this.submitData(), {
-        errorHandler: this.onerror.bind(this),
+        errorHandler: async (error) => {
+          const result = await this.onerror(error);
+          handled = error;
+
+          return result;
+        },
       })
-      .then((createdUser) => {
-        if (this.bulkAdd()) {
-          this.resetData();
-        } else {
-          this.hide();
+      .then(
+        (createdUser) => {
+          if (this.bulkAdd()) {
+            this.resetData();
+          } else {
+            this.hide();
+          }
+          this.attrs.onCreated?.(createdUser);
+          this.alertAttrs = null;
+        },
+        (error) => {
+          // Only an API error's message reaches the user; anything else must still reach the console.
+          if (error !== handled || !(error instanceof RequestError)) throw error;
         }
-        this.attrs.onCreated?.(createdUser);
-        this.alertAttrs = null;
-      })
+      )
       .finally(() => {
         this.bulkAdd(false);
         this.loaded();

@@ -103,9 +103,9 @@ class InProcessComposerTest extends TestCase
 
     public function test_everything_the_code_inside_changes_is_put_back(): void
     {
-        $handler = static fn () => false;
+        $handler = static fn (): bool => false;
         set_error_handler($handler);
-        $exception = static fn () => null;
+        $exception = static fn (): null => null;
         set_exception_handler($exception);
         error_reporting(E_ALL & ~E_DEPRECATED);
         $cwd = getcwd();
@@ -117,11 +117,11 @@ class InProcessComposerTest extends TestCase
         $verbosity = $_SERVER['SHELL_VERBOSITY'] ?? null;
 
         try {
-            $seen = InProcess::isolate(['COMPOSER_HOME' => '/tmp/mw-test-home'], function (array $limits) {
+            $seen = InProcess::isolate(['COMPOSER_HOME' => '/tmp/mw-test-home'], function (array $limits): array {
                 // Everything Composer and Symfony are known to do to a process.
-                set_error_handler(static fn () => true);
-                set_error_handler(static fn () => true);
-                set_exception_handler(static fn () => null);
+                set_error_handler(static fn (): bool => true);
+                set_error_handler(static fn (): bool => true);
+                set_exception_handler(static fn (): null => null);
                 error_reporting(E_ALL);
                 chdir(sys_get_temp_dir());
                 putenv('COLUMNS=80');
@@ -158,8 +158,8 @@ class InProcessComposerTest extends TestCase
         $cwd = getcwd();
 
         try {
-            InProcess::isolate([], function () {
-                set_error_handler(static fn () => true);
+            InProcess::isolate([], function (): never {
+                set_error_handler(static fn (): bool => true);
                 chdir(sys_get_temp_dir());
 
                 throw new RuntimeException('boom');
@@ -370,7 +370,7 @@ class InProcessComposerTest extends TestCase
             }
         };
 
-        $runner = new StepRunner(EnglishTranslator::make(), $store, $steps, fn () => 1000);
+        $runner = new StepRunner(EnglishTranslator::make(), $store, $steps, fn (): int => 1000);
         $runner->begin('r1');
         $runner->step('r1');            // plans
         $run = $runner->step('r1');     // waits
@@ -418,7 +418,7 @@ class InProcessComposerTest extends TestCase
         $zip->addFromString('composer.json', json_encode(['name' => 'acme/widget']));
         $zip->close();
 
-        $package = fn (string $version) => [
+        $package = fn (string $version): array => [
             'name' => 'acme/widget',
             'version' => $version,
             'dist' => ['type' => 'zip', 'url' => $dist],
@@ -466,7 +466,7 @@ class InProcessComposerTest extends TestCase
 
     private function currentErrorHandler(): mixed
     {
-        $current = set_error_handler(static fn () => false);
+        $current = set_error_handler(static fn (): bool => false);
         restore_error_handler();
 
         return $current;
@@ -474,7 +474,7 @@ class InProcessComposerTest extends TestCase
 
     private function currentExceptionHandler(): mixed
     {
-        $current = set_exception_handler(static fn () => null);
+        $current = set_exception_handler(static fn (): null => null);
         restore_exception_handler();
 
         return $current;
