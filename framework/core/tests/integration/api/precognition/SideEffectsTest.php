@@ -12,13 +12,22 @@ namespace Flarum\Tests\integration\api\precognition;
 require_once __DIR__.'/PrecognitionTestHelpers.php';
 
 use Carbon\Carbon;
+use Flarum\Api\Context;
+use Flarum\Api\Endpoint\Create;
+use Flarum\Api\Endpoint\Update;
+use Flarum\Api\Resource\GroupResource;
+use Flarum\Api\Schema;
 use Flarum\Discussion\Discussion;
+use Flarum\Extend;
+use Flarum\Group\Group;
 use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Support\Arr;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -73,11 +82,16 @@ class SideEffectsTest extends TestCase
         // Build every request first: authenticating as a user creates an access token.
         $requests = array_map(fn (array $request): ServerRequestInterface => $this->precognitive($this->jsonRequest($request[0], $request[1], $request[3], $request[2])), $requests);
 
+        // Authenticating updates last_seen_at when it is older than three minutes.
+        User::query()->update(['last_seen_at' => Carbon::now()]);
+
         $before = $this->snapshot();
 
         $events = [];
         $this->app()->getContainer()->make(Dispatcher::class)->listen('*', function (string $name) use (&$events) {
-            $events[] = $name;
+            if (str_starts_with($name, 'Flarum\\') && str_contains($name, '\\Event\\')) {
+                $events[] = $name;
+            }
         });
 
         foreach ($requests as $request) {
@@ -86,33 +100,90 @@ class SideEffectsTest extends TestCase
             $this->assertEquals(204, $response->getStatusCode(), $request->getMethod().' '.$request->getUri()->getPath().': '.$response->getBody());
         }
 
-        $this->assertEquals($before, $this->snapshot());
-
-        // Authenticating saves the access token and the user's last_seen_at.
-        $writes = array_values(array_unique(array_filter($events, fn (string $name): bool => (
-            preg_match('/^eloquent\.(creat|sav|updat|delet|restor)/', $name)
-            && ! str_contains($name, 'AccessToken') && ! str_ends_with($name, 'Flarum\User\User')
-        ) || (str_starts_with($name, 'Flarum\\') && str_contains($name, '\\Event\\')))));
-
-        $this->assertSame([], $writes);
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame([], $events);
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<string, array<string, mixed>[]>
      */
     protected function snapshot(): array
     {
         $snapshot = [];
 
         foreach (static::TABLES as $table) {
-            $snapshot[$table] = $this->database()->table($table)->count();
+            $snapshot[$table] = $this->database()->table($table)->get()
+                // Authenticating updates these columns of the access token.
+                ->map(fn (object $row): array => Arr::except((array) $row, ['last_activity_at', 'last_ip_address', 'last_user_agent']))
+                ->sort()
+                ->values()
+                ->all();
         }
 
-        $snapshot['user 2'] = (array) $this->database()->table('users')->where('id', 2)->first(['username', 'email', 'is_email_confirmed', 'preferences']);
-        $snapshot['group 4'] = (array) $this->database()->table('groups')->where('id', 4)->first(['name_singular', 'is_hidden']);
-        $snapshot['discussion 1'] = (array) $this->database()->table('discussions')->where('id', 1)->first(['title']);
-        $snapshot['post 1'] = (array) $this->database()->table('posts')->where('id', 1)->first(['content', 'hidden_at']);
-
         return $snapshot;
+    }
+
+    public static function groupWrites(): array
+    {
+        return [
+            'create' => ['create', 'POST', '/api/groups'],
+            'update' => ['update', 'PATCH', '/api/groups/4'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('groupWrites')]
+    public function setters_and_after_hooks_do_not_run(string $endpoint, string $method, string $path)
+    {
+        $ran = [];
+
+        $setter = function () use (&$ran): void {
+            $ran[] = 'setter';
+        };
+
+        $after = function (Context $context, Group $group) use (&$ran): Group {
+            $ran[] = 'after';
+
+            return $group;
+        };
+
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))
+                ->field('nameSingular', fn (Schema\Str $field): Schema\Str => $field->set($setter))
+                ->endpoint($endpoint, fn (Create|Update $endpoint): Create|Update => $endpoint->after($after))
+        );
+
+        $this->assertValidGroupDryRun($method, $path);
+        $this->assertSame([], $ran);
+    }
+
+    #[Test]
+    #[DataProvider('groupWrites')]
+    public function a_replaced_action_does_not_run(string $endpoint, string $method, string $path)
+    {
+        $ran = false;
+
+        $action = function () use (&$ran): Group {
+            $ran = true;
+
+            return Group::findOrFail(4);
+        };
+
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))
+                ->endpoint($endpoint, fn (Create|Update $endpoint): Create|Update => $endpoint->action($action))
+        );
+
+        $this->assertValidGroupDryRun($method, $path);
+        $this->assertFalse($ran);
+    }
+
+    protected function assertValidGroupDryRun(string $method, string $path): void
+    {
+        $response = $this->send($this->precognitive($this->jsonRequest($method, $path, ['data' => ['type' => 'groups', 'attributes' => [
+            'nameSingular' => 'precog', 'namePlural' => 'precogs',
+        ]]], 1)));
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
     }
 }

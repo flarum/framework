@@ -162,6 +162,7 @@ class HeaderAndRouteTest extends TestCase
 
         $this->assertEquals(422, $normal->getStatusCode());
         $this->assertEquals(422, $precognitive->getStatusCode());
+        $this->assertEquals('true', $precognitive->getHeaderLine('Precognition'));
         $this->assertEquals((string) $normal->getBody(), (string) $precognitive->getBody());
     }
 }

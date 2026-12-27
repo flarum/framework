@@ -72,6 +72,7 @@ class AuthorizationOrderTest extends TestCase
         $normal = $this->send($this->jsonRequest($method, $path, $body, $as));
         $precognitive = $this->send($this->precognitive($this->jsonRequest($method, $path, $body, $as)));
 
+        $this->assertEquals('true', $precognitive->getHeaderLine('Precognition'));
         $this->assertContains($precognitive->getStatusCode(), [401, 403, 404], (string) $precognitive->getBody());
         $this->assertEquals($normal->getStatusCode(), $precognitive->getStatusCode(), "normal: {$normal->getBody()}\nprecognitive: {$precognitive->getBody()}");
     }

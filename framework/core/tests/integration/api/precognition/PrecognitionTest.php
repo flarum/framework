@@ -11,15 +11,18 @@ namespace Flarum\Tests\integration\api\precognition;
 
 require_once __DIR__.'/PrecognitionTestHelpers.php';
 
+use Flarum\Api\Context;
+use Flarum\Api\Resource\GroupResource;
+use Flarum\Api\Schema;
 use Flarum\Extend;
 use Flarum\Group\Event\Saving as GroupSaving;
 use Flarum\Group\Group;
-use Flarum\Http\AccessToken;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\Event\Saving as UserSaving;
 use Flarum\User\User;
 use Illuminate\Contracts\Events\Dispatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -139,6 +142,31 @@ class PrecognitionTest extends TestCase
         $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
     }
 
+    public static function nestedRules(): array
+    {
+        return [
+            'listed' => ['aliases', 422],
+            'not listed' => ['namePlural', 204],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('nestedRules')]
+    public function validate_only_covers_the_nested_rules_of_a_field(string $only, int $status)
+    {
+        $this->extend(
+            (new Extend\ApiResource(GroupResource::class))
+                ->fields(fn (): array => [AliasesField::make('aliases')->writable()])
+        );
+
+        $response = $this->send($this->precognitive(
+            $this->createGroup(['namePlural' => 'flarumites', 'aliases' => ['too long']]),
+            $only
+        ));
+
+        $this->assertEquals($status, $response->getStatusCode(), (string) $response->getBody());
+    }
+
     #[Test]
     public function unauthorized_actor_gets_403()
     {
@@ -159,7 +187,7 @@ class PrecognitionTest extends TestCase
             'json' => ['data' => ['type' => 'users', 'id' => '1', 'attributes' => ['username' => 'hijack']]],
         ])));
 
-        $this->assertContains($response->getStatusCode(), [403, 404], (string) $response->getBody());
+        $this->assertEquals(403, $response->getStatusCode(), (string) $response->getBody());
         $this->assertEquals('admin', User::query()->find(1)->username);
     }
 
@@ -179,64 +207,6 @@ class PrecognitionTest extends TestCase
 
         $response = $this->send($this->createGroup($attributes));
         $this->assertEquals(429, $response->getStatusCode(), (string) $response->getBody());
-    }
-
-    #[Test]
-    public function guest_precognitive_requests_get_the_precognition_limiter_not_the_endpoint_throttlers()
-    {
-        $this->extend((new Extend\ThrottleApi)->set('blockRegistration', function ($request) {
-            if ($request->getAttribute('routeName') === 'users.create') {
-                return true;
-            }
-        }));
-
-        $register = fn (): ServerRequestInterface => $this->precognitive($this->request('POST', '/api/users', [
-            'json' => ['data' => ['type' => 'users', 'attributes' => [
-                'username' => 'newcomer',
-                'email' => 'newcomer@machine.local',
-                'password' => 'too-obscure',
-            ]]],
-        ])->withAttribute('bypassCsrfToken', true));
-
-        for ($i = 0; $i < 60; $i++) {
-            $response = $this->send($register());
-            $this->assertEquals(204, $response->getStatusCode(), "request $i: ".$response->getBody());
-        }
-
-        $response = $this->send($register());
-        $this->assertEquals(429, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('true', $response->getHeaderLine('Precognition'));
-        $this->assertEquals(0, User::query()->where('username', 'newcomer')->count());
-    }
-
-    #[Test]
-    public function precognition_header_on_unsupported_route_returns_400_without_running_it()
-    {
-        $response = $this->send($this->precognitive($this->request('POST', '/api/token', [
-            'json' => ['identification' => 'normal', 'password' => 'too-obscure'],
-        ])));
-
-        $this->assertEquals(400, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertEquals('true', $response->getHeaderLine('Precognition'));
-        $this->assertEquals('precognition_not_supported', $this->errorCode($response));
-        $this->assertEquals(0, AccessToken::query()->count());
-    }
-
-    #[Test]
-    public function precognition_header_on_non_saving_endpoint_changes_nothing()
-    {
-        $response = $this->send($this->precognitive($this->request('DELETE', '/api/users/2', [
-            'authenticatedAs' => 1,
-        ])));
-
-        $this->assertEquals(400, $response->getStatusCode(), (string) $response->getBody());
-        $this->assertNotNull(User::query()->find(2));
-
-        $response = $this->send($this->precognitive($this->request('GET', '/api/users/2', [
-            'authenticatedAs' => 1,
-        ])));
-
-        $this->assertEquals(400, $response->getStatusCode(), (string) $response->getBody());
     }
 
     #[Test]
@@ -281,5 +251,13 @@ class PrecognitionTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
         $this->assertFalse($response->hasHeader('Precognition'));
         $this->assertEquals('renamed_user', User::query()->find(2)->username);
+    }
+}
+
+class AliasesField extends Schema\Arr
+{
+    public function getValidationRules(Context $context): array
+    {
+        return parent::getValidationRules($context) + ["$this->name.*" => ['max:5']];
     }
 }
