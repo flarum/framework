@@ -486,7 +486,7 @@ class HasValidationRulesTest extends TestCase
 
     #[Test]
     #[DataProvider('rulesWithCallback')]
-    public function runs_the_callback_of_a_rule_object_once(string $class, bool $result, string $name): void
+    public function runs_the_callback_of_a_rule_object_at_most_once(string $class, bool $result, string $name): void
     {
         foreach (['max' => $name, $name => 'max:3', $class => 'max:3'] as $replace => $expected) {
             $calls = 0;
@@ -495,7 +495,13 @@ class HasValidationRulesTest extends TestCase
             $field = Attribute::make('value')->rules([$rule], true)->replaceRule($replace, 'max:3');
 
             $this->assertSame([$expected], array_map(strval(...), $this->evaluatedRules($field)));
-            $this->assertSame(1, $calls, "Replacing $replace");
+            $this->assertLessThanOrEqual(1, $calls, "Replacing $replace");
+
+            // A match by class doesn't need the result.
+            if ($replace !== $class) {
+                $this->assertSame(1, $calls, "Replacing $replace");
+            }
+
             $this->assertSame($callback, $rule->condition);
         }
     }
