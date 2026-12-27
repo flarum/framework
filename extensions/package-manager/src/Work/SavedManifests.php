@@ -170,6 +170,33 @@ class SavedManifests
         return $done;
     }
 
+    /**
+     * Whether the restore recorded in the work directory left every saved
+     * manifest as it was saved. Read from that record, not from the live
+     * files, which may have been changed since (by a `composer update` run by
+     * hand, say). False when no restore was recorded, or one of the files
+     * could not be written.
+     */
+    public static function wereRestored(string $workDir): bool
+    {
+        $left = self::remembered($workDir);
+        $saved = 0;
+
+        foreach (self::FILES as $file) {
+            if (! is_file($workDir.'/'.$file.'.before')) {
+                continue;
+            }
+
+            $saved++;
+
+            if ($left === null || ($left[$file] ?? null) !== self::hash($workDir.'/'.$file.'.before')) {
+                return false;
+            }
+        }
+
+        return $saved > 0;
+    }
+
     /** @return list<string> the manifests whose saved copy is not what is live */
     public static function differing(string $workDir, string $installPath): array
     {

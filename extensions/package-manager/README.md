@@ -199,8 +199,11 @@ checkout* and offered no buttons.
 **It does not install or update a package that has no download:** one on a git
 host Composer does not know, a metapackage without a download, or one from a
 path repository. The run stops while it is still planning, changes nothing, and
-prints the commands to run on the command line instead. An author on another git
-host can avoid this by declaring a `dist` in the package's `composer.json`.
+prints the commands to run on the command line instead: for an update or a
+removal, Composer's, then `php flarum migrate`, `php flarum assets:publish` and
+`php flarum cache:clear`. Since nothing changed, it offers nothing to undo. An
+author on another git host can avoid this by declaring a `dist` in the package's
+`composer.json`.
 
 **It does not flip symlinks between prepared slots.** This was planned, and
 measurement killed it: `opcache.revalidate_path` is off by default, so PHP

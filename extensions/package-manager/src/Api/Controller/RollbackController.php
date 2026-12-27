@@ -84,7 +84,7 @@ class RollbackController implements RequestHandlerInterface
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.already'), 'nothing_to_roll_back', 409);
         }
 
-        // Never across a core version change: see RunStore::undoable().
+        // Refused for the reasons RunStore::undoable() gives: here, which one.
         if (in_array($run->state, [Run::DONE, Run::FAILED], true) && ! $this->runs->undoable($run)) {
             $work = (new WorkDir($this->translator, $this->paths->storage, $run->id))->root();
 
@@ -94,6 +94,10 @@ class RollbackController implements RequestHandlerInterface
 
             if (! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl')) {
                 throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.nothing_changed'), 'nothing_to_roll_back');
+            }
+
+            if (RunStore::putBackWhenStopped($work)) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.put_back_when_stopped'), 'nothing_to_roll_back');
             }
 
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.core_changed'), 'core_changed');
@@ -108,8 +112,9 @@ class RollbackController implements RequestHandlerInterface
          * The plan phase runs Composer with --no-install, and Composer rewrites
          * composer.json and composer.lock the moment it succeeds — before a
          * single file has been moved, so before the journal has anything in it.
-         * A run that then fails leaves the manifests describing a site that does
-         * not exist, and the version of this that refused on an empty journal
+         * A run killed before it could put them back, or whose restore could not
+         * write them, leaves the manifests describing a site that does not
+         * exist, and the version of this that refused on an empty journal
          * said "that update never got as far as changing anything", which was
          * simply false. Found by a `composer remove` that updated both files and
          * then exited non-zero.

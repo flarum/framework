@@ -78,8 +78,8 @@ class LockDiff
     }
 
     /**
-     * Where each changed package can be downloaded from, and what it should
-     * hash to.
+     * Where each package in the new lock can be downloaded from, and what it
+     * should hash to.
      *
      * @param array<string,mixed> $after
      * @return array<string,array{url:string,type:string,reference:?string,shasum:?string}>
@@ -92,9 +92,8 @@ class LockDiff
             $dist = $package['dist'] ?? null;
 
             if (! is_array($dist) || empty($dist['url'])) {
-                // A source-only package (a path repo, or one with no archive).
-                // Named rather than skipped silently, so the fetch phase can say
-                // which package it cannot get rather than failing vaguely.
+                // Nothing to download. withoutDownload() stops the plan on any
+                // of these that changes; one that does not is never fetched.
                 continue;
             }
 

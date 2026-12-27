@@ -85,7 +85,7 @@ class SourceOnlyPackageTest extends TestCase
         $message = $this->refused(['kbexit/warble'], 'update');
 
         $this->assertSame(
-            "The author of kbexit/warble publishes no download for it, and Composer needs git\non the server to install it. Nothing was downloaded or changed. To make this\nchange, run these on the command line instead, in this order. The two after\nComposer run the new code's migrations and clear Flarum's cache:\n\ncomposer update kbexit/warble --with-dependencies\nphp flarum migrate\nphp flarum cache:clear",
+            "The author of kbexit/warble publishes no download for it, and Composer needs git\non the server to install it. Nothing was downloaded or changed. To make this\nchange, run these on the command line instead, in this order. The three after\nComposer run the new code's migrations, publish its assets and clear Flarum's\ncache:\n\ncomposer update kbexit/warble --with-dependencies\nphp flarum migrate\nphp flarum assets:publish\nphp flarum cache:clear",
             $message
         );
         $this->assertSame($json, file_get_contents($this->dir.'/project/composer.json'), 'composer.json is put back');
@@ -155,7 +155,7 @@ class SourceOnlyPackageTest extends TestCase
 
         $this->assertStringStartsWith("acme/meta is a metapackage without a download, which the Extension Manager can't\ninstall or update yet.", $message);
         $this->assertStringNotContainsString('git', $message);
-        $this->assertStringEndsWith("\n\ncomposer update acme/meta --with-dependencies\nphp flarum migrate\nphp flarum cache:clear", $message);
+        $this->assertStringEndsWith("\n\ncomposer update acme/meta --with-dependencies\nphp flarum migrate\nphp flarum assets:publish\nphp flarum cache:clear", $message);
         $this->assertSame($json, file_get_contents($this->dir.'/project/composer.json'));
         $this->assertSame($lock, file_get_contents($this->dir.'/project/composer.lock'));
         $this->assertFileDoesNotExist($this->dir.'/work/plan.json');
@@ -184,7 +184,7 @@ class SourceOnlyPackageTest extends TestCase
     /**
      * "Update all" asks for every extension with a newer version at once, so
      * one of these with a new version stops it every time. It is an update,
-     * so its commands end with the same two Flarum commands.
+     * so its commands end with the same three Flarum commands.
      */
     public function test_update_all_with_one_of_them_suggests_trying_the_others_one_at_a_time(): void
     {
@@ -194,7 +194,7 @@ class SourceOnlyPackageTest extends TestCase
 
         $this->assertStringStartsWith('The author of kbexit/warble publishes no download for it', $message);
         $this->assertStringContainsString('You can try updating the others one at a time.', str_replace("\n", ' ', $message));
-        $this->assertStringEndsWith("\n\ncomposer update acme/normal kbexit/warble --with-dependencies\nphp flarum migrate\nphp flarum cache:clear", $message);
+        $this->assertStringEndsWith("\n\ncomposer update acme/normal kbexit/warble --with-dependencies\nphp flarum migrate\nphp flarum assets:publish\nphp flarum cache:clear", $message);
 
         // And one at a time works.
         $this->steps(['acme/normal'], 'update')->doItem('plan', 'work out what changes', new Run('r2'));
@@ -208,7 +208,7 @@ class SourceOnlyPackageTest extends TestCase
      */
     public function test_the_way_out_uses_the_options_the_run_uses(): void
     {
-        $then = ['php flarum migrate', 'php flarum cache:clear'];
+        $then = ['php flarum migrate', 'php flarum assets:publish', 'php flarum cache:clear'];
 
         $this->assertSame(['composer update acme/normal --with-dependencies', ...$then], ComposerSteps::wayOut('update', ['acme/normal']));
         $this->assertSame(['composer require --no-update "acme/normal:2.0.0"', 'composer update acme/normal --with-dependencies', ...$then], ComposerSteps::wayOut('update', ['acme/normal'], ['acme/normal' => '2.0.0']));
@@ -227,7 +227,41 @@ class SourceOnlyPackageTest extends TestCase
 
         $this->assertStringStartsWith('The author of kbexit/dep publishes no download for it', $message);
         $this->assertStringNotContainsString('one at a', $message, 'the package that was asked for is the one that needs it');
-        $this->assertStringEndsWith("\n\ncomposer require --no-update \"acme/normal:2.0.0\"\ncomposer update acme/normal --with-dependencies\nphp flarum migrate\nphp flarum cache:clear", $message);
+        $this->assertStringEndsWith("\n\ncomposer require --no-update \"acme/normal:2.0.0\"\ncomposer update acme/normal --with-dependencies\nphp flarum migrate\nphp flarum assets:publish\nphp flarum cache:clear", $message);
+    }
+
+    /**
+     * A raised version comes from the package's metadata, and Composer takes
+     * almost anything after a `+`. Only a version that is nothing but letters,
+     * digits and `._+-` is printed inside a command.
+     */
+    public function test_a_version_is_only_printed_in_a_command_when_it_is_plain(): void
+    {
+        foreach (['2.0.0', '2.1.0-beta.5', 'dev-main', 'v1.0.0+build.7', '1.0.0_rc1'] as $plain) {
+            $this->assertTrue(ComposerSteps::plainVersion($plain), $plain);
+        }
+
+        foreach (['2.0.0+$(id)', '2.0.0+`id`', "2.0.0\n", "2.0.0\nid", '2.0.0;id', '2.0.0 ', '2.0.0"', '', '2.0.0|id', '^2.0'] as $unsafe) {
+            $this->assertFalse(ComposerSteps::plainVersion($unsafe), var_export($unsafe, true));
+        }
+
+        $this->assertSame(
+            ['composer update acme/normal --with-dependencies', 'php flarum migrate', 'php flarum assets:publish', 'php flarum cache:clear'],
+            ComposerSteps::wayOut('update', ['acme/normal'], ['acme/normal' => '2.0.0+$(id)'])
+        );
+    }
+
+    /** Two raised, one of them not plain: that one is left to the admin, and its version is printed nowhere. */
+    public function test_a_raised_version_that_is_not_plain_is_left_to_raise_by_hand(): void
+    {
+        $this->project(installed: '2.0.0', normalNeedsDep: true);
+        $this->repin = ['acme/normal' => '2.0.0', 'kbexit/warble' => '2.0.1+$(id)'];
+
+        $message = $this->refused(['acme/normal', 'kbexit/warble'], 'update');
+
+        $this->assertStringNotContainsString('$(id)', $message);
+        $this->assertStringContainsString('Before the commands below, raise the requirement for kbexit/warble in composer.json to the new version by hand.', str_replace("\n", ' ', $message));
+        $this->assertStringEndsWith("\n\ncomposer require --no-update \"acme/normal:2.0.0\"\ncomposer update acme/normal kbexit/warble --with-dependencies\nphp flarum migrate\nphp flarum assets:publish\nphp flarum cache:clear", $message);
     }
 
     /** @param list<string> $packages */

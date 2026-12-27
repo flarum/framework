@@ -293,11 +293,10 @@ class ComposerSteps implements Steps
         }
 
         /*
-         * The new lock is put back immediately. Composer has already written
-         * it, and leaving it in place while the packages on disk are still the
-         * old ones would mean a lock that disagrees with vendor/ — which the
-         * next resolve would silently build on. The plan we just computed is the
-         * record of what has to happen to make them agree again.
+         * Composer has already written the new lock. Until the apply phase is
+         * over, vendor/ still holds the old packages, and the plan is the
+         * record of what has to move to make them agree. A run that stops
+         * before then puts the old manifests back (see doItem).
          */
         $changes = (new LockDiff())->between($before, $after);
 
@@ -353,8 +352,9 @@ class ComposerSteps implements Steps
     /**
      * Why, then the commands for what was asked for (not for a dependency the
      * restored manifests may not even name), with any requirement this run
-     * raised. Each command on a line of its own, because the error box does
-     * not wrap.
+     * raised (one whose version is not plain is left to raise by hand). Each
+     * command on a line of its own, because the error box scrolls rather than
+     * wraps.
      *
      * @param array<string,array<string,mixed>> $missing
      */
@@ -368,12 +368,14 @@ class ComposerSteps implements Steps
         $others = $this->mode === 'update' && $asked !== [] ? array_diff($this->requested, $asked) : [];
         $commands = self::wayOut($this->mode, $this->requested, $this->raisedPins);
         $composer = count(array_filter($commands, fn (string $command): bool => str_starts_with($command, 'composer ')));
+        $byHand = array_keys(array_filter($this->raisedPins, fn (string $version): bool => ! self::plainVersion($version)));
 
         $why = implode(' ', array_filter([
             $git === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_download', ['packages' => implode(', ', $git), 'count' => count($git)]),
             $meta === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_download_metapackage', ['packages' => implode(', ', $meta), 'count' => count($meta)]),
             $paths === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_download_path', ['packages' => implode(', ', $paths), 'count' => count($paths)]),
             $others === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_download_one_by_one'),
+            $byHand === [] ? null : $this->translator->trans('flarum-extension-manager.api.composer.no_download_raise_by_hand', ['packages' => implode(', ', $byHand)]),
             $composer === count($commands)
                 ? $this->translator->trans('flarum-extension-manager.api.composer.no_download_way_out', ['count' => $composer])
                 : $this->translator->trans('flarum-extension-manager.api.composer.no_download_way_out_then_flarum'),
@@ -388,9 +390,14 @@ class ComposerSteps implements Steps
      * that are only there because the run installs the files itself
      * (--no-install, --no-scripts, --no-plugins) are left out.
      *
-     * An update or a removal ends with the migrations and the cache clear the
-     * run would have done after it. An install does not: the new extension is
-     * not enabled yet, and enabling it does both.
+     * An update or a removal ends with the migrations, the asset publish and
+     * the cache clear the run would have done after it. An install does not:
+     * the new extension is not enabled yet, and enabling it does all three.
+     *
+     * A raised requirement is only printed when its version is plain (see
+     * plainVersion()); noDownload() asks for the others to be raised by hand.
+     * The names were checked against Composer's pattern when the run started
+     * (RunStarter::isPackageName()).
      *
      * @param list<string> $requested
      * @param array<string,string> $raised requirements the run raised, package => version
@@ -399,7 +406,8 @@ class ComposerSteps implements Steps
     public static function wayOut(string $mode, array $requested, array $raised = []): array
     {
         $names = implode(' ', $requested);
-        $then = ['php flarum migrate', 'php flarum cache:clear'];
+        $then = ['php flarum migrate', 'php flarum assets:publish', 'php flarum cache:clear'];
+        $raised = array_filter($raised, self::plainVersion(...));
 
         return match ($mode) {
             'install' => ["composer require $names"],
@@ -410,6 +418,16 @@ class ComposerSteps implements Steps
                 ...$then,
             ],
         };
+    }
+
+    /**
+     * Whether a version can be printed inside a shell command: only letters,
+     * digits, `.`, `_`, `-` and `+`. It comes from the package's metadata, and
+     * Composer accepts almost anything after a `+`.
+     */
+    public static function plainVersion(string $version): bool
+    {
+        return preg_match('/^[A-Za-z0-9._+-]+$/D', $version) === 1;
     }
 
     protected function resolveFailure(string $output): string
@@ -681,9 +699,11 @@ class ComposerSteps implements Steps
      * Raise the requirements this run was authorised to raise.
      *
      * composer.json is edited BEFORE the resolve, and only for packages the
-     * admin was shown. `composer.json.before` is already saved a few lines
-     * above, and Rollback restores it — so an update that raises a pin and then
-     * fails puts the requirement back with everything else.
+     * admin was shown. `composer.json.before` is saved first (startFromSaved()
+     * in resolve()), and Rollback restores it — so an update that raises a pin
+     * and then fails puts the requirement back with everything else. Called
+     * again before the swap and before registering, where a pin already raised
+     * changes nothing.
      *
      * It raises to an EXACT version, never to a range. A site that pinned
      * `3.5.1` deliberately stays pinned at `3.6.0`; quietly converting it to
@@ -1069,11 +1089,12 @@ class ComposerSteps implements Steps
             'check the site again' => $this->verify($run),
             'tidy the trash' => $this->tidyTrash(),
             /*
-             * Last, and it is the step that decides whether any of the others
-             * were visible. On a host with opcache.validate_timestamps off, every
-             * phase above can succeed and the site carries on serving the old
-             * compiled code until PHP is restarted — an update that reports
-             * success and changed nothing anybody can see.
+             * Before the site is checked again, because it decides whether any
+             * of the steps above can be seen. On a host with
+             * opcache.validate_timestamps off, every phase above can succeed
+             * and the site carries on serving the old compiled code until PHP
+             * is restarted — an update that reports success and changed
+             * nothing anybody can see.
              */
             'code cache' => $this->codeCache(),
             default => $this->translator->trans('flarum-extension-manager.api.composer.nothing_to_do'),
@@ -1127,14 +1148,6 @@ class ComposerSteps implements Steps
     }
 
     /**
-     * Never fails the run.
-     *
-     * By this point the files are updated, the lock is updated, and Composer's
-     * record agrees with both. A compiled-code cache that could not be cleared
-     * is a thing to TELL somebody about, not a reason to mark a completed update
-     * as failed and offer to roll back work that was correct.
-     */
-    /**
      * What the site was doing BEFORE we touched anything.
      *
      * Without this, an automatic rollback is a liability rather than a
@@ -1168,9 +1181,9 @@ class ComposerSteps implements Steps
     /**
      * Did this update break the site? If so, put it back and say why.
      *
-     * This is the last item on purpose. It runs after the code cache step
-     * has waited for the web tier to be serving the new files, so what it asks
-     * is a real question: a check that ran before then would be asking whether
+     * It comes after the code cache step on purpose. That step waits for the
+     * web tier to be serving the new files, so what this asks is a real
+     * question: a check that ran before then would be asking whether
      * the OLD code still works, and would pass every time.
      */
     protected function verify(Run $run): string
@@ -1384,6 +1397,12 @@ class ComposerSteps implements Steps
      *
      * So the run stays in progress until the web tier can actually see the new
      * files. Finished now means in effect.
+     *
+     * It never fails the run. By this point the files are updated, the lock is
+     * updated, and Composer's record agrees with both. A compiled-code cache
+     * that could not be cleared is a thing to TELL somebody about, not a reason
+     * to mark a completed update as failed and offer to roll back work that was
+     * correct.
      */
     protected function codeCache(): string
     {
