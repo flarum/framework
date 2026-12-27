@@ -351,7 +351,6 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('token')
                 ->description('Write-only: a registration token from an external sign-in, used instead of a password when signing up.')
                 ->visible(false)
-                // Missing from the admin form, so `required_without:token` requires the credentials there.
                 ->ui(['widget' => 'hidden'])
                 ->writable(function (User $user, Context $context): bool {
                     return $context->creating();

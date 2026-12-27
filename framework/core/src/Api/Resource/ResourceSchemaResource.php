@@ -21,8 +21,7 @@ use Tobyz\JsonApiServer\Context as BaseContext;
 use Tobyz\JsonApiServer\Exception\ResourceNotFoundException;
 
 /**
- * Describes a resource opted in through `Extend\ApiResource::describable()` to registered
- * actors who can list or create it, as `GET /api/resource-schemas/{type}`.
+ * Describes the resources opted in through `Extend\ApiResource::describable()`.
  *
  * @extends AbstractResource<stdClass>
  */
@@ -56,7 +55,7 @@ class ResourceSchemaResource extends AbstractResource implements Contracts\Finda
 
     public function find(string $id, BaseContext $context): ?object
     {
-        // `find()` runs before the endpoint's `authenticated()` check, so guests could otherwise probe which types exist.
+        // Runs before the endpoint's `authenticated()` check, so guests could otherwise probe which types exist.
         RequestUtil::getActor($context->request)->assertRegistered();
 
         try {
@@ -73,7 +72,6 @@ class ResourceSchemaResource extends AbstractResource implements Contracts\Finda
         $schema = new stdClass();
         $schema->type = $id;
         $schema->resource = $resource;
-        $schema->descriptor = null;
 
         return $schema;
     }

@@ -13,6 +13,7 @@ use Flarum\Database\AbstractModel;
 use Flarum\Foundation\ContainerUtil;
 use Flarum\Search\Database\DatabaseSearchDriver;
 use Flarum\Search\Filter\DescribesFilter;
+use Flarum\Search\Filter\FilterInterface;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use Illuminate\Contracts\Container\Container;
@@ -73,9 +74,8 @@ class SearchManager
     }
 
     /**
-     * Whether the model supports fulltext search, and the filters described to the actor, by
-     * filter key. There are none when the model is searched by another driver than the database:
-     * `query()` sends filters combined with `q` to that driver, which may not support them.
+     * Whether the model supports fulltext search, and the filters described to the actor, by key.
+     * Another driver than the database gives none, as it may not support them combined with `q`.
      *
      * @param class-string<AbstractModel> $modelClass
      *
@@ -111,23 +111,14 @@ class SearchManager
         $described = [];
 
         foreach ($searcher->getFilterManager()->all() as $key => $filters) {
-            $key = (string) $key;
-            $description = null;
+            $description = $registered[$key] ?? null;
 
-            if (isset($registered[$key])) {
-                $description = $registered[$key];
-
-                if (! is_array($description) || is_callable($description)) {
-                    $description = ContainerUtil::wrapCallback($description, $this->container)($actor);
-                }
-            } else {
-                foreach ($filters as $filter) {
-                    if ($filter instanceof DescribesFilter) {
-                        $description = $filter->describe($actor);
-
-                        break;
-                    }
-                }
+            if ($description === null) {
+                /** @var DescribesFilter|null $filter */
+                $filter = Arr::first($filters, fn (FilterInterface $filter) => $filter instanceof DescribesFilter);
+                $description = $filter?->describe($actor);
+            } elseif (! is_array($description) || is_callable($description)) {
+                $description = ContainerUtil::wrapCallback($description, $this->container)($actor);
             }
 
             if ($description !== null) {

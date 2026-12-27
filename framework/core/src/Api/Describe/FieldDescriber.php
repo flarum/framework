@@ -38,11 +38,9 @@ use Tobyz\JsonApiServer\Schema\Type\Str;
 /**
  * Describes a single field, as far as the given actor may read or write it.
  *
- * What the client can't judge as the server does is left out. `requiredConditional`
- * means that only the server knows whether the field may be missing or empty.
- *
  * @internal Not part of the extension API; use the extenders.
  *
+ * @phpstan-type Contexts array{create: DescribeContext, update: DescribeContext, show: DescribeContext, index: DescribeContext}
  * @phpstan-type Condition array{rule: string, fields: list<string>, values?: list<string|null>}
  * @phpstan-type Constraints array{
  *     filled?: true, present?: true, accepted?: true, declined?: true, format?: string,
@@ -92,7 +90,7 @@ class FieldDescriber
         Arr::class, Boolean::class, Date::class, DateTime::class, FlarumArr::class, Number::class, Str::class,
     ];
 
-    /** Kinds whose value is an object or an array on the server, so a form can't compare it with a condition's value. */
+    /** Kinds whose value is an object or an array on the server, so a form can't compare it. */
     protected const array SERVER_COMPARED_KINDS = ['date', 'datetime', 'array'];
 
     /**
@@ -108,13 +106,13 @@ class FieldDescriber
     }
 
     /**
-     * @param array{create: DescribeContext, update: DescribeContext, show: DescribeContext, index: DescribeContext} $contexts
-     * @param array<string, true> $sortable names of sorts visible to the actor
-     * @param list<'create'|'update'> $writeModes the modes to describe; `create` only if the actor can create
+     * @param Contexts $contexts
+     * @param array<string, true> $sortable
+     * @param list<'create'|'update'> $writeModes
      *
      * @return FieldDescription|null
      */
-    public function describe(Field $field, AbstractDatabaseResource $resource, array $contexts, array $sortable, array $writeModes = ['create', 'update']): ?array
+    public function describe(Field $field, AbstractDatabaseResource $resource, array $contexts, array $sortable, array $writeModes): ?array
     {
         try {
             return $this->describeField($field, $resource, $contexts, $sortable, $writeModes, ! $this->changesBeforeValidation($field, $resource));
@@ -139,7 +137,7 @@ class FieldDescriber
     }
 
     /**
-     * @param array{create: DescribeContext, update: DescribeContext, show: DescribeContext, index: DescribeContext} $contexts
+     * @param Contexts $contexts
      * @param array<string, true> $sortable
      * @param list<'create'|'update'> $writeModes
      *
@@ -160,39 +158,45 @@ class FieldDescriber
         foreach ($writeModes as $mode) {
             [$isWritable, $failed] = $this->writable($field, $contexts[$mode]);
 
+            if (! $isWritable) {
+                continue;
+            }
+
             $conditional = $conditional || $failed;
             // A check that threw doesn't show that the actor may write the field, so the default is not published.
-            $publishDefault = $publishDefault || ($mode === 'create' && $isWritable && ! $failed);
+            $publishDefault = $publishDefault || ($mode === 'create' && ! $failed);
 
-            if ($isWritable) {
-                $writable[$mode] = true;
-                $rules[$mode] = $inspectRules ? $this->rules($field, $contexts[$mode]) : null;
+            $writable[$mode] = true;
+            $rules[$mode] = $inspectRules ? $this->rules($field, $contexts[$mode]) : null;
 
-                $requirements = $rules[$mode] === null
-                    ? ['always' => false, 'when' => [], 'undescribable' => true]
-                    : RuleHints::requirements($rules[$mode], fn (string $reference, bool $byValue) => $this->resolves($reference, $byValue, $field, $resource));
+            if ($rules[$mode] === null) {
+                $requiredConditional = true;
 
-                if ($mode === 'create' && $rules[$mode] !== null && ($filledIn = $this->createFillsIn($field)) !== false) {
-                    $requirements = [
-                        'always' => false,
-                        'when' => [],
-                        'undescribable' => ($filledIn === null && array_filter($requirements) !== []) || RuleHints::hasConditionalRules($rules[$mode]),
-                    ];
-
-                    // Only a value that is sent needs checking, as create fills in the default of a missing one.
-                    $rules[$mode][] = 'sometimes';
-                }
-
-                if ($requirements['always']) {
-                    $required[$mode] = true;
-                }
-
-                if ($requirements['when']) {
-                    $requiredWhen[$mode] = $requirements['when'];
-                }
-
-                $requiredConditional = $requiredConditional || $requirements['undescribable'];
+                continue;
             }
+
+            $requirements = RuleHints::requirements($rules[$mode], fn (string $reference, bool $byValue) => $this->resolves($reference, $byValue, $field, $resource));
+
+            if ($mode === 'create' && ($filledIn = $this->createFillsIn($field)) !== false) {
+                $requirements = [
+                    'always' => false,
+                    'when' => [],
+                    'undescribable' => ($filledIn === null && array_filter($requirements)) || RuleHints::hasConditionalRules($rules[$mode]),
+                ];
+
+                // Only a value that is sent needs checking, as create fills in the default of a missing one.
+                $rules[$mode][] = 'sometimes';
+            }
+
+            if ($requirements['always']) {
+                $required[$mode] = true;
+            }
+
+            if ($requirements['when']) {
+                $requiredWhen[$mode] = $requirements['when'];
+            }
+
+            $requiredConditional = $requiredConditional || $requirements['undescribable'];
         }
 
         if (! $visible && ! $writable) {
@@ -201,48 +205,26 @@ class FieldDescriber
 
         $kind = $this->kind($field);
         $ui = method_exists($field, 'getUi') ? $field->getUi() : [];
+        $nullable = $field->nullable || in_array('nullable', RuleHints::ruleNames(array_merge(...array_values(array_filter($rules)))), true);
 
-        $description = [
+        $description = array_filter([
             'name' => $field->name,
             'kind' => $kind,
             'label' => $this->label($field, $resource->type(), $ui['label'] ?? null),
-        ];
-
-        if (! $visible) {
-            $description['visible'] = false;
-        }
-
-        if ($required) {
-            $description['required'] = $required;
-        }
-
-        if ($requiredWhen) {
-            $description['requiredWhen'] = $requiredWhen;
-        }
-
-        if ($requiredConditional) {
-            $description['requiredConditional'] = true;
-        }
-
-        if ($writable) {
-            $description['writable'] = $writable;
-        }
-
-        if ($field->nullable || $this->hasRule($rules, 'nullable')) {
-            $description['nullable'] = true;
-        }
-
-        if ($conditional) {
-            $description['conditional'] = true;
-        }
+            'visible' => $visible ? null : false,
+            'required' => $required ?: null,
+            'requiredWhen' => $requiredWhen ?: null,
+            'requiredConditional' => $requiredConditional ?: null,
+            'writable' => $writable ?: null,
+            'nullable' => $nullable ?: null,
+            'conditional' => $conditional ?: null,
+        ], fn (mixed $value) => $value !== null);
 
         if ($field instanceof Relationship) {
-            // `$collections` is a typed property that a custom relationship may never set.
-            $description['relationship'] = ['types' => isset($field->collections) ? array_values($field->collections) : []];
+            // A custom relationship may never set the typed property `$collections`.
+            $description['relationship'] = ['types' => array_values($field->collections ?? [])];
         } else {
-            $requiredModes = array_fill_keys(array_keys($required + $requiredWhen), true);
-
-            $description += $this->constraintsByMode($field, $kind, $rules, $contexts, $requiredModes, $description['label']);
+            $description += $this->constraintsByMode($field, $kind, $rules, $contexts, $required + $requiredWhen, $description['label']);
 
             if ($enumLabels = $this->enumLabels($resource->type(), $field->name, $this->enumValues($field, $description))) {
                 $description['enumLabels'] = $enumLabels;
@@ -259,9 +241,7 @@ class FieldDescriber
             $description['sortable'] = true;
         }
 
-        $ui = $this->ui($ui, $field, $resource->type());
-
-        if ($ui) {
+        if ($ui = $this->ui($ui, $field, $resource->type())) {
             $description['ui'] = $ui;
         }
 
@@ -329,21 +309,13 @@ class FieldDescriber
     }
 
     /**
-     * Normalizes the conditions given to `visibleWhen()`. Those that can't be read
-     * or that name an empty field are dropped.
+     * The conditions given to `visibleWhen()`, without those that can't be read.
      *
-     * @return list<array{rule: string, fields: list<string>, values?: list<string|null>}>
+     * @return list<Condition>
      */
     public static function conditions(mixed $value): array
     {
-        if (is_string($value) || (is_array($value) && isset($value['rule']))) {
-            $value = [$value];
-        }
-
-        if (! is_array($value)) {
-            return [];
-        }
-
+        $value = is_array($value) && isset($value['rule']) ? [$value] : ArrHelper::wrap($value);
         $conditions = [];
 
         foreach ($value as $condition) {
@@ -413,8 +385,7 @@ class FieldDescriber
     }
 
     /**
-     * `{prefix}_enum.{value}` is for when `{prefix}` itself is a label. The client
-     * shows a value without a translation as it is.
+     * `{prefix}_enum.{value}` is for when `{prefix}` itself is a label.
      *
      * @param list<string> $values
      *
@@ -468,7 +439,7 @@ class FieldDescriber
 
     /**
      * The rules that apply in this context, or null when they can't be evaluated. A rule that
-     * a closure built loses its parameters, which may hold data the actor cannot see.
+     * a closure built is read by name only, as its parameters may hold data the actor cannot see.
      *
      * @return list<mixed>|null
      */
@@ -490,9 +461,7 @@ class FieldDescriber
 
     /**
      * Whether the client can judge a condition on the field that `$reference` names. The
-     * server finds it by its bare name when it is of the same type (attribute or
-     * relationship) as `$field`, else with a prefix. An unknown name is absent on both sides.
-     * With `$byValue`, the client must also be able to compare the field's value.
+     * server needs a prefix for a field of the other type (attribute or relationship).
      *
      * @see \Flarum\Api\Endpoint\Concerns\SavesAndValidatesData::assertDataValid()
      */
@@ -514,20 +483,6 @@ class FieldDescriber
         }
 
         return true;
-    }
-
-    /**
-     * @param array<string, list<mixed>|null> $rules evaluated rules by write mode
-     */
-    protected function hasRule(array $rules, string $name): bool
-    {
-        foreach ($rules as $modeRules) {
-            if (in_array($name, RuleHints::ruleNames($modeRules ?? []), true)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     protected function kind(Field $field): string
@@ -582,16 +537,12 @@ class FieldDescriber
     /**
      * @param array<string, list<mixed>|null> $rules evaluated rules by write mode
      * @param array<string, DescribeContext> $contexts
-     * @param array<string, true> $requiredModes write modes in which the field is (conditionally) required
+     * @param array<string, mixed> $requiredModes keyed by the write modes in which the field is (conditionally) required
      *
      * @return array{constraints?: array<string, mixed>, constraintsOnUpdate?: array<string, mixed>|stdClass}
      */
     protected function constraintsByMode(Field $field, string $kind, array $rules, array $contexts, array $requiredModes, string $label): array
     {
-        if (! $rules) {
-            return [];
-        }
-
         $byMode = [];
 
         foreach ($rules as $mode => $modeRules) {
@@ -603,11 +554,12 @@ class FieldDescriber
 
             $byMode[$mode] = $constraints;
         }
-        $primary = $byMode['create'] ?? $byMode['update'];
+
+        $primary = $byMode['create'] ?? $byMode['update'] ?? [];
 
         $description = $primary ? ['constraints' => $primary] : [];
 
-        if (isset($byMode['create'], $byMode['update']) && $byMode['update'] != $byMode['create']) {
+        if (isset($byMode['update']) && $byMode['update'] != $primary) {
             // Replaces `constraints` as a whole on update. An empty array would become a JSON list.
             $description['constraintsOnUpdate'] = $byMode['update'] ?: new stdClass;
         }
@@ -616,18 +568,17 @@ class FieldDescriber
     }
 
     /**
-     * @param list<mixed> $rules one mode's rules
+     * @param list<mixed> $rules
      *
      * @return array<string, mixed>
      */
     protected function constraints(array $rules, string $kind): array
     {
-        // Requirements and nullability have their own descriptor keys.
         return array_diff_key(RuleHints::parse($rules, $kind), ['required' => true, 'nullable' => true]);
     }
 
     /**
-     * The field's `validationMessages()` for the rules that apply, keyed by the constraint each rule produced.
+     * The field's `validationMessages()`, keyed by the constraint that each rule produced.
      *
      * @param list<mixed> $rules
      * @param array<string, mixed> $constraints
@@ -641,7 +592,7 @@ class FieldDescriber
         }
 
         $custom = $field->getValidationMessages($context->withField($field));
-        // The first message for a constraint wins, and `required` may also produce `filled`, so an own `filled` message goes first.
+        // The first message for a constraint wins, and `required` may also produce `filled`.
         $custom = array_intersect_key($custom, ['filled' => true, $field->name.'.filled' => true]) + $custom;
         $attributes = method_exists($field, 'getValidationAttributes') ? $field->getValidationAttributes($context->withField($field)) : [];
 
@@ -653,9 +604,9 @@ class FieldDescriber
             ':attribute' => $attribute,
             ':Attribute' => ucfirst($attribute),
             ':ATTRIBUTE' => StrHelper::upper($attribute),
-            ':min' => $min === null ? null : (string) $min,
-            ':max' => $max === null ? null : (string) $max,
-            ':size' => $min !== null && $min === $max ? (string) $min : null,
+            ':min' => $min,
+            ':max' => $max,
+            ':size' => $min === $max ? $min : null,
         ];
 
         $parameters = RuleHints::ruleParameters($rules);
@@ -666,19 +617,9 @@ class FieldDescriber
         $messages = [];
 
         foreach ($custom as $key => $message) {
-            if (! is_string($key) || ! is_string($message)) {
-                continue;
-            }
+            $rule = StrHelper::chopStart((string) $key, $field->name.'.');
 
-            if (str_starts_with($key, $field->name.'.')) {
-                $rule = substr($key, strlen($field->name) + 1);
-            } elseif (! str_contains($key, '.')) {
-                $rule = $key;
-            } else {
-                continue;
-            }
-
-            if (! in_array($rule, $names, true)) {
+            if (! is_string($message) || ! in_array($rule, $names, true)) {
                 continue;
             }
 
@@ -763,14 +704,8 @@ class FieldDescriber
      */
     protected function defaultValue(Field $field, string $kind): mixed
     {
-        if (! in_array($kind, ['string', 'boolean', 'integer', 'number'], true)
-            || ! method_exists($field, 'hasStaticDefault') || ! method_exists($field, 'getStaticDefault')
-            || ! $field->hasStaticDefault()) {
-            return null;
-        }
+        $value = method_exists($field, 'getStaticDefault') ? $field->getStaticDefault() : null;
 
-        $value = $field->getStaticDefault();
-
-        return is_scalar($value) ? $value : null;
+        return in_array($kind, ['string', 'boolean', 'integer', 'number'], true) && is_scalar($value) ? $value : null;
     }
 }

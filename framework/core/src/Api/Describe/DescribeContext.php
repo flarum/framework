@@ -12,10 +12,9 @@ namespace Flarum\Api\Describe;
 use Flarum\Api\Context;
 
 /**
- * The context a resource's closures run in while its descriptor is built. The
- * request has the actor but no query, body or route parameters, and there is no real
- * record, so a closure that needs one can check `$context instanceof DescribeContext`.
- * One that throws counts as not visible, or as writable with the field marked `conditional`.
+ * The context a resource's closures run in while its descriptor is built, without a real
+ * record and without the request's query, body and route parameters. A closure that throws
+ * counts as not visible, or as writable with the field marked `conditional`.
  */
 class DescribeContext extends Context
 {

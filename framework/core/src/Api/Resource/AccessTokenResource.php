@@ -106,7 +106,7 @@ class AccessTokenResource extends AbstractDatabaseResource
                 ->get(function (#[\SensitiveParameter] AccessToken $token): bool {
                     return in_array($token->type, [SessionAccessToken::$type, RememberAccessToken::$type], true);
                 }),
-            // Must agree with `delete()`, which lets a token sent in a header revoke itself.
+            // Must agree with `delete()`.
             Schema\Boolean::make('canDelete')
                 ->get(fn (#[\SensitiveParameter] AccessToken $token, Context $context) => ! $this->isCurrentSession($token, $context)
                     && $context->getActor()->can('revoke', $token)),

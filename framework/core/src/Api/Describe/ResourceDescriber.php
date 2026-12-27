@@ -27,6 +27,7 @@ use Tobyz\JsonApiServer\Resource\Resource;
 /**
  * Describes a JSON:API resource to a client, as far as the given actor may use it.
  *
+ * @phpstan-import-type Contexts from FieldDescriber
  * @phpstan-import-type FieldDescription from FieldDescriber
  * @phpstan-type FilterDescription array{
  *     key: string,
@@ -60,7 +61,7 @@ class ResourceDescriber
 {
     public const int SCHEMA_VERSION = 1;
 
-    /** `ResourceSchemaResource` makes its fields from this list, so a key missing here is never sent. */
+    /** A key missing here is never sent. */
     public const array KEYS = [
         'schemaVersion',
         'endpoint',
@@ -124,8 +125,9 @@ class ResourceDescriber
         }
 
         $request = $this->standInRequest($request, $actor);
-
         $endpoints = $this->endpoints($resource);
+        $index = $endpoints['index'] ?? null;
+        $update = $endpoints['update'] ?? null;
 
         $contexts = $this->contexts($resource, $request, $endpoints);
 
@@ -136,7 +138,6 @@ class ResourceDescriber
 
         // Fields like `UserResource::email` are writable whenever `creating()`. If `create`
         // were described to actors who can't create, all who can list users would get their rules.
-        $update = $endpoints['update'] ?? null;
         $writeModes = array_keys(array_filter(['create' => $canCreate, 'update' => $update !== null]));
 
         $fields = $this->describeFields($resource, $contexts, $sortable, $writeModes);
@@ -147,8 +148,6 @@ class ResourceDescriber
         if ($update && ! isset($rowAbilities['edit']) && ! $this->allowed($update, $contexts['update'])) {
             $fields = $this->describeFields($resource, $contexts, $sortable, array_values(array_diff($writeModes, ['update'])));
         }
-
-        $index = $endpoints['index'] ?? null;
 
         $descriptor = [
             'schemaVersion' => self::SCHEMA_VERSION,
@@ -168,7 +167,7 @@ class ResourceDescriber
             $descriptor['rowAbilities'] = $rowAbilities;
         }
 
-        if ($index instanceof Endpoint\Index) {
+        if ($index) {
             if ($index->limit !== null) {
                 $descriptor['pagination'] = ['defaultLimit' => $index->limit, 'maxLimit' => $index->maxLimit];
             }
@@ -198,7 +197,7 @@ class ResourceDescriber
     }
 
     /**
-     * @param array{create: DescribeContext, update: DescribeContext, show: DescribeContext, index: DescribeContext} $contexts
+     * @param Contexts $contexts
      * @param array<string, true> $sortable
      * @param list<'create'|'update'> $writeModes
      *
@@ -255,20 +254,16 @@ class ResourceDescriber
         foreach ($description['requiredWhen'] ?? [] as $mode => $conditions) {
             $kept = array_values(array_filter($conditions, fn (array $condition) => ! array_intersect($condition['fields'], $serverDecided[$mode])));
 
-            if ($kept === $conditions) {
-                continue;
+            if ($kept !== $conditions) {
+                $description['requiredConditional'] = true;
             }
 
-            $description['requiredConditional'] = true;
-
-            if ($kept) {
-                $description['requiredWhen'][$mode] = $kept;
-            } else {
-                unset($description['requiredWhen'][$mode]);
-            }
+            $description['requiredWhen'][$mode] = $kept;
         }
 
-        if (empty($description['requiredWhen'])) {
+        $description['requiredWhen'] = array_filter($description['requiredWhen'] ?? []);
+
+        if (! $description['requiredWhen']) {
             unset($description['requiredWhen']);
         }
 
@@ -292,8 +287,8 @@ class ResourceDescriber
                 default => null,
             };
 
-            if ($key && ! isset($found[$key])) {
-                $found[$key] = $endpoint;
+            if ($key) {
+                $found[$key] ??= $endpoint;
             }
         }
 
@@ -301,7 +296,7 @@ class ResourceDescriber
     }
 
     /**
-     * @return array{create: DescribeContext, update: DescribeContext, show: DescribeContext, index: DescribeContext}
+     * @return Contexts
      */
     protected function contexts(AbstractDatabaseResource $resource, ServerRequestInterface $request, array $endpoints): array
     {
@@ -335,9 +330,6 @@ class ResourceDescriber
         return $contexts;
     }
 
-    /**
-     * The request without its query, body and route parameters, which are meant for `resource-schemas`.
-     */
     protected function standInRequest(ServerRequestInterface $request, User $actor): ServerRequestInterface
     {
         $request = $request
@@ -377,8 +369,7 @@ class ResourceDescriber
     }
 
     /**
-     * Checked against a blank model, which a policy that decides per record may
-     * deny. The row's own `canDelete` says whether that row can be deleted.
+     * Checked against a blank model, which a policy that decides per record may deny.
      */
     protected function canDelete(ServerRequestInterface $request, ?Endpoint\Delete $endpoint, DescribeContext $update): bool
     {
@@ -451,9 +442,7 @@ class ResourceDescriber
             fn (string $attribute) => isset($visible[$attribute])
         );
 
-        $overrides = $this->container->make('flarum.api.resource_row_abilities');
-
-        foreach ($overrides as $class => $override) {
+        foreach ($this->container->make('flarum.api.resource_row_abilities') as $class => $override) {
             if ($resource instanceof $class) {
                 $abilities = array_merge($abilities, $override);
             }
@@ -464,7 +453,7 @@ class ResourceDescriber
     }
 
     /**
-     * @param array<string, array<string, mixed>> $descriptions by filter key, only those the actor may see
+     * @param array<string, array<string, mixed>> $descriptions by filter key
      * @param list<FieldDescription> $fields
      *
      * @return list<FilterDescription>

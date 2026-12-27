@@ -235,25 +235,13 @@ class ApiResource implements ExtenderInterface
      * Opt the resource in to the `resource-schemas` endpoint, which the generic
      * admin tables and forms read. It may be another extension's resource.
      *
-     * Whoever can write a field is sent the limits of its rules (`->rule('max:100')`,
-     * `->in($values)`, but no `not_in` list), and on create its scalar default
-     * (`->default('x')`), also when these were read from a setting. Of what a closure
-     * returns, only the name of a rule is sent. "Can write" means that the field's
-     * `writable()` passes or throws (then without the default), on create if the Create
-     * endpoint admits the actor, and on update if the Update endpoint does or the actor
-     * can see the attribute of the `edit` row ability.
+     * Whoever can write a field is sent the limits of its rules and, on create, its scalar
+     * default, also when these come from a setting. Of a rule that a closure returns, only
+     * the name is sent.
      *
-     * The rules are left out for a field with its own `->deserialize()` or a custom type
-     * that has one, and for all fields when the resource overrides
-     * `mutateDataBeforeValidation()`.
-     *
-     * A rule's condition runs against a blank record and a request without query or
-     * body. One that reads either must return false when
-     * `$context instanceof DescribeContext`, or, when its rule relaxes the others
-     * (`sometimes`, `numeric`), throw, so that none of the field's rules are sent.
-     *
-     * If a closure default always gives a value, describe the field as optional on create
-     * with `->rule('sometimes', fn (Context $context) => $context->creating())`.
+     * A rule's condition runs against a blank record and a request without query or body.
+     * One that reads either must check `$context instanceof DescribeContext` and return false,
+     * or throw when its rule relaxes the others (`sometimes`, `numeric`).
      */
     public function describable(): self
     {
