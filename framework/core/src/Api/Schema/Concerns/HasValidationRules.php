@@ -87,8 +87,9 @@ trait HasValidationRules
     /**
      * Remove every matching rule added to this field so far. Rules added later still apply.
      *
-     * Matches by name (`max`), name and leading parameters in order (`unique:users`) or class (`Password::class`).
-     * The whole rule is removed: `in:a` removes all of `in:a,b`, not just the value `a`.
+     * Matches by name (`max`), name and leading parameters in order (`unique:users`) or class
+     * (`Password::class`). The whole rule is removed: `in:a` removes all of `in:a,b`, not just the
+     * value `a`.
      *
      * A rule object that a closure returns or that `rules()` received stays an object. As objects,
      * `Rule::email()`, `Rule::file()`, `Rule::enum()`, fluent type rules (`Rule::numeric()->max(3)`)
@@ -98,7 +99,8 @@ trait HasValidationRules
      * only (`Rule::enum()` as `in`), as do the rules of `in()` and `notIn()`.
      *
      * Removing a type rule such as `string` or `integer` removes the field's only type check.
-     * Removing `nullable` drops only that rule: a type rule then rejects null, a field without one may accept it.
+     * Removing `nullable` drops only that rule: a type rule then rejects null, a field without one
+     * may accept it.
      *
      * @param bool|callable $condition evaluated with the context and the model when validating, as in `rule()`.
      */
@@ -114,8 +116,8 @@ trait HasValidationRules
      * matches, it is not added: use `removeRule()` and `rule()` for a rule that must always apply.
      *
      * A closure gets the context and the model and returns the rule. Return a rule object from a
-     * closure, as with `rule()`: passed directly, it is cast to a string, which can lose or break
-     * its constraints, or refused.
+     * closure, as with `rule()`: passed directly, it is refused or cast to a string, which can lose
+     * or break its constraints.
      *
      * @see self::removeRule() for how rules are matched.
      */

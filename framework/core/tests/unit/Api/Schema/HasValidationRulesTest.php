@@ -581,7 +581,7 @@ class HasValidationRulesTest extends TestCase
         return $validator->failed();
     }
 
-    private function context(?Endpoint $endpoint = null): Context
+    private function context(?Endpoint $endpoint): Context
     {
         return (new Context(new JsonApi(), new ServerRequest()))
             ->withEndpoint($endpoint ?? Create::make())
