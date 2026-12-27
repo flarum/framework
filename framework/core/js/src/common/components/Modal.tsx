@@ -59,18 +59,24 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
    */
   alertAttrs: AlertAttrs | null = null;
 
+  /**
+   * The element `updateLabel()` last named the dialog by, and its id at the time.
+   */
+  protected dialogLabel: Element | null = null;
+  protected dialogLabelId: string | null = null;
+
   oncreate(vnode: Mithril.VnodeDOM<ModalAttrs, this>) {
     super.oncreate(vnode);
 
-    const wrapper = this.element.closest('.ModalManager');
-    const title = this.element.querySelector('.Modal-header h3');
-
-    if (wrapper && title) {
-      title.id ||= `Modal-${wrapper.getAttribute('data-modal-key')}-title`;
-      wrapper.setAttribute('aria-labelledby', title.id);
-    }
+    this.updateLabel();
 
     this.attrs.animateShow(() => this.onready());
+  }
+
+  onupdate(vnode: Mithril.VnodeDOM<ModalAttrs, this>) {
+    super.onupdate(vnode);
+
+    this.updateLabel();
   }
 
   onbeforeremove(vnode: Mithril.VnodeDOM<ModalAttrs, this>): Promise<void> | void {
@@ -142,6 +148,45 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
    * Get the title of the modal dialog.
    */
   abstract title(): Mithril.Children;
+
+  /**
+   * Get the element whose text names the dialog for assistive technology, or
+   * `null` to name it another way, such as with an `aria-label`.
+   */
+  labelElement(): Element | null {
+    return this.element.querySelector('.Modal-header h3');
+  }
+
+  /**
+   * Points the dialog, which the `ModalManager` draws around the modal, at its
+   * label. An `aria-labelledby` that something else has set is left as it is.
+   */
+  protected updateLabel(): void {
+    const dialog = this.element.closest('.ModalManager');
+
+    if (!dialog) return;
+
+    const labelledBy = dialog.getAttribute('aria-labelledby');
+
+    if (labelledBy && labelledBy !== this.dialogLabelId) return;
+
+    const label = this.labelElement();
+    const generatedId = `Modal-${dialog.getAttribute('data-modal-key')}-label`;
+
+    if (this.dialogLabel !== label && this.dialogLabel?.id === generatedId) this.dialogLabel.removeAttribute('id');
+
+    if (label) label.id ||= generatedId;
+
+    const id = label?.id ?? null;
+
+    if (id !== labelledBy) {
+      if (id) dialog.setAttribute('aria-labelledby', id);
+      else dialog.removeAttribute('aria-labelledby');
+    }
+
+    this.dialogLabel = label;
+    this.dialogLabelId = id;
+  }
 
   /**
    * Get the content of the modal.
