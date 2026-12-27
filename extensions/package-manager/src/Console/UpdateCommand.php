@@ -10,16 +10,15 @@
 namespace Flarum\ExtensionManager\Console;
 
 use Flarum\Console\AbstractCommand;
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Host\Capability;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Plan\Nightly;
 use Flarum\ExtensionManager\Plan\Repin;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
-use Flarum\ExtensionManager\Run\StartLock;
-use Flarum\ExtensionManager\Run\StartLockUnwritable;
 use Flarum\ExtensionManager\Run\StepRunner;
-use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
@@ -77,6 +76,7 @@ class UpdateCommand extends AbstractCommand
         protected Paths $paths,
         protected RunStore $runs,
         protected StepRunner $runner,
+        protected RunStarter $starter,
         protected ClientInterface $http,
     ) {
         parent::__construct();
@@ -147,8 +147,7 @@ class UpdateCommand extends AbstractCommand
         }
 
         foreach ($named as $package) {
-            // The only value here that reaches a command line.
-            if (! preg_match('#^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$#', $package)) {
+            if (! RunStarter::isPackageName($package)) {
                 $this->error("That is not a package name: $package");
 
                 return 1;
@@ -253,51 +252,17 @@ class UpdateCommand extends AbstractCommand
     }
 
     /**
-     * Create the run under the installation-wide start lock, checking again
-     * inside it that nothing else started meanwhile: the screen and this
-     * command can be pressed at the same moment. See Run\StartLock.
-     *
      * @param list<string> $packages
      * @param array<string,string> $repin
      */
     protected function start(array $packages, array $repin): ?Run
     {
-        $lock = new StartLock(StorageDir::of($this->paths->storage).'/locks');
-
         try {
-            $held = ! $lock->acquire();
-        } catch (StartLockUnwritable $e) {
-            $this->error("Could not create the update lock in {$e->path}. Make sure the user running this command can write to that folder. Nothing was started.");
+            return $this->starter->start($packages, 'update', $repin);
+        } catch (RefusedException $e) {
+            $this->error($e->getMessage());
 
             return null;
-        }
-
-        if ($held) {
-            $this->error('Another update is starting right now. Nothing was started.');
-
-            return null;
-        }
-
-        try {
-            $existing = $this->runs->latest();
-
-            if ($existing !== null && ! $existing->isFinished()) {
-                $this->error('An update is already in progress. Drive it with --resume, or abandon it on the Extension Manager screen. Nothing was started.');
-
-                return null;
-            }
-
-            // What a failed run could not put back itself; see SavedManifests.
-            if ($existing !== null) {
-                SavedManifests::afterFailedRun($existing, (new WorkDir($this->translator, $this->paths->storage, $existing->id))->root(), $this->paths->base);
-            }
-
-            $id = 'r'.date('Ymd-His').'-'.bin2hex(random_bytes(3));
-            (new WorkDir($this->translator, $this->paths->storage, $id))->create()->remember($packages, 'update', $repin);
-
-            return $this->runner->begin($id);
-        } finally {
-            $lock->release();
         }
     }
 
@@ -351,11 +316,22 @@ class UpdateCommand extends AbstractCommand
          * hand-over below finishes: run --resume, and the new code completes it.
          */
         if ($run->state === Run::FAILED && $run->phase === 'finalise') {
-            $run = $run->retryingFinalise(time(), "Retrying Finishing up from its first step, after: {$run->error}");
-            $this->runs->save($run);
-            $this->info("Retrying {$run->id} from the start of Finishing up.");
+            try {
+                $retried = $this->starter->retryFinishing($run, "Retrying Finishing up from its first step, after: {$run->error}");
+            } catch (RefusedException $e) {
+                $this->error($e->getMessage());
 
-            return $this->pump($run);
+                return 1;
+            }
+
+            if ($retried !== null) {
+                $this->info("Retrying {$run->id} from the start of Finishing up.");
+
+                return $this->pump($retried);
+            }
+
+            // Undone or retried by somebody else since it was read, or a newer run has started: that one is not ours.
+            $run = $this->runs->load($run->id) ?? $run;
         }
 
         if ($run->isFinished()) {
@@ -374,6 +350,9 @@ class UpdateCommand extends AbstractCommand
      */
     protected function pump(Run $run): int
     {
+        // Continuation leaves a run alone while the command line drives it (or stopped it on purpose).
+        @touch((new WorkDir($this->translator, $this->paths->storage, $run->id))->root().'/'.\Flarum\ExtensionManager\Run\Continuation::CLI_DRIVEN);
+
         $deadline = time() + max(60, (int) $this->input->getOption('timeout'));
         $replacedItself = false;
 
@@ -391,7 +370,7 @@ class UpdateCommand extends AbstractCommand
              * fail as soon as a constructor has changed (1.24.0 to 1.25.0,
              * "TranslatorInterface, string given" at Finishing up).
              */
-            if ($run->phase === 'apply' && in_array(static::SELF, $run->items, true)) {
+            if ($run->phase === 'apply' && (in_array(static::SELF, $run->items, true) || (new WorkDir($this->translator, $this->paths->storage, $run->id))->plans(static::SELF))) {
                 $replacedItself = true;
             }
 

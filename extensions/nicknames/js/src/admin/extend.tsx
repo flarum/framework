@@ -11,7 +11,7 @@ export default [
       return (
         <div className="Form-group">
           <Alert dismissible={false}>
-            {app.translator.trans('flarum-nicknames.admin.wrong_driver', { a: <Link href={app.route('basics')}></Link> })}
+            {app.translator.trans('flarum-nicknames.admin.wrong_driver', { a: <Link href={app.route('basics', { tab: 'members' })}></Link> })}
           </Alert>
         </div>
       );

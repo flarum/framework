@@ -5,7 +5,7 @@ import Avatar from 'flarum/common/components/Avatar';
 import username from 'flarum/common/helpers/username';
 import highlight from 'flarum/common/helpers/highlight';
 import humanTime from 'flarum/common/helpers/humanTime';
-import escapeRegExp from 'flarum/common/utils/escapeRegExp';
+import { searchHighlightRegExp } from 'flarum/common/utils/parseSearchText';
 import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 import type DialogMessage from '../../common/models/DialogMessage';
@@ -64,10 +64,7 @@ export default class MessageSearchResult<CustomAttrs extends IMessageSearchResul
     return items;
   }
 
-  /** The query's words, each found wherever it appears, as core highlights post excerpts. */
   highlightRegExp(): RegExp {
-    const phrase = escapeRegExp(this.attrs.query);
-
-    return new RegExp(phrase + '|' + phrase.trim().replace(/\s+/g, '|'), 'gi');
+    return searchHighlightRegExp(this.attrs.query);
   }
 }

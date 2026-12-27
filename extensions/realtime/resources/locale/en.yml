@@ -48,4 +48,4 @@ flarum-realtime:
             index-typing-indicator: Discussion list typing dots
             index-typing-indicator-help: When enabled, an ambient icon appears on the discussion list for any publicly-visible discussion that someone is currently typing in. No names are shown.
             index-typing-indicator-restricted: Discussion list typing dots in restricted tags
-            index-typing-indicator-restricted-help: Also show typing dots for discussions in restricted tags, to users who can see those tags. Requires the Tags extension. Off by default.
+            index-typing-indicator-restricted-help: Also show typing dots for discussions in restricted tags, to users who can see those tags. Discussions that not everyone with access to the tag can see are left out. Requires the Tags extension. Off by default.

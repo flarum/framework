@@ -9,9 +9,11 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
+use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\ExtensionManager\Work\ComposerStepsFactory;
 use Flarum\ExtensionManager\Work\Permissions;
 use Flarum\ExtensionManager\Work\StaleCache;
@@ -110,14 +112,15 @@ class PermissionsTest extends TestCase
             'base' => $this->dir, 'public' => $this->dir.'/public',
             'storage' => $this->dir.'/storage', 'vendor' => $this->dir.'/vendor',
         ]);
-        $steps = (new ComposerStepsFactory(EnglishTranslator::make(), $paths, new Config(['url' => 'https://example.test']), new \GuzzleHttp\Client(), fn () => new \Flarum\ExtensionManager\Discover\AbandonedList()))->for('r1');
+        $steps = (new ComposerStepsFactory(EnglishTranslator::make(), $paths, new Config(['url' => 'https://example.test']), new \GuzzleHttp\Client(), fn (): AbandonedList => new \Flarum\ExtensionManager\Discover\AbandonedList()))->for('r1');
         $run = Run::start('r1', time());
 
         $this->assertContains('check file permissions', $steps->itemsFor('plan', $run));
 
         try {
             $steps->doItem('plan', 'check file permissions', $run);
-            $this->fail('a run that cannot move a package was allowed to start');
+
+            throw new Unreached('a run that cannot move a package was allowed to start');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString($this->dir.'/vendor/acme/widget', $e->getMessage());
         }
@@ -178,7 +181,7 @@ class PermissionsTest extends TestCase
             'base' => $this->dir, 'public' => $this->dir.'/public',
             'storage' => $this->dir.'/storage', 'vendor' => $this->dir.'/vendor',
         ]);
-        $steps = (new ComposerStepsFactory(EnglishTranslator::make(), $paths, new Config(['url' => 'https://example.test']), new \GuzzleHttp\Client(), fn () => new \Flarum\ExtensionManager\Discover\AbandonedList()))->for('r1');
+        $steps = (new ComposerStepsFactory(EnglishTranslator::make(), $paths, new Config(['url' => 'https://example.test']), new \GuzzleHttp\Client(), fn (): AbandonedList => new \Flarum\ExtensionManager\Discover\AbandonedList()))->for('r1');
 
         $result = $steps->doItem('plan', 'check file permissions', Run::start('r1', time()));
 

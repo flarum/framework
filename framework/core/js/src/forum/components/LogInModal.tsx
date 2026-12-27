@@ -195,6 +195,6 @@ export default class LogInModal<CustomAttrs extends ILoginModalAttrs = ILoginMod
       error.alert.content = app.translator.trans('core.forum.log_in.too_many_attempts_message');
     }
 
-    super.onerror(error);
+    return super.onerror(error);
   }
 }

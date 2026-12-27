@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Work;
 
+use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Run\Run;
 
 /**
@@ -130,6 +131,11 @@ class SavedManifests
             return [];
         }
 
+        // The new lock describes what is in vendor/. As ComposerSteps::doItem().
+        if (SwapFinisher::newFilesStand($workDir)) {
+            return [];
+        }
+
         clearstatcache();
         $left = self::remembered($workDir);
         $files = [];
@@ -162,6 +168,13 @@ class SavedManifests
         self::remember($workDir, $installPath);
 
         return $done;
+    }
+
+    /** @return list<string> the manifests whose saved copy is not what is live */
+    public static function differing(string $workDir, string $installPath): array
+    {
+        return array_values(array_filter(self::FILES, fn (string $file): bool => is_file($workDir.'/'.$file.'.before')
+            && @file_get_contents($workDir.'/'.$file.'.before') !== @file_get_contents($installPath.'/'.$file)));
     }
 
     /** What the live manifests are now, written down in the run's work directory. */

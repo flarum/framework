@@ -37,8 +37,35 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
 
     vdom.attrs.className = classList(vdom.attrs.className, [newCount && 'new']);
     vdom.attrs.onclick = this.onclick.bind(this);
+    vdom.attrs.onkeydown = this.onkeydown.bind(this);
 
     return vdom;
+  }
+
+  /**
+   * Bootstrap opens a closed dropdown on Space, ↑ and ↓ from a keydown handler
+   * on the document. It does so with a click that it cancels, so the browser
+   * never clicks the button and `onclick` doesn't run.
+   */
+  onkeydown(e: KeyboardEvent) {
+    if (![' ', 'ArrowUp', 'ArrowDown'].includes(e.key) || this.element.classList.contains('open')) {
+      // Tab and other keys pass through the toggle without changing anything.
+      e.redraw = false;
+      return;
+    }
+
+    if (this.inDrawer()) {
+      // Space clicks the button when the key comes up, so `onclick` opens the
+      // page; the arrows do nothing.
+      e.stopPropagation();
+      e.redraw = false;
+
+      if (e.key !== ' ') e.preventDefault();
+    } else {
+      // Load the list as a click does, through `onclick`, which extensions
+      // hook to load lists of their own.
+      this.onclick();
+    }
   }
 
   getButtonContent(): Mithril.ChildArray {
@@ -71,11 +98,24 @@ export default abstract class HeaderDropdown<CustomAttrs extends IHeaderDropdown
     if (e.shiftKey || e.metaKey || e.ctrlKey || e.button === 1) e.stopPropagation();
   }
 
+  /**
+   * On phones the header stays in the drawer as it slides away. Check the
+   * width as well because the drawer already reports itself closed while
+   * its controls can still receive a second tap or key press.
+   */
+  inDrawer(): boolean {
+    return app.drawer.isOpen() || (app.drawer.drawerAvailableMediaQuery.matches && !!this.element.closest('#drawer'));
+  }
+
   onclick(e?: MouseEvent) {
-    if (app.drawer.isOpen()) {
+    if (this.inDrawer()) {
       // Bootstrap also binds to the button itself once a CloseWatcher has
       // toggled it, so stopping the bubbling isn't enough.
       e?.stopImmediatePropagation();
+
+      // Ignore a second click while the drawer slides away to avoid adding
+      // the same page to browser history twice.
+      if (!app.drawer.isOpen()) return;
 
       // Opening a page closes the drawer, but tapping the page that is already
       // open changes nothing; close it here.

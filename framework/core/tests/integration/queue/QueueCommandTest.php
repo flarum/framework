@@ -9,6 +9,7 @@
 
 namespace Flarum\Tests\integration\queue;
 
+use Flarum\Queue\Console\WorkCommand;
 use Flarum\Queue\QueueFactory;
 use Flarum\Testing\integration\ConsoleTestCase;
 use Illuminate\Contracts\Queue\Queue;
@@ -86,6 +87,38 @@ class QueueCommandTest extends ConsoleTestCase
     }
 
     #[Test]
+    public function scheduled_database_worker_exits_without_idling_when_the_queue_is_empty()
+    {
+        $this->config('queue', ['driver' => 'database']);
+
+        $scheduled = collect($this->app()->getContainer()->make('flarum.console.scheduled'))
+            ->firstWhere('command', WorkCommand::class);
+
+        $this->assertNotNull($scheduled, 'The database queue worker should be scheduled.');
+
+        $start = microtime(true);
+        $this->runCommand(['command' => 'queue:work'] + $this->toInput($scheduled['args']));
+        $elapsed = microtime(true) - $start;
+
+        // The default --sleep is 3 s.
+        $this->assertLessThan(2, $elapsed);
+    }
+
+    /**
+     * Turn scheduler-style args (flags as values, options as keys) into console input.
+     */
+    private function toInput(array $args): array
+    {
+        $input = [];
+
+        foreach ($args as $key => $value) {
+            is_int($key) ? $input[$value] = true : $input[$key] = $value;
+        }
+
+        return $input;
+    }
+
+    #[Test]
     public function queue_restart_command_exists_with_database_driver()
     {
         $this->config('queue', ['driver' => 'database']);
@@ -116,7 +149,7 @@ class KnownQueuesServiceProvider extends \Flarum\Foundation\AbstractServiceProvi
 {
     public function register(): void
     {
-        $this->container->extend('flarum.queue.queues', function ($queues) {
+        $this->container->extend('flarum.queue.queues', function ($queues): array {
             return array_values(array_unique(array_merge((array) $queues, ['media'])));
         });
     }

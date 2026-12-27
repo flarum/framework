@@ -19,6 +19,7 @@ use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Contracts\Events\Dispatcher;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ServerRequestInterface;
 
 class SideEffectsTest extends TestCase
 {
@@ -65,7 +66,7 @@ class SideEffectsTest extends TestCase
         ];
 
         // Build every request first: authenticating as a user creates an access token.
-        $requests = array_map(fn (array $request) => $this->precognitive($this->jsonRequest($request[0], $request[1], $request[3], $request[2])), $requests);
+        $requests = array_map(fn (array $request): ServerRequestInterface => $this->precognitive($this->jsonRequest($request[0], $request[1], $request[3], $request[2])), $requests);
 
         $before = $this->snapshot();
 
@@ -83,7 +84,7 @@ class SideEffectsTest extends TestCase
         $this->assertEquals($before, $this->snapshot());
 
         // Authenticating saves the access token and the user's last_seen_at.
-        $writes = array_values(array_unique(array_filter($events, fn (string $name) => (
+        $writes = array_values(array_unique(array_filter($events, fn (string $name): bool => (
             preg_match('/^eloquent\.(creat|sav|updat|delet|restor)/', $name)
             && ! str_contains($name, 'AccessToken') && ! str_ends_with($name, 'Flarum\User\User')
         ) || (str_starts_with($name, 'Flarum\\') && str_contains($name, '\\Event\\')))));

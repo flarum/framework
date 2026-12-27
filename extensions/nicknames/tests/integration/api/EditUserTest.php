@@ -219,4 +219,50 @@ class EditUserTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode(), $response->getBody()->getContents());
         $this->assertEquals('jane.smith', User::find(2)->nickname);
     }
+
+    #[Test]
+    public function a_nickname_that_is_not_a_string_is_rejected(): void
+    {
+        $response = $this->send(
+            $this->request('PATCH', '/api/users/2', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'users', 'attributes' => ['nickname' => ['Jane']]]],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    public static function blankNicknames(): array
+    {
+        return [
+            'empty string' => [''],
+            'whitespace' => ['   '],
+            'null' => [null],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('blankNicknames')]
+    public function a_blank_nickname_resets_it(?string $nickname): void
+    {
+        $this->setting('display_name_driver', 'nickname');
+        $this->setting('flarum-nicknames.min', 3);
+
+        $this->app();
+        User::query()->whereKey(2)->update(['nickname' => 'Jane']);
+
+        $response = $this->send(
+            $this->request('PATCH', '/api/users/2', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'users', 'attributes' => ['nickname' => $nickname]]],
+            ])
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertEquals(200, $response->getStatusCode(), $body);
+        $this->assertEquals('normal', json_decode($body, true)['data']['attributes']['displayName']);
+        $this->assertNull(User::find(2)->nickname);
+    }
 }

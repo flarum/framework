@@ -24,16 +24,19 @@ use Flarum\User\Console\ConvertAvatarsToWebpCommand;
 use Illuminate\Console\CacheCommandMutex;
 use Illuminate\Console\CommandMutex;
 use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Scheduling\CacheEventMutex;
 use Illuminate\Console\Scheduling\CacheSchedulingMutex;
 use Illuminate\Console\Scheduling\EventMutex;
 use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
+use Illuminate\Console\Scheduling\ScheduleFinishCommand;
 use Illuminate\Console\Scheduling\ScheduleListCommand;
 use Illuminate\Console\Scheduling\ScheduleRunCommand;
 use Illuminate\Console\Scheduling\SchedulingMutex;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Events\Dispatcher;
+use Psr\Log\LoggerInterface;
 
 class ConsoleServiceProvider extends AbstractServiceProvider
 {
@@ -51,14 +54,14 @@ class ConsoleServiceProvider extends AbstractServiceProvider
         // Since certain config options (e.g. withoutOverlapping, onOneServer)
         // need the cache, we must override the cache factory we give to the scheduling
         // mutexes so it returns our single custom cache.
-        $this->container->bind(EventMutex::class, function ($container) {
+        $this->container->bind(EventMutex::class, function ($container): CacheEventMutex {
             return new CacheEventMutex($container->make(Factory::class));
         });
-        $this->container->bind(SchedulingMutex::class, function ($container) {
+        $this->container->bind(SchedulingMutex::class, function ($container): CacheSchedulingMutex {
             return new CacheSchedulingMutex($container->make(Factory::class));
         });
 
-        $this->container->bind(CommandMutex::class, function ($container) {
+        $this->container->bind(CommandMutex::class, function ($container): CacheCommandMutex {
             return new CacheCommandMutex($container->make(Factory::class));
         });
 
@@ -66,13 +69,14 @@ class ConsoleServiceProvider extends AbstractServiceProvider
             return $container->make(Schedule::class, ['timezone' => $container['config']['app.timezone']]);
         });
 
-        $this->container->singleton('flarum.console.commands', function () {
+        $this->container->singleton('flarum.console.commands', function (): array {
             return [
                 AssetsPublishCommand::class,
                 CacheClearCommand::class,
                 InfoCommand::class,
                 MigrateCommand::class,
                 ResetCommand::class,
+                ScheduleFinishCommand::class,
                 ScheduleListCommand::class,
                 ScheduleRunCommand::class,
                 ToggleExtensionCommand::class,
@@ -85,7 +89,7 @@ class ConsoleServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.console.scheduled', function () {
+        $this->container->singleton('flarum.console.scheduled', function (): array {
             return [];
         });
     }
@@ -96,6 +100,15 @@ class ConsoleServiceProvider extends AbstractServiceProvider
             $event = $schedule->command($scheduled['command'], $scheduled['args']);
             $scheduled['callback']($event);
         }
+
+        // A background task's output goes nowhere, and Laravel only reports failures of foreground ones.
+        $events->listen(ScheduledBackgroundTaskFinished::class, function (ScheduledBackgroundTaskFinished $event) use ($container) {
+            if ($event->task->exitCode) {
+                $container->make(LoggerInterface::class)->warning(
+                    "Scheduled command [{$event->task->command}] exited with code {$event->task->exitCode}."
+                );
+            }
+        });
 
         $events->listen(CommandFinished::class, function (CommandFinished $event) use ($container) {
             $cache = $container->make(CacheRepository::class);

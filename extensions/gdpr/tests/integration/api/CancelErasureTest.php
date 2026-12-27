@@ -11,6 +11,7 @@ namespace Flarum\Gdpr\Tests\integration\Api;
 
 use Carbon\Carbon;
 use Flarum\Extend;
+use Flarum\Gdpr\Events\ErasureCancelled;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Group\Group;
 use Flarum\Notification\Notification;
@@ -52,7 +53,7 @@ class CancelErasureTest extends TestCase
             ],
             'gdpr_erasure' => [
                 ['id' => 1, 'user_id' => 4, 'verification_token' => 'abc123', 'status' => 'awaiting_user_confirmation', 'reason' => 'I want to be forgotten', 'created_at' => Carbon::now()],
-                ['id' => 2, 'user_id' => 5, 'verification_token' => '123abc', 'status' => 'user_confirmed', 'reason' => 'I also want to be forgotten', 'created_at' => Carbon::now(), 'user_confirmed_at' => Carbon::now()],
+                ['id' => 2, 'user_id' => 5, 'verification_token' => '123abc', 'status' => 'user_confirmed', 'reason' => 'I also want to be forgotten', 'created_at' => Carbon::now(), 'user_confirmed_at' => Carbon::now(), 'confirmation_ip' => '1.2.3.4'],
             ],
         ]);
 
@@ -112,6 +113,7 @@ class CancelErasureTest extends TestCase
 
         $this->assertEquals(ErasureRequest::STATUS_CANCELLED, $erasureRequest->status);
         $this->assertNull($erasureRequest->user_confirmed_at);
+        $this->assertNull($erasureRequest->confirmation_ip);
         $this->assertNotNull($erasureRequest->cancelled_at);
         $this->assertNull($erasureRequest->verification_token);
 
@@ -143,5 +145,27 @@ class CancelErasureTest extends TestCase
         $notification = Notification::query()->where('user_id', 4)->where('type', 'gdpr_erasure_cancelled')->first();
 
         $this->assertNotNull($notification);
+    }
+
+    #[Test]
+    public function moderator_can_cancel_the_erasure_request_of_a_deleted_user()
+    {
+        $cancelled = [];
+
+        $this->extend((new Extend\Event())
+            ->listen(ErasureCancelled::class, function (ErasureCancelled $event) use (&$cancelled) {
+                $cancelled[] = $event->request->id;
+            }));
+
+        $this->app();
+
+        ErasureRequest::query()->whereKey(1)->update(['user_id' => null]);
+
+        $response = $this->cancelErasureRequest(1, 3);
+
+        $this->assertEquals(204, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(ErasureRequest::STATUS_CANCELLED, ErasureRequest::query()->find(1)->status);
+        $this->assertEquals([1], $cancelled);
+        $this->assertEquals(0, Notification::query()->where('type', 'gdpr_erasure_cancelled')->count());
     }
 }

@@ -15,8 +15,6 @@ interface DataType
 
     /**
      * Description of what this data type contains.
-     *
-     * @return string
      */
     public static function exportDescription(): string;
 
@@ -33,29 +31,21 @@ interface DataType
 
     /**
      * Description of what happens to the data when it is anonymized.
-     *
-     * @return string
      */
     public static function anonymizeDescription(): string;
 
     /**
      * Logic to anonymize the data.
-     *
-     * @return void
      */
     public function anonymize(): void;
 
     /**
      * Description of what happens to the data when it is deleted.
-     *
-     * @return string
      */
     public static function deleteDescription(): string;
 
     /**
      * Logic to delete the data.
-     *
-     * @return void
      */
     public function delete(): void;
 

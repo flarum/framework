@@ -38,39 +38,44 @@ class NotificationMailer
         }
 
         // Ensure that notifications are delivered to the user in their default language, if they've selected one.
+        $previousLocale = $this->translator->getLocale();
         $this->translator->setLocale($user->getPreference('locale') ?? $this->settings->get('default_locale'));
 
-        // Generate and save the unsubscribe token:
-        $unsubscribeRecord = $this->generateUnsubscribeToken($user->id, $blueprint::getType());
-        $unsubscribeRecord->save();
+        try {
+            // Generate and save the unsubscribe token:
+            $unsubscribeRecord = $this->generateUnsubscribeToken($user->id, $blueprint::getType());
+            $unsubscribeRecord->save();
 
-        $unsubscribeLink = $this->url->to('forum')->route('notifications.unsubscribe', ['userId' => $user->id, 'token' => $unsubscribeRecord->token]);
-        $settingsLink = $this->url->to('forum')->route('settings');
-        $type = $blueprint::getType();
-        $typeKey = "core.email.notification.types.$type";
-        $typeName = $this->translator->trans($typeKey);
-        // The translator returns the key itself when no name has been defined for this type.
-        $typeName = $typeName === $typeKey ? null : $typeName;
-        $forumTitle = $this->settings->get('forum_title');
-        $username = $user->display_name;
-        $userEmail = $user->email;
-        // Pass an explicit title so the body heading can't inherit a stale `title`
-        // left on the shared (singleton) view factory by an earlier email — e.g. a
-        // password reset's "Reset Your Password". See flarum/framework#4767.
-        $title = $this->translator->trans('core.email.notification.default_title');
+            $unsubscribeLink = $this->url->to('forum')->route('notifications.unsubscribe', ['userId' => $user->id, 'token' => $unsubscribeRecord->token]);
+            $settingsLink = $this->url->to('forum')->route('settings');
+            $type = $blueprint::getType();
+            $typeKey = "core.email.notification.types.$type";
+            $typeName = $this->translator->trans($typeKey);
+            // The translator returns the key itself when no name has been defined for this type.
+            $typeName = $typeName === $typeKey ? null : $typeName;
+            $forumTitle = $this->settings->get('forum_title');
+            $username = $user->display_name;
+            $userEmail = $user->email;
+            // Pass an explicit title so the body heading can't inherit a stale `title`
+            // left on the shared (singleton) view factory by an earlier email — e.g. a
+            // password reset's "Reset Your Password". See flarum/framework#4767.
+            $title = $this->translator->trans('core.email.notification.default_title');
 
-        $data = compact('blueprint', 'user', 'unsubscribeLink', 'settingsLink', 'type', 'typeName', 'forumTitle', 'username', 'userEmail', 'title');
+            $data = compact('blueprint', 'user', 'unsubscribeLink', 'settingsLink', 'type', 'typeName', 'forumTitle', 'username', 'userEmail', 'title');
 
-        $this->view->share($data);
+            $this->view->share($data);
 
-        $this->mailer->send(
-            $this->getEmailViews($blueprint),
-            $data,
-            function (Message $message) use ($blueprint, $user) {
-                $message->to($user->email, $user->display_name)
-                        ->subject($blueprint->getEmailSubject($this->translator));
-            }
-        );
+            $this->mailer->send(
+                $this->getEmailViews($blueprint),
+                $data,
+                function (Message $message) use ($blueprint, $user) {
+                    $message->to($user->email, $user->display_name)
+                            ->subject($blueprint->getEmailSubject($this->translator));
+                }
+            );
+        } finally {
+            $this->translator->setLocale($previousLocale);
+        }
     }
 
     protected function generateUnsubscribeToken(int $userId, string $emailType): UnsubscribeToken
@@ -82,7 +87,6 @@ class NotificationMailer
      * Retrieves the email views from the blueprint, and enforces that both a
      * plain text and HTML view are provided.
      *
-     * @param MailableInterface&BlueprintInterface $blueprint
      * @return array{
      *     text: string,
      *     html: string

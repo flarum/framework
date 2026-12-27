@@ -21,7 +21,7 @@ All forum users now have a `Personal Data` section within their account settings
 
 ![image](https://github.com/flarum/gdpr/assets/16573496/4e469956-709f-4ba3-a5fe-d3fcb0401b73)
 
-From here, users may self-service export their data from the forum, or start an erasure request. Erasure requests are queued up for admins/moderators to process. Any unprocessed requests that are still pending after 30 days will be processed automatically using the configured default method (Deletion or Anonymization).
+From here, users may self-service export their data from the forum, or start an erasure request. Erasure requests are queued up for admins/moderators to process. Any unprocessed requests that are still pending after 30 days will be processed automatically using the configured default method (Deletion or Anonymization). If a moderator processed the request but the erasure failed, the method they chose is used instead, unless it has since been disabled. After three failed automatic attempts, a request waits for a moderator.
 
 #### Specifying which queue to use
 If your forum runs multiple queues, ie `low` and `high`, you may route this extension's jobs onto a specific queue with the core `Queue` extender in your `extend.php` file:
@@ -66,6 +66,29 @@ return [
 The implementation you create needs a export method, it will receive a ZipArchive resource.
 You can use that to add any strings or actual files to the archive. Make sure to properly
 name the file and always prefix it with your extension slug (flarum-something-filename).
+
+All data types' `anonymize()` or `delete()` methods run in one database transaction, which is rolled back if any of them throws, and the erasure may run again later. Let exceptions through, and leave anything that can't be undone, such as deleting files or calling another service, until after the commit:
+
+```php
+public function delete(): void
+{
+    $path = $this->user->acme_file_path;
+
+    if (! $path) {
+        return;
+    }
+
+    $this->user->getConnection()->afterCommit(function () use ($path) {
+        try {
+            $this->getDisk('acme-files')->delete($path) || throw new RuntimeException('The disk refused.');
+        } catch (Throwable $e) {
+            resolve(LoggerInterface::class)->error("Could not delete $path: {$e->getMessage()}");
+        }
+    });
+}
+```
+
+By then the account is gone, so catch and log errors there: an uncaught one skips the callbacks after it and reports the erasure as failed.
 
 #### Removing a Data Type:
 If for any reason you want to exclude a certain DataType from the export:

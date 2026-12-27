@@ -36,4 +36,46 @@ class RecipientGroups
             && in_array($group->id, $this->ids(), true)
             && (! $group->is_hidden || $actor->can('viewHiddenGroups'));
     }
+
+    /**
+     * Those of the Groups the actor may address. Hidden ones are left out like
+     * missing ones, so neither a refusal nor being throttled reveals them.
+     *
+     * @param int[] $groupIds
+     * @return int[]
+     */
+    public function addressable(User $actor, array $groupIds): array
+    {
+        $groupIds = array_intersect(array_unique($groupIds), $this->ids());
+
+        if (! $groupIds) {
+            return [];
+        }
+
+        return Group::whereVisibleTo($actor)->whereIn('id', $groupIds)->get()
+            ->filter(fn (Group $group) => $this->canAddress($actor, $group))
+            ->map(fn (Group $group) => $group->id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * How many members the Groups the actor may address have, besides the actor.
+     *
+     * @param int[] $groupIds
+     */
+    public function countMembers(array $groupIds, User $actor): int
+    {
+        $groupIds = $this->addressable($actor, $groupIds);
+
+        if (! $groupIds) {
+            return 0;
+        }
+
+        return (int) UserDialogState::query()->getConnection()->table('group_user')
+            ->whereIn('group_id', $groupIds)
+            ->where('user_id', '!=', $actor->id)
+            ->distinct()
+            ->count('user_id');
+    }
 }

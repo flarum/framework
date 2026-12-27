@@ -13,12 +13,19 @@ import Tag from '../../../src/common/models/Tag';
 /** The tag page being viewed. */
 const tag = { parent: () => null };
 
+class DiscussionComposer {
+  oninit() {}
+}
+
 beforeAll(() => {
   bootstrapForum();
   app.boot();
 
   (app as any).currentTag = () => tag;
   addTagComposer();
+
+  // The composer is a lazy module: the extension's hooks are applied as it registers.
+  flarum.reg.add('core', 'forum/components/DiscussionComposer', DiscussionComposer);
 
   (app.store.models as any).tags = Tag;
   app.store.pushPayload({ data: [{ type: 'tags', id: '1', attributes: { name: 'General', slug: 'general', canStartDiscussion: true } }] } as any);
@@ -29,6 +36,21 @@ afterEach(() => jest.restoreAllMocks());
 // Jest fails the test if a rejection goes unhandled, which Node reports only
 // once the microtask queue has drained.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+test('the composer redraws once the tags load, and leaves no unhandled rejection when they fail to', async () => {
+  const load = jest.fn<() => Promise<unknown>>().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce([]);
+  app.tagList = { load } as any;
+  const redraw = jest.spyOn(m, 'redraw');
+
+  new DiscussionComposer().oninit();
+  await settle();
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(redraw).not.toHaveBeenCalled();
+
+  new DiscussionComposer().oninit();
+  await settle();
+  expect(redraw).toHaveBeenCalledTimes(1);
+});
 
 /** Start a discussion as the sidebar's button does, which handles a refusal. */
 function startDiscussion() {

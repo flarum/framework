@@ -10,6 +10,7 @@
 namespace Flarum\Testing\Tests\unit;
 
 use Flarum\Testing\integration\RepeatedQueryDetector;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -119,6 +120,117 @@ class RepeatedQueryDetectorTest extends TestCase
 
         $this->assertCount(1, $repeats);
         $this->assertSame(5, $repeats[0]['count']);
+    }
+
+    #[Test]
+    #[DataProvider('reservedAliasQueries')]
+    public function per_record_loads_under_numbered_table_aliases_are_one_shape(string $template)
+    {
+        $queries = [];
+
+        for ($alias = 1; $alias <= 5; $alias++) {
+            $queries[] = [sprintf($template, $alias, $alias * 10), []];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertSame(5, $repeats[0]['count']);
+        $this->assertTrue(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    #[Test]
+    #[DataProvider('reservedAliasQueries')]
+    public function the_same_record_loaded_repeatedly_under_numbered_table_aliases_does_not_scale(string $template)
+    {
+        $queries = [];
+
+        for ($alias = 1; $alias <= 5; $alias++) {
+            $queries[] = [sprintf($template, $alias, 10), []];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertFalse(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    #[Test]
+    public function distinct_multi_key_lists_under_numbered_table_aliases_scale()
+    {
+        $queries = [];
+
+        for ($id = 1; $id <= 9; $id += 2) {
+            $queries[] = [self::loadExistsQuery("flarum_reserved_$id", $id.', '.($id + 1)), []];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertTrue(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    #[Test]
+    public function the_same_multi_key_list_under_numbered_table_aliases_does_not_scale()
+    {
+        $queries = [];
+
+        for ($alias = 1; $alias <= 5; $alias++) {
+            $queries[] = [self::loadExistsQuery("flarum_reserved_$alias", '1, 2'), []];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertFalse(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    #[Test]
+    public function inlined_keys_without_a_reserved_alias_are_not_distinct_values()
+    {
+        $queries = [];
+
+        for ($id = 10; $id <= 50; $id += 10) {
+            $queries[] = ["select * from `discussions` where `id` in ($id)", []];
+        }
+
+        $repeats = RepeatedQueryDetector::findRepeats($this->log($queries), 5);
+
+        $this->assertCount(1, $repeats);
+        $this->assertFalse(RepeatedQueryDetector::scalesWithData($repeats[0]));
+    }
+
+    /**
+     * Shape of `$discussion->loadExists('posts')`: the key is inlined, not bound.
+     */
+    private static function loadExistsQuery(string $alias, int|string $ids): string
+    {
+        return "select `$alias`.`id`, exists(select * from `posts` where `$alias`.`id` = `posts`.`discussion_id`) as `posts_exists` from `discussions` as `$alias` where `$alias`.`id` in ($ids)";
+    }
+
+    /**
+     * sprintf templates: `%1$d` is the alias number, `%2$s` the inlined keys.
+     */
+    public static function reservedAliasQueries(): array
+    {
+        return [
+            'flarum' => [self::loadExistsQuery('flarum_reserved_%1$d', '%2$s')],
+            // Laravel's self-relation count: the alias is on the related table inside the subquery (see Flarum\Database\Eloquent\Collection).
+            'laravel' => ['select `id`, (select count(*) from `posts` as `laravel_reserved_%1$d` inner join `post_mentions_post` on `laravel_reserved_%1$d`.`id` = `post_mentions_post`.`post_id` where `posts`.`id` = `post_mentions_post`.`mentions_post_id`) as `mentioned_by_count` from `posts` where `posts`.`id` in (%2$s)'],
+            'table prefix' => [self::loadExistsQuery('flarum_c_flarum_reserved_%1$d', '%2$s')],
+        ];
+    }
+
+    #[Test]
+    public function columns_named_with_a_trailing_number_are_distinct_shapes()
+    {
+        $queries = [];
+
+        for ($column = 1; $column <= 5; $column++) {
+            $queries[] = ["select `field_$column` from `profiles` where `id` = ?", [1]];
+        }
+
+        $this->assertSame([], RepeatedQueryDetector::findRepeats($this->log($queries), 5));
     }
 
     #[Test]

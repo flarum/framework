@@ -12,6 +12,7 @@ namespace Flarum\Tests\integration\api\registration_tokens;
 use Carbon\Carbon;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\RegistrationToken;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -115,6 +116,41 @@ class ResolveTest extends TestCase
         $body = json_decode($this->resolve($token->token)->getBody()->getContents(), true);
         $this->assertContains('email', $body['provided']);
         $this->assertContains('username', $body['provided']);
+    }
+
+    #[Test]
+    #[DataProvider('unusableUsernameProvider')]
+    public function an_unusable_provided_username_is_not_locked(string $username): void
+    {
+        $token = $this->makeToken([
+            'user_attributes' => ['email' => 'dave@example.com', 'username' => $username],
+        ]);
+
+        $body = json_decode($this->resolve($token->token)->getBody()->getContents(), true);
+        $this->assertSame($username, $body['username']);
+        $this->assertSame(['email'], $body['provided']);
+    }
+
+    #[Test]
+    public function whether_a_username_is_taken_is_not_revealed_when_sign_up_is_closed(): void
+    {
+        $this->setting('allow_sign_up', false);
+
+        $token = $this->makeToken([
+            'user_attributes' => ['username' => 'admin'],
+        ]);
+
+        $body = json_decode($this->resolve($token->token)->getBody()->getContents(), true);
+        $this->assertSame(['username'], $body['provided']);
+    }
+
+    public static function unusableUsernameProvider(): array
+    {
+        return [
+            'taken' => ['admin'],
+            'invalid characters' => ['a b!'],
+            'blank' => [''],
+        ];
     }
 
     #[Test]

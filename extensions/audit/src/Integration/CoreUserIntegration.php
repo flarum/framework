@@ -22,13 +22,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
-/**
- * Core user event logging.
- *
- * This integration is stateful (it captures the original email before it changes and
- * relies on Eloquent model events), so it is wired through the audit extender's `using()`
- * escape hatch rather than plain `listen()` callbacks.
- */
 class CoreUserIntegration
 {
     /**
@@ -57,8 +50,6 @@ class CoreUserIntegration
         'user.username_changed',
     ];
 
-    protected ?string $originalEmail = null;
-
     public function __invoke(Container $container): void
     {
         $events = $container->make(Dispatcher::class);
@@ -85,7 +76,6 @@ class CoreUserIntegration
         $events->listen('eloquent.created: '.PasswordToken::class, [$this, 'passwordTokenCreated']);
         $events->listen('eloquent.created: '.LoginProvider::class, [$this, 'loginProviderCreated']);
         $events->listen('eloquent.updated: '.LoginProvider::class, [$this, 'loginProviderUpdated']);
-        $events->listen('eloquent.saving: '.User::class, [$this, 'userSaving']);
     }
 
     protected function log(User $user, string $action, array $payload = []): void
@@ -116,13 +106,6 @@ class CoreUserIntegration
                 'identifier' => $provider->identifier,
             ]);
         }
-    }
-
-    public function userSaving(User $user): void
-    {
-        // There's no way of accessing the original email from EmailChanged, so we save it beforehand.
-        // We can't use the core user saving event because it's not dispatched in ConfirmEmailHandler.
-        $this->originalEmail = $user->getOriginal('email');
     }
 
     public function activated(Event\Activated $event): void
@@ -188,8 +171,8 @@ class CoreUserIntegration
     public function emailChanged(Event\EmailChanged $event): void
     {
         $this->log($event->user, 'email_changed', [
-            'old_email' => $this->originalEmail,
-            'new_email' => $event->user->email,
+            'old_email' => $event->oldEmail,
+            'new_email' => $event->newEmail,
         ]);
     }
 

@@ -54,6 +54,7 @@ flarum-audit:
                 post: 'Post #{id}'
                 tag: 'Tag #{id}'
                 user: 'User #{id}'
+            unknownPostUser: an unknown user
             genericResource:
                 comment: Comment
                 post: Post

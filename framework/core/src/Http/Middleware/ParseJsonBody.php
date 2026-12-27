@@ -19,10 +19,21 @@ class ParseJsonBody implements Middleware
 {
     public function process(Request $request, Handler $handler): Response
     {
-        if (Str::contains($request->getHeaderLine('content-type'), 'json')) {
-            $input = json_decode($request->getBody(), true);
+        $mediaType = Str::before($request->getHeaderLine('content-type'), ';');
+        $declaredJson = Str::contains($mediaType, 'json', ignoreCase: true);
 
-            $request = $request->withParsedBody($input ?: []);
+        // An undeclared JSON body is parsed too: API resources fall back to
+        // decoding the raw body, so it must not look empty to the throttlers.
+        if ($declaredJson || ! $request->getParsedBody()) {
+            $body = $request->getBody();
+            $input = json_decode((string) $body, true);
+
+            // A controller may want to read such a body itself.
+            if (! $declaredJson && $body->isSeekable()) {
+                $body->rewind();
+            }
+
+            $request = $request->withParsedBody(is_array($input) ? $input : []);
         }
 
         return $handler->handle($request);

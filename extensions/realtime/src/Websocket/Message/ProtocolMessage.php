@@ -17,7 +17,7 @@ class ProtocolMessage extends Message
 {
     public function respond(): void
     {
-        $eventName = Str::camel(Str::after($this->payload->event, ':'));
+        $eventName = Str::after($this->payload->event, ':');
 
         if (! in_array($eventName, ['ping', 'subscribe', 'unsubscribe'], true)) {
             return;

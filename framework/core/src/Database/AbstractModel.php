@@ -55,14 +55,17 @@ abstract class AbstractModel extends Eloquent
     public static array $defaults = [];
 
     /**
-     * Resolved casts, keyed by model class.
+     * One index request resolved casts over 130,000 times. Reuse them only
+     * for identical instance casts and key settings to prevent leaks.
+     * Casts from Extend\Model take precedence over query-time casts.
      *
-     * Eloquent asks for the casts on every attribute access, so resolving the
-     * class hierarchy each time is measurable: an index request resolved them
-     * over 130,000 times. The result only changes when an extender registers
-     * new casts, which is what flushCastsCache() is for.
-     *
-     * @var array<class-string, array<string, string>>
+     * @var array<class-string, array{
+     *     instance: array<string, string>,
+     *     incrementing: bool,
+     *     keyName: string,
+     *     keyType: string,
+     *     resolved: array<string, string>
+     * }>
      */
     protected static array $castsCache = [];
 
@@ -114,8 +117,21 @@ abstract class AbstractModel extends Eloquent
 
     public function getCasts(): array
     {
-        if (isset(static::$castsCache[static::class])) {
-            return static::$castsCache[static::class];
+        $cached = static::$castsCache[static::class] ?? null;
+        $incrementing = $this->getIncrementing();
+        $keyName = $this->getKeyName();
+        $keyType = $this->getKeyType();
+
+        if ($cached !== null
+            && $cached['instance'] === $this->casts
+            && $cached['incrementing'] === $incrementing
+            && $cached['keyName'] === $keyName
+            && $cached['keyType'] === $keyType
+        ) {
+            // Share the array so subsequent cache hits can skip comparing each cast.
+            $this->casts = $cached['instance'];
+
+            return $cached['resolved'];
         }
 
         $casts = parent::getCasts();
@@ -124,7 +140,28 @@ abstract class AbstractModel extends Eloquent
             $casts = array_merge($casts, Arr::get(static::$customCasts, $class, []));
         }
 
-        return static::$castsCache[static::class] = $casts;
+        static::$castsCache[static::class] = [
+            'instance' => $this->casts,
+            'incrementing' => $incrementing,
+            'keyName' => $keyName,
+            'keyType' => $keyType,
+            'resolved' => $casts,
+        ];
+
+        return $casts;
+    }
+
+    /**
+     * Only carry query overrides to a subtype, which may declare its own casts.
+     *
+     * @return array<string, string>
+     */
+    protected function getQueryCasts(): array
+    {
+        static $declared = [];
+        $declared[static::class] ??= (new static)->casts;
+
+        return array_diff_assoc($this->casts, $declared[static::class]);
     }
 
     /**

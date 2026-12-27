@@ -16,5 +16,6 @@ export default class DiscussionsSearchItem extends Component<DiscussionsSearchIt
     view(): JSX.Element;
     discussionTitle(): string;
     mostRelevantPostContent(): string | null | undefined;
+    highlightRegExp(): RegExp;
     viewItems(): ItemList<Mithril.Children>;
 }

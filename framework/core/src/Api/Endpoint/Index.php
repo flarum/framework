@@ -22,10 +22,12 @@ use Flarum\Api\Resource\Contracts\Listable;
 use Flarum\Api\Serializer;
 use Flarum\Database\Eloquent\Collection;
 use Flarum\Http\RequestUtil;
+use Flarum\Http\UrlGenerator;
 use Flarum\Search\SearchCriteria;
 use Flarum\Search\SearchManager;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Laminas\Diactoros\Uri;
 use Psr\Http\Message\ResponseInterface as Response;
 use RuntimeException;
 use Tobyz\JsonApiServer\Exception\BadRequestException;
@@ -34,6 +36,7 @@ use Tobyz\JsonApiServer\Pagination\OffsetPagination;
 use Tobyz\JsonApiServer\Pagination\Pagination;
 use Tobyz\JsonApiServer\Resource\Paginatable;
 use Tobyz\JsonApiServer\Schema\Concerns\HasMeta;
+use Tobyz\JsonApiServer\Schema\Sort;
 
 use function Tobyz\JsonApiServer\json_api_response;
 
@@ -52,7 +55,7 @@ class Index extends Endpoint
     {
         parent::__construct($name);
 
-        $this->paginationResolver = fn () => null;
+        $this->paginationResolver = fn (): null => null;
     }
 
     public static function make(?string $name = null): static
@@ -86,7 +89,7 @@ class Index extends Endpoint
 
                     $results = $search->query(
                         $modelClass,
-                        new SearchCriteria($actor, $filters, $limit, $offset, $sort, $sortIsDefault),
+                        new SearchCriteria($actor, $filters, $limit, $offset, $sort, $sortIsDefault, $this->sortAppliers($context, $sort)),
                     );
 
                     $context = $context->withSearchResults($results);
@@ -105,7 +108,7 @@ class Index extends Endpoint
 
                 return $context;
             })
-            ->action(function (\Tobyz\JsonApiServer\Context $context) {
+            ->action(function (\Tobyz\JsonApiServer\Context $context): ?array {
                 if (str_contains($context->path(), '/')) {
                     return null;
                 }
@@ -227,7 +230,7 @@ class Index extends Endpoint
 
                 if ($pagination) {
                     if ($pagination instanceof OffsetPagination) {
-                        $pagination->context = $this->withoutPagePosition($pagination->context);
+                        $pagination->context = $this->withApiUrl($this->withoutPagePosition($pagination->context));
                     }
 
                     $meta['page'] = array_merge($meta['page'] ?? [], $pagination->meta());
@@ -260,14 +263,10 @@ class Index extends Endpoint
                 throw new RuntimeException('The collection '.$collection::class.' must extend '.AbstractResource::class);
             }
 
-            $sorts = $collection->resolveSorts();
-
             foreach ($sort as $name => $direction) {
-                foreach ($sorts as $field) {
-                    if ($field->name === $name && $field->isVisible($context)) {
-                        $field->apply($query, $direction, $context);
-                        continue 2;
-                    }
+                if ($field = $this->findSort($collection, $name, $context)) {
+                    $field->apply($query, $direction, $context);
+                    continue;
                 }
 
                 throw (new BadRequestException("Invalid sort: $name"))->setSource([
@@ -297,6 +296,37 @@ class Index extends Endpoint
 
             $query->orderBy($query->getModel()->getQualifiedKeyName(), $direction);
         }
+    }
+
+    /**
+     * @return array<string, Closure(EloquentBuilder, string): void>
+     */
+    private function sortAppliers(Context $context, ?array $sort): array
+    {
+        $collection = $context->collection;
+        $appliers = [];
+
+        if ($collection instanceof AbstractResource) {
+            foreach (array_keys($sort ?? []) as $name) {
+                // An `extractSort()` callback may ask for a column that isn't a sort of the resource.
+                if ($field = $this->findSort($collection, $name, $context)) {
+                    $appliers[$name] = fn (EloquentBuilder $query, string $direction) => $field->apply($query, $direction, $context->withQuery($query));
+                }
+            }
+        }
+
+        return $appliers;
+    }
+
+    private function findSort(AbstractResource $collection, string $name, Context $context): ?Sort
+    {
+        foreach ($collection->resolveSorts() as $field) {
+            if ($field->name === $name && $field->isVisible($context)) {
+                return $field;
+            }
+        }
+
+        return null;
     }
 
     final protected function applyFilters($query, Context $context, array $filters): void
@@ -382,7 +412,7 @@ class Index extends Endpoint
 
         // page[total] only asks whether to count the list.
         $others = is_array($page)
-            ? array_filter(array_diff_key($page, ['limit' => 0, 'offset' => 0, 'number' => 0, 'total' => 0]), fn ($value) => $value !== null && $value !== '')
+            ? array_filter(array_diff_key($page, ['limit' => 0, 'offset' => 0, 'number' => 0, 'total' => 0]), fn ($value): bool => $value !== null && $value !== '')
             : [];
 
         if ($name = $this->pageAskedFor($context) ?? array_key_first($others)) {
@@ -390,6 +420,19 @@ class Index extends Endpoint
                 'parameter' => "page[$name]",
             ]);
         }
+    }
+
+    /**
+     * The pagination links are built from the URL of the request, but the API
+     * path is stripped from it before it reaches the endpoint, so they would
+     * point to the forum.
+     */
+    private function withApiUrl(\Tobyz\JsonApiServer\Context $context): \Tobyz\JsonApiServer\Context
+    {
+        $request = $context->request;
+        $url = resolve(UrlGenerator::class)->to('api')->path(ltrim($request->getUri()->getPath(), '/'));
+
+        return $context->withRequest($request->withUri(new Uri($url)));
     }
 
     /**
@@ -469,7 +512,7 @@ class Index extends Endpoint
         $this->limit = $defaultLimit;
         $this->maxLimit = $maxLimit;
 
-        $this->paginationResolver = fn (Context $context) => new OffsetPagination(
+        $this->paginationResolver = fn (Context $context): OffsetPagination => new OffsetPagination(
             $context,
             $this->limit,
             $this->maxLimit,

@@ -17,7 +17,7 @@ use Flarum\Formatter\Formatter;
  * Renders through the real formatter, then puts back the values
  * {@see MailTranslator} held out of the way, escaped. Content that never went
  * through the mail translator — a post's body via `formatContent()`, for
- * instance — is unaffected, since it carries no markers.
+ * instance — is unaffected, since it carries no signed markers.
  *
  * Not a subclass: email views only ever call `convert()`, and wrapping avoids
  * inheriting the parser and renderer state the real formatter manages.
@@ -66,11 +66,11 @@ class MailFormatter
 
         $paragraphs = array_filter(
             preg_split('/\R{2,}/', trim($content)) ?: [],
-            fn (string $paragraph) => trim($paragraph) !== ''
+            fn (string $paragraph): bool => trim($paragraph) !== ''
         );
 
         return implode("\n", array_map(
-            fn (string $paragraph) => '<p>'.nl2br($this->linkUrls(trim($paragraph)), false).'</p>',
+            fn (string $paragraph): string => '<p>'.nl2br($this->linkUrls(trim($paragraph)), false).'</p>',
             $paragraphs
         ));
     }

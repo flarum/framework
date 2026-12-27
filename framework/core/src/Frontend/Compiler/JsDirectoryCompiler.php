@@ -170,6 +170,12 @@ class JsDirectoryCompiler implements CompilerInterface
         $filesystem = $source->getFilesystem();
 
         foreach ($filesystem->allFiles() as $relativeFilePath) {
+            // Source maps ship next to the chunks and are copied along with them.
+            // They are never chunks themselves, so don't detect their MIME type.
+            if (str_ends_with($relativeFilePath, '.map')) {
+                continue;
+            }
+
             // Check both file extension and MIME type to identify JS files.
             // We require at least one of these checks to pass, as MIME type detection
             // can be unreliable for minified/bundled JS files. Only run mime
@@ -200,7 +206,7 @@ class JsDirectoryCompiler implements CompilerInterface
         ]);
 
         $jsCompiler->addSources(
-            fn (SourceCollector $sources) => $sources->addFile($filesystem->path($relativeFilePath), $source->getExtensionId())
+            fn (SourceCollector $sources): SourceCollector => $sources->addFile($filesystem->path($relativeFilePath), $source->getExtensionId())
         );
 
         return $jsCompiler;

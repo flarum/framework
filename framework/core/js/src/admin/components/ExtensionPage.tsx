@@ -21,9 +21,8 @@ import Icon from '../../common/components/Icon';
 import { MaintenanceMode } from '../../common/Application';
 import InfoTile from '../../common/components/InfoTile';
 import Alert from '../../common/components/Alert';
-import Tabs, { type TabItem } from '../../common/components/Tabs';
+import type { TabItem } from '../../common/components/Tabs';
 import type { SettingsTabConfig } from '../utils/AdminRegistry';
-import type Stream from '../../common/utils/Stream';
 
 /**
  * Renders whatever its `render` attr returns, when it is rendered.
@@ -67,19 +66,6 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
 
   changingState = false;
 
-  /**
-   * The open settings tab, when the page has tabs. Kept in the URL as `?tab=`.
-   */
-  activePageTab: string | null = null;
-
-  /** The last `?tab=` this page was routed with. */
-  protected requestedTab?: string;
-
-  protected shownTab: string | null = null;
-
-  /** The tab each setting's unsaved change was started on. */
-  protected settingEditedOn = new Map<string, string>();
-
   infoFields = {
     discuss: 'fas fa-comment-alt',
     documentation: 'fas fa-book',
@@ -105,20 +91,6 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     }
 
     this.extension = extension;
-    this.activePageTab = this.attrs.tab || null;
-    this.requestedTab = this.attrs.tab;
-  }
-
-  onbeforeupdate(vnode: Mithril.VnodeDOM<Attrs, this>) {
-    super.onbeforeupdate(vnode);
-
-    // A link to another tab of this page, such as a search result, updates the page instead of recreating it.
-    // A link without a tab opens the first one.
-    if (vnode.attrs.tab !== this.requestedTab) {
-      this.activePageTab = vnode.attrs.tab || null;
-    }
-
-    this.requestedTab = vnode.attrs.tab;
   }
 
   className() {
@@ -279,27 +251,7 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
    * A custom page can add its own tabs here and render them in `pageTabContent()`.
    */
   pageTabItems(): ItemList<TabItem> {
-    const items = new ItemList<TabItem>();
-    const unsavedTabs = this.unsavedTabs();
-    const tabs = this.settingsTabs();
-
-    tabs.forEach((tab, index) => {
-      if (!this.settingsGroups(tab.id).length) return;
-
-      const unsaved = unsavedTabs.has(tab.id);
-
-      items.add(
-        tab.id,
-        {
-          id: tab.id,
-          label: tab.label,
-          icon: tab.icon,
-          indicator: unsaved,
-          indicatorLabel: unsaved ? extractText(app.translator.trans('core.admin.extension.unsaved_changes')) : undefined,
-        },
-        (tabs.length - index) * 10
-      );
-    });
+    const items = super.pageTabItems();
 
     if (this.permissionsTabShown && app.registry.extensionHasPermissions(this.extension.id)) {
       items.add(
@@ -320,7 +272,7 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
    * The registered settings tabs, or the default General tab.
    */
   settingsTabs(): SettingsTabConfig[] {
-    const registered = app.registry.getTabs(this.extension.id);
+    const registered = super.settingsTabs();
 
     if (registered.length) return registered;
 
@@ -359,16 +311,9 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
       );
     }
 
-    const active = tabs.find((tab) => tab.id === this.activePageTab) ? this.activePageTab! : tabs[0].id;
-    this.shownTab = active;
-
     return (
       <div className="ExtensionPage-tabs">
-        <div className="container">
-          <Tabs tabs={tabs} active={active} idPrefix={`${this.extension.id}-settings`} onchange={this.changePageTab.bind(this)}>
-            {this.pageTabContent(active, vnode)}
-          </Tabs>
-        </div>
+        <div className="container">{super.pageTabs(vnode, tabs)}</div>
       </div>
     );
   }
@@ -384,7 +329,7 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     // `content()` renders the General tab, so changes other extensions make to it still show.
     if (this.usesDefaultContent(tab)) return this.content(vnode);
 
-    return <div className="ExtensionPage-settings">{this.settingsForm(tab)}</div>;
+    return <div className="ExtensionPage-settings">{this.hasPageItems(tab) ? super.pageTabContent(tab, vnode) : this.settingsForm(tab)}</div>;
   }
 
   /**
@@ -394,13 +339,8 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     return tab === AdminPage.DEFAULT_TAB && !app.registry.getTabs(this.extension.id).length && !this.subclassDefines('content');
   }
 
-  changePageTab(tab: string) {
-    this.activePageTab = tab;
-
-    // Keep the tab in the URL so reloads and shared links open it. Going through the router keeps its
-    // `tab` in step with the one shown, so a later link to another tab is noticed. The resolver's key
-    // leaves out `tab`, so the page and its unsaved changes are kept; `replace` adds no history entry.
-    m.route.set(app.route('extension', { id: this.extension.id, tab }), undefined, { replace: true });
+  pageTabUrl(tab: string): string {
+    return app.route('extension', { id: this.extension.id, tab });
   }
 
   /**
@@ -414,30 +354,15 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     );
   }
 
-  setting(key: string, fallback: string = '', label?: Mithril.Children): Stream<string> {
-    const created = !this.settings[key];
-    const stream = super.setting(key, fallback, label);
-
-    if (created) {
-      let initial = true;
-      let previous = stream();
-
-      stream.map((value) => {
-        // A change that starts from the saved value starts a new unsaved change, wherever the last one was.
-        if (!initial && this.shownTab && (previous === app.data.settings[key] || !this.settingEditedOn.has(key))) {
-          this.settingEditedOn.set(key, this.shownTab);
-        }
-
-        initial = false;
-        previous = value;
-      });
-    }
-
-    return stream;
-  }
-
   settingsRegistryKey(): string {
     return this.extension.id;
+  }
+
+  /**
+   * Subclasses can read settings in field initializers, before `oninit()` sets the extension.
+   */
+  protected registeredDefault(key: string): string | undefined {
+    return this.extension ? super.registeredDefault(key) : undefined;
   }
 
   settingsFormControls(): ItemList<Mithril.Children> {
@@ -469,47 +394,6 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     return <h3 className="ExtensionPage-subHeader">{app.translator.trans('core.admin.extension.no_settings')}</h3>;
   }
 
-  /**
-   * The tabs holding settings with unsaved changes.
-   *
-   * Changes to settings the registry doesn't know about, such as those inside a
-   * custom setting, count against the tab they were made on, or else the only tab
-   * with custom settings.
-   */
-  unsavedTabs(): Set<string> {
-    const dirty = Object.keys(this.dirty());
-    const result = new Set<string>();
-
-    if (!dirty.length) return result;
-
-    const tabOfKey = new Map<string, string>();
-    const customTabs = new Set<string>();
-
-    this.settingsTabs().forEach((tab) => {
-      this.settingsGroups(tab.id).forEach((group) =>
-        group.settings.forEach((setting) => {
-          if (typeof setting === 'function') {
-            customTabs.add(tab.id);
-            return;
-          }
-
-          tabOfKey.set(setting.setting, tab.id);
-
-          const nested = (setting as { textArea?: { setting?: string } }).textArea?.setting;
-          if (nested) tabOfKey.set(nested, tab.id);
-        })
-      );
-    });
-
-    dirty.forEach((key) => {
-      const tab = tabOfKey.get(key) ?? this.settingEditedOn.get(key) ?? (customTabs.size === 1 ? [...customTabs][0] : undefined);
-
-      if (tab) result.add(tab);
-    });
-
-    return result;
-  }
-
   topItems() {
     const items = new ItemList<Mithril.Children>();
     const commit = this.extension.commit || undefined;
@@ -524,6 +408,7 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
     if (!this.isEnabled()) {
       const purge = async () => {
         const confirmed = await app.confirm({
+          title: app.translator.trans('core.admin.extension.confirm_purge_title'),
           message: app.translator.trans('core.admin.extension.confirm_purge'),
           confirmText: app.translator.trans('core.admin.extension.purge_button'),
           danger: true,

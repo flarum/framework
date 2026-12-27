@@ -89,7 +89,7 @@ class SearchState
     {
         return array_values(array_filter(
             $this->activeFilters,
-            fn (FilterInterface $filter) => ! $filter instanceof WindowFilterInterface && ! $filter instanceof RefineFilterInterface
+            fn (FilterInterface $filter): bool => ! $filter instanceof WindowFilterInterface && ! $filter instanceof RefineFilterInterface
         ));
     }
 

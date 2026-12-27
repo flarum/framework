@@ -17,21 +17,19 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
     protected lastCloseWatcherKey: number | undefined;
     protected modalClosing: boolean;
     protected closingModalKey: number | undefined;
+    protected removed: boolean;
     protected keyUpListener: null | ((e: KeyboardEvent) => void);
     protected keyDownListener: null | ((e: KeyboardEvent) => void);
     protected escapeDownModalKey: number | undefined;
     view(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): Mithril.Children;
     oncreate(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void;
     onbeforeremove(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void;
+    onremove(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void;
     onupdate(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void;
     /**
      * Get current active dialog
      */
     private get activeDialogElement();
-    /**
-     * Get current active dialog
-     */
-    private get activeDialogManagerElement();
     animateShow(readyCallback?: () => void): void;
     /**
      * Animates the current modal out, then closes it.

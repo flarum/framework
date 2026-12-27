@@ -106,6 +106,7 @@ const MessageControls = {
 
   async hideAction(message: DialogMessage) {
     const confirmed = await app.confirm({
+      title: app.translator.trans('flarum-messages.forum.message_controls.delete_confirmation_title'),
       message: app.translator.trans('flarum-messages.forum.message_controls.delete_confirmation'),
       confirmText: app.translator.trans('flarum-messages.forum.message_controls.delete_button'),
       danger: true,
@@ -131,6 +132,7 @@ const MessageControls = {
 
   async deleteAction(message: DialogMessage, context: Message) {
     const confirmed = await app.confirm({
+      title: app.translator.trans('flarum-messages.forum.message_controls.delete_forever_confirmation_title'),
       message: app.translator.trans('flarum-messages.forum.message_controls.delete_forever_confirmation'),
       confirmText: app.translator.trans('flarum-messages.forum.message_controls.delete_forever_button'),
       danger: true,

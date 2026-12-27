@@ -43,8 +43,8 @@ class AuditTest extends TestCase
 
         $this->prepareDatabase([
             Discussion::class => [
-                // first_post_id must reference the seeded post (id 2); PostgreSQL enforces the
-                // discussions_first_post_id_foreign FK, unlike MySQL/SQLite in the test config.
+                // first_post_id must reference the seeded post (id 2), as the
+                // discussions_first_post_id_foreign FK requires on a real forum.
                 // Discussion 1 / post 2: unapproved first post (used for approval).
                 ['id' => 1, 'title' => 'A', 'created_at' => $date, 'is_approved' => false, 'last_posted_at' => $date, 'user_id' => 1, 'first_post_id' => 2, 'last_post_id' => 2, 'last_post_number' => 1, 'comment_count' => 1],
             ],

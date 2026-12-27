@@ -11,10 +11,12 @@ namespace Flarum\Tests\integration\api\discussions;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class UpdateTest extends TestCase
@@ -80,6 +82,47 @@ class UpdateTest extends TestCase
     }
 
     #[Test]
+    public function a_discussion_whose_author_was_deleted_can_be_renamed(): void
+    {
+        $this->app();
+
+        Discussion::query()->whereKey(1)->update(['user_id' => null]);
+        // Event posts merge into the latest post, which a tie on created_at would make ambiguous.
+        Post::query()->whereKey(1)->update(['created_at' => Carbon::now()->subMinute()]);
+
+        foreach (['Renamed title', 'Renamed again'] as $title) {
+            $response = $this->send(
+                $this->request('PATCH', '/api/discussions/1', [
+                    'authenticatedAs' => 1,
+                    'json' => ['data' => ['attributes' => ['title' => $title]]],
+                ])
+            );
+
+            $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        }
+
+        $renamedPosts = Post::query()->where('discussion_id', 1)->where('type', 'discussionRenamed')->get();
+
+        $this->assertCount(1, $renamedPosts);
+        $this->assertEquals(['Original title', 'Renamed again'], $renamedPosts->first()->content);
+        $this->assertEquals(0, Notification::query()->where('type', 'discussionRenamed')->count());
+    }
+
+    #[Test]
+    public function renaming_notifies_the_author(): void
+    {
+        $response = $this->send(
+            $this->request('PATCH', '/api/discussions/1', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['attributes' => ['title' => 'Renamed title']]],
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals([2], Notification::query()->where('type', 'discussionRenamed')->pluck('user_id')->all());
+    }
+
+    #[Test]
     public function setting_title_to_same_value_creates_no_event_post(): void
     {
         $response = $this->send(
@@ -101,5 +144,29 @@ class UpdateTest extends TestCase
             Post::query()->where('discussion_id', 1)->where('type', 'discussionRenamed')->first(),
             'No discussionRenamed event post should be created when the title is unchanged'
         );
+    }
+
+    public static function blankTitles(): array
+    {
+        return [
+            'empty string' => [''],
+            'whitespace' => ['   '],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('blankTitles')]
+    public function a_discussion_cant_be_renamed_to_blank(string $title): void
+    {
+        $response = $this->send(
+            $this->request('PATCH', '/api/discussions/1', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['attributes' => ['title' => $title]]],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals('Original title', Discussion::find(1)->title);
+        $this->assertFalse(Post::query()->where('type', 'discussionRenamed')->exists());
     }
 }

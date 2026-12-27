@@ -22,7 +22,12 @@ use Flarum\Tags\Search\Filter\TagFilter;
 use Flarum\Tags\Tag;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Str;
 
+/**
+ * The frontend places new activity by the same rules: keep
+ * `js/src/forum/keepStickyOnTop.ts` in step with them.
+ */
 class PinStickiedDiscussionsToTop
 {
     public function __construct(
@@ -67,6 +72,15 @@ class PinStickiedDiscussionsToTop
             }
 
             // Otherwise, only pin stickied discussions to the top if they are unread.
+            $unionOrders = $this->unionOrders($query);
+
+            if ($unionOrders === null) {
+                $this->selectUnreadSticky($query, $state);
+                array_unshift($query->orders, ['column' => 'is_unread_sticky', 'direction' => 'desc']);
+
+                return;
+            }
+
             // To do this in a performant way we create another query which will select
             // all stickied discussions, marry them into the main query, and then
             // reorder the unread ones up to the top.
@@ -74,28 +88,14 @@ class PinStickiedDiscussionsToTop
             $sticky->where('is_sticky', true);
             $sticky->orders = null;
 
-            $epochTime = (new DateTime('@0'))->format('Y-m-d H:i:s');
-
-            /** @var Builder $q */
-            foreach ([$sticky, $query] as $q) {
-                $read = $q->newQuery()
-                    ->selectRaw('1')
-                    ->from('discussion_user as sticky')
-                    ->whereColumn('sticky.discussion_id', 'discussions.id')
-                    ->where('sticky.user_id', '=', $state->getActor()->id)
-                    ->whereColumn('sticky.last_read_post_number', '>=', 'last_post_number');
-
-                // Add the bindings manually (rather than as the second
-                // argument in orderByRaw) for now due to a bug in Laravel which
-                // would add the bindings in the wrong order.
-                $q->selectRaw('(is_sticky and not exists ('.$read->toSql().') and last_posted_at > ?) as is_unread_sticky', array_merge($read->getBindings(), [$state->getActor()->marked_all_as_read_at ?: $epochTime]));
-            }
+            $this->selectUnreadSticky($sticky, $state);
+            $this->selectUnreadSticky($query, $state);
 
             $query->union($sticky);
 
             $query->orderByDesc('is_unread_sticky');
 
-            $query->unionOrders = array_merge($query->unionOrders ?? [], $query->orders ?? []);
+            $query->unionOrders = array_merge($query->unionOrders ?? [], $unionOrders);
             $query->unionLimit = $query->limit;
             $query->unionOffset = $query->offset;
 
@@ -108,6 +108,54 @@ class PinStickiedDiscussionsToTop
             $query->offset = null;
             $sticky->offset = null;
         }
+    }
+
+    /**
+     * The query's orders in the only form a union takes: by the name of one of
+     * its result columns. Null if one of them can't be put that way.
+     */
+    protected function unionOrders(Builder $query): ?array
+    {
+        $orders = [];
+
+        foreach ($query->orders ?? [] as $order) {
+            $column = $order['column'] ?? null;
+
+            if (isset($order['type']) || ! is_string($column)) {
+                return null;
+            }
+
+            $name = Str::after($column, "$query->from.");
+
+            // Unqualified, a joined query's column may belong to a table the union doesn't select.
+            if (Str::contains($name, ['.', '->']) || ($name === $column && $query->joins)) {
+                return null;
+            }
+
+            $orders[] = ['column' => $name] + $order;
+        }
+
+        return $orders;
+    }
+
+    protected function selectUnreadSticky(Builder $query, DatabaseSearchState $state): void
+    {
+        $epochTime = (new DateTime('@0'))->format('Y-m-d H:i:s');
+
+        $read = $query->newQuery()
+            ->selectRaw('1')
+            ->from('discussion_user as sticky')
+            ->whereColumn('sticky.discussion_id', 'discussions.id')
+            ->where('sticky.user_id', '=', $state->getActor()->id)
+            ->whereColumn('sticky.last_read_post_number', '>=', 'discussions.last_post_number');
+
+        $isSticky = $query->getGrammar()->wrap('discussions.is_sticky');
+        $lastPostedAt = $query->getGrammar()->wrap('discussions.last_posted_at');
+
+        // Add the bindings manually (rather than as the second
+        // argument in orderByRaw) for now due to a bug in Laravel which
+        // would add the bindings in the wrong order.
+        $query->selectRaw("($isSticky and not exists ({$read->toSql()}) and $lastPostedAt > ?) as is_unread_sticky", array_merge($read->getBindings(), [$state->getActor()->marked_all_as_read_at ?: $epochTime]));
     }
 
     /**
@@ -157,7 +205,7 @@ class PinStickiedDiscussionsToTop
     {
         return array_values(array_filter(
             $state->getActiveFilters(),
-            fn (FilterInterface $filter) => ! $filter instanceof RefineFilterInterface || $filter instanceof WindowFilterInterface
+            fn (FilterInterface $filter): bool => ! $filter instanceof RefineFilterInterface || $filter instanceof WindowFilterInterface
         ));
     }
 

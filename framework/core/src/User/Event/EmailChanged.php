@@ -13,9 +13,14 @@ use Flarum\User\User;
 
 class EmailChanged
 {
+    // The address at the time of the change, before any later saves or changes.
+    public readonly ?string $newEmail;
+
     public function __construct(
         public User $user,
-        public ?User $actor = null
+        public ?User $actor = null,
+        public readonly ?string $oldEmail = null
     ) {
+        $this->newEmail = $user->email;
     }
 }

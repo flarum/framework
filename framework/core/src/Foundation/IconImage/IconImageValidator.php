@@ -9,6 +9,7 @@
 
 namespace Flarum\Foundation\IconImage;
 
+use Error;
 use Flarum\Foundation\AbstractImageValidator;
 use Intervention\Gif\Exceptions\DecoderException as GifDecoderException;
 use Intervention\Image\Exceptions\DecoderException;
@@ -46,7 +47,8 @@ class IconImageValidator extends AbstractImageValidator
     {
         try {
             return $this->imageManager->read($file->getStream()->getMetadata('uri'));
-        } catch (DecoderException|GifDecoderException $e) {
+        } catch (DecoderException|GifDecoderException|Error $e) {
+            $this->rethrowUnlessGifError($e, $file);
             $this->raiseUndecodable($file);
 
             throw $e; // raiseUndecodable() always throws.

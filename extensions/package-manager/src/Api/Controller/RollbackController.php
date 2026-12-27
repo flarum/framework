@@ -10,28 +10,37 @@
 namespace Flarum\ExtensionManager\Api\Controller;
 
 use Flarum\ExtensionManager\Apply\Journal;
+use Flarum\ExtensionManager\Apply\Refresh;
 use Flarum\ExtensionManager\Apply\Restore;
+use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Host\Opcache;
 use Flarum\ExtensionManager\Host\StorageDir;
+use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunActors;
 use Flarum\ExtensionManager\Run\RunLock;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\User\User;
+use Illuminate\Support\Arr;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Throwable;
 
 /**
  * Put everything back the way it was.
  *
  * Works on a finished run AND on one that died halfway. That is the whole
  * claim: the journal records what was about to happen before it happened, so an
- * interrupted update is as recoverable as a completed one. There is no state
- * this refuses to unwind.
+ * interrupted update is as recoverable as a completed one. What it refuses, it
+ * refuses before anything has changed.
  */
 class RollbackController implements RequestHandlerInterface
 {
@@ -39,28 +48,55 @@ class RollbackController implements RequestHandlerInterface
         protected TranslatorInterface $translator,
         protected RunStore $runs,
         protected Paths $paths,
+        protected RunStarter $starter,
     ) {
     }
 
     protected function composer(): ComposerRunner
     {
-        return new ComposerRunner(
-            $this->translator,
-            $this->paths->base,
-            null,
-            $this->paths->storage.'/.composer',
-            (new \Flarum\ExtensionManager\Host\PhpOverride($this->translator, $this->paths->storage))->get()
-        );
+        return ComposerRunner::forSite($this->translator, $this->paths->base, $this->paths->storage);
     }
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        RequestUtil::getActor($request)->assertAdmin();
+        $actor = RequestUtil::getActor($request);
+        $actor->assertAdmin();
 
+        // No update may start from files this is about to move.
+        return $this->starter->exclusively(fn (): ResponseInterface => $this->undo(Arr::get((array) $request->getParsedBody(), 'run'), $actor));
+    }
+
+    /** @param mixed $confirmed the run the admin confirmed undoing, when the page named one */
+    protected function undo(mixed $confirmed, User $actor): ResponseInterface
+    {
         $run = $this->runs->latest();
 
         if ($run === null) {
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.nothing'), 'nothing_to_roll_back', 404);
+        }
+
+        // Started while the confirmation was open: it said nothing about this one.
+        if ($confirmed !== null && $confirmed !== $run->id) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.newer_run'), 'newer_run', 409);
+        }
+
+        if ($run->state === Run::ROLLBACK) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.already'), 'nothing_to_roll_back', 409);
+        }
+
+        // Never across a core version change: see RunStore::undoable().
+        if (in_array($run->state, [Run::DONE, Run::FAILED], true) && ! $this->runs->undoable($run)) {
+            $work = (new WorkDir($this->translator, $this->paths->storage, $run->id))->root();
+
+            if (is_file($work.'/'.SwapFinisher::ABANDONED)) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.repaired_by_hand'), 'repaired_by_hand');
+            }
+
+            if (! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl')) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.nothing_changed'), 'nothing_to_roll_back');
+            }
+
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.core_changed'), 'core_changed');
         }
 
         $workDir = new WorkDir($this->translator, $this->paths->storage, $run->id);
@@ -93,15 +129,23 @@ class RollbackController implements RequestHandlerInterface
          * exactly the pair that drifts, and the half that drifts is Composer's
          * record, which fails silently and months later.
          */
+        $composer = $this->composer();
+        $finisher = SwapFinisher::for(
+            $this->translator,
+            $this->paths->base,
+            $this->paths->vendor,
+            $this->paths->storage,
+            $run->id,
+            $composer,
+            fn (): array => (new Opcache($this->translator))->clear()
+        );
         $restore = new Restore(
             $this->translator,
             $this->paths->vendor,
-            $this->paths->base,
             $workDir->root(),
-            $workDir->trash(),
             $journal,
-            $this->composer(),
-            $this->paths->storage
+            $finisher,
+            new Refresh($this->translator, $this->paths->base, $this->paths->storage, $composer)
         );
 
         /*
@@ -121,19 +165,25 @@ class RollbackController implements RequestHandlerInterface
         }
 
         try {
+            if (($this->runs->load($run->id)->state ?? Run::ROLLBACK) === Run::ROLLBACK) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.already'), 'nothing_to_roll_back', 409);
+            }
+
             // A refusal (a database change that cannot be reversed) changes nothing
-            // and reaches the admin as a RefusedException.
-            $result = $restore->run();
+            // and reaches the admin as a RefusedException. The put-back records the run.
+            $actors = new RunActors($workDir->root());
+            $actors->record(RunActors::UNDONE, $actor->id);
 
-            $undone = $result['undone'];
-            $note = $result['note'];
+            try {
+                ['undone' => $undone, 'note' => $note] = $restore->run();
+            } catch (Throwable $e) {
+                // Refused. Once it is going back, a later request finishes this admin's undo.
+                if (! $finisher->goingBack()) {
+                    $actors->forget(RunActors::UNDONE);
+                }
 
-            // Re-read: the copy loaded before the lock may be older than the run.
-            $run = $this->runs->load($run->id) ?? $run;
-
-            $this->runs->save($run->rolledBack(time(), $this->translator->trans('flarum-extension-manager.api.run.rolled_back', [
-                'undone' => implode(', ', $undone) ?: $this->translator->trans('flarum-extension-manager.api.run.nothing_to_undo'),
-            ])));
+                throw $e;
+            }
         } finally {
             $lock->release($held);
         }

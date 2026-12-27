@@ -61,7 +61,10 @@ export default function addTagComposer() {
   });
 
   extend('flarum/forum/components/DiscussionComposer', 'oninit', function () {
-    app.tagList.load(['parent']).then(() => m.redraw());
+    app.tagList.load(['parent']).then(
+      () => m.redraw(),
+      () => {} // The request has shown its own error.
+    );
 
     // Add tag-selection abilities to the discussion composer.
     this.constructor.prototype.chooseTags = function () {

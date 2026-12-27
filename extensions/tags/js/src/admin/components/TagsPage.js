@@ -2,6 +2,7 @@ import app from 'flarum/admin/app';
 import ExtensionPage from 'flarum/admin/components/ExtensionPage';
 import Button from 'flarum/common/components/Button';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
+import Placeholder from 'flarum/common/components/Placeholder';
 import withAttr from 'flarum/common/utils/withAttr';
 import Form from 'flarum/common/components/Form';
 import FormSectionGroup from 'flarum/admin/components/FormSectionGroup';
@@ -49,17 +50,26 @@ export default class TagsPage extends ExtensionPage {
     this.forcedRefreshKey = 0;
 
     this.loading = true;
+    this.loadFailed = false;
 
     // Lazy-load sortablejs (~120KB) so it only ships when this page is opened, but
     // resolve it up front (alongside the tag load) so onListOnCreate can attach it
     // synchronously once the list renders — keeping the original drag behaviour.
     // We reuse core's loadSortable chunk rather than bundling our own copy.
-    Promise.all([app.tagList.load(['parent']), import('flarum/admin/utils/loadSortable')]).then(([, sortableModule]) => {
-      this.sortable = sortableModule.default;
-      this.loading = false;
+    Promise.all([app.tagList.load(['parent']), import('flarum/admin/utils/loadSortable')]).then(
+      ([, sortableModule]) => {
+        this.sortable = sortableModule.default;
+        this.loading = false;
 
-      m.redraw();
-    });
+        m.redraw();
+      },
+      () => {
+        this.loading = false;
+        this.loadFailed = true;
+
+        m.redraw();
+      }
+    );
   }
 
   /**
@@ -98,6 +108,10 @@ export default class TagsPage extends ExtensionPage {
   content() {
     if (this.loading) {
       return <LoadingIndicator />;
+    }
+
+    if (this.loadFailed) {
+      return <Placeholder text={app.translator.trans('core.lib.error.generic_message')} />;
     }
 
     const tags = sortTags(app.store.all('tags').filter((tag) => !tag.parent()));

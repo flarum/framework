@@ -44,18 +44,18 @@ class FrontendServiceProvider extends AbstractServiceProvider
         // concurrently — and saving the whole map back on each write silently
         // drops whatever was recorded in the meantime. {@see FileVersioner}
         // remains for anyone who needs the manifest file itself.
-        $this->container->singleton(VersionerInterface::class, function (Container $container) {
+        $this->container->singleton(VersionerInterface::class, function (Container $container): DatabaseVersioner {
             return new DatabaseVersioner(
                 $container->make(ConnectionInterface::class)
             );
         });
 
-        $this->container->singleton('flarum.assets', function (Container $container) {
+        $this->container->singleton('flarum.assets', function (Container $container): AssetManager {
             return new AssetManager($container, $container->make(LocaleManager::class));
         });
 
-        $this->container->singleton('flarum.assets.factory', function (Container $container) {
-            return function (string $name) use ($container) {
+        $this->container->singleton('flarum.assets.factory', function (Container $container): \Closure {
+            return function (string $name) use ($container): Assets {
                 $paths = $container[Paths::class];
 
                 $assets = new Assets(
@@ -80,7 +80,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
             };
         });
 
-        $this->container->singleton('flarum.frontend.factory', function (Container $container) {
+        $this->container->singleton('flarum.frontend.factory', function (Container $container): \Closure {
             return function (string $name) use ($container) {
                 /** @var Frontend $frontend */
                 $frontend = $container->make(Frontend::class);
@@ -182,11 +182,11 @@ class FrontendServiceProvider extends AbstractServiceProvider
                     /** @var SettingsRepositoryInterface $settings */
                     $settings = $container->make(SettingsRepositoryInterface::class);
 
+                    $colorSchemes = $container->make(ColorSchemes::class);
+
                     // Add document classes/attributes for design use cases.
-                    $document->extraAttributes['data-theme'] = function (ServerRequestInterface $request) use ($settings) {
-                        return $settings->get('color_scheme') === 'auto'
-                            ? RequestUtil::getActor($request)->getPreference('colorScheme')
-                            : $settings->get('color_scheme');
+                    $document->extraAttributes['data-theme'] = function (ServerRequestInterface $request) use ($colorSchemes) {
+                        return $colorSchemes->for(RequestUtil::getActor($request));
                     };
 
                     // Inline script that settles data-theme on <html> before first paint so that
@@ -194,10 +194,13 @@ class FrontendServiceProvider extends AbstractServiceProvider
                     // flash. Goes into $preHead so it executes before the main stylesheet link
                     // is processed. It starts from the data-theme above, so a user's own scheme
                     // holds from the first paint rather than once the app has booted.
-                    $forumColorScheme = $settings->get('color_scheme') ?? 'auto';
                     $document->preHead['color-scheme'] = '<script>(function(){'
                         .file_get_contents(__DIR__.'/../../js/preboot/colorScheme.js')
-                        .'applyColorScheme('.json_encode($forumColorScheme).')})()</script>';
+                        .'applyColorScheme('.implode(',', array_map(
+                            // The schemes are free text from the settings, inside a <script>.
+                            fn (mixed $argument): string|false => json_encode($argument, JSON_HEX_TAG),
+                            [$colorSchemes->default(), $colorSchemes->usersCanChoose(), $colorSchemes->disabled()]
+                        )).')})()</script>';
 
                     // Build critical CSS with the theme-accurate dark body background.
                     // Formula mirrors the LESS: hsl(@secondary-hue, min(20%, @secondary-sat), 10%).
@@ -207,7 +210,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
                         .'[data-theme^=dark] body{background:'.$darkBg.'}'
                         .'#flarum-loading{text-align:center;padding:50px 0;font-size:18px;color:#aaa}';
                     $document->extraAttributes['data-colored-header'] = $settings->get('theme_colored_header') ? 'true' : 'false';
-                    $document->extraAttributes['class'][] = function (ServerRequestInterface $request) {
+                    $document->extraAttributes['class'][] = function (ServerRequestInterface $request): ?string {
                         return RequestUtil::getActorHtmlClass($request);
                     };
                 }, 160);
@@ -218,7 +221,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
 
         $this->container->singleton(
             'flarum.frontend.default_preloads',
-            function (Container $container) {
+            function (Container $container): array {
                 /** @var FontAwesome $fontAwesome */
                 $fontAwesome = $container->make(FontAwesome::class);
 
@@ -253,14 +256,14 @@ class FrontendServiceProvider extends AbstractServiceProvider
 
         $this->container->singleton(
             'flarum.frontend.custom_less_functions',
-            function (Container $container) {
+            function (Container $container): array {
                 $extensionsEnabled = $container->make(ExtensionManager::class)->getEnabled();
 
                 // Please note that these functions do not go through the same transformation which the Theme extender's
                 // `addCustomLessFunction` method does. You'll need to use the correct Less tree return type, and get
                 // parameter values with `$arg->value`.
                 return [
-                    'is-extension-enabled' => function (\Less_Tree_Quoted $extensionId) use ($extensionsEnabled) {
+                    'is-extension-enabled' => function (\Less_Tree_Quoted $extensionId) use ($extensionsEnabled): \Less_Tree_Quoted {
                         return new \Less_Tree_Quoted('', in_array($extensionId->value, $extensionsEnabled) ? 'true' : 'false');
                     }
                 ];
@@ -273,7 +276,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
 
         $this->container->alias(TitleDriverInterface::class, 'flarum.frontend.title_driver');
 
-        $this->container->singleton('flarum.less.config', function (Container $container) {
+        $this->container->singleton('flarum.less.config', function (Container $container): array {
             return [
                 'config-primary-color' => [
                     'key' => 'theme_primary_color',
@@ -286,13 +289,13 @@ class FrontendServiceProvider extends AbstractServiceProvider
 
         $this->container->singleton(
             'flarum.less.custom_variables',
-            function (Container $container) {
+            function (Container $container): array {
                 return [
                     // Whether the compiled CSS binds the icon font name to the
                     // bundled Free files, or to a blank placeholder that a Kit or
                     // CDN replaces when its stylesheet lands. See
                     // less/common/Iconography.less for the whole story.
-                    'fa-bundled-fonts' => function () use ($container) {
+                    'fa-bundled-fonts' => function () use ($container): string {
                         return $container->make(FontAwesome::class)->needsBundledFonts() ? 'true' : 'false';
                     },
                 ];
@@ -366,7 +369,7 @@ class FrontendServiceProvider extends AbstractServiceProvider
 
             $settings = $this->container->make(SettingsRepositoryInterface::class);
 
-            $customLess = array_reduce(array_keys($vars), function ($string, $name) use ($vars, $settings) {
+            $customLess = array_reduce(array_keys($vars), function (string $string, int|string $name) use ($vars, $settings): string {
                 $var = $vars[$name];
                 $value = $settings->get($var['key'], $var['default'] ?? null);
 

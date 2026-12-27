@@ -38,19 +38,20 @@ class WebsocketProvider extends AbstractServiceProvider
         $this->container->singleton(TypingIdentity::class);
         $this->container->singleton(SeenSignatures::class);
 
-        $this->container->singleton(Pusher::class, function (Container $container) {
+        $this->container->singleton(Pusher::class, function (Container $container): Pusher {
             $timeout = $container->make(Settings::class)->phpClientTimeout;
 
             // Given no client the SDK builds one carrying only a timeout, so a
             // push interrupted in transit fails outright. The server on the other
             // end is ours and restarts on deployment, so brief retries are the
             // difference between a lost push and a failed job.
-            return $this->pusher($container, $timeout, PusherClientFactory::make($timeout));
+            // A visitor shouldn't wait out the timeout three times; a queue worker can.
+            return $this->pusher($container, $timeout, PusherClientFactory::make($timeout, retryTimeouts: PHP_SAPI === 'cli'));
         });
 
         // For calls made inside a forum request, which must not wait long on a
         // server that hangs.
-        $this->container->singleton(TerminateConnectionsJob::INLINE_CLIENT, function (Container $container) {
+        $this->container->singleton(TerminateConnectionsJob::INLINE_CLIENT, function (Container $container): Pusher {
             return $this->pusher($container, 1, new Client(['timeout' => 1]));
         });
     }

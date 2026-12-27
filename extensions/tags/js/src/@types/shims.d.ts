@@ -34,5 +34,6 @@ declare module 'flarum/admin/components/PermissionGrid' {
   }
   export default interface PermissionGrid {
     loading?: boolean;
+    tagsFailedToLoad?: boolean;
   }
 }

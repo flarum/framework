@@ -55,13 +55,13 @@ class InstallController implements RequestHandlerInterface
                 ])
                 ->build();
         } catch (ValidationFailed $e) {
-            return new Response\HtmlResponse($e->getMessage(), 500);
+            return new Response\TextResponse($e->getMessage(), 500);
         }
 
         try {
             $pipeline->run();
         } catch (StepFailed $e) {
-            return new Response\HtmlResponse($e->getPrevious()->getMessage(), 500);
+            return new Response\TextResponse($e->getPrevious()->getMessage(), 500);
         }
 
         $session = $request->getAttribute('session');

@@ -354,7 +354,7 @@ export default class Search<T extends SearchAttrs = SearchAttrs> extends Compone
 
     let fixedIndex = index;
     if (index < 0) {
-      fixedIndex = $items.length - 1;
+      fixedIndex = Math.max(0, $items.length - 1);
     } else if (index >= $items.length) {
       fixedIndex = 0;
     }
@@ -363,7 +363,7 @@ export default class Search<T extends SearchAttrs = SearchAttrs> extends Compone
 
     this.index = parseInt($item.attr('data-index') as string) || fixedIndex;
 
-    if (scrollToItem) {
+    if (scrollToItem && $item.length) {
       const dropdownScroll = $dropdown.scrollTop()!;
       const dropdownTop = $dropdown.offset()!.top;
       const dropdownBottom = dropdownTop + $dropdown.outerHeight()!;

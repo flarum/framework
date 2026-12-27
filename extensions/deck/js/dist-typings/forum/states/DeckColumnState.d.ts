@@ -57,6 +57,7 @@ export default class DeckColumnState {
     protected recheck(): Promise<void>;
     protected runRecheck(): Promise<void>;
     protected serially(request: () => Promise<void>): Promise<void>;
+    hasTopInsert(): boolean;
     consumeTopInsert(): boolean;
     showNew(): Promise<unknown>;
 }

@@ -13,6 +13,7 @@ use Flarum\Extend;
 use Flarum\Formatter\Formatter;
 use Flarum\Testing\integration\RefreshesFormatterCache;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 
 class FormatterTest extends TestCase
@@ -63,7 +64,7 @@ class FormatterTest extends TestCase
     #[Test]
     public function custom_formatter_parsing_works_if_added_with_closure()
     {
-        $this->extend((new Extend\Formatter)->parse(function ($parser, $context, $text) {
+        $this->extend((new Extend\Formatter)->parse(function ($parser, $context, $text): string {
             return 'ReplacedText<a>';
         }));
 
@@ -87,7 +88,7 @@ class FormatterTest extends TestCase
     #[Test]
     public function custom_formatter_unparsing_works_if_added_with_closure()
     {
-        $this->extend((new Extend\Formatter)->unparse(function ($context, $xml) {
+        $this->extend((new Extend\Formatter)->unparse(function ($context, $xml): string {
             return '<t>ReplacedText&lt;a&gt;</t>';
         }));
 
@@ -103,6 +104,32 @@ class FormatterTest extends TestCase
     }
 
     #[Test]
+    public function unparsing_callbacks_are_given_the_viewer_when_unparsing_for_one()
+    {
+        $viewers = [];
+
+        $this->extend((new Extend\Formatter)->unparse(function ($context, $xml, ?User $viewer = null) use (&$viewers) {
+            $viewers[] = $viewer;
+
+            return $xml;
+        }));
+
+        $user = new User();
+
+        $this->assertEquals('Text<a>', $this->getFormatter()->unparseFor($user, '<t>Text&lt;a&gt;</t>'));
+        $this->assertEquals('Text<a>', $this->getFormatter()->unparse('<t>Text&lt;a&gt;</t>'));
+        $this->assertSame([$user, null], $viewers);
+    }
+
+    #[Test]
+    public function unparsing_for_a_viewer_works_with_callbacks_that_do_not_accept_one()
+    {
+        $this->extend((new Extend\Formatter)->unparse(InvokableUnparsing::class));
+
+        $this->assertEquals('ReplacedText<a>', $this->getFormatter()->unparseFor(new User(), '<t>Text&lt;a&gt;</t>'));
+    }
+
+    #[Test]
     public function custom_formatter_rendering_doesnt_work_by_default()
     {
         $this->assertEquals('Text', $this->getFormatter()->render('<p>Text</p>'));
@@ -111,7 +138,7 @@ class FormatterTest extends TestCase
     #[Test]
     public function custom_formatter_rendering_works_if_added_with_closure()
     {
-        $this->extend((new Extend\Formatter)->render(function ($renderer, $context, $xml, $request) {
+        $this->extend((new Extend\Formatter)->render(function ($renderer, $context, $xml, $request): string {
             return '<html>ReplacedText</html>';
         }));
 

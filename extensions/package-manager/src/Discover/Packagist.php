@@ -46,6 +46,9 @@ class Packagist
         'widget' => ['tags' => ['widget', 'widgets']],
     ];
 
+    /** Far more than anybody browses before searching instead. */
+    public const LAST_PAGE = 20;
+
     public function __construct(
         protected TranslatorInterface $translator,
         protected Cache $cache,
@@ -64,10 +67,17 @@ class Packagist
      * a search term before anything appears makes a browsable catalogue behave
      * like a command line.
      *
-     * @return array{results:list<array<string,mixed>>, total:int, error:?string, more:bool}
+     * Abandoned extensions are left out of browsing, which should not promote
+     * them, but not out of a search: somebody looking for one by name needs to
+     * be told what replaced it.
+     *
+     * @return array{results:list<array<string,mixed>>, total:int, error:?string, more:bool, page:int} `page` is the
+     *     one the results are from: later than the one asked for when that had nothing but abandoned extensions
      */
     public function search(string $query, int $perPage = 12, int $page = 1, string $category = ''): array
     {
+        $browsing = trim($query) === '';
+
         // An unknown category is no category, so the parameter cannot reach the URL as typed.
         $narrow = self::CATEGORIES[$category] ?? [];
         $query = trim($query.' '.($narrow['q'] ?? ''));
@@ -89,13 +99,13 @@ class Packagist
              * opposite things — the first ends a search, the second means try
              * again in a minute.
              */
-            return ['results' => [], 'total' => 0, 'error' => $this->translator->trans('flarum-extension-manager.api.discover.unreachable'), 'more' => false];
+            return ['results' => [], 'total' => 0, 'error' => $this->translator->trans('flarum-extension-manager.api.discover.unreachable'), 'more' => false, 'page' => $page];
         }
 
         $data = json_decode($body, true);
 
         if (! is_array($data) || ! isset($data['results'])) {
-            return ['results' => [], 'total' => 0, 'error' => $this->translator->trans('flarum-extension-manager.api.discover.unexpected'), 'more' => false];
+            return ['results' => [], 'total' => 0, 'error' => $this->translator->trans('flarum-extension-manager.api.discover.unexpected'), 'more' => false, 'page' => $page];
         }
 
         $results = [];
@@ -107,22 +117,36 @@ class Packagist
                 continue;
             }
 
+            $abandoned = $this->abandoned->has($name) ? $this->abandoned->flag($name) : ($row['abandoned'] ?? false);
+
+            if ($browsing && $abandoned) {
+                continue;
+            }
+
             $results[] = [
                 'name' => $name,
                 'description' => (string) ($row['description'] ?? ''),
                 'downloads' => (int) ($row['downloads'] ?? 0),
                 'favers' => (int) ($row['favers'] ?? 0),
                 'repository' => (string) ($row['repository'] ?? ''),
-                'abandoned' => $this->abandoned->has($name) ? $this->abandoned->flag($name) : ($row['abandoned'] ?? false),
+                'abandoned' => $abandoned,
             ];
+        }
+
+        // Packagist hands back the URL of the next page when there is one.
+        $more = ! empty($data['next']) && $page < self::LAST_PAGE;
+
+        // "Show more" would otherwise appear to do nothing.
+        if ($browsing && $results === [] && $more) {
+            return $this->search('', $perPage, $page + 1, $category);
         }
 
         return [
             'results' => $results,
             'total' => (int) ($data['total'] ?? count($results)),
             'error' => null,
-            // Packagist hands back the URL of the next page when there is one.
-            'more' => ! empty($data['next']),
+            'more' => $more,
+            'page' => $page,
         ];
     }
 

@@ -53,7 +53,7 @@ final class Precognition
     {
         $names = array_values(array_filter(
             array_map('trim', explode(',', $request->getHeaderLine(self::VALIDATE_ONLY_HEADER))),
-            fn (string $name) => $name !== ''
+            fn (string $name): bool => $name !== ''
         ));
 
         return $names ?: null;

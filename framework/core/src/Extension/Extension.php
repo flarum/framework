@@ -83,8 +83,6 @@ class Extension implements Arrayable
     /**
      * Whether the composer package is marked as abandoned.
      * If true, it may contain the name of a replacement package.
-     *
-     * @var bool|string
      */
     protected bool|string $abandoned = false;
 
@@ -200,8 +198,6 @@ class Extension implements Arrayable
     }
 
     /**
-     * @param bool|string $abandoned
-     *
      * @internal
      */
     public function setAbandoned(bool|string $abandoned): static
@@ -223,16 +219,16 @@ class Extension implements Arrayable
     {
         $this->extensionDependencyIds = (new Collection(Arr::get($this->composerJson, 'require', [])))
             ->keys()
-            ->filter(function ($key) use ($extensionSet) {
+            ->filter(function ($key) use ($extensionSet): bool {
                 return array_key_exists($key, $extensionSet);
             })
-            ->map(function ($key) {
+            ->map(function ($key): string {
                 return static::nameToId($key);
             })
             ->toArray();
 
         $this->optionalDependencyIds = (new Collection(Arr::get($this->composerJson, 'extra.flarum-extension.optional-dependencies', [])))
-            ->map(function ($key) {
+            ->map(function ($key): string {
                 return static::nameToId($key);
             })
             ->toArray();
@@ -250,8 +246,6 @@ class Extension implements Arrayable
 
     /**
      * Check if the composer package is marked as abandoned.
-     *
-     * @return bool
      */
     public function isAbandoned(): bool
     {
@@ -261,8 +255,6 @@ class Extension implements Arrayable
     /**
      * Get the abandoned status.
      * Returns false if not abandoned, or a string with the replacement package name if abandoned.
-     *
-     * @return bool|string
      */
     public function getAbandoned(): bool|string
     {
@@ -303,13 +295,13 @@ class Extension implements Arrayable
             return '';
         }
 
-        $properties = array_filter($properties, function ($item) {
+        $properties = array_filter($properties, function ($item): bool {
             return is_string($item);
         });
 
         unset($properties['name']);
 
-        return implode(';', array_map(function (string $property, string $value) {
+        return implode(';', array_map(function (string $property, string $value): string {
             $property = Str::kebab($property);
 
             return "$property: $value";
@@ -417,7 +409,7 @@ class Extension implements Arrayable
     {
         return array_filter(
             $this->getExtenders(),
-            function ($extender) {
+            function ($extender): bool {
                 return $extender instanceof LifecycleInterface;
             }
         );

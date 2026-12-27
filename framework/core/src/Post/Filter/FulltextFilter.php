@@ -11,7 +11,9 @@ namespace Flarum\Post\Filter;
 
 use Flarum\Search\AbstractFulltextFilter;
 use Flarum\Search\Database\DatabaseSearchState;
+use Flarum\Search\Database\MatchesSearchText;
 use Flarum\Search\SearchState;
+use Flarum\Search\SearchText;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
 use RuntimeException;
@@ -21,6 +23,8 @@ use RuntimeException;
  */
 class FulltextFilter extends AbstractFulltextFilter
 {
+    use MatchesSearchText;
+
     public function __construct(
         protected SettingsRepositoryInterface $settings
     ) {
@@ -49,27 +53,21 @@ class FulltextFilter extends AbstractFulltextFilter
 
     protected function like(DatabaseSearchState $state, string $value): void
     {
-        $state->getQuery()->whereLike('content', '%'.addcslashes($value, '\\%_').'%');
+        $this->whereLikeText($state->getQuery(), 'posts.content', new SearchText($value), markup: true);
     }
 
     protected function mysql(DatabaseSearchState $state, string $value): void
     {
         $query = $state->getQuery();
+        $text = new SearchText($value);
 
-        // Replace all non-word characters with spaces.
-        // We do this to prevent MySQL fulltext search boolean mode from taking
-        // effect: https://dev.mysql.com/doc/refman/5.7/en/fulltext-boolean.html
-        $value = preg_replace('/[^\p{L}\p{N}\p{M}_]+/u', ' ', $value);
+        $this->whereMysqlText($query, 'posts.content', $text, markup: true);
 
-        $grammar = $query->getGrammar();
+        $match = 'MATCH('.$query->getGrammar()->wrap('posts.content').') AGAINST (?)';
+        $words = $this->onlyWords($text->withoutQuotes());
 
-        $match = 'MATCH('.$grammar->wrap('posts.content').') AGAINST (?)';
-        $matchBooleanMode = 'MATCH('.$grammar->wrap('posts.content').') AGAINST (? IN BOOLEAN MODE)';
-
-        $query->whereRaw($matchBooleanMode, [$value]);
-
-        $state->setDefaultSort(function (Builder $query) use ($value, $match) {
-            $query->orderByRaw($match.' desc', [$value]);
+        $state->setDefaultSort(function (Builder $query) use ($words, $match) {
+            $query->orderByRaw($match.' desc', [$words]);
         });
     }
 
@@ -78,15 +76,12 @@ class FulltextFilter extends AbstractFulltextFilter
         $searchConfig = $this->settings->get('pgsql_search_configuration');
 
         $query = $state->getQuery();
+        $text = new SearchText($value);
 
-        $grammar = $query->getGrammar();
+        $this->wherePgsqlText($query, 'posts.content', $text, $searchConfig, markup: true);
 
-        $matchCondition = 'to_tsvector(?::regconfig, '.$grammar->wrap('posts.content').') @@ plainto_tsquery(?::regconfig, ?)';
-        $matchScore = 'ts_rank(to_tsvector(?::regconfig, '.$grammar->wrap('posts.content').'), plainto_tsquery(?::regconfig, ?))';
-
-        $matchBindings = [$searchConfig, $searchConfig, $value];
-
-        $query->whereRaw($matchCondition, $matchBindings);
+        $matchScore = 'ts_rank(to_tsvector(?::regconfig, '.$query->getGrammar()->wrap('posts.content').'), plainto_tsquery(?::regconfig, ?))';
+        $matchBindings = [$searchConfig, $searchConfig, $text->withoutQuotes()];
 
         $state->setDefaultSort(function (Builder $query) use ($matchBindings, $matchScore) {
             $query->orderByRaw($matchScore.' desc', $matchBindings);

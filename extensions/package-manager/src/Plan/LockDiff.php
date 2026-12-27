@@ -72,7 +72,7 @@ class LockDiff
          * resumed run re-derives this list and carries on at a saved index — if
          * the order moved, it would redo one package and skip another.
          */
-        usort($changes, fn (Change $a, Change $b) => strcmp($a->package, $b->package));
+        usort($changes, fn (Change $a, Change $b): int => strcmp($a->package, $b->package));
 
         return $changes;
     }
@@ -212,7 +212,7 @@ class LockDiff
             $out[] = ['package' => $change->package, 'replacement' => $replacement];
         }
 
-        usort($out, fn (array $a, array $b) => strcmp($a['package'], $b['package']));
+        usort($out, fn (array $a, array $b): int => strcmp($a['package'], $b['package']));
 
         return $out;
     }

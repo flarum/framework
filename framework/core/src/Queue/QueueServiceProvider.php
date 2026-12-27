@@ -26,7 +26,11 @@ use Illuminate\Queue\Connectors\ConnectorInterface;
 use Illuminate\Queue\Console as Commands;
 use Illuminate\Queue\DatabaseQueue;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobPopping;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\WorkerStarting;
 use Illuminate\Queue\Failed\NullFailedJobProvider;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Queue\Listener as QueueListener;
 use Illuminate\Queue\QueueRoutes;
 use Illuminate\Queue\SyncQueue;
@@ -64,11 +68,11 @@ class QueueServiceProvider extends AbstractServiceProvider
         // The queue stats provider backing the admin dashboard widget.
         // Extensions with a different queue backend (fof/redis, fof/horizon)
         // override this binding so the same core widget works for every driver.
-        $this->container->singleton(QueueStatsProvider::class, function (Container $container) {
+        $this->container->singleton(QueueStatsProvider::class, function (Container $container): DatabaseQueueStatsProvider {
             return new DatabaseQueueStatsProvider($container->make('db.connection'));
         });
 
-        $this->container->singleton(FailedJobs::class, function (Container $container) {
+        $this->container->singleton(FailedJobs::class, function (Container $container): FailedJobs {
             return new FailedJobs(
                 $container->make('queue.failer'),
                 $container->make(Factory::class),
@@ -79,7 +83,7 @@ class QueueServiceProvider extends AbstractServiceProvider
         // The queue names known to this installation. Extensions that route
         // jobs onto named queues should append theirs so admin tooling can
         // offer per-queue controls.
-        $this->container->singleton('flarum.queue.queues', function () {
+        $this->container->singleton('flarum.queue.queues', function (): array {
             return ['default'];
         });
 
@@ -87,11 +91,11 @@ class QueueServiceProvider extends AbstractServiceProvider
         // connection consults it on push (via RoutingQueue) to place a job onto
         // its registered queue without the dispatch site having to know.
         // Populated via Flarum\Extend\Queue::route().
-        $this->container->singleton('queue.routes', function () {
+        $this->container->singleton('queue.routes', function (): QueueRoutes {
             return new QueueRoutes();
         });
 
-        $this->container->singleton(Factory::class, function (Container $container) {
+        $this->container->singleton(Factory::class, function (Container $container): QueueFactory {
             return new QueueFactory(
                 function () use ($container) {
                     return $container->make('flarum.queue.connection');
@@ -113,7 +117,7 @@ class QueueServiceProvider extends AbstractServiceProvider
                     $container->make('db.connection'),
                     'queue_jobs',
                     'default',
-                    60
+                    $container->make(Console\DatabaseWorkerArgs::class)->retryAfter()
                 );
             } else {
                 $queue = new SyncQueue;
@@ -130,11 +134,13 @@ class QueueServiceProvider extends AbstractServiceProvider
             return $queue;
         });
 
-        $this->container->singleton(ExceptionHandling::class, function (Container $container) {
+        $this->container->singleton(WorkerHeartbeat::class);
+
+        $this->container->singleton(ExceptionHandling::class, function (Container $container): ExceptionHandler {
             return new ExceptionHandler($container['log']);
         });
 
-        $this->container->singleton(Worker::class, function (Container $container) {
+        $this->container->singleton(Worker::class, function (Container $container): Worker {
             /** @var Config $config */
             $config = $container->make(Config::class);
 
@@ -154,7 +160,7 @@ class QueueServiceProvider extends AbstractServiceProvider
 
         // Override the Laravel native Listener, so that we can ignore the environment
         // option and force the binary to flarum.
-        $this->container->singleton(QueueListener::class, function (Container $container) {
+        $this->container->singleton(QueueListener::class, function (Container $container): Listener {
             return new Listener($container->make(Paths::class)->base);
         });
 
@@ -184,7 +190,7 @@ class QueueServiceProvider extends AbstractServiceProvider
             };
         });
 
-        $this->container->singleton('queue.failer', function (Container $container) {
+        $this->container->singleton('queue.failer', function (Container $container): DatabaseUuidFailedJobProvider|NullFailedJobProvider {
             $queue = static::unwrapQueue($container->make('flarum.queue.connection'));
 
             if ($queue instanceof DatabaseQueue) {
@@ -239,11 +245,19 @@ class QueueServiceProvider extends AbstractServiceProvider
             // Only schedule the queue worker for the database driver specifically.
             // Other queue drivers (like Redis/Horizon) should handle their own scheduling.
             if ($queue instanceof DatabaseQueue) {
+                $workerArgs = $container->make(Console\DatabaseWorkerArgs::class);
+
                 $scheduled[] = [
                     'command' => Console\WorkCommand::class,
-                    'args' => $container->make(Console\DatabaseWorkerArgs::class)->args(),
-                    'callback' => function ($event) {
-                        $event->everyMinute();
+                    'args' => $workerArgs->args(),
+                    'callback' => function ($event) use ($workerArgs) {
+                        $event->everyMinute()
+                            // Laravel names the lock after the whole command, settings included:
+                            // saving one mid-run would let a second worker start and orphan the lock.
+                            ->createMutexNameUsing('flarum-database-queue-worker')
+                            // In the foreground: hosts that end a cron run's processes once
+                            // schedule:run exits would kill a background worker and orphan the lock.
+                            ->withoutOverlapping($workerArgs->lockMinutes());
                     },
                 ];
             }
@@ -292,6 +306,21 @@ class QueueServiceProvider extends AbstractServiceProvider
                 foreach ($reporters as $reporter) {
                     $reporter->report($error->getException());
                 }
+            }
+        });
+
+        $events->listen(JobPopping::class, function () use ($container) {
+            $container->make(WorkerHeartbeat::class)->popping();
+        });
+
+        $events->listen(WorkerStarting::class, function (WorkerStarting $event) use ($container) {
+            $container->make(WorkerHeartbeat::class)->workerTimeout($event->workerOptions->timeout);
+        });
+
+        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($container) {
+            // The sync driver runs jobs inside the request: there is no worker to record.
+            if (! $event->job instanceof SyncJob) {
+                $container->make(WorkerHeartbeat::class)->processing($event->job);
             }
         });
 

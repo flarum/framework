@@ -29,11 +29,16 @@ use Flarum\Frontend\AddLocaleAssets;
 use Flarum\Frontend\AddTranslations;
 use Flarum\Frontend\AssetManager;
 use Flarum\Frontend\Assets;
+use Flarum\Frontend\ColorSchemes;
 use Flarum\Frontend\Compiler\Source\SourceCollector;
 use Flarum\Frontend\DarkBodyBackground;
 use Flarum\Frontend\Frontend;
 use Flarum\Frontend\RecompileFrontendAssets;
 use Flarum\Http\Middleware as HttpMiddleware;
+use Flarum\Http\Middleware\CheckForMaintenanceMode;
+use Flarum\Http\Middleware\FrameAncestorsHeader;
+use Flarum\Http\Middleware\HandleErrors;
+use Flarum\Http\Middleware\ResolveRoute;
 use Flarum\Http\RouteCollection;
 use Flarum\Http\RouteHandlerFactory;
 use Flarum\Http\UrlGenerator;
@@ -53,11 +58,11 @@ class ForumServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->extend(UrlGenerator::class, function (UrlGenerator $url, Container $container) {
+        $this->container->extend(UrlGenerator::class, function (UrlGenerator $url, Container $container): UrlGenerator {
             return $url->addCollection('forum', $container->make('flarum.forum.routes'));
         });
 
-        $this->container->singleton('flarum.forum.routes', function (Container $container) {
+        $this->container->singleton('flarum.forum.routes', function (Container $container): RouteCollection {
             $routes = new RouteCollection;
             $this->populateRoutes($routes, $container);
 
@@ -68,7 +73,7 @@ class ForumServiceProvider extends AbstractServiceProvider
             $this->setDefaultRoute($routes, $container);
         });
 
-        $this->container->singleton('flarum.forum.middleware', function () {
+        $this->container->singleton('flarum.forum.middleware', function (): array {
             return [
                 HttpMiddleware\InjectActorReference::class,
                 'flarum.forum.error_handler',
@@ -89,11 +94,11 @@ class ForumServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton('flarum.forum.frame_ancestors_routes', function () {
+        $this->container->singleton('flarum.forum.frame_ancestors_routes', function (): array {
             return [];
         });
 
-        $this->container->bind('flarum.forum.frame_ancestors', function (Container $container) {
+        $this->container->bind('flarum.forum.frame_ancestors', function (Container $container): FrameAncestorsHeader {
             $policies = $container->make('flarum.forum.frame_ancestors_routes');
 
             // The homepage is registered as 'default' with another route's handler (see setDefaultRoute()); give it that route's policy too.
@@ -109,7 +114,7 @@ class ForumServiceProvider extends AbstractServiceProvider
             return new HttpMiddleware\FrameAncestorsHeader($container->make('flarum.config'), $policies);
         });
 
-        $this->container->bind('flarum.forum.error_handler', function (Container $container) {
+        $this->container->bind('flarum.forum.error_handler', function (Container $container): HandleErrors {
             $inDebugMode = $container['flarum.config']->inDebugMode();
 
             return new HttpMiddleware\HandleErrors(
@@ -122,22 +127,22 @@ class ForumServiceProvider extends AbstractServiceProvider
             );
         });
 
-        $this->container->bind('flarum.forum.route_resolver', function (Container $container) {
+        $this->container->bind('flarum.forum.route_resolver', function (Container $container): ResolveRoute {
             return new HttpMiddleware\ResolveRoute($container->make('flarum.forum.routes'));
         });
 
-        $this->container->bind('flarum.forum.check_for_maintenance', function (Container $container) {
+        $this->container->bind('flarum.forum.check_for_maintenance', function (Container $container): CheckForMaintenanceMode {
             return new HttpMiddleware\CheckForMaintenanceMode(
                 $container->make(MaintenanceMode::class),
                 $container->make('flarum.forum.maintenance_route_exclusions')
             );
         });
 
-        $this->container->singleton('flarum.forum.maintenance_route_exclusions', function () {
+        $this->container->singleton('flarum.forum.maintenance_route_exclusions', function (): array {
             return ['login', 'maintenance.login'];
         });
 
-        $this->container->singleton('flarum.forum.handler', function (Container $container) {
+        $this->container->singleton('flarum.forum.handler', function (Container $container): MiddlewarePipe {
             $pipe = new MiddlewarePipe;
 
             foreach ($container->make('flarum.forum.middleware') as $middleware) {
@@ -193,7 +198,7 @@ class ForumServiceProvider extends AbstractServiceProvider
             return $frontend;
         });
 
-        $this->container->singleton('flarum.forum.discussions.sortmap', function () {
+        $this->container->singleton('flarum.forum.discussions.sortmap', function (): array {
             return [
                 'latest' => '-lastPostedAt',
                 'top' => '-commentCount',
@@ -204,19 +209,19 @@ class ForumServiceProvider extends AbstractServiceProvider
 
         // How an uploaded logo is stored. The header shows it at most 30px
         // tall, so storing it at 90px keeps it sharp on 3x screens.
-        $this->container->singleton('flarum.forum.manifest', function () {
+        $this->container->singleton('flarum.forum.manifest', function (): array {
             return [];
         });
 
-        $this->container->singleton('flarum.theme.images', function () {
+        $this->container->singleton('flarum.theme.images', function (): array {
             return [];
         });
 
-        $this->container->singleton('flarum.forum.service_worker', function () {
+        $this->container->singleton('flarum.forum.service_worker', function (): array {
             return [];
         });
 
-        $this->container->singleton('flarum.forum.logo', function () {
+        $this->container->singleton('flarum.forum.logo', function (): array {
             return [
                 'height' => 90,
                 'quality' => 90,
@@ -236,14 +241,18 @@ class ForumServiceProvider extends AbstractServiceProvider
 
         // The standalone pages (errors, password reset, email confirmation...)
         // load none of the forum's assets, so the layout they share is given
-        // what it needs to follow the forum's color scheme and show its favicon.
+        // what it needs to follow the forum's language and color scheme and show
+        // its favicon.
         $view->composer('flarum.forum::layouts.basic', function (View $layout) use ($container) {
             /** @var SettingsRepositoryInterface $settings */
             $settings = $container->make(SettingsRepositoryInterface::class);
-            $colorScheme = $settings->get('color_scheme') ?? 'auto';
+            $colorScheme = $container->make(ColorSchemes::class)->default();
             $secondaryColor = $settings->get('theme_secondary_color') ?? '#536F90';
             $darkBodyBg = DarkBodyBackground::cssColor($secondaryColor);
+            $locales = $container->make(LocaleManager::class);
             $layout->with([
+                'language' => $locales->getLocale(),
+                'direction' => $locales->getDirection(),
                 'colorScheme' => $colorScheme,
                 'darkBodyBg' => $darkBodyBg,
                 ...BasicLayoutColors::forPrimaryColor(
@@ -304,7 +313,9 @@ class ForumServiceProvider extends AbstractServiceProvider
             }
         );
 
-        $events->listen(Saved::class, RedrawAppIcon::class);
+        // Redraw after settings validation, before any submitted setting is persisted.
+        $this->container->booted(fn () => $events->listen(Saving::class, RedrawAppIcon::class));
+
         $events->listen(Saved::class, ForgetOutdatedSplashScreens::class);
 
         $events->listen(

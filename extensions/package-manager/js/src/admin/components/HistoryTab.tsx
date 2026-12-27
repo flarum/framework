@@ -49,11 +49,13 @@ export default class HistoryTab extends Component<HistoryTabAttrs> {
                     <li key={c.package}>
                       <b>{names[c.package] || c.package}</b> <span className="ExtensionManager-pkg">{c.package}</span>{' '}
                       <span className="ExtensionManager-historyVersions">
-                        {c.op === 'add'
-                          ? app.translator.trans('flarum-extension-manager.admin.sections.queue.new_version', { version: c.to })
-                          : c.op === 'remove'
-                            ? app.translator.trans('flarum-extension-manager.admin.sections.queue.removed_version', { version: c.from })
-                            : `${c.from} → ${c.to}`}
+                        {c.op === 'add' ? (
+                          app.translator.trans('flarum-extension-manager.admin.sections.queue.new_version', { version: c.to })
+                        ) : c.op === 'remove' ? (
+                          app.translator.trans('flarum-extension-manager.admin.sections.queue.removed_version', { version: c.from })
+                        ) : (
+                          <bdi>{`${c.from} → ${c.to}`}</bdi>
+                        )}
                       </span>
                     </li>
                   ))

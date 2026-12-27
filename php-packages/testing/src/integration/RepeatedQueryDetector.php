@@ -23,10 +23,13 @@ namespace Flarum\Testing\integration;
  * done, but they don't grow with the data; a shape repeated with *different*
  * bindings is the real N+1 signal. Reporting them separately is what stops
  * "the same SQL text appeared 4 times" from being mistaken for an N+1 when the
- * queries were for four different users.
+ * queries were for four different users. A query's values are its bindings
+ * plus, for queries carrying a reserved alias, its inlined integer keys.
  */
 class RepeatedQueryDetector
 {
+    private const RESERVED_ALIAS = '(flarum|laravel)_reserved_\d+';
+
     /**
      * Does this repeated shape represent work that grows with the data?
      *
@@ -67,8 +70,17 @@ class RepeatedQueryDetector
                 $shapes[$shape] = ['sql' => $sql, 'count' => 0, 'bindings' => []];
             }
 
+            $inlined = [];
+
+            // Eloquent inlines integer keys (whereIntegerInRaw), so a per-record
+            // loadCount()/loadExists() differs only there.
+            if (preg_match('/'.self::RESERVED_ALIAS.'/', $sql)) {
+                preg_match_all('/\bin\s*\((\s*\d+\s*(?:,\s*\d+\s*)*)\)/i', $sql, $matches);
+                $inlined = $matches[1];
+            }
+
             $shapes[$shape]['count']++;
-            $shapes[$shape]['bindings'][json_encode($query['bindings'] ?? [])] = true;
+            $shapes[$shape]['bindings'][json_encode([$inlined, $query['bindings'] ?? []])] = true;
         }
 
         $repeats = [];
@@ -100,6 +112,9 @@ class RepeatedQueryDetector
         // Collapse IN lists (both placeholders and inlined values) first, so
         // batched loads of different sizes are recognised as the same shape.
         $sql = preg_replace('/\bin\s*\([^()]*\)/i', 'in (?)', $sql);
+
+        // No leading \b: the table prefix is prepended to the alias too.
+        $sql = preg_replace('/'.self::RESERVED_ALIAS.'\b/', '$1_reserved_?', $sql);
 
         // Inlined numbers and quoted strings.
         $sql = preg_replace('/\b\d+\b/', '?', $sql);

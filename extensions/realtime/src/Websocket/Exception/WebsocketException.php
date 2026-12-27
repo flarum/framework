@@ -32,8 +32,6 @@ class WebsocketException extends Exception
     /**
      * Trigger the exception message.
      *
-     * @param  string  $message
-     * @param  int  $code
      * @return void
      */
     public function trigger(string $message, int $code = 4001)

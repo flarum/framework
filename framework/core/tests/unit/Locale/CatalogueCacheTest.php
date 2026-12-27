@@ -188,6 +188,9 @@ class CatalogueCacheTest extends TestCase
         $output = shell_exec(implode(' ', array_map('escapeshellarg', [
             PHP_BINARY,
             '-d', 'opcache.enable_cli=1',
+            // The stale copy this looks for lives in shared memory, which CI's file cache replaces.
+            '-d', 'opcache.file_cache_only=0',
+            '-d', 'opcache.file_cache=',
             '-d', 'opcache.validate_timestamps=0',
             '-d', 'opcache.file_update_protection=0',
             $this->root.'/server.php', $autoload, $file, $this->root.'/build.php',

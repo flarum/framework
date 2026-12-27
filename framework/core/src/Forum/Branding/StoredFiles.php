@@ -12,7 +12,6 @@ namespace Flarum\Forum\Branding;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\Filesystem\Cloud;
 use Illuminate\Contracts\Filesystem\Factory;
-use Illuminate\Support\Str;
 
 /**
  * The files derived from an uploaded image, each named in a setting.
@@ -41,36 +40,19 @@ class StoredFiles
      */
     public function replace(string $settingKey, ?string $contents, string $prefix, string $extension): void
     {
-        $this->delete($settingKey);
-
-        if ($contents === null) {
-            return;
-        }
-
-        $path = $prefix.'-'.Str::lower(Str::random(8)).'.'.$extension;
-
-        $this->assets->put($path, $contents, self::options($path));
-        $this->settings->set($settingKey, $path);
+        $upload = new ImageUpload($this->assets, $this->settings);
+        $upload->file($settingKey, $contents, $prefix, $extension);
+        $upload->save();
     }
 
     /**
-     * Store a set of files, replacing the set the setting names.
-     *
      * @param array<string, string> $files file name, with its extension => contents
      */
     public function replaceSet(string $settingKey, array $files): void
     {
-        $this->deleteSet($settingKey);
-
-        $suffix = Str::lower(Str::random(8));
-        $paths = [];
-
-        foreach ($files as $name => $contents) {
-            $paths[$name] = pathinfo($name, PATHINFO_FILENAME)."-$suffix.".pathinfo($name, PATHINFO_EXTENSION);
-            $this->assets->put($paths[$name], $contents, self::options($paths[$name]));
-        }
-
-        $this->settings->set($settingKey, json_encode($paths));
+        $upload = new ImageUpload($this->assets, $this->settings);
+        $upload->fileSet($settingKey, $files);
+        $upload->save();
     }
 
     /**

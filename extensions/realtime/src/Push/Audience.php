@@ -38,7 +38,9 @@ class Audience
     {
         try {
             $response = $this->pusher->getChannels(['filter_by_prefix' => 'private-user=']);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            resolve(ServerReachability::class)->report($e);
+
             return null;
         }
 
@@ -81,7 +83,7 @@ class Audience
         }
 
         $users = User::query()->whereIn('id', $connected)->get()
-            ->filter(fn (User $user) => $this->canSeeDiscussion($discussion->id, $user))
+            ->filter(fn (User $user): bool => $this->canSeeDiscussion($discussion->id, $user))
             ->map(fn (User $user) => $user->id)
             ->values()
             ->all();

@@ -61,6 +61,17 @@ async function open(attrs: Partial<ITagSelectionModalAttrs> = {}) {
   };
 }
 
+it('says so when the tags fail to load, instead of loading forever', async () => {
+  const load = jest.spyOn(app.tagList, 'load').mockRejectedValue(new Error('unavailable'));
+
+  // Jest fails the test if the rejection goes unhandled.
+  const { root } = await open();
+  load.mockRestore();
+
+  expect(root.querySelector('.TagSelectionModal .LoadingIndicator')).toBeNull();
+  expect(root.querySelector('.TagSelectionModal .Placeholder')).not.toBeNull();
+});
+
 describe('TagSelectionModal keyboard navigation', () => {
   it('leaves an unselected tag alone when Tab moves focus away', async () => {
     const modal = await open();

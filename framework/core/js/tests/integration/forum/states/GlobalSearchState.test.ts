@@ -1,11 +1,31 @@
+import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import m from 'mithril';
 import GlobalSearchState from '../../../../src/forum/states/GlobalSearchState';
+import DiscussionListState from '../../../../src/forum/states/DiscussionListState';
+import Discussion from '../../../../src/common/models/Discussion';
 import app from '../../../../src/forum/app';
+import { makeDiscussion } from '../../../factory';
 
 beforeAll(() => {
   bootstrapForum();
   app.boot();
+});
+
+const originalRouteParam = m.route.param;
+
+const visit = (search: string) => {
+  window.history.replaceState(null, '', `/${search}`);
+  m.route.param = ((key?: string) => {
+    const params = m.parseQueryString(window.location.search);
+
+    return key ? params[key] : params;
+  }) as typeof m.route.param;
+};
+
+afterEach(() => {
+  m.route.param = originalRouteParam;
+  window.history.replaceState(null, '', '/');
 });
 
 /**
@@ -15,22 +35,6 @@ beforeAll(() => {
  * "false" into booleans.
  */
 describe('GlobalSearchState reads the search from the address', () => {
-  const originalRouteParam = m.route.param;
-
-  const visit = (search: string) => {
-    window.history.replaceState(null, '', `/${search}`);
-    m.route.param = ((key?: string) => {
-      const params = m.parseQueryString(window.location.search);
-
-      return key ? params[key] : params;
-    }) as typeof m.route.param;
-  };
-
-  afterEach(() => {
-    m.route.param = originalRouteParam;
-    window.history.replaceState(null, '', '/');
-  });
-
   test('a "+" is a space', () => {
     visit('?q=hello+world');
 
@@ -59,6 +63,68 @@ describe('GlobalSearchState reads the search from the address', () => {
     visit('?sort=newest');
 
     expect(new GlobalSearchState().params().q).toBeUndefined();
+  });
+});
+
+describe('GlobalSearchState keeps only a well-formed sort and filter from the address', () => {
+  test('a sort that is not a string is no sort', () => {
+    visit('?sort[]=oldest');
+
+    expect(new GlobalSearchState().stickyParams()).toHaveProperty('sort', undefined);
+  });
+
+  test.each(['true', 'false'])('a sort of "%s" is text', (word) => {
+    visit(`?sort=${word}`);
+
+    expect(new GlobalSearchState().stickyParams().sort).toBe(word);
+  });
+
+  test('a filter that is not a map is no filter', () => {
+    visit('?filter=x');
+
+    expect(new GlobalSearchState().stickyParams().filter).toEqual({});
+  });
+
+  test('a filter list is no filter', () => {
+    visit('?filter[]=x');
+
+    expect(new GlobalSearchState().stickyParams().filter).toEqual({});
+  });
+
+  test('a filter list keeps its named keys, as the server does', () => {
+    visit('?filter[]=x&filter[author]=alice');
+
+    expect(new GlobalSearchState().stickyParams().filter).toEqual({ author: 'alice' });
+  });
+
+  test('a sort and a filter map pass through', () => {
+    visit('?sort=oldest&filter[author]=alice');
+
+    const params = new GlobalSearchState().stickyParams();
+
+    expect(params.sort).toBe('oldest');
+    expect(params.filter).toEqual({ author: 'alice' });
+  });
+});
+
+describe('GlobalSearchState gives the discussion list its parameters', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test('a list sorted oldest first reloads unsorted when the address drops its sort', async () => {
+    jest.spyOn(app, 'preloadedApiDocument').mockReturnValue(null as any);
+    const find = jest
+      .spyOn(app.store, 'find')
+      .mockResolvedValue(Object.assign([new Discussion(makeDiscussion({ id: '1' }))], { payload: { data: [] } }) as any);
+    const list = new DiscussionListState({});
+
+    visit('?sort=oldest');
+    await list.refreshParams(new GlobalSearchState().stickyParams(), 1);
+
+    visit('');
+    await list.refreshParams(new GlobalSearchState().stickyParams(), 1);
+
+    expect(find).toHaveBeenCalledTimes(2);
+    expect((find.mock.calls[1][1] as any).sort).toBeUndefined();
   });
 });
 

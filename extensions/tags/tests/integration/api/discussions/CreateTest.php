@@ -15,6 +15,7 @@ use Flarum\Tags\Testing\RetrievesRepresentativeTags;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class CreateTest extends TestCase
@@ -285,6 +286,53 @@ class CreateTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('childTagsWithoutTheirParent')]
+    public function a_child_tag_needs_its_parent_whoever_creates_the_discussion(int $userId, bool $bypassTagCounts, array $tagIds): void
+    {
+        $this->prepareDatabase([
+            'group_permission' => $bypassTagCounts ? [
+                ['group_id' => Group::MEMBER_ID, 'permission' => 'bypassTagCounts'],
+            ] : [],
+        ]);
+
+        $response = $this->send(
+            $this->request('POST', '/api/discussions', [
+                'authenticatedAs' => $userId,
+                'json' => [
+                    'data' => [
+                        'type' => 'discussions',
+                        'attributes' => [
+                            'title' => 'test - too-obscure',
+                            'content' => 'predetermined content for automated testing - too-obscure',
+                        ],
+                        'relationships' => [
+                            'tags' => [
+                                'data' => array_map(fn (int $id) => ['type' => 'tags', 'id' => $id], $tagIds),
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $body = json_decode((string) $response->getBody(), true);
+
+        $this->assertEquals(422, $response->getStatusCode(), json_encode($body));
+        $this->assertEquals('/data/relationships/tags', $body['errors'][0]['source']['pointer']);
+        $this->assertEquals('The tag "Primary 2 Child 2" can only be used together with its parent tag, "Primary 2".', $body['errors'][0]['detail']);
+    }
+
+    public static function childTagsWithoutTheirParent(): array
+    {
+        return [
+            'admin' => [1, false, [4]],
+            'member' => [2, false, [4]],
+            'member who bypasses tag counts' => [2, true, [4]],
+            'member, with another primary tag' => [2, false, [1, 4]],
+        ];
+    }
+
+    #[Test]
     public function user_can_create_discussion_in_child_tag_with_parent_tag()
     {
         $response = $this->send(
@@ -339,5 +387,43 @@ class CreateTest extends TestCase
         );
 
         $this->assertEquals(422, $response->getStatusCode());
+    }
+
+    #[Test]
+    #[DataProvider('malformedTags')]
+    public function malformed_tags_are_rejected(mixed $data, string $pointer): void
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/discussions', [
+                'authenticatedAs' => 2,
+                'json' => [
+                    'data' => [
+                        'type' => 'discussions',
+                        'attributes' => [
+                            'title' => 'test - too-obscure',
+                            'content' => 'predetermined content for automated testing - too-obscure',
+                        ],
+                        'relationships' => [
+                            'tags' => ['data' => $data],
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $body = json_decode((string) $response->getBody(), true);
+
+        $this->assertEquals(400, $response->getStatusCode(), json_encode($body));
+        $this->assertEquals("/data/relationships/tags/data$pointer", $body['errors'][0]['source']['pointer']);
+    }
+
+    public static function malformedTags(): array
+    {
+        return [
+            'id is a list' => [[['type' => 'tags', 'id' => ['1']]], '/0/id'],
+            'id is an object' => [[['type' => 'tags', 'id' => ['a' => '1']]], '/0/id'],
+            'identifier is a string' => [['1'], '/0'],
+            'data is a string' => ['1', ''],
+        ];
     }
 }

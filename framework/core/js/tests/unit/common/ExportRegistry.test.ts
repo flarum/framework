@@ -429,19 +429,6 @@ describe('ExportRegistry#asyncModuleImport', () => {
     expect(module.default).toBe(module);
   });
 
-  // Bundles register a module's default export itself, which need not be an
-  // object that can take a `default` property.
-  it('hands back a loaded export that cannot take a default property as the default', async () => {
-    const registry = new ExportRegistry();
-    const frozen = Object.freeze({ limit: 10 });
-
-    registry.add('acme-thing', 'common/constants', frozen);
-    registry.add('acme-thing', 'common/greeting', 'hello');
-
-    expect((await registry.asyncModuleImport('ext:acme/thing/common/constants')).default).toBe(frozen);
-    expect((await registry.asyncModuleImport('ext:acme/thing/common/greeting')).default).toBe('hello');
-  });
-
   it('still fails for a module that is neither loaded nor in a chunk', async () => {
     const registry = new ExportRegistry();
 
@@ -464,5 +451,86 @@ describe('ExportRegistry#asyncModuleImport', () => {
     expect(runtime.e).toHaveBeenCalledWith('12');
     expect(runtime.mock.calls[0][0]).toBe('34');
     expect(module.default).toBe(Modal);
+  });
+
+  function registerInChunk(registry: ExportRegistry, id: string, object: any) {
+    registry.addChunkModule(12, 34, 'acme-thing', id);
+    registry.add('acme-thing', id, object);
+
+    const runtime: any = jest.fn();
+    runtime.e = jest.fn(() => Promise.resolve());
+    (registry as any)._webpack_runtimes['acme-thing'] = runtime;
+  }
+
+  function registerInBundle(registry: ExportRegistry, id: string, object: any) {
+    registry.add('acme-thing', id, object);
+  }
+
+  describe.each([
+    ['in a chunk', registerInChunk],
+    ['in a loaded bundle', registerInBundle],
+  ])('for a module %s', (_, register) => {
+    it('resolves a subclass with itself after its parent was imported', async () => {
+      const registry = new ExportRegistry();
+      class Parent {}
+      class Child extends Parent {}
+      class Grandchild extends Child {}
+
+      register(registry, 'forum/Parent', Parent);
+      register(registry, 'forum/Child', Child);
+      register(registry, 'forum/Grandchild', Grandchild);
+
+      expect((await registry.asyncModuleImport('ext:acme/thing/forum/Parent')).default).toBe(Parent);
+      expect((await registry.asyncModuleImport('ext:acme/thing/forum/Child')).default).toBe(Child);
+      expect((await registry.asyncModuleImport('ext:acme/thing/forum/Grandchild')).default).toBe(Grandchild);
+      expect((await registry.asyncModuleImport('ext:acme/thing/forum/Parent')).default).toBe(Parent);
+    });
+
+    it('resolves a subclass with itself when it inherits a read-only default', async () => {
+      const registry = new ExportRegistry();
+      class Parent {
+        static get default() {
+          return Parent;
+        }
+      }
+      class Child extends Parent {}
+
+      register(registry, 'forum/Child', Child);
+
+      expect((await registry.asyncModuleImport('ext:acme/thing/forum/Child')).default).toBe(Child);
+    });
+
+    it("keeps a module's own default export", async () => {
+      const registry = new ExportRegistry();
+      class Modal {}
+      const module = Object.defineProperty({}, 'default', { enumerable: true, get: () => Modal });
+
+      register(registry, 'forum/Modal', module);
+
+      const imported = await registry.asyncModuleImport('ext:acme/thing/forum/Modal');
+
+      expect(imported).toBe(module);
+      expect(imported.default).toBe(Modal);
+    });
+
+    it('wraps an export that cannot take a default property', async () => {
+      const registry = new ExportRegistry();
+      const frozen = Object.freeze({ limit: 10 });
+
+      register(registry, 'common/constants', frozen);
+      register(registry, 'common/greeting', 'hello');
+
+      expect((await registry.asyncModuleImport('ext:acme/thing/common/constants')).default).toBe(frozen);
+      expect((await registry.asyncModuleImport('ext:acme/thing/common/greeting')).default).toBe('hello');
+    });
+  });
+
+  it('fails for a chunk that loads without registering its module', async () => {
+    const registry = new ExportRegistry();
+
+    registerInChunk(registry, 'forum/missing', {});
+    registry.moduleExports.clear();
+
+    await expect(registry.asyncModuleImport('ext:acme/thing/forum/missing')).rejects.toThrow();
   });
 });

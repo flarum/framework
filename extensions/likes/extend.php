@@ -94,7 +94,7 @@ return [
         ->modelPolicy(Post::class, Access\LikePostPolicy::class),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-realtime', fn () => [
+        ->whenExtensionEnabled('flarum-realtime', fn (): array => [
             (new RealtimeExtend())
                 ->broadcastModelEvent(
                     [PostWasLiked::class, PostWasUnliked::class],

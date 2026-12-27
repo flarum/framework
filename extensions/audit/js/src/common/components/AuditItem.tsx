@@ -225,10 +225,13 @@ export default class AuditItem implements ClassComponent<AuditItemAttrs> {
           </Link>
         ),
 
-        postuser: (
+        // Without the post, deleted or not visible to the reader, its author isn't known.
+        postuser: post ? (
           <Link external href={postUser ? routes().user(postUser) : '#'}>
             {username(postUser || null)}
           </Link>
+        ) : (
+          app.translator.trans(translationPrefix + 'unknownPostUser')
         ),
 
         until: payload.until ? dayjs(payload.until).format('LLLL') : '?',

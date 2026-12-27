@@ -2,6 +2,7 @@ import type User from '../models/User';
 import type { ComponentAttrs } from '../Component';
 import type Mithril from 'mithril';
 import classList from '../utils/classList';
+import { firstCharacter } from '../utils/string';
 import Component from '../Component';
 
 export interface IAvatarAttrs extends ComponentAttrs {
@@ -49,7 +50,7 @@ export default class Avatar<CustomAttrs extends IAvatarAttrs = IAvatarAttrs> ext
         return <img {...attrs} src={avatarUrl} srcSet={srcset ?? undefined} />;
       }
 
-      content = username.charAt(0).toUpperCase();
+      content = firstCharacter(username).toUpperCase();
       attrs.style = !window.testing && { '--avatar-bg': user.color() };
 
       delete attrs.loading;

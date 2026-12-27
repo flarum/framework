@@ -13,6 +13,11 @@ export interface IDiscussionListItemAttrs extends ComponentAttrs {
     jumpTo?: number;
     author?: User;
     slidable?: boolean;
+    /**
+     * Where the item is in the feed that lists it, counting from 1. Leave it out
+     * where the item isn't part of a feed.
+     */
+    feedPosition?: number;
 }
 /**
  * The `DiscussionListItem` component shows a single discussion in the
@@ -27,6 +32,9 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
     highlightRegExp?: RegExp;
     oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
     elementAttrs(): {
+        role?: string | undefined;
+        'aria-setsize'?: string | undefined;
+        'aria-posinset'?: number | undefined;
         className: string;
     };
     view(): JSX.Element;

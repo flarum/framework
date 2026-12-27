@@ -1,3 +1,4 @@
+import type { Extension } from 'flarum/admin/AdminApplication';
 import type { RunLike, RunState } from './runState';
 export type { RunState };
 /** What the server sends back, endpoint by endpoint. */
@@ -22,6 +23,8 @@ export interface Run extends RunLike {
     /** The database changes undoing this run would reverse. */
     migrations: string[];
     abandoned?: AbandonedPackage[];
+    /** False once Flarum itself has changed since the run: Undo is not offered. */
+    undoable?: boolean;
 }
 export interface AbandonedPackage {
     package: string;
@@ -40,11 +43,8 @@ export interface Updates {
     uncheckable: string[];
     tracking: string[];
 }
-export interface ExtensionIcon {
-    name?: string;
-    color?: string;
-    backgroundColor?: string;
-}
+/** Core's type requires a `name`, which an image icon has none of. */
+export type ExtensionIcon = Partial<NonNullable<Extension['icon']>>;
 export interface Installed {
     id: string;
     name: string;
@@ -188,6 +188,8 @@ export interface DiscoverPayload {
     results: Found[];
     installedNames?: string[];
     more?: boolean;
+    /** The page the results are from, which can be later than the one asked for. */
+    page?: number;
     error?: string | null;
 }
 export interface Release {

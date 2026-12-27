@@ -138,7 +138,7 @@ class RepairFormatterCommand extends AbstractCommand
         $files = new \RecursiveIteratorIterator(
             new \RecursiveCallbackFilterIterator(
                 new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
-                fn ($item) => ! StaleCache::isSetAside($item->getFilename())
+                fn ($item): bool => ! StaleCache::isSetAside($item->getFilename())
             ),
             \RecursiveIteratorIterator::SELF_FIRST
         );

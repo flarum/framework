@@ -80,8 +80,8 @@ class SendMessageTool extends Tool
     {
         $conversationId = trim((string) ($arguments['conversationId'] ?? ''));
         $to = array_values(array_unique(array_filter(
-            array_map(fn ($username) => trim((string) $username), (array) ($arguments['to'] ?? [])),
-            fn (string $username) => $username !== ''
+            array_map(fn ($username): string => trim((string) $username), (array) ($arguments['to'] ?? [])),
+            fn (string $username): bool => $username !== ''
         )));
 
         if (($conversationId === '') === ($to === [])) {
@@ -95,7 +95,7 @@ class SendMessageTool extends Tool
             $relationships['dialog'] = ['data' => ['type' => 'dialogs', 'id' => $conversationId]];
         } else {
             // One recipient continues the conversation with them; several start a group.
-            $attributes['users'] = array_map(function (string $username) use ($context) {
+            $attributes['users'] = array_map(function (string $username) use ($context): array {
                 $recipient = $this->members->find($username, $context->actor) ?? throw new ToolError("Not found: $username.");
 
                 return ['id' => (string) $recipient->id];
@@ -110,6 +110,6 @@ class SendMessageTool extends Tool
             'messageId' => (string) $message['id'],
             'number' => Document::attribute($message, 'number'),
             'url' => $dialog ? Conversations::url($context, $dialog['id']) : null,
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 }

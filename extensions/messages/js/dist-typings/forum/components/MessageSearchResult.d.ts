@@ -13,6 +13,5 @@ export interface IMessageSearchResultAttrs extends ComponentAttrs {
 export default class MessageSearchResult<CustomAttrs extends IMessageSearchResultAttrs = IMessageSearchResultAttrs> extends Component<CustomAttrs> {
     view(): Mithril.Children;
     contentItems(): ItemList<Mithril.Children>;
-    /** The query's words, each found wherever it appears, as core highlights post excerpts. */
     highlightRegExp(): RegExp;
 }

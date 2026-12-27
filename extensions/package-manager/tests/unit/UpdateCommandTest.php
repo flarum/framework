@@ -12,6 +12,8 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 use Flarum\ExtensionManager\Console\UpdateCommand;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StartLock;
 use Flarum\ExtensionManager\Run\StepRunner;
@@ -20,7 +22,9 @@ use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
+use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -120,7 +124,7 @@ class UpdateCommandTest extends TestCase
         }
 
         $this->assertSame(1, $tester->getStatusCode());
-        $this->assertStringContainsString('Another update is starting right now', $tester->getDisplay());
+        $this->assertStringContainsString('An update is already in progress', $tester->getDisplay());
         $this->assertNull($this->store()->latest(), 'Nothing may be started.');
     }
 
@@ -509,7 +513,7 @@ class UpdateCommandTest extends TestCase
         $this->assertNull($this->store()->latest(), 'nothing was started');
 
         // Asking again finds the same candidate, which is still refused.
-        $tester = $this->runCommand(['packages' => ['a/thing'], '--repin' => true], recheck: fn () => null);
+        $tester = $this->runCommand(['packages' => ['a/thing'], '--repin' => true], recheck: fn (): null => null);
 
         $this->assertSame(1, $tester->getStatusCode());
         $this->assertStringContainsString('a/thing is pinned at 1.0.0 and no newer version was found', $tester->getDisplay());
@@ -559,6 +563,20 @@ class UpdateCommandTest extends TestCase
         $this->assertStringNotContainsString('Drivers', $source);
     }
 
+    /** The early bootstrap only guards web requests: the CLI must not start over an unfinished put-back. */
+    public function test_it_refuses_while_an_earlier_run_is_still_being_put_back(): void
+    {
+        $this->site(require: ['a/thing' => '^1.0'], installed: ['a/thing' => '1.0.0']);
+        (new WorkDir(EnglishTranslator::make(), $this->dir, 'r-failed'))->create();
+        $this->store()->save(Run::start('r-failed', time() - 120)->enteredPhase('apply', time() - 30)->failed('could not move acme/p back', 'apply → swap', time() - 30, 'failed', 'apply', 'swap'));
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir, $this->dir, 'r-failed', \Flarum\ExtensionManager\Apply\Swapping::BACK);
+
+        $tester = $this->runCommand(['packages' => ['a/thing']], ['plan' => ['work out the change']]);
+
+        $this->assertSame('r-failed', $this->store()->latest()?->id, 'a new run was started over the unfinished put-back');
+        $this->assertNotSame(0, $tester->getStatusCode());
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
 
     /**
@@ -599,14 +617,15 @@ class UpdateCommandTest extends TestCase
     {
         $store = $this->store();
 
-        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir), fn (): int => time()), $recheck ?? fn () => throw new \LogicException('No re-check expected.')) extends UpdateCommand {
+        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir), fn (): int => time()), $recheck ?? fn (): never => throw new \LogicException('No re-check expected.')) extends UpdateCommand {
             /** @var callable():void */
             private $recheckWith;
 
             public function __construct(Paths $paths, RunStore $runs, StepRunner $runner, callable $recheck)
             {
                 $this->recheckWith = $recheck;
-                parent::__construct(EnglishTranslator::make(), $paths, $runs, $runner, new \GuzzleHttp\Client());
+                $starter = new RunStarter(EnglishTranslator::make(), $runs, $runner, $paths, new RunAnnouncer($runs, new Dispatcher(), new NullLogger()));
+                parent::__construct(EnglishTranslator::make(), $paths, $runs, $runner, $starter, new \GuzzleHttp\Client());
             }
 
             protected function recheck(): void

@@ -46,6 +46,22 @@ describe('ThemeSwitcher', () => {
     expect(optionModes(rendered).sort()).toEqual(ThemeMode.colorSchemes.map((s) => s.id).sort());
   });
 
+  test('leaves out the schemes the forum turned off', () => {
+    app.forum.pushAttributes({ disabledColorSchemes: ['dark-hc'] });
+
+    expect(optionModes(mq(ThemeSwitcher))).not.toContain('dark-hc');
+
+    app.forum.pushAttributes({ disabledColorSchemes: [] });
+  });
+
+  test('saves a choice to follow the system apart from no choice', () => {
+    app.session.user = user;
+
+    mq(ThemeSwitcher).click(`.Dropdown-menu button.ThemeSwitcher-option--${ColorScheme.Auto}`);
+
+    expect(user.savePreferences).toHaveBeenCalledWith({ colorScheme: 'system' });
+  });
+
   test('marks the active scheme', () => {
     app.session.user = user;
     user.preferences = jest.fn(() => ({ colorScheme: ColorScheme.Dark }));

@@ -110,6 +110,31 @@ class RecipientPermissionTest extends TestCase
     }
 
     #[Test]
+    public function a_dotted_key_does_not_stand_in_for_the_conversation(): void
+    {
+        $this->prepareDatabase([
+            Dialog::class => [
+                ['id' => 202, 'type' => 'direct'],
+            ],
+            'dialog_user' => [
+                ['dialog_id' => 202, 'user_id' => 3, 'joined_at' => Carbon::now()],
+                ['dialog_id' => 202, 'user_id' => 4, 'joined_at' => Carbon::now()],
+            ],
+        ]);
+
+        $response = $this->send($this->request('POST', '/api/dialog-messages', ['authenticatedAs' => 3, 'json' => [
+            'data.relationships.dialog.data.id' => '202',
+            'data' => [
+                'type' => 'dialog-messages',
+                'attributes' => ['content' => 'Hello'],
+                'relationships' => ['dialog' => ['data' => ['type' => 'dialogs', 'id' => '201']]],
+            ],
+        ]]));
+
+        $this->assertEquals(403, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
     public function a_moderator_can_message_them_and_the_conversation_is_opened_to_replies(): void
     {
         [$status, $body] = $this->sendMessage(6, to: 5);

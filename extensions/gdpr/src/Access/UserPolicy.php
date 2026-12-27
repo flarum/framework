@@ -43,6 +43,16 @@ class UserPolicy extends AbstractPolicy
             return $this->deny();
         }
 
-        return $actor->hasPermission('moderateExport');
+        // Checked before $user->isAdmin(), which loads the user's groups:
+        // this is serialized with every user. See flarum/framework#4724.
+        if (! $actor->hasPermission('moderateExport')) {
+            return $this->deny();
+        }
+
+        if ($user->isAdmin() && ! $actor->isAdmin()) {
+            return $this->deny();
+        }
+
+        return $this->allow();
     }
 }

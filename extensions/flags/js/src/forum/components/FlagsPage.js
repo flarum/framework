@@ -1,5 +1,6 @@
 import app from 'flarum/forum/app';
 import Page from 'flarum/common/components/Page';
+import extractText from 'flarum/common/utils/extractText';
 
 import FlagList from './FlagList';
 
@@ -11,7 +12,11 @@ export default class FlagsPage extends Page {
   oninit(vnode) {
     super.oninit(vnode);
 
-    app.history.push('flags');
+    const title = extractText(app.translator.trans('flarum-flags.forum.flagged_posts.title'));
+
+    app.history.push('flags', title);
+    app.setTitle(title);
+    app.setTitleCount(0);
 
     app.flags.load();
 

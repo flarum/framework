@@ -157,7 +157,7 @@ export default class CorePanel extends Component<CoreAttrs> {
 
     app
       .confirm({
-        title: app.translator.trans('flarum-extension-manager.admin.updater.core.update_to', { version: newest.to }),
+        title: app.translator.trans('flarum-extension-manager.admin.updater.core.confirm_title', { version: newest.to }),
         message: app.translator.trans('flarum-extension-manager.admin.updater.core.confirm', {
           from: this.current || newest.from,
           to: newest.to,
@@ -173,7 +173,7 @@ export default class CorePanel extends Component<CoreAttrs> {
               ))}
             </ul>
           ) : null,
-        confirmText: app.translator.trans('flarum-extension-manager.admin.updater.core.update_to', { version: newest.to }),
+        confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.update'),
       })
       .then((confirmed) => confirmed && this.attrs.onbegin(packages));
   }
@@ -181,7 +181,7 @@ export default class CorePanel extends Component<CoreAttrs> {
   confirmNightly() {
     app
       .confirm({
-        title: app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.button'),
+        title: app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.confirm_title'),
         message: app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.confirm'),
         confirmText: app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.button'),
       })

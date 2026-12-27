@@ -117,7 +117,7 @@ class Client
         $request = RequestUtil::withInternal(
             ServerRequestFactory::fromGlobals(null, $this->queryParams, $this->body)
                 ->withMethod($method)
-                ->withUri(new Uri($path))
+                ->withUri((new Uri())->withPath($path))
         );
 
         if ($this->parent) {

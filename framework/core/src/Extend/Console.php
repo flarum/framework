@@ -57,11 +57,11 @@ class Console implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.console.commands', function ($existingCommands) {
+        $container->extend('flarum.console.commands', function ($existingCommands): array {
             return array_merge($existingCommands, $this->addCommands);
         });
 
-        $container->extend('flarum.console.scheduled', function ($existingScheduled) use ($container) {
+        $container->extend('flarum.console.scheduled', function ($existingScheduled) use ($container): array {
             foreach ($this->scheduled as &$schedule) {
                 $schedule['callback'] = ContainerUtil::wrapCallback($schedule['callback'], $container);
             }

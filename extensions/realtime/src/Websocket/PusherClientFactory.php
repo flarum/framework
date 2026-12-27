@@ -10,6 +10,8 @@
 namespace Flarum\Realtime\Websocket;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
@@ -49,13 +51,14 @@ class PusherClientFactory
      * @param int $timeout seconds, from the extension's own settings
      * @param callable|null $handler transport to use instead of the default, for tests
      * @param callable|null $delay milliseconds to wait before attempt $n, for tests
+     * @param bool $retryTimeouts whether the caller can afford to wait out the timeout again
      */
-    public static function make(int $timeout, ?callable $handler = null, ?callable $delay = null): Client
+    public static function make(int $timeout, ?callable $handler = null, ?callable $delay = null, bool $retryTimeouts = true): Client
     {
         $stack = $handler ? HandlerStack::create($handler) : HandlerStack::create();
 
         $stack->push(Middleware::retry(
-            self::decider(),
+            self::decider($retryTimeouts),
             $delay ?? self::delay()
         ));
 
@@ -70,20 +73,26 @@ class PusherClientFactory
      * rejection such as an auth signature that does not verify — is the server
      * answering, and repeating it would be told the same thing again.
      */
-    private static function decider(): callable
+    private static function decider(bool $retryTimeouts): callable
     {
         return function (
             int $retries,
             RequestInterface $request,
             ?ResponseInterface $response = null,
             ?\Throwable $exception = null
-        ): bool {
+        ) use ($retryTimeouts): bool {
             if ($retries >= self::RETRIES) {
                 return false;
             }
 
-            return $response === null && $exception instanceof TransferException;
+            return $response === null && $exception instanceof TransferException && ($retryTimeouts || ! self::timedOut($exception));
         };
+    }
+
+    private static function timedOut(TransferException $exception): bool
+    {
+        return ($exception instanceof ConnectException || $exception instanceof RequestException)
+            && ($exception->getHandlerContext()['errno'] ?? null) === CURLE_OPERATION_TIMEOUTED;
     }
 
     /**

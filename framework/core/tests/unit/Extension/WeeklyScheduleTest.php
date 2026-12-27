@@ -42,7 +42,7 @@ class WeeklyScheduleTest extends TestCase
         $expressions = array_map(fn (int $i) => $this->schedule("https://forum$i.example.com")->expression, range(1, 50));
 
         $this->assertCount(50, array_unique($expressions));
-        $this->assertGreaterThan(1, count(array_unique(array_map(fn (string $expression) => substr($expression, -1), $expressions))));
+        $this->assertGreaterThan(1, count(array_unique(array_map(fn (string $expression): string => substr($expression, -1), $expressions))));
     }
 
     #[Test]

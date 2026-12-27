@@ -15,6 +15,7 @@ use Flarum\Realtime\Websocket\IndexTypingPresence;
 use Flarum\Realtime\Websocket\Message\Message;
 use Flarum\Realtime\Websocket\TypingIdentity;
 use Illuminate\Container\Container;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Ratchet\ConnectionInterface;
@@ -79,7 +80,7 @@ class TypingRelayTest extends TestCase
             ->onlyMethods(['hasConnection', 'broadcastToEveryoneExcept', 'socketIds', 'getName'])
             ->getMock();
 
-        $channel->method('hasConnection')->willReturnCallback(fn (ConnectionInterface $c) => $c === $sender);
+        $channel->method('hasConnection')->willReturnCallback(fn (ConnectionInterface $c): bool => $c === $sender);
         $channel->method('socketIds')->willReturn($socketIds);
         $channel->method('getName')->willReturn($name);
 
@@ -127,7 +128,7 @@ class TypingRelayTest extends TestCase
         $channel->expects($this->once())
             ->method('broadcastToEveryoneExcept')
             ->with(
-                $this->callback(fn (stdClass $p) => $p->data['displayName'] === 'Bob' && $p->data['discloseOnline'] === true),
+                $this->callback(fn (stdClass $p): bool => $p->data['displayName'] === 'Bob' && $p->data['discloseOnline'] === true),
                 '1.1'
             );
 
@@ -143,7 +144,7 @@ class TypingRelayTest extends TestCase
 
         $channel->expects($this->once())
             ->method('broadcastToEveryoneExcept')
-            ->with($this->callback(fn (stdClass $p) => $p->data['displayName'] === null));
+            ->with($this->callback(fn (stdClass $p): bool => $p->data['displayName'] === null));
 
         (new Message($this->typingPayload(), $sender, $this->manager([self::CHANNEL => $channel], 7)))->respond();
     }
@@ -159,7 +160,7 @@ class TypingRelayTest extends TestCase
         $identified->expects($this->once())
             ->method('broadcastToEveryoneExcept')
             ->with($this->callback(
-                fn (stdClass $p) => $p->data['displayName'] === 'Bob'
+                fn (stdClass $p): bool => $p->data['displayName'] === 'Bob'
                     && $p->data['discloseOnline'] === false
                     // Addressed to the identified channel, or pusher-js would route
                     // it to the wrong binding on the client.
@@ -188,7 +189,7 @@ class TypingRelayTest extends TestCase
             ->method('broadcastToEveryoneExcept')
             ->with(
                 $this->anything(),
-                $this->callback(fn (array $except) => $except === ['1.1', '5.5', '6.6'])
+                $this->callback(fn (array $except): bool => $except === ['1.1', '5.5', '6.6'])
             );
 
         $identified->expects($this->once())->method('broadcastToEveryoneExcept');
@@ -210,11 +211,11 @@ class TypingRelayTest extends TestCase
 
         $channel->expects($this->once())
             ->method('broadcastToEveryoneExcept')
-            ->with($this->callback(fn (stdClass $p) => $p->data['displayName'] === null));
+            ->with($this->callback(fn (stdClass $p): bool => $p->data['displayName'] === null));
 
         $identified->expects($this->once())
             ->method('broadcastToEveryoneExcept')
-            ->with($this->callback(fn (stdClass $p) => $p->data['displayName'] === 'Bob'));
+            ->with($this->callback(fn (stdClass $p): bool => $p->data['displayName'] === 'Bob'));
 
         $manager = $this->manager([self::CHANNEL => $channel, self::IDENTIFIED => $identified], 7);
         $payload = $this->typingPayload(['displayName' => 'Admin', 'discloseOnline' => true]);
@@ -234,13 +235,25 @@ class TypingRelayTest extends TestCase
 
         $channel->expects($this->once())
             ->method('broadcastToEveryoneExcept')
-            ->with($this->callback(fn (stdClass $p) => $p->data['displayName'] === null));
+            ->with($this->callback(fn (stdClass $p): bool => $p->data['displayName'] === null));
 
         $identified->expects($this->never())->method('broadcastToEveryoneExcept');
 
         $manager = $this->manager([self::CHANNEL => $channel, self::IDENTIFIED => $identified], null);
 
         (new Message($this->typingPayload(), $sender, $manager))->respond();
+    }
+
+    #[Test]
+    public function identified_channels_do_not_relay_client_supplied_identities(): void
+    {
+        $sender = $this->connection('1.1');
+        $identified = $this->channel(self::IDENTIFIED, $sender, ['1.1', '5.5']);
+        $identified->expects($this->never())->method('broadcastToEveryoneExcept');
+        $payload = $this->typingPayload(['displayName' => 'Admin', 'discloseOnline' => false]);
+        $payload->channel = self::IDENTIFIED;
+
+        (new Message($payload, $sender, $this->manager([self::IDENTIFIED => $identified], 7)))->respond();
     }
 
     #[Test]
@@ -265,5 +278,53 @@ class TypingRelayTest extends TestCase
             ->with($this->identicalTo($payload), '1.1');
 
         (new Message($payload, $sender, $this->manager([$dialog => $channel], 7)))->respond();
+    }
+
+    /**
+     * @return array<string, array{0: mixed, 1: int|float|null}>
+     */
+    public static function times(): array
+    {
+        return [
+            'a timestamp' => [1700000000000, 1700000000000],
+            'a fraction' => [1700000000000.5, 1700000000000.5],
+            'text' => [str_repeat('a', 1000), null],
+            // What json_decode() makes of 1e999, and json_encode() can't encode.
+            'infinity' => [INF, null],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('times')]
+    public function relays_the_time_only_as_a_number(mixed $time, int|float|null $relayed): void
+    {
+        $sender = $this->connection('1.1');
+        $channel = $this->channel(self::CHANNEL, $sender);
+        $this->withIdentity('Bob', true);
+
+        $channel->expects($this->once())
+            ->method('broadcastToEveryoneExcept')
+            ->with($this->callback(fn (stdClass $p): bool => $p->data['time'] === $relayed), '1.1');
+
+        (new Message($this->typingPayload(['time' => $time]), $sender, $this->manager([self::CHANNEL => $channel], 7)))->respond();
+    }
+
+    #[Test]
+    public function takes_only_so_many_tags_from_one_event(): void
+    {
+        $sender = $this->connection('1.1');
+        $name = 'private-user=7';
+
+        $presence = $this->createMock(IndexTypingPresence::class);
+        $presence->expects($this->once())->method('touchTags')->with(7, range(1, 100));
+        $this->container->instance(IndexTypingPresence::class, $presence);
+
+        $payload = (object) [
+            'event' => 'client-index-typing-tags',
+            'channel' => $name,
+            'data' => (object) ['tags' => array_merge(['text', [1]], range(1, 3000))],
+        ];
+
+        (new Message($payload, $sender, $this->manager([$name => $this->channel($name, $sender)], 7)))->respond();
     }
 }

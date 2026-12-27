@@ -23,6 +23,7 @@ use Flarum\Tags\Event\DiscussionWasTagged;
 use Flarum\Tags\Tag;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Arr;
 
 class UpdateTagMetadata
@@ -94,7 +95,12 @@ class UpdateTagMetadata
 
     public function whenPostIsPosted(Posted $event): void
     {
-        $this->updateTags($event->post->discussion);
+        $discussion = $event->post->discussion;
+
+        // Tagging a new discussion has locked its tags' rows for sharing, so
+        // updating them in the same transaction would deadlock with another
+        // discussion being started in the same tag.
+        $event->post->getConnection()->afterCommit(fn () => $this->updateTags($discussion));
     }
 
     public function whenPostIsDeleted(PostDeleted $event): void
@@ -133,7 +139,7 @@ class UpdateTagMetadata
         foreach ($tags as $tag) {
             // We do not count private discussions or hidden discussions in tags
             if (! $discussion->is_private) {
-                $tag->discussion_count += $delta;
+                $this->adjustDiscussionCount($tag, $delta);
             }
 
             // If this is a new / restored discussion, it isn't private, it isn't null,
@@ -153,5 +159,31 @@ class UpdateTagMetadata
 
             $tag->save();
         }
+    }
+
+    /**
+     * In the database, as the count may have changed since the tag was loaded.
+     */
+    protected function adjustDiscussionCount(Tag $tag, int $delta): void
+    {
+        // The column is unsigned, so it stops at zero. The model doesn't: hiding
+        // a discussion and moving it to an empty tag in one request takes that
+        // tag to -1, and then back to 0.
+        $before = max(0, $tag->discussion_count);
+        $tag->discussion_count += $delta;
+        $tag->syncOriginalAttribute('discussion_count');
+        $change = max(0, $tag->discussion_count) - $before;
+
+        if ($change === 0) {
+            return;
+        }
+
+        $query = $tag->newQuery()->whereKey($tag->getKey())->toBase();
+        $column = $query->getGrammar()->wrap('discussion_count');
+        $amount = abs($change);
+
+        $query->update(['discussion_count' => new Expression(
+            $change > 0 ? "$column + $amount" : "case when $column > $amount then $column - $amount else 0 end"
+        )]);
     }
 }

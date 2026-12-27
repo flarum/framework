@@ -76,6 +76,9 @@ export default function addComposerAutocomplete() {
         },
       });
 
+      // An arrow key's keyup rebuilds the list too, which mustn't scroll the chosen mention out of view.
+      const scrollTop = (this.mentionsDropdown.keyWasJustPressed && this.mentionsDropdown.$().scrollTop()) || 0;
+
       this.mentionsDropdown.hide();
       this.mentionsDropdown.active = false;
       const previousQuery = this.mentionsQuery;
@@ -115,26 +118,7 @@ export default function addComposerAutocomplete() {
             m.render(this.$('.ComposerBody-mentionsDropdownContainer')[0], this.mentionsDropdown.render());
 
             this.mentionsDropdown.show();
-            const coordinates = this.attrs.composer.editor.getCaretCoordinates(autocompleting.absoluteStart);
-            const width = this.mentionsDropdown.$().outerWidth();
-            const height = this.mentionsDropdown.$().outerHeight();
-            const parent = this.mentionsDropdown.$().offsetParent();
-            let left = coordinates.left;
-            let top = coordinates.top + 15;
-
-            // Keep the dropdown inside the editor.
-            if (top + height > parent.height()) {
-              top = coordinates.top - height - 15;
-            }
-            if (left + width > parent.width()) {
-              left = parent.width() - width;
-            }
-
-            // Prevent the dropdown from going off screen on mobile
-            top = Math.max(-(parent.offset().top - $(document).scrollTop()), top);
-            left = Math.max(-parent.offset().left, left);
-
-            this.mentionsDropdown.show(left, top);
+            this.placeDropdown(this.mentionsDropdown.$()[0], autocompleting.absoluteStart, cursor);
           } else {
             this.mentionsDropdown.active = false;
             this.mentionsDropdown.hide();
@@ -146,7 +130,7 @@ export default function addComposerAutocomplete() {
         buildSuggestions();
 
         this.mentionsDropdown.setIndex(0);
-        this.mentionsDropdown.$().scrollTop(0);
+        this.mentionsDropdown.$().scrollTop(scrollTop);
 
         this.searchMentions(mentionables, buildSuggestions, query);
       }

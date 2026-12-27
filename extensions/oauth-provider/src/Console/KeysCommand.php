@@ -21,7 +21,7 @@ class KeysCommand extends Command
 
     public function handle(KeyManager $keys, Paths $paths): void
     {
-        $source = fn (string $type) => $keys->configured($type) ? 'config.php' : 'the database';
+        $source = fn (string $type): string => $keys->configured($type) ? 'config.php' : 'the database';
 
         if ($keys->created(KeyManager::SIGNING)) {
             $this->line('Signing keys, from '.$source(KeyManager::SIGNING).', published in /.well-known/jwks.json:');

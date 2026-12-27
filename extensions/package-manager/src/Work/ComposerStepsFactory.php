@@ -79,13 +79,7 @@ class ComposerStepsFactory implements StepsFactory
             $this->translator,
             $this->paths->base,
             $workDir->root(),
-            new ComposerRunner(
-                $this->translator,
-                $this->paths->base,
-                null,
-                $this->paths->storage.'/.composer',
-                (new \Flarum\ExtensionManager\Host\PhpOverride($this->translator, $this->paths->storage))->get()
-            ),
+            ComposerRunner::forSite($this->translator, $this->paths->base, $this->paths->storage),
             new Fetcher($this->translator, $this->http, $workDir->staging(), $this->paths->base.'/auth.json'),
             new Applier($this->translator, $this->paths->vendor, $workDir->staging(), $workDir->trash(), $journal),
             $journal,

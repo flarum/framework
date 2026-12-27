@@ -49,8 +49,8 @@ class EmptyDiscussionAccessTest extends TestCase
                 }, 'viewPrivate')
         );
 
-        $discussion = fn (int $id, bool $approved, bool $private = true) => ['id' => $id, 'title' => "Discussion $id", 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 2, 'first_post_id' => $id, 'comment_count' => 0, 'is_approved' => $approved, 'is_private' => $private];
-        $post = fn (int $id, int $discussionId, int $number, int $userId, array $state) => ['id' => $id, 'discussion_id' => $discussionId, 'user_id' => $userId, 'type' => 'comment', 'content' => '<t><p>Text</p></t>', 'number' => $number, 'created_at' => Carbon::now()] + $state;
+        $discussion = fn (int $id, bool $approved, bool $private = true): array => ['id' => $id, 'title' => "Discussion $id", 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 2, 'first_post_id' => $id, 'comment_count' => 0, 'is_approved' => $approved, 'is_private' => $private];
+        $post = fn (int $id, int $discussionId, int $number, int $userId, array $state): array => ['id' => $id, 'discussion_id' => $discussionId, 'user_id' => $userId, 'type' => 'comment', 'content' => '<t><p>Text</p></t>', 'number' => $number, 'created_at' => Carbon::now()] + $state;
         $pending = ['is_approved' => 0, 'is_private' => 1];
         $hidden = ['is_approved' => 1, 'is_private' => 0, 'hidden_at' => Carbon::now()];
 

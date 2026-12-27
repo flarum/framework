@@ -21,15 +21,24 @@ use Flarum\Api\Resource\UserResource;
 use Flarum\Api\Schema;
 use Flarum\Api\Sort\SortColumn;
 use Flarum\Discussion\Discussion;
+use Flarum\Discussion\Search\DiscussionSearcher;
 use Flarum\Extend;
 use Flarum\Foundation\ValidationException;
 use Flarum\Post\Post;
+use Flarum\Search\Database\DatabaseSearchDriver;
+use Flarum\Search\Database\DatabaseSearchState;
+use Flarum\Search\Filter\FilterInterface;
+use Flarum\Search\SearchCriteria;
+use Flarum\Search\SearchState;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Support\Arr;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Tobyz\JsonApiServer\Laravel\Sort\SortWithCount;
 use Tobyz\JsonApiServer\Schema\Field\Field;
+use Tobyz\JsonApiServer\Schema\Sort;
 
 class ApiResourceTest extends TestCase
 {
@@ -72,7 +81,7 @@ class ApiResourceTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->after(function ($context, Discussion $discussion) {
+                    return $endpoint->after(function ($context, Discussion $discussion): Discussion {
                         $discussion->title = 'dataSerializationPrepCustomTitle';
 
                         return $discussion;
@@ -96,10 +105,10 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->endpoints(fn () => [
+                ->endpoints(fn (): array => [
                     Endpoint::make('custom')
                         ->route('GET', '/{id}/custom')
-                        ->action(function (Context $context) {
+                        ->action(function (Context $context): array {
                             $discussion = $context->model;
 
                             return [
@@ -127,10 +136,10 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->endpointsBeforeAll(fn () => [
+                ->endpointsBeforeAll(fn (): array => [
                     Endpoint::make('custom')
                         ->route('GET', '/custom')
-                        ->action(function (Context $context) {
+                        ->action(function (Context $context): array {
                             return [
                                 'data' => [
                                     'message' => 'custom endpoint',
@@ -240,7 +249,7 @@ class ApiResourceTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(AbstractDatabaseResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->before(function () {
+                    return $endpoint->before(function (): never {
                         throw new ValidationException(['field' => 'error on purpose']);
                     });
                 })
@@ -264,13 +273,13 @@ class ApiResourceTest extends TestCase
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->before(function () {
+                    return $endpoint->before(function (): never {
                         throw new ValidationException(['field' => 'error on purpose from exact resource']);
                     });
                 }),
             (new Extend\ApiResource(AbstractDatabaseResource::class))
                 ->endpoint(Show::class, function (Show $endpoint): Show {
-                    return $endpoint->before(function () {
+                    return $endpoint->before(function (): never {
                         throw new ValidationException(['field' => 'error on purpose from abstract resource']);
                     });
                 })
@@ -310,7 +319,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('customApiControllerRelation', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('customApiControllerRelation')
                         ->type('discussions')
                         ->includable(),
@@ -338,7 +347,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('customApiControllerRelation2', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('customApiControllerRelation2')
                         ->type('discussions')
                         ->includable(),
@@ -400,7 +409,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('customApiControllerRelation2', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('customApiControllerRelation2')
                         ->type('discussions')
                         ->includable(),
@@ -496,7 +505,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [
+                ->sorts(fn (): array => [
                     SortColumn::make('userId')
                 ]),
         );
@@ -553,7 +562,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->sorts(fn () => [
+                ->sorts(fn (): array => [
                     SortColumn::make('userId')
                 ])
                 ->endpoint(Index::class, function (Index $endpoint): Index {
@@ -575,6 +584,169 @@ class ApiResourceTest extends TestCase
         // them. Every sort ends on the primary key, in the same direction, which makes the
         // order total and the same on every driver.
         $this->assertEquals([2, 6, 5, 4, 1, 3], Arr::pluck($payload['data'], 'id'));
+    }
+
+    /**
+     * Sorts whose name isn't a column of the table, so only `apply()` knows the order.
+     *
+     * @return array<string, array{string, int[]}>
+     */
+    public static function sortsNotNamedAfterAColumn(): array
+    {
+        return [
+            'renamed column, ascending' => ['owner', [3, 1, 4, 5, 6, 2]],
+            'renamed column, descending' => ['-owner', [2, 6, 5, 4, 1, 3]],
+            'relationship count' => ['-recentPosts', [6, 1, 5, 4, 3, 2]],
+            'custom sort, ascending' => ['author', [3, 6, 5, 4, 1, 2]],
+            'custom sort, descending' => ['-author', [2, 6, 5, 4, 1, 3]],
+            'two sorts, in the order asked for' => ['owner,-started', [3, 6, 5, 4, 1, 2]],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('sortsNotNamedAfterAColumn')]
+    public function custom_sort_is_applied_to_a_searchable_resource(string $sort, array $expected)
+    {
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->sorts(fn (): array => [
+                    SortColumn::make('owner')->column('user_id'),
+                    SortColumn::make('started')->column('created_at'),
+                    SortWithCount::make('recentPosts')->relationship('posts')->scope(fn ($query) => $query->where('posts.id', '>', 2)),
+                    new AuthorThenNewestSort('author'),
+                ])
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/api/discussions', [
+                'authenticatedAs' => 1,
+            ])->withQueryParams([
+                'sort' => $sort,
+            ])
+        );
+
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(200, $response->getStatusCode(), $body);
+        $this->assertEquals($expected, Arr::pluck(json_decode($body, true)['data'], 'id'));
+    }
+
+    #[Test]
+    public function custom_sort_can_be_the_default_of_a_searchable_resource()
+    {
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->sorts(fn (): array => [new AuthorThenNewestSort('author')])
+                ->endpoint(Index::class, fn (Index $endpoint): Index => $endpoint->defaultSort('-author'))
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/api/discussions', ['authenticatedAs' => 1])
+        );
+
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(200, $response->getStatusCode(), $body);
+        $this->assertEquals([2, 6, 5, 4, 1, 3], Arr::pluck(json_decode($body, true)['data'], 'id'));
+    }
+
+    #[Test]
+    public function a_filters_default_sort_names_columns_rather_than_the_resources_sorts()
+    {
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->sorts(fn (): array => [SortColumn::make('userId')->column('created_at')])
+                ->endpoint(Index::class, fn (Index $endpoint): Index => $endpoint->defaultSort('userId')),
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->addFilter(DiscussionSearcher::class, OwnerOrderFilter::class)
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/api/discussions', [
+                'authenticatedAs' => 1,
+            ])->withQueryParams([
+                'filter' => ['ownerOrder' => '1'],
+            ])
+        );
+
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(200, $response->getStatusCode(), $body);
+        $this->assertEquals([3, 1, 4, 5, 6, 2], Arr::pluck(json_decode($body, true)['data'], 'id'));
+    }
+
+    #[Test]
+    public function custom_sort_orders_fulltext_results()
+    {
+        $this->setting('search_cjk_mode', true);
+
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->sorts(fn (): array => [new AuthorThenNewestSort('author')])
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/api/discussions', [
+                'authenticatedAs' => 1,
+            ])->withQueryParams([
+                'filter' => ['q' => 'Custom'],
+                'sort' => '-author',
+            ])
+        );
+
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(200, $response->getStatusCode(), $body);
+        $this->assertEquals([2, 6, 5, 4, 1, 3], Arr::pluck(json_decode($body, true)['data'], 'id'));
+    }
+
+    #[Test]
+    public function custom_sort_with_an_alias_orders_the_index_page()
+    {
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->sorts(fn (): array => [SortColumn::make('owner')->column('user_id')->ascendingAlias('first')])
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/', ['authenticatedAs' => 1])->withQueryParams(['sort' => 'first'])
+        );
+
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        preg_match('/<script id="flarum-json-payload" type="application\/json">(.+?)<\/script>/s', $body, $matches);
+
+        $this->assertEquals(
+            [3, 1, 4, 5, 6, 2],
+            Arr::pluck(json_decode(html_entity_decode($matches[1]), true)['apiDocument']['data'], 'id')
+        );
+    }
+
+    #[Test]
+    public function search_criteria_still_names_the_requested_sort()
+    {
+        $criteria = null;
+
+        $this->extend(
+            (new Extend\ApiResource(DiscussionResource::class))
+                ->sorts(fn (): array => [SortColumn::make('owner')->column('user_id')]),
+            (new Extend\SearchDriver(DatabaseSearchDriver::class))
+                ->addMutator(DiscussionSearcher::class, function (DatabaseSearchState $state, SearchCriteria $searched) use (&$criteria) {
+                    $criteria = $searched;
+                })
+        );
+
+        $this->send(
+            $this->request('GET', '/api/discussions', [
+                'authenticatedAs' => 1,
+            ])->withQueryParams([
+                'sort' => '-owner,title',
+            ])
+        );
+
+        $this->assertSame(['owner' => 'desc', 'title' => 'asc'], $criteria?->sort);
     }
 
     #[Test]
@@ -803,9 +975,9 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(ForumResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Boolean::make('customAttribute')
-                        ->get(fn () => true),
+                        ->get(fn (): bool => true),
                 ])
         );
 
@@ -827,7 +999,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->fieldsBefore('title', fn () => [
+                ->fieldsBefore('title', fn (): array => [
                     Schema\Boolean::make('customAttribute')
                         ->writable()
                         ->set(fn (Discussion $discussion) => $this->assertNull($discussion->title))
@@ -858,7 +1030,7 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(DiscussionResource::class))
-                ->fieldsAfter('title', fn () => [
+                ->fieldsAfter('title', fn (): array => [
                     Schema\Boolean::make('customAttribute')
                         ->writable()
                         ->set(fn (Discussion $discussion) => $this->assertNotNull($discussion->title))
@@ -910,9 +1082,9 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(AbstractDatabaseResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Boolean::make('customAttribute')
-                        ->get(fn () => true),
+                        ->get(fn (): bool => true),
                 ])
         );
 
@@ -934,14 +1106,14 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(AbstractDatabaseResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('customAttribute')
-                        ->get(fn () => 'initialValue')
+                        ->get(fn (): string => 'initialValue')
                 ]),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('customAttribute')
-                        ->get(fn () => 'newValue')
+                        ->get(fn (): string => 'newValue')
                 ]),
         );
 
@@ -964,19 +1136,19 @@ class ApiResourceTest extends TestCase
     {
         $this->extend(
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('someCustomAttribute')
-                        ->get(fn () => 'newValue'),
+                        ->get(fn (): string => 'newValue'),
                 ])
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('someCustomAttribute')
-                        ->get(fn () => 'secondValue'),
+                        ->get(fn (): string => 'secondValue'),
                     Schema\Str::make('someOtherCustomAttribute')
-                        ->get(fn () => 'secondValue'),
+                        ->get(fn (): string => 'secondValue'),
                 ])
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Str::make('someOtherCustomAttribute')
-                        ->get(fn () => 'newValue'),
+                        ->get(fn (): string => 'newValue'),
                 ])
         );
 
@@ -1022,7 +1194,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('customSerializerRelation', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('customSerializerRelation')
                         ->type('discussions')
                         ->includable()
@@ -1051,7 +1223,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasOne('customSerializerRelation', Discussion::class, 'user_id'),
             (new Extend\ApiResource(UserResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToOne::make('customSerializerRelation')
                         ->type('discussions')
                         ->includable()
@@ -1080,7 +1252,7 @@ class ApiResourceTest extends TestCase
             (new Extend\Model(User::class))
                 ->hasMany('anotherCustomRelation', Discussion::class, 'user_id'),
             (new Extend\ApiResource(AbstractDatabaseResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('anotherCustomRelation')
                         ->type('discussions')
                         ->includable()
@@ -1119,7 +1291,29 @@ class CustomAttributesInvokableClass
     {
         return [
             Schema\Boolean::make('customAttributeFromInvokable')
-                ->get(fn () => true),
+                ->get(fn (): bool => true),
         ];
+    }
+}
+
+class AuthorThenNewestSort extends Sort
+{
+    public function apply(object $query, string $direction, \Tobyz\JsonApiServer\Context $context): void
+    {
+        $query->orderBy('discussions.user_id', $direction)->orderBy('discussions.created_at', 'desc');
+    }
+}
+
+/** @implements FilterInterface<DatabaseSearchState> */
+class OwnerOrderFilter implements FilterInterface
+{
+    public function getFilterKey(): string
+    {
+        return 'ownerOrder';
+    }
+
+    public function filter(SearchState $state, string|array $value, bool $negate): void
+    {
+        $state->setDefaultSort(['userId' => 'asc']);
     }
 }

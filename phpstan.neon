@@ -50,10 +50,13 @@ parameters:
 	  - extensions/gdpr/src
 	  - php-packages/phpstan/tests/fixtures/block-declare-namespace/extend.php
 	  - php-packages/phpstan/tests/fixtures/block-declare-namespace/check.php
+	  - php-packages/phpstan/tests/fixtures/class-model-cast/extend.php
+	  - php-packages/phpstan/tests/fixtures/class-model-cast/check.php
 	  - php-packages/phpstan/tests/fixtures/conditional-model-cast/extend.php
 	  - php-packages/phpstan/tests/fixtures/conditional-model-cast/check.php
 	  - php-packages/phpstan/tests/fixtures/declare-before-namespace/extend.php
 	  - php-packages/phpstan/tests/fixtures/declare-before-namespace/check.php
+	  - php-packages/phpstan/tests/fixtures/missing-helpers/check.php
 	  - php-packages/phpstan/tests/fixtures/optional-extension/extend.php
 	excludePaths:
 		- *.blade.php
@@ -63,6 +66,87 @@ parameters:
 			message: '#Access to an undefined property Flarum\\User\\User::\$unreachable_after_return_cast\.#'
 			identifier: property.notFound
 			path: php-packages/phpstan/tests/fixtures/block-declare-namespace/check.php
+			count: 1
+			reportUnmatched: true
+		# Assert the types that class casts and built-in string casts resolve to, and the writes they refuse.
+		-
+			message: '#Parameter \#1 \$value of function Flarum\\PHPStan\\Tests\\Fixtures\\ClassModelCast\\expectsInt expects int, string given\.#'
+			identifier: argument.type
+			path: php-packages/phpstan/tests/fixtures/class-model-cast/check.php
+			count: 3
+			reportUnmatched: true
+		-
+			message: '#Parameter \#1 \$value of function Flarum\\PHPStan\\Tests\\Fixtures\\ClassModelCast\\expectsInt expects int, Flarum\\PHPStan\\Tests\\Fixtures\\ClassModelCast\\(Status|Priority)\|null given\.#'
+			identifier: argument.type
+			path: php-packages/phpstan/tests/fixtures/class-model-cast/check.php
+			count: 2
+			reportUnmatched: true
+		-
+			message: '#Parameter \#1 \$value of function Flarum\\PHPStan\\Tests\\Fixtures\\ClassModelCast\\expectsInt expects int, string\|null given\.#'
+			identifier: argument.type
+			path: php-packages/phpstan/tests/fixtures/class-model-cast/check.php
+			count: 1
+			reportUnmatched: true
+		-
+			message: '#Parameter \#1 \$value of function Flarum\\PHPStan\\Tests\\Fixtures\\ClassModelCast\\expectsInt expects int, Carbon\\Carbon\|null given\.#'
+			identifier: argument.type
+			path: php-packages/phpstan/tests/fixtures/class-model-cast/check.php
+			count: 2
+			reportUnmatched: true
+		-
+			message: '#Parameter \#1 \$value of function Flarum\\PHPStan\\Tests\\Fixtures\\ClassModelCast\\expectsInt expects int, Carbon\\CarbonImmutable\|null given\.#'
+			identifier: argument.type
+			path: php-packages/phpstan/tests/fixtures/class-model-cast/check.php
+			count: 1
+			reportUnmatched: true
+		-
+			message: '#Parameter \#1 \$value of function Flarum\\PHPStan\\Tests\\Fixtures\\ClassModelCast\\expectsString expects string, int\|null given\.#'
+			identifier: argument.type
+			path: php-packages/phpstan/tests/fixtures/class-model-cast/check.php
+			count: 1
+			reportUnmatched: true
+		-
+			message: '#Parameter \#1 \$value of function Flarum\\PHPStan\\Tests\\Fixtures\\ClassModelCast\\expectsInt expects int, array\|null given\.#'
+			identifier: argument.type
+			path: php-packages/phpstan/tests/fixtures/class-model-cast/check.php
+			count: 1
+			reportUnmatched: true
+		-
+			message: '#Property Flarum\\User\\User::\$class_cast \(int\|string\|null\) does not accept stdClass\.#'
+			identifier: assign.propertyType
+			path: php-packages/phpstan/tests/fixtures/class-model-cast/check.php
+			count: 1
+			reportUnmatched: true
+		-
+			message: '#Property Flarum\\User\\User::\$enum_cast \(Flarum\\PHPStan\\Tests\\Fixtures\\ClassModelCast\\Status\|string\|null\) does not accept int\.#'
+			identifier: assign.propertyType
+			path: php-packages/phpstan/tests/fixtures/class-model-cast/check.php
+			count: 1
+			reportUnmatched: true
+		# Each helper is called once, and once made a first-class callable. The guarded uses aren't reported.
+		-
+			message: '#^Function view not found\.#'
+			identifier: function.notFound
+			path: php-packages/phpstan/tests/fixtures/missing-helpers/check.php
+			count: 2
+			reportUnmatched: true
+		-
+			message: '#^Function now not found\.#'
+			identifier: function.notFound
+			path: php-packages/phpstan/tests/fixtures/missing-helpers/check.php
+			count: 2
+			reportUnmatched: true
+		-
+			message: '#^Function database_path not found\.#'
+			identifier: function.notFound
+			path: php-packages/phpstan/tests/fixtures/missing-helpers/check.php
+			count: 2
+			reportUnmatched: true
+		# Assert that a view name keeps its type where the view turned out not to exist.
+		-
+			message: '#Parameter \#1 \$value of function Flarum\\PHPStan\\Tests\\Fixtures\\MissingHelpers\\expectsInt expects int, string given\.#'
+			identifier: argument.type
+			path: php-packages/phpstan/tests/fixtures/missing-helpers/check.php
 			count: 1
 			reportUnmatched: true
 		# Assert that these diagnostics still appear in the optional-extension fixture.

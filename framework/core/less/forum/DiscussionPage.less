@@ -11,14 +11,23 @@
     margin: 0 -15px;
     border-bottom: 1px solid var(--control-bg);
 
-    > ul > li {
-      margin: 15px;
-      display: inline-block;
+    > ul {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 0 15px;
+    }
 
-      &.item-controls, &.item-scrubber {
-        margin: 0;
-        display: block;
-      }
+    // Collapse to the border when every item has moved into the header.
+    > ul:has(> li > :not(.App-primaryControl, .App-titleControl)) {
+      padding-block: 15px;
+    }
+
+    // These controls are moved into the phone header; without a box of their
+    // own they don't take a slot (and a gap) in the row.
+    > ul > li:has(> .App-primaryControl, > .App-titleControl) {
+      display: contents;
     }
   }
 }

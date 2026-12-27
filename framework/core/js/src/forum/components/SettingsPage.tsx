@@ -12,6 +12,7 @@ import extractText from '../../common/utils/extractText';
 import type Mithril from 'mithril';
 import classList from '../../common/utils/classList';
 import ThemeMode from '../../common/components/ThemeMode';
+import { toColorSchemePreference } from '../../common/utils/colorSchemePreference';
 import { camelCaseToSnakeCase } from '../../common/utils/string';
 import { ComponentAttrs } from '../../common/Component';
 import { isHapticSupported } from '../../common/utils/haptic';
@@ -220,18 +221,18 @@ export default class SettingsPage<CustomAttrs extends IUserPageAttrs = IUserPage
   colorSchemeItems() {
     const items = new ItemList<Mithril.Children>();
 
-    ThemeMode.colorSchemes.forEach((mode) => {
+    app.availableColorSchemes().forEach((mode) => {
       items.add(
         mode.id,
         <ThemeMode
           mode={mode.id}
           label={mode.label || app.translator.trans('core.forum.settings.color_schemes.' + mode.id.replace('-', '_') + '_mode_label')}
-          selected={this.user!.preferences()?.colorScheme === mode.id}
+          selected={app.colorScheme === mode.id}
           loading={this.colorSchemeLoading}
           onclick={() => {
             this.colorSchemeLoading = true;
 
-            this.user!.savePreferences({ colorScheme: mode.id }).then(() => {
+            this.user!.savePreferences({ colorScheme: toColorSchemePreference(mode.id) }).then(() => {
               this.colorSchemeLoading = false;
               app.setColorScheme(mode.id);
               m.redraw();

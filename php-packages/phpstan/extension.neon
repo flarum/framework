@@ -63,3 +63,19 @@ services:
 		class: Flarum\PHPStan\Extender\OptionalExtensionClassIgnore
 		tags:
 			- phpstan.ignoreErrorExtension
+	-
+		class: Flarum\PHPStan\MissingHelperRule
+		arguments:
+			nodeType: PhpParser\Node\Expr\FuncCall
+		tags:
+			- phpstan.rules.rule
+	-
+		class: Flarum\PHPStan\MissingHelperRule
+		arguments:
+			nodeType: PHPStan\Node\FunctionCallableNode
+		tags:
+			- phpstan.rules.rule
+	-
+		class: Flarum\PHPStan\ViewExistsExtension
+		tags:
+			- phpstan.typeSpecifier.methodTypeSpecifyingExtension

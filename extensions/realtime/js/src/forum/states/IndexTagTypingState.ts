@@ -42,10 +42,9 @@ export default class IndexTagTypingState {
    * from each tag's active set.
    */
   set(source: number | string, tagIds: Array<number | string>, typing: boolean): void {
-    // `source` identifies who is typing under each tag: a discussion id for replies,
-    // or a per-user key (e.g. "u148") for someone composing a new discussion. A tag
-    // stays lit while ANY source is active, so concurrent typers don't clear each
-    // other's dot.
+    // `source` is a discussion id for replies, or the channel for new discussions,
+    // where the server only sends a stop once everyone composing has stopped. A tag
+    // stays lit while ANY source is active.
     const sourceKey = String(source);
 
     for (const rawTagId of tagIds) {

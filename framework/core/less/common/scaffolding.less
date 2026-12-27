@@ -40,6 +40,18 @@ body {
   }
 }
 
+// Set by PageScrollLock. The page scrolls by html's overflow once that isn't
+// visible, and body's own would then make it a scroll container, which breaks
+// position: sticky. Safari 15 doesn't know `clip`.
+html.scrollLocked {
+  overflow: hidden;
+
+  body {
+    overflow: visible;
+    overflow-x: clip;
+  }
+}
+
 h1, h2, h3, h4, h5, h6 {
   line-height: 1.3;
 }
@@ -250,6 +262,10 @@ blockquote ol:last-child {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+
+  legend& {
+    display: block;
+  }
 }
 
 .sr-only-focusable-custom:focus {

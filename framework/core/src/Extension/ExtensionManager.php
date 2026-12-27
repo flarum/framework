@@ -42,6 +42,11 @@ class ExtensionManager
     /** @var string[]|null */
     protected ?array $pendingEnabledExtensions = null;
 
+    protected ?string $enabledSetting = null;
+
+    /** @var string[] */
+    protected array $enabledIdsFromSetting = [];
+
     public function __construct(
         protected SettingsRepositoryInterface $config,
         protected Paths $paths,
@@ -146,7 +151,7 @@ class ExtensionManager
 
     public function getExtensionsById(array $ids): Collection
     {
-        return $this->getExtensions()->filter(function (Extension $extension) use ($ids) {
+        return $this->getExtensions()->filter(function (Extension $extension) use ($ids): bool {
             return in_array($extension->getId(), $ids);
         });
     }
@@ -184,7 +189,7 @@ class ExtensionManager
         $enabledExtensions = $this->getEnabledExtensions();
         $enabledExtensions[$extension->getId()] = $extension;
         $enabledExtensions = $this->sortDependencies($enabledExtensions);
-        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled) => $enabled->getId(), $enabledExtensions);
+        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled): string => $enabled->getId(), $enabledExtensions);
 
         try {
             $this->migrate($extension);
@@ -228,7 +233,7 @@ class ExtensionManager
 
         unset($enabledExtensions[$k]);
         $enabledExtensions = $this->sortDependencies($enabledExtensions);
-        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled) => $enabled->getId(), $enabledExtensions);
+        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled): string => $enabled->getId(), $enabledExtensions);
 
         try {
             $this->migrateConditional();
@@ -314,7 +319,7 @@ class ExtensionManager
         $defaults = clone $this->container->make('flarum.settings.default');
         $enabledIds = $this->getEnabled();
         $registered = $this->container->make('flarum.settings.default.extensions');
-        $defaults->forget($registered->filter(fn (array $source) => $source['declarative'] || ! in_array($source['extension'], $enabledIds))->keys()->all());
+        $defaults->forget($registered->filter(fn (array $source): bool => $source['declarative'] || ! in_array($source['extension'], $enabledIds))->keys()->all());
         $scope = clone $this->container;
         $schema = $this->container->make(ConnectionInterface::class)->getSchemaBuilder();
         $settings = new DefaultSettingsRepository(new DatabaseSettingsRepository($schema->getConnection()), $defaults);
@@ -386,7 +391,7 @@ class ExtensionManager
         if ($this->maintenance->inSafeMode()) {
             $safeModeExtensions = $this->maintenance->safeModeExtensions();
 
-            $extensions = array_filter($extensions, function (Extension $extension) use ($safeModeExtensions) {
+            $extensions = array_filter($extensions, function (Extension $extension) use ($safeModeExtensions): bool {
                 return in_array($extension->getId(), $safeModeExtensions, true);
             });
 
@@ -407,11 +412,28 @@ class ExtensionManager
     {
         return $this->pendingEnabledExtensions
             ?? ($this->container->bound(MigrationContext::class) ? $this->container->make(MigrationContext::class)->enabledExtensionIds : null)
-            // Skips ids that aren't installed, but leaves them in the setting until `migrate` runs.
-            ?? array_values(array_filter(
-                json_decode((string) $this->config->get('extensions_enabled'), true) ?? [],
+            ?? $this->getEnabledFromSetting();
+    }
+
+    /**
+     * Skips ids that aren't installed, but leaves them in the setting until `migrate` runs.
+     *
+     * @return string[]
+     */
+    protected function getEnabledFromSetting(): array
+    {
+        $setting = (string) $this->config->get('extensions_enabled');
+
+        // Compared with the setting itself, as Bisect and others write it without going through this class.
+        if ($this->enabledSetting !== $setting) {
+            $this->enabledIdsFromSetting = array_values(array_filter(
+                json_decode($setting, true) ?? [],
                 fn ($id) => $this->getExtensions()->has($id)
             ));
+            $this->enabledSetting = $setting;
+        }
+
+        return $this->enabledIdsFromSetting;
     }
 
     /**
@@ -434,7 +456,7 @@ class ExtensionManager
      */
     protected function setEnabledExtensions(array $enabledExtensions): void
     {
-        $this->config->set('extensions_enabled', json_encode(array_map(function (Extension $extension) {
+        $this->config->set('extensions_enabled', json_encode(array_map(function (Extension $extension): string {
             return $extension->getId();
         }, $this->sortDependencies($enabledExtensions))));
     }
@@ -461,9 +483,7 @@ class ExtensionManager
 
     public function isEnabled(string $extension): bool
     {
-        $enabled = $this->getEnabledExtensions();
-
-        return isset($enabled[$extension]);
+        return in_array($extension, $this->getEnabled(), true) && $this->getExtensions()->has($extension);
     }
 
     /**
@@ -474,7 +494,7 @@ class ExtensionManager
      */
     public static function pluckTitles(array $extensions): array
     {
-        return array_map(function (Extension $extension) {
+        return array_map(function (Extension $extension): string {
             return $extension->getTitle();
         }, $extensions);
     }
@@ -542,7 +562,7 @@ class ExtensionManager
                 continue;
             }
 
-            $optionalDependencies = array_filter($extension->getOptionalDependencyIds(), function ($id) use ($extensionIdMapping) {
+            $optionalDependencies = array_filter($extension->getOptionalDependencyIds(), function ($id) use ($extensionIdMapping): bool {
                 return array_key_exists($id, $extensionIdMapping);
             });
             $extensionGraph[$extension->getId()] = array_merge($extension->getExtensionDependencyIds(), $optionalDependencies);

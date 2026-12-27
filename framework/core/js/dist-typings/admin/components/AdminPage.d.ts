@@ -3,7 +3,8 @@ import Page, { IPageAttrs } from '../../common/components/Page';
 import Stream from '../../common/utils/Stream';
 import { FieldComponentOptions } from '../../common/components/FormGroup';
 import ItemList from '../../common/utils/ItemList';
-import type { SettingConfigInternal, SettingsSectionConfig } from '../utils/AdminRegistry';
+import { type TabItem } from '../../common/components/Tabs';
+import type { SettingConfigInternal, SettingsSectionConfig, SettingsTabConfig } from '../utils/AdminRegistry';
 export interface AdminHeaderOptions {
     title: Mithril.Children;
     description: Mithril.Children;
@@ -26,6 +27,12 @@ export type SettingsComponentOptions = FieldComponentOptions & {
      * The default is the group link, then the page or extension route.
      */
     link?: string;
+    /**
+     * Optional: Show the setting only while this returns true. It's given the page, so it can
+     * read other settings' unsaved values with `page.setting(key)()`. Hidden settings stay in
+     * an extension page's Reset settings and in admin search, which links to their tab.
+     */
+    visibleWhen?: (page: AdminPage<any>) => boolean;
 };
 /**
  * Valid attrs that can be returned by the `headerInfo` function
@@ -45,6 +52,21 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
     settingLabels: Record<string, Mithril.Children>;
     refreshAfterSaving: string[];
     loading: boolean;
+    /**
+     * The open tab, when the page has tabs. Kept in the URL as `?tab=`.
+     */
+    activePageTab: string | null;
+    /** The last `?tab=` this page was routed with. */
+    protected requestedTab?: string;
+    protected shownTab: string | null;
+    /** The tab each setting's unsaved change was started on. */
+    protected settingEditedOn: Map<string, string>;
+    /** `pageItems()` by tab, for the current redraw only: vnodes can't be reused in the next. */
+    protected itemsByTab?: Map<string, Mithril.Children[]>;
+    /** The value each setting started with on this page. */
+    protected initialValues: Map<string, string>;
+    oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
+    onbeforeupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
     view(vnode: Mithril.Vnode<CustomAttrs, this>): Mithril.Children;
     /**
      * Returns the content of the AdminPage.
@@ -118,6 +140,56 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
      */
     settingsRegistryKey(): string | null;
     /**
+     * The items a page shows in its tabs, for pages that build their content
+     * themselves instead of registering settings. `settingsTabs()` says which tab
+     * holds which keys. A tab shows either these or registered settings, not both.
+     */
+    pageItems(): ItemList<Mithril.Children> | null;
+    /**
+     * The items of `pageItems()` on a tab. An item no tab names, such as one another
+     * extension added, joins the tab of the item before it.
+     */
+    protected pageItemsOn(tab: string): Mithril.Children[];
+    /**
+     * Whether a tab has items to show. Empty ones keep their place in `pageItemsOn()`,
+     * so the items after them aren't mixed up in the redraw.
+     */
+    protected hasPageItems(tab: string): boolean;
+    protected groupPageItems(): Map<string, Mithril.Children[]>;
+    /**
+     * The tabs the page's settings are split into, in display order.
+     */
+    settingsTabs(): SettingsTabConfig[];
+    /**
+     * The page's tabs. Tabs with nothing in them are left out.
+     *
+     * To add a tab, add it here and render it in `pageTabContent()`.
+     */
+    pageTabItems(): ItemList<TabItem>;
+    /**
+     * Renders the tabs. A lone tab is shown without the tab bar.
+     */
+    pageTabs(vnode: Mithril.Vnode<CustomAttrs, this>, tabs?: TabItem[]): Mithril.Children;
+    protected pageTabsIdPrefix(): string;
+    /**
+     * The content of one tab. Override to render tabs added in `pageTabItems()`.
+     */
+    pageTabContent(tab: string, vnode: Mithril.VnodeDOM<CustomAttrs, this>): Mithril.Children;
+    changePageTab(tab: string): void;
+    /**
+     * The URL of a tab of this page, or `null` for a page that isn't on a route.
+     * The page's route needs the `TabbedPageResolver`.
+     */
+    pageTabUrl(tab: string): string | null;
+    /**
+     * The tabs holding settings with unsaved changes.
+     *
+     * Changes to settings the registry doesn't know about, such as those inside a
+     * custom setting, count against the tab they were made on, or else the only tab
+     * with custom settings.
+     */
+    unsavedTabs(): Set<string>;
+    /**
      * The registered settings, grouped into their sections, followed by the save controls.
      *
      * @param tab Only show the settings on this tab; `null` shows them all.
@@ -136,6 +208,10 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
      * `SettingsSection` each. Settings before the first section come first, without a heading.
      */
     settingsSections(tab?: string | null): ItemList<Mithril.Children>;
+    /**
+     * Custom settings decide for themselves whether they render.
+     */
+    isSettingShown(setting: SettingConfigInternal): boolean;
     /**
      * The registered settings on a tab, in display order, split into their sections.
      *
@@ -176,12 +252,18 @@ export default abstract class AdminPage<CustomAttrs extends IPageAttrs = IPageAt
      */
     onsavefailed(): void;
     /**
+     * The `default` a registered setting declares, so a read of its value before it renders
+     * (such as another setting's `visibleWhen`) starts from the same value it will show.
+     */
+    protected registeredDefault(key: string): string | undefined;
+    /**
      * Returns a function that fetches the setting from the `app` global.
      *
      * An optional `label` can be provided to associate a human-readable label
      * with the setting key, which is used by `resetButton()` in the reset modal.
      */
     setting(key: string, fallback?: string, label?: Mithril.Children): Stream<string>;
+    protected trackEditedTab(key: string, stream: Stream<string>): void;
     /**
      * Returns a map of settings keys to values which includes only those which have been modified but not yet saved.
      */

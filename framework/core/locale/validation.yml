@@ -8,6 +8,7 @@ validation:
   alpha_dash: "The :attribute field must only contain letters, numbers, dashes, and underscores."
   alpha_num: "The :attribute field must only contain letters and numbers."
   animated_webp: "Animated WebP images aren't supported. Use a GIF or a still image instead."
+  animation_resolution: "The animation is too large. Use smaller dimensions or fewer frames."
   array: "The :attribute field must be an array."
   ascii: "The :attribute field must only contain single-byte alphanumeric characters and symbols."
   before: "The :attribute field must be a date before :date."

@@ -16,7 +16,7 @@ type ModelType =
 export interface IPostMetaAttrs extends ComponentAttrs {
   /** Can be a post or similar model like private message */
   post: ModelType;
-  permalink?: () => string;
+  permalink?: () => string | null;
 }
 
 /**
@@ -52,7 +52,8 @@ export default class PostMeta<CustomAttrs extends IPostMetaAttrs = IPostMetaAttr
       100
     );
 
-    items.add('meta-dropdown', !!permalink && <div className="Dropdown-menu dropdown-menu">{this.metaItems().toArray()}</div>, 90);
+    // `null`, not `false`: ItemList.toArray() boxes `false`, which Mithril takes for a broken vnode.
+    items.add('meta-dropdown', permalink ? <div className="Dropdown-menu dropdown-menu">{this.metaItems().toArray()}</div> : null, 90);
 
     return items;
   }

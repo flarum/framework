@@ -43,7 +43,8 @@ return [
         ->render(Formatter\FormatUserMentions::class)
         ->render(Formatter\FormatGroupMentions::class)
         ->unparse(Formatter\UnparsePostMentions::class)
-        ->unparse(Formatter\UnparseUserMentions::class),
+        ->unparse(Formatter\UnparseUserMentions::class)
+        ->unparse(Formatter\UnparseGroupMentions::class),
 
     (new Extend\Model(Post::class))
         ->belongsToMany('mentionedBy', Post::class, 'post_mentions_post', 'mentions_post_id', 'post_id')
@@ -85,11 +86,11 @@ return [
         }),
 
     (new Extend\ApiResource(Resource\UserResource::class))
-        ->fields(fn () => [
+        ->fields(fn (): array => [
             Schema\Boolean::make('canMentionGroups')
                 ->description('Whether you can mention groups. Only on your own user.')
-                ->visible(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->get(fn (User $user) => $user->can('mentionGroups')),
+                ->visible(fn (User $user, Context $context): bool => $context->getActor()->id === $user->id)
+                ->get(fn (User $user): bool => $user->can('mentionGroups')),
         ]),
 
     (new Extend\Settings)
@@ -109,13 +110,13 @@ return [
 
     // Tag mentions
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-tags', fn () => [
+        ->whenExtensionEnabled('flarum-tags', fn (): array => [
             (new Extend\Formatter)
                 ->render(Formatter\FormatTagMentions::class)
                 ->unparse(Formatter\UnparseTagMentions::class),
 
             (new Extend\ApiResource(Resource\PostResource::class))
-                ->fields(fn () => [
+                ->fields(fn (): array => [
                     Schema\Relationship\ToMany::make('mentionsTags')
                         ->type('tags'),
                 ])

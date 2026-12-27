@@ -74,7 +74,7 @@ class PrecognitionLimiterTest extends TestCase
     #[Test]
     public function users_are_limited_per_user_across_ips_and_tokens()
     {
-        $rename = fn (string $ip) => $this->precognitive($this->jsonRequest('PATCH', '/api/users/2', [
+        $rename = fn (string $ip): ServerRequestInterface => $this->precognitive($this->jsonRequest('PATCH', '/api/users/2', [
             'data' => ['type' => 'users', 'id' => '2', 'attributes' => ['username' => 'renamed']],
         ], 1, $ip));
 
@@ -99,7 +99,7 @@ class PrecognitionLimiterTest extends TestCase
     #[Test]
     public function throttle_middleware_built_without_a_precognition_throttler_still_limits()
     {
-        $this->app()->getContainer()->bind(ThrottleApi::class, function ($container) {
+        $this->app()->getContainer()->bind(ThrottleApi::class, function ($container): ThrottleApi {
             return new ThrottleApi($container->make('flarum.api.throttlers'));
         });
 
@@ -115,7 +115,7 @@ class PrecognitionLimiterTest extends TestCase
     {
         $store = new ExpiresBeforeIncrementStore();
 
-        $this->app()->getContainer()->singleton('flarum.api.precognition_throttler', function () use ($store) {
+        $this->app()->getContainer()->singleton('flarum.api.precognition_throttler', function () use ($store): PrecognitionThrottler {
             return new PrecognitionThrottler(new RateLimiter(new Repository($store)), 1, 60);
         });
 

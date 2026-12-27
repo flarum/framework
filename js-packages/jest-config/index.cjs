@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const resolveCoreDir = require('./resolve-core-dir.cjs');
 
 /**
  * The shared Flarum babel config, with `@babel/preset-env` forced to emit ES
@@ -27,44 +28,6 @@ function esmBabelConfig() {
   };
 }
 
-/**
- * Locate Flarum core's frontend source (its `js` directory).
- *
- * Inside the monorepo, `@flarum/core` resolves as a workspace package. A
- * standalone, Composer-installed extension has no such package; instead core's
- * source is vendored at `vendor/flarum/core/js`. Detect the monorepo case
- * first (so core and the bundled extensions are unaffected) and fall back to
- * the vendored path, so the same config works in both layouts with no setup.
- */
-function resolveCoreDir(cwd) {
-  // A standalone, Composer-installed extension carries core's frontend source
-  // at `vendor/flarum/core/js`. Prefer it when present: the extension under
-  // test is the authority on where its own core lives, and this is checked
-  // relative to the extension (cwd), not to where this package happens to sit.
-  //
-  // `cwd` is the directory jest runs from — the extension's `js` dir for a
-  // typical layout — so look for the vendor path from there and from its
-  // parent (extensions keep `vendor/` beside `js/`, not inside it).
-  for (const base of [cwd, path.resolve(cwd, '..')]) {
-    const vendored = path.resolve(base, 'vendor/flarum/core/js');
-
-    if (fs.existsSync(vendored)) {
-      return vendored;
-    }
-  }
-
-  try {
-    // Monorepo (or any install where @flarum/core resolves as a package).
-    return path.dirname(require.resolve('@flarum/core/package.json', { paths: [cwd, __dirname] }));
-  } catch (e) {
-    throw new Error(
-      '@flarum/jest-config could not locate Flarum core. Expected a Composer-vendored copy at ' +
-        '`vendor/flarum/core/js`, or the `@flarum/core` package (inside the monorepo). Run ' +
-        '`composer install` so `flarum/core` is present, then try again.'
-    );
-  }
-}
-
 function escapeRegExp(string) {
   return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -73,6 +36,7 @@ module.exports = (options = {}) => {
   const cwd = process.cwd();
   const coreDir = resolveCoreDir(cwd);
   const isCore = fs.realpathSync(coreDir) === fs.realpathSync(cwd);
+  const { moduleNameMapper, ...overrides } = options;
 
   return {
     testEnvironment: 'jsdom',
@@ -117,14 +81,25 @@ module.exports = (options = {}) => {
     // into a `flarum.reg` lookup), so map it to core's source for tests too —
     // otherwise an extension's own components, which import via `flarum/...`,
     // cannot be tested.
+    //
+    // Jest uses the first pattern that matches, so the extension's own go
+    // first; the second spread keeps its value where it reuses a default's key.
     moduleNameMapper: {
+      ...moduleNameMapper,
       '^@flarum/core/(.*)$': path.join(coreDir, '$1'),
       '^flarum/(.*)$': path.join(coreDir, 'src', '$1'),
+      ...moduleNameMapper,
     },
+    // Resolves imports from other extensions (`ext:flarum/tags/...`).
+    resolver: path.resolve(__dirname, 'resolver.cjs'),
+    // With `--experimental-vm-modules`, a worker keeps the module graph of
+    // every test file it has run. Restart it between files before that fills
+    // the heap Node gives it on a small CI runner.
+    workerIdleMemoryLimit: '512MB',
     // Exposed so the bootstrap helpers can read core's bundled locale file.
     globals: {
       __FLARUM_CORE_DIR__: coreDir,
     },
-    ...options,
+    ...overrides,
   };
 };

@@ -6,6 +6,17 @@ export default class PostStreamState {
      */
     static loadCount: number;
     /**
+     * Whether a post has everything the stream's own requests ask for (its
+     * author, who liked it). Kept per post because posts outlive a stream; one
+     * that isn't in here counts as complete.
+     */
+    protected static completeness: WeakMap<Post, boolean>;
+    /**
+     * Have the stream request these posts when it reaches them, unless it already
+     * has: they were only included with something else.
+     */
+    static markIncluded(posts: Post[]): void;
+    /**
      * The discussion to display the post stream for.
      */
     discussion: Discussion;
@@ -151,6 +162,7 @@ export default class PostStreamState {
      * Get the visible page of posts.
      */
     posts(): (Post | null)[];
+    protected loadedPost(id: string): Post | null;
     /**
      * Get the total number of posts in the discussion.
      */

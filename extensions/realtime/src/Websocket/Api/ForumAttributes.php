@@ -40,7 +40,7 @@ class ForumAttributes
             // (and one auth round-trip) per visible tag. Empty unless the
             // restricted index-typing dots are enabled and Tags is active.
             Arr::make('flarum-realtime.index-typing-tags')
-                ->get(fn ($model, Context $context) => $this->indexTypingTagIds($context)),
+                ->get(fn ($model, Context $context): array => $this->indexTypingTagIds($context)),
         ];
     }
 
@@ -55,17 +55,19 @@ class ForumAttributes
             return [];
         }
 
-        $restrictedEnabled = (bool) resolve(SettingsRepositoryInterface::class)
-            ->get('flarum-realtime.index-typing-indicator-restricted');
+        $settings = resolve(SettingsRepositoryInterface::class);
 
-        if (! $restrictedEnabled) {
+        $restrictedEnabled = $settings->get('flarum-realtime.index-typing-indicator')
+            && $settings->get('flarum-realtime.index-typing-indicator-restricted');
+
+        if (! $restrictedEnabled || $actor->cannot('viewForum')) {
             return [];
         }
 
         return \Flarum\Tags\Tag::whereVisibleTo($actor)
             ->where('is_restricted', true)
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 }

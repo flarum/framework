@@ -14,6 +14,7 @@ use Flarum\Install\AdminUser;
 use Flarum\Install\BaseUrl;
 use Flarum\Install\DatabaseConfig;
 use Flarum\Install\Installation;
+use Flarum\Install\ValidationFailed;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Yaml\Yaml;
 
@@ -85,9 +86,13 @@ class FileDataProvider implements DataProviderInterface
 
     private function getAdminUser(): AdminUser
     {
+        if (! isset($this->adminUser['password'])) {
+            throw new ValidationFailed('The configuration file must set an admin password (adminUser.password).');
+        }
+
         return new AdminUser(
             $this->adminUser['username'] ?? 'admin',
-            $this->adminUser['password'] ?? 'password',
+            $this->adminUser['password'],
             $this->adminUser['email'] ?? 'admin@example.com'
         );
     }

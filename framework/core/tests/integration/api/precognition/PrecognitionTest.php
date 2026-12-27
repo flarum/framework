@@ -190,7 +190,7 @@ class PrecognitionTest extends TestCase
             }
         }));
 
-        $register = fn () => $this->precognitive($this->request('POST', '/api/users', [
+        $register = fn (): ServerRequestInterface => $this->precognitive($this->request('POST', '/api/users', [
             'json' => ['data' => ['type' => 'users', 'attributes' => [
                 'username' => 'newcomer',
                 'email' => 'newcomer@machine.local',

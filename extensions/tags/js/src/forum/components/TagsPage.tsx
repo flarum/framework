@@ -6,6 +6,8 @@ import WelcomeHero from 'flarum/forum/components/WelcomeHero';
 import IndexSidebar from 'flarum/forum/components/IndexSidebar';
 import Link from 'flarum/common/components/Link';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
+import Placeholder from 'flarum/common/components/Placeholder';
+import RequestError from 'flarum/common/utils/RequestError';
 import ItemList from 'flarum/common/utils/ItemList';
 import humanTime from 'flarum/common/helpers/humanTime';
 import textContrastClass from 'flarum/common/helpers/textContrastClass';
@@ -24,6 +26,7 @@ export interface ITagsPageAttrs extends IPageAttrs {}
 export default class TagsPage<CustomAttrs extends ITagsPageAttrs = ITagsPageAttrs> extends Page<CustomAttrs> {
   private tags!: Tag[];
   private loading!: boolean;
+  private loadError: unknown = null;
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -43,13 +46,21 @@ export default class TagsPage<CustomAttrs extends ITagsPageAttrs = ITagsPageAttr
 
     this.loading = true;
 
-    app.tagList.load(['children', 'lastPostedDiscussion', 'parent']).then(() => {
-      this.tags = sortTags(app.store.all<Tag>('tags').filter((tag) => !tag.isChild()));
+    app.tagList.load(['children', 'lastPostedDiscussion', 'parent']).then(
+      () => {
+        this.tags = sortTags(app.store.all<Tag>('tags').filter((tag) => !tag.isChild()));
 
-      this.loading = false;
+        this.loading = false;
 
-      m.redraw();
-    });
+        m.redraw();
+      },
+      (error) => {
+        this.loading = false;
+        this.loadError = error;
+
+        m.redraw();
+      }
+    );
   }
 
   oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
@@ -72,6 +83,13 @@ export default class TagsPage<CustomAttrs extends ITagsPageAttrs = ITagsPageAttr
 
     if (this.loading) {
       items.add('loading', <LoadingIndicator />);
+    } else if (this.loadError) {
+      // The error alert is dismissed by the next request, so the page keeps
+      // its own copy of the message.
+      const message =
+        (this.loadError instanceof RequestError && this.loadError.alert?.content) || app.translator.trans('core.lib.error.generic_message');
+
+      items.add('loadError', <Placeholder text={message} />);
     } else {
       const pinned = this.tags.filter((tag) => tag.position() !== null);
       const cloud = this.tags.filter((tag) => tag.position() === null);

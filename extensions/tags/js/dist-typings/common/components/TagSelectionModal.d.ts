@@ -47,6 +47,7 @@ export interface ITagSelectionModalAttrs extends IFormModalAttrs {
 export type ITagSelectionModalState = undefined;
 export default class TagSelectionModal<CustomAttrs extends ITagSelectionModalAttrs = ITagSelectionModalAttrs, CustomState extends ITagSelectionModalState = ITagSelectionModalState> extends FormModal<CustomAttrs, CustomState> {
     protected loading: boolean;
+    protected loadFailed: boolean;
     protected tags: Tag[];
     protected selected: Tag[];
     protected bypassReqs: boolean;

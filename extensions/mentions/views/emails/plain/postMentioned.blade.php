@@ -5,7 +5,7 @@
 '{post_number}' => $blueprint->post->number,
 '{title}' => $blueprint->post->discussion->title,
 '{url}' => $url->to('forum')->route('discussion', ['id' => $blueprint->reply->discussion_id, 'near' => $blueprint->reply->number]),
-'{content}' => $blueprint->reply->content
+'{content}' => $blueprint->reply->getContentFor($user)
 ]) !!}
 </x-slot:body>
 </x-mail::plain.notification>

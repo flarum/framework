@@ -8,6 +8,6 @@
     </x-slot:body>
 
     <x-slot:preview>
-        {!! $blueprint->post->formatContent() !!}
+        {!! $blueprint->post->formatContentFor($user) !!}
     </x-slot:preview>
 </x-mail::html.notification>

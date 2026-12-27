@@ -35,7 +35,7 @@ class AppIcon
         $this->assets = $filesystemFactory->disk('flarum-assets');
     }
 
-    public function draw(): void
+    public function draw(?string $background = null): void
     {
         $source = $this->settings->get('app_icon_path');
 
@@ -45,7 +45,7 @@ class AppIcon
 
         $this->files->replaceSet(
             'app_icon_paths',
-            $this->icons->appIcon((string) $this->assets->get($source), $this->background())
+            $this->icons->appIcon((string) $this->assets->get($source), $background ?? $this->background())
         );
     }
 

@@ -63,7 +63,6 @@ class RequestUtil
     /**
      * Determine the client's preferred content type out of the given list.
      *
-     * @param Request $request
      * @param array $types The content types to check against, in order of priority. The best match will be returned.
      * @return string The best matching type, or an empty string if none could be determined.
      */

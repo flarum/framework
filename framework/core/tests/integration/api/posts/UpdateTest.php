@@ -17,6 +17,7 @@ use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class UpdateTest extends TestCase
@@ -77,9 +78,53 @@ class UpdateTest extends TestCase
         $post->revise('<t><p>new content</p></t>', $actor);
 
         $events = $post->releaseEvents();
-        $revised = array_filter($events, fn ($e) => $e instanceof Revised);
+        $revised = array_filter($events, fn ($e): bool => $e instanceof Revised);
 
         $this->assertCount(1, $revised, 'Revised event was not raised.');
         $this->assertSame('', array_values($revised)[0]->oldContent, 'oldContent should be coalesced to empty string when the original was null.');
+    }
+
+    public static function blankContent(): array
+    {
+        return [
+            'empty string' => [''],
+            'whitespace' => ['   '],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('blankContent')]
+    public function a_post_cant_be_edited_to_blank(string $content): void
+    {
+        $this->app();
+        Post::query()->whereKey(1)->update(['content' => '<t><p>original</p></t>']);
+
+        $response = $this->send(
+            $this->request('PATCH', '/api/posts/1', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['attributes' => ['content' => $content]]],
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+
+        $post = CommentPost::find(1);
+
+        $this->assertEquals('<t><p>original</p></t>', $post->parsed_content);
+        $this->assertNull($post->edited_at);
+    }
+
+    #[Test]
+    public function a_post_with_no_content_can_still_be_hidden(): void
+    {
+        $response = $this->send(
+            $this->request('PATCH', '/api/posts/1', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['attributes' => ['isHidden' => true]]],
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertNotNull(CommentPost::find(1)->hidden_at);
     }
 }

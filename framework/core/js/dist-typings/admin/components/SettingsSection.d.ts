@@ -2,13 +2,14 @@ import Component from '../../common/Component';
 import type { ComponentAttrs } from '../../common/Component';
 import type Mithril from 'mithril';
 export interface ISettingsSectionAttrs extends ComponentAttrs {
-    label: Mithril.Children;
+    /** Leave it out when the section is what its tab is named after. */
+    label?: Mithril.Children;
     description?: Mithril.Children;
     icon?: string;
     id?: string;
 }
 /**
- * A titled group of settings on an admin page.
+ * A group of settings on an admin page, with an optional title and description.
  *
  * The heading and description sit above the fields at every screen size.
  *

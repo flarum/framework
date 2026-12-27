@@ -25,6 +25,20 @@ describe('GambitManager', () => {
     });
   });
 
+  test('gambits inside a quoted phrase are text to search for', function () {
+    expect(gambits.apply('discussions', { q: '"see is:hidden  mail" lorem is:hidden' })).toStrictEqual({
+      q: '"see is:hidden  mail" lorem',
+      hidden: true,
+    });
+    expect(gambits.apply('discussions', { q: 'author:"behz" is:hidden "red apple"' })).toStrictEqual({
+      q: '"red apple"',
+      hidden: true,
+      author: '"behz"',
+    });
+    expect(gambits.apply('discussions', { q: 'author:behz"red"' })).toStrictEqual({ q: '', author: 'behz"red"' });
+    expect(gambits.apply('discussions', { q: '“author:behz said”' })).toStrictEqual({ q: '“author:behz said”' });
+  });
+
   test('gambits are negated when prefixed with a dash', function () {
     expect(gambits.apply('discussions', { q: 'lorem -created:2023-07-07 -is:hidden -author:behz' })).toStrictEqual({
       q: 'lorem',

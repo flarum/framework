@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Work;
 
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\Locale\TranslatorInterface;
 use RuntimeException;
@@ -51,6 +52,23 @@ class WorkDir
         return $this->root().'/journal.jsonl';
     }
 
+    /**
+     * Whether this run's plan changes a package. The apply phase is one step
+     * (see Apply\Swapper), so its items do not name the packages.
+     */
+    public function plans(string $package): bool
+    {
+        $plan = json_decode((string) @file_get_contents($this->root().'/plan.json'), true);
+
+        foreach ((array) (is_array($plan) ? ($plan['changes'] ?? []) : []) as $change) {
+            if (is_array($change) && ($change['package'] ?? null) === $package) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function trash(): string
     {
         /*
@@ -65,8 +83,8 @@ class WorkDir
     public function create(): self
     {
         foreach ([$this->root(), $this->staging(), $this->trash()] as $dir) {
-            if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
-                throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.fs.create_failed', ['path' => $dir]));
+            if (! is_dir($dir) && ! @mkdir($dir, 0775, true) && ! is_dir($dir)) {
+                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.fs.create_failed', ['path' => $dir]), 'file_unwritable', 500);
             }
         }
 
@@ -86,7 +104,8 @@ class WorkDir
      */
     public function remember(array $packages, string $mode = 'update', array $repin = []): void
     {
-        file_put_contents($this->root().'/requested.json', json_encode([
+        $path = $this->root().'/requested.json';
+        $json = (string) json_encode([
             'mode' => in_array($mode, ['install', 'remove'], true) ? $mode : 'update',
             'packages' => array_values($packages),
             /*
@@ -97,7 +116,11 @@ class WorkDir
              * refreshed since.
              */
             'repin' => $repin,
-        ]));
+        ]);
+
+        if (@file_put_contents($path, $json) !== strlen($json)) {
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $path]), 'file_unwritable', 500);
+        }
     }
 
     /**

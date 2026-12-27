@@ -138,7 +138,7 @@ class RouteCollection
                 }
             }
 
-            $fixedParts = array_map(function ($part) use ($parameters, $name) {
+            $fixedParts = array_map(function ($part) use ($parameters, $name): string {
                 return $this->fixPathPart($part, $parameters, $name);
             }, $matchingParts);
 

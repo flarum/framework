@@ -34,7 +34,7 @@ trait PrecognitionTestHelpers
             $request = $this->request($method, $path, array_filter([
                 'json' => $json,
                 'authenticatedAs' => $as,
-            ], fn ($value) => $value !== null));
+            ], fn ($value): bool => $value !== null));
         } else {
             $request = new ServerRequest(['REMOTE_ADDR' => $ip], [], $path, $method);
 
@@ -52,7 +52,7 @@ trait PrecognitionTestHelpers
 
     protected function limitPrecognition(int $limit): void
     {
-        $this->app()->getContainer()->singleton('flarum.api.precognition_throttler', function ($container) use ($limit) {
+        $this->app()->getContainer()->singleton('flarum.api.precognition_throttler', function ($container) use ($limit): PrecognitionThrottler {
             return new PrecognitionThrottler(new RateLimiter($container->make(Cache::class)), $limit, 60);
         });
     }

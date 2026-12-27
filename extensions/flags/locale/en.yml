@@ -25,6 +25,7 @@ flarum-flags:
     flag_post:
       confirmation_message: Thank you for flagging this post. Our moderators will look into it.
       dismiss_button: => core.ref.okay
+      reason_details_label: Details
       reason_details_placeholder: Additional details (optional)
       reason_inappropriate_label: Inappropriate
       reason_inappropriate_text: "This post is offensive, abusive, or violates our <a>community guidelines</a>."

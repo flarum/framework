@@ -21,7 +21,6 @@ class QueryParams
     /**
      * Initialize the class.
      *
-     * @param  \Psr\Http\Message\RequestInterface  $request
      * @return void
      */
     public function __construct(protected RequestInterface $request)
@@ -30,8 +29,6 @@ class QueryParams
 
     /**
      * Get all query parameters.
-     *
-     * @return array
      */
     public function all(): array
     {
@@ -44,9 +41,6 @@ class QueryParams
 
     /**
      * Get a specific query parameter.
-     *
-     * @param  string  $name
-     * @return string
      */
     public function get(string $name): string
     {

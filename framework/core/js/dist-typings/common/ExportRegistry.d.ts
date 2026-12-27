@@ -139,6 +139,12 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
     private versionedChunkUrl;
     private chunkPath;
     asyncModuleImport(path: string): Promise<any>;
+    /**
+     * Bundles register a module's default export itself, so give it the shape
+     * `import()` resolves with. Only an own `default` counts: a class inherits
+     * the one set here on its parent.
+     */
+    private withDefault;
     clear(): void;
     namespaceAndIdFromPath(path: string): [string, string];
 }

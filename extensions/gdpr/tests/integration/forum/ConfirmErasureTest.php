@@ -110,7 +110,7 @@ class ConfirmErasureTest extends TestCase
         $response = $this->send($this->request('GET', '/gdpr/erasure/confirm/abc123'));
 
         $this->assertEquals(200, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="guest-user">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="guest-user">', (string) $response->getBody());
     }
 
     #[Test]
@@ -121,7 +121,7 @@ class ConfirmErasureTest extends TestCase
         );
 
         $this->assertEquals(200, $response->getStatusCode());
-        $this->assertStringContainsString('<html class="logged-in">', (string) $response->getBody());
+        $this->assertStringContainsString('<html lang="en" dir="ltr" class="logged-in">', (string) $response->getBody());
     }
 
     #[Test]

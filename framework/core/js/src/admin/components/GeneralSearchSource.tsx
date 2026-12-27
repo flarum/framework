@@ -140,7 +140,7 @@ export default class GeneralSearchSource implements GlobalSearchSource {
               'tree' in setting && setting.tree ? [...setting.tree.map(extractText), label] : [...locationTree, label],
               ('link' in setting && setting.link) ||
                 group?.link ||
-                (corePage ? app.route(corePage) : app.route('extension', { id: extensionId, tab: location.tab?.id })),
+                app.route(corePage || 'extension', { id: corePage ? undefined : extensionId, tab: location.tab?.id }),
               help
             )
           );

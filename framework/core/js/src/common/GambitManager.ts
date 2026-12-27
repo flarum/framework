@@ -1,4 +1,5 @@
 import type IGambit from './query/IGambit';
+import { protectPhrases } from './utils/parseSearchText';
 import AuthorGambit from './query/discussions/AuthorGambit';
 import CreatedGambit from './query/discussions/CreatedGambit';
 import HiddenGambit from './query/discussions/HiddenGambit';
@@ -43,10 +44,15 @@ export default class GambitManager {
 
     if (gambits.length === 0) return query;
 
+    // What is in quotes is text to search for, so each phrase is one bit.
+    const [protectedQuery, restorePhrases] = protectPhrases(query);
+    query = protectedQuery;
+
     const bits: string[] = query.split(' ');
 
     for (const gambit of gambits) {
-      for (const bit of bits) {
+      for (const protectedBit of bits) {
+        const bit = restorePhrases(protectedBit);
         const pattern = new RegExp(`^(-?)${gambit.pattern()}$`, 'i');
         let matches = bit.match(pattern);
 
@@ -65,14 +71,14 @@ export default class GambitManager {
 
           onmatch(gambit, matches, negate, bit);
 
-          query = query.replace(bit, '');
+          query = query.replace(protectedBit, '');
         }
       }
     }
 
     query = query.trim().replace(/\s+/g, ' ');
 
-    return query;
+    return restorePhrases(query);
   }
 
   public from(type: string, q: string, filter: Record<string, any>): string {

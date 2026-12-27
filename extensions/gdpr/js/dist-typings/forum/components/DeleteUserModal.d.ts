@@ -12,7 +12,11 @@ export default class DeleteUserModal extends Modal<DeleteUserModalAttrs> {
     className(): string;
     title(): any[];
     content(): JSX.Element;
+    loaded(): void;
     defaultErasure(): void;
     specificErasure(mode: string): void;
+    protected erase(body?: {
+        gdprMode: string;
+    }): void;
 }
 export {};

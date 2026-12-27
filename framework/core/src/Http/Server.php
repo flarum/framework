@@ -9,6 +9,7 @@
 
 namespace Flarum\Http;
 
+use Flarum\Database\ConnectionFailure;
 use Flarum\Foundation\ErrorHandling\LogReporter;
 use Flarum\Foundation\SiteInterface;
 use Illuminate\Contracts\Container\Container;
@@ -22,6 +23,8 @@ use Throwable;
 
 readonly class Server
 {
+    private const UNAVAILABLE_MESSAGE = 'This forum is temporarily unavailable. Please try again in a moment.';
+
     public function __construct(
         private SiteInterface $site
     ) {
@@ -56,16 +59,24 @@ readonly class Server
         try {
             return $this->site->bootApp()->getRequestHandler();
         } catch (Throwable $e) {
+            // A database that refuses connections for now (e.g. max_user_connections reached)
+            // gets a 503, so crawlers, CDNs and monitors treat it as temporary.
+            $unavailable = ConnectionFailure::isTemporary($e);
+
             // Apply response code first so whatever happens, it's set before anything is printed
-            http_response_code(500);
+            http_response_code($unavailable ? 503 : 500);
+
+            if ($unavailable) {
+                header('Retry-After: 60');
+            }
 
             try {
-                $this->cleanBootExceptionLog($e);
-            } catch (Throwable $e) {
+                $this->cleanBootExceptionLog($e, $unavailable);
+            } catch (Throwable) {
                 // Ignore errors in logger. The important goal is to log the original error
             }
 
-            $this->fallbackBootExceptionLog($e);
+            $this->fallbackBootExceptionLog($e, $unavailable);
         }
     }
 
@@ -77,7 +88,7 @@ readonly class Server
      * or if there is a filesystem error.
      * @throws Throwable
      */
-    private function cleanBootExceptionLog(Throwable $error): void
+    private function cleanBootExceptionLog(Throwable $error, bool $unavailable): void
     {
         $container = resolve(Container::class);
 
@@ -106,7 +117,9 @@ ERROR;
             // then instantiate LogReporter through the container for automatic dependency injection
             resolve(LogReporter::class)->report($error);
 
-            echo 'Flarum encountered a boot error. Details have been logged to the Flarum log file.';
+            echo $unavailable
+                ? self::UNAVAILABLE_MESSAGE
+                : 'Flarum encountered a boot error. Details have been logged to the Flarum log file.';
             exit(1);
         }
     }
@@ -117,9 +130,11 @@ ERROR;
      *
      * @throws Throwable
      */
-    private function fallbackBootExceptionLog(Throwable $error): void
+    private function fallbackBootExceptionLog(Throwable $error, bool $unavailable): void
     {
-        echo 'Flarum encountered a boot error. Details have been logged to the system PHP log file.<br />';
+        echo $unavailable
+            ? self::UNAVAILABLE_MESSAGE.'<br />'
+            : 'Flarum encountered a boot error. Details have been logged to the system PHP log file.<br />';
 
         // Throwing the exception ensures it will be visible with PHP display_errors=On
         // but invisible if that feature is turned off

@@ -128,8 +128,10 @@ export default class ForgotPasswordModal<CustomAttrs extends IForgotPasswordModa
   onerror(error: RequestError) {
     if (error.status === 404 && error.alert) {
       error.alert.content = app.translator.trans('core.forum.forgot_password.not_found_message');
+    } else if (error.status === 429 && error.alert) {
+      error.alert.content = app.translator.trans('core.forum.forgot_password.too_many_requests_message');
     }
 
-    super.onerror(error);
+    return super.onerror(error);
   }
 }

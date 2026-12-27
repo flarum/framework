@@ -47,6 +47,7 @@ class EditPostWithEmptyContentTest extends TestCase
             ],
             Post::class => [
                 ['id' => 1, 'number' => 1, 'discussion_id' => 1, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Original content</p></t>'],
+                ['id' => 2, 'number' => 2, 'discussion_id' => 1, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => null],
             ],
         ]);
     }
@@ -67,9 +68,27 @@ class EditPostWithEmptyContentTest extends TestCase
             ])
         );
 
-        // Must not be a 500 — reading $post->content in the Saving listener must not
-        // throw a TypeError when content is null (the empty string is stored as null).
-        $this->assertNotEquals(500, $response->getStatusCode());
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
+    }
+
+    #[Test]
+    public function saving_a_post_stored_without_content_does_not_fail(): void
+    {
+        // Imported posts can have no content: the Saving listener reads it as null.
+        $response = $this->send(
+            $this->request('PATCH', '/api/posts/2', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'data' => [
+                        'attributes' => [
+                            'isHidden' => true,
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
     }
 
     #[Test]
@@ -88,6 +107,6 @@ class EditPostWithEmptyContentTest extends TestCase
             ])
         );
 
-        $this->assertNotEquals(500, $response->getStatusCode());
+        $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
     }
 }

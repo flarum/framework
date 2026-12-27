@@ -111,4 +111,22 @@ class RegisterTest extends TestCase
 
         $this->assertEquals(201, $response->getStatusCode(), $response->getBody()->getContents());
     }
+
+    #[Test]
+    public function registering_with_a_blank_nickname_sets_none()
+    {
+        $response = $this->send(
+            $this->request('POST', '/register', [
+                'json' => [
+                    'nickname' => '   ',
+                    'username' => 'test',
+                    'password' => 'too-obscure',
+                    'email' => 'test@machine.local',
+                ]
+            ])
+        );
+
+        $this->assertEquals(201, $response->getStatusCode(), $response->getBody()->getContents());
+        $this->assertNull(User::where('username', 'test')->firstOrFail()->nickname);
+    }
 }

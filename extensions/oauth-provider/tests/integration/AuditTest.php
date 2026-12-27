@@ -162,7 +162,7 @@ class AuditTest extends TestCase
 
         // The member disconnects the application in another tab as the new
         // approval is recorded: it merges into a consent that is gone.
-        $this->onNextConsentSave(fn () => Consent::revokeAllFor(2));
+        $this->onNextConsentSave(fn (): bool => Consent::revokeAllFor(2));
 
         $params = $this->redirectParams($this->authorize($this->authorizeQuery(['scope' => 'openid profile']), $login));
 

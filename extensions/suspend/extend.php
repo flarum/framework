@@ -43,9 +43,9 @@ return [
         ->fields(UserResourceFields::class),
 
     (new Extend\ApiResource(Resource\ForumResource::class))
-        ->fields(fn () => [
+        ->fields(fn (): array => [
             Schema\Boolean::make('canSuspendUsers')
-                ->get(fn (object $model, Context $context) => $context->getActor()->hasPermission('user.suspend')),
+                ->get(fn (object $model, Context $context): bool => $context->getActor()->hasPermission('user.suspend')),
         ]),
 
     new Extend\Locales(__DIR__.'/locale'),
@@ -73,13 +73,13 @@ return [
         ->namespace('flarum-suspend', __DIR__.'/views'),
 
     (new Extend\Conditional())
-        ->whenExtensionEnabled('flarum-audit', fn () => [
+        ->whenExtensionEnabled('flarum-audit', fn (): array => [
             (new \Flarum\Audit\Extend\Audit())
                 ->group('flarum-suspend')
-                ->listen(Suspended::class, 'user.suspended', fn ($e) => array_merge(
+                ->listen(Suspended::class, 'user.suspended', fn ($e): array => array_merge(
                     ['user_id' => $e->user->id],
                     $e->user->suspended_until ? ['until' => $e->user->suspended_until->toIso8601String()] : []
                 ))
-                ->listen(Unsuspended::class, 'user.unsuspended', fn ($e) => ['user_id' => $e->user->id]),
+                ->listen(Unsuspended::class, 'user.unsuspended', fn ($e): array => ['user_id' => $e->user->id]),
         ]),
 ];

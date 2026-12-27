@@ -68,7 +68,7 @@ class StickyExcerptTest extends TestCase
         $table = preg_quote($db->getTablePrefix().'posts', '/');
         $postsQueries = array_values(array_filter(
             array_column($db->getQueryLog(), 'query'),
-            fn (string $sql) => (bool) preg_match('/^select [^(]*? from '.$table.'\b/', str_replace(['`', '"'], '', $sql))
+            fn (string $sql): bool => (bool) preg_match('/^select [^(]*? from '.$table.'\b/', str_replace(['`', '"'], '', $sql))
         ));
         $db->flushQueryLog();
 
@@ -80,7 +80,7 @@ class StickyExcerptTest extends TestCase
     {
         [$body] = $this->listDiscussions();
 
-        $includedPosts = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'posts');
+        $includedPosts = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'posts');
 
         // Serializing an included post renders its full HTML through the
         // formatter and runs its visibility policies — for a plain-text
@@ -105,6 +105,67 @@ class StickyExcerptTest extends TestCase
         // Non-sticky rows don't pay for or expose an excerpt.
         $this->assertArrayNotHasKey('firstPostExcerpt', $byId['2']);
         $this->assertArrayNotHasKey('firstPostExcerpt', $byId['3']);
+    }
+
+    protected function excerptFor(string $content): ?string
+    {
+        $this->database()->table('posts')->where('id', 1)->update(['content' => $content]);
+
+        [$body] = $this->listDiscussions();
+
+        $byId = [];
+        foreach ($body['data'] as $discussion) {
+            $byId[$discussion['id']] = $discussion['attributes'];
+        }
+
+        return $byId['1']['firstPostExcerpt'] ?? null;
+    }
+
+    #[Test]
+    public function mentions_and_self_closing_bbcodes_read_like_the_rendered_post(): void
+    {
+        // Both tags hold their own source as text, which stripping alone
+        // leaves behind.
+        $this->assertSame(
+            'Hi @admin, welcome',
+            $this->excerptFor('<r><p>Hi <USERMENTION displayname="Karl" id="1">@"Karl"#1</USERMENTION>, welcome <UPL-IMAGE-PREVIEW url="https://example.com/a.png" uuid="abc">[upl-image-preview uuid=abc url=https://example.com/a.png]</UPL-IMAGE-PREVIEW></p></r>')
+        );
+    }
+
+    #[Test]
+    public function formatted_text_that_looks_like_a_bbcode_is_kept(): void
+    {
+        $this->assertSame(
+            '[b] is for bold',
+            $this->excerptFor('<r><p><B><s>**</s>[b] is for bold<e>**</e></B></p></r>')
+        );
+    }
+
+    #[Test]
+    public function post_and_group_mentions_read_as_their_name(): void
+    {
+        $this->assertSame(
+            'Thanks admin and @Mods',
+            $this->excerptFor('<r><p>Thanks <POSTMENTION discussionid="1" displayname="admin" id="1" number="1">@"admin"#p1</POSTMENTION> and <GROUPMENTION groupname="Mods" id="4">@"Mods"#g4</GROUPMENTION></p></r>')
+        );
+    }
+
+    #[Test]
+    public function tag_mentions_keep_their_source(): void
+    {
+        $this->assertSame(
+            'See #support please',
+            $this->excerptFor('<r><p>See<TAGMENTION id="1" slug="support" tagname="Support"> #support</TAGMENTION> please</p></r>')
+        );
+    }
+
+    #[Test]
+    public function mentions_without_a_saved_name_read_as_their_name(): void
+    {
+        $this->assertSame(
+            'Hi @admin and admin',
+            $this->excerptFor('<r><p>Hi <USERMENTION id="1" username="toby">@toby</USERMENTION> and <POSTMENTION discussionid="1" id="2" number="2" username="toby">@toby#2</POSTMENTION></p></r>')
+        );
     }
 
     #[Test]
@@ -153,7 +214,7 @@ class StickyExcerptTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
         $body = json_decode($response->getBody()->getContents(), true);
 
-        $includedPosts = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'posts');
+        $includedPosts = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'posts');
         $this->assertCount(3, $includedPosts, 'All three first posts must be included when explicitly requested.');
 
         foreach ($body['data'] as $discussion) {
@@ -181,7 +242,7 @@ class StickyExcerptTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
 
         $body = json_decode($response->getBody()->getContents(), true);
-        $discussions = array_values(array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'discussions'));
+        $discussions = array_values(array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'discussions'));
 
         $this->assertNotEmpty($discussions);
         $this->assertSame('Welcome to the forum everyone', $discussions[0]['attributes']['firstPostExcerpt'] ?? null);

@@ -10,6 +10,7 @@
 namespace Flarum\Api;
 
 use Closure;
+use Flarum\Http\UrlGenerator;
 use Illuminate\Support\Collection;
 use RuntimeException;
 use Tobyz\JsonApiServer\Context;
@@ -58,6 +59,13 @@ class Serializer extends \Tobyz\JsonApiServer\Serializer
      */
     private array $models = [];
 
+    /**
+     * The URL of the API, which the links of the resources point to. The API
+     * path is stripped from the request before it reaches the endpoints, so it
+     * can't come from there.
+     */
+    private ?string $apiUrl = null;
+
     public function __construct(Context $context)
     {
         $this->context = $context->withSerializer($this);
@@ -103,7 +111,7 @@ class Serializer extends \Tobyz\JsonApiServer\Serializer
                 'type' => $type,
                 'id' => $id,
                 'links' => [
-                    'self' => "{$context->api->basePath}/$type/$id",
+                    'self' => ($this->apiUrl ??= resolve(UrlGenerator::class)->to('api')->base())."/$type/$id",
                 ],
             ];
         }

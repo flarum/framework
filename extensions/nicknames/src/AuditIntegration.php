@@ -71,8 +71,11 @@ class AuditIntegration
     {
         $attributes = (array) Arr::get($event->data, 'attributes');
 
-        if (isset($attributes['nickname']) && $event->user->isDirty('nickname')) {
-            $this->originalNickname = $event->user->getOriginal('nickname');
+        $old = $event->user->getOriginal('nickname');
+
+        // Null and an empty string both mean no nickname.
+        if (array_key_exists('nickname', $attributes) && ($old ?: null) !== ($event->user->nickname ?: null)) {
+            $this->originalNickname = $old;
         } else {
             // Reset in case other user operations happen during the same lifecycle, we don't need multiple logs.
             $this->originalNickname = false;

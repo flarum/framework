@@ -1,5 +1,5 @@
 import app from '../../admin/app';
-import DefaultResolver from '../../common/resolvers/DefaultResolver';
+import TabbedPageResolver from './TabbedPageResolver';
 import ExtensionPage, { ExtensionPageAttrs } from '../components/ExtensionPage';
 
 /**
@@ -9,17 +9,8 @@ import ExtensionPage, { ExtensionPageAttrs } from '../components/ExtensionPage';
 export default class ExtensionPageResolver<
   Attrs extends ExtensionPageAttrs = ExtensionPageAttrs,
   RouteArgs extends Record<string, unknown> = {},
-> extends DefaultResolver<Attrs, ExtensionPage<Attrs>, RouteArgs> {
+> extends TabbedPageResolver<Attrs, ExtensionPage<Attrs>, RouteArgs> {
   static extension: string | null = null;
-
-  /**
-   * Switching tabs (`?tab=`) keeps the page, and any unsaved changes on it.
-   */
-  makeKey(): string {
-    const { tab, ...params } = m.route.param();
-
-    return this.routeName + JSON.stringify(params);
-  }
 
   onmatch(args: Attrs & RouteArgs, requestedPath: string, route: string) {
     const extensionPage = app.registry.getPage<Attrs>(args.id);

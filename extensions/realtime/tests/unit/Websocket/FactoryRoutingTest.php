@@ -18,6 +18,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Ratchet\ConnectionInterface;
+use Ratchet\RFC6455\Messaging\Frame;
+use Ratchet\RFC6455\Messaging\Message;
 use Ratchet\RFC6455\Messaging\MessageInterface;
 
 /**
@@ -87,7 +89,7 @@ class FactoryRoutingTest extends TestCase
             ->getMock();
 
         $channel->method('hasConnection')
-            ->willReturnCallback(fn (ConnectionInterface $c) => $senderSubscribed && $c === $sender);
+            ->willReturnCallback(fn (ConnectionInterface $c): bool => $senderSubscribed && $c === $sender);
 
         $manager = $this->createStub(Manager::class);
         $manager->method('find')
@@ -222,5 +224,22 @@ class FactoryRoutingTest extends TestCase
         ]);
 
         Factory::forMessage($frame, $connection, $manager)->respond();
+    }
+
+    #[Test]
+    public function unknown_protocol_events_leave_nothing_behind(): void
+    {
+        $connection = $this->connection('1.1');
+        $manager = $this->createStub(Manager::class);
+        $before = memory_get_usage();
+
+        for ($i = 0; $i < 200; $i++) {
+            $message = new Message();
+            $message->addFrame(new Frame(json_encode(['event' => "pusher:$i".str_repeat('a', 10000)])));
+            Factory::forMessage($message, $connection, $manager)->respond();
+        }
+
+        // Together they are 2 MB.
+        $this->assertLessThan(1024 * 1024, memory_get_usage() - $before);
     }
 }

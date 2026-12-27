@@ -32,7 +32,7 @@ class CustomEndpointTest extends TestCase
 
         $this->extend(
             (new Extend\ApiResource(GroupResource::class))
-                ->endpoints(fn () => [
+                ->endpoints(fn (): array => [
                     Update::make('profile.save')->route('PATCH', '/{id}/profile')->admin(),
                     Update::make('replace')->route('PUT', '/{id}/replace')->admin(),
                     UpdateWithValidationOverride::make('override')->route('PATCH', '/{id}/override')->admin(),

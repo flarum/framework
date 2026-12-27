@@ -47,7 +47,7 @@ class FrontendPreloadTest extends TestCase
         $this->extend(
             (new Extend\Frontend('forum'))
                 ->preloads(
-                    array_map(function ($url) {
+                    array_map(function ($url): array {
                         return ['href' => $url];
                     }, $urls)
                 )
@@ -70,8 +70,8 @@ class FrontendPreloadTest extends TestCase
 
         $this->extend(
             (new Extend\Frontend('forum'))
-                ->preloads(function () use ($urls) {
-                    return array_map(function ($url) {
+                ->preloads(function () use ($urls): array {
+                    return array_map(function ($url): array {
                         return ['href' => $url];
                     }, $urls);
                 })

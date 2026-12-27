@@ -5,6 +5,7 @@ import extractText from 'flarum/common/utils/extractText';
 import highlight from 'flarum/common/helpers/highlight';
 import KeyboardNavigatable from 'flarum/common/utils/KeyboardNavigatable';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
+import Placeholder from 'flarum/common/components/Placeholder';
 import FormModal from 'flarum/common/components/FormModal';
 import Stream from 'flarum/common/utils/Stream';
 
@@ -66,6 +67,7 @@ export default class TagSelectionModal<
   CustomState extends ITagSelectionModalState = ITagSelectionModalState,
 > extends FormModal<CustomAttrs, CustomState> {
   protected loading = true;
+  protected loadFailed = false;
   protected tags!: Tag[];
   protected selected: Tag[] = [];
   protected bypassReqs: boolean = false;
@@ -108,23 +110,31 @@ export default class TagSelectionModal<
       .onSelect(this.select.bind(this), true)
       .onRemove(() => this.selected.splice(this.selected.length - 1, 1));
 
-    app.tagList.load(['parent']).then((tags: Tag[]) => {
-      this.loading = false;
+    app.tagList.load(['parent']).then(
+      (tags: Tag[]) => {
+        this.loading = false;
 
-      if (this.attrs.selectableTags) {
-        tags = this.attrs.selectableTags(tags);
+        if (this.attrs.selectableTags) {
+          tags = this.attrs.selectableTags(tags);
+        }
+
+        this.tags = sortTags(tags);
+
+        if (this.attrs.selectedTags) {
+          this.attrs.selectedTags.map(this.addTag.bind(this));
+        }
+
+        this.indexTag = tags[0];
+
+        m.redraw();
+      },
+      () => {
+        this.loading = false;
+        this.loadFailed = true;
+
+        m.redraw();
       }
-
-      this.tags = sortTags(tags);
-
-      if (this.attrs.selectedTags) {
-        this.attrs.selectedTags.map(this.addTag.bind(this));
-      }
-
-      this.indexTag = tags[0];
-
-      m.redraw();
-    });
+    );
   }
 
   className() {
@@ -144,6 +154,14 @@ export default class TagSelectionModal<
   }
 
   content() {
+    if (this.loadFailed) {
+      return (
+        <div className="Modal-body">
+          <Placeholder text={app.translator.trans('core.lib.error.generic_message')} />
+        </div>
+      );
+    }
+
     if (this.loading || !this.tags) {
       return <LoadingIndicator />;
     }

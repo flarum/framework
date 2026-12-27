@@ -11,19 +11,24 @@ namespace Flarum\ExtensionManager;
 
 use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\ExtensionManager\Discover\AbandonedList;
+use Flarum\ExtensionManager\Host\AfterResponse;
 use Flarum\ExtensionManager\Host\StorageDir;
+use Flarum\ExtensionManager\Run\Continuation;
 use Flarum\ExtensionManager\Run\Drivers;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\StepsFactory;
 use Flarum\ExtensionManager\Work\ComposerStepsFactory;
 use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\Foundation\Config;
+use Flarum\Foundation\Event\ApplicationBooted;
 use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Contracts\Events\Dispatcher as Events;
 use Illuminate\Contracts\Queue\Factory as QueueFactory;
 
 class ExtensionManagerServiceProvider extends AbstractServiceProvider
@@ -63,23 +68,25 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
          * its own classes: Flarum binds no client of its own, and this must
          * not become one for every other extension.
          */
-        $this->container->singleton('flarum-extension-manager.http', fn () => new Client());
+        $this->container->singleton('flarum-extension-manager.http', fn (): Client => new Client());
 
         $this->container
             ->when(self::NEEDS_HTTP)
             ->needs(ClientInterface::class)
             ->give(fn ($container) => $container->make('flarum-extension-manager.http'));
 
-        $this->container->singleton(RunStore::class, function ($container) {
+        $this->container->singleton(RunStore::class, function ($container): RunStore {
             /*
              * Under storage/, which is already writable, already excluded from
              * the web root, and already backed up with the rest of the site. A
              * run's state is not secret but it is not public either.
              */
-            return new RunStore($container->make(TranslatorInterface::class), StorageDir::of($container->make(Paths::class)->storage).'/runs');
+            $paths = $container->make(Paths::class);
+
+            return new RunStore($container->make(TranslatorInterface::class), StorageDir::of($paths->storage).'/runs', $paths->vendor);
         });
 
-        $this->container->singleton(Drivers::class, function ($container) {
+        $this->container->singleton(Drivers::class, function ($container): Drivers {
             return new Drivers(
                 $container->make(TranslatorInterface::class),
                 $container->make(QueueFactory::class),
@@ -99,7 +106,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
          *
          * Handing the id in at step() time removes the question entirely.
          */
-        $this->container->singleton(StepsFactory::class, function ($container) {
+        $this->container->singleton(StepsFactory::class, function ($container): ComposerStepsFactory {
             /*
              * Config is REQUIRED here, and this line is why.
              *
@@ -117,7 +124,7 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
                 $container->make(Config::class),
                 $container->make('flarum-extension-manager.http'),
                 // Not fetched: the plan is made after Composer rewrote the manifests, where waiting on GitHub is a risk.
-                fn () => AbandonedList::fromCore($container->make(AbandonedExtensionsFetcher::class), fetch: false)
+                fn (): AbandonedList => AbandonedList::fromCore($container->make(AbandonedExtensionsFetcher::class), fetch: false)
             );
         });
 
@@ -127,16 +134,43 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
          * at once — without this they both read the same index and a package is
          * applied twice.
          */
-        $this->container->singleton(StepRunner::class, function ($container) {
+        $this->container->singleton(StepRunner::class, function ($container): StepRunner {
             $storage = $container->make(Paths::class)->storage;
 
             return new StepRunner(
                 $container->make(TranslatorInterface::class),
                 $container->make(RunStore::class),
                 $container->make(StepsFactory::class),
-                fn () => time(),
+                fn (): int => time(),
                 StorageDir::of($storage).'/locks'
             );
+        });
+    }
+
+    /** What waits for a web request: a run that ended to announce, one nobody drives to carry on. A stat for each otherwise. */
+    public function boot(): void
+    {
+        if (PHP_SAPI === 'cli') {
+            return;
+        }
+
+        $runs = StorageDir::of($this->container->make(Paths::class)->storage).'/runs';
+
+        $this->announceEnds($runs);
+
+        if (AfterResponse::canFinishEarly() && ($id = Continuation::due($runs, time())) !== null) {
+            $this->container->make(Continuation::class)->afterResponse($id, $runs);
+        }
+    }
+
+    protected function announceEnds(string $runs): void
+    {
+        // Once everybody listens: a forum that fails to boot has nobody to tell.
+        $this->container->make(Events::class)->listen(ApplicationBooted::class, function () use ($runs): void {
+            // Only the one seen here: this request may undo it, and then has files of both versions loaded.
+            if (($ended = RunStore::ended($runs)) !== null && is_writable($runs)) {
+                AfterResponse::run(fn () => $this->container->make(RunAnnouncer::class)->announceEnded($ended));
+            }
         });
     }
 }

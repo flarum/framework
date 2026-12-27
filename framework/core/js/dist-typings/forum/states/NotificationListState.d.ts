@@ -1,8 +1,9 @@
-import PaginatedListState from '../../common/states/PaginatedListState';
+import PaginatedListState, { type PaginatedListRequestParams } from '../../common/states/PaginatedListState';
 import Notification from '../../common/models/Notification';
 export default class NotificationListState extends PaginatedListState<Notification> {
     constructor();
     get type(): string;
+    protected requestParams(): PaginatedListRequestParams;
     /**
      * Load the next page of notification results.
      */

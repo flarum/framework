@@ -39,7 +39,6 @@ class User implements ExtenderInterface
      *
      * @param string $identifier: Identifier for avatar driver. E.g. 'gravatar' for GravatarDriver
      * @param class-string<\Flarum\User\Avatar\DriverInterface> $driver: ::class attribute of driver class, which must implement Flarum\User\Avatar\DriverInterface
-     * @return self
      */
     public function avatarDriver(string $identifier, string $driver): self
     {
@@ -83,15 +82,15 @@ class User implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.user.display_name.supported_drivers', function ($existingDrivers) {
+        $container->extend('flarum.user.display_name.supported_drivers', function ($existingDrivers): array {
             return array_merge($existingDrivers, $this->displayNameDrivers);
         });
 
-        $container->extend('flarum.user.avatar.supported_drivers', function ($existingDrivers) {
+        $container->extend('flarum.user.avatar.supported_drivers', function ($existingDrivers): array {
             return array_merge($existingDrivers, $this->avatarDrivers);
         });
 
-        $container->extend('flarum.user.group_processors', function ($existingRelations) {
+        $container->extend('flarum.user.group_processors', function ($existingRelations): array {
             return array_merge($existingRelations, $this->groupProcessors);
         });
 

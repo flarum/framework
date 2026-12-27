@@ -82,6 +82,14 @@ class IndexTypingTagAuthTest extends TestCase
     }
 
     #[Test]
+    public function user_who_sees_too_few_tags_to_open_any_discussion_cannot_authorize(): void
+    {
+        $this->setting('flarum-tags.min_secondary_tags', '9');
+
+        $this->assertSame(403, $this->authorize(2, 2));
+    }
+
+    #[Test]
     public function guest_cannot_authorize_a_restricted_tag_channel(): void
     {
         $this->assertSame(403, $this->authorize(2, null));

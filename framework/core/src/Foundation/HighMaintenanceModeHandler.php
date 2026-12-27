@@ -39,8 +39,10 @@ class HighMaintenanceModeHandler implements RequestHandlerInterface
         return new JsonResponse(
             [
                 'errors' => [
-                    'status' => '503',
-                    'title' => self::MESSAGE
+                    [
+                        'status' => '503',
+                        'title' => self::MESSAGE,
+                    ],
                 ],
             ],
             503,

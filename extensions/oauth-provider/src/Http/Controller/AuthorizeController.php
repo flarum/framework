@@ -556,7 +556,7 @@ class AuthorizeController implements RequestHandlerInterface
     {
         $pairs = array_filter(
             $query === '' ? [] : explode('&', $query),
-            fn (string $pair) => urldecode(explode('=', $pair, 2)[0]) !== $name
+            fn (string $pair): bool => urldecode(explode('=', $pair, 2)[0]) !== $name
         );
 
         $pairs[] = rawurlencode($name).'='.rawurlencode($value);

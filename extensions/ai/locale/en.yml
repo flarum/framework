@@ -163,7 +163,7 @@ flarum-ai:
     # These translations are used by the check that replies reach the browser as they're written.
     streaming:
       again_button: Check Again
-      buffered_text: "This server holds streamed replies back and sends them only once they're finished, so features that write replies as they arrive show them only at the end. Turn off buffering for this site wherever it's on: PHP's output_buffering or zlib.output_compression, Apache's mod_deflate (or flushpackets=on for PHP-FPM behind mod_proxy_fcgi), nginx's fastcgi_buffering or proxy_buffering, or a proxy or CDN in front of the site."
+      buffered_text: "This server holds streamed replies back and sends them only once they're finished, so features that write replies as they arrive show them only at the end. Turn off buffering for this site wherever it's on: PHP's output_buffering, Apache's mod_proxy_fcgi in front of PHP-FPM (set flushpackets=on), nginx's fastcgi_buffering or proxy_buffering, or a proxy or CDN in front of the site."
       checking_text: Checking whether replies reach the browser as they're written…
       failed_text: The check couldn't run. Try again.
       label: Streamed replies

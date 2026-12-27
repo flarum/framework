@@ -29,6 +29,10 @@ class ReferrerPolicyHeader implements Middleware
     {
         $response = $handler->handle($request);
 
+        if ($response->hasHeader('Referrer-Policy')) {
+            return $response;
+        }
+
         return $response->withAddedHeader('Referrer-Policy', $this->policy);
     }
 }

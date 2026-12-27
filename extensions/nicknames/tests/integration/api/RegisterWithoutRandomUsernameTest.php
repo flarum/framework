@@ -12,8 +12,10 @@ namespace Flarum\Nicknames\Tests\Integration\Api;
 use Flarum\Extend;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\RegistrationToken;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 
 class RegisterWithoutRandomUsernameTest extends TestCase
 {
@@ -92,5 +94,66 @@ class RegisterWithoutRandomUsernameTest extends TestCase
         // Should use the provided username
         $this->assertEquals('johndoe', $user->username);
         $this->assertEquals('John Doe', $user->nickname);
+    }
+
+    #[Test]
+    public function missing_username_is_reported_as_required()
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/users', [
+                'json' => [
+                    'data' => [
+                        'attributes' => [
+                            'email' => 'john@example.com',
+                            'password' => 'secure_password_123',
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertEquals([
+            [
+                'status' => '422',
+                'code' => 'validation_error',
+                'source' => ['pointer' => '/data/attributes/username'],
+                'detail' => 'The username field is required.',
+            ],
+        ], json_decode($body, true)['errors']);
+    }
+
+    #[Test]
+    public function username_can_come_from_the_registration_token()
+    {
+        $response = $this->registerWithToken(['username' => 'provided', 'email' => 'provided@example.com']);
+
+        $body = $response->getBody()->getContents();
+
+        $this->assertEquals(201, $response->getStatusCode(), $body);
+        $this->assertEquals('provided', User::find(json_decode($body, true)['data']['id'])->username);
+    }
+
+    private function registerWithToken(array $provided): ResponseInterface
+    {
+        // The token is saved through the app's database connection.
+        $this->app();
+
+        $token = RegistrationToken::generate('facebook', '1234', $provided, []);
+        $token->save();
+
+        return $this->send(
+            $this->request('POST', '/api/users', [
+                'json' => [
+                    'data' => [
+                        'attributes' => [
+                            'token' => $token->token,
+                        ],
+                    ],
+                ],
+            ])
+        );
     }
 }

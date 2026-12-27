@@ -156,6 +156,34 @@ describe('opening the messages page', () => {
 
     expect((instance.hero() as any).attrs.dialog).toBe(dialog);
   });
+
+  it('heads a conversation the address names as loading until it has', () => {
+    const instance = page() as any;
+    instance.currentDialogId = '1';
+
+    expect((instance.hero() as any).attrs.loading).toBe(true);
+
+    instance.selectedDialog(dialog);
+    expect((instance.hero() as any).attrs.loading).toBe(false);
+  });
+
+  it('heads the list as the list', () => {
+    expect((page() as any).hero().attrs.loading).toBe(false);
+  });
+
+  it('heads a conversation the address names as loading before the list has loaded', () => {
+    const current = app.current;
+    (app.dialogs as any).pages = [];
+    jest.spyOn(m.route, 'param').mockImplementation(((key: string) => ({ id: '1' } as any)[key]) as any);
+    jest.spyOn(app.dialogs, 'refresh').mockReturnValue(new Promise(() => {}));
+
+    const instance = page() as any;
+    instance.oninit({ attrs: {} });
+
+    expect(instance.hero().attrs.loading).toBe(true);
+    expect((instance.view() as any).attrs.className).toContain('MessagesPage--dialog');
+    app.current = current;
+  });
 });
 
 describe('the messages page, for a guest', () => {

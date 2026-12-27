@@ -9,8 +9,9 @@
 
 use Flarum\Realtime\Websocket\Connection;
 use Flarum\Realtime\Websocket\Logger\WebsocketLogger;
+use Flarum\Realtime\Websocket\Server\WsServer;
+use Flarum\Realtime\Websocket\Settings;
 use Ratchet\WebSocket\MessageComponentInterface;
-use Ratchet\WebSocket\WsServer;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 
@@ -23,7 +24,7 @@ function addRoute(RouteCollection $routes, string $method, string $uri, string $
             $action = WebsocketLogger::decorate($action);
         }
 
-        $action = new WsServer($action);
+        $action = new WsServer($action, resolve(Settings::class)->maxMessageSize * 1024);
     }
 
     $routes->add($uri, new Route($uri, ['_controller' => $action], [], [], null, [], [$method]));

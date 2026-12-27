@@ -39,10 +39,6 @@ class UserData implements ExtenderInterface
      * Register a new data type.
      *
      * Must be a class that implements Flarum\Gdpr\Contracts\DataType.
-     *
-     * @param string $type
-     *
-     * @return self
      */
     public function addType(string $type): self
     {
@@ -53,10 +49,6 @@ class UserData implements ExtenderInterface
 
     /**
      * Removes a data type from exports.
-     *
-     * @param string $type
-     *
-     * @return self
      */
     public function removeType(string $type): self
     {
@@ -69,8 +61,6 @@ class UserData implements ExtenderInterface
      * Removes one or multiple user table columns from exports.
      *
      * @param string|string[] $columns
-     *
-     * @return self
      */
     public function removeUserColumns($columns): self
     {
@@ -87,8 +77,6 @@ class UserData implements ExtenderInterface
      * anonymization logic. Use this method only for PII fields that don't belong to any type.
      *
      * @param string|string[] $keys
-     *
-     * @return self
      */
     public function addPiiKeysForSerialization($keys): self
     {

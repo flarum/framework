@@ -90,14 +90,16 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
      * On the initial page load, Content\Discussion embeds the requested page of
      * posts in the preloaded document (for a post link, the page that contains
      * the post; it needs them for the noscript content anyway), and `preloadedApiDocument()` has already pushed them into
-     * the store by the time this runs. Returns the longest run of posts that is
-     * contiguous in stream order: stray posts pulled in by other relationships
-     * (e.g. extension includes) must not corrupt the visible window — that
-     * non-contiguity is what caused #4137. API show responses (post-#4067)
-     * include no posts page, so for in-app navigation this returns an empty
-     * array and the stream fetches as before.
+     * the store by the time this runs. `pagePostIds` (the document's) tell that page
+     * from posts that other relationships included, which can be next to it or
+     * a longer run. Returns the page's longest run of posts that is contiguous in
+     * stream order, as a gap would corrupt the visible window (#4137).
      */
-    preloadedNearPage(discussion: ApiResponseSingle<Discussion>): Post[];
+    preloadedNearPage(discussion: ApiResponseSingle<Discussion>, pagePostIds?: string[]): Post[];
+    /**
+     * Tell the stream which of the document's posts aren't from its page of posts.
+     */
+    protected markIncludedPosts(discussion: ApiResponseSingle<Discussion>): void;
     /**
      * Build an item list for the contents of the sidebar.
      */

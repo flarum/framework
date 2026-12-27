@@ -48,7 +48,7 @@ class ListAnnouncementsController implements RequestHandlerInterface
         $announcements = $this->cache->flexible(
             self::CACHE_KEY,
             [self::CACHE_FRESH_TTL, self::CACHE_STALE_TTL],
-            function () {
+            function (): ?array {
                 try {
                     return $this->fetcher->fetch();
                 } catch (\RuntimeException) {

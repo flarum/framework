@@ -99,6 +99,23 @@ class ListWithFulltextSearchTest extends TestCase
         $this->assertEqualsCanonicalizing(['1'], $this->searchPosts('lightsail'));
     }
 
+    #[Test]
+    public function a_quoted_phrase_is_found_exactly()
+    {
+        $this->assertEquals(['1'], $this->searchPosts('"lightsail in text"'));
+        $this->assertEquals([], $this->searchPosts('"text lightsail"'));
+        $this->assertEquals(['1'], $this->searchPosts('text "lightsail in"'));
+    }
+
+    #[Test]
+    public function a_quoted_phrase_is_found_exactly_in_cjk_mode()
+    {
+        $this->app()->getContainer()->make(SettingsRepositoryInterface::class)->set('search_cjk_mode', '1');
+
+        $this->assertEquals(['3'], $this->searchPosts('"中文"'));
+        $this->assertEquals([], $this->searchPosts('"text lightsail"'));
+    }
+
     /**
      * @return string[]
      */

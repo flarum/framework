@@ -18,6 +18,7 @@ use Flarum\Group\Group;
 use Flarum\Group\PermissionCache;
 use Flarum\Http\Access\AccessTokenPolicy;
 use Flarum\Http\AccessToken;
+use Flarum\Locale\LocaleManager;
 use Flarum\Post\Access\PostPolicy;
 use Flarum\Post\Post;
 use Flarum\Settings\SettingsRepositoryInterface;
@@ -45,11 +46,11 @@ class UserServiceProvider extends AbstractServiceProvider
         $this->registerAvatarDrivers();
         $this->registerPasswordCheckers();
 
-        $this->container->singleton('flarum.user.group_processors', function () {
+        $this->container->singleton('flarum.user.group_processors', function (): array {
             return [];
         });
 
-        $this->container->singleton('flarum.policies', function () {
+        $this->container->singleton('flarum.policies', function (): array {
             return [
                 Access\AbstractPolicy::GLOBAL => [],
                 AccessToken::class => [AccessTokenPolicy::class],
@@ -60,7 +61,7 @@ class UserServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->extend('flarum.api.throttlers', function (array $throttlers, Container $container) {
+        $this->container->extend('flarum.api.throttlers', function (array $throttlers, Container $container): array {
             $throttlers['emailChangeTimeout'] = $container->make(EmailChangeThrottler::class);
             $throttlers['emailActivationTimeout'] = $container->make(EmailActivationThrottler::class);
             $throttlers['passwordResetTimeout'] = $container->make(PasswordResetThrottler::class);
@@ -72,7 +73,7 @@ class UserServiceProvider extends AbstractServiceProvider
 
     protected function registerDisplayNameDrivers(): void
     {
-        $this->container->singleton('flarum.user.display_name.supported_drivers', function () {
+        $this->container->singleton('flarum.user.display_name.supported_drivers', function (): array {
             return [
                 'username' => UsernameDriver::class,
             ];
@@ -95,7 +96,7 @@ class UserServiceProvider extends AbstractServiceProvider
 
     protected function registerAvatarDrivers(): void
     {
-        $this->container->singleton('flarum.user.avatar.supported_drivers', function () {
+        $this->container->singleton('flarum.user.avatar.supported_drivers', function (): array {
             return [
                 'default' => AvatarDefaultDriver::class,
             ];
@@ -116,7 +117,7 @@ class UserServiceProvider extends AbstractServiceProvider
 
     protected function registerPasswordCheckers(): void
     {
-        $this->container->singleton('flarum.user.password_checkers', function (Container $container) {
+        $this->container->singleton('flarum.user.password_checkers', function (Container $container): array {
             return [
                 'standard' => function (User $user, #[\SensitiveParameter] $password) use ($container) {
                     if ($container->make('hash')->check($password, $user->password)) {
@@ -150,9 +151,18 @@ class UserServiceProvider extends AbstractServiceProvider
         $events->subscribe(UserMetadataUpdater::class);
         $events->subscribe(TokensClearer::class);
 
+        // Every confirmation email has a token, saved before the email is queued:
+        // on the sync queue a failed email throws, and has to count all the same.
+        EmailToken::created(function (EmailToken $token) use ($container) {
+            $container->make(EmailChangeThrottler::class)->recordRequest($token);
+            $container->make(EmailActivationThrottler::class)->recordRequest($token);
+        });
+
         User::registerPreference('discloseOnline', 'boolval', true);
         User::registerPreference('indexProfile', 'boolval', true);
-        User::registerPreference('locale');
+        User::registerPreference('locale', function (mixed $locale) use ($container): ?string {
+            return is_string($locale) && $container->make(LocaleManager::class)->hasLocale($locale) ? $locale : null;
+        });
         User::registerPreference('colorScheme', 'strval', 'auto');
         User::registerPreference('hapticFeedback', 'boolval', true);
 

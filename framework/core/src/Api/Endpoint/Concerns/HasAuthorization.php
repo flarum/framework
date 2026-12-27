@@ -62,7 +62,7 @@ trait HasAuthorization
 
     public function getAuthorized(Context $context): ?string
     {
-        if (! is_callable($this->ability)) {
+        if (! $this->ability instanceof Closure) {
             return $this->ability;
         }
 

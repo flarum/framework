@@ -9,16 +9,24 @@
 
 namespace Flarum\Testing\Tests\integration;
 
+use Flarum\Discussion\Discussion;
 use Flarum\Extend;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Foundation\Config;
 use Flarum\Locale\Translator;
+use Flarum\Post\Post;
 use Flarum\Settings\DefaultSettingsRepository;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Builder;
+use Laminas\Diactoros\Response\EmptyResponse;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
 
 class TestCaseTest extends TestCase
 {
@@ -170,6 +178,35 @@ class TestCaseTest extends TestCase
     }
 
     #[Test]
+    public function an_aggregate_loaded_per_record_fails_as_an_n_plus_one()
+    {
+        $this->prepareDatabase([
+            Discussion::class => array_map(fn (int $id) => ['id' => $id, 'user_id' => 1], range(1, 6)),
+        ]);
+
+        $this->extend(
+            (new Extend\Routes('api'))->get('/posts-exist-per-discussion', 'posts-exist-per-discussion', PostsExistPerDiscussion::class)
+        );
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('ran one query per record');
+
+        // The deliberate N+1 must not reach CI's repeated-query report.
+        $logPath = getenv('FLARUM_REPEATED_QUERY_LOG');
+        putenv('FLARUM_REPEATED_QUERY_LOG');
+
+        try {
+            $this->send(
+                $this->request('GET', '/api/posts-exist-per-discussion')
+            );
+        } finally {
+            if ($logPath !== false) {
+                putenv("FLARUM_REPEATED_QUERY_LOG=$logPath");
+            }
+        }
+    }
+
+    #[Test]
     public function routes_added_by_current_extension_not_accessible_by_default()
     {
         $response = $this->send(
@@ -203,5 +240,108 @@ class TestCaseTest extends TestCase
         $baseAssetsUrl = $extensions->getAsset($currExtension, '');
 
         $this->assertEquals($expected, $baseAssetsUrl);
+    }
+
+    #[Test]
+    public function on_delete_cascade_runs()
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1],
+            ],
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1],
+            ],
+        ]);
+
+        // Through the query builder, as Discussion's deleted hook removes the posts itself.
+        $this->database()->table('discussions')->where('id', 1)->delete();
+
+        $this->assertNull($this->database()->table('posts')->find(1));
+    }
+
+    #[Test]
+    public function on_delete_set_null_runs()
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1, 'first_post_id' => 1],
+            ],
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1],
+            ],
+        ]);
+
+        $this->database()->table('posts')->where('id', 1)->delete();
+
+        $this->assertNull($this->database()->table('discussions')->find(1)->first_post_id);
+    }
+
+    #[Test]
+    public function fixtures_can_reference_rows_inserted_after_them()
+    {
+        $this->prepareDatabase([
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1],
+            ],
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1],
+            ],
+        ]);
+
+        $this->assertEquals(1, $this->database()->table('posts')->find(1)->discussion_id);
+    }
+
+    #[Test]
+    public function fixtures_seeded_in_a_new_transaction_can_reference_rows_inserted_after_them()
+    {
+        $this->prepareDatabase([
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1],
+            ],
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1],
+            ],
+        ]);
+
+        // As a test that inserts rows outside the per-test transaction does.
+        $this->database()->rollBack();
+        $this->database()->beginTransaction();
+        $this->populateDatabase();
+
+        $this->assertEquals(1, $this->database()->table('posts')->find(1)->discussion_id);
+    }
+
+    #[Test]
+    public function a_reference_to_a_missing_row_is_rejected_after_seeding()
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 1, 'user_id' => 1],
+            ],
+        ]);
+
+        // Seeds the fixtures, which must not be what throws.
+        $this->app();
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessageMatches('/foreign key constraint/i');
+
+        // MySQL 9.7 skips the check when any column of the index behind the key is null, here (discussion_id, number).
+        $this->database()->table('posts')->insert(
+            $this->throughFactory(Post::class, ['id' => 1, 'discussion_id' => 2, 'number' => 1, 'user_id' => 1])
+        );
+    }
+}
+
+class PostsExistPerDiscussion implements RequestHandlerInterface
+{
+    public function handle(ServerRequestInterface $request): ResponseInterface
+    {
+        foreach (Discussion::all() as $discussion) {
+            $discussion->loadExists('posts');
+        }
+
+        return new EmptyResponse();
     }
 }

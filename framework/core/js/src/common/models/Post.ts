@@ -47,7 +47,7 @@ export default class Post extends Model {
 
   /**
    * How the post was made when not in the forum's own interface (`api`, `mcp`,
-   * …), or null. Undefined when the forum does not show post sources.
+   * …), or null. Undefined when the actor may not view post sources.
    */
   source() {
     return Model.attribute<string | null | undefined>('source').call(this);

@@ -74,10 +74,6 @@ abstract class Type implements DataType
 
     /**
      * Encodes an array of data ready for export.
-     *
-     * @param array $data
-     *
-     * @return string
      */
     protected function encodeForExport(array $data): string
     {

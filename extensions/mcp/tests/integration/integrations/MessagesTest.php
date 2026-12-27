@@ -10,6 +10,8 @@
 namespace Flarum\Mcp\Tests\integration\integrations;
 
 use Carbon\Carbon;
+use Flarum\Group\Group;
+use Flarum\Mcp\Testing\IssuesOAuthTokens;
 use Flarum\Mcp\Testing\McpTestCase;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogMessage;
@@ -18,6 +20,8 @@ use PHPUnit\Framework\Attributes\Test;
 
 class MessagesTest extends McpTestCase
 {
+    use IssuesOAuthTokens;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -418,5 +422,24 @@ class MessagesTest extends McpTestCase
         $this->assertNotContains('read_conversation', $tools);
         // Write tools stay listed so the model can ask the user to sign in.
         $this->assertContains('send_message', $tools);
+    }
+
+    #[Test]
+    public function read_only_clients_cannot_mark_message_reports_seen_through_generic_reads(): void
+    {
+        $this->extension('flarum-flags');
+        $this->setUpOAuth();
+        $this->prepareDatabase([
+            'group_permission' => [['group_id' => Group::MEMBER_ID, 'permission' => 'dialog.viewFlags']],
+            'dialog_message_flags' => [['id' => 1, 'dialog_message_id' => 1, 'user_id' => 3, 'reason' => 'spam', 'snapshot' => '[]', 'excerpt' => 'Hi normal', 'created_at' => '2026-01-01 00:00:00']],
+        ]);
+
+        $auth = $this->bearer($this->issueOAuthToken('mcp:read'));
+        $response = $this->callTool('list_resources', ['type' => 'dialog-message-flags'], $auth);
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(-32602, $this->mcpJson($response)['error']['code']);
+        $this->assertSame('1', $this->toolOutput($this->callTool('get_resource', ['type' => 'dialog-message-flags', 'id' => '1'], $auth))['data']['id']);
+        $this->assertNull(User::findOrFail(2)->read_flags_at);
     }
 }

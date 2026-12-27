@@ -127,9 +127,7 @@ class ConfigureMentions
     }
 
     /**
-     * @param FormatterTag $tag
      * @param array{users: Collection<int, User>}|null $mentions
-     * @return bool|null
      */
     public static function addUserId(FormatterTag $tag, ?array $mentions): ?bool
     {
@@ -197,9 +195,7 @@ class ConfigureMentions
     }
 
     /**
-     * @param FormatterTag $tag
      * @param array{posts: Collection<int, Post>}|null $mentions
-     * @return bool|null
      */
     public static function addPostId(FormatterTag $tag, ?array $mentions): ?bool
     {
@@ -270,10 +266,7 @@ class ConfigureMentions
     }
 
     /**
-     * @param FormatterTag $tag
-     * @param User|null $actor
      * @param array{groups: Collection<int, Group>}|null $mentions
-     * @return bool|null
      */
     public static function addGroupId(FormatterTag $tag, ?User $actor, ?array $mentions): ?bool
     {
@@ -366,9 +359,7 @@ class ConfigureMentions
     }
 
     /**
-     * @param FormatterTag $tag
      * @param array{tags: Collection<int, Tag>}|null $mentions
-     * @return bool|null
      */
     public static function addTagId(FormatterTag $tag, ?array $mentions): ?bool
     {

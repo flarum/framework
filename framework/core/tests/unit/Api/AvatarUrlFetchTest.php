@@ -9,17 +9,26 @@
 
 namespace Flarum\Tests\unit\Api;
 
+use Closure;
 use Flarum\Api\JsonApi;
 use Flarum\Api\Resource\UserResource;
 use Flarum\Testing\unit\TestCase;
+use Flarum\Tests\fixtures\AnimatedImages;
+use Flarum\User\AvatarUploader;
 use Flarum\User\AvatarValidator;
+use Flarum\User\User;
 use Illuminate\Container\Container;
+use Intervention\Image\Drivers\Gd\Driver as GdDriver;
+use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\ImageInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\LoggerInterface;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
+
+require_once __DIR__.'/../../fixtures/AnimatedImages.php';
 
 class AvatarUrlFetchTest extends TestCase
 {
@@ -95,15 +104,7 @@ class AvatarUrlFetchTest extends TestCase
             exit(0);
         }
 
-        $proxies = [];
-        $proxyNames = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy'];
-        $serverProxies = array_intersect_key($_SERVER, array_flip($proxyNames));
-
-        foreach ($proxyNames as $name) {
-            $proxies[$name] = getenv($name);
-            putenv($name);
-            unset($_SERVER[$name]);
-        }
+        $restoreProxies = $this->clearProxies();
 
         if ($proxy) {
             putenv("http_proxy=http://127.0.0.1:$port");
@@ -138,15 +139,7 @@ class AvatarUrlFetchTest extends TestCase
 
             $this->assertSame($expected, $result);
         } finally {
-            foreach ($proxies as $name => $value) {
-                putenv($value === false ? $name : $name.'='.$value);
-                unset($_SERVER[$name]);
-
-                if (array_key_exists($name, $serverProxies)) {
-                    $_SERVER[$name] = $serverProxies[$name];
-                }
-            }
-
+            $restoreProxies();
             fclose($server);
             posix_kill($pid, SIGTERM);
             pcntl_waitpid($pid, $status);
@@ -200,6 +193,166 @@ class AvatarUrlFetchTest extends TestCase
             ->invoke($resource, 'https://avatar-fetch.invalid/avatar');
 
         $this->assertNull($result);
+    }
+
+    #[Test]
+    #[DataProvider('pictures')]
+    public function it_counts_every_frame_towards_the_maximum_resolution(bool $expected, string $contents): void
+    {
+        $validator = $this->createStub(AvatarValidator::class);
+        $validator->method('getMaxResolution')->willReturn(1_000_000);
+
+        $resource = (new ReflectionClass(UserResource::class))->newInstanceWithoutConstructor();
+        (new ReflectionProperty(UserResource::class, 'imageValidator'))->setValue($resource, $validator);
+
+        $this->assertSame($expected, (new ReflectionMethod(UserResource::class, 'withinMaxResolution'))->invoke($resource, $contents));
+    }
+
+    public static function pictures(): array
+    {
+        return [
+            'still image at the limit' => [true, AnimatedImages::gif(1000, 1000, 1)],
+            'still image over the limit' => [false, AnimatedImages::gif(1001, 1000, 1)],
+            'animation at the limit' => [true, AnimatedImages::gif(500, 500, 4)],
+            'animation over the limit' => [false, AnimatedImages::gif(500, 500, 5)],
+            'not an image' => [false, 'not an image'],
+        ];
+    }
+
+    public static function undecodableAvatars(): array
+    {
+        $assets = __DIR__.'/../../fixtures/assets/';
+        $reserved = file_get_contents($assets.'reserved-disposal-method.gif');
+
+        return [
+            'reserved disposal method' => [$reserved],
+            'animation without graphic control extensions' => [file_get_contents($assets.'no-graphic-control-extension.gif')],
+            'truncated GIF' => [substr($reserved, 0, 20)],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('undecodableAvatars')]
+    public function it_logs_and_skips_an_avatar_that_cannot_be_decoded(string $avatar): void
+    {
+        $uploader = $this->createMock(AvatarUploader::class);
+        $uploader->expects($this->never())->method('upload');
+        $uploader->expects($this->never())->method('uploadPresized');
+
+        $this->uploadFromLocalServer(['/1x' => $avatar], $uploader);
+    }
+
+    #[Test]
+    #[DataProvider('undecodableAvatars')]
+    public function it_keeps_the_avatar_when_only_a_hidpi_variant_cannot_be_decoded(string $avatar): void
+    {
+        $uploader = $this->createMock(AvatarUploader::class);
+        $uploader->expects($this->once())->method('uploadPresized')->with(
+            $this->isInstanceOf(User::class),
+            $this->isInstanceOf(ImageInterface::class),
+            $this->isNull(),
+            $this->isNull()
+        );
+
+        $this->uploadFromLocalServer([
+            '/1x' => file_get_contents(__DIR__.'/../../fixtures/assets/avatar.png'),
+            '/2x' => $avatar,
+        ], $uploader);
+    }
+
+    /**
+     * @return Closure restores the proxy settings
+     */
+    private function clearProxies(): Closure
+    {
+        $proxies = [];
+        $proxyNames = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy'];
+        $serverProxies = array_intersect_key($_SERVER, array_flip($proxyNames));
+
+        foreach ($proxyNames as $name) {
+            $proxies[$name] = getenv($name);
+            putenv($name);
+            unset($_SERVER[$name]);
+        }
+
+        return function () use ($proxies, $serverProxies) {
+            foreach ($proxies as $name => $value) {
+                putenv($value === false ? $name : $name.'='.$value);
+                unset($_SERVER[$name]);
+
+                if (array_key_exists($name, $serverProxies)) {
+                    $_SERVER[$name] = $serverProxies[$name];
+                }
+            }
+        };
+    }
+
+    /**
+     * @param array<string, string> $files request path => contents
+     */
+    private function uploadFromLocalServer(array $files, AvatarUploader $uploader): void
+    {
+        if (! extension_loaded('curl') || ! function_exists('pcntl_fork') || ! function_exists('posix_kill')) {
+            $this->markTestSkipped('Requires cURL, pcntl and posix for a local HTTP server.');
+        }
+
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        $address = stream_socket_get_name($server, false);
+        $pid = pcntl_fork();
+        $this->assertNotSame(-1, $pid);
+
+        if ($pid === 0) {
+            while ($connection = @stream_socket_accept($server, 10)) {
+                $path = explode(' ', (string) fgets($connection))[1] ?? '';
+
+                while (($line = fgets($connection)) !== false && trim($line) !== '') {
+                }
+
+                @fwrite($connection, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".$files[$path]);
+                fclose($connection);
+            }
+
+            exit(0);
+        }
+
+        $restoreProxies = $this->clearProxies();
+
+        try {
+            $logger = $this->createMock(LoggerInterface::class);
+            $logger->expects($this->once())
+                ->method('warning')
+                ->with($this->stringContains('could not be decoded'));
+
+            $container = new Container();
+            $container->instance(LoggerInterface::class, $logger);
+            $api = $this->createStub(JsonApi::class);
+            $api->method('getContainer')->willReturn($container);
+
+            $validator = $this->createStub(AvatarValidator::class);
+            $validator->method('getMaxSize')->willReturn(2048);
+            $validator->method('getMaxResolution')->willReturn(1_000_000);
+
+            $resource = (new ReflectionClass(PinnedAvatarResource::class))->newInstanceWithoutConstructor();
+
+            foreach ([
+                'api' => $api,
+                'imageValidator' => $validator,
+                'imageManager' => new ImageManager(GdDriver::class),
+                'avatarUploader' => $uploader,
+            ] as $property => $value) {
+                (new ReflectionProperty(UserResource::class, $property))->setValue($resource, $value);
+            }
+
+            $url = 'http://avatar-fetch.invalid:'.substr($address, strrpos($address, ':') + 1);
+
+            (new ReflectionMethod(UserResource::class, 'uploadAvatarFromUrl'))
+                ->invoke($resource, new User(), "$url/1x", isset($files['/2x']) ? "$url/2x" : null);
+        } finally {
+            $restoreProxies();
+            fclose($server);
+            posix_kill($pid, SIGTERM);
+            pcntl_waitpid($pid, $status);
+        }
     }
 }
 

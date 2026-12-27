@@ -10,6 +10,7 @@
 namespace Flarum\Settings;
 
 use Flarum\Foundation\AbstractServiceProvider;
+use Flarum\Mail\EmailLogo;
 use Flarum\Settings\Event\Saving;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -20,10 +21,10 @@ class SettingsServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.settings.default', fn () => self::defaults());
-        $this->container->singleton('flarum.settings.default.extensions', fn () => new Collection());
+        $this->container->singleton('flarum.settings.default', fn (): Collection => self::defaults());
+        $this->container->singleton('flarum.settings.default.extensions', fn (): Collection => new Collection());
 
-        $this->container->singleton(SettingsRepositoryInterface::class, function (Container $container) {
+        $this->container->singleton(SettingsRepositoryInterface::class, function (Container $container): DefaultSettingsRepository {
             return new DefaultSettingsRepository(
                 new MemoryCacheSettingsRepository(
                     new DatabaseSettingsRepository(
@@ -44,7 +45,10 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'theme_primary_color' => '#4D698E',
             'theme_secondary_color' => '#4D698E',
             'color_scheme' => 'auto',
+            'allow_user_color_scheme' => true,
+            'disabled_color_schemes' => '[]',
             'mail_format' => 'multipart',
+            EmailLogo::HEIGHT_KEY => (string) EmailLogo::DISPLAY_HEIGHT,
             'app_icon_background' => '#ffffff',
             'open_as_app' => true,
             'app_start_page' => '',
@@ -54,7 +58,6 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'maintenance_mode' => 'none',
             'show_language_selector' => true,
             'show_theme_selector' => true,
-            'show_post_source' => false,
             'slug_driver_Flarum\Discussion\Discussion' => 'default',
             'slug_driver_Flarum\User\User' => 'default',
             'search_driver_Flarum\User\User' => 'default',

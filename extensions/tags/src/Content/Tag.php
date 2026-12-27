@@ -57,7 +57,9 @@ class Tag
         // leave with the extensions that register them — so an unrecognised one
         // falls through to the usual order rather than being passed on to the
         // API, which would reject it.
-        $sort ??= $tag->default_sort;
+        if (! is_string($sort) || $sort === '') {
+            $sort = $tag->default_sort;
+        }
 
         $params = [
             'sort' => $sort && isset($sortMap[$sort]) ? $sortMap[$sort] : '',
@@ -67,7 +69,7 @@ class Tag
             'page' => ['number' => $page]
         ];
 
-        $params['filter'] = array_merge($filters, $params['filter']);
+        $params['filter'] = array_merge(is_array($filters) ? $filters : [], $params['filter']);
 
         // A strict check: "0" is a valid search term, not an empty query.
         if ($q !== null && $q !== '') {

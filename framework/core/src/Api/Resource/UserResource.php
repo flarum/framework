@@ -17,6 +17,7 @@ use Flarum\Bus\Dispatcher;
 use Flarum\Foundation\ValidationException;
 use Flarum\Group\Group;
 use Flarum\Http\SlugManager;
+use Flarum\Image\ImageResolution;
 use Flarum\Locale\LocaleManager;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\Notification;
@@ -42,9 +43,13 @@ use GuzzleHttp\Psr7\Utils;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Unique;
 use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\ImageInterface;
+use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 /**
  * @extends AbstractDatabaseResource<User>
@@ -121,7 +126,7 @@ class UserResource extends AbstractDatabaseResource
     {
         return [
             Endpoint\Create::make()
-                ->visible(function (Context $context) {
+                ->visible(function (Context $context): bool {
                     if (! $this->settings->get('allow_sign_up')) {
                         return $context->getActor()->isAdmin();
                     }
@@ -129,7 +134,7 @@ class UserResource extends AbstractDatabaseResource
                     return true;
                 }),
             Endpoint\Update::make()
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     $actor = $context->getActor();
                     $body = $context->body();
 
@@ -231,19 +236,20 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('username')
                 ->description('Unique handle of 3 to 30 letters, digits, underscores or hyphens.')
                 ->requiredOnCreateWithout(['token'])
+                ->rule('filled', fn (Context $context): bool => $context->updating())
                 ->unique('users', 'username', true)
-                ->regex('/^(?![0-9]*$)[a-z0-9_-]+$/i')
+                ->regex('/^(?![0-9]*$)[a-z0-9_-]+$/iD')
                 ->validationMessages([
                     'username.regex' => $translator->trans('core.api.invalid_username_message'),
                     'username.required_without' => $translator->trans('validation.required', ['attribute' => $translator->trans('validation.attributes.username')])
                 ])
                 ->minLength(3)
                 ->maxLength(30)
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->creating()
                         || $context->getActor()->can('editCredentials', $user);
                 })
-                ->set(function (User $user, string $value) {
+                ->set(function (User $user, string $value): void {
                     if ($user->exists) {
                         $user->rename($value);
                     } else {
@@ -253,25 +259,25 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('email')
                 ->description('Only visible to the user themselves and to those allowed to edit credentials.')
                 ->requiredOnCreateWithout(['token'])
-                ->rule('filled', fn (Context $context) => $context->updating())
+                ->rule('filled', fn (Context $context): bool => $context->updating())
                 ->validationMessages([
                     'email.required_without' => $translator->trans('validation.required', ['attribute' => $translator->trans('validation.attributes.email')])
                 ])
                 ->email(['filter'])
                 ->unique('users', 'email', true)
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     // Check the cheap self comparison before the editCredentials
                     // policy, which would otherwise read $user->groups (isAdmin) for
                     // every serialized user.
                     return $context->getActor()->id === $user->id
                         || $context->getActor()->can('editCredentials', $user);
                 })
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->creating()
                         || $context->getActor()->id === $user->id
                         || $context->getActor()->can('editCredentials', $user);
                 })
-                ->set(function (User $user, string $value, Context $context) {
+                ->set(function (User $user, string $value, Context $context): void {
                     if ($user->exists) {
                         $isSelf = $context->getActor()->id === $user->id;
 
@@ -286,12 +292,12 @@ class UserResource extends AbstractDatabaseResource
                     }
                 }),
             Schema\Boolean::make('isEmailConfirmed')
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     return $context->getActor()->id === $user->id
                         || $context->getActor()->can('editCredentials', $user);
                 })
-                ->writable(fn (User $user, Context $context) => $context->getActor()->isAdmin())
-                ->set(function (User $user, $value, Context $context) {
+                ->writable(fn (User $user, Context $context): bool => $context->getActor()->isAdmin())
+                ->set(function (User $user, $value, Context $context): void {
                     if (! empty($value) && ($context->updating() || $context->getActor()->isAdmin())) {
                         $user->activate();
                     }
@@ -301,14 +307,14 @@ class UserResource extends AbstractDatabaseResource
                 ->nullable()
                 // Visible to the user themselves (so the forum can prompt them
                 // to fix their address) and to admins who can edit credentials.
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     return $context->getActor()->id === $user->id
                         || $context->getActor()->can('editCredentials', $user);
                 })
                 // Admins can clear a bounce flag (e.g. a provider glitch) by
                 // writing null; they cannot set an arbitrary bounce timestamp.
-                ->writable(fn (User $user, Context $context) => $context->getActor()->isAdmin())
-                ->set(function (User $user, $value, Context $context) {
+                ->writable(fn (User $user, Context $context): bool => $context->getActor()->isAdmin())
+                ->set(function (User $user, $value, Context $context): void {
                     if (empty($value)) {
                         $user->clearEmailBounce();
                     }
@@ -317,20 +323,21 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('emailBounceReason')
                 // Reason is only exposed to admins; the user just needs to know
                 // that delivery failed, not the raw provider message.
-                ->visible(fn (User $user, Context $context) => $context->getActor()->can('editCredentials', $user)),
+                ->visible(fn (User $user, Context $context): bool => $context->getActor()->can('editCredentials', $user)),
             Schema\Str::make('password')
                 ->description('Write-only. At least 8 characters.')
                 ->requiredOnCreateWithout(['token'])
                 ->validationMessages([
                     'password.required_without' => $translator->trans('validation.required', ['attribute' => $translator->trans('validation.attributes.password')])
                 ])
+                ->rule('filled')
                 ->minLength(8)
                 ->visible(false)
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->creating()
                         || $context->getActor()->can('editCredentials', $user);
                 })
-                ->set(function (User $user, ?string $value) {
+                ->set(function (User $user, ?string $value): void {
                     if ($user->exists) {
                         $user->changePassword($value);
                     } else {
@@ -341,30 +348,31 @@ class UserResource extends AbstractDatabaseResource
             Schema\Str::make('token')
                 ->description('Write-only: a registration token from an external sign-in, used instead of a password when signing up.')
                 ->visible(false)
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->creating();
                 })
-                ->set(function (User $user, ?string $value, Context $context) {
-                    if ($value) {
+                ->set(function (User $user, ?string $value, Context $context): void {
+                    // Not a truthiness check: `required_without` counts "0" as a token.
+                    if ($value !== null && $value !== '') {
                         /** @var RegistrationToken $token */
                         $token = RegistrationToken::validOrFail($value);
 
                         $context->setParam('token', $token);
                         $user->password ??= Str::random(20);
 
-                        $this->applyToken($user, $token);
+                        $this->applyToken($user, $token, $context);
                     }
                 })
-                ->save(fn () => null),
+                ->save(fn (): null => null),
             // The colour scheme a guest chose before signing up. The browser
             // keeps it for the tab only, so the sign-up form sends it along.
             Schema\Str::make('colorScheme')
                 ->description('Write-only, when signing up: the color scheme preference to start with.')
                 ->visible(false)
-                ->writable(fn (User $user, Context $context) => $context->creating())
+                ->writable(fn (User $user, Context $context): bool => $context->creating())
                 ->regex('/^[a-z0-9-]+$/i')
                 ->maxLength(50)
-                ->set(fn (User $user, string $value) => $user->setPreference('colorScheme', $value)),
+                ->set(fn (User $user, string $value): User => $user->setPreference('colorScheme', $value)),
             Schema\Str::make('displayName')
                 ->description('The name shown on the forum. It may differ from the username.'),
             Schema\Str::make('avatarUrl'),
@@ -373,7 +381,7 @@ class UserResource extends AbstractDatabaseResource
             Schema\Boolean::make('hasUploadedAvatar'),
             Schema\Str::make('slug')
                 ->description('The slug used in the user\'s profile URL.')
-                ->get(function (User $user) {
+                ->get(function (User $user): string {
                     return $this->slugManager->forResource(User::class)->toSlug($user);
                 }),
             Schema\DateTime::make('joinTime')
@@ -385,36 +393,36 @@ class UserResource extends AbstractDatabaseResource
                 ->description('Number of comment posts the user has made.'),
             Schema\DateTime::make('lastSeenAt')
                 ->description('When the user was last online. Hidden when they do not disclose their online status.')
-                ->visible(function (User $user, Context $context) {
+                ->visible(function (User $user, Context $context): bool {
                     return $user->getPreference('discloseOnline') || $context->getActor()->can('viewLastSeenAt', $user);
                 }),
 
             Schema\DateTime::make('markedAllAsReadAt')
                 ->description('When you last marked all discussions as read. Set any date to mark everything as read now.')
-                ->visible(fn (User $user, Context $context) => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
-                ->writable(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->set(function (User $user, $value) {
+                ->visible(fn (User $user, Context $context): bool => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
+                ->writable(fn (User $user, Context $context): bool => $context->getActor()->id === $user->id)
+                ->set(function (User $user, $value): void {
                     if (! empty($value)) {
                         $user->markAllAsRead();
                     }
                 }),
 
             Schema\Integer::make('unreadNotificationCount')
-                ->visible(fn (User $user, Context $context) => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
+                ->visible(fn (User $user, Context $context): bool => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
                 ->get(function (User $user): int {
                     return $user->getUnreadNotificationCount();
                 }),
             Schema\Integer::make('newNotificationCount')
                 ->description('Unread notifications that arrived since you last opened your notifications.')
-                ->visible(fn (User $user, Context $context) => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
+                ->visible(fn (User $user, Context $context): bool => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
                 ->get(function (User $user): int {
                     return $user->getNewNotificationCount();
                 }),
             Schema\Arr::make('preferences')
                 ->description('Your preferences as key/value pairs, such as notification settings. Only on your own user.')
-                ->visible(fn (User $user, Context $context) => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
-                ->writable(fn (User $user, Context $context) => $context->getActor()->id === $user->id)
-                ->set(function (User $user, array $value) {
+                ->visible(fn (User $user, Context $context): bool => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
+                ->writable(fn (User $user, Context $context): bool => $context->getActor()->id === $user->id)
+                ->set(function (User $user, array $value): void {
                     foreach ($value as $k => $v) {
                         $user->setPreference($k, $v);
                     }
@@ -422,27 +430,31 @@ class UserResource extends AbstractDatabaseResource
 
             Schema\Boolean::make('isAdmin')
                 ->description('Whether you are an administrator. Only on your own user.')
-                ->visible(fn (User $user, Context $context) => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
-                ->get(fn (User $user, Context $context) => $context->getActor()->isAdmin()),
+                ->visible(fn (User $user, Context $context): bool => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
+                ->get(fn (User $user, Context $context): bool => $context->getActor()->isAdmin()),
 
             Schema\Boolean::make('canEdit')
-                ->get(function (User $user, Context $context) {
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('edit', $user);
                 }),
             Schema\Boolean::make('canEditAvatar')
-                ->get(function (User $user, Context $context) {
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('editAvatar', $user);
                 }),
             Schema\Boolean::make('canEditCredentials')
-                ->get(function (User $user, Context $context) {
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('editCredentials', $user);
                 }),
             Schema\Boolean::make('canEditGroups')
-                ->get(function (User $user, Context $context) {
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('editGroups', $user);
                 }),
-            Schema\Boolean::make('canDelete')
+            Schema\Boolean::make('canModerateAccessTokens')
                 ->get(function (User $user, Context $context) {
+                    return $context->getActor()->can('moderateAccessTokens', $user);
+                }),
+            Schema\Boolean::make('canDelete')
+                ->get(function (User $user, Context $context): bool {
                     return $context->getActor()->can('delete', $user);
                 }),
 
@@ -466,23 +478,23 @@ class UserResource extends AbstractDatabaseResource
                     if (! $context->getActor()->can('viewHiddenGroups')) {
                         // values() re-indexes after filtering so the result stays a
                         // sequential list (JSON array) rather than a keyed object.
-                        $groups = $groups->filter(fn (Group $group) => ! $group->is_hidden)->values();
+                        $groups = $groups->filter(fn (Group $group): bool => ! $group->is_hidden)->values();
                     }
 
                     return $groups->all();
                 })
-                ->writable(fn (User $user, Context $context) => $context->updating() && $context->getActor()->can('editGroups', $user))
+                ->writable(fn (User $user, Context $context): bool => $context->updating() && $context->getActor()->can('editGroups', $user))
                 ->includable()
-                ->set(function (User $user, $value, Context $context) {
+                ->set(function (User $user, $value, Context $context): void {
                     $actor = $context->getActor();
 
                     $oldGroups = $user->groups()->get()->all();
-                    $oldGroupIds = array_map(fn (Group $group) => (int) $group->id, $oldGroups);
+                    $oldGroupIds = array_map(fn (Group $group): int => (int) $group->id, $oldGroups);
 
                     // The relationship resolves each identifier to a group that
                     // exists, so compare the ids of those groups, never the raw
                     // identifiers the request sent.
-                    $newGroupIds = array_map(fn (Group $group) => (int) $group->id, $value);
+                    $newGroupIds = array_map(fn (Group $group): int => (int) $group->id, $value);
 
                     // An actor who can't see hidden groups is never sent them,
                     // so the groups they save leave those out. Keep them rather
@@ -504,14 +516,14 @@ class UserResource extends AbstractDatabaseResource
                         new GroupsChanged($user, $oldGroups)
                     );
 
-                    $user->afterSave(function (User $user) use ($newGroupIds) {
+                    $user->afterSave(function (User $user) use ($newGroupIds): void {
                         $user->groups()->sync($newGroupIds);
                         $user->unsetRelation('groups');
                     });
                 })
                 // The setter syncs the groups itself, so skip the default save,
                 // which would sync only the groups the request sent.
-                ->save(fn () => null),
+                ->save(fn (): null => null),
         ];
     }
 
@@ -522,7 +534,7 @@ class UserResource extends AbstractDatabaseResource
             SortColumn::make('commentCount'),
             SortColumn::make('discussionCount'),
             SortColumn::make('lastSeenAt')
-                ->visible(function (Context $context) {
+                ->visible(function (Context $context): bool {
                     return $context->getActor()->hasPermission('user.viewLastSeenAt');
                 }),
             SortColumn::make('joinedAt'),
@@ -552,10 +564,86 @@ class UserResource extends AbstractDatabaseResource
             new Saving($model, $context->getActor(), Arr::get($context->body(), 'data', []))
         );
 
+        if (($token = $context->getParam('token')) instanceof RegistrationToken) {
+            $this->assertCanRegister($model, $token, $context);
+        }
+
         return $model;
     }
 
-    private function applyToken(User $user, #[\SensitiveParameter] RegistrationToken $token): void
+    /**
+     * Whether a username from a login provider could be registered as it is.
+     * Not answered while sign-up is closed, as it would reveal who has an account.
+     *
+     * @internal
+     */
+    public function canUseProvidedUsername(mixed $username, ServerRequestInterface $request): bool
+    {
+        /** @var Endpoint\Create $endpoint */
+        $endpoint = Arr::first($this->resolveEndpoints(), fn ($endpoint): bool => $endpoint instanceof Endpoint\Create);
+
+        $context = (new Context($this->api, $request))
+            ->withCollection($this)
+            ->withResource($this)
+            ->withEndpoint($endpoint);
+
+        return ! $endpoint->isVisible($context)
+            || $this->validationError('username', $username, $context->withModel(new User)) === null;
+    }
+
+    /**
+     * With a registration token, the provider or a listener may supply the
+     * username and email, so they are only known just before saving.
+     *
+     * @throws ValidationException
+     */
+    private function assertCanRegister(User $user, #[\SensitiveParameter] RegistrationToken $token, Context $context): void
+    {
+        // A listener may set a name the field's other rules wouldn't allow.
+        $isProvided = (string) $user->username === (string) ($token->user_attributes['username'] ?? '');
+
+        $errors = array_filter([
+            'username' => $this->validationError('username', $user->username, $context, onlyUnique: ! $isProvided),
+            'email' => $this->validationError('email', $user->email, $context, onlyUnique: true),
+        ]);
+
+        if (! $errors) {
+            return;
+        }
+
+        // The provider's avatar is already stored, and nothing else would remove it.
+        if ($avatarPath = $user->getAttributes()['avatar_url'] ?? null) {
+            $this->avatarUploader->deleteAllVariants($avatarPath);
+        }
+
+        throw new ValidationException($errors);
+    }
+
+    /**
+     * Check a value against the field's own rules, which extensions may change.
+     * A blank one is refused even if those rules don't.
+     */
+    private function validationError(string $name, mixed $value, Context $context, bool $onlyUnique = false): ?string
+    {
+        /** @var Schema\Str $field */
+        $field = $context->fields($this)[$name];
+        $rules = $field->getValidationRules($context)[$name];
+
+        if ($onlyUnique) {
+            $rules = array_filter($rules, fn ($rule): bool => $rule instanceof Unique || (is_string($rule) && str_starts_with($rule, 'unique:')));
+        }
+
+        $validator = $this->validationFactory()->make(
+            [$name => $value],
+            [$name => ['required', ...$rules]],
+            $field->getValidationMessages($context),
+            $field->getValidationAttributes($context) + [$name => $this->translator->trans("validation.attributes.$name")]
+        );
+
+        return $validator->fails() ? implode(' ', $validator->errors()->get($name)) : null;
+    }
+
+    private function applyToken(User $user, #[\SensitiveParameter] RegistrationToken $token, Context $context): void
     {
         $attributes = $token->user_attributes;
 
@@ -569,6 +657,11 @@ class UserResource extends AbstractDatabaseResource
 
             // These are handled above alongside avatar_url.
             if ($k === 'avatar_url_2x' || $k === 'avatar_url_3x') {
+                continue;
+            }
+
+            // The visitor's own choice stands in for a provided name that can't be used.
+            if ($k === 'username' && $user->username !== null && $this->validationError('username', $v, $context) !== null) {
                 continue;
             }
 
@@ -594,22 +687,19 @@ class UserResource extends AbstractDatabaseResource
         $url2x = $this->validHiDpiAvatarUrl($url2x, 'avatar_url_2x');
         $url3x = $this->validHiDpiAvatarUrl($url3x, 'avatar_url_3x');
 
-        $urlContents = $this->retrieveAvatarFromUrl($url);
+        $image = $this->readAvatarFromUrl($url);
 
-        if ($urlContents === null || ! $this->withinMaxResolution($urlContents)) {
+        if ($image === null) {
             return;
         }
 
         // If the OAuth driver provided explicit HiDPI URLs, fetch and store them directly.
         if ($url2x !== null || $url3x !== null) {
-            $image1x = $this->imageManager->read($urlContents);
             $image2x = $url2x !== null ? $this->readAvatarFromUrl($url2x) : null;
             $image3x = $url3x !== null ? $this->readAvatarFromUrl($url3x) : null;
 
-            $this->avatarUploader->uploadPresized($user, $image1x, $image2x, $image3x);
+            $this->avatarUploader->uploadPresized($user, $image, $image2x, $image3x);
         } else {
-            $image = $this->imageManager->read($urlContents);
-
             $this->avatarUploader->upload($user, $image);
         }
     }
@@ -670,7 +760,7 @@ class UserResource extends AbstractDatabaseResource
         }
     }
 
-    private function readAvatarFromUrl(string $url): ?\Intervention\Image\Interfaces\ImageInterface
+    private function readAvatarFromUrl(string $url): ?ImageInterface
     {
         $contents = $this->retrieveAvatarFromUrl($url);
 
@@ -678,7 +768,17 @@ class UserResource extends AbstractDatabaseResource
             return null;
         }
 
-        return $this->imageManager->read($contents);
+        try {
+            return $this->imageManager->read($contents);
+        } catch (Throwable $e) {
+            // The registrant can't change the provider's picture, so one that
+            // can't be decoded is skipped rather than blocking sign-up.
+            $this->api->getContainer()->make(LoggerInterface::class)->warning(
+                'Skipped an avatar from '.parse_url($url, PHP_URL_HOST).': it could not be decoded ('.$e->getMessage().').'
+            );
+
+            return null;
+        }
     }
 
     private function retrieveAvatarFromUrl(string $url): ?string
@@ -813,16 +913,16 @@ class UserResource extends AbstractDatabaseResource
     }
 
     /**
-     * Cheaply reject images whose declared dimensions exceed the maximum
-     * resolution before they are decoded, so a fetched "decompression bomb"
+     * Cheaply reject images that exceed the maximum resolution, over all of
+     * their frames, before they are decoded, so a fetched "decompression bomb"
      * cannot force a huge memory allocation.
      */
     private function withinMaxResolution(string $contents): bool
     {
-        $dimensions = @getimagesizefromstring($contents);
+        $resolution = ImageResolution::of($contents);
 
-        return $dimensions !== false
-            && $dimensions[0] * $dimensions[1] <= $this->imageValidator->getMaxResolution();
+        return $resolution !== null
+            && $resolution->pixels <= $this->imageValidator->getMaxResolution();
     }
 
     private function fulfillToken(User $user, #[\SensitiveParameter] RegistrationToken $token): void

@@ -88,4 +88,18 @@ class AuthCode extends AbstractModel
 
         $scope(AccessToken::query())->where('revoked', false)->update(['revoked' => true]);
     }
+
+    /**
+     * Revokes every access and refresh token descending from one
+     * authorization code; other grants of the same user and client stay valid.
+     *
+     * The family is marked first and revoked rows are left alone, for the
+     * reasons given at revokeWithTokens().
+     */
+    public static function revokeFamily(string $grantId): void
+    {
+        static::query()->whereKey($grantId)->update(['family_revoked' => true]);
+        AccessToken::query()->where('grant_id', $grantId)->where('revoked', false)->update(['revoked' => true]);
+        RefreshToken::query()->where('grant_id', $grantId)->where('revoked', false)->update(['revoked' => true]);
+    }
 }

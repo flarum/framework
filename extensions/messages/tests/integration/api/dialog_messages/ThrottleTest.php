@@ -14,9 +14,11 @@ use Flarum\Group\Group;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogMessage;
 use Flarum\Messages\DialogMessageThrottler;
+use Flarum\Messages\UserDialogState;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -196,6 +198,64 @@ class ThrottleTest extends TestCase
         ]);
 
         $this->assertEquals(429, $this->post(5, ['content' => 'Hi both', 'users' => [['id' => 3], ['id' => 4]]])->getStatusCode());
+    }
+
+    /**
+     * @return array<string, array{string, array<string, mixed>, int}>
+     */
+    public static function dottedKeys(): array
+    {
+        $open = '/api/dialog-messages';
+        $add = '/api/dialogs/300/add-members';
+        $users = ['data' => ['attributes' => ['content' => 'Hi', 'users' => [['id' => 5]]]]];
+        $groups = ['data' => ['attributes' => ['content' => 'Hi', 'groups' => [['id' => 4]]]]];
+
+        return [
+            'opening a conversation' => [$open, $users, 429],
+            'opening a conversation, naming another' => [$open, $users + ['data.relationships.dialog.data.id' => '102'], 429],
+            'opening a conversation, naming no users' => [$open, $users + ['data.attributes.users' => []], 429],
+            'opening a conversation with a Group' => [$open, $groups, 429],
+            'opening a conversation with a Group, naming none' => [$open, $groups + ['data.attributes.groups' => []], 429],
+            'adding to a group' => [$add, $users, 429],
+            'adding to a group, naming no users' => [$add, $users + ['data.attributes.users' => []], 429],
+            'adding a Group to a group' => [$add, $groups, 429],
+            'adding a Group to a group, naming none' => [$add, $groups + ['data.attributes.groups' => []], 429],
+            'adding to a group, the users only in a dotted key' => [$add, ['data' => [], 'data.attributes' => ['users' => [['id' => 5]]]], 422],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    #[Test]
+    #[DataProvider('dottedKeys')]
+    public function dotted_keys_do_not_get_around_the_hourly_limits(string $path, array $body, int $status): void
+    {
+        $this->setting('flarum-messages.recipient_groups', '[4]');
+
+        // Alice opened a group with the hour's allowance of people.
+        $this->prepareDatabase([
+            Dialog::class => [
+                ['id' => 300, 'type' => 'group', 'user_id' => 3, 'created_at' => Carbon::now()->subMinutes(30), 'recipient_count' => DialogMessageThrottler::$newRecipientsPerHour],
+            ],
+            DialogMessage::class => [
+                ['id' => 300, 'dialog_id' => 300, 'user_id' => 3, 'content' => 'Hi all', 'number' => 1, 'created_at' => Carbon::now()->subMinutes(30)],
+            ],
+            'dialog_user' => [
+                ['dialog_id' => 300, 'user_id' => 3, 'joined_at' => Carbon::now()->subMinutes(30)],
+            ],
+            'group_user' => [
+                ['user_id' => 4, 'group_id' => Group::MODERATOR_ID],
+            ],
+            'group_permission' => [
+                ['permission' => 'dialog.messageGroups', 'group_id' => Group::MEMBER_ID],
+            ],
+        ]);
+
+        $response = $this->send($this->request('POST', $path, ['authenticatedAs' => 3, 'json' => $body]));
+
+        $this->assertEquals($status, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame(1, UserDialogState::query()->where('dialog_id', '>', 102)->count());
     }
 
     #[Test]

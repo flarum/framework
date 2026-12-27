@@ -10,9 +10,9 @@
 namespace Flarum\Install;
 
 use Flarum\Foundation\AppInterface;
+use Flarum\Foundation\ErrorHandling\PlainTextFormatter;
 use Flarum\Foundation\ErrorHandling\Registry;
 use Flarum\Foundation\ErrorHandling\Reporter;
-use Flarum\Foundation\ErrorHandling\WhoopsFormatter;
 use Flarum\Http\Middleware as HttpMiddleware;
 use Flarum\Install\Console\InstallCommand;
 use Illuminate\Contracts\Container\Container;
@@ -36,7 +36,7 @@ class Installer implements AppInterface
         $pipe = new MiddlewarePipe;
         $pipe->pipe(new HttpMiddleware\HandleErrors(
             $this->container->make(Registry::class),
-            $this->container->make(WhoopsFormatter::class),
+            $this->container->make(PlainTextFormatter::class),
             $this->container->tagged(Reporter::class)
         ));
         $pipe->pipe($this->container->make(HttpMiddleware\StartSession::class));

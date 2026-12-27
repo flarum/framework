@@ -58,7 +58,7 @@ class ResetNotificationPreferencesTest extends TestCase
             $this->request('GET', '/api/users/3', ['authenticatedAs' => 3])
         )->getBody()->getContents(), true)['data']['attributes']['preferences'];
 
-        $notifications = array_filter($defaults, fn (string $key) => str_starts_with($key, 'notify_'), ARRAY_FILTER_USE_KEY);
+        $notifications = array_filter($defaults, fn (string $key): bool => str_starts_with($key, 'notify_'), ARRAY_FILTER_USE_KEY);
 
         $this->assertNotEmpty($notifications);
 

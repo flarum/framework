@@ -38,11 +38,15 @@ class Tokens extends Type
 
         foreach ($this->classes as $class) {
             $baseName = Str::afterLast($class, '\\');
+            $position = 0;
 
             $class::query()
                 ->where('user_id', $this->user->id)
-                ->each(function ($token) use ($baseName, &$exportData) {
-                    $id = $token->getKey();
+                ->each(function ($token) use ($baseName, &$exportData, &$position) {
+                    $position++;
+
+                    // Password and email tokens have the secret itself as their primary key.
+                    $id = $token->getIncrementing() ? $token->getKey() : $position;
 
                     $exportData[] = ["tokens/token-$baseName-$id.json" => json_encode(Arr::except($token->toArray(), ['user_id', 'token', 'key']), JSON_PRETTY_PRINT)];
                 });

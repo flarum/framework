@@ -14,7 +14,7 @@ import DiscussionControls from '../utils/DiscussionControls';
 import slidable from '../utils/slidable';
 import classList from '../../common/utils/classList';
 import DiscussionPage from './DiscussionPage';
-import escapeRegExp from '../../common/utils/escapeRegExp';
+import { searchHighlightRegExp } from '../../common/utils/parseSearchText';
 import Tooltip from '../../common/components/Tooltip';
 import type Discussion from '../../common/models/Discussion';
 import type Mithril from 'mithril';
@@ -31,6 +31,11 @@ export interface IDiscussionListItemAttrs extends ComponentAttrs {
   jumpTo?: number;
   author?: User;
   slidable?: boolean;
+  /**
+   * Where the item is in the feed that lists it, counting from 1. Leave it out
+   * where the item isn't part of a feed.
+   */
+  feedPosition?: number;
 }
 
 /**
@@ -55,7 +60,8 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
         const time = app.session.user && app.session.user.markedAllAsReadAt();
         return time && time.getTime();
       },
-      () => this.active()
+      () => this.active(),
+      () => this.attrs.feedPosition
     );
   }
 
@@ -66,6 +72,7 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
         'DiscussionListItem--hidden': this.attrs.discussion.isHidden(),
         Slidable: this.isSlidableEnabled(),
       }),
+      ...(this.attrs.feedPosition && { role: 'article', 'aria-setsize': '-1', 'aria-posinset': this.attrs.feedPosition }),
     };
   }
 
@@ -196,6 +203,10 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
   }
 
   getJumpTo() {
+    if (this.attrs.params.q) {
+      this.highlightRegExp = searchHighlightRegExp(this.attrs.params.q);
+    }
+
     if (this.attrs.jumpTo) {
       return this.attrs.jumpTo;
     }
@@ -208,9 +219,6 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
       if (post) {
         jumpTo = post.number();
       }
-
-      const phrase = escapeRegExp(this.attrs.params.q);
-      this.highlightRegExp = new RegExp(phrase + '|' + phrase.trim().replace(/\s+/g, '|'), 'gi');
     } else {
       jumpTo = Math.min(discussion.lastPostNumber() ?? 0, (discussion.lastReadPostNumber() || 0) + 1);
     }

@@ -54,6 +54,7 @@ export default class NotificationList extends Component {
           icon="fas fa-trash-alt"
           onclick={async () => {
             const confirmed = await app.confirm({
+              title: app.translator.trans('core.forum.notifications.delete_all_confirm_title'),
               message: app.translator.trans('core.forum.notifications.delete_all_confirm'),
               confirmText: app.translator.trans('core.forum.notifications.delete_all_button'),
               danger: true,

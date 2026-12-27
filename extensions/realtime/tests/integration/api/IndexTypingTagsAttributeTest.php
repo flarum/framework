@@ -84,6 +84,14 @@ class IndexTypingTagsAttributeTest extends TestCase
     }
 
     #[Test]
+    public function member_who_sees_too_few_tags_to_open_any_discussion_gets_none(): void
+    {
+        $this->setting('flarum-tags.min_secondary_tags', '9');
+
+        $this->assertSame([], $this->indexTypingTags(2));
+    }
+
+    #[Test]
     public function guest_sees_no_restricted_tags(): void
     {
         $this->assertSame([], $this->indexTypingTags(null));

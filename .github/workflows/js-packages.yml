@@ -1,0 +1,59 @@
+name: JS Packages
+
+# The frontend workflow only runs the tests of core and the extensions, not those of the
+# tooling packages in js-packages/.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [2.x]
+    paths: &paths
+      - 'js-packages/**'
+      - '**/package.json'
+      - 'yarn.lock'
+      # jest-config's tests check that every extension with .js sources is an ES module.
+      - 'extensions/*/js/src/**.jsx?'
+      - '.github/workflows/js-packages.yml'
+  pull_request:
+    paths: *paths
+
+# On the default branch each commit has a group of its own: in a shared one, GitHub cancels all
+# but the newest waiting run, and each merge's result is worth having.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/2.x' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/2.x' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26
+          cache: yarn
+
+      # Where a workspace's version doesn't satisfy a dependent's range, Yarn installs the
+      # published package for that dependent and still succeeds, so CI would test the npm
+      # release instead of this checkout.
+      - name: Check that workspaces use each other's local copies
+        run: yarn --silent workspaces info | jq -e 'map_values(.mismatchedWorkspaceDependencies | select(. != [])) | ., . == {}'
+
+      - name: Install JS dependencies
+        id: install
+        run: yarn install --frozen-lockfile
+
+      - name: Test flarum-webpack-config
+        run: yarn workspace flarum-webpack-config test
+
+      - name: Test @flarum/jest-config
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: yarn workspace @flarum/jest-config test

@@ -23,7 +23,6 @@ use Flarum\Tags\Event\Saving;
 use Flarum\Tags\Tag;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Support\Arr;
 use Tobyz\JsonApiServer\Context;
 
 /**
@@ -116,6 +115,7 @@ class TagResource extends AbstractDatabaseResource
         return [
             Schema\Str::make('name')
                 ->requiredOnCreate()
+                ->rule('filled', fn (FlarumContext $context): bool => $context->updating())
                 ->writable(),
             Schema\Str::make('description')
                 ->writable()
@@ -124,19 +124,22 @@ class TagResource extends AbstractDatabaseResource
             Schema\Str::make('slug')
                 ->description('The slug used in the tag\'s URL, and the value the discussions tag filter takes.')
                 ->requiredOnCreate()
+                ->rule('filled', fn (FlarumContext $context): bool => $context->updating())
                 ->writable()
                 ->unique('tags', 'slug', true)
                 ->regex('/^[^\/\\ ]*$/i')
-                ->get(function (Tag $tag) {
+                ->get(function (Tag $tag): string {
                     return $this->slugManager->forResource($tag::class)->toSlug($tag);
                 }),
             Schema\Str::make('storedSlug')
                 ->get(fn (Tag $tag) => $tag->slug)
-                ->visible(fn (Tag $tag, FlarumContext $context) => $context->getActor()->can('edit', $tag)),
+                ->visible(fn (Tag $tag, FlarumContext $context): bool => $context->getActor()->can('edit', $tag)),
             Schema\Str::make('color')
                 ->description('Hex color code, or null.')
                 ->writable()
                 ->nullable()
+                // Validation skips blank strings.
+                ->deserialize(fn (mixed $value) => is_string($value) && trim($value) === '' ? null : $value)
                 ->rule('hex_color'),
             Schema\Str::make('icon')
                 ->description('Font Awesome icon classes, or null.')
@@ -156,7 +159,7 @@ class TagResource extends AbstractDatabaseResource
             Schema\Boolean::make('isRestricted')
                 ->description('Whether the tag has its own permissions instead of the global ones. Only visible to admins.')
                 ->writableOnUpdate()
-                ->visible(fn (Tag $tag, FlarumContext $context) => $context->getActor()->isAdmin()),
+                ->visible(fn (Tag $tag, FlarumContext $context): bool => $context->getActor()->isAdmin()),
             Schema\Integer::make('discussionCount'),
             Schema\Integer::make('position')
                 ->description('Order among the primary tags; null for secondary tags.')
@@ -176,20 +179,30 @@ class TagResource extends AbstractDatabaseResource
                 ->nullable(),
             Schema\Boolean::make('isChild')
                 ->description('Whether the tag is a child of a primary tag.')
-                ->get(fn (Tag $tag) => (bool) $tag->parent_id),
+                ->get(fn (Tag $tag): bool => (bool) $tag->parent_id),
             Schema\DateTime::make('lastPostedAt'),
             Schema\Boolean::make('canStartDiscussion')
                 ->description('Whether you can start a discussion with this tag.')
-                ->get(fn (Tag $tag, FlarumContext $context) => $context->getActor()->can('startDiscussion', $tag)),
+                ->get(fn (Tag $tag, FlarumContext $context): bool => $context->getActor()->can('startDiscussion', $tag)),
             Schema\Boolean::make('canAddToDiscussion')
                 ->description('Whether you can add this tag to an existing discussion.')
-                ->get(fn (Tag $tag, FlarumContext $context) => $context->getActor()->can('addToDiscussion', $tag)),
+                ->get(fn (Tag $tag, FlarumContext $context): bool => $context->getActor()->can('addToDiscussion', $tag)),
 
             Schema\Relationship\ToOne::make('parent')
-                ->description('The parent primary tag of a child tag.')
+                ->description('The parent primary tag of a child tag. Set only when the tag is created as a primary tag; afterwards it changes with the tag order.')
                 ->type('tags')
                 ->includable()
-                ->writable(fn (Tag $tag, FlarumContext $context) => (bool) Arr::get($context->body(), 'attributes.isPrimary')),
+                // Moving a tag also needs positions recalculated, which only the
+                // tag order does. The flag is read from the nested array: a dotted
+                // Arr::get() would match a literal top-level key first.
+                ->writable(fn (Tag $tag, FlarumContext $context): bool => $context->creating()
+                    && (((array) $context->body())['data']['attributes']['isPrimary'] ?? false) === true)
+                ->nullable()
+                ->rule(fn (): \Closure => function (string $attribute, mixed $parent, \Closure $fail): void {
+                    if (! $parent instanceof Tag || ! $parent->is_primary || $parent->parent_id !== null) {
+                        $fail($this->translator->trans('flarum-tags.api.parent_must_be_primary_message'));
+                    }
+                }),
             Schema\Relationship\ToMany::make('children')
                 ->type('tags')
                 ->includable()

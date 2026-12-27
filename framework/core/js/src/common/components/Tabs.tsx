@@ -38,6 +38,43 @@ export interface ITabsAttrs extends ComponentAttrs {
  * </Tabs>
  */
 export default class Tabs<CustomAttrs extends ITabsAttrs = ITabsAttrs> extends Component<CustomAttrs> {
+  protected scrolledTo?: string;
+
+  oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
+    super.oncreate(vnode);
+
+    this.scrollToActive();
+  }
+
+  onupdate(vnode: Mithril.VnodeDOM<CustomAttrs, this>) {
+    super.onupdate(vnode);
+
+    this.scrollToActive();
+  }
+
+  /**
+   * Brings a newly active tab into view where the tab bar is too narrow for all of them.
+   */
+  protected scrollToActive() {
+    const { active } = this.attrs;
+
+    if (this.scrolledTo === active) return;
+
+    this.scrolledTo = active;
+
+    const nav = this.element.querySelector('.Tabs-nav');
+    const tab = nav?.querySelector('[aria-selected="true"]');
+
+    // No layout, as in tests, counts as fitting.
+    if (!nav || !tab || !(nav.scrollWidth > nav.clientWidth)) return;
+
+    const bar = nav.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+
+    if (box.left < bar.left) nav.scrollLeft += box.left - bar.left;
+    else if (box.right > bar.right) nav.scrollLeft += box.right - bar.right;
+  }
+
   view(vnode: Mithril.Vnode<CustomAttrs, this>) {
     const { tabs, active, className } = this.attrs;
     const prefix = this.idPrefix();

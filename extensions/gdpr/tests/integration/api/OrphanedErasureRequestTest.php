@@ -10,6 +10,7 @@
 namespace Flarum\Gdpr\tests\integration\api;
 
 use Carbon\Carbon;
+use ErrorException;
 use Flarum\Gdpr\Console\ProcessEraseRequests;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -81,10 +82,10 @@ class OrphanedErasureRequestTest extends TestCase
         // command would delete the user.
         User::query()->findOrFail(4)->delete();
 
-        // The request is orphaned: still confirmed, with no user. Depending on whether
-        // the database enforces the `set null` foreign key, `user_id` is null or dangling.
+        // The request is orphaned: still confirmed, with no user.
         $request = ErasureRequest::query()->findOrFail(1);
         $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $request->status);
+        $this->assertNull($request->user_id);
         $this->assertNull($request->user);
 
         $this->assertEquals([2], $this->listedRequestIds());
@@ -99,8 +100,8 @@ class OrphanedErasureRequestTest extends TestCase
         ErasureRequest::query()->whereKey(3)->update(['user_confirmed_at' => Carbon::now()->subDays(31)]);
 
         // A queue worker turns PHP warnings into exceptions, so fail on them here too.
-        set_error_handler(function (int $severity, string $message, string $file, int $line) {
-            throw new \ErrorException($message, 0, $severity, $file, $line);
+        set_error_handler(function (int $severity, string $message, string $file, int $line): never {
+            throw new ErrorException($message, 0, $severity, $file, $line);
         });
 
         try {

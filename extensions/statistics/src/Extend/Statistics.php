@@ -60,6 +60,6 @@ class Statistics implements ExtenderInterface
             $container->instance('flarum-statistics.entities', []);
         }
 
-        $container->extend('flarum-statistics.entities', fn (array $entities) => array_merge($entities, $this->entities));
+        $container->extend('flarum-statistics.entities', fn (array $entities): array => array_merge($entities, $this->entities));
     }
 }

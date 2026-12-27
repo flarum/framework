@@ -42,9 +42,9 @@ class FormatPostMentions
             ->whereVisibleTo($actor ?? new Guest())
             ->with(['user', 'discussion']));
 
-        // Renders without an actor, such as emails, only name what guests can
-        // see. As core does for links to discussions, the rest keep their link,
-        // by the discussion's ID alone.
+        // Renders without an actor only name what guests can see. As core does
+        // for links to discussions, the rest keep their link, by the
+        // discussion's ID alone.
         $discussionIdsOfPostsHiddenFromGuests = $actor ? [] : $this->discussionIdsOfPostsMissingFrom($posts, $xml);
 
         return Utils::replaceAttributes($xml, 'POSTMENTION', function ($attributes) use ($posts, $discussionIdsOfPostsHiddenFromGuests) {

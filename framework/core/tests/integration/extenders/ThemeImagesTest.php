@@ -16,10 +16,13 @@ use Flarum\Mail\EmailLogo;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use InvalidArgumentException;
 use Laminas\Diactoros\Stream;
 use Laminas\Diactoros\UploadedFile;
+use League\Flysystem\UnableToCheckExistence;
+use Mockery as m;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
@@ -180,6 +183,11 @@ class ThemeImagesTest extends TestCase
         return $this->app()->getContainer()->make(Branding::class)->logoUrl();
     }
 
+    private function faviconUrl(): ?string
+    {
+        return $this->app()->getContainer()->make(Branding::class)->faviconUrl();
+    }
+
     #[Test]
     public function a_changed_theme_image_is_drawn_again(): void
     {
@@ -213,6 +221,130 @@ class ThemeImagesTest extends TestCase
     }
 
     #[Test]
+    public function a_theme_image_whose_files_are_gone_is_drawn_again_once_the_cache_is_cleared(): void
+    {
+        $this->extend((new Extend\Theme())->favicon($this->png('icon.png', 512, 512)));
+
+        $png = $this->file($this->faviconUrl());
+        $this->assets()->delete($png);
+
+        $this->app()->getContainer()->make(Repository::class)->flush();
+
+        $this->assertSame($png, $this->file($this->faviconUrl()));
+        $this->assertTrue($this->assets()->exists($png));
+    }
+
+    #[Test]
+    public function theme_image_files_are_looked_for_once_after_the_cache_is_cleared(): void
+    {
+        $this->extend((new Extend\Theme())->logo($this->png('logo.png', 800, 200)));
+
+        $path = $this->file($this->logoUrl());
+        $this->app()->getContainer()->make(Repository::class)->flush();
+        $this->logoUrl();
+
+        $this->assets()->delete($path);
+        $this->logoUrl();
+
+        $this->assertFalse($this->assets()->exists($path));
+    }
+
+    /**
+     * Swaps the assets disk for one that behaves as the callables say, until restored.
+     */
+    private function failingDisk(array $behaviour): Filesystem
+    {
+        $manager = $this->app()->getContainer()->make('filesystem');
+        $assets = $manager->disk('flarum-assets');
+        $disk = m::mock($assets);
+
+        foreach ($behaviour as $method => $callable) {
+            $disk->shouldReceive($method)->andReturnUsing($callable);
+        }
+
+        $manager->set('flarum-assets', $disk);
+
+        return $assets;
+    }
+
+    private function restoreDisk(Filesystem $assets): void
+    {
+        $this->app()->getContainer()->make('filesystem')->set('flarum-assets', $assets);
+    }
+
+    #[Test]
+    public function only_the_missing_files_of_a_theme_image_are_written_again(): void
+    {
+        $this->extend((new Extend\Theme())->favicon($this->png('icon.png', 512, 512)));
+
+        $png = $this->file($this->faviconUrl());
+        $this->assets()->delete($png);
+        $this->app()->getContainer()->make(Repository::class)->flush();
+
+        $written = [];
+        $assets = $this->failingDisk(['put' => function (string $path, ...$args) use (&$written, &$assets) {
+            $written[] = $path;
+
+            return $assets->put($path, ...$args);
+        }]);
+
+        $this->faviconUrl();
+        $this->restoreDisk($assets);
+
+        $this->assertSame([$png], $written);
+    }
+
+    #[Test]
+    public function a_theme_image_that_cannot_be_written_again_is_logged_and_tried_after_the_next_cache_clear(): void
+    {
+        $this->extend((new Extend\Theme())->logo($this->png('logo.png', 800, 200)));
+
+        $path = $this->file($this->logoUrl());
+        $this->assets()->delete($path);
+        $this->app()->getContainer()->make(Repository::class)->flush();
+
+        $log = new TestHandler();
+        $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
+        $assets = $this->failingDisk(['put' => fn (): bool => false]);
+
+        $this->assertNotNull($this->logoUrl());
+        $this->restoreDisk($assets);
+        $this->logoUrl();
+
+        $this->assertCount(1, $log->getRecords());
+        $this->assertFalse($this->assets()->exists($path));
+
+        $this->app()->getContainer()->make(Repository::class)->flush();
+        $this->logoUrl();
+
+        $this->assertTrue($this->assets()->exists($path));
+    }
+
+    #[Test]
+    public function a_disk_that_cannot_tell_whether_theme_images_are_there_is_asked_again_a_minute_later(): void
+    {
+        $this->extend((new Extend\Theme())->logo($this->png('logo.png', 800, 200)));
+
+        $url = $this->logoUrl();
+        $path = $this->file($url);
+        $this->assets()->delete($path);
+        $this->app()->getContainer()->make(Repository::class)->flush();
+
+        $assets = $this->failingDisk(['exists' => fn (): never => throw new UnableToCheckExistence('The disk is down.')]);
+
+        $this->assertSame($url, $this->logoUrl());
+        $this->restoreDisk($assets);
+        $this->logoUrl();
+
+        $this->assertFalse($this->assets()->exists($path));
+
+        Carbon::setTestNow(Carbon::now()->addMinutes(2));
+        $this->logoUrl();
+
+        $this->assertTrue($this->assets()->exists($path));
+    }
+
+    #[Test]
     public function an_image_that_cannot_be_drawn_is_logged_once_and_left_out(): void
     {
         file_put_contents($broken = "$this->dir/broken.png", 'not an image');
@@ -238,6 +370,31 @@ class ThemeImagesTest extends TestCase
 
         $this->assertSame(IMAGETYPE_PNG, getimagesizefromstring($this->stored($logo['url']))[2]);
         $this->assertSame([240, 60], [$logo['width'], $logo['height']]);
+    }
+
+    #[Test]
+    public function the_email_logo_height_setting_applies_to_a_theme_s_email_logo(): void
+    {
+        $this->setting('email_logo_height', '30');
+
+        $this->extend((new Extend\Theme())->emailLogo($this->png('email.png', 300, 100)));
+
+        $logo = $this->app()->getContainer()->make(EmailLogo::class)->resolve();
+
+        $this->assertSame(90, $logo['width']);
+        $this->assertSame(30, $logo['height']);
+    }
+
+    #[Test]
+    public function the_email_logo_height_setting_applies_to_the_copy_of_a_theme_s_logo(): void
+    {
+        $this->setting('email_logo_height', '30');
+
+        $this->extend((new Extend\Theme())->logo($this->png('logo.png', 800, 200)));
+
+        $logo = $this->app()->getContainer()->make(EmailLogo::class)->resolve();
+
+        $this->assertSame([120, 30], [$logo['width'], $logo['height']]);
     }
 
     #[Test]
@@ -301,7 +458,7 @@ class ThemeImagesTest extends TestCase
     #[Test]
     public function an_image_a_callable_leaves_unset_is_the_admins_to_set(): void
     {
-        $this->extend((new Extend\Theme())->logo(fn () => null)->appIcon($this->png('icon.png', 512, 512)));
+        $this->extend((new Extend\Theme())->logo(fn (): null => null)->appIcon($this->png('icon.png', 512, 512)));
 
         $file = $this->png('upload.png', 400, 100);
 
@@ -321,7 +478,7 @@ class ThemeImagesTest extends TestCase
     #[Test]
     public function a_callable_naming_a_missing_file_is_logged_and_left_out(): void
     {
-        $this->extend((new Extend\Theme())->logo(fn () => $this->dir.'/missing.png'));
+        $this->extend((new Extend\Theme())->logo(fn (): string => $this->dir.'/missing.png'));
 
         $log = new TestHandler();
         $this->app()->getContainer()->instance('log', new Logger('test', [$log]));
@@ -336,8 +493,8 @@ class ThemeImagesTest extends TestCase
     {
         $this->extend(
             (new Extend\Theme())
-                ->favicon($this->png('favicon.png', 64, 64), svg: fn () => $this->svg('favicon.svg'))
-                ->appIcon($this->png('icon.png', 512, 400), background: fn () => '#123456')
+                ->favicon($this->png('favicon.png', 64, 64), svg: fn (): string => $this->svg('favicon.svg'))
+                ->appIcon($this->png('icon.png', 512, 400), background: fn (): string => '#123456')
         );
 
         $apple = imagecreatefromstring($this->stored($this->forum()['appleTouchIconUrl']));
@@ -351,8 +508,8 @@ class ThemeImagesTest extends TestCase
     {
         $this->extend(
             (new Extend\Theme())
-                ->favicon($this->png('favicon.png', 64, 64), svg: fn () => $this->png('not-an-svg.png', 64, 64))
-                ->appIcon(fn () => $this->svg('icon.svg'))
+                ->favicon($this->png('favicon.png', 64, 64), svg: fn (): string => $this->png('not-an-svg.png', 64, 64))
+                ->appIcon(fn (): string => $this->svg('icon.svg'))
         );
 
         $log = new TestHandler();
@@ -479,6 +636,30 @@ class ThemeImagesTest extends TestCase
 
         $this->assertSame($standard, $this->logoUrl());
         $this->assertFalse($this->assets()->exists($this->file($standard)), 'The logo was drawn again.');
+    }
+
+    #[Test]
+    public function switching_back_after_the_cache_is_cleared_draws_files_that_are_gone_again(): void
+    {
+        $this->seasonalLogos();
+
+        $standard = $this->file($this->logoUrl());
+
+        $this->setSetting('acme.set', 'seasonal');
+        $this->logoUrl();
+
+        $this->assets()->delete($standard);
+        $this->app()->getContainer()->make(Repository::class)->flush();
+
+        $this->setSetting('acme.set', 'standard');
+
+        $this->assertSame($standard, $this->file($this->logoUrl()));
+        $this->assertTrue($this->assets()->exists($standard));
+
+        Carbon::setTestNow(Carbon::now()->addDays(31));
+        $this->logoUrl();
+
+        $this->assertTrue($this->assets()->exists($standard), 'The logo in use was taken for a retired one.');
     }
 
     #[Test]

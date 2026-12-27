@@ -13,6 +13,7 @@ use Flarum\Audit\Testing\BuildsAuditRequests;
 use Flarum\Audit\Testing\InteractsWithAuditLog;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class AuditTest extends TestCase
@@ -72,6 +73,35 @@ class AuditTest extends TestCase
         ]);
     }
 
+    public static function resets(): array
+    {
+        return [
+            'null' => [null],
+            'empty string' => [''],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('resets')]
+    public function resetting_a_nickname_is_logged(?string $nickname)
+    {
+        $this->sendSuccessfulRequest('PATCH', '/api/users/3', [
+            'json' => [
+                'data' => [
+                    'attributes' => [
+                        'nickname' => $nickname,
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertLogExists('user.nickname_changed', [
+            'user_id' => 3,
+            'old_nickname' => 'User 3',
+            'new_nickname' => null,
+        ]);
+    }
+
     #[Test]
     public function registering_with_a_nickname_does_not_error_and_is_logged()
     {
@@ -101,5 +131,26 @@ class AuditTest extends TestCase
             'old_nickname' => null,
             'new_nickname' => 'New Nick',
         ], null);
+    }
+
+    #[Test]
+    #[DataProvider('resets')]
+    public function registering_without_a_nickname_logs_no_change(?string $nickname)
+    {
+        $this->setting('flarum-nicknames.set_on_registration', true);
+
+        $response = $this->send(
+            $this->request('POST', '/register', [
+                'json' => [
+                    'nickname' => $nickname,
+                    'username' => 'newuser',
+                    'password' => 'too-obscure',
+                    'email' => 'newuser@machine.local',
+                ],
+            ])
+        );
+
+        $this->assertEquals(201, $response->getStatusCode(), $response->getBody()->getContents());
+        $this->assertLogDoesntExist('user.nickname_changed');
     }
 }

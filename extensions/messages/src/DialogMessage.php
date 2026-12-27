@@ -23,6 +23,7 @@ use Flarum\Post\Post;
 use Flarum\Tags\Tag;
 use Flarum\User\User;
 use Illuminate\Contracts\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Query\Expression;
@@ -123,7 +124,7 @@ class DialogMessage extends AbstractModel implements Formattable
                 return;
             }
 
-            if ($dialog->messages()->count() === 0) {
+            if ($dialog->messages()->doesntExist()) {
                 $dialog->delete();
 
                 return;
@@ -151,6 +152,29 @@ class DialogMessage extends AbstractModel implements Formattable
             if ($dialog->isDirty()) {
                 $dialog->save();
             }
+        });
+    }
+
+    /**
+     * Messages sent to a dialog at the same moment queue for its row, as posts
+     * do for their discussion's: see Post::insertAndSetId().
+     */
+    protected function insertAndSetId(Builder $query, $attributes)
+    {
+        $db = $this->getConnection();
+
+        if ($db->getDriverName() === 'sqlite' || ! ($attributes['number'] ?? null) instanceof Expression) {
+            return parent::insertAndSetId($query, $attributes);
+        }
+
+        return $db->transaction(function () use ($db, $query, $attributes) {
+            $firstMessageId = $db->table('dialogs')->where('id', $this->dialog_id)->lockForUpdate()->value('first_message_id');
+
+            if (! $firstMessageId && $db->table('dialog_messages')->where('dialog_id', $this->dialog_id)->doesntExist()) {
+                $attributes['number'] = 1;
+            }
+
+            return parent::insertAndSetId($query, $attributes);
         });
     }
 
@@ -182,7 +206,7 @@ class DialogMessage extends AbstractModel implements Formattable
      */
     public static function deleteNotificationsAbout(array|QueryBuilder $ids): void
     {
-        $types = array_keys(array_filter(Notification::getSubjectModels(), fn (string $model) => is_a(self::class, $model, true)));
+        $types = array_keys(array_filter(Notification::getSubjectModels(), fn (string $model): bool => is_a(self::class, $model, true)));
         $types[] = MessageLikedBlueprint::getType();
 
         Notification::query()

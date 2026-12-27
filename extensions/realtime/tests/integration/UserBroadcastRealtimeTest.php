@@ -14,6 +14,7 @@ use Flarum\Realtime\Push\Jobs\SendUserPayloadsJob;
 use Flarum\Realtime\Push\RealtimeRegistry;
 use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Pusher\ApiErrorException;
 use Pusher\Pusher;
 use RuntimeException;
 
@@ -163,6 +164,29 @@ class UserBroadcastRealtimeTest extends TestCase
     }
 
     #[Test]
+    public function an_unreachable_server_is_not_tried_for_every_payload(): void
+    {
+        $attempts = 0;
+        $pusher = new class($attempts) extends Pusher {
+            public function __construct(private int &$attempts)
+            {
+                parent::__construct('key', 'secret', 'app');
+            }
+
+            public function trigger($channels, string $event, $data, array $params = [], bool $already_encoded = false): object
+            {
+                $this->attempts++;
+
+                throw new ApiErrorException('cURL error 7', 0);
+            }
+        };
+
+        $this->deliver([2 => ['a' => 1], 3 => ['a' => 2]], $pusher, $this->audience([2, 3]));
+
+        $this->assertSame(1, $attempts);
+    }
+
+    #[Test]
     public function one_payload_that_fails_does_not_keep_the_others_from_being_sent(): void
     {
         $this->deliver([2 => ['a' => 1], 3 => ['a' => 2]], $this->pusher(failing: 'private-user=2'), $this->audience([2, 3]));
@@ -191,7 +215,7 @@ class UserBroadcastRealtimeTest extends TestCase
     {
         // Extensions toggled while the job waited: index 0 is now another event's.
         $registry = new RealtimeRegistry();
-        $registry->addUserBroadcast(['SomethingElse'], fn () => [2 => ['a' => 1]]);
+        $registry->addUserBroadcast(['SomethingElse'], fn (): array => [2 => ['a' => 1]]);
 
         (new SendUserPayloadsJob('UserRead', (object) [], 0))->handle($this->pusher(), $this->audience([2]), $registry);
 

@@ -4,10 +4,14 @@ import type { IPageAttrs } from '../../common/components/Page';
 import type Mithril from 'mithril';
 import Form from '../../common/components/Form';
 import extractText from '../../common/utils/extractText';
-import FormSectionGroup from './FormSectionGroup';
 import FormSection from './FormSection';
 import ItemList from '../../common/utils/ItemList';
+import indexOnTab from '../utils/indexOnTab';
+import type { GeneralIndexItem } from '../states/GeneralSearchIndex';
+import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import InfoTile from '../../common/components/InfoTile';
+import Alert from '../../common/components/Alert';
+import { queueHealthAlerts } from '../utils/queueHealth';
 import { MaintenanceMode } from '../../common/Application';
 import Button from '../../common/components/Button';
 import Switch from '../../common/components/Switch';
@@ -45,18 +49,52 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
     };
   }
 
-  content() {
+  content(vnode: Mithril.Vnode<CustomAttrs, this>) {
     if (m.route.param('modal') === 'extension-bisect' && !this.urlRequestedModalHasBeenShown) {
       this.urlRequestedModalHasBeenShown = true;
       setTimeout(() => app.modal.show(ExtensionBisect), 150);
     }
 
+    return [this.pageTabs(vnode)];
+  }
+
+  settingsTabs(): SettingsTabConfig[] {
     return [
-      <Form className="AdminPage-settingsForm--sectioned AdvancedPage-container">
-        <FormSectionGroup>{this.sectionItems().toArray()}</FormSectionGroup>
-        <div className="Form-group Form-controls">{this.submitButton()}</div>
-      </Form>,
+      {
+        id: 'search',
+        icon: 'fas fa-search',
+        label: app.translator.trans('core.admin.advanced.search.section_label'),
+        items: ['search', DatabaseDriver.PostgreSQL],
+      },
+      {
+        id: 'maintenance',
+        icon: 'fas fa-tools',
+        label: app.translator.trans('core.admin.advanced.maintenance.section_label'),
+        items: ['maintenance'],
+      },
+      {
+        id: 'fontawesome',
+        icon: 'fas fa-icons',
+        label: app.translator.trans('core.admin.advanced.fontawesome.section_label'),
+        items: ['fontawesome'],
+      },
+      {
+        id: 'queue',
+        icon: 'fas fa-layer-group',
+        label: app.translator.trans('core.admin.advanced.queue.section_label'),
+        items: ['queue'],
+      },
+      {
+        id: 'sessions',
+        icon: 'fas fa-user-clock',
+        label: app.translator.trans('core.admin.advanced.sessions.section_label'),
+        items: ['sessions'],
+      },
     ];
+  }
+
+  pageItems() {
+    return this.sectionItems();
   }
 
   driverLocale(): Record<string, Record<string, string>> {
@@ -77,7 +115,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
     items.add('fontawesome', this.fontAwesome(), 85);
 
     if (app.data.dbDriver === DatabaseDriver.PostgreSQL) {
-      items.add(DatabaseDriver.PostgreSQL, this.pgsqlSettings(), 80);
+      items.add(DatabaseDriver.PostgreSQL, this.pgsqlSettings(), 95);
     }
 
     items.add('queue', this.queue(), 70);
@@ -88,11 +126,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
   }
 
   sessions() {
-    return (
-      <FormSection icon="fas fa-user-clock" label={app.translator.trans('core.admin.advanced.sessions.section_label')}>
-        {this.sessionItems().toArray()}
-      </FormSection>
-    );
+    return <FormSection>{this.sessionItems().toArray()}</FormSection>;
   }
 
   sessionItems() {
@@ -248,7 +282,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
     const cjkCapableDriver = app.data.dbDriver === DatabaseDriver.MySQL || app.data.dbDriver === DatabaseDriver.MariaDB;
 
     return (
-      <FormSection icon="fas fa-search" label={app.translator.trans('core.admin.advanced.search.section_label')}>
+      <FormSection>
         {hasOtherDrivers ? (
           <Form>
             {Object.keys(this.searchDriverOptions).map((model) => {
@@ -299,7 +333,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
 
   maintenance() {
     return (
-      <FormSection icon="fas fa-tools" label={app.translator.trans('core.admin.advanced.maintenance.section_label')}>
+      <FormSection>
         <Form>
           {this.buildSettingComponent({
             type: 'select',
@@ -318,6 +352,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
             },
             default: MaintenanceMode.NO_MAINTENANCE,
           })}
+          <p className="helpText">{app.translator.trans('core.admin.advanced.maintenance.update_help')}</p>
           {this.setting('maintenance_mode')() === MaintenanceMode.SAFE_MODE
             ? this.buildSettingComponent({
                 type: 'dropdown',
@@ -382,11 +417,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
   }
 
   queue() {
-    return (
-      <FormSection icon="fas fa-layer-group" label={app.translator.trans('core.admin.advanced.queue.section_label')}>
-        {this.queueItems().toArray()}
-      </FormSection>
-    );
+    return <FormSection>{this.queueItems().toArray()}</FormSection>;
   }
 
   queueItems() {
@@ -455,16 +486,18 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
   }
 
   queueSyncContent() {
-    return (
-      <InfoTile icon="fas fa-bolt" className="InfoTile--muted">
-        <p>{app.translator.trans('core.admin.advanced.queue.sync_info')}</p>
-        <p className="helpText">{app.translator.trans('core.admin.advanced.queue.sync_help')}</p>
-      </InfoTile>
-    );
+    const sync = queueHealthAlerts(true).get('sync');
+
+    return <Alert {...sync.alert}>{sync.content}</Alert>;
   }
 
   queueDatabaseContent() {
-    return <Form>{this.queueDatabaseSettings().toArray()}</Form>;
+    return [
+      queueHealthAlerts()
+        .toArray()
+        .map(({ alert, content }) => <Alert {...alert}>{content}</Alert>),
+      <Form>{this.queueDatabaseSettings().toArray()}</Form>,
+    ];
   }
 
   queueDatabaseSettings() {
@@ -567,7 +600,7 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
     const configKitUrl = app.data.fontawesomeConfig?.kit_url || this.setting('fontawesome_kit_url')();
 
     return (
-      <FormSection icon="fas fa-icons" label={app.translator.trans('core.admin.advanced.fontawesome.section_label')}>
+      <FormSection>
         {app.data.fontawesomeByConfig ? (
           <div className="Form-group">
             <label>{app.translator.trans('core.admin.advanced.fontawesome.config_override.label')}</label>
@@ -639,12 +672,20 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
       link: app.route('advanced'),
     });
 
-    app.generalIndex.for('core-advanced').add('settings', [
+    const index = (tab: string, items: GeneralIndexItem[]) =>
+      app.generalIndex
+        .for('core-advanced')
+        .add('settings', indexOnTab('advanced', tab, app.translator.trans(`core.admin.advanced.${tab}.section_label`, {}, true), items));
+
+    index('search', [
       {
         id: 'search_min_length',
         label: app.translator.trans('core.admin.advanced.search.min_length_label', {}, true),
         help: app.translator.trans('core.admin.advanced.search.min_length_help', {}, true),
       },
+    ]);
+
+    index('maintenance', [
       {
         id: 'maintenance_mode',
         label: app.translator.trans('core.admin.advanced.maintenance.section_label', {}, true),
@@ -660,6 +701,27 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
         label: app.translator.trans('core.admin.advanced.maintenance.bisect.label', {}, true),
         help: app.translator.trans('core.admin.advanced.maintenance.bisect.help', {}, true),
       },
+    ]);
+
+    index('fontawesome', [
+      {
+        id: 'fontawesome_source',
+        label: app.translator.trans('core.admin.advanced.fontawesome.source_label', {}, true),
+        help: app.translator.trans('core.admin.advanced.fontawesome.source_help', {}, true),
+      },
+      {
+        id: 'fontawesome_cdn_url',
+        label: app.translator.trans('core.admin.advanced.fontawesome.cdn_url_label', {}, true),
+        visible: () => app.data.settings.fontawesome_source === 'cdn' && !app.data.fontawesomeByConfig,
+      },
+      {
+        id: 'fontawesome_kit_url',
+        label: app.translator.trans('core.admin.advanced.fontawesome.kit_url_label', {}, true),
+        visible: () => app.data.settings.fontawesome_source === 'kit' && !app.data.fontawesomeByConfig,
+      },
+    ]);
+
+    index('queue', [
       {
         id: 'database-queue.retries',
         label: app.translator.trans('core.admin.advanced.queue.retries_label', {}, true),
@@ -689,21 +751,6 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
         label: app.translator.trans('core.admin.advanced.queue.backoff_label', {}, true),
         help: app.translator.trans('core.admin.advanced.queue.backoff_help', {}, true),
         visible: () => (app.data.queueDriver || 'sync') === 'database',
-      },
-      {
-        id: 'fontawesome_source',
-        label: app.translator.trans('core.admin.advanced.fontawesome.source_label', {}, true),
-        help: app.translator.trans('core.admin.advanced.fontawesome.source_help', {}, true),
-      },
-      {
-        id: 'fontawesome_cdn_url',
-        label: app.translator.trans('core.admin.advanced.fontawesome.cdn_url_label', {}, true),
-        visible: () => app.data.settings.fontawesome_source === 'cdn' && !app.data.fontawesomeByConfig,
-      },
-      {
-        id: 'fontawesome_kit_url',
-        label: app.translator.trans('core.admin.advanced.fontawesome.kit_url_label', {}, true),
-        visible: () => app.data.settings.fontawesome_source === 'kit' && !app.data.fontawesomeByConfig,
       },
     ]);
   }

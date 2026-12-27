@@ -9,18 +9,21 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
-use Flarum\ExtensionManager\Api\Controller\StartController;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StartLock;
 use Flarum\ExtensionManager\Run\StartLockUnwritable;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\Foundation\Paths;
+use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
+use Psr\Log\NullLogger;
 
 /**
  * Two starts at once make one run, never two.
@@ -169,7 +172,7 @@ class StartLockTest extends TestCase
 
         $this->assertCount(1, array_keys($outcomes, 'started', true), 'Outcomes: '.implode(', ', $outcomes));
         $this->assertCount(7, array_keys($outcomes, 'refused', true), 'Outcomes: '.implode(', ', $outcomes));
-        $this->assertCount(1, array_filter($runs, fn (string $f) => basename($f) !== 'history.json'));
+        $this->assertCount(1, array_filter($runs, fn (string $f): bool => basename($f) !== 'history.json'));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
@@ -183,6 +186,22 @@ class StartLockTest extends TestCase
         chmod($this->dir.'/extension-manager', 0555);
     }
 
+    /** The admin page refuses too, while an earlier run's swap is still being finished or put back. */
+    public function test_a_start_is_refused_while_an_earlier_swap_is_unfinished(): void
+    {
+        \Flarum\ExtensionManager\Apply\Swapping::begin(EnglishTranslator::make(), $this->dir, $this->dir, 'r-failed', \Flarum\ExtensionManager\Apply\Swapping::BACK);
+
+        try {
+            $this->begin();
+
+            throw new Unreached('a run was started over an unfinished put-back');
+        } catch (\Flarum\ExtensionManager\Exception\RefusedException $e) {
+            $this->assertSame(409, $e->getStatus());
+        }
+
+        $this->assertNull($this->store()->latest());
+    }
+
     private function store(): RunStore
     {
         return new RunStore(EnglishTranslator::make(), $this->dir.'/extension-manager/runs');
@@ -193,7 +212,7 @@ class StartLockTest extends TestCase
         return self::beginIn($this->dir);
     }
 
-    /** StartController::begin(), built without a container. Also used by the race's child processes. */
+    /** Also used by the race's child processes. */
     public static function beginIn(string $dir): Run
     {
         $store = new RunStore(EnglishTranslator::make(), $dir.'/extension-manager/runs');
@@ -209,19 +228,10 @@ class StartLockTest extends TestCase
             }
         };
 
-        $reflection = new ReflectionClass(StartController::class);
-        $controller = $reflection->newInstanceWithoutConstructor();
+        $runner = new StepRunner(EnglishTranslator::make(), $store, $steps, fn (): int => time());
+        $paths = new Paths(['base' => $dir, 'public' => $dir, 'storage' => $dir, 'vendor' => $dir]);
 
-        foreach ([
-            'translator' => EnglishTranslator::make(),
-            'runs' => $store,
-            'runner' => new StepRunner(EnglishTranslator::make(), $store, $steps, fn (): int => time()),
-            'paths' => new Paths(['base' => $dir, 'public' => $dir, 'storage' => $dir, 'vendor' => $dir]),
-        ] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($controller, $value);
-        }
-
-        return $reflection->getMethod('begin')->invoke($controller, ['a/thing'], 'update', []);
+        return (new RunStarter(EnglishTranslator::make(), $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger())))->start(['a/thing']);
     }
 
     private function raceCommand(float $go): string

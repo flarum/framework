@@ -12,7 +12,9 @@ namespace Flarum\Messages\Search;
 use Flarum\Messages\DialogMessage;
 use Flarum\Search\AbstractFulltextFilter;
 use Flarum\Search\Database\DatabaseSearchState;
+use Flarum\Search\Database\MatchesSearchText;
 use Flarum\Search\SearchState;
+use Flarum\Search\SearchText;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
 use RuntimeException;
@@ -27,6 +29,8 @@ use RuntimeException;
  */
 class FulltextFilter extends AbstractFulltextFilter
 {
+    use MatchesSearchText;
+
     public function __construct(
         protected SettingsRepositoryInterface $settings
     ) {
@@ -59,25 +63,21 @@ class FulltextFilter extends AbstractFulltextFilter
 
     protected function like(DatabaseSearchState $state, string $value): void
     {
-        $state->getQuery()->whereLike('dialog_messages.content', '%'.addcslashes($value, '\\%_').'%');
+        $this->whereLikeText($state->getQuery(), 'dialog_messages.content', new SearchText($value), markup: true);
     }
 
     protected function mysql(DatabaseSearchState $state, string $value): void
     {
         $query = $state->getQuery();
+        $text = new SearchText($value);
 
-        // Non-word characters would otherwise act as boolean mode operators.
-        $value = preg_replace('/[^\p{L}\p{N}\p{M}_]+/u', ' ', $value);
+        $this->whereMysqlText($query, 'dialog_messages.content', $text, markup: true);
 
-        $grammar = $query->getGrammar();
+        $match = 'MATCH('.$query->getGrammar()->wrap('dialog_messages.content').') AGAINST (?)';
+        $words = $this->onlyWords($text->withoutQuotes());
 
-        $match = 'MATCH('.$grammar->wrap('dialog_messages.content').') AGAINST (?)';
-        $matchBooleanMode = 'MATCH('.$grammar->wrap('dialog_messages.content').') AGAINST (? IN BOOLEAN MODE)';
-
-        $query->whereRaw($matchBooleanMode, [$value]);
-
-        $state->setDefaultSort(function (Builder $query) use ($value, $match) {
-            $query->orderByRaw($match.' desc', [$value]);
+        $state->setDefaultSort(function (Builder $query) use ($words, $match) {
+            $query->orderByRaw($match.' desc', [$words]);
         });
     }
 
@@ -86,15 +86,12 @@ class FulltextFilter extends AbstractFulltextFilter
         $searchConfig = $this->settings->get('pgsql_search_configuration');
 
         $query = $state->getQuery();
+        $text = new SearchText($value);
 
-        $grammar = $query->getGrammar();
+        $this->wherePgsqlText($query, 'dialog_messages.content', $text, $searchConfig, markup: true);
 
-        $matchCondition = 'to_tsvector(?::regconfig, '.$grammar->wrap('dialog_messages.content').') @@ plainto_tsquery(?::regconfig, ?)';
-        $matchScore = 'ts_rank(to_tsvector(?::regconfig, '.$grammar->wrap('dialog_messages.content').'), plainto_tsquery(?::regconfig, ?))';
-
-        $matchBindings = [$searchConfig, $searchConfig, $value];
-
-        $query->whereRaw($matchCondition, $matchBindings);
+        $matchScore = 'ts_rank(to_tsvector(?::regconfig, '.$query->getGrammar()->wrap('dialog_messages.content').'), plainto_tsquery(?::regconfig, ?))';
+        $matchBindings = [$searchConfig, $searchConfig, $text->withoutQuotes()];
 
         $state->setDefaultSort(function (Builder $query) use ($matchBindings, $matchScore) {
             $query->orderByRaw($matchScore.' desc', $matchBindings);

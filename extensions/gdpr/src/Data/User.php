@@ -10,6 +10,7 @@
 namespace Flarum\Gdpr\Data;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
@@ -56,9 +57,9 @@ class User extends Type
             $this->user->{$column['name']} = null;
         }
 
-        $anonymousName = $this->settings->get('flarum-gdpr.default-anonymous-username');
-        $this->user->rename("{$anonymousName}{$this->erasureRequest->id}");
-        $this->user->changeEmail("{$this->user->username}@flarum-gdpr.local");
+        $username = $this->availableUsername();
+        $this->user->rename($username);
+        $this->user->changeEmail($this->anonymousEmail($username));
         $this->user->is_email_confirmed = false;
         $this->user->setPasswordAttribute(Str::random(40));
         $this->user->setPreferencesAttribute([]);
@@ -71,6 +72,36 @@ class User extends Type
         $this->user->groups()->sync([]);
 
         $this->user->save();
+    }
+
+    /**
+     * The usual name, or one with a random suffix when another account has it.
+     */
+    private function availableUsername(): string
+    {
+        $base = $this->settings->get('flarum-gdpr.default-anonymous-username').$this->erasureRequest->id;
+        $username = $base;
+
+        while ($this->isTaken($username)) {
+            $username = $base.'-'.Str::lower(Str::random(10));
+        }
+
+        return $username;
+    }
+
+    private function isTaken(string $username): bool
+    {
+        return $this->user->newQuery()
+            ->whereKeyNot($this->user->id)
+            ->where(fn (Builder $query) => $query
+                ->where('username', $username)
+                ->orWhere('email', $this->anonymousEmail($username)))
+            ->exists();
+    }
+
+    private function anonymousEmail(string $username): string
+    {
+        return "$username@flarum-gdpr.local";
     }
 
     public function delete(): void

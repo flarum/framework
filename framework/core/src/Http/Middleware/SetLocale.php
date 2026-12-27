@@ -30,6 +30,9 @@ class SetLocale implements Middleware
 
         if ($actor->exists) {
             $locale = $actor->getPreference('locale');
+        } elseif (RequestUtil::isInternal($request)) {
+            // Its cookies are those of whoever made the outer request, whose locale is already applied.
+            $locale = null;
         } else {
             $locale = Arr::get($request->getCookieParams(), 'locale');
         }

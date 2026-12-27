@@ -168,6 +168,12 @@ class InstalledSite implements SiteInterface
             // string $connectionName in the worker loop.
             'queue' => [
                 'default' => 'flarum',
+                // Illuminate needs both to roll back the open transaction of a job that
+                // timed out. Otherwise the record of its failure is rolled back as well.
+                'failed' => [
+                    'driver' => 'database-uuids',
+                    'database' => 'flarum',
+                ],
             ],
         ]);
     }
@@ -185,20 +191,20 @@ class InstalledSite implements SiteInterface
         // Register Laravel's Log Context Repository for Laravel 12 compatibility.
         // This is used by the scheduler to pass context between processes.
         // Note: Using string instead of ::class because this class only exists in laravel/framework.
-        $container->singleton('Illuminate\Log\Context\Repository', function () {
+        $container->singleton('Illuminate\Log\Context\Repository', function (): \Flarum\Log\Context\Repository {
             return new \Flarum\Log\Context\Repository();
         });
     }
 
     protected function registerCache(Container $container): void
     {
-        $container->singleton('cache.store', function ($container) {
+        $container->singleton('cache.store', function ($container): CacheRepository {
             return new CacheRepository($container->make('cache.filestore'));
         });
         $container->alias('cache.store', Repository::class);
         $container->alias('cache.store', \Illuminate\Cache\Repository::class);
 
-        $container->singleton('cache.filestore', function () {
+        $container->singleton('cache.filestore', function (): FileStore {
             return new FileStore(new Filesystem, $this->paths->storage.'/cache');
         });
         $container->alias('cache.filestore', Store::class);

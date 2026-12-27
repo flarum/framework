@@ -31,7 +31,7 @@ class CreatePostWhenDiscussionIsUnlocked
 
         $post = $event->discussion->mergePost($post);
 
-        if ($event->discussion->user_id !== $event->user->id) {
+        if ($event->discussion->user_id !== $event->user->id && $event->discussion->user) {
             $notification = new DiscussionLockedBlueprint($post);
 
             $this->notifications->sync($notification, $post->exists ? [$event->discussion->user] : []);

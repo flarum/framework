@@ -53,8 +53,6 @@ class Assets extends Type
     public function delete(): void
     {
         if ($this->user->avatar_url) {
-            // Delegate to AvatarUploader so all HiDPI variants (@2x, @3x) are
-            // removed too — not just the base file.
             resolve(AvatarUploader::class)->deleteAllVariants($this->getAvatarFileName());
         }
     }

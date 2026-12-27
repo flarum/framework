@@ -73,9 +73,9 @@ trait SavesAndValidatesData
 
         if ($only !== null && array_intersect($only, $fieldNames)) {
             // An overridden `getValidationRules()` may add nested keys such as `name.*`.
-            $rules = array_map(fn (array $typeRules) => array_filter(
+            $rules = array_map(fn (array $typeRules): array => array_filter(
                 $typeRules,
-                fn (string $key) => in_array(explode('.', $key, 2)[0], $only, true),
+                fn (string $key): bool => in_array(explode('.', $key, 2)[0], $only, true),
                 ARRAY_FILTER_USE_KEY
             ), $rules);
         }

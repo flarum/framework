@@ -9,6 +9,7 @@
 
 namespace Flarum\Post\Access;
 
+use Flarum\Discussion\Access\WhereActorCan;
 use Flarum\Discussion\Discussion;
 use Flarum\User\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,25 +70,19 @@ class ScopePostVisibility implements ScopesPostVisibilityWithinDiscussion
 
         // Hide hidden posts, unless they are authored by the current user, or
         // the current user has permission to view hidden posts in the
-        // discussion.
-        if (! $actor->hasPermission('discussion.hidePosts')) {
-            $query->where(function ($query) use ($actor) {
-                $query->whereNull('posts.hidden_at')
-                    ->orWhere('posts.user_id', $actor->id)
-                    ->orWhereIn('posts.discussion_id', function ($query) use ($actor) {
-                        $query->select('discussions.id')
-                            ->from('discussions')
-                            // The 1=0 seed keeps this subquery empty when no
-                            // scoper grants the hidePosts ability at all.
-                            ->where(function ($query) use ($actor) {
-                                $query
-                                    ->whereRaw('1=0')
-                                    ->orWhere(function ($query) use ($actor) {
-                                        Discussion::query()->setQuery($query)->whereVisibleTo($actor, 'hidePosts');
-                                    });
-                            });
-                    });
-            });
-        }
+        // discussion. An EXISTS, unlike above: inside an OR an IN-subquery can't
+        // become a join, and for a global holder it would list every discussion.
+        $query->where(function ($query) use ($actor) {
+            $query->whereNull('posts.hidden_at')
+                ->orWhere('posts.user_id', $actor->id)
+                ->orWhereExists(function ($query) use ($actor) {
+                    $query->selectRaw('1')
+                        ->from('discussions')
+                        ->whereColumn('posts.discussion_id', 'discussions.id')
+                        ->where(function ($query) use ($actor) {
+                            WhereActorCan::apply($actor, Discussion::query()->setQuery($query), 'hidePosts');
+                        });
+                });
+        });
     }
 }

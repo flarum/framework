@@ -124,4 +124,17 @@ class ShowTest extends TestCase
         $json = json_decode($body, true);
         $this->assertFalse(Arr::get($json, 'data.attributes.mailDriverSupportsBounceReporting'));
     }
+
+    #[Test]
+    public function shows_the_color_schemes_users_can_choose()
+    {
+        $this->setting('color_scheme', 'light');
+        $this->setting('disabled_color_schemes', '["dark"]');
+
+        $attributes = json_decode($this->send($this->request('GET', '/api'))->getBody()->getContents(), true)['data']['attributes'];
+
+        $this->assertSame('light', $attributes['colorScheme']);
+        $this->assertTrue($attributes['allowUserColorScheme']);
+        $this->assertSame(['dark', 'auto'], $attributes['disabledColorSchemes']);
+    }
 }

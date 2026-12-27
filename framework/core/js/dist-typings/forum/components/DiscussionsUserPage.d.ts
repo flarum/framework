@@ -9,5 +9,6 @@ import type User from '../../common/models/User';
 export default class DiscussionsUserPage extends UserPage<IUserPageAttrs, DiscussionListState> {
     oninit(vnode: Mithril.Vnode<IUserPageAttrs, this>): void;
     show(user: User): void;
+    onremove(vnode: Mithril.VnodeDOM<IUserPageAttrs, this>): void;
     content(): JSX.Element;
 }

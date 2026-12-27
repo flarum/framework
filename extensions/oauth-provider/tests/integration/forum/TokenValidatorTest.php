@@ -42,7 +42,7 @@ class TokenValidatorTest extends TestCase
                 ->exemptRoute('oauthProvider.authorize')
                 ->exemptRoute('oauthProvider.authorize.post'),
             new Scope('mcp:read', 'Read the forum'),
-            new Resource(fn (UrlGenerator $url) => $url->to('forum')->base().'/mcp', ['mcp:read']),
+            new Resource(fn (UrlGenerator $url): string => $url->to('forum')->base().'/mcp', ['mcp:read']),
         );
 
         $this->extension('flarum-oauth-provider');

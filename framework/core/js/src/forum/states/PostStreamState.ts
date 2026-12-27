@@ -11,6 +11,23 @@ export default class PostStreamState {
   static loadCount = 20;
 
   /**
+   * Whether a post has everything the stream's own requests ask for (its
+   * author, who liked it). Kept per post because posts outlive a stream; one
+   * that isn't in here counts as complete.
+   */
+  protected static completeness = new WeakMap<Post, boolean>();
+
+  /**
+   * Have the stream request these posts when it reaches them, unless it already
+   * has: they were only included with something else.
+   */
+  static markIncluded(posts: Post[]): void {
+    posts.forEach((post) => {
+      if (!this.completeness.has(post)) this.completeness.set(post, false);
+    });
+  }
+
+  /**
    * The discussion to display the post stream for.
    */
   discussion: Discussion;
@@ -325,9 +342,9 @@ export default class PostStreamState {
       .postIds()
       .slice(start, end)
       .forEach((id) => {
-        const post = app.store.getById<Post>('posts', id);
+        const post = this.loadedPost(id);
 
-        if (post && post.discussion() && typeof post.canEdit() !== 'undefined') {
+        if (post) {
           loaded.push(post);
         } else {
           loadIds.push(id);
@@ -336,7 +353,15 @@ export default class PostStreamState {
 
     if (loadIds.length) {
       return app.store.find<Post[]>('posts', loadIds).then((newPosts) => {
-        return loaded.concat(newPosts).sort((a, b) => a.number() - b.number());
+        // Also those the response left out, which would otherwise stay placeholders.
+        loadIds.forEach((id) => {
+          const post = app.store.getById<Post>('posts', id);
+          if (post) PostStreamState.completeness.set(post, true);
+        });
+
+        const omitted = loadIds.map((id) => this.loadedPost(id)).filter((post): post is Post => !!post && !newPosts.includes(post));
+
+        return loaded.concat(newPosts, omitted).sort((a, b) => a.number() - b.number());
       });
     }
 
@@ -347,6 +372,8 @@ export default class PostStreamState {
    * Set up the stream with the given array of posts.
    */
   show(posts: Post[]) {
+    posts.forEach((post) => PostStreamState.completeness.set(post, true));
+
     this.visibleStart = posts.length ? this.discussion.postIds().indexOf(posts[0].id() ?? '0') : 0;
     this.visibleEnd = this.sanitizeIndex(this.visibleStart + posts.length);
   }
@@ -367,11 +394,13 @@ export default class PostStreamState {
     return this.discussion
       .postIds()
       .slice(this.visibleStart, this.visibleEnd)
-      .map((id) => {
-        const post = app.store.getById<Post>('posts', id);
+      .map((id) => this.loadedPost(id));
+  }
 
-        return post && post.discussion() && typeof post.canEdit() !== 'undefined' ? post : null;
-      });
+  protected loadedPost(id: string): Post | null {
+    const post = app.store.getById<Post>('posts', id);
+
+    return post && post.discussion() && typeof post.canEdit() !== 'undefined' && PostStreamState.completeness.get(post) !== false ? post : null;
   }
 
   /**

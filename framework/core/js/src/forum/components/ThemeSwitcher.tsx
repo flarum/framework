@@ -5,6 +5,7 @@ import SelectDropdown from '../../common/components/SelectDropdown';
 import Button from '../../common/components/Button';
 import ItemList from '../../common/utils/ItemList';
 import ThemeMode, { ColorScheme } from '../../common/components/ThemeMode';
+import { fromColorSchemePreference, toColorSchemePreference } from '../../common/utils/colorSchemePreference';
 
 const DEFAULT_ICON = 'fa-solid fa-circle-half-stroke';
 
@@ -27,7 +28,7 @@ export default class ThemeSwitcher<CustomAttrs extends ComponentAttrs = Componen
   }
 
   active(): string {
-    return app.colorScheme ?? app.session.user?.preferences()?.colorScheme ?? app.forum.attribute<string>('colorScheme') ?? ColorScheme.Auto;
+    return app.colorScheme ?? fromColorSchemePreference(app.session.user?.preferences()?.colorScheme) ?? app.defaultColorScheme();
   }
 
   label(scheme: string): string {
@@ -40,7 +41,7 @@ export default class ThemeSwitcher<CustomAttrs extends ComponentAttrs = Componen
     app.setColorScheme(scheme);
 
     if (app.session.user) {
-      app.session.user.savePreferences({ colorScheme: scheme });
+      app.session.user.savePreferences({ colorScheme: toColorSchemePreference(scheme) });
     } else {
       try {
         sessionStorage.setItem('colorScheme', scheme);
@@ -65,7 +66,7 @@ export default class ThemeSwitcher<CustomAttrs extends ComponentAttrs = Componen
         defaultLabel={this.label(active)}
         accessibleToggleLabel={app.translator.trans('core.forum.header.theme_switcher_accessible_label')}
       >
-        {ThemeMode.colorSchemes.map((scheme) => (
+        {app.availableColorSchemes().map((scheme) => (
           <Button
             className={`ThemeSwitcher-option ThemeSwitcher-option--${scheme.id}`}
             icon={active === scheme.id ? 'fa-solid fa-check' : this.icon(scheme.id)}

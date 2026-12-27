@@ -349,17 +349,7 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
       const loaded = this.checkModule(namespace, id);
 
       if (loaded) {
-        if (loaded.default !== undefined) return loaded;
-
-        // Shaped as an imported chunk is below. Bundles register the default
-        // export itself, which may be a primitive or frozen and can't take it.
-        if (Object(loaded) === loaded && Object.isExtensible(loaded)) {
-          loaded.default = loaded;
-
-          return loaded;
-        }
-
-        return { default: loaded };
+        return this.withDefault(loaded);
       }
 
       throw new Error(`No chunk found for module ${namespace}:${id}`);
@@ -371,13 +361,22 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
     return await wr
       .e(module.chunkId)
       .then(wr.bind(wr, module.moduleId))
-      .then(() => {
-        const m = this.get(namespace, id);
+      .then(() => this.withDefault(this.get(namespace, id)));
+  }
 
-        m.default ??= m;
+  /**
+   * Bundles register a module's default export itself, so give it the shape
+   * `import()` resolves with. Only an own `default` counts: a class inherits
+   * the one set here on its parent.
+   */
+  private withDefault(module: any): any {
+    if (Object.prototype.hasOwnProperty.call(module, 'default') && module.default !== undefined) return module;
 
-        return m;
-      });
+    // A primitive or frozen export can't take the property.
+    if (Object(module) !== module || !Object.isExtensible(module)) return { default: module };
+
+    // Assigning would throw where the inherited `default` is read-only.
+    return Object.defineProperty(module, 'default', { value: module, writable: true, enumerable: true, configurable: true });
   }
 
   public clear(): void {
