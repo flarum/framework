@@ -322,7 +322,7 @@ class TestBlueprint implements BlueprintInterface, AlertableInterface
 
 class TestBlueprintMailable extends TestBlueprint implements MailableInterface
 {
-    public function __construct(private ?array $data = null)
+    public function __construct(private readonly ?array $data = null)
     {
     }
 

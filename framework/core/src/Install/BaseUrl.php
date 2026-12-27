@@ -13,7 +13,7 @@ use Psr\Http\Message\UriInterface;
 
 final class BaseUrl
 {
-    private string $normalized;
+    private readonly string $normalized;
 
     private function __construct(string $baseUrl)
     {

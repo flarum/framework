@@ -293,7 +293,7 @@ class SendTriggerJobTest extends TestCase
              * @param array<string, array> $params
              * @param array<int, string[]> $sockets
              */
-            public function __construct(private array $connected, private array &$sent, private array &$params, private array $sockets)
+            public function __construct(private readonly array $connected, private array &$sent, private array &$params, private array $sockets)
             {
                 parent::__construct('key', 'secret', 'app');
             }

@@ -299,7 +299,7 @@ class NotificationScopeTest extends TestCase
 
 class NotifyFollowers
 {
-    public function __construct(private Queue $queue)
+    public function __construct(private readonly Queue $queue)
     {
     }
 
@@ -313,7 +313,7 @@ class NotifyFollowers
 
 class NotifyMentioned
 {
-    public function __construct(private Queue $queue)
+    public function __construct(private readonly Queue $queue)
     {
     }
 

@@ -42,7 +42,7 @@ class InfoCommandMemoryLimitTest extends ConsoleTestCase
         $container = $this->app()->getContainer();
 
         return new class($container, $files, $confDirs) extends InfoCommand {
-            public function __construct($container, private array $files, private array $confDirs)
+            public function __construct($container, private readonly array $files, private readonly array $confDirs)
             {
                 parent::__construct(
                     $container->make(\Flarum\Extension\ExtensionManager::class),

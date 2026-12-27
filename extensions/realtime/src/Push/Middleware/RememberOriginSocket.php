@@ -19,7 +19,7 @@ class RememberOriginSocket implements MiddlewareInterface
 {
     public const HEADER = 'X-Socket-ID';
 
-    public function __construct(private OriginSocket $origin)
+    public function __construct(private readonly OriginSocket $origin)
     {
     }
 

@@ -440,7 +440,7 @@ final class InProcessComposerTest extends TestCase
         return new class($enabled) extends Opcache {
             public int $cleared = 0;
 
-            public function __construct(private bool $enabled)
+            public function __construct(private readonly bool $enabled)
             {
             }
 

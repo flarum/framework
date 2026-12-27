@@ -65,7 +65,7 @@ class Utf8SlugDriverTest extends TestCase
         // as a case-insensitive collation would. The returned row still carries
         // the stored slug, not the input.
         $repository = new class($stored) extends TagRepository {
-            public function __construct(private Tag $stored)
+            public function __construct(private readonly Tag $stored)
             {
             }
 
@@ -77,7 +77,7 @@ class Utf8SlugDriverTest extends TestCase
                 // the (case-sensitive, on SQLite) WHERE IN that would otherwise
                 // miss the differently-cased input.
                 return new class($builder->getQuery(), $this->stored) extends Builder {
-                    public function __construct($query, private Tag $stored)
+                    public function __construct($query, private readonly Tag $stored)
                     {
                         parent::__construct($query);
                         $this->setModel(new Tag());

@@ -25,7 +25,7 @@ final class OptionalExtensionVisitor extends NodeVisitorAbstract
 {
     public const UNAVAILABLE_EXTENSION_REFERENCE = 'flarumUnavailableExtensionReference';
 
-    public function __construct(private InstalledExtensions $installedExtensions)
+    public function __construct(private readonly InstalledExtensions $installedExtensions)
     {
     }
 

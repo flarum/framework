@@ -64,7 +64,7 @@ class UserBroadcastRealtimeTest extends TestCase
         $asked = &$this->asked;
 
         return new class($this->pusher(), $connected, $asked) extends Audience {
-            public function __construct(Pusher $pusher, private ?array $connected, private int &$asked)
+            public function __construct(Pusher $pusher, private readonly ?array $connected, private int &$asked)
             {
                 parent::__construct($pusher);
             }
@@ -85,7 +85,7 @@ class UserBroadcastRealtimeTest extends TestCase
         $triggered = &$this->triggered;
 
         return new class($triggered, $failing) extends Pusher {
-            public function __construct(private array &$triggered, private bool|string $failing)
+            public function __construct(private array &$triggered, private readonly bool|string $failing)
             {
                 parent::__construct('key', 'secret', 'app');
             }

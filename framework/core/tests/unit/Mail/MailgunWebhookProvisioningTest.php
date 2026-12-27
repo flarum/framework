@@ -36,7 +36,7 @@ class MailgunWebhookProvisioningTest extends TestCase
         $stack->push(Middleware::history($this->history));
 
         return new class($stack) extends MailgunDriver {
-            public function __construct(private HandlerStack $stack)
+            public function __construct(private readonly HandlerStack $stack)
             {
             }
 

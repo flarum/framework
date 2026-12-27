@@ -109,7 +109,7 @@ final class DriversTest extends TestCase
          * The result was "a worker is available" on a forum with none.
          */
         $wrapper = new class(new SyncQueue()) {
-            public function __construct(private mixed $driver)
+            public function __construct(private readonly mixed $driver)
             {
             }
 
@@ -131,7 +131,7 @@ final class DriversTest extends TestCase
     public function test_a_real_driver_behind_the_wrapper_is_a_worker(): void
     {
         $wrapper = new class(new stdClass()) {
-            public function __construct(private mixed $driver)
+            public function __construct(private readonly mixed $driver)
             {
             }
 

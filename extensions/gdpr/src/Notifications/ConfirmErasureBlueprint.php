@@ -19,7 +19,7 @@ use Flarum\User\User;
 
 class ConfirmErasureBlueprint implements BlueprintInterface, MailableInterface
 {
-    public function __construct(private ErasureRequest $request)
+    public function __construct(private readonly ErasureRequest $request)
     {
     }
 

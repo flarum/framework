@@ -131,7 +131,7 @@ final class StepsFactoryTest extends TestCase
                 $this->askedFor[] = $runId;
 
                 return new class($runId, $this) implements Steps {
-                    public function __construct(private string $runId, private object $parent)
+                    public function __construct(private readonly string $runId, private readonly object $parent)
                     {
                     }
 

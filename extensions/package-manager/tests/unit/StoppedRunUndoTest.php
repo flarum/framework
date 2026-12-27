@@ -522,7 +522,7 @@ class StoppedRunUndoTest extends TestCase
 
         // Never reaches Composer: writes these as the new manifests, or fails.
         $composer = new class($translator, $this->dir, $resolves, $requires) extends ComposerRunner {
-            public function __construct(TranslatorInterface $translator, string $installPath, private ?string $resolves, private ?string $requires)
+            public function __construct(TranslatorInterface $translator, string $installPath, private readonly ?string $resolves, private readonly ?string $requires)
             {
                 parent::__construct($translator, $installPath);
             }

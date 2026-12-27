@@ -22,7 +22,7 @@ use function Tobyz\JsonApiServer\set_value;
 
 class Serializer extends \Tobyz\JsonApiServer\Serializer
 {
-    private Context $context;
+    private readonly Context $context;
     private array $map = [];
     private array $primary = [];
     private Collection $deferred;
