@@ -160,7 +160,8 @@ export default class RequestErasureModal extends FormModal {
         // The response is empty, so the store still has the request as open.
         request.pushData({ attributes: { status: 'cancelled' } });
         this.loading = false;
-        app.modal.close();
+        m.redraw();
+        this.hide();
       })
       .catch(() => {
         this.loading = false;

@@ -181,6 +181,26 @@ describe('ProcessErasureRequestModal', () => {
     });
   });
 
+  it('leaves the error on the page when it was dismissed before the request failed', async () => {
+    const request = { user: () => app.session.user, save: () => Promise.reject(new Error('500')) };
+    const find = jest.spyOn(app.store, 'find').mockResolvedValue({} as any);
+    find.mockClear();
+    jest.spyOn(app, 'confirm').mockResolvedValue(true as any);
+
+    const modal = Object.assign(Object.create(ProcessErasureRequestModal.prototype), {
+      attrs: { request },
+      request,
+      comments: () => '',
+      isDismissed: () => true,
+    });
+
+    await modal.process('anonymization');
+    await new Promise((done) => setTimeout(done, 0));
+
+    // The next request removes the last one's error alert.
+    expect(find).not.toHaveBeenCalled();
+  });
+
   it('takes the request off the list once it is handled', async () => {
     const request = { user: () => app.session.user, save: async () => request, data: { type: 'user-erasure-requests' }, id: () => '1' };
     const handled = jest.fn();

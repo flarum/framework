@@ -212,7 +212,9 @@ export default class ProcessErasureRequestModal<
         this.loadingAnonymization = false;
         this.loadingDeletion = false;
         m.redraw();
-        this.refreshRequest();
+
+        // Another request would remove the page alert that shows this error.
+        if (!this.isDismissed()) this.refreshRequest();
       });
   }
 
