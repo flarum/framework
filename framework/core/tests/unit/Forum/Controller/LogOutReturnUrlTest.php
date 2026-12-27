@@ -109,7 +109,13 @@ class LogOutReturnUrlTest extends TestCase
     #[DataProvider('controllerClasses')]
     public function a_validator_extended_in_the_container_reaches_the_controller(string $class)
     {
-        $container = $this->container();
+        $container = new Application(new Paths(['base' => '/flarum', 'public' => '/flarum/public', 'storage' => '/flarum/storage']));
+        $container->instance(Config::class, $this->config([]));
+        $container->instance(Rememberer::class, $this->createStub(Rememberer::class));
+        $container->instance(UrlGenerator::class, $this->url());
+        $container->instance(Factory::class, $this->createStub(Factory::class));
+        $container->register(HttpServiceProvider::class);
+
         $container->extend(
             ReturnUrlValidator::class,
             fn (): ReturnUrlValidator => new ReturnUrlValidator($this->config(['redirectDomains' => ['idp.example']]))
@@ -119,20 +125,6 @@ class LogOutReturnUrlTest extends TestCase
 
         $this->assertEquals('https://idp.example/x', $this->redirectFor($controller, 'https://idp.example/x'));
         $this->assertEquals('http://flarum.test', $this->redirectFor($controller, 'https://evil.example/'));
-    }
-
-    protected function container(): Application
-    {
-        $container = new Application(new Paths(['base' => '/flarum', 'public' => '/flarum/public', 'storage' => '/flarum/storage']));
-
-        $container->instance(Config::class, $this->config([]));
-        $container->instance(SessionAuthenticator::class, $this->createStub(SessionAuthenticator::class));
-        $container->instance(Rememberer::class, $this->createStub(Rememberer::class));
-        $container->instance(UrlGenerator::class, $this->url());
-        $container->instance(Factory::class, $this->createStub(Factory::class));
-        $container->register(HttpServiceProvider::class);
-
-        return $container;
     }
 
     protected function redirectFor(RequestHandlerInterface $controller, string $return): string

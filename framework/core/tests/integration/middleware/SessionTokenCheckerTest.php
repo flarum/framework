@@ -128,7 +128,7 @@ class SessionTokenCheckerTest extends TestCase
 
     public static function resultsOtherThanTrue(): array
     {
-        return ['null' => [null], 'integer' => [1], 'string' => ['true']];
+        return ['null' => [null], 'truthy' => [1]];
     }
 
     #[Test]

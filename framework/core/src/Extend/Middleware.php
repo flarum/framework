@@ -256,11 +256,13 @@ class Middleware implements ExtenderInterface
             foreach ($insertionsAtAnchor as [$originalMiddleware, $newMiddleware, $optional]) {
                 if ($offset === false) {
                     $this->logMissingAnchor($originalMiddleware, $newMiddleware, $optional, $container);
+
+                    if ($optional) {
+                        continue;
+                    }
                 }
 
-                if ($offset !== false || ! $optional) {
-                    $newMiddlewares[] = $newMiddleware;
-                }
+                $newMiddlewares[] = $newMiddleware;
             }
 
             array_splice($existingMiddleware, (int) $offset + $shift, 0, $newMiddlewares);

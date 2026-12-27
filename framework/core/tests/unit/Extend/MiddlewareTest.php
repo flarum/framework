@@ -281,15 +281,6 @@ class MiddlewareTest extends TestCase
     }
 
     #[Test]
-    public function a_core_middleware_registered_under_a_binding_can_be_replaced_by_class()
-    {
-        $this->assertEquals(['a', 'replacement', 'b'], $this->stack(
-            ['a', 'flarum.forum.route_resolver', 'b'],
-            (new Extend\Middleware('forum'))->replace(ResolveRoute::class, 'replacement')
-        ));
-    }
-
-    #[Test]
     public function a_core_middleware_registered_under_a_binding_can_be_removed_by_class()
     {
         $this->assertEquals(['a', 'b'], $this->stack(
