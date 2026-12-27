@@ -15,7 +15,7 @@ const any = () => app.translator.trans('core.lib.resource.filter.any', {}, true)
 
 const labelText = (ctx: InputContext): string | undefined => (ctx.label ? extractText(ctx.label) : undefined);
 
-/** An ordered `[value, label]` list; an options object would put integer-like keys first. */
+/** Ordered `[value, label]` pairs; an options object would put integer-like keys first. */
 export type Choices = [string, string][];
 
 /** The markup of core's `Select`, over ordered choices. */
@@ -43,11 +43,8 @@ export function orderedSelect(choices: Choices, ctx: InputContext, attrs: Record
 }
 
 /**
- * The form input types beyond core's `FormGroup` ones.
- *
  * - `relation`: `{ related, multiple?, display?, nullable?, search? }`, the stream holds model(s).
- * - `enum`: `{ choices, nullable? }`. Without `nullable`, an empty value shows a disabled blank choice
- *   until one is picked.
+ * - `enum`: `{ choices, nullable? }`.
  */
 export function defaultFormInputs(): ItemList<InputRenderer> {
   const inputs = new ItemList<InputRenderer>();
@@ -90,27 +87,30 @@ export function defaultFormInputs(): ItemList<InputRenderer> {
   return inputs;
 }
 
-/** The filter bar's fallback for types without a renderer: a bare input of that type. */
-export const bareFilterInput: InputRenderer = (spec, ctx) => (
-  <input
-    className="FormControl"
-    name={ctx.name}
-    type={spec.type}
-    value={ctx.stream()}
-    aria-label={labelText(ctx)}
-    oninput={(event: InputEvent) => ctx.stream((event.target as HTMLInputElement).value)}
-  />
-);
+/** The filter bar's fallback. */
+export const bareFilterInput: InputRenderer = (spec, ctx) => bareInput(spec.type, ctx);
+
+function bareInput(type: string, ctx: InputContext<any>, placeholder?: string): Mithril.Children {
+  return (
+    <input
+      className="FormControl"
+      name={ctx.name}
+      type={type}
+      value={ctx.stream()}
+      placeholder={placeholder}
+      aria-label={labelText(ctx)}
+      oninput={(event: InputEvent) => ctx.stream((event.target as HTMLInputElement).value)}
+    />
+  );
+}
 
 /**
- * The filter bar's input types, over a string stream.
+ * Over a string stream:
  *
  * - `enum`: `{ choices }`, after "any".
  * - `select`: `{ options }`.
- * - `text`, `search`, `number`, `email`, `url`.
- * - `tri-state`: any / yes / no as `''` / `'1'` / `'0'`.
- * - `relation`: `{ related, display?, placeholder?, search? }`, a single picker; the stream holds the
- *   id.
+ * - `tri-state`: any, yes or no as `''`, `'1'` or `'0'`.
+ * - `relation`: `{ related, display?, placeholder?, search? }`, the stream holds the id.
  */
 export function defaultFilterInputs(): ItemList<InputRenderer> {
   const inputs = new ItemList<InputRenderer>();
@@ -128,19 +128,7 @@ export function defaultFilterInputs(): ItemList<InputRenderer> {
     />
   ));
 
-  TEXT_FILTER_TYPES.forEach((type) =>
-    inputs.add(type, (_spec, ctx) => (
-      <input
-        className="FormControl"
-        name={ctx.name}
-        type={type}
-        value={ctx.stream()}
-        placeholder={labelText(ctx)}
-        aria-label={labelText(ctx)}
-        oninput={(event: InputEvent) => ctx.stream((event.target as HTMLInputElement).value)}
-      />
-    ))
-  );
+  TEXT_FILTER_TYPES.forEach((type) => inputs.add(type, (_spec, ctx) => bareInput(type, ctx, labelText(ctx))));
 
   inputs.add('tri-state', (_spec, ctx) =>
     orderedSelect(
@@ -158,13 +146,8 @@ export function defaultFilterInputs(): ItemList<InputRenderer> {
     const related = spec.related as string;
 
     // The filter's stream holds an id, the picker's a model.
-    const bridge = (...args: [Model | Model[] | null] | []) => {
-      if (args.length) {
-        const value = args[0];
-        const model = Array.isArray(value) ? (value[0] ?? null) : value;
-
-        return ctx.stream(model?.id() ?? '');
-      }
+    const bridge = (...args: [Model | null] | []) => {
+      if (args.length) return ctx.stream(args[0]?.id() ?? '');
 
       return ctx.stream() ? relatedModel(related, ctx.stream()) : null;
     };

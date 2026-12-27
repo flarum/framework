@@ -10,7 +10,6 @@ import type { Field, SaveData } from './types';
 
 // Import this only from modules in a chunk, to keep it out of `admin.js`.
 
-/** The related model(s) as currently held in the store. */
 export function relatedValue(model: Model | null, key: string, many: boolean): Model | Model[] | null {
   const data = model?.data.relationships?.[key]?.data as ModelIdentifier | ModelIdentifier[] | undefined;
   const find = (identifier: ModelIdentifier) => app.store.getById(identifier.type, identifier.id) ?? null;
@@ -46,15 +45,12 @@ export function fieldSave<M extends Model>(key: string, field: Field<M>, value: 
   return { [key]: value };
 }
 
-/**
- * Deep-merge save data, e.g. several relations into one `relationships` object. Models, arrays and
- * dates are replaced, not merged.
- */
+/** E.g. several relations into one `relationships` object. */
 export function mergeSaveData(...parts: SaveData[]): SaveData {
   return parts.reduce<Record<string, unknown>>((merged, part) => deepMerge(merged, part), {}) as SaveData;
 }
 
-/** A comparable form of a field value: models become identifiers, `''` and `undefined` become null. */
+/** Models become identifiers, `''` and `undefined` become null. */
 export function snapshot(value: unknown): string {
   return JSON.stringify(value ?? null, (_key, member) => {
     if (member instanceof Model) return { type: member.data.type, id: member.id() };
@@ -64,7 +60,6 @@ export function snapshot(value: unknown): string {
   });
 }
 
-/** A column's cell, as text unless the column renders it itself. */
 export function renderColumn<M extends Model>(key: string, field: Field<M>, model: M): Mithril.Children {
   if (field.column && field.column.render) {
     return field.column.render(model);

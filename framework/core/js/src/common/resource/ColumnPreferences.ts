@@ -1,9 +1,6 @@
 import GuardedStorage from './guardedStorage';
 
-/**
- * The columns of a resource table the user has explicitly shown or hidden, per resource type. A column
- * the user never toggled is not stored and follows its `hidden` default.
- */
+/** Only what the user toggled is stored; the other columns follow their `hidden` default. */
 export default class ColumnPreferences {
   protected static storage = new GuardedStorage();
 
@@ -11,7 +8,7 @@ export default class ColumnPreferences {
     return `flarum.resourceTable.${type}.columns`;
   }
 
-  /** The explicit choices by column key, which may name columns that no longer exist. */
+  /** May name columns that no longer exist. */
   static load(type: string): Map<string, boolean> {
     return this.parse(this.storage.read(this.key(type)));
   }
@@ -20,11 +17,7 @@ export default class ColumnPreferences {
     this.storage.write(this.key(type), Object.fromEntries(choices));
   }
 
-  /**
-   * Forget the in-memory values, for tests.
-   *
-   * @internal
-   */
+  /** @internal For tests. */
   static clear(): void {
     this.storage.clear();
   }

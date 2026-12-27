@@ -36,10 +36,7 @@ export default class GroupsDefinition extends ResourceDefinition<Group> {
     return fields;
   }
 
-  /**
-   * The image has its own endpoint, so it is uploaded once the group is saved. That endpoint
-   * checks the same ability as `canEdit`.
-   */
+  /** The image has its own endpoint, so it is uploaded once the group is saved. */
   iconImageField(): Field<Group, IconImageState> {
     return {
       label: app.translator.trans('core.admin.groups.fields.icon_image'),

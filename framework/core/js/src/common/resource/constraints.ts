@@ -1,9 +1,9 @@
 import type { FieldConstraints, FieldDescriptor, FormMode, RequiredCondition } from './types';
 
-/** Only what PHP's `trim()` strips; JS's also strips Unicode spaces. */
+/** What PHP's `trim()` strips; JS's also strips Unicode spaces. */
 const BLANK = /^[ \n\r\t\v\0]*$/;
 
-/** Whether a value counts as absent, as Laravel's `required` sees it. */
+/** As Laravel's `required` sees it. */
 export function isAbsent(value: unknown): boolean {
   return value === null || value === undefined || (typeof value === 'string' && BLANK.test(value)) || (Array.isArray(value) && !value.length);
 }
@@ -24,10 +24,10 @@ function comparable(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value);
 }
 
-/** For `ui.visibleWhen`; a boolean may be listed as `'1'` / `'0'` too. */
+/** For `ui.visibleWhen`; a boolean may also be listed as `'1'` or `'0'`. */
 const matchesVisible: Matches = (value, listed) => listed === comparable(value) || (typeof value === 'boolean' && listed === (value ? '1' : '0'));
 
-/** As Laravel's `required_if` / `required_unless`: a boolean is `'true'` / `'false'` only, numbers match by value. */
+/** As Laravel's `required_if`: a boolean is only `'true'` or `'false'`, numbers match by value. */
 const matchesRequired: Matches = (value, listed) => {
   const own = comparable(value);
 
@@ -38,14 +38,11 @@ const matchesRequired: Matches = (value, listed) => {
   return Number(own) === Number(listed) && Math.abs(Number(own)) <= Number.MAX_SAFE_INTEGER;
 };
 
-/** An empty field holds '' or [] in the form, but may be sent as null or not at all. */
+/** An empty field holds '' or [] here but may be sent as null. */
 const matchesUnless: Matches = (value, listed) =>
   (listed === null && (value === '' || (Array.isArray(value) && !value.length))) || matchesRequired(value, listed);
 
-/**
- * Whether one `requiredWhen` or `ui.visibleWhen` condition holds for the form values by field name. A
- * field missing from `values` (hidden, or not in the form) counts as absent.
- */
+/** A field missing from `values` (hidden, or not in the form) counts as absent. */
 export function conditionHolds(condition: RequiredCondition, values: Record<string, unknown>, matches: Matches = matchesVisible): boolean {
   const present = (name: string) => !isAbsent(values[name]);
   const [first] = condition.fields;
@@ -74,10 +71,7 @@ export function conditionHolds(condition: RequiredCondition, values: Record<stri
   }
 }
 
-/**
- * Whether the field is required in `mode`, given the form's current `values` by field name. What only
- * the server can decide (`requiredConditional`, an `if` on an absent value) is left to it.
- */
+/** What only the server can decide is left to it. */
 export function isRequired(descriptor: FieldDescriptor, mode: FormMode, values: Record<string, unknown> = {}): boolean {
   if (descriptor.required?.[mode]) return true;
 

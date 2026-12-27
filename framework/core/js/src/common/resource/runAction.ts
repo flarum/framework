@@ -25,7 +25,7 @@ export function actionTitle<M extends Model>(action: ResourceAction<M>, count: n
   return forCount(action.confirmTitle ?? action.label, count);
 }
 
-/** The action's `confirm`, else a generic question unless `confirmTitle` already asks one. */
+/** A `confirmTitle` already asks the question. */
 export function actionConfirmation<M extends Model>(action: ResourceAction<M>, count: number): Mithril.Children {
   if (action.confirm != null || action.confirmTitle != null) return forCount(action.confirm, count);
 
@@ -56,23 +56,15 @@ function runsOf(list: ResourceListState<any>, key: string): ActionRun[] {
   return running.get(list)?.get(key) ?? [];
 }
 
-/** Whether any action, the one with `key`, or that one for `model` is running on the list. */
 export function isActionRunning(list: ResourceListState<any>, key?: string, model?: Model): boolean {
-  const keys = running.get(list);
-
-  if (!keys) return false;
-  if (key === undefined) return [...keys.values()].some((runs) => runs.length > 0);
+  if (key === undefined) return [...(running.get(list)?.values() ?? [])].some((runs) => runs.length > 0);
 
   const id = model?.id();
 
   return runsOf(list, key).some((run) => id === undefined || run.ids.has(id));
 }
 
-/**
- * Runs the action over the applicable records, shows the result and reloads the list; a failed reload
- * has already shown its error. While the action runs for any of the records, another call resolves to
- * that run's summary instead.
- */
+/** While the action runs for any of the records, another call gets that run's summary instead. */
 export function executeAction<M extends Model>(
   action: ResourceAction<M>,
   applicable: M[],

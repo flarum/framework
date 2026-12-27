@@ -4,7 +4,6 @@ import type Group from '../../common/models/Group';
 import GroupsDefinition from '../resource/definitions/GroupsDefinition';
 import ResourceListPage from './ResourceListPage';
 
-/** Admin page which lists the groups. */
 export default class GroupListPage extends ResourceListPage<GroupsDefinition> {
   createDefinition() {
     return app.resources.get<Group>('groups') as GroupsDefinition;

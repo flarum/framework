@@ -12,19 +12,15 @@ import type ResourceDefinition from './ResourceDefinition';
 import type { Field, FieldError, FormMode, JsonApiError, ResolvedError, SaveData } from './types';
 import { ValidationError, validateValue } from './validation';
 
-/**
- * The editing state of one record. Only changed fields are sent: the server answers 403 for any
- * non-writable field in the payload.
- */
+/** The editing state of one record. Only changed fields are sent: the server answers 403 for a non-writable one. */
 export default class ResourceFormState<M extends Model = Model> {
-  /** Null while creating; replaced by the saved record. */
+  /** Null while creating. */
   model: M | null;
   fields: ItemList<Field<M>>;
   streams: Record<string, Stream<unknown>> = {};
   initial: Record<string, unknown> = {};
   errors: Record<string, string> = {};
   saving: boolean = false;
-  /** The structured errors behind `errors`. */
   protected errorsByKey = new Map<string, FieldError[]>();
   protected sharedStreams: Record<string, Stream<any>> = {};
   readonly domId: string = generateElementId();
@@ -52,10 +48,7 @@ export default class ResourceFormState<M extends Model = Model> {
     return this.isCreating() ? 'create' : 'update';
   }
 
-  /**
-   * The fields that get a stream: those with an input whose `when()` passes and, when inferred,
-   * writable in the current mode. `when()` gets no form values here.
-   */
+  /** The fields that get a stream; `when()` gets no form values here. */
   inputFields(): ItemList<Field<M>> {
     const fields = new ItemList<Field<M>>();
     const mode = this.mode();
@@ -73,10 +66,7 @@ export default class ResourceFormState<M extends Model = Model> {
     return fields;
   }
 
-  /**
-   * The input fields whose `when()` and `ui.visibleWhen` hold for the current values. A hidden field is
-   * neither validated nor sent.
-   */
+  /** A hidden field is neither validated nor sent. */
   visibleFields(): ItemList<Field<M>> {
     const visible = new ItemList<Field<M>>();
     const inputs = this.inputFields();
@@ -101,10 +91,7 @@ export default class ResourceFormState<M extends Model = Model> {
     return !conditions?.length || conditions.some((condition) => conditionHolds(condition, values));
   }
 
-  /**
-   * A hidden field counts as absent for the others, so hiding one can hide or show another: repeated
-   * until nothing changes, and capped because conditions can be circular.
-   */
+  /** A hidden field counts as absent for the others, so repeat until stable; capped, as conditions can be circular. */
   protected shownKeys(): Set<string> {
     const keys = Object.keys(this.streams).filter((key) => this.fields.has(key));
     let shown = new Set(keys);
@@ -121,7 +108,7 @@ export default class ResourceFormState<M extends Model = Model> {
     return shown;
   }
 
-  /** Every shown input's value by field name, the unchanged ones included. */
+  /** Every shown input's value by field name. */
   liveValues(): Record<string, unknown> {
     return this.valuesOf(this.shownKeys());
   }
@@ -136,10 +123,7 @@ export default class ResourceFormState<M extends Model = Model> {
     return values;
   }
 
-  /**
-   * A new record's empty field starts from the descriptor default, unless the field has its own
-   * `value()`. Being the initial value, it is not sent; the Create endpoint fills in the same.
-   */
+  /** A descriptor default is an initial value, so it is not sent: the Create endpoint fills in the same. */
   reset(): void {
     this.streams = {};
     this.initial = {};
@@ -161,30 +145,14 @@ export default class ResourceFormState<M extends Model = Model> {
     });
   }
 
-  /**
-   * Form-wide view state several inputs share, created with `initial` on first use. Never sent, and
-   * kept across `reset()`.
-   */
+  /** View state several inputs share; never sent, kept across `reset()`. */
   shared<V>(key: string, initial: V): Stream<V> {
     return (this.sharedStreams[key] ??= Stream(initial));
   }
 
-  /**
-   * The values conditional required rules are checked against: every shown input while creating, only
-   * the changed shown ones while updating.
-   */
+  /** What conditional required rules are checked against: while updating only the changed values. */
   values(): Record<string, unknown> {
-    const values: Record<string, unknown> = {};
-    const creating = this.isCreating();
-    const visible = this.visibleFields();
-
-    Object.keys(this.streams).forEach((key) => {
-      if (!visible.has(key) || (!creating && !this.isDirty(key))) return;
-
-      values[this.fields.get(key).descriptor?.name ?? key] = this.streams[key]();
-    });
-
-    return values;
+    return this.valuesOf(new Set(this.isCreating() ? Object.keys(this.visibleFields().toObject()) : this.dirtyKeys()));
   }
 
   isRequired(key: string): boolean {
@@ -207,7 +175,7 @@ export default class ResourceFormState<M extends Model = Model> {
     return snapshot(this.streams[key]()) !== snapshot(this.initial[key]);
   }
 
-  /** The changed fields that are shown; a hidden field's change is kept but not sent. */
+  /** A hidden field's change is kept but not sent. */
   dirtyKeys(): string[] {
     const visible = this.visibleFields();
 
@@ -218,15 +186,11 @@ export default class ResourceFormState<M extends Model = Model> {
     return mergeSaveData(...this.dirtyKeys().map((key) => fieldSave(key, this.fields.get(key), this.streams[key](), this.initial[key])));
   }
 
-  /**
-   * The client-side messages by field key, without showing them. While updating, an unchanged field is
-   * only checked by its own `validate()`.
-   */
+  /** The client-side messages by field key, without showing them. */
   validate(): Record<string, string[]> {
     return messagesOf(this.validateErrors());
   }
 
-  /** As `validate()`, with the structured errors. */
   validateErrors(): Record<string, FieldError[]> {
     const errors: Record<string, FieldError[]> = {};
 
@@ -239,10 +203,7 @@ export default class ResourceFormState<M extends Model = Model> {
     return errors;
   }
 
-  /**
-   * The errors shown for a field, or under `'*'` the unmatched server errors. `isServerError()` tells
-   * the server's from client-side ones.
-   */
+  /** The errors shown for a field; the unmatched server errors are under `'*'`. */
   fieldErrors(key: string): FieldError[] {
     return this.errorsByKey.get(key) ?? [];
   }
@@ -251,12 +212,7 @@ export default class ResourceFormState<M extends Model = Model> {
     return !!this.errorsByKey.get(key)?.some((error) => !isServerError(error));
   }
 
-  /**
-   * Show or clear one field's client-side error, e.g. on blur, and return its messages. An unchanged
-   * field is only checked by its own `validate()` or, while creating, if it shows a client-side error,
-   * which stays until the field is valid. Client-side errors on other fields are cleared when the new
-   * value makes them valid; server errors stay until the next save, or a client-side error on that field.
-   */
+  /** Show or clear one field's client-side errors, and clear those it resolved on other fields. */
   validateField(key: string): string[] {
     if (!this.fields.has(key)) return [];
 
@@ -280,10 +236,6 @@ export default class ResourceFormState<M extends Model = Model> {
     return fieldErrors.map((error) => error.message);
   }
 
-  /**
-   * One field's client-side errors, none for a hidden or `conditional` field. Not an extension point:
-   * give the field a `validate()` instead.
-   */
   protected check(key: string, field: Field<M>, includeUnchanged: boolean): FieldError[] {
     const descriptor = field.descriptor;
 
@@ -321,10 +273,8 @@ export default class ResourceFormState<M extends Model = Model> {
   }
 
   /**
-   * Validate, then save `data` (default: `buildSaveData()`). Invalid fields reject with a
-   * `ValidationError` and send nothing. 422 and 403 errors land in `errors` (`'*'` for unmatched ones)
-   * instead of the global alert, and the promise still rejects. The changed fields' `afterSave()` run
-   * once the record is saved; the first failure rejects, after the others ran.
+   * Rejects with a `ValidationError`, without a request, when a field is invalid. The errors of a 422 or
+   * 403 land in `errors` instead of the global alert.
    */
   async save(data?: SaveData): Promise<M> {
     const invalid = this.validateErrors();
@@ -353,8 +303,7 @@ export default class ResourceFormState<M extends Model = Model> {
 
     try {
       const payload = data ?? this.buildSaveData();
-      // With only `afterSave()` changes there is nothing to send. A new record's `save()` resolves to
-      // the instance the store now holds, not to `record`.
+      // A new record's `save()` resolves to the instance the store now holds, not to `record`.
       const saved =
         this.model?.exists && !Object.keys(payload).length ? this.model : ((await record.save(payload, { errorHandler })) as unknown as M);
 
@@ -385,18 +334,13 @@ export default class ResourceFormState<M extends Model = Model> {
   protected onerror(error: RequestError): void | false {
     const errors = error.response?.errors as JsonApiError[] | undefined;
 
-    if ((error.status === 422 || error.status === 403) && errors?.length) {
-      const visible = this.visibleFields();
+    if ((error.status !== 422 && error.status !== 403) || !errors?.length) return false;
 
-      const resolved = mapErrors(errors, visible);
+    const visible = this.visibleFields();
+    const resolved = mapErrors(errors, visible);
 
-      Object.entries(resolved).forEach(([key, keyErrors]) => this.setErrors(key, keyErrors));
-      visible.toArray().forEach((field) => field.onerrors?.(resolved, this));
-
-      return;
-    }
-
-    return false;
+    Object.entries(resolved).forEach(([key, keyErrors]) => this.setErrors(key, keyErrors));
+    visible.toArray().forEach((field) => field.onerrors?.(resolved, this));
   }
 }
 

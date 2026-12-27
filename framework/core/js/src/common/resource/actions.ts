@@ -5,64 +5,51 @@ import type ItemList from '../utils/ItemList';
 import type { BulkActionContext } from './BulkRunner';
 import type { Field } from './types';
 
-/**
- * One operation a table offers on its rows, on its selection, or both. `run` does it per record, behind
- * a confirmation when the action is `destructive` or has a `confirmTitle`, `confirm` or `fields`.
- * `open` opens something for one record instead: rows prefer it, the selection always uses `run`.
- */
+/** An operation a table offers on its rows, on its selection, or both. */
 export interface ResourceAction<M extends Model = Model> {
-  /** The same as its key in `resourceActions()`. */
+  /** Its key in `resourceActions()`. */
   key: string;
-  /** A function gets a record count; the toolbar passes the selection's size, skipped records included. */
+  /** A function gets the number of records. */
   label: Mithril.Children | ((count: number) => Mithril.Children);
   icon?: string;
   className?: string;
-  /** Styled as dangerous; `run` always needs a confirmation. */
+  /** Styled as dangerous and always confirmed. */
   destructive?: boolean;
-  /** Without one, the label is the title and `confirm` asks the question. */
+  /** Default: the `label`. */
   confirmTitle?: Mithril.Children | ((count: number) => Mithril.Children);
-  /**
-   * What confirming will do, or the question itself without a `confirmTitle`. The `delete` action's
-   * also shows when deleting a row.
-   */
+  /** What confirming will do, or the question itself without a `confirmTitle`. */
   confirm?: Mithril.Children | ((count: number) => Mithril.Children);
-  /** Default: generic texts, titled with the `label`. */
+  /** Default: generic texts. */
   result?: ResourceActionResult;
-  /**
-   * Records it returns false for get no row button and are skipped in a selection. Default: applies to
-   * all.
-   */
+  /** Records it returns false for get no row button and are skipped in a selection. */
   applies?(model: M): boolean;
   /** Inputs shown in the confirmation; `run()` gets their values. */
   fields?(): ItemList<Field<M>>;
   /** Required unless the action is row-only and has `open`. */
   run?(model: M, values: Record<string, unknown>): Promise<unknown>;
-  /** What clicking the action on a row does instead of `run`. Not used for the selection. */
+  /** What a click on a row does instead of `run`; a selection always uses `run`. */
   open?(model: M, context: ResourceActionContext<M>): void;
   /** Default `both`. */
   scope?: 'row' | 'bulk' | 'both';
 }
 
-/**
- * The texts of an action's result; a function gets the number of records it is about. An action built
- * from another one (`{ ...deleteAction(…) }`) inherits them, `result: undefined` drops them.
- */
+/** The texts of an action's result; a function gets the number of records. */
 export interface ResourceActionResult {
   /** Default: the action's `label`. */
   title?: Mithril.Children | ((count: number) => Mithril.Children);
-  /** The records it succeeded for ("3 users suspended."). Default: a generic "3 entries processed." */
+  /** The records it succeeded for, e.g. "3 users suspended." */
   done?: Mithril.Children | ((count: number) => Mithril.Children);
-  /** The selected records it did not apply to. Default: a generic text. */
+  /** The selected records it did not apply to. */
   skipped?: Mithril.Children | ((count: number) => Mithril.Children);
 }
 
-/** `edit()` and `delete()` are the table's own flows, `ResourceTable.edit()` and `.delete()`. */
+/** `edit()` and `delete()` are the table's own flows. */
 export interface ResourceActionContext<M extends Model = Model> extends BulkActionContext<M> {
   edit(model: M): void;
   delete(model: M): void;
 }
 
-/** Opens the record's edit form, for records whose `attribute` is truthy. */
+/** For records whose `attribute` is truthy. */
 export function editAction<M extends Model>(attribute: string): ResourceAction<M> {
   return {
     key: 'edit',
@@ -74,10 +61,7 @@ export function editAction<M extends Model>(attribute: string): ResourceAction<M
   };
 }
 
-/**
- * Deletes records whose `attribute` is truthy. The result reports each failure, so `run` suppresses the
- * request's own error alert.
- */
+/** For records whose `attribute` is truthy. The result reports each failure, so `run` shows no alert. */
 export function deleteAction<M extends Model>(attribute: string, scope: ResourceAction<M>['scope'] = 'row'): ResourceAction<M> {
   return {
     key: 'delete',

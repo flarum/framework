@@ -2,8 +2,6 @@ import app from '../../app';
 import type AccessToken from '../../../common/models/AccessToken';
 import type { ResourceAction } from '../../../common/resource/actions';
 import ResourceDefinition from '../../../common/resource/ResourceDefinition';
-import { patchFilter } from '../../../common/resource/fieldsFromDescriptor';
-import type { Filter } from '../../../common/resource/types';
 import type ItemList from '../../../common/utils/ItemList';
 import extractText from '../../../common/utils/extractText';
 import accessTokenTypeLabel from '../../utils/accessTokenTypeLabel';
@@ -61,14 +59,5 @@ export default class AccessTokensDefinition extends ResourceDefinition<AccessTok
     );
 
     return items;
-  }
-
-  filters(): ItemList<Filter> {
-    const filters = super.filters();
-    const values = this.descriptor?.filters?.find((filter) => filter.key === 'type')?.enum ?? [];
-
-    patchFilter(filters, 'type', { input: { type: 'enum', choices: values.map((value) => [value, accessTokenTypeLabel(value)]) } });
-
-    return filters;
   }
 }

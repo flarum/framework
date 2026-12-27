@@ -25,11 +25,7 @@ function isMergeable(value: unknown): value is Record<string, unknown> {
   return isPlainObject(value) && !('tag' in value && 'attrs' in value);
 }
 
-/**
- * Deep-merge `patch` into the field's input when that is an input spec (e.g. `{ help: … }`), else
- * shallow-merge it into the field itself. Vnodes, models and arrays are replaced, not merged. No-op if
- * the key is absent.
- */
+/** Deep-merge `patch` into the field's input spec, else shallow-merge it into the field. */
 export function patchInput<M extends Model>(fields: ItemList<Field<M>>, key: string, patch: Partial<InputSpec> | Partial<Field<M>>): void {
   if (!fields.has(key)) return;
 

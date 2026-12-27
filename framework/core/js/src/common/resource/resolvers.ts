@@ -7,7 +7,7 @@ import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, 
 
 const empty = (value: unknown): boolean => value === '' || value === null || value === undefined;
 
-/** An empty value is sent as `emptyValue` when one is given and the field is not nullable, else as null. */
+/** An empty value is sent as null, or as `emptyValue` when the field is not nullable. */
 export function serializer(
   descriptor: FieldDescriptor,
   convert: (value: any) => unknown = (value) => value,
@@ -28,9 +28,7 @@ export function choices(values: string[], labels: Record<string, string> = {}): 
   return values.map((value) => [value, valueLabel(value, labels)]);
 }
 
-/**
- * How a related record reads in pickers, filters and chips; `display` is the attribute to try first.
- */
+/** `display` is the attribute to try first. */
 export function relatedRecordLabel(model: Model, display?: string): string {
   const keys = display ? [display, ...RECORD_LABEL_ATTRIBUTES] : RECORD_LABEL_ATTRIBUTES;
 
@@ -44,19 +42,13 @@ export function relatedRecordLabel(model: Model, display?: string): string {
   return String(model.id());
 }
 
-function pad(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-/** ISO 8601 to the local `YYYY-MM-DDTHH:mm` a datetime-local input expects. */
+/** The local time a `datetime-local` input expects. */
 export function toLocalDateTime(value: unknown): string | null {
   if (empty(value)) return null;
 
-  const date = new Date(value as string);
+  const date = dayjs(new Date(value as string));
 
-  if (isNaN(date.getTime())) return null;
-
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return date.isValid() ? date.format('YYYY-MM-DDTHH:mm') : null;
 }
 
 export function resolveInput(descriptor: FieldDescriptor, resolvers: ItemList<InputResolver>): Partial<Field<any>> {
@@ -71,7 +63,7 @@ export function resolveInput(descriptor: FieldDescriptor, resolvers: ItemList<In
   return { input: false };
 }
 
-/** The two ends of `from..to`; either may be empty. A value without `..` is both ends. */
+/** Either end may be empty; a value without `..` is both. */
 export function parseRange(value: string): [string, string] {
   if (!value) return ['', ''];
 

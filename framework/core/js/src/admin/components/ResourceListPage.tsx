@@ -26,7 +26,6 @@ export default abstract class ResourceListPage<
 > extends AdminPage<CustomAttrs> {
   protected definition!: D;
   protected list!: ResourceListState<ModelOf<D>>;
-
   protected Table: typeof ResourceTable<any, any> | null = null;
 
   abstract createDefinition(): D;
@@ -53,7 +52,6 @@ export default abstract class ResourceListPage<
     return this.page();
   }
 
-  /** Async, because the tables are in a chunk of their own (`./resource/tables`). */
   tableComponent(): Promise<typeof ResourceTable<any, any>> {
     return import('./resource/tables').then(({ ResourceTable }) => ResourceTable);
   }

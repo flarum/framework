@@ -2,7 +2,7 @@ import app from '../app';
 import type ResourceSchema from '../models/ResourceSchema';
 import type { FieldDescriptor, FormMode, ResourceDescriptor } from './types';
 
-/** The highest descriptor `schemaVersion` this client understands. */
+/** The highest descriptor version this client understands. */
 export const SCHEMA_VERSION = 1;
 
 export function isRelation(descriptor: FieldDescriptor | null | undefined): boolean {
@@ -11,13 +11,7 @@ export function isRelation(descriptor: FieldDescriptor | null | undefined): bool
 
 const cache = new Map<string, Promise<ResourceDescriptor>>();
 
-/**
- * A type's descriptor, memoized per session; a failed load is not. Rejects without the global error
- * alert.
- *
- * Copied from the response, because the store merges a refetch into the record's attributes, which
- * would keep a key the server now omits and change a descriptor handed out earlier.
- */
+/** Copied, because the store merges a refetch into the record and would keep a key the server now omits. */
 export function loadDescriptor(type: string): Promise<ResourceDescriptor> {
   let promise = cache.get(type);
 
@@ -58,10 +52,7 @@ export function clearDescriptorCache(type?: string): void {
 
 const paginated = new Map<string, Promise<boolean>>();
 
-/**
- * Whether `type`'s list endpoint is paginated, memoized per session. A type whose descriptor cannot be
- * loaded counts as paginated, so a picker does not request the failing descriptor on every page.
- */
+/** A type whose descriptor fails counts as paginated, so that a picker does not request it for every page. */
 export function isPaginatedType(type: string): Promise<boolean> {
   let answer = paginated.get(type);
 
@@ -76,11 +67,7 @@ export function isPaginatedType(type: string): Promise<boolean> {
   return answer;
 }
 
-/**
- * Related types without a fulltext filter, where `filter[q]` would fail: their pickers get no search
- * box by default. The code that owns a type registers it at boot, e.g.
- * `UNSEARCHABLE_TYPES.add('tags')`.
- */
+/** Types without a fulltext filter, where `filter[q]` would fail. Add yours at boot. */
 export const UNSEARCHABLE_TYPES = new Set<string>();
 
 export function isSearchableType(type: string): boolean {

@@ -9,7 +9,7 @@ import type { Field, FieldDescriptor, FilterDescriptor, FilterResolver, InputRes
 
 const TEXTAREA_THRESHOLD = 255;
 
-/** Whether the input offers an empty choice, also where only the server knows if one is accepted. */
+/** Also where only the server knows whether an empty choice is accepted. */
 export function isClearable(descriptor: FieldDescriptor): boolean {
   return !!(descriptor.nullable || descriptor.requiredConditional);
 }
@@ -31,13 +31,10 @@ function dateColumn(descriptor: FieldDescriptor): Field<any>['column'] {
   };
 }
 
-/** `ui.widget` values whose input type has another name in `FormGroup`. */
+/** Widgets that `FormGroup` knows by another name. */
 export const WIDGET_ALIASES: Record<string, string> = { color: 'color-preview' };
 
-/**
- * The default input resolvers. A resolver maps a descriptor to an input spec plus value, serialize and
- * column overrides; returning `null` falls through to the next. Add your own with a higher priority.
- */
+/** A resolver that returns `null` falls through to the next; add your own with a higher priority. */
 export function defaultInputResolvers(): ItemList<InputResolver> {
   const resolvers = new ItemList<InputResolver>();
 
@@ -45,7 +42,6 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
     'widget',
     (descriptor) => {
       const widget = descriptor.ui?.widget;
-
       const list = descriptor.kind === 'array';
 
       if ((descriptor.kind !== 'string' && !list) || typeof widget !== 'string' || widget === '' || widget === 'hidden') return null;
@@ -177,17 +173,13 @@ export function defaultInputResolvers(): ItemList<InputResolver> {
     10
   );
 
-  // Arrays (and anything unknown) have no default input.
+  // Arrays have no default input.
   resolvers.add('fallback', () => ({ input: false }), -100);
 
   return resolvers;
 }
 
-/**
- * The default filter resolvers go by the filter's kind, for enum, boolean and relationship also by its
- * same-named field's, else `text`. The value of a `multiple` enum or relationship filter is a comma
- * list. Add your own with a higher priority; returning `null` falls through to the next.
- */
+/** By the filter's kind, else its same-named field's, else `text`. */
 export function defaultFilterResolvers(): ItemList<FilterResolver> {
   const resolvers = new ItemList<FilterResolver>();
   const multiple = (filter: FilterDescriptor) => (filter.multiple ? { multiple: true } : {});

@@ -17,23 +17,19 @@ export interface RelationOption {
   disabled?: boolean;
 }
 
-/** What `RelationInput.loadPage()` loads into. */
 export interface RelationPages {
   items: Model[];
   hasMore: boolean;
   isLoading: boolean;
   loaded: boolean;
-  /**
-   * The last load failed. `loadItems()`, `loadMore()` and a newly typed search clear it; `retry()` leaves it
-   * true while it loads, so that its button stays.
-   */
+  /** `retry()` leaves it true while it loads, so that its button stays. */
   failed: boolean;
 }
 
 export interface RelationInputAttrs extends ComponentAttrs {
   type: string;
   multiple: boolean;
-  /** The attribute shown as the option label; `relatedRecordLabel()` falls back from it. */
+  /** The attribute shown as the option label. */
   display?: string;
   stream: Stream<Model | Model[] | null>;
   name?: string;
@@ -41,16 +37,13 @@ export interface RelationInputAttrs extends ComponentAttrs {
   /** Offer an empty choice on single pickers. */
   nullable?: boolean;
   disabled?: boolean;
-  /** Show the search box, which sends `filter[q]`. Default `isSearchableType(type)`. */
+  /** Show the search box. Default `isSearchableType(type)`. */
   search?: boolean;
-  /** Rows per request. Default 20. */
+  /** Default 20. */
   pageSize?: number;
 }
 
-/**
- * An async picker for related records: a select for single relations, a list of switches for multiple
- * ones. The current selection is always offered, loaded or not.
- */
+/** A picker for related records: a select for one, switches for several. */
 export default class RelationInput<Attrs extends RelationInputAttrs = RelationInputAttrs> extends Component<Attrs> {
   static SEARCH_DELAY = 250;
   static PAGE_SIZE = 20;
@@ -272,7 +265,6 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     return { items: [...results], hasMore: paginated && !!results.payload?.links?.next };
   }
 
-  /** The first page for the current query, replacing what was loaded. */
   loadItems(): Promise<void> {
     this.failed = false;
 
@@ -285,12 +277,12 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     return this.load(true);
   }
 
-  /** After a failure: the next page after a failed "Load more", else the first. */
+  /** The next page after a failed "Load more", else the first. */
   retry(): Promise<void> {
     return this.load(this.loaded);
   }
 
-  /** Keeps the keyboard focus when the load removes the pressed button: on the first option it brought, else on "Retry" or the last control. */
+  /** The load may remove the pressed button: focus the first option it brought, else "Retry" or the last control. */
   protected loadFromButton(event: MouseEvent, load: Promise<void>): Promise<void> {
     const known = this.loaded ? this.items.length : 0;
 
@@ -315,13 +307,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     );
   }
 
-  /**
-   * Loads the first page into `pages`, or appends the next. Only the latest request may land: a slow
-   * earlier response must not overwrite newer results. `app.store.find()` already alerted a failed
-   * request; any other error of `fetchPage()` is printed to the console. A failure sets `failed` and a
-   * success clears it; while loading it stays as the caller set it. A failed first page clears `loaded`,
-   * so whatever loads on demand asks again.
-   */
+  /** Only the latest request may land. A failed request has shown its alert; other errors go to the console. */
   static async loadPage(
     pages: RelationPages,
     append: boolean,
@@ -361,7 +347,7 @@ export default class RelationInput<Attrs extends RelationInputAttrs = RelationIn
     pages.failed = false;
   }
 
-  /** Focuses `next()` when the focused `button` is gone from the page once `load` has settled. */
+  /** Focuses `next()` when the load removed the focused `button`. */
   static async keepFocus(button: HTMLElement, load: Promise<void>, next: () => HTMLElement | undefined): Promise<void> {
     await load;
 

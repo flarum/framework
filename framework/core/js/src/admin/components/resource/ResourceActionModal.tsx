@@ -34,7 +34,6 @@ export default class ResourceActionModal<
   fields: ItemList<Field<M>> = new ItemList<Field<M>>();
   streams: Record<string, Stream<unknown>> = {};
   progress: { done: number; total: number } | null = null;
-  /** Null when the action has no `fields()`. */
   inputs: InputFactory | null = null;
   protected settled = false;
 

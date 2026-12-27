@@ -4,10 +4,7 @@ import type Mithril from 'mithril';
 import type { InputContext, InputRenderer, InputSpec } from '../types';
 import { errorAttrs } from './formGroup';
 
-/**
- * Renders input specs through the renderer registered for `spec.type`, else through the fallback
- * (`FormGroup` unless one is given).
- */
+/** Renders a spec with the renderer of its `type`, else with the fallback (default: `FormGroup`). */
 export default class InputFactory {
   constructor(
     readonly registry: ItemList<InputRenderer> = new ItemList<InputRenderer>(),
@@ -15,8 +12,7 @@ export default class InputFactory {
   ) {}
 
   register(type: string, renderer: InputRenderer): this {
-    if (this.registry.has(type)) this.registry.setContent(type, renderer);
-    else this.registry.add(type, renderer);
+    this.registry.add(type, renderer);
 
     return this;
   }

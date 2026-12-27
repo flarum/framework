@@ -1,7 +1,7 @@
 import Model from '../Model';
 import type { FieldDescriptor, FilterDescriptor, ResourceDescriptor } from '../resource/types';
 
-/** The descriptor of one resource type, built for the current actor. Its id is the described type. */
+/** Its id is the described resource type. */
 export default class ResourceSchema extends Model {
   schemaVersion() {
     return Model.attribute<number>('schemaVersion').call(this);

@@ -2,7 +2,7 @@ import type Model from '../Model';
 import type { ResourceAction } from './actions';
 import type ResourceListState from './ResourceListState';
 
-/** The outcome of one operation over many records, both lists in input order. */
+/** Both lists are in input order. */
 export interface BulkResult<M> {
   ok: M[];
   failed: { model: M; error: unknown }[];
@@ -15,7 +15,7 @@ export interface BulkSummary<M> extends BulkResult<M> {
 
 export type BulkProgress = (done: number, total: number) => void;
 
-/** One failure must not stop the others. A table picks its runner in `ResourceTable.bulkRunner()`. */
+/** One failure must not stop the others. */
 export interface BulkRunner {
   run<M>(models: M[], operation: (model: M) => Promise<unknown>, onProgress?: BulkProgress): Promise<BulkResult<M>>;
 }
@@ -24,19 +24,15 @@ export interface BulkActionContext<M extends Model = Model> {
   list: ResourceListState<M>;
   runner: BulkRunner;
   showResult(summary: BulkSummary<M>, action: ResourceAction<M>): void;
-  /**
-   * Run the action over `models`, after a confirmation when it needs one. Resolves to null when
-   * cancelled, without `models`, or when the action has no `run`.
-   */
+  /** Asks for a confirmation when the action needs one. Null when cancelled or when there is nothing to run. */
   runAction(action: ResourceAction<M>, models: M[]): Promise<BulkSummary<M> | null>;
 }
 
-/** The default `concurrency` stays well inside browser and server connection limits. */
 export class ConcurrentBulkRunner implements BulkRunner {
   constructor(readonly concurrency: number = 3) {}
 
   async run<M>(models: M[], operation: (model: M) => Promise<unknown>, onProgress?: BulkProgress): Promise<BulkResult<M>> {
-    const outcomes: ({ ok: true } | { ok: false; error: unknown })[] = new Array(models.length);
+    const errors = new Map<number, unknown>();
     let next = 0;
     let done = 0;
 
@@ -46,9 +42,8 @@ export class ConcurrentBulkRunner implements BulkRunner {
 
         try {
           await operation(models[index]);
-          outcomes[index] = { ok: true };
         } catch (error) {
-          outcomes[index] = { ok: false, error };
+          errors.set(index, error);
         }
 
         onProgress?.(++done, models.length);
@@ -57,13 +52,9 @@ export class ConcurrentBulkRunner implements BulkRunner {
 
     await Promise.all(Array.from({ length: Math.max(1, Math.min(this.concurrency, models.length)) }, worker));
 
-    const result: BulkResult<M> = { ok: [], failed: [] };
-
-    outcomes.forEach((outcome, index) => {
-      if (outcome.ok) result.ok.push(models[index]);
-      else result.failed.push({ model: models[index], error: outcome.error });
-    });
-
-    return result;
+    return {
+      ok: models.filter((_, index) => !errors.has(index)),
+      failed: [...errors].sort(([first], [second]) => first - second).map(([index, error]) => ({ model: models[index], error })),
+    };
   }
 }

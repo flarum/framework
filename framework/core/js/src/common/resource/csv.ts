@@ -8,23 +8,19 @@ import { isRelation } from './descriptor';
 import type ResourceListState from './ResourceListState';
 
 export interface ExportColumn<M extends Model = Model> {
-  /** The header cell; reduced to its text. */
   name: Mithril.Children;
-  /**
-   * Default: the raw attribute when the column key is a descriptor field, relationships excluded. Any
-   * other column without `csv` is left out.
-   */
+  /** Default: the raw attribute of a described field; any other column without `csv` is left out. */
   csv?: (model: M) => string | number | null;
 }
 
 export interface ExportCsvOptions<M extends Model = Model> {
-  /** The columns to export, in display order, keyed as in the table's `ItemList`. */
+  /** In display order, keyed as in the table's `ItemList`. */
   columns: [string, ExportColumn<M>][];
-  /** Stop after this many rows. Default 5000. */
+  /** Default 5000. */
   maxRows?: number;
-  /** Called after each page; `total` is capped at `maxRows`, null when unknown. */
+  /** Called after each page; `total` is null when unknown. */
   onProgress?: (rows: number, total: number | null) => void;
-  /** Aborting rejects with an `AbortError` after the page being loaded; nothing is downloaded. */
+  /** Aborting rejects with an `AbortError`; nothing is downloaded. */
   signal?: AbortSignal;
 }
 
@@ -34,10 +30,7 @@ export interface ExportCsvResult {
   truncated: boolean;
 }
 
-/**
- * What a spreadsheet reads as a formula: `= + - @`, also after whitespace, or a leading tab or carriage
- * return.
- */
+/** What a spreadsheet reads as a formula. */
 const FORMULA_START = /^(?:\s*[=+\-@]|[\t\r])/;
 
 /** A vnode or an unserializable value is exported empty. */
@@ -51,11 +44,7 @@ function jsonCell(value: object): string {
   }
 }
 
-/**
- * One CSV cell. Always quoted: a spreadsheet whose list separator is `;` would split an unquoted
- * `x;=1+1` into a second cell starting with `=`. Anything that starts like a formula gets a leading
- * `'`, a harmless `-5` included, which a spreadsheet then reads as text.
- */
+/** Always quoted: where `;` separates cells, an unquoted `x;=1+1` would give a second one starting with `=`. */
 export function csvCell(value: unknown): string {
   if (value === null || value === undefined) return '""';
 
@@ -68,12 +57,6 @@ export function csvCell(value: unknown): string {
 
 export function toCsv(rows: unknown[][], header: string[]): string {
   return [header, ...rows].map((row) => row.map(csvCell).join(',') + '\r\n').join('');
-}
-
-function today(): string {
-  const now = new Date();
-
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
 }
 
 function abortError(signal: AbortSignal): unknown {
@@ -96,10 +79,7 @@ function download(filename: string, content: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/**
- * Download a list's records, every page of its current filter and sort up to `maxRows`, as
- * `{type}-{YYYY-MM-DD}.csv`. The file starts with a UTF-8 BOM so spreadsheet apps detect the encoding.
- */
+/** Exports every page of the list's current filter and sort. The BOM tells spreadsheet apps the encoding. */
 export async function exportCsv<M extends Model>(state: ResourceListState<M>, options: ExportCsvOptions<M>): Promise<ExportCsvResult> {
   const { maxRows = 5000, onProgress, signal } = options;
   const descriptor = state.definition.descriptor;
@@ -142,8 +122,7 @@ export async function exportCsv<M extends Model>(state: ResourceListState<M>, op
 
     offset += limit;
 
-    // `links.next` can be missing on a post-filtered page that came back short, so the total and
-    // a full page count as "more" too.
+    // `links.next` can be missing on a post-filtered page that came back short.
     const more = results.length > 0 && (!!payload?.links?.next || (total !== null ? offset < (pageTotal as number) : results.length === limit));
 
     if (more && rows.length >= maxRows) truncated = true;
@@ -156,7 +135,7 @@ export async function exportCsv<M extends Model>(state: ResourceListState<M>, op
   }
 
   download(
-    `${state.type}-${today()}.csv`,
+    `${state.type}-${dayjs().format('YYYY-MM-DD')}.csv`,
     '﻿' +
       toCsv(
         rows,

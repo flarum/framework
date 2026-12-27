@@ -38,15 +38,20 @@ export interface SearchFilterChip {
 
 const anyLabel = () => app.translator.trans('core.lib.resource.filter.any', {}, true);
 
-/**
- * The filters of a `ResourceTable`: the "Filter" button with its panel, and the chips of the filters
- * that are set.
- */
+function groupHeading(key: string, label: Mithril.Children): Mithril.Children {
+  return Object.assign(
+    <div className="ResourceTable-filterGroupLabel" onclick={(e: MouseEvent) => e.stopPropagation()}>
+      {label}
+    </div>,
+    { itemClassName: classList('Dropdown-header', 'ResourceTable-filterGroup', `ResourceTable-filterGroup--${key}`) }
+  );
+}
+
+/** The filters of a `ResourceTable`: the "Filter" button with its panel, and the chips of the set filters. */
 export default class ResourceFilterBar<M extends Model = Model> {
   readonly definition: ResourceDefinition<M>;
   readonly list: ResourceListState<M>;
   readonly inputs: InputFactory;
-  /** Text typed into filter inputs, by filter key, until its request has settled. */
   readonly drafts = new Drafts();
 
   protected relations: Record<string, RelationOptions> = {};
@@ -111,14 +116,8 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
     if (!chips.length) return [];
 
-    const heading = (
-      <div className="ResourceTable-filterGroupLabel" onclick={(e: MouseEvent) => e.stopPropagation()}>
-        {app.translator.trans('core.admin.resource.table.search_filters_heading')}
-      </div>
-    );
-
     return [
-      Object.assign(heading, { itemClassName: classList('Dropdown-header', 'ResourceTable-filterGroup', 'ResourceTable-filterGroup--search') }),
+      groupHeading('search', app.translator.trans('core.admin.resource.table.search_filters_heading')),
       this.inGroup(
         <div className="ResourceTable-searchFilters">
           {chips.map(({ filter, hint }) => (
@@ -140,28 +139,16 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return ordered(this.filters).filter(([key, filter]) => !(gambitKeys.has(key) && filter.hideWhenSearchable !== false));
   }
 
-  /**
-   * Flat menu items, because core styles only the direct items of a phone's menu sheet. Add items through
-   * `menuItems()`, `relationMenuItems()` or `searchFilterItems()`; one added to the `Dropdown`'s children
-   * needs a `key` of its own, as they all have one.
-   */
+  /** The items are flat, as in `ResourceTable.settingsItems()`. One added to the `Dropdown`'s children needs a `key`. */
   panelView(filters: [string, Filter][]): Mithril.Children {
     const count = filters.filter(([key]) => this.list.getFilter(key) !== '').length;
     const items: Mithril.Children[] = [];
 
     filters.forEach(([key, filter], index) => {
-      const heading = (
-        <div className="ResourceTable-filterGroupLabel" onclick={(e: MouseEvent) => e.stopPropagation()}>
-          {filter.label}
-        </div>
-      );
-
-      Object.assign(heading, { itemClassName: classList('Dropdown-header', 'ResourceTable-filterGroup', `ResourceTable-filterGroup--${key}`) });
-
       items.push(
         ...this.withKeys(`filter-${key}`, [
           index > 0 && <Separator />,
-          heading,
+          groupHeading(key, filter.label),
           ...this.menuItems(key, filter).map((item) => this.inGroup(item, key)),
         ])
       );
@@ -177,7 +164,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
         buttonClassName={classList('Button', count && 'is-active')}
         icon="fas fa-filter"
         label={
-          // CSS draws the count, which keeps it out of the label's text, from which Dropdown builds the accessible name.
+          // CSS draws the count, to keep it out of the accessible name that Dropdown builds from the label.
           <span className="ResourceTable-filterButtonLabel" data-count={count > 0 ? count : undefined}>
             {app.translator.trans('core.admin.resource.table.filter_button')}
           </span>
@@ -192,10 +179,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
     );
   }
 
-  /**
-   * Called before a redraw of the menu, returns what to run after it. The focus stays in its filter when the redraw removes the
-   * focused control, and a control that the redraw pushes out of view comes back; one that the admin has scrolled away stays there.
-   */
+  /** Called before a redraw, returns what to run after it: keeps the focus in its filter and the focused control in view. */
   protected keepFocusInMenu(filters: [string, Filter][]): (vnode: Mithril.VnodeDOM) => void {
     const focused = document.activeElement;
     const focusedItem = focused?.closest('.ResourceTable-filterGroupItem');
@@ -212,7 +196,6 @@ export default class ResourceFilterBar<M extends Model = Model> {
     const before = menu && !focused!.matches('.ResourceTable-filterMore.disabled') ? position() : null;
 
     return ({ dom }) => {
-      // An unpicked record that is not among the loaded ones is gone, for example.
       if (focusedFilter && !focused!.isConnected) this.filterControls(dom, focusedFilter[0]).pop()?.focus();
       else if (before?.visible && position().top !== before.top) focused!.scrollIntoView({ block: 'nearest' });
     };
@@ -233,7 +216,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
   /**
    * Keeps a redraw from reusing an item, and the focus in it, for another one when a list above it changes.
-   * An item is told apart by its own key, its name in an `ItemList` or its `data-value`, any other, also a `false` or `null` slot, by its place among those without any of them.
+   * An item without a key, name or `data-value` goes by its place, for which empty slots count too.
    */
   protected withKeys(group: string, items: Mithril.Children[]): Mithril.Children[] {
     const counts: Record<string, number> = {};
@@ -252,7 +235,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
 
       if (!item) return item;
 
-      // listItems() renders an `isListItem` component, such as a separator, as it is, any other item in an `<li>` with the key, name and classes of the fragment.
+      // listItems() puts any item but an `isListItem` component, such as a separator, in an `<li>`.
       if (tag?.isListItem) return { ...(item as Mithril.Vnode), attrs: { ...attrs, key } };
 
       return Object.assign(
@@ -459,14 +442,14 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return items;
   }
 
-  /** The controls among a filter's items in `menu`; every control in `menu` when no item is marked as the filter's, as outside `panelView()`. */
+  /** The filter's controls in `menu`, or all of them outside `panelView()`, where no item is marked as the filter's. */
   protected filterControls(menu: Element, key: string): HTMLElement[] {
     const items = Array.from(menu.getElementsByClassName(`ResourceTable-filterGroupItem--${key}`));
 
     return (items.length ? items : [menu]).flatMap((item) => Array.from(item.querySelectorAll<HTMLElement>('input, button')));
   }
 
-  /** Moves the keyboard focus from the pressed button to the first record the load brought, or to the filter's last control if the button is gone. */
+  /** Moves the focus to the first record the load brought, or to the filter's last control if the button is gone. */
   protected async loadFromButton(event: MouseEvent, key: string, options: RelationOptions, load: Promise<void>): Promise<void> {
     const button = event.currentTarget as HTMLElement;
     const menu = button.closest('.Dropdown-menu') ?? (button.closest('.ResourceTable-filterError') ?? button).parentElement!;
@@ -538,10 +521,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return stream as unknown as Stream<string>;
   }
 
-  /**
-   * The filter keys the gambits in the search add, with a `-` when negated. `Store.find()` lets them
-   * replace a set filter of the same key, unless the gambit has `predicates` and an array value.
-   */
+  /** The filter keys the gambits in the search add, with a `-` when negated. */
   searchFilterKeys(): Set<string> {
     const keys = new Set<string>();
     const q = this.list.getQuery();
@@ -555,10 +535,7 @@ export default class ResourceFilterBar<M extends Model = Model> {
     return keys;
   }
 
-  /**
-   * `overridden` when the search sends the same filter, `conflict` when it sends the opposite one
-   * (`-suspended` against `suspended`), else null.
-   */
+  /** `overridden` when the search sends the same filter, `conflict` when it sends the opposite one. */
   searchRelation(key: string, value: string, searchKeys: Set<string> = this.searchFilterKeys()): 'overridden' | 'conflict' | null {
     const [sent] = this.list.filterParam(key, value);
 

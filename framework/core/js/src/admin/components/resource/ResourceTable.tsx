@@ -15,6 +15,7 @@ import ItemList from '../../../common/utils/ItemList';
 import RequestError from '../../../common/utils/RequestError';
 import classList from '../../../common/utils/classList';
 import extractText from '../../../common/utils/extractText';
+import { ucfirst } from '../../../common/utils/string';
 import {
   actionLabel,
   isActionRunning,
@@ -42,13 +43,12 @@ import type ModalManagerState from '../../../common/states/ModalManagerState';
 
 type ModalClass = Parameters<ModalManagerState['show']>[0];
 
-/** Row menu items of destructive actions sit around this priority, below a separator. */
 const DESTRUCTIVE_BAND = -10000;
 
 export interface ColumnData<M extends Model = Model> {
   name: Mithril.Children;
   content: (model: M) => Mithril.Children;
-  /** A sort of the descriptor. The header is not clickable when the type has no such sort. */
+  /** A sort of the descriptor, which makes the header clickable. */
   sort?: string;
   /** Added to the header cell and every body cell. */
   className?: string;
@@ -57,7 +57,7 @@ export interface ColumnData<M extends Model = Model> {
   toggleable?: boolean;
   /** Hidden until the user shows it. */
   hidden?: boolean;
-  /** The CSV value. Default: the attribute, if the key is a non-relationship field; else the column is left out. */
+  /** The CSV value. Default: the attribute; a relationship or a column without a field is left out. */
   csv?: (model: M) => string | number | null;
 }
 
@@ -80,28 +80,22 @@ export interface ResourceTableAttrs<M extends Model = Model> extends ComponentAt
   className?: string;
 }
 
-/**
- * The admin table for one resource type. Its columns come from the fields of the definition by default,
- * its row and bulk actions from `ResourceDefinition.resourceActions()`.
- */
+/** The admin table for one resource type, with the columns and actions of its definition. */
 export default class ResourceTable<M extends Model = Model, Attrs extends ResourceTableAttrs<M> = ResourceTableAttrs<M>> extends Component<Attrs> {
   list!: ResourceListState<M>;
   /** Null until the descriptor is loaded. */
   fields: ItemList<Field<M>> | null = null;
   bar: ResourceFilterBar<M> | null = null;
   loadError: boolean = false;
-  /** Whether `loadError` is the server refusing the descriptor for lack of permission. */
   permissionDenied: boolean = false;
   csv!: CsvExport<M>;
   protected unfloatMenus: (() => void) | null = null;
-
-  /** The columns the user explicitly showed or hid; null until first read. */
   protected columnChoices: Map<string, boolean> | null = null;
 
   protected searchDraft = new Drafts();
-  /** Search text that ends in a gambit key awaiting its value (`group:`). Not sent until the user types on. */
+  /** Search text that ends in a gambit key (`group:`), not sent until the user types its value. */
   protected heldSearch: string | null = null;
-  /** `definition.resourceActions()`, built once per view pass and shared by every row. */
+  /** Built once per view, because every row needs them. */
   protected viewResourceActions: ItemList<ResourceAction<M>> | null = null;
 
   oninit(vnode: Mithril.Vnode<Attrs, this>) {
@@ -271,7 +265,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
 
   bulkActionButton(action: ResourceAction<M>): Mithril.Children {
     const count = this.list.selectedModels().length;
-    const key = action.key.charAt(0).toUpperCase() + action.key.slice(1);
+    const key = ucfirst(action.key);
 
     return (
       <Button
@@ -305,10 +299,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return { ...this.bulkContext(), edit: (model: M) => this.edit(model), delete: (model: M) => this.delete(model) };
   }
 
-  /**
-   * Run an action over `models`, after a confirmation when it needs one and applies to any of them.
-   * Resolves to null when cancelled, without `models`, or when the action has no `run`.
-   */
+  /** Resolves to null when cancelled, without `models`, or when the action has no `run`. */
   runAction(action: ResourceAction<M>, models: M[]): Promise<BulkSummary<M> | null> {
     if (!models.length || !action.run) return Promise.resolve(null);
 
@@ -324,7 +315,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     });
   }
 
-  /** Called once, since the bar holds the filter drafts. Override it to use a subclass. */
+  /** Called once. Override it to use a subclass. */
   filterBar(): ResourceFilterBar<M> {
     return new ResourceFilterBar<M>({ definition: this.attrs.definition, list: this.list, addToSearch: (filter) => this.addToSearch(filter) });
   }
@@ -333,10 +324,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return this.searchDraft.get('q', () => this.heldSearch ?? this.list.getQuery());
   }
 
-  /**
-   * Add a gambit to the search. A complete one (`is:suspended`) searches; a key (`group:`) waits in
-   * the search box for its value.
-   */
+  /** A complete gambit (`is:suspended`) searches; a key (`group:`) waits in the search box for its value. */
   addToSearch(filter: string): void {
     const current = this.searchText().trim();
     const q = current ? `${current} ${filter}` : filter;
@@ -491,7 +479,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     return this.csv.start(this.visibleColumns());
   }
 
-  /** Shown on phones only, where the sortable headers may be scrolled out of view. */
+  /** Shown on phones only. */
   sortSelect(): Mithril.Children {
     const options: Record<string, string> = { '': extractText(app.translator.trans('core.admin.resource.table.sort_default')) };
 
@@ -573,10 +561,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
 
     if (column) return column[1].name;
 
-    return sort
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .replace(/[-_]+/g, ' ')
-      .replace(/^./, (c) => c.toUpperCase());
+    return ucfirst(sort.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' '));
   }
 
   columns(): ItemList<ColumnData<M>> {
@@ -770,10 +755,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     );
   }
 
-  /**
-   * The items of a record's actions menu: `edit`, the others by priority, then a separator and the
-   * destructive ones. An item added at an ordinary priority lands before the separator.
-   */
+  /** `edit` first, the destructive actions last, below a separator; an item added at an ordinary priority lands above it. */
   rowActionItems(model: M): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
@@ -940,7 +922,7 @@ export default class ResourceTable<M extends Model = Model, Attrs extends Resour
     app.modal.show(() => import('./ResourceFormModal'), { definition: this.attrs.definition, model, onsaved: () => this.reload() });
   }
 
-  /** The modal that confirms and deletes one record. `delete()` adds the list reload to its `ondeleted`. */
+  /** `delete()` adds the list reload to `ondeleted`. */
   deleteModal(model: M): { modal: ModalClass; attrs: Pick<ResourceDeleteModalAttrs<M>, 'definition' | 'model' | 'ondeleted'> } {
     return { modal: () => import('./ResourceDeleteModal'), attrs: { definition: this.attrs.definition, model } };
   }

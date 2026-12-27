@@ -64,7 +64,7 @@
   &-batchDivider {
     align-self: stretch;
     width: 1px;
-    margin: 4px 4px;
+    margin: 4px;
     background: currentColor;
     opacity: 0.4;
   }
@@ -105,10 +105,8 @@
     margin: 0;
     padding: 6px 15px;
     white-space: nowrap;
-    cursor: pointer;
 
     input {
-      position: static;
       margin: 0;
     }
   }
@@ -129,10 +127,6 @@
     .FormControl {
       width: 100%;
     }
-  }
-
-  &-exportProgress {
-    white-space: nowrap;
   }
 
   @media @phone {
@@ -161,7 +155,6 @@
     .Button:focus-visible,
     .Dropdown-toggle:focus-visible,
     .FormControl:focus-visible,
-    .Pill .Button:focus-visible,
     input:focus-visible {
       outline: 2px solid Highlight;
       outline-offset: 2px;
@@ -185,9 +178,6 @@
     > .LoadingIndicator-container {
       position: absolute;
       inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
     }
 
     &--loading .ResourceTable-table {
@@ -267,7 +257,6 @@
     padding-inline-end: 0 !important;
 
     input {
-      margin: 0;
       cursor: pointer;
 
       &:disabled {
@@ -395,15 +384,6 @@
 }
 
 .BulkResultModal {
-  ul {
-    margin: 4px 0 12px;
-    padding-inline-start: 20px;
-  }
-
-  &-failed li {
-    color: var(--control-danger-color);
-  }
-
   &-group {
     margin-bottom: 8px;
 
@@ -413,11 +393,14 @@
     }
 
     > ul {
+      margin: 4px 0 12px;
+      padding-inline-start: 20px;
       max-height: 200px;
       overflow-y: auto;
     }
   }
 
+  &-failed li,
   &-failed > .BulkResultModal-group > summary {
     color: var(--control-danger-color);
   }

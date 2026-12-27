@@ -6,10 +6,7 @@ export interface SavedView {
   filter?: Record<string, string>;
 }
 
-/**
- * The filters and sort the user last picked on a resource list, per resource type. The search and the
- * page are not saved.
- */
+/** The filters and sort the user last picked on a list, per resource type. */
 export default class ViewPreferences {
   protected static storage = new GuardedStorage();
 
@@ -17,22 +14,16 @@ export default class ViewPreferences {
     return `flarum.resourceTable.${type}.view`;
   }
 
-  /** Null when nothing is saved. The view may name filters and sorts that no longer exist. */
+  /** May name filters and sorts that no longer exist. */
   static load(type: string): SavedView | null {
-    const value = this.storage.read(this.key(type));
-
-    return value === undefined ? null : this.parse(value);
+    return this.parse(this.storage.read(this.key(type)));
   }
 
   static save(type: string, view: SavedView): void {
     this.storage.write(this.key(type), this.copy(view));
   }
 
-  /**
-   * Forget the in-memory values, for tests.
-   *
-   * @internal
-   */
+  /** @internal For tests. */
   static clear(): void {
     this.storage.clear();
   }

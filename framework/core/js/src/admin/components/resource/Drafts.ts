@@ -1,7 +1,4 @@
-/**
- * Text typed into debounced inputs, by key. It is kept until its commit has settled, so that a redraw
- * in between does not revert the input.
- */
+/** Text typed into debounced inputs, kept until its commit has settled, so that a redraw does not revert the input. */
 export default class Drafts {
   protected static readonly DELAY = 300;
 

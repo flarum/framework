@@ -13,12 +13,10 @@ import recordLabel from '../../../common/resource/recordLabel';
 
 export interface BulkResultModalAttrs<M extends Model = Model> extends IInternalModalAttrs {
   summary: BulkSummary<M>;
-  /** Names the records with its `recordLabel()`; without it, they get the default label. */
   definition?: ResourceDefinition<M>;
   action: ResourceAction<M>;
 }
 
-/** The records that failed for the same reason. */
 export interface FailureGroup<M> {
   /** The JSON:API error `code`, else its `detail`, else `unknown`. */
   key: string;
@@ -26,10 +24,7 @@ export interface FailureGroup<M> {
   models: M[];
 }
 
-/**
- * The outcome of a `ResourceAction`: how many records it processed, the failed ones by reason and the
- * ones it did not apply to.
- */
+/** The result of a `ResourceAction`: the count of processed records, the failed ones by reason and the skipped ones. */
 export default class BulkResultModal<M extends Model = Model, Attrs extends BulkResultModalAttrs<M> = BulkResultModalAttrs<M>> extends Modal<Attrs> {
   className(): string {
     return 'BulkResultModal Modal--small';

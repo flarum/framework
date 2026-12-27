@@ -2,13 +2,13 @@ import app from '../../app';
 import type Model from '../../Model';
 import { parseRange } from '../resolvers';
 
-/** Filter types typed into rather than picked; the filter bar commits them debounced. */
+/** Typed into rather than picked; the filter bar debounces them. */
 export const TEXT_FILTER_TYPES = ['text', 'search', 'number', 'email', 'url'];
 
-/** `type:id` keys already requested, failed ones included, so each is requested once. */
+/** `type:id`, failed ones included, so that each is requested once. */
 const fetching = new Set<string>();
 
-/** The model behind a filter's id. One from the URL may not be in the store yet and is then fetched. */
+/** The model of an id from the URL may not be in the store yet. */
 export function relatedModel(type: string, id: string): Model | null {
   const model = app.store.getById(type, id);
 
@@ -23,7 +23,7 @@ export function relatedModel(type: string, id: string): Model | null {
   return null;
 }
 
-/** How a range value reads on a filter's button and chip: "2024-01-01 – …". */
+/** E.g. "2024-01-01 – …". */
 export function rangeLabel(value: string): string {
   const [from, to] = parseRange(value);
   const open = app.translator.trans('core.lib.resource.filter.range_open', {}, true);

@@ -1,7 +1,6 @@
 /**
  * Position an open dropdown menu in `container` as `fixed`, because a container that scrolls sideways
- * also clips its menus vertically. Core's phone sheets are `fixed` already and left alone. Returns a
- * function that removes the observer and the listeners.
+ * also clips its menus vertically. Returns the teardown.
  */
 export default function floatMenus(container: HTMLElement): () => void {
   const properties = ['position', 'margin', 'top', 'bottom', 'left', 'right'];
@@ -39,13 +38,12 @@ export default function floatMenus(container: HTMLElement): () => void {
 
     reset();
 
+    // Core's phone sheets are `fixed` already.
     if (!menu || !toggle || getComputedStyle(menu).position === 'fixed') return;
 
     open = { dropdown, toggle, menu };
     place();
   };
-
-  const isOpen = (className: string | null) => /(^|\s)open(\s|$)/.test(className ?? '');
 
   // The observer runs after the `shown.bs.dropdown` handlers, where core's Dropdown picks the direction.
   const observer = new MutationObserver((records) => {
@@ -54,11 +52,11 @@ export default function floatMenus(container: HTMLElement): () => void {
 
       if (!dropdown.classList.contains('Dropdown')) return;
 
-      const was = isOpen(record.oldValue);
-      const is = dropdown.classList.contains('open');
+      const wasOpen = /(^|\s)open(\s|$)/.test(record.oldValue ?? '');
+      const isOpen = dropdown.classList.contains('open');
 
-      if (!was && is) show(dropdown);
-      else if (was && !is && open?.dropdown === dropdown) reset();
+      if (!wasOpen && isOpen) show(dropdown);
+      else if (!isOpen && open?.dropdown === dropdown) reset();
     });
   });
 

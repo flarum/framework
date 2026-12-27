@@ -30,12 +30,8 @@ export default class ResourceFormModal<
 > extends FormModal<Attrs> {
   /** Null until the definition is loaded. */
   formState: ResourceFormState<M> | null = null;
-
   loadError: boolean = false;
-
-  /** Set together with `formState`. */
   inputs!: InputFactory;
-
   protected focused: boolean = false;
 
   oninit(vnode: Mithril.Vnode<Attrs, this>) {
@@ -65,12 +61,11 @@ export default class ResourceFormModal<
     }
   }
 
-  /** Focuses by the form's own rule, not the first input of the modal. */
   onready(): void {
     this.focusFirstField();
   }
 
-  /** Selects the field's text only when this call gives it the focus: by a later call, the user may have typed into it. */
+  /** Selects the text only when this call moves the focus: later, the user may have typed into the field. */
   protected focusFirstField(): void {
     const active = document.activeElement;
 
@@ -120,10 +115,7 @@ export default class ResourceFormModal<
     );
   }
 
-  /**
-   * One item per visible field, keyed by field name, then `errors` (server errors no field took, if any)
-   * and `submit`. Empty while loading.
-   */
+  /** One item per visible field, keyed by its name, then `errors` for the server errors no field took, and `submit`. */
   fields(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
     const state = this.formState;

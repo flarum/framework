@@ -16,11 +16,7 @@ import ResourceFormState from './ResourceFormState';
 import type { Field, FieldContext, FieldDescriptor, FormMode, InputSpec } from './types';
 import { ValidationError } from './validation';
 
-/**
- * Focus the first control inside `root` that one types in (dates included, search boxes not), else its
- * first control, unless focus is already in one. A control that cannot take the focus is passed over. A
- * radio group is entered at its chosen option, as with Tab.
- */
+/** Focus the first control one types in, else the first one, unless a control inside `root` has the focus. */
 export function focusFirstControl(root: Element | null | undefined): void {
   const active = document.activeElement;
 
@@ -40,10 +36,7 @@ export function focusFirstControl(root: Element | null | undefined): void {
   }
 }
 
-/**
- * Focus the first field with an error inside `root` that can take the focus, by the rule of
- * `focusFirstControl()`; not every input has a control.
- */
+/** Not every input has a control, so fields without one are passed over. */
 export function focusFirstInvalidField(root: Element): void {
   for (const field of Array.from(root.querySelectorAll('.ResourceForm-field.has-error'))) {
     focusFirstControl(field);
@@ -52,7 +45,7 @@ export function focusFirstInvalidField(root: Element): void {
   }
 }
 
-/** `id` is what the field's control points at with `aria-describedby`. */
+/** The control's `aria-describedby` points at `id`. */
 export function renderFieldError(error: string, id?: string): Mithril.Children {
   return (
     <div className="ResourceForm-error helpText" id={id} role="alert">
@@ -63,11 +56,7 @@ export function renderFieldError(error: string, id?: string): Mithril.Children {
   );
 }
 
-/**
- * The native input attributes a field's constraints imply. Resource forms are `novalidate`, so these
- * never block a submit the server would accept. No `maxlength`: it counts UTF-16 units and cuts text
- * off, where the server counts characters.
- */
+/** No `maxlength`: it counts UTF-16 units, the server characters. */
 export function nativeAttrs(descriptor: FieldDescriptor, mode: FormMode): Record<string, string | number> {
   const constraints = constraintsFor(descriptor, mode);
   const attrs: Record<string, string | number> = {};
@@ -83,10 +72,7 @@ export function nativeAttrs(descriptor: FieldDescriptor, mode: FormMode): Record
   return attrs;
 }
 
-/**
- * The spec's own attributes win, except those an inferred input took from the create-mode constraints
- * (or its default `step`), which follow the mode.
- */
+/** What an inferred input took from the create-mode constraints follows the mode; the spec's other attributes win. */
 function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefined, mode: FormMode): InputSpec {
   if (!descriptor) return spec;
 
@@ -103,10 +89,7 @@ function withNativeAttrs(spec: InputSpec, descriptor: FieldDescriptor | undefine
   return { ...attrs, ...own };
 }
 
-/**
- * Only an `enum` makes the input depend on the mode: a lower length limit must not turn a textarea
- * into a text input. A type or choices the definition set itself stay.
- */
+/** Only an `enum` changes the input: a lower length limit must not turn a textarea into a text input. */
 function inputInMode<M extends Model>(spec: InputSpec, descriptor: FieldDescriptor | undefined, state: ResourceFormState<M>): InputSpec {
   const constraints = descriptor?.constraintsOnUpdate;
 
@@ -123,7 +106,6 @@ function inputInMode<M extends Model>(spec: InputSpec, descriptor: FieldDescript
   return { ...updated, ...Object.fromEntries(own) };
 }
 
-/** One visible field with its error below; blur validates it. */
 export function renderFormField<M extends Model>(
   state: ResourceFormState<M>,
   inputs: InputFactory,
@@ -172,10 +154,7 @@ export function renderFormField<M extends Model>(
   );
 }
 
-/**
- * Lays out a form's items: fields with a `ui.group` go into one fieldset per group, after the other
- * fields and before the items with a negative priority (errors, submit).
- */
+/** Fieldsets go after the other fields and before the items with a negative priority (errors, submit). */
 export function groupFormItems<M extends Model>(state: ResourceFormState<M>, items: ItemList<Mithril.Children>): Mithril.Children[] {
   const entries = Object.entries(items.toObject()).sort(([, first], [, second]) => second.priority - first.priority);
   const visible = state.visibleFields();
@@ -206,23 +185,20 @@ export function groupFormItems<M extends Model>(state: ResourceFormState<M>, ite
 
 export interface ResourceFormAttrs<M extends Model> extends ComponentAttrs {
   definition: ResourceDefinition<M>;
-  /** The record to edit; omit or null to create one. */
+  /** Omit to create a record. */
   model?: M | null;
   onsaved?: (model: M) => void;
   /** Called once the state is ready. */
   onstate?: (state: ResourceFormState<M>) => void;
-  /** Render the submit button. Default true. */
+  /** Show the submit button. Default true. */
   submit?: boolean;
-  /** Focus a control once the form has rendered, by the rule of `focusFirstControl()`. */
+  /** Focus the first control once the form has rendered. */
   autofocus?: boolean;
-  /** The input factory for this form. Default `definition.formInputs()`. */
+  /** Default `definition.formInputs()`. */
   inputs?: InputFactory;
 }
 
-/**
- * An inline form for one record. Field errors show under their field, the others above the submit
- * button.
- */
+/** An inline form for one record. */
 export default class ResourceForm<M extends Model = Model, Attrs extends ResourceFormAttrs<M> = ResourceFormAttrs<M>> extends Component<Attrs> {
   formState: ResourceFormState<M> | null = null;
   loadError: boolean = false;
@@ -260,7 +236,6 @@ export default class ResourceForm<M extends Model = Model, Attrs extends Resourc
     }
   }
 
-  /** Override to focus another control than the one `focusFirstControl()` picks. */
   autofocus(root: Element): void {
     focusFirstControl(root);
   }

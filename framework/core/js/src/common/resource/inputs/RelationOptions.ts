@@ -2,7 +2,7 @@ import type Model from '../../Model';
 import { isSearchableType } from '../descriptor';
 import RelationInput, { type RelationPages } from './RelationInput';
 
-/** The paged, searchable records of one related type, for menus that render them as their own items. */
+/** The records of one related type, for menus that render them themselves. */
 export default class RelationOptions implements RelationPages {
   items: Model[] = [];
   hasMore: boolean = false;
@@ -50,7 +50,6 @@ export default class RelationOptions implements RelationPages {
     return RelationInput.fetchPage(this.type, { offset, limit: this.pageSize, query: this.query });
   }
 
-  /** After a failure: the next page after a failed "Load more", else the first. */
   retry(): Promise<void> {
     return this.load(this.items.length > 0 && this.loaded);
   }

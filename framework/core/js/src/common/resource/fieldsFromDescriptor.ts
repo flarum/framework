@@ -19,12 +19,7 @@ function column<M extends Model>(descriptor: FieldDescriptor, resolved: Partial<
   return fieldColumn;
 }
 
-/**
- * Turn a descriptor into the keyed field registry, ordered by `ui.priority`, then in declaration order.
- * Only a field writable on create or update can have an input, and none with `ui.widget` `'hidden'`. A
- * visible field gets a column when it is sortable or has `ui.column`, unless that or the resolver's
- * `column` is `false`.
- */
+/** A visible field gets a column when it is sortable or has `ui.column`. */
 export function fieldsFromDescriptor<M extends Model>(
   resource: ResourceDescriptor,
   resolvers: ItemList<InputResolver> | ((descriptor: FieldDescriptor) => Partial<Field<M>> | null)
@@ -58,14 +53,14 @@ export function fieldsFromDescriptor<M extends Model>(
   return fields;
 }
 
-/** Shallow-merge `patch` into the field at `key`. No-op if the key is absent. */
+/** Shallow-merge `patch` into the field at `key`, if there is one. */
 export function patchField<M extends Model>(fields: ItemList<Field<M>>, key: string, patch: Partial<Field<M>>): void {
   if (!fields.has(key)) return;
 
   fields.setContent(key, { ...fields.get(key), ...patch });
 }
 
-/** Shallow-merge `patch` into the filter at `key`. No-op if the key is absent. */
+/** Shallow-merge `patch` into the filter at `key`, if there is one. */
 export function patchFilter(filters: ItemList<Filter>, key: string, patch: Partial<Filter>): void {
   if (!filters.has(key)) return;
 

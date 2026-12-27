@@ -3,11 +3,7 @@ import type ResourceDefinition from './ResourceDefinition';
 
 export type ResourceDefinitionClass<M extends Model = any> = new (type: string) => ResourceDefinition<M>;
 
-/**
- * The definition class of each resource type, as the admin's `app.resources`. An extension registers
- * one for its resource, or `extend()`s or replaces a registered class. A type without one gets
- * `fallback`.
- */
+/** The definition class of each resource type, as the admin's `app.resources`; a type without one gets `fallback`. */
 export default class ResourceRegistry {
   protected definitions = new Map<string, ResourceDefinitionClass>();
 
@@ -29,8 +25,6 @@ export default class ResourceRegistry {
 
   /** A new definition on each call; `await definition.load()` before using it. */
   get<M extends Model = Model>(type: string): ResourceDefinition<M> {
-    const Definition = (this.definitionClass<M>(type) ?? this.fallback) as ResourceDefinitionClass<M>;
-
-    return new Definition(type);
+    return new (this.definitionClass<M>(type) ?? this.fallback)(type);
   }
 }

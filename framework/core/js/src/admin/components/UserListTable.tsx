@@ -21,16 +21,8 @@ export interface UserListTableAttrs extends ResourceTableAttrs<User> {
   ontable?: (table: UserListTable) => void;
 }
 
-/**
- * The user list's table. For extensions, the container, header cells and body cells carry
- * `UserListPage-grid*` classes, the rows and body cells `data-user-id`.
- */
 export default class UserListTable extends ResourceTable<User, UserListTableAttrs> {
-  /**
-   * The page's columns, plus the descriptor fields with a `ui.column` hint that the page doesn't show
-   * itself. The page passes the result as `columns`, so that extensions of the table's `columns()` get
-   * the whole list.
-   */
+  /** The page's columns, plus the descriptor fields with a `ui.column` hint that the page doesn't show itself. */
   static mergeColumns(pageColumns: ItemList<ColumnData>, fields: ItemList<Field<User>> | null): ItemList<ColumnData> {
     const columns = new ItemList<ColumnData>();
 
