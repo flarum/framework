@@ -112,8 +112,9 @@ trait HasValidationRules
      * The replacement takes over the position and the condition of the rule it replaces. If no rule
      * matches, it is not added: use `removeRule()` and `rule()` for a rule that must always apply.
      *
-     * Return a fluent rule from a closure (`fn () => Rule::numeric()->max(200)`): passed directly,
-     * it is cast to one string that Laravel doesn't split into its constraints.
+     * A closure gets the context and the model and returns the rule. Return a rule object from a
+     * closure, as with `rule()`: passed directly, it is cast to a string, which can lose or break
+     * its constraints, or refused.
      *
      * @see self::removeRule() for how rules are matched.
      */
