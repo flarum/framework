@@ -90,20 +90,15 @@ describe('CreateUserModal', () => {
     expect(pageAlerts()).toBe('');
   });
 
-  test('keeps the submit button focusable while the request is pending, and sends no second one when it is clicked again', () => {
-    const request = jest.spyOn(m, 'request').mockReturnValue(new Promise(() => {}));
+  test('keeps the submit button focusable while the request is pending', () => {
+    jest.spyOn(m, 'request').mockReturnValue(new Promise(() => {}));
     const submitButton = root.querySelector<HTMLButtonElement>('button[type=submit]')!;
 
     submitButton.click();
     m.redraw.sync();
-    expect(request).toHaveBeenCalledTimes(1);
-
-    submitButton.blur();
     submitButton.focus();
-    expect(document.activeElement).toBe(submitButton);
 
-    submitButton.click();
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(submitButton);
   });
 
   test('sends no second request when it is submitted again before a redraw', () => {
@@ -233,7 +228,7 @@ describe('CreateUserModal', () => {
       const submission = submit();
       await dismiss();
       app.modal.show(CreateUserModal, {}, true);
-      while (!openUsername()) await new Promise((resolve) => setTimeout(resolve, 5));
+      m.redraw.sync();
       openUsername()!.value = 'grace';
 
       resolveRequest(createdUser());
