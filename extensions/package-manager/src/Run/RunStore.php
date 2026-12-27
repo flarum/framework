@@ -102,6 +102,28 @@ class RunStore
     }
 
     /**
+     * Why a finished or failed run cannot be undone, as the rollback request
+     * refuses it; null when it can be, or when it is still going. Everything
+     * that offers or suggests Undo (the screen, the rollback request, the
+     * console) asks this or undoable(), so they never disagree.
+     */
+    public function whyNotUndoable(Run $run): ?RefusedException
+    {
+        if (! in_array($run->state, [Run::DONE, Run::FAILED], true) || $this->undoable($run)) {
+            return null;
+        }
+
+        $work = $this->dir().'/'.$run->id;
+
+        return match (true) {
+            is_file($work.'/'.SwapFinisher::ABANDONED) => new RefusedException($this->translator->trans('flarum-extension-manager.api.run.repaired_by_hand'), 'repaired_by_hand'),
+            ! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl') => new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.nothing_changed'), 'nothing_to_roll_back'),
+            self::putBackWhenStopped($work) => new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.put_back_when_stopped'), 'nothing_to_roll_back'),
+            default => new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.core_changed'), 'core_changed'),
+        };
+    }
+
+    /**
      * Stopped before anything in vendor/ moved, and both manifests have been
      * put back (by the run itself, or by the next start for a run that was
      * killed): nothing is left to undo. Undo would put the saved lock back

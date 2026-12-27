@@ -432,8 +432,18 @@ class UpdateCommand extends AbstractCommand
         }
 
         $this->error("Failed at {$run->errorStep}: {$run->error}");
-        $this->error("Nothing was rolled back automatically. Roll {$run->id} back from the Extension Manager screen, "
-            .'or fix the cause and run this again.');
+
+        // The same answer the screen and the rollback request go by.
+        $refusal = $this->runs->whyNotUndoable($run);
+
+        if ($this->runs->undoable($run)) {
+            $this->error("Nothing was rolled back automatically. Roll {$run->id} back from the Extension Manager screen, "
+                .'or fix the cause and run this again.');
+        } elseif ($refusal === null || $refusal->getType() === 'nothing_to_roll_back') {
+            $this->error('Nothing was changed, so there is nothing to undo. Fix the cause above, then run this again.');
+        } else {
+            $this->error($refusal->getMessage());
+        }
 
         return 1;
     }

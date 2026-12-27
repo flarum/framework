@@ -525,6 +525,14 @@ class ComposerSteps implements Steps
                 throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.save_before_resolve_failed', ['file' => $file]));
             }
         }
+
+        /*
+         * Last, after anything put back above and before Composer writes: an
+         * earlier attempt's record that the manifests were put back would
+         * otherwise outlive this attempt's new ones, if it is killed too, and
+         * hide Undo (RunStore::putBackWhenStopped()) while they are live.
+         */
+        SavedManifests::forget($this->translator, $this->workDir);
     }
 
     /**

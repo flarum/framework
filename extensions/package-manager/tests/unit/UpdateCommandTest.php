@@ -481,6 +481,45 @@ final class UpdateCommandTest extends TestCase
         $this->assertStringContainsString('the disk filled up', $tester->getDisplay());
     }
 
+    /** A failure that moved files can be undone, and the command says where. */
+    public function test_a_failed_run_with_something_to_undo_says_to_undo_it(): void
+    {
+        $this->site(require: ['a/thing' => '^1.0'], installed: ['a/thing' => '1.0.0']);
+
+        $tester = $this->runCommand(['packages' => ['a/thing']], ['apply' => ['move a/thing']], failOn: 'apply:move a/thing', leave: ['composer.lock.before' => 'OLD-LOCK', 'journal.jsonl' => '']);
+
+        $id = $this->store()->latest()?->id;
+        $this->assertStringContainsString("Roll $id back from the Extension Manager screen", $this->oneLine($tester));
+    }
+
+    /**
+     * One that stopped while planning and put both manifests back has nothing
+     * to undo (RunStore::undoable()), so it must not suggest it.
+     */
+    public function test_a_failed_run_with_nothing_to_undo_says_nothing_was_changed(): void
+    {
+        $this->site(require: ['a/thing' => '^1.0'], installed: ['a/thing' => '1.0.0']);
+        $lock = (string) file_get_contents($this->dir.'/composer.lock');
+        $json = (string) file_get_contents($this->dir.'/composer.json');
+
+        $tester = $this->runCommand(['packages' => ['a/thing']], ['plan' => ['work out what changes']], failOn: 'plan:work out what changes', leave: [
+            'composer.lock.before' => $lock,
+            'composer.json.before' => $json,
+            SavedManifests::RESTORED => (string) json_encode(['composer.lock' => sha1($lock), 'composer.json' => sha1($json)]),
+        ]);
+
+        $display = $this->oneLine($tester);
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('Nothing was changed, so there is nothing to undo. Fix the cause above, then run this again.', $display);
+        $this->assertStringNotContainsString('Roll ', $display);
+        $this->assertStringNotContainsString('rolled back', $display);
+    }
+
+    private function oneLine(CommandTester $tester): string
+    {
+        return (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
+    }
+
     /**
      * Nothing to do is not a failure. This is the shape somebody puts in a
      * nightly script, and it must not page them for being up to date.
@@ -612,12 +651,13 @@ final class UpdateCommandTest extends TestCase
      * @param array<string,list<string>> $plan what each phase consists of
      * @param (callable():void)|null $recheck stands in for asking Packagist again
      * @param list<array<string,mixed>>|null $planChanges written as the run's plan.json
+     * @param array<string,string> $leave files the failing step leaves in the run's work directory
      */
-    private function runCommand(array $input, array $plan = [], ?string $failOn = null, ?callable $recheck = null, ?array $planChanges = null): CommandTester
+    private function runCommand(array $input, array $plan = [], ?string $failOn = null, ?callable $recheck = null, ?array $planChanges = null, array $leave = []): CommandTester
     {
         $store = $this->store();
 
-        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir), fn (): int => time()), $recheck ?? fn (): never => throw new \LogicException('No re-check expected.')) extends UpdateCommand {
+        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir, $leave), fn (): int => time()), $recheck ?? fn (): never => throw new \LogicException('No re-check expected.')) extends UpdateCommand {
             /** @var callable():void */
             private $recheckWith;
 
@@ -653,12 +693,18 @@ final class UpdateCommandTest extends TestCase
         return new RunStore(EnglishTranslator::make(), $this->dir.'/extension-manager/runs');
     }
 
-    /** @param array<string,list<string>> $plan */
-    private function steps(array $plan, ?string $failOn, ?array $planChanges, string $dir): Steps
+    /**
+     * @param array<string,list<string>> $plan
+     * @param array<string,string> $leave
+     */
+    private function steps(array $plan, ?string $failOn, ?array $planChanges, string $dir, array $leave = []): Steps
     {
-        return new class($plan, $failOn, $planChanges, $dir) implements Steps {
-            /** @param array<string,list<string>> $plan */
-            public function __construct(private array $plan, private ?string $failOn, private ?array $planChanges, private string $dir)
+        return new class($plan, $failOn, $planChanges, $dir, $leave) implements Steps {
+            /**
+             * @param array<string,list<string>> $plan
+             * @param array<string,string> $leave
+             */
+            public function __construct(private array $plan, private ?string $failOn, private ?array $planChanges, private string $dir, private array $leave)
             {
             }
 
@@ -670,6 +716,10 @@ final class UpdateCommandTest extends TestCase
             public function doItem(string $phase, string $item, Run $run): ?string
             {
                 if ($this->failOn === "$phase:$item") {
+                    foreach ($this->leave as $file => $content) {
+                        file_put_contents((new WorkDir(EnglishTranslator::make(), $this->dir, $run->id))->root().'/'.$file, $content);
+                    }
+
                     throw new \RuntimeException('the disk filled up');
                 }
 

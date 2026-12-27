@@ -11,6 +11,8 @@ namespace Flarum\ExtensionManager\Work;
 
 use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\Locale\TranslatorInterface;
+use RuntimeException;
 
 /**
  * composer.json and composer.lock as they were before a run, put back.
@@ -36,7 +38,8 @@ class SavedManifests
 
     /**
      * Written in the run's work directory once its manifests have been put
-     * back: the hash of each live file as the restore left it.
+     * back: the hash of each live file as the restore left it. Removed before
+     * an attempt changes them again (ComposerSteps::startFromSaved()).
      */
     public const RESTORED = 'manifests.restored';
 
@@ -195,6 +198,22 @@ class SavedManifests
         }
 
         return $saved > 0;
+    }
+
+    /**
+     * Drop the record of a restore, before the manifests are changed again.
+     *
+     * @throws RuntimeException when it is there and cannot be removed: a run
+     *         that went on would leave the record saying the manifests were put
+     *         back while it changes them
+     */
+    public static function forget(TranslatorInterface $translator, string $workDir): void
+    {
+        $record = $workDir.'/'.self::RESTORED;
+
+        if (is_file($record) && ! @unlink($record)) {
+            throw new RuntimeException($translator->trans('flarum-extension-manager.api.fs.remove_failed', ['path' => $record]));
+        }
     }
 
     /** @return list<string> the manifests whose saved copy is not what is live */

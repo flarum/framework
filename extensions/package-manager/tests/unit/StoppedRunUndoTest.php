@@ -12,6 +12,7 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 use Flarum\ExtensionManager\Api\Controller\RollbackController;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
+use Flarum\ExtensionManager\Apply\Rollback;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunAnnouncer;
@@ -189,7 +190,76 @@ class StoppedRunUndoTest extends TestCase
         $this->assertNotUndoable($this->failedIn('plan'));
     }
 
+    // ── a restore record from an earlier attempt ─────────────────────────────
+
+    /**
+     * Ian's sequence: an attempt is refused and puts the manifests back, but
+     * the request dies before the run is saved as failed. The retry resolves
+     * and writes new manifests, and is killed too. The first attempt's record
+     * must not hide Undo while the new manifests are live.
+     */
+    public function test_a_retry_killed_after_writing_new_manifests_keeps_undo_and_undo_puts_the_old_ones_back(): void
+    {
+        $this->refusedThenKilledRetry();
+        $run = $this->failedIn('plan', time() + 60);
+
+        $this->assertUndoable($run);
+
+        $journal = new Journal(EnglishTranslator::make(), $this->work.'/journal.jsonl');
+        (new Rollback(EnglishTranslator::make(), $this->dir.'/vendor', $this->dir.'/storage/extension-manager/trash', $journal, $this->dir, $this->work))->run();
+
+        $this->assertSame($this->lock, file_get_contents($this->dir.'/composer.lock'));
+        $this->assertSame($this->json, file_get_contents($this->dir.'/composer.json'));
+    }
+
+    /** The same run left alone: the next start puts the old manifests back, and then nothing is left to undo. */
+    public function test_a_retry_killed_after_writing_new_manifests_is_put_back_by_the_next_start(): void
+    {
+        $this->refusedThenKilledRetry();
+        $run = $this->failedIn('plan', time() + 60);
+
+        $this->assertSame(['composer.lock', 'composer.json'], SavedManifests::afterFailedRun($run, $this->work, $this->dir));
+        $this->assertSame($this->lock, file_get_contents($this->dir.'/composer.lock'));
+        $this->assertSame($this->json, file_get_contents($this->dir.'/composer.json'));
+        $this->assertNotUndoable($run);
+    }
+
+    /** A record that cannot be removed stops the attempt before Composer runs, rather than outliving it. */
+    public function test_a_restore_record_that_cannot_be_removed_stops_the_attempt_before_composer(): void
+    {
+        if (function_exists('posix_getuid') && posix_getuid() === 0) {
+            $this->markTestSkipped('root can write anywhere');
+        }
+
+        $this->plan(null, 'could not be resolved');
+        chmod($this->work, 0555);
+
+        try {
+            $message = $this->fail_($this->steps(json_encode(['packages' => []])), 'plan', 'work out what changes');
+        } finally {
+            chmod($this->work, 0775);
+        }
+
+        $this->assertStringContainsString('Could not remove', $message);
+        $this->assertSame($this->lock, file_get_contents($this->dir.'/composer.lock'), 'Composer must not have run');
+        $this->assertNotUndoable($this->failedIn('plan'));
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    /** Refused and put back, not saved as failed; then a retry that wrote new manifests and never came back. */
+    private function refusedThenKilledRetry(): void
+    {
+        $this->plan(json_encode(['packages' => [['name' => 'acme/widget', 'version' => '2.0.0', 'source' => ['type' => 'git', 'url' => 'https://git.example.test/widget.git', 'reference' => 'abc']]]]), 'publishes no download');
+        $this->assertFileExists($this->work.'/'.SavedManifests::RESTORED);
+
+        // The retry, past doItem's catch, as a kill leaves it: Composer has written, nothing puts it back.
+        $retry = $this->steps(json_encode(['packages' => [['name' => 'acme/widget', 'version' => '2.0.0', 'dist' => ['type' => 'zip', 'url' => 'https://example.test/widget-2.zip']]]]));
+        (new \ReflectionMethod($retry, 'item'))->invoke($retry, 'plan', 'work out what changes', Run::start('r1', time()));
+        file_put_contents($this->dir.'/composer.json', (string) json_encode(['require' => ['acme/widget' => '^2.0']]));
+
+        $this->assertNotSame($this->lock, file_get_contents($this->dir.'/composer.lock'));
+    }
 
     private function assertNotUndoable(Run $run): void
     {

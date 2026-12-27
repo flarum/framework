@@ -84,23 +84,8 @@ class RollbackController implements RequestHandlerInterface
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.already'), 'nothing_to_roll_back', 409);
         }
 
-        // Refused for the reasons RunStore::undoable() gives: here, which one.
-        if (in_array($run->state, [Run::DONE, Run::FAILED], true) && ! $this->runs->undoable($run)) {
-            $work = (new WorkDir($this->translator, $this->paths->storage, $run->id))->root();
-
-            if (is_file($work.'/'.SwapFinisher::ABANDONED)) {
-                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.repaired_by_hand'), 'repaired_by_hand');
-            }
-
-            if (! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl')) {
-                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.nothing_changed'), 'nothing_to_roll_back');
-            }
-
-            if (RunStore::putBackWhenStopped($work)) {
-                throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.put_back_when_stopped'), 'nothing_to_roll_back');
-            }
-
-            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.core_changed'), 'core_changed');
+        if (($refusal = $this->runs->whyNotUndoable($run)) !== null) {
+            throw $refusal;
         }
 
         $workDir = new WorkDir($this->translator, $this->paths->storage, $run->id);
