@@ -118,7 +118,7 @@ class TagPageSizeTest extends TestCase
         $this->assertEquals(['Discussion 1'], $third['titles']);
     }
 
-#[Test]
+    #[Test]
     public function later_pages_carry_their_page_number_and_pagination_links()
     {
         $response = $this->send(
