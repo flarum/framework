@@ -311,6 +311,8 @@ trait HasValidationRules
         [$name, $parameters] = ValidationRuleParser::parse($rule);
         [$searchName, $searchParameters] = ValidationRuleParser::parse($search);
 
+        $parameters = array_filter($parameters, fn (mixed $parameter): bool => is_scalar($parameter) || $parameter instanceof Stringable);
+
         return $name === $searchName && ! array_diff_assoc($searchParameters, $parameters);
     }
 

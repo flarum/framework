@@ -10,6 +10,7 @@
 namespace Flarum\Tests\unit\Api\Schema;
 
 use Closure;
+use DateTime;
 use Flarum\Api\Context;
 use Flarum\Api\Endpoint\Create;
 use Flarum\Api\Endpoint\Endpoint;
@@ -131,6 +132,27 @@ class HasValidationRulesTest extends TestCase
     public function keeps_a_rule_that_does_not_match(string|Closure $rule, string $remove, string $value): void
     {
         $this->assertRejected(Attribute::make('value')->rule($rule)->removeRule($remove), $value, takenColumn: 'email');
+    }
+
+    public static function arrayRules(): array
+    {
+        return [
+            'date' => [['after', new DateTime('2020-01-01')], 'after:2021-01-01', false],
+            'date, by name' => [['after', new DateTime('2020-01-01')], 'after', true],
+            'enum case' => [['required_if', 'status', Status::Open], 'required_if:status,x', false],
+            'enum case, by the parameter before it' => [['required_if', 'status', Status::Open], 'required_if:status', true],
+            'enum case, by the parameter after it' => [['in', Status::Open, 'a'], 'in:a', false],
+            'nested array' => [['in', ['a']], 'in:Array', false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('arrayRules')]
+    public function matches_only_parameters_that_have_a_string_form(array $rule, string $remove, bool $matches): void
+    {
+        $field = Attribute::make('value')->rules([$rule], true)->removeRule($remove);
+
+        $this->assertSame($matches ? [] : [$rule], $this->evaluatedRules($field));
     }
 
     public static function fluentRules(): array
@@ -595,4 +617,9 @@ class RejectingRule implements ValidationRule
     {
         $fail('Rejected.');
     }
+}
+
+enum Status: string
+{
+    case Open = 'open';
 }
