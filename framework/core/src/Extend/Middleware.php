@@ -113,9 +113,8 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * Like {@see insertBefore()}, but skips the insertion if neither the original
-     * middleware nor its replacement is in the stack, for example because the
-     * extension that adds it is disabled.
+     * Like {@see insertBefore()}, but skips the insertion if the original middleware
+     * is missing, for example because the extension that adds it is disabled.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
@@ -130,8 +129,8 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * Like {@see insertAfter()}, but skips the insertion if neither the original
-     * middleware nor its replacement is in the stack.
+     * Like {@see insertAfter()}, but skips the insertion if the original middleware
+     * is missing.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
@@ -155,7 +154,9 @@ class Middleware implements ExtenderInterface
                 $existingMiddleware[] = $addMiddleware;
             }
 
-            $replacements = $this->replacements($container);
+            // Kept for later extenders, which may name a middleware that is no longer in the stack.
+            $replacementsKey = "flarum.$this->frontend.middleware.replacements";
+            $replacements = $container->bound($replacementsKey) ? $container->make($replacementsKey) : [];
 
             foreach ($this->replaceMiddlewares as $originalMiddleware => $newMiddleware) {
                 $originalMiddleware = $this->nameInStack($originalMiddleware, $existingMiddleware);
@@ -168,7 +169,7 @@ class Middleware implements ExtenderInterface
                 }
             }
 
-            $container->instance("flarum.$this->frontend.middleware.replacements", $replacements);
+            $container->instance($replacementsKey, $replacements);
 
             $existingMiddleware = $this->insert($this->insertBeforeMiddlewares, 0, $existingMiddleware, $replacements, $container);
             $existingMiddleware = $this->insert($this->insertAfterMiddlewares, 1, $existingMiddleware, $replacements, $container);
@@ -178,18 +179,6 @@ class Middleware implements ExtenderInterface
                 $this->removeMiddlewares
             ));
         });
-    }
-
-    /**
-     * The replacements made by earlier extenders, whose originals are gone from the stack.
-     *
-     * @return array<string, string>
-     */
-    private function replacements(Container $container): array
-    {
-        $key = "flarum.$this->frontend.middleware.replacements";
-
-        return $container->bound($key) ? $container->make($key) : [];
     }
 
     /**
@@ -208,8 +197,7 @@ class Middleware implements ExtenderInterface
     }
 
     /**
-     * The name the stack lists a middleware under: its own, that of its container binding or
-     * that of its replacement. A middleware that is missing gets a name that is not in the stack.
+     * The name the stack lists a middleware under, or one that is not in the stack if it is missing.
      *
      * @param array<string> $existingMiddleware
      * @param array<string, string> $replacements
@@ -230,8 +218,8 @@ class Middleware implements ExtenderInterface
     /**
      * Insertions at the same middleware go in together, so that they end up in call order.
      *
-     * @param array<array{string, string, bool}> $insertions The original middleware, the new one, and whether to skip it if the original is missing.
-     * @param int $shift 0 to insert before the original middleware, 1 to insert after it.
+     * @param array<array{string, string, bool}> $insertions
+     * @param int $shift 0 to insert before, 1 to insert after.
      * @param array<string> $existingMiddleware
      * @param array<string, string> $replacements
      * @return array<string>

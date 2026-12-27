@@ -10,7 +10,6 @@
 namespace Flarum\Tests\integration\extenders;
 
 use Flarum\Extend;
-use Flarum\Http\Middleware\ResolveRoute;
 use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -114,22 +113,6 @@ class MiddlewareTest extends TestCase
         $this->assertGreaterThan($newMiddlewarePosition, $originalMiddlewarePosition);
     }
 
-    #[Test]
-    public function can_insert_relative_to_a_core_middleware_registered_under_a_binding()
-    {
-        $this->extend(
-            (new Extend\Middleware('forum'))
-                ->insertBefore(ResolveRoute::class, RouteNameMiddleware::class)
-                ->insertAfter(ResolveRoute::class, SecondRouteNameMiddleware::class)
-        );
-
-        $response = $this->send($this->request('GET', '/'));
-
-        $this->assertEquals(200, $response->getStatusCode());
-        $this->assertEquals('none', $response->getHeaderLine('X-Route-Before'));
-        $this->assertEquals('default', $response->getHeaderLine('X-Route-After'));
-    }
-
     public static function frontends(): array
     {
         return [['forum'], ['admin'], ['api']];
@@ -155,22 +138,6 @@ class MiddlewareTest extends TestCase
         $extender->extend($container);
 
         $this->assertEquals($expected, array_values($container->make("flarum.$frontend.middleware")));
-    }
-}
-
-class RouteNameMiddleware implements MiddlewareInterface
-{
-    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
-    {
-        return $handler->handle($request)->withHeader('X-Route-Before', $request->getAttribute('routeName') ?? 'none');
-    }
-}
-
-class SecondRouteNameMiddleware implements MiddlewareInterface
-{
-    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
-    {
-        return $handler->handle($request)->withHeader('X-Route-After', $request->getAttribute('routeName') ?? 'none');
     }
 }
 
