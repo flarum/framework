@@ -132,7 +132,8 @@ class UserResource extends AbstractDatabaseResource
                     }
 
                     return true;
-                }),
+                })
+                ->precognitive(),
             Endpoint\Update::make()
                 ->visible(function (User $user, Context $context): bool {
                     $actor = $context->getActor();
@@ -154,7 +155,8 @@ class UserResource extends AbstractDatabaseResource
                     return true;
                 })
                 ->defaultInclude(['groups'])
-                ->eagerLoad(['groups']),
+                ->eagerLoad(['groups'])
+                ->precognitive(),
             Endpoint\Delete::make()
                 ->authenticated()
                 ->can('delete'),

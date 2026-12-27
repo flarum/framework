@@ -95,6 +95,15 @@ class Endpoint implements \Tobyz\JsonApiServer\Endpoint\Endpoint
         return $this;
     }
 
+    /**
+     * Whether a precognitive request may reach this endpoint. Only an endpoint
+     * using `HandlesPrecognition` may say so: any other runs its action.
+     */
+    public function isPrecognitive(): bool
+    {
+        return false;
+    }
+
     public function process(Context $context): mixed
     {
         if (! $this->action) {

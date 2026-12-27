@@ -24,6 +24,24 @@ use Tobyz\JsonApiServer\Exception\MethodNotAllowedException;
  */
 trait HandlesPrecognition
 {
+    protected bool $precognitive = false;
+
+    /**
+     * Answer precognitive requests to this endpoint. Only switch this on when
+     * its validation rules can run without a save following them.
+     */
+    public function precognitive(bool $precognitive = true): static
+    {
+        $this->precognitive = $precognitive;
+
+        return $this;
+    }
+
+    public function isPrecognitive(): bool
+    {
+        return $this->precognitive;
+    }
+
     /**
      * Must not have side effects.
      */

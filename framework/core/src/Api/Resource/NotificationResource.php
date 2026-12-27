@@ -77,7 +77,8 @@ class NotificationResource extends AbstractDatabaseResource
                 ->eagerLoad('fromUser')
                 ->eagerLoadWhere('subject', $this->eagerLoadSubject(...)),
             Endpoint\Update::make()
-                ->authenticated(),
+                ->authenticated()
+                ->precognitive(),
             Endpoint\Index::make()
                 ->authenticated()
                 ->before(function (Context $context): void {

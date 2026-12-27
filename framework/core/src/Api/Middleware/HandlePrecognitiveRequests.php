@@ -9,8 +9,6 @@
 
 namespace Flarum\Api\Middleware;
 
-use Flarum\Api\Endpoint\Create;
-use Flarum\Api\Endpoint\Update;
 use Flarum\Api\Exception\PrecognitionNotSupportedException;
 use Flarum\Api\JsonApi;
 use Flarum\Api\Precognition;
@@ -76,7 +74,7 @@ class HandlePrecognitiveRequests implements Middleware
 
             foreach ($resource->resolveEndpoints() as $endpoint) {
                 if ("$resourceName.$endpoint->name" === $routeName) {
-                    return $endpoint instanceof Create || $endpoint instanceof Update;
+                    return $endpoint->isPrecognitive();
                 }
             }
         }

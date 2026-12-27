@@ -51,10 +51,12 @@ class GroupResource extends AbstractDatabaseResource
         return [
             Endpoint\Create::make()
                 ->authenticated()
-                ->can('createGroup'),
+                ->can('createGroup')
+                ->precognitive(),
             Endpoint\Update::make()
                 ->authenticated()
-                ->can('edit'),
+                ->can('edit')
+                ->precognitive(),
             Endpoint\Delete::make()
                 ->authenticated()
                 ->can('delete'),

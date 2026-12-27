@@ -67,7 +67,8 @@ class AccessTokenResource extends AbstractDatabaseResource
         return [
             Endpoint\Create::make()
                 ->authenticated()
-                ->can('createAccessToken'),
+                ->can('createAccessToken')
+                ->precognitive(),
             Endpoint\Delete::make()
                 ->authenticated(),
             Endpoint\Index::make()

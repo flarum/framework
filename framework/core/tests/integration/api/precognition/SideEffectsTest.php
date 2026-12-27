@@ -13,6 +13,7 @@ require_once __DIR__.'/PrecognitionTestHelpers.php';
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
@@ -45,6 +46,9 @@ class SideEffectsTest extends TestCase
             Post::class => [
                 ['id' => 1, 'discussion_id' => 1, 'user_id' => 2, 'type' => 'comment', 'content' => '<t><p>Hello</p></t>', 'number' => 1, 'created_at' => Carbon::now()],
             ],
+            Notification::class => [
+                ['id' => 1, 'user_id' => 2, 'from_user_id' => 1, 'type' => 'discussionRenamed', 'subject_id' => 1, 'read_at' => null, 'created_at' => Carbon::now()],
+            ],
         ]);
     }
 
@@ -62,6 +66,7 @@ class SideEffectsTest extends TestCase
             ['POST', '/api/posts', 2, ['data' => ['type' => 'posts', 'attributes' => ['content' => 'A reply'], 'relationships' => ['discussion' => ['data' => ['type' => 'discussions', 'id' => '1']]]]]],
             ['PATCH', '/api/posts/1', 2, ['data' => ['type' => 'posts', 'id' => '1', 'attributes' => ['content' => 'Edited']]]],
             ['PATCH', '/api/posts/1', 1, ['data' => ['type' => 'posts', 'id' => '1', 'attributes' => ['isHidden' => true]]]],
+            ['PATCH', '/api/notifications/1', 2, ['data' => ['type' => 'notifications', 'id' => '1', 'attributes' => ['isRead' => true]]]],
             ['POST', '/api/access-tokens', 1, ['data' => ['type' => 'access-tokens', 'attributes' => ['title' => 'Precog']]]],
         ];
 
