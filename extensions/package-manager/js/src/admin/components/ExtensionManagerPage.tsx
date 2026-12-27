@@ -1,6 +1,5 @@
 import app from 'flarum/admin/app';
 import type RequestError from 'flarum/common/utils/RequestError';
-import apiUrl from '../apiUrl';
 import { alertError, errorPayload, serverMessage } from '../errors';
 import { confirmRollback, requestRollback } from '../rollback';
 import { cardOffers, dismissalApplies, hidesPage, reloadAfter, requestSequence, runIsLive, showingRun, sortForGrid } from '../runState';
@@ -23,6 +22,7 @@ import Link from 'flarum/common/components/Link';
 import Button from 'flarum/common/components/Button';
 import Icon from 'flarum/common/components/Icon';
 import Alert from 'flarum/common/components/Alert';
+import humanTime from 'flarum/common/helpers/humanTime';
 import classList from 'flarum/common/utils/classList';
 import ItemList from 'flarum/common/utils/ItemList';
 import type { TabItem } from 'flarum/common/components/Tabs';
@@ -53,12 +53,7 @@ export interface ExtensionManagerPageAttrs extends ExtensionPageAttrs {
 }
 
 export default class ExtensionManagerPage extends ExtensionPage<ExtensionManagerPageAttrs> {
-  /*
-   * NOT `loading`. AdminPage — which this inherits from through
-   * ExtensionPage — already declares `loading`, and uses it for the Save
-   * button's spinner. Shadowing it means two unrelated pieces of state share
-   * one flag, and whichever writes last wins.
-   */
+  // Not `loading`, which AdminPage uses for its Save button.
   firstLoad = true;
 
   /** Set when the first load fails or never arrives, so the page can say so. */
@@ -85,17 +80,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   /** Only the newest `/state` reply is used; see runState.requestSequence. */
   protected loads = requestSequence();
 
-  /**
-   * Dismissal is remembered against WHICH run, and it has to be remembered
-   * at all.
-   *
-   * `dismissed` is component state, so it was gone on the next page load and a
-   * finished run's panel came back every single time. Combined with the panel
-   * hiding the tabs, that meant one update run ever — even a successful one —
-   * left the page showing nothing but a week-old log, with no extension grid,
-   * no Update buttons and no way to reach them. Keyed by id so a NEW run is
-   * never silently pre-dismissed.
-   */
+  /** Dismissal is remembered by run, so a new run is never dismissed before it starts. */
   protected static DISMISS_KEY = 'extension-manager.dismissedRun';
 
   protected storedDismissal(): string | null {
@@ -135,21 +120,10 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   attemptLoad() {
     this.firstLoad = true;
 
-    /*
-     * The safety net is armed BEFORE the thing it protects against, and the
-     * first version of it was not. It sat after `this.load()`, so a load that
-     * threw SYNCHRONOUSLY — which is what a bad `app.forum.attribute()` does —
-     * skipped past it, escaped oninit, and left the spinner on screen forever.
-     * A guard that runs only when the guarded code succeeds is not a guard.
-     */
+    // Before the load, so it still fires when the load throws.
     this.armLoadTimeout();
 
-    /*
-     * And the call itself cannot be allowed to escape. An exception inside a
-     * Mithril lifecycle hook aborts the component's initialisation; nothing in
-     * the UI changes, so the failure is invisible in exactly the place this
-     * extension promises never to be.
-     */
+    // Mithril abandons a component whose oninit throws, which would leave the spinner up with no reason given.
     try {
       this.load();
     } catch (e) {
@@ -159,11 +133,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     }
   }
 
-  /**
-   * Gives the first load ten seconds before saying it never arrived. Armed
-   * again by "Try again", so a retry that hangs says so too instead of
-   * spinning forever.
-   */
+  /** Gives the first load ten seconds before saying it never arrived. */
   armLoadTimeout() {
     if (this.loadTimeout !== null) clearTimeout(this.loadTimeout);
 
@@ -194,7 +164,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     const ticket = this.loads.next();
 
     app
-      .request<StatePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/state' })
+      .request<StatePayload>({ method: 'GET', url: app.forum.attribute('apiUrl') + '/extension-manager/state' })
       .then((data) => {
         if (!this.loads.isCurrent(ticket)) return;
 
@@ -204,20 +174,11 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
         // The second half of an undo runs on this request; say if it could not.
         if (data.undoError) app.alerts.show({ type: 'error' }, data.undoError);
         this.updates = data.updates || this.updates;
-        /*
-         * An unfinished run found on load is picked straight back up. Closing
-         * the tab is not abandoning the update — the state is on disk and any
-         * driver can carry it on — so reopening the page should show it running,
-         * not an empty screen that invites somebody to start a second one.
-         */
+        // An unfinished run is picked straight back up: its state is on disk.
         this.run = data.run || null;
         this.stale = !!data.runIsStale;
 
-        /*
-         * Restore the dismissal, but never for a run that is still going.
-         * A live run's panel is the page; dismissing one must not be a way to
-         * hide an update that is halfway through applying itself.
-         */
+        // Never for a run that is still going.
         this.dismissed = dismissalApplies(this.run, this.storedDismissal());
 
         this.firstLoad = false;
@@ -226,11 +187,6 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       .catch((e) => {
         if (!this.loads.isCurrent(ticket)) return;
 
-        /*
-         * The reason, on screen. Swallowing it and rendering an empty page
-         * is how somebody ends up staring at a screen that looks broken with
-         * nowhere to look next.
-         */
         this.loadError = serverMessage(e) || app.translator.trans('flarum-extension-manager.admin.page.load_failed', {}, true);
         this.firstLoad = false;
         m.redraw();
@@ -239,10 +195,8 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
 
   /**
    * The page around the tabs: the first load, a load that failed, and the run
-   * panel. While a run is live the panel is the ONLY thing on screen and the
-   * tab bar goes away. A grid of Update buttons beside a running update
-   * invites somebody to start a second one, and the honest answer to the
-   * second press is a refusal — better not to offer it.
+   * panel. While a run is live the panel is the only thing on screen, so nobody
+   * is offered a second run the server would refuse.
    */
   pageTabs(vnode: Mithril.VnodeDOM<ExtensionManagerPageAttrs, this>, tabs: TabItem[]): Mithril.Children {
     if (this.firstLoad) {
@@ -283,11 +237,8 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   }
 
   /**
-   * The page's tabs, with the number of updates waiting on Installed.
-   *
-   * Finding extensions is what most people open this page for (ClaudiusH,
-   * 2026-10-09), so Discover comes first and is shown by default. The
-   * dashboard's update banner links here with ?tab=installed.
+   * The page's tabs, with the number of updates waiting on Installed. Finding
+   * extensions is what most people open this page for, so Discover is first.
    */
   pageTabItems(): ItemList<TabItem> {
     const items = super.pageTabItems();
@@ -336,10 +287,10 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
         break;
       case 'host':
         content = (
-          <div>
+          <>
             <HostPanel host={this.host} onchange={() => this.load()} />
             <TrashPanel />
-          </div>
+          </>
         );
         break;
       default:
@@ -349,24 +300,12 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     return <div className={'ExtensionPage-settings ExtensionManager-tab ExtensionManager-tab--' + tab}>{content}</div>;
   }
 
-  /**
-   * A FINISHED run keeps its panel until somebody dismisses it. The screen
-   * returning to normal on its own would throw away the log at the exact moment
-   * it becomes useful — what changed, in what order, and what to check.
-   */
+  /** A finished run keeps its panel, and its log, until somebody dismisses it. */
   showingRun(): boolean {
     return showingRun(this.run, this.dismissed);
   }
 
-  /**
-   * Whether a run is still going.
-   *
-   * Only a LIVE run may take the page over. Hiding the grid while an update
-   * is applying is right — a row of Update buttons beside a running update
-   * invites a second one, and the honest answer to that is a refusal. Hiding it
-   * because a run finished yesterday is not: the log is worth keeping on screen,
-   * the rest of the page is worth having as well.
-   */
+  /** Whether a run is still going. */
   runIsLive(): boolean {
     return runIsLive(this.run);
   }
@@ -377,20 +316,11 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   }
 
   /**
-   * The Extension Manager updating ITSELF leaves this page running the old version's
-   * code: the header still said v1.15.0 under a finished v1.16.1 update
-   * (ClaudiusH, 2026-10-07). So the page reloads, once per run and outcome.
-   * The finished panel comes straight back, because the run is on disk.
+   * Reloads the page, once per run and outcome, when the run changed what it is
+   * running: this extension's own code, Flarum's, or a new extension the admin
+   * sidebar doesn't have yet. See reloadAfter().
    */
   protected reloadIfSelf(run: Run | null) {
-    /*
-     * Flarum core too: the page's own JavaScript and version are core's. And
-     * after an install: a new extension is missing from the admin sidebar
-     * until the page reloads, so it could not be opened and switched on, which
-     * is the obvious next step (ClaudiusH, 2026-10-09). So the page reloads
-     * onto the new extension's own page, unless the run has abandoned packages:
-     * then it reloads onto the run's panel, which lists them (see reloadAfter()).
-     */
     const { reload, open: installed } = reloadAfter(run, SELF_PACKAGE);
     if (!run || !reload) return;
 
@@ -454,14 +384,9 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   }
 
   /**
-   * The run History may offer to undo: the latest one, when it finished or
-   * failed and its panel has been dismissed.
-   *
-   * Dismissing a failed run is remembered, and the panel held the only Roll
-   * back button, so a dismissed failure could no longer be undone from this
-   * page at all. Only the latest run, because that is the one the rollback
-   * endpoint undoes, and only while the panel is away, so there is never a
-   * second button for the same undo on screen.
+   * The run History may offer to undo: the latest one, which is what the
+   * rollback endpoint acts on, once its panel (which has the same button) has
+   * been dismissed.
    */
   undoableFromHistory(): string | null {
     const run = this.run;
@@ -480,11 +405,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       requestRollback(run.id)
         .then((data) => {
           this.rollingBack = false;
-          /*
-           * The panel comes back with the outcome. The stored dismissal is for
-           * this same run, so it is forgotten as well, or the load below would
-           * read it and hide the panel again.
-           */
+          // Forgotten in storage too, or the load below would hide the panel again.
           this.dismissed = false;
           this.forgetDismissed();
           this.rolledBack(data);
@@ -498,12 +419,9 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   }
 
   /**
-   * Every package with a newer version, in one press.
-   *
-   * Resolved TOGETHER rather than as a queue of separate updates. Two
-   * extensions can each have a newer version and still be uninstallable side by
-   * side; asking Composer about all of them at once is the only way to find that
-   * out before anything moves, rather than halfway through the second one.
+   * Every package with a newer version, resolved together: two that each have
+   * one can still be impossible to install side by side, and only asking about
+   * them all finds that out before anything moves.
    */
   updateAll() {
     const updatable = this.installed.filter((e) => cardOffers(e).update);
@@ -511,39 +429,28 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
 
     if (names.length === 0) return null;
 
-    /*
-     * If any of them is pinned, "update everything" has to ask about the
-     * requirements too — otherwise it quietly skips exactly the packages the
-     * admin was most deliberate about, and reports success.
-     */
+    // Pinned ones need their requirement changed, which is asked for first.
     const pinned = updatable.filter((e) => cardOffers(e).repin);
 
     return (
       <div className="ExtensionManager-updateAll">
         <Button
           className="Button Button--primary"
-          disabled={this.starting}
+          loading={this.starting}
           onclick={() => (pinned.length ? this.confirmRepin(pinned, names) : this.start(names))}
         >
-          {/* "Update all 1" read oddly (ClaudiusH): one update is named. */}
-          {this.starting
-            ? app.translator.trans('flarum-extension-manager.admin.updater.starting')
-            : names.length === 1
-              ? app.translator.trans('flarum-extension-manager.admin.extensions.update_one', { name: updatable[0].name })
-              : app.translator.trans('flarum-extension-manager.admin.updater.update_all', { count: names.length })}
+          {names.length === 1
+            ? app.translator.trans('flarum-extension-manager.admin.extensions.update_one', { name: updatable[0].name })
+            : app.translator.trans('flarum-extension-manager.admin.updater.update_all', { count: names.length })}
         </Button>
       </div>
     );
   }
 
   /**
-   * Raising a pin edits composer.json, so it is asked for in those words.
-   *
-   * The new version is NOT sent to the server. The request carries a yes,
-   * and the server takes the target from its own update check — so the only
-   * version a requirement can move to is the one on the card the admin just
-   * read. A version travelling from the browser into composer.json would be an
-   * arbitrary string from a client.
+   * Raising a pin edits composer.json, so it is asked for in those words. The
+   * request carries only a yes: the server takes the new version from its own
+   * check, never from the browser.
    */
   confirmRepin(entry: Installed | Installed[], packages?: string[]) {
     const list = Array.isArray(entry) ? entry : [entry];
@@ -570,11 +477,6 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       .then((confirmed) => confirmed && this.start(names, 'update', true));
   }
 
-  /**
-   * Confirmed, because it is the one action here that takes something away.
-   * Everything else can be undone by rolling back and is described as such; a
-   * removal can too, but somebody should still mean it.
-   */
   confirmRemove(e: Installed) {
     app
       .confirm({
@@ -587,10 +489,8 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   }
 
   /**
-   * @param mode 'install' adds a package that is not here yet. It is not
-   *        cosmetic: `composer update` on an uninstalled package does nothing
-   *        and exits 0, so a run in the wrong mode would pass every phase,
-   *        change nothing, and report success.
+   * @param mode 'install' adds a package that is not here yet: `composer update`
+   *        on one does nothing and exits 0, so the wrong mode would report success.
    */
   start(packages: string[], mode: RunMode = 'update', repin = false, nightly = false) {
     this.starting = true;
@@ -600,23 +500,13 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     app
       .request<StartPayload>({
         method: 'POST',
-        url: apiUrl() + '/extension-manager/update',
+        url: app.forum.attribute('apiUrl') + '/extension-manager/update',
         body: { packages, mode, repin, nightly },
-        /*
-         * The server's own words. Every refusal it sends names the situation
-         * — a host too small, a run already going and how long since it moved —
-         * and paraphrasing that into "could not start" throws away the only
-         * part anybody can act on.
-         */
         errorHandler: alertError('flarum-extension-manager.admin.run.start_failed'),
       })
       .then((data) => {
         this.starting = false;
-        /*
-         * Un-dismissed only once the NEW run exists. Doing it before the
-         * request re-mounted the panel on the OLD, finished run: it polled,
-         * was told "idle", and stopped — in the same second the new run began.
-         */
+        // Only once the new run exists, or the panel would come back on the old one.
         this.dismissed = false;
         // A /state reply already on its way predates this run, and would put the old one back.
         this.loads.invalidate();
@@ -637,30 +527,11 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
 
   /**
    * The installed tab: whether anything is newer, then Flarum itself, then
-   * anything to update, then the cards. The check comes first because it is
-   * what people come to this tab for; the sidebar already lists what is
-   * installed (ClaudiusH, 2026-10-09).
-   *
-   * Every entry is keyed AND the falsy ones are removed, because Mithril
-   * requires that in a fragment either every vnode has a key or none does — and
-   * a `null` counts as one without. `updateAll()` returns null when nothing has
-   * a newer version, so this array was legal on a forum with updates waiting and
-   * a TypeError on one that was up to date. It rendered nothing at all: the
-   * component threw during view, which on a Mithril page means the spinner that
-   * was already on screen simply stayed there.
-   *
-   * Which is to say the page was broken in its most ordinary state, and one
-   * load of it in a browser would have shown that immediately.
+   * anything to update, then the cards.
    */
   installedTab() {
     return [
       this.checkLine(),
-      /*
-       * Above the extensions, because it is the thing whose blast radius is
-       * the whole forum. It is also the one panel that disables its own button —
-       * a core update with blocked extensions would be refused by Composer at
-       * the end of a long wait, and knowing that in advance is the point.
-       */
       <CorePanel
         starting={this.starting}
         checkedAt={this.updates?.checkedAt ?? null}
@@ -672,13 +543,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     ].filter(Boolean);
   }
 
-  /**
-   * One count everywhere: the extensions "Update all" would update. The tab
-   * badge and the line above counted every newer package, Flarum itself
-   * included, so they read 17 beside "Update all 16" and stayed one ahead
-   * after each update (ClaudiusH, 2026-10-09). Flarum has its own panel, and
-   * the line names it separately.
-   */
+  /** How many extensions "Update all" would update. Flarum itself has its own panel, and isn't one of them. */
   updateCount(): number {
     return this.installed.filter((e) => cardOffers(e).update).length;
   }
@@ -687,44 +552,26 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     return !!this.updates.available?.['flarum/core'];
   }
 
-  /**
-   * The count is always shown WITH its age and its blind spots. "1 newer
-   * version" is a claim; "1 newer version, checked 2 hours ago, 9 packages could
-   * not be checked" is the truth, and only the second lets somebody decide
-   * whether to believe it.
-   */
+  /** What the last check found, always with its age and what it could not check. */
   checkLine() {
-    const n = this.updateCount();
-    const uncheckable = (this.updates.uncheckable || []).length;
-    const tracking = (this.updates.tracking || []).length;
     const age = this.checkAge();
-
-    // Never checked: there is no result to state, only the prompt (ClaudiusH, 2026-10-09:
-    // "up to date" beside "check for updates" contradicted itself).
     const checkedAt = this.updates.checkedAt;
 
-    if (!checkedAt) {
-      return (
-        <div className="ExtensionManager-checkline ExtensionManager-checkline--overdue">
-          <p className="ExtensionManager-checkPrompt">{app.translator.trans('flarum-extension-manager.admin.updater.check_overdue')}</p>
-          {this.checkButton(age)}
-        </div>
-      );
-    }
-
     return (
-      <div className={'ExtensionManager-checkline ExtensionManager-checkline--' + age}>
-        {age === 'overdue' ? (
-          <p className="ExtensionManager-checkPrompt">{app.translator.trans('flarum-extension-manager.admin.updater.check_overdue')}</p>
-        ) : null}
-        <span>
-          {app.translator.trans('flarum-extension-manager.admin.updater.check_line', {
-            summary: this.checkSummary(n),
-            when: this.ago(checkedAt),
-            uncheckable,
-            tracking,
-          })}
-        </span>
+      <div className="ExtensionManager-checkline">
+        <div>
+          {age === 'overdue' ? <strong>{app.translator.trans('flarum-extension-manager.admin.updater.check_overdue')}</strong> : null}
+          {checkedAt ? (
+            <p className="helpText">
+              {app.translator.trans('flarum-extension-manager.admin.updater.check_line', {
+                summary: this.checkSummary(this.updateCount()),
+                when: humanTime(new Date(checkedAt * 1000)),
+                uncheckable: (this.updates.uncheckable || []).length,
+                tracking: (this.updates.tracking || []).length,
+              })}
+            </p>
+          ) : null}
+        </div>
         {this.checkButton(age)}
       </div>
     );
@@ -738,12 +585,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     return app.translator.trans('flarum-extension-manager.admin.updater.' + key, { count: n }, true);
   }
 
-  /**
-   * How hard to ask, by how old the last check is (ClaudiusH, 2026-10-09):
-   * within the week, an ordinary button; older than that, or never, a primary
-   * button and a prompt that says why it matters. Always a button, never a
-   * link: it is the main action on the Installed tab (ClaudiusH, 2026-10-27).
-   */
+  /** How hard to ask for a new check: more than a week old, or never, gets the prompt and a primary button. */
   checkAge(): CheckAge {
     const at = this.updates.checkedAt;
     if (!at) return 'overdue';
@@ -754,21 +596,11 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   }
 
   checkButton(age: CheckAge) {
-    const className = age === 'overdue' ? 'Button Button--primary' : 'Button';
-
     return (
-      <Button
-        className={className + ' ExtensionManager-checkNow'}
-        disabled={this.checking}
-        // A spinner as well as the words: "Checking…" alone reads as a label.
-        icon={this.checking ? 'fas fa-circle-notch fa-spin' : undefined}
-        onclick={() => this.checkNow()}
-      >
-        {this.checking
-          ? app.translator.trans('flarum-extension-manager.admin.updater.checking')
-          : age === 'fresh'
-            ? app.translator.trans('flarum-extension-manager.admin.updater.check_now')
-            : app.translator.trans('flarum-extension-manager.admin.updater.check_for_updates')}
+      <Button className={classList('Button', { 'Button--primary': age === 'overdue' })} loading={this.checking} onclick={() => this.checkNow()}>
+        {age === 'fresh'
+          ? app.translator.trans('flarum-extension-manager.admin.updater.check_now')
+          : app.translator.trans('flarum-extension-manager.admin.updater.check_for_updates')}
       </Button>
     );
   }
@@ -780,16 +612,13 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     app
       .request<CheckPayload>({
         method: 'POST',
-        url: apiUrl() + '/extension-manager/check',
+        url: app.forum.attribute('apiUrl') + '/extension-manager/check',
         errorHandler: alertError(),
       })
       .then((data) => {
         this.updates = data.updates || this.updates;
         this.checking = false;
-        // The cards carry their own copy of each update, and the check
-        // returns only the list: a new update was counted in the line above
-        // and missing from every card until a reload (ClaudiusH). Reload the
-        // state the cards are built from.
+        // The cards carry their own copy of each update, which the check doesn't return.
         this.load();
       })
       .catch(() => {
@@ -798,16 +627,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       });
   }
 
-  ago(unix: number): string {
-    const mins = Math.max(1, Math.round(Date.now() / 1000 - unix) / 60);
-    if (mins < 60) return app.translator.trans('flarum-extension-manager.admin.updater.ago.minutes', { count: Math.round(mins) }, true);
-    const hours = Math.round(mins / 60);
-    return hours < 48
-      ? app.translator.trans('flarum-extension-manager.admin.updater.ago.hours', { count: hours }, true)
-      : app.translator.trans('flarum-extension-manager.admin.updater.ago.days', { count: Math.round(hours / 24) }, true);
-  }
-
-  /** Anything with a newer version first — that is what somebody came to see. */
+  /** Anything with a newer version first. */
   sorted(): Installed[] {
     return sortForGrid(this.installed);
   }
@@ -857,12 +677,6 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
               </Link>
             )}
 
-            {/*
-             * One place for the version: the pair when there is a newer one,
-             * else the version installed. The border and the Update button
-             * already say an update is waiting — a badge saying it a third
-             * time only crowded the package name out (ClaudiusH, 2026-10-13).
-             */}
             <div className="ExtensionManager-meta">
               <bdi>
                 {e.update
@@ -872,17 +686,11 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
             </div>
 
             <div className="ExtensionManager-foot">
-              {/*
-               * Always two groups: what is TRUE about this extension on the
-               * left, what you can DO with it on the right. The foot is
-               * space-between, so loose chips get pushed to opposite ends of
-               * the card and read as unrelated — which is what "enabled" and
-               * "local checkout" did.
-               */}
+              {/* What is true of this extension at the start, what can be done with it at the end. */}
               <span className="ExtensionManager-tags">
                 {e.library ? (
                   <span
-                    className="ExtensionManager-tag ExtensionManager-tag--muted"
+                    className="ExtensionManager-tag"
                     title={app.translator.trans('flarum-extension-manager.admin.extensions.library_why', {}, true)}
                   >
                     {app.translator.trans('flarum-extension-manager.admin.extensions.library')}
@@ -896,7 +704,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
                 )}
                 {e.pathInstall ? (
                   <span
-                    className="ExtensionManager-tag ExtensionManager-tag--muted"
+                    className="ExtensionManager-tag"
                     title={app.translator.trans('flarum-extension-manager.admin.extensions.path_install_why', {}, true)}
                   >
                     {app.translator.trans('flarum-extension-manager.admin.extensions.path_install')}
@@ -905,13 +713,9 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
               </span>
 
               <span className="ExtensionManager-actions">
-                {/*
-                 * What the update gives you, from the release on GitHub: not
-                 * every author posts changelogs anywhere else.
-                 */}
                 {e.update?.notes ? (
                   <Button
-                    className="Button Button--link Button--sm ExtensionManager-notes"
+                    className="Button Button--link"
                     onclick={() =>
                       app.modal.show(() => import('./ReleaseNotesModal'), {
                         name: e.name,
@@ -926,7 +730,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
                 ) : null}
                 {cardOffers(e).update ? (
                   <Button
-                    className="Button Button--primary Button--sm"
+                    className="Button Button--primary"
                     disabled={this.starting}
                     onclick={() => (cardOffers(e).repin ? this.confirmRepin(e) : this.start([e.package]))}
                   >
@@ -934,7 +738,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
                   </Button>
                 ) : null}
                 {cardOffers(e).remove ? (
-                  <Button className="Button Button--sm" disabled={this.starting} onclick={() => this.confirmRemove(e)}>
+                  <Button className="Button" disabled={this.starting} onclick={() => this.confirmRemove(e)}>
                     {app.translator.trans('flarum-extension-manager.admin.extensions.remove')}
                   </Button>
                 ) : null}

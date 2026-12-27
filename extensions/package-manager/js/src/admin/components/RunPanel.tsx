@@ -1,5 +1,4 @@
 import app from 'flarum/admin/app';
-import apiUrl from '../apiUrl';
 import { alertOnce, errorPayload } from '../errors';
 import { confirmRollback, requestRollback } from '../rollback';
 import { canStop, isSwappingAnswer, PAUSE_AFTER, pollOutcome, runIsOver, shouldPoll, stillStopping } from '../runState';
@@ -8,6 +7,7 @@ import type { RollbackPayload, Run, StatePayload, StepPayload } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import Alert from 'flarum/common/components/Alert';
 import Button from 'flarum/common/components/Button';
+import Icon from 'flarum/common/components/Icon';
 import type RequestError from 'flarum/common/utils/RequestError';
 import type Mithril from 'mithril';
 import RunLog from './RunLog';
@@ -68,18 +68,11 @@ export interface RunPanelAttrs extends ComponentAttrs {
 }
 
 /**
- * What is happening, while it happens.
+ * What is happening, while it happens: the phase, the item, every line of the
+ * log, and which driver is doing the work.
  *
- * This panel is the product. An update that works but shows a spinner is the
- * thing being replaced — the complaint that started all of this was not "it
- * failed", it was "the status has been showing running for a while and I don't
- * know what is going on". So every piece of state the server knows is on screen:
- * which phase, which item of how many, every line of the log, how long since
- * anything moved, and which driver is turning the handle.
- *
- * It also never advertises progress it has not been told about. When a poll
- * comes back saying another driver holds the run, that is shown as exactly that
- * rather than as a stalled bar.
+ * It never shows progress it has not been told about. When another driver holds
+ * the run, it says so.
  */
 export default class RunPanel extends Component<RunPanelAttrs> {
   /** Consecutive failed polls. A host hiccup is not a failed update. */
@@ -101,7 +94,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
   /** The forum answered "the new files are going in": seconds, not a failure. */
   protected swapping = false;
   protected stopping = false;
-  /** The run Stop was pressed on: a pending "Stopping…" never carries over to another. */
+  /** The run Stop was pressed on: a pending stop never carries over to another. */
   protected stoppedRun: string | null = null;
   /** Consecutive failures to read progress (GET /state) too. */
   protected failedReads = 0;
@@ -117,12 +110,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     this.follow();
   }
 
-  /*
-   * Checked after every redraw, not only on creation. A finished run keeps
-   * this panel mounted, so the next Update arrives as a new `run` attr on the
-   * SAME component — and when polling only began in oncreate, nothing polled
-   * that run at all. See runState.shouldPoll.
-   */
+  // A finished run keeps this panel mounted, so the next run arrives as a new attr, not a new component.
   onupdate(vnode: Mithril.VnodeDOM<RunPanelAttrs, this>) {
     super.onupdate(vnode);
     this.follow();
@@ -232,9 +220,9 @@ export default class RunPanel extends Component<RunPanelAttrs> {
                       ? app.translator.trans('flarum-extension-manager.admin.run.target.' + mode, { packages: target })
                       : app.translator.trans('flarum-extension-manager.admin.run.working')}
             </h3>
-            {target && (done || failed || rolled) ? <div className="ExtensionManager-runTarget">{target}</div> : null}
+            {target && (done || failed || rolled) ? <div className="helpText">{target}</div> : null}
           </div>
-          {this.attrs.driver && !runIsOver(run) ? <span className="ExtensionManager-driver">{this.attrs.driver}</span> : null}
+          {this.attrs.driver && !runIsOver(run) ? <span className="helpText">{this.attrs.driver}</span> : null}
         </div>
 
         {!done && !failed && !rolled ? this.phases(run) : null}
@@ -248,35 +236,16 @@ export default class RunPanel extends Component<RunPanelAttrs> {
               {failedAt(run)}
             </div>
             <pre className="ExtensionManager-errorText">{run.error}</pre>
-            {/*
-             * Offered on a FAILURE, not just on a finished run. The journal
-             * records each move before it is made, so a half-finished apply is
-             * exactly as reversible as a complete one — and this is the moment
-             * somebody most needs to know that.
-             */}
+            {/* Every move is journalled before it is made, so a half-finished run undoes like a complete one. */}
             {run.undoable !== false ? (
-              <Button className="Button" disabled={this.rollingBack} onclick={() => this.confirmRollback(run)}>
-                {this.rollingBack
-                  ? app.translator.trans('flarum-extension-manager.admin.run.rolling_back')
-                  : app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
+              <Button className="Button" loading={this.rollingBack} onclick={() => this.confirmRollback(run)}>
+                {app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
               </Button>
             ) : null}
           </div>
         ) : null}
 
-        {/*
-         * A rolled-back run shows its reason too, and this used to be the
-         * one state that did not.
-         *
-         * When the admin pressed the button they knew why. Now a run can undo
-         * ITSELF — the site stopped answering and it put everything back — and
-         * "Rolled back" on its own leaves them with a forum that works, an
-         * update that vanished, and no idea which of the two is the problem.
-         * The sentence names the extension and the line.
-         *
-         * No Roll back button here: the tree is already correct, and offering
-         * to undo it again is the first thing a worried admin would press.
-         */}
+        {/* A run can undo itself, so its reason is shown here too. */}
         {rolled && run.error ? (
           <div className="ExtensionManager-error">
             <div className="ExtensionManager-errorWhere">{failedAt(run)}</div>
@@ -334,12 +303,6 @@ export default class RunPanel extends Component<RunPanelAttrs> {
           </Alert>
         ) : null}
 
-        {/*
-         * Every one of these is silenced once the run has ended. "Nothing
-         * has moved for a couple of minutes" is true of a failed run and
-         * useless — it points somebody at a stall when the panel above already
-         * says exactly what went wrong.
-         */}
         {this.attrs.stale && !done && !failed && !rolled ? (
           <Alert type="warning" dismissible={false} className="ExtensionManager-runNotice">
             {app.translator.trans('flarum-extension-manager.admin.run.nothing_moved')}
@@ -350,35 +313,20 @@ export default class RunPanel extends Component<RunPanelAttrs> {
           <div className="ExtensionManager-runActions">
             <Button
               className="Button Button--link ExtensionManager-undo"
-              disabled={this.stopping}
+              loading={this.stopping}
               onclick={() => confirmStop(() => this.stop(run.id))}
             >
-              {this.stopping
-                ? app.translator.trans('flarum-extension-manager.admin.run.stopping')
-                : app.translator.trans('flarum-extension-manager.admin.run.stop')}
+              {app.translator.trans('flarum-extension-manager.admin.run.stop')}
             </Button>
           </div>
         ) : null}
 
-        {/*
-         * A FINISHED update can be undone too, and the screen used to
-         * offer that only on a failure. The endpoint, the journal and the
-         * trash all exist for exactly this — "it worked, and I wish it had
-         * not" is the rollback people actually need — so a button that only
-         * appears when something broke left the feature unreachable.
-         *
-         * But on a finished run it is the last resort, not the next step:
-         * Dismiss leads, and Undo is a quiet link after it. "Put everything
-         * back" sat first, as a full button, and read to a tester like a
-         * cleanup of leftover files (ClaudiusH, 2026-10-07).
-         */}
+        {/* On a finished run undoing is the last resort, so Dismiss leads and Undo is a quiet link. */}
         {done || rolled || failed ? (
           <div className="ExtensionManager-runActions">
             <Button className="Button" onclick={() => this.attrs.ondismiss()}>
               {app.translator.trans('flarum-extension-manager.admin.run.dismiss')}
             </Button>
-            {/* The page still holds each changed extension's old admin code and
-                version until it reloads (ClaudiusH). */}
             {done || rolled ? (
               <Button
                 className="Button Button--link ExtensionManager-undo"
@@ -389,10 +337,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
               </Button>
             ) : null}
             {done && run.undoable !== false ? (
-              <Button className="Button Button--link ExtensionManager-undo" disabled={this.rollingBack} onclick={() => this.confirmRollback(run)}>
-                {this.rollingBack
-                  ? app.translator.trans('flarum-extension-manager.admin.run.rolling_back')
-                  : app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
+              <Button className="Button Button--link ExtensionManager-undo" loading={this.rollingBack} onclick={() => this.confirmRollback(run)}>
+                {app.translator.trans('flarum-extension-manager.admin.run.roll_back')}
               </Button>
             ) : null}
           </div>
@@ -438,12 +384,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     );
   }
 
-  /**
-   * A removal only takes things away (it resolves with
-   * `--no-update-with-dependencies`), so it has no Downloading step. Shown and
-   * then skipped, it read as something that had gone wrong (ClaudiusH,
-   * 2026-10-13).
-   */
+  /** A removal downloads nothing, so it has no Downloading step. */
   shownPhases(run: Run): string[] {
     return run.mode === 'remove' ? PHASES.filter((p) => p !== 'fetch') : PHASES;
   }
@@ -457,12 +398,6 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     const total = (run.items || []).length;
     const fill = total ? Math.round((Math.min(run.index, total) / total) * 100) : 0;
 
-    /*
-     * One bar in sections, not a row of pills. Pills read as tags or tabs
-     * (ClaudiusH); a tracker whose sections complete says where the run is and
-     * how much is left. The current section fills as its steps finish, which
-     * replaces the separate thin bar that used to sit under it.
-     */
     return (
       <ol className="ExtensionManager-phases" aria-label={app.translator.trans('flarum-extension-manager.admin.run.phases_label', {}, true)}>
         {shown.map((p, i) => {
@@ -473,10 +408,10 @@ export default class RunPanel extends Component<RunPanelAttrs> {
               key={p}
               className={'ExtensionManager-phase is-' + state}
               aria-current={state === 'now' ? 'step' : undefined}
-              style={state === 'now' ? { '--mw-fill': fill + '%' } : undefined}
+              style={state === 'now' ? { '--fill': fill + '%' } : undefined}
             >
               <span className="ExtensionManager-phaseMark" aria-hidden="true">
-                {state === 'done' ? <i className="fas fa-check" /> : state === 'now' ? <i className="fas fa-circle-notch fa-spin" /> : i + 1}
+                {state === 'done' ? <Icon name="fas fa-check" /> : state === 'now' ? <Icon name="fas fa-circle-notch fa-spin" /> : i + 1}
               </span>
               <span className="ExtensionManager-phaseLabel">{app.translator.trans('flarum-extension-manager.admin.run.phases.' + p)}</span>
             </li>
@@ -492,23 +427,12 @@ export default class RunPanel extends Component<RunPanelAttrs> {
 
     return (
       <div className="ExtensionManager-progress">
-        {/*
-         * The item's own name, not "step 3 of 7". A package name tells you
-         * what is being touched right now; a number tells you nothing you can
-         * act on if it stops.
-         */}
-        <div className="ExtensionManager-progressText">
-          {/*
-           * "Asking Composer what this involves" is the PLAN phase's
-           * sentence. Every phase starts with no items for a moment, and it
-           * used to say that during the download, the swap and the finish too.
-           */}
-          {total
-            ? app.translator.trans('flarum-extension-manager.admin.run.working_on', { item, index: Math.min(run.index + 1, total), total })
-            : run.phase === 'plan'
-              ? app.translator.trans('flarum-extension-manager.admin.run.working_out')
-              : null}
-        </div>
+        {/* Every phase starts with no items for a moment; only planning has a sentence for that. */}
+        {total
+          ? app.translator.trans('flarum-extension-manager.admin.run.working_on', { item, index: Math.min(run.index + 1, total), total })
+          : run.phase === 'plan'
+            ? app.translator.trans('flarum-extension-manager.admin.run.working_out')
+            : null}
       </div>
     );
   }
@@ -534,7 +458,7 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     app
       .request<StepPayload>({
         method: 'POST',
-        url: apiUrl() + '/extension-manager/step',
+        url: app.forum.attribute('apiUrl') + '/extension-manager/step',
         errorHandler: (e: RequestError) => this.pollFailed(e),
       })
       .then((data) => {
@@ -593,7 +517,11 @@ export default class RunPanel extends Component<RunPanelAttrs> {
    */
   protected watch() {
     app
-      .request<StatePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/state', errorHandler: (e: RequestError) => this.pollFailed(e) })
+      .request<StatePayload>({
+        method: 'GET',
+        url: app.forum.attribute('apiUrl') + '/extension-manager/state',
+        errorHandler: (e: RequestError) => this.pollFailed(e),
+      })
       .then((data) => {
         this.watching = true;
         this.failedReads = 0;
