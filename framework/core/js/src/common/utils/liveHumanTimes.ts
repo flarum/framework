@@ -1,11 +1,16 @@
 import humanTime from './humanTime';
 
 function updateHumanTimes() {
-  $('[data-humantime]').each(function () {
-    const $this = $(this);
-    const ago = humanTime($this.attr('datetime'));
+  document.querySelectorAll<HTMLElement>('[data-humantime]').forEach((element) => {
+    const ago = humanTime(element.getAttribute('datetime')!);
+    const text = element.firstChild;
 
-    $this.html(ago);
+    // Mithril keeps the text node to update it later, so it can't be replaced.
+    if (text instanceof Text) {
+      if (text.data !== ago) text.data = ago;
+    } else {
+      element.textContent = ago;
+    }
   });
 }
 
