@@ -201,11 +201,13 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
     let postsPromise: Promise<Post[]> | null = null;
 
     if (!preloadedDiscussion) {
-      discussionPromise = app.store.find<Discussion>('discussions', m.route.param('id'), this.requestParams()).then((discussion) => {
-        this.markIncludedPosts(discussion);
+      discussionPromise = app.store
+        .find<Discussion>('discussions', encodeURIComponent(m.route.param('id')), this.requestParams())
+        .then((discussion) => {
+          this.markIncludedPosts(discussion);
 
-        return discussion;
-      });
+          return discussion;
+        });
       postsPromise = this.prefetchPosts();
     }
 
