@@ -308,6 +308,8 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
       .onDown(() => this.setIndex(this.getCurrentNumericIndex() + 1, true))
       .onSelect(this.selectResult.bind(this), true)
       .onCancel(this.clear.bind(this))
+      // With nothing to clear, Escape is left for the modal manager to close the modal.
+      .when((e) => e.key !== 'Escape' || !!this.query())
       .bindTo($input);
 
     // Handle input key events on the search input, triggering results to load.
@@ -456,6 +458,7 @@ export default class SearchModal<CustomAttrs extends ISearchModalAttrs = ISearch
    */
   clear() {
     this.query('');
+    m.redraw();
   }
 
   /**

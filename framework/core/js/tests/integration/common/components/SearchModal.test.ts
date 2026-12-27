@@ -218,6 +218,49 @@ describe('SearchModal result links', () => {
   });
 });
 
+describe('SearchModal Escape key', () => {
+  beforeAll(() => app.boot());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  // Rendered into the document, as mithril-query's own elements don't take a KeyboardEvent.
+  function pressEscape(query: string) {
+    const searchState = new SearchState();
+    searchState.setValue(query);
+
+    const attrs = { searchState, sources: [new GeneralSearchSource()], state: app.modal, animateShow: () => {} };
+    const root = document.body.appendChild(document.createElement('div'));
+    const render = () => m.render(root, m(SearchModal as any, attrs));
+    render();
+
+    const input = root.querySelector<HTMLInputElement>('.SearchModal-input')!;
+    const redrawSpy = jest.spyOn(m, 'redraw').mockImplementation(() => {});
+    const event = new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true });
+
+    input.dispatchEvent(event);
+
+    return { input, render, event, redrawSpy };
+  }
+
+  it('is left for the modal manager when there is no text', () => {
+    const { event } = pressEscape('');
+
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('clears the text and redraws the input', () => {
+    const { input, render, event, redrawSpy } = pressEscape('hello');
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(redrawSpy).toHaveBeenCalled();
+
+    render();
+    expect(input.value).toBe('');
+  });
+});
+
 describe('SearchModal.activeTabItems', () => {
   beforeAll(() => app.boot());
 
