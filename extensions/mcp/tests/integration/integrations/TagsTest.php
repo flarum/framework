@@ -152,4 +152,38 @@ class TagsTest extends McpTestCase
         ], $auth));
         $this->assertSame([1], Discussion::query()->findOrFail($created['id'])->tags()->pluck('tags.id')->all());
     }
+
+    #[Test]
+    #[DataProvider('slugsThatNeedEncoding')]
+    public function list_tags_gives_urls_that_lead_to_the_tag(?string $driver, string $slug, string $path): void
+    {
+        if ($driver !== null) {
+            $this->setting('slug_driver_'.Tag::class, $driver);
+        }
+
+        $this->app();
+        Tag::query()->whereKey(1)->update(['slug' => $slug]);
+
+        $tags = $this->toolOutput($this->callTool('list_tags', [], $this->bearer($this->developerToken(2))));
+        $url = $tags['primary'][0]['url'];
+
+        $this->assertSame('http://localhost'.$path, $url);
+
+        // As a browser requests it: the query and fragment aren't part of the path.
+        $page = $this->send($this->request('GET', (string) parse_url($url, PHP_URL_PATH)));
+
+        $this->assertSame(200, $page->getStatusCode());
+        $this->assertStringContainsString('<title>General', (string) $page->getBody());
+    }
+
+    public static function slugsThatNeedEncoding(): array
+    {
+        return [
+            'fragment' => [null, 'c#', '/t/c%23'],
+            'query' => [null, 'why?', '/t/why%3F'],
+            'percent sign' => [null, '100%', '/t/100%25'],
+            'non-ASCII' => [null, '标签', '/t/%E6%A0%87%E7%AD%BE'],
+            'id_with_slug driver' => ['id_with_slug', 'c#', '/t/1-c%23'],
+        ];
+    }
 }

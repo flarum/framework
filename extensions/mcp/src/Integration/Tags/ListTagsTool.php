@@ -97,7 +97,8 @@ class ListTagsTool extends Tool
             'name' => Document::attribute($resource, 'name'),
             'slug' => $slug,
             'description' => is_string($description) && $description !== '' ? ApiResult::truncate($description) : null,
-            'url' => $context->url->to('forum')->route('tag', ['slug' => $slug]),
+            // A tag slug may contain URL syntax such as "#", which route() inserts as it is.
+            'url' => $context->url->to('forum')->route('tag', ['slug' => rawurlencode($slug)]),
             'isPrimary' => (bool) Document::attribute($resource, 'isPrimary'),
             'isHidden' => Document::attribute($resource, 'isHidden') ?: null,
             'position' => Document::attribute($resource, 'position'),
