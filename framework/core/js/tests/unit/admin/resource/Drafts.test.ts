@@ -10,13 +10,12 @@ describe('Drafts', () => {
     jest.useRealTimers();
   });
 
-  test('discard() with a test drops only the matching drafts', () => {
+  test('discard() drops only the matching drafts', () => {
     const drafts = new Drafts();
-    const commitName = jest.fn(async (value: string) => value);
-    const commitEmail = jest.fn(async (value: string) => value);
+    const commit = jest.fn((value: string) => Promise.resolve(value));
 
-    drafts.set('name', 'ali', commitName);
-    drafts.set('email', 'example', commitEmail);
+    drafts.set('name', 'ali', commit);
+    drafts.set('email', 'example', commit);
     drafts.discard((key) => key === 'name');
 
     expect(drafts.has('name')).toBe(false);
@@ -24,40 +23,35 @@ describe('Drafts', () => {
 
     jest.runAllTimers();
 
-    expect(commitName).not.toHaveBeenCalled();
-    expect(commitEmail).toHaveBeenCalledTimes(1);
-    expect(commitEmail).toHaveBeenCalledWith('example');
+    expect(commit.mock.calls).toEqual([['example']]);
   });
 
-  describe('when the same text is typed again while its first request is running', () => {
-    async function retypedWhileCommitting() {
-      const drafts = new Drafts();
-      let settle!: () => void;
-      const commit = jest.fn((value: string) => new Promise<void>((resolve) => (settle = resolve)));
+  // An unhandled rejection would fail the test.
+  test('a failed commit ends the draft', async () => {
+    const drafts = new Drafts();
 
-      drafts.set('name', 'ab', commit);
-      await jest.runAllTimersAsync();
-      drafts.set('name', 'abc', commit);
-      drafts.set('name', 'ab', commit);
-      settle();
-      await jest.advanceTimersByTimeAsync(0);
+    drafts.set('name', 'ali', () => Promise.reject(new Error('500')));
+    await jest.runAllTimersAsync();
 
-      return { drafts, commit };
-    }
+    expect(drafts.has('name')).toBe(false);
+  });
 
-    test('the input keeps the typed text once the first request has settled', async () => {
-      const { drafts } = await retypedWhileCommitting();
+  test('text typed again while its first request runs is kept, and can still be discarded', async () => {
+    const drafts = new Drafts();
+    let settle!: () => void;
+    const commit = jest.fn(() => new Promise<void>((resolve) => (settle = resolve)));
 
-      expect(drafts.get('name', () => 'committed')).toBe('ab');
-    });
+    drafts.set('name', 'ab', commit);
+    await jest.runAllTimersAsync();
+    drafts.set('name', 'ab', commit);
+    settle();
+    await jest.advanceTimersByTimeAsync(0);
 
-    test('discard() still stops the second commit', async () => {
-      const { drafts, commit } = await retypedWhileCommitting();
+    expect(drafts.get('name', () => 'committed')).toBe('ab');
 
-      drafts.discard();
-      await jest.runAllTimersAsync();
+    drafts.discard();
+    await jest.runAllTimersAsync();
 
-      expect(commit).toHaveBeenCalledTimes(1);
-    });
+    expect(commit).toHaveBeenCalledTimes(1);
   });
 });

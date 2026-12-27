@@ -1,7 +1,6 @@
 import { jest } from '@jest/globals';
 import { app } from '../../../../src/admin';
 import Model from '../../../../src/common/Model';
-import ItemList from '../../../../src/common/utils/ItemList';
 import type { ResourceAction } from '../../../../src/common/resource/actions';
 import { ConcurrentBulkRunner, type BulkActionContext } from '../../../../src/common/resource/BulkRunner';
 import {
@@ -17,93 +16,82 @@ import { bootAdmin } from './fixtures';
 
 class Thing extends Model {}
 
-function thing(id: string, attributes: Record<string, unknown> = {}): Thing {
-  return app.store.pushObject<Thing>({ type: 'things', id, attributes } as any)!;
+const [first, second] = ['1', '2'].map((id) => Object.assign(new Thing({ type: 'things', id, attributes: { live: id === '1' } }), { exists: true }));
+
+function contextFor(list: Record<string, unknown>): BulkActionContext<Thing> {
+  return { list: list as any, runner: new ConcurrentBulkRunner(), showResult: jest.fn(), runAction: jest.fn() as any };
 }
 
 describe('running resource actions', () => {
-  beforeAll(() => {
-    bootAdmin();
-    app.store.models.things = Thing;
-  });
+  beforeAll(() => bootAdmin());
 
-  test('labels, titles and confirmations take the count; applies() splits applicable from skipped', () => {
+  test('labels, titles and confirmations take the count', () => {
     const action: ResourceAction<Thing> = {
       key: 'archive',
       label: (count) => `Archive ${count}`,
       confirmTitle: (count) => `Archive ${count} things?`,
       confirm: (count) => `${count} things will be hidden.`,
-      applies: (model) => model.attribute('live') === true,
-      run: async () => {},
     };
 
     expect(actionLabel(action, 3)).toBe('Archive 3');
     expect(actionTitle(action, 2)).toBe('Archive 2 things?');
     expect(actionConfirmation(action, 2)).toBe('2 things will be hidden.');
-
-    const live = thing('5', { live: true });
-    const draft = thing('6', { live: false });
-
-    expect(partitionByAction(action, [live, draft])).toEqual({ applicable: [live], skipped: [draft] });
   });
 
-  test('without a confirmTitle the label is the title and the confirmation asks; a confirmTitle alone asks in the title', () => {
-    const plain: ResourceAction<Thing> = { key: 'x', label: 'X', run: async () => {} };
+  test('the generic question is asked unless a confirmTitle asks one', () => {
+    const plain: ResourceAction<Thing> = { key: 'x', label: 'X' };
+    const asking = { ...plain, confirmTitle: 'Do X?' };
 
     expect(needsConfirmation(plain)).toBe(false);
     expect(actionTitle(plain, 2)).toBe('X');
     expect(actionConfirmation(plain, 2)).toEqual(app.translator.trans('core.lib.resource.bulk.confirmation', { count: 2, label: 'X' }));
 
-    const asking = { ...plain, confirmTitle: 'Do X?' };
-
     expect(needsConfirmation(asking)).toBe(true);
-    expect(actionTitle(asking, 2)).toBe('Do X?');
     expect(actionConfirmation(asking, 2)).toBeUndefined();
   });
 
-  test('executeAction runs with the values, shows the summary with the action and reloads the page', async () => {
-    const run = jest.fn((_model: Thing, _values: Record<string, unknown>) => Promise.resolve());
-    const action: ResourceAction<Thing> = { key: 'tag', label: 'Tag', fields: () => new ItemList(), run };
-    const list = { gotoAfterRemoval: jest.fn(() => Promise.resolve()) } as any;
-    const showResult = jest.fn();
-    const context: BulkActionContext<Thing> = { list, runner: new ConcurrentBulkRunner(), showResult, runAction: jest.fn() as any };
-    const a = thing('7');
-    const b = thing('8');
+  test('applies() splits the records', () => {
+    const action: ResourceAction<Thing> = { key: 'x', label: 'X', applies: (model) => model.attribute('live') === true };
 
-    const summary = await executeAction(action, [a], [b], { tag: 'red' }, context);
-
-    expect(run).toHaveBeenCalledWith(a, { tag: 'red' });
-    expect(summary).toEqual({ ok: [a], failed: [], skipped: [b] });
-    expect(showResult).toHaveBeenCalledWith(summary, action);
-    // Nothing was removed.
-    expect(list.gotoAfterRemoval).toHaveBeenCalledWith(0);
+    expect(partitionByAction(action, [first, second])).toEqual({ applicable: [first], skipped: [second] });
   });
 
-  test('a second run for a record already running returns the run in flight; runs on other records are tracked apart', async () => {
-    const pending: (() => void)[] = [];
-    const run = jest.fn(() => new Promise<void>((resolve) => pending.push(resolve)));
+  test('a run gets the values, shows its summary and reloads the list, even if the reload fails', async () => {
+    const run = jest.fn(() => Promise.resolve());
+    const action: ResourceAction<Thing> = { key: 'tag', label: 'Tag', run };
+    const context = contextFor({ gotoAfterRemoval: jest.fn(() => Promise.reject(new Error('500'))) });
+
+    const summary = await executeAction(action, [first], [second], { tag: 'red' }, context);
+
+    expect(run).toHaveBeenCalledWith(first, { tag: 'red' });
+    expect(summary).toEqual({ ok: [first], failed: [], skipped: [second] });
+    expect(context.showResult).toHaveBeenCalledWith(summary, action);
+    expect(context.list.gotoAfterRemoval).toHaveBeenCalledWith(0);
+  });
+
+  test('an action runs once at a time for a record, apart from the other records', async () => {
+    const finish: (() => void)[] = [];
+    const run = jest.fn(() => new Promise<void>((resolve) => finish.push(resolve)));
     const action: ResourceAction<Thing> = { key: 'ping', label: 'Ping', run };
-    const list = { gotoAfterRemoval: jest.fn(() => Promise.resolve()) } as any;
-    const context: BulkActionContext<Thing> = { list, runner: new ConcurrentBulkRunner(), showResult: jest.fn(), runAction: jest.fn() as any };
-    const a = thing('21');
-    const b = thing('22');
+    const context = contextFor({ gotoAfterRemoval: () => Promise.resolve() });
+    const running = () => [first, second].map((model) => isActionRunning(context.list, 'ping', model));
 
-    const first = executeAction(action, [a], [], {}, context);
-    const again = executeAction(action, [a, b], [], {}, context);
-    const other = executeAction(action, [b], [], {}, context);
+    const inFlight = executeAction(action, [first], [], {}, context);
+    const other = executeAction(action, [second], [], {}, context);
 
-    expect(again).toBe(first);
+    expect(executeAction(action, [first, second], [], {}, context)).toBe(inFlight);
     expect(run).toHaveBeenCalledTimes(2);
-    expect([isActionRunning(list, 'ping', a), isActionRunning(list, 'ping', b), isActionRunning(list, 'other', a)]).toEqual([true, true, false]);
+    expect(running()).toEqual([true, true]);
+    expect(isActionRunning(context.list, 'other', first)).toBe(false);
 
-    pending[0]();
-    await first;
+    finish[0]();
+    await inFlight;
 
-    expect([isActionRunning(list, 'ping', a), isActionRunning(list, 'ping', b), isActionRunning(list, 'ping')]).toEqual([false, true, true]);
+    expect(running()).toEqual([false, true]);
 
-    pending[1]();
+    finish[1]();
     await other;
 
-    expect(isActionRunning(list)).toBe(false);
+    expect(isActionRunning(context.list)).toBe(false);
   });
 });

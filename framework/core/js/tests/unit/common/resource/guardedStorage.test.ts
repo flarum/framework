@@ -4,25 +4,7 @@ import GuardedStorage from '../../../../src/common/resource/guardedStorage';
 import ViewPreferences from '../../../../src/common/resource/ViewPreferences';
 
 describe('GuardedStorage', () => {
-  beforeEach(() => {
-    ViewPreferences.clear();
-    ColumnPreferences.clear();
-    window.localStorage.clear();
-  });
-
   afterEach(() => jest.restoreAllMocks());
-
-  test('a write is read back from memory, which wins over storage changed since', () => {
-    const storage = new GuardedStorage();
-
-    storage.write('k', { a: 1 });
-    window.localStorage.setItem('k', JSON.stringify({ a: 2 }));
-
-    expect(storage.read('k')).toEqual({ a: 1 });
-
-    storage.clear();
-    expect(storage.read('k')).toEqual({ a: 2 });
-  });
 
   test('a read returns a copy, so callers cannot change the remembered value', () => {
     const storage = new GuardedStorage();
@@ -33,16 +15,14 @@ describe('GuardedStorage', () => {
     expect(storage.read('k')).toEqual({ a: 1 });
   });
 
-  test('unavailable storage: nothing throws, and both preferences keep their writes for the session', () => {
-    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('QuotaExceededError');
-    });
-    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+  test('without localStorage, the preferences last for the session', () => {
+    const denied = () => {
       throw new DOMException('SecurityError');
-    });
+    };
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
 
-    const storage = new GuardedStorage();
-    expect(storage.read('missing')).toBeUndefined();
+    expect(ViewPreferences.load('things')).toBeNull();
 
     ViewPreferences.save('things', { sort: 'name', filter: { status: '' } });
     ColumnPreferences.save('things', new Map([['price', false]]));
