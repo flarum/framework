@@ -34,8 +34,8 @@ class DiscussionResourceFields
     private WeakMap $pendingMentions;
 
     public function __construct(
-        private readonly ExtensionManager $extensions,
-        private readonly TranslatorInterface $translator
+        protected readonly ExtensionManager $extensions,
+        protected readonly TranslatorInterface $translator
     ) {
         $this->pendingMentions = new WeakMap();
     }
@@ -140,10 +140,15 @@ class DiscussionResourceFields
     protected function plainText(string $xml, ExcerptMentions $mentions): string
     {
         $dom = new DOMDocument();
-        $dom->loadXML($xml, LIBXML_COMPACT | LIBXML_PARSEHUGE);
+
+        // Imported or damaged posts aren't always valid. One must not fail the whole discussion list.
+        if (! $dom->loadXML($xml, LIBXML_COMPACT | LIBXML_PARSEHUGE | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return '';
+        }
+
         $xpath = new DOMXPath($dom);
 
-        foreach (iterator_to_array($xpath->query('//*[not(*)]')) as $node) {
+        foreach (iterator_to_array($xpath->query('/*//*[not(*)]')) as $node) {
             $name = $node->nodeName;
             $id = (int) $node->getAttribute('id');
 
@@ -164,14 +169,14 @@ class DiscussionResourceFields
         }
 
         // Last: without its markers, formatted text can look like a BBCode's source.
-        foreach (iterator_to_array($xpath->query('//s | //e')) as $node) {
+        foreach (iterator_to_array($xpath->query('/*//s | /*//e')) as $node) {
             $node->parentNode->removeChild($node);
         }
 
         return $dom->documentElement->textContent;
     }
 
-    private function displayName(?User $user): string
+    protected function displayName(?User $user): string
     {
         return $user->display_name ?? $this->translator->trans('core.lib.username.deleted_text');
     }
@@ -180,7 +185,7 @@ class DiscussionResourceFields
      * Without flarum/mentions there is no such text, and the rendered post
      * shows the mention's source as well.
      */
-    private function unavailableText(string $type, string $prefix = ''): ?string
+    protected function unavailableText(string $type, string $prefix = ''): ?string
     {
         return $this->extensions->isEnabled('flarum-mentions')
             ? $prefix.$this->translator->trans("flarum-mentions.forum.$type.deleted_text")
