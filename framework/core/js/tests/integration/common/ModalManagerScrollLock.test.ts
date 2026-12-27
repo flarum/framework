@@ -1,61 +1,132 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import { jest } from '@jest/globals';
-import { clearAllBodyScrollLocks } from 'body-scroll-lock';
 import { app } from '../../../src/forum';
 import ModalManager from '../../../src/common/components/ModalManager';
 import Modal from '../../../src/common/components/Modal';
+import ModalManagerState from '../../../src/common/states/ModalManagerState';
+
+const page = document.documentElement;
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+let root: HTMLElement;
 
 beforeAll(() => {
   bootstrapForum();
   app.boot();
 
-  // jsdom lays nothing out, so the focus trap finds no visible tabbable element
-  // in the modal and throws, and the page's scroll is never locked.
+  // jsdom lays nothing out, so the focus trap would find nothing visible to focus.
   jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
 });
 
+beforeEach(() => {
+  app.modal = new ModalManagerState();
+  root = document.createElement('div');
+  document.body.append(root);
+  m.mount(root, { view: () => m(ModalManager, { state: app.modal }) });
+});
+
 afterEach(() => {
-  clearAllBodyScrollLocks();
+  m.mount(root, null);
+  root.remove();
   document.body.style.paddingRight = '';
   delete (window as any).CSS;
 });
 
-/** The body's right padding once a modal has opened and locked the page's scroll. */
-async function bodyPaddingWithModalOpen(): Promise<string> {
-  // body-scroll-lock adds the gap to the body's computed padding, which jsdom
-  // leaves empty unless it is set.
-  document.body.style.paddingRight = '0px';
-
-  const root = document.createElement('div');
-  document.body.appendChild(root);
-  m.mount(root, { view: () => m(ModalManager, { state: app.modal }) });
-
-  app.modal.show(TestModal);
+async function redraw() {
   m.redraw.sync();
-  await new Promise((resolve) => requestAnimationFrame(resolve));
-
-  const padding = document.body.style.paddingRight;
-
-  app.modal.close();
-  m.mount(root, null);
-  root.remove();
-
-  return padding;
+  await frame();
 }
+
+async function open(stack = false) {
+  await app.modal.show(TestModal, {}, stack);
+  await redraw();
+}
+
+describe('the page behind a modal', () => {
+  test('is locked while the modal is open', async () => {
+    await open();
+    expect(page.classList).toContain('scrollLocked');
+
+    app.modal.close();
+    await redraw();
+    expect(page.classList).not.toContain('scrollLocked');
+  });
+
+  test.each(['iOS', 'other browsers'])('is neither moved nor taken out of the flow in %s', async (browser) => {
+    (window as any).CSS = { supports: (property: string) => browser === 'iOS' && property === '-webkit-touch-callout' };
+    const scrollY = jest.replaceProperty(window, 'scrollY', 5000);
+    const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    await open();
+    expect(document.body.style.position).toBe('');
+    expect(document.body.style.top).toBe('');
+
+    app.modal.close();
+    await redraw();
+    expect(scrollTo).not.toHaveBeenCalled();
+    scrollTo.mockRestore();
+    scrollY.restore();
+  });
+
+  test('stays locked until the last of several stacked modals closes', async () => {
+    await open();
+    await open(true);
+
+    app.modal.close();
+    await redraw();
+    expect(page.classList).toContain('scrollLocked');
+
+    app.modal.close();
+    await redraw();
+    expect(page.classList).not.toContain('scrollLocked');
+  });
+
+  test('is released when the modal manager is removed', async () => {
+    await open();
+    m.mount(root, null);
+
+    expect(page.classList).not.toContain('scrollLocked');
+  });
+
+  test('is given back when the modal manager is removed before the next frame', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const content = document.getElementById('app')!;
+    await open();
+    expect(content.getAttribute('aria-hidden')).toBe('true');
+    const requestFrame = jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+
+    m.redraw.sync();
+    m.mount(root, null);
+    frames.forEach((callback) => callback(0));
+    requestFrame.mockRestore();
+
+    expect(frames).not.toHaveLength(0);
+    expect(page.classList).not.toContain('scrollLocked');
+    expect(content.hasAttribute('aria-hidden')).toBe(false);
+  });
+});
 
 // jsdom's window is 1024px wide and its root has no width, so locking the
 // page's scroll sees a 1024px scrollbar gap.
-describe('opening a modal', () => {
-  test('leaves the scrollbar gap to scrollbar-gutter where the browser supports it', async () => {
+describe('the scrollbar gap', () => {
+  test('is left to scrollbar-gutter where the browser supports it', async () => {
     (window as any).CSS = { supports: (property: string, value: string) => property === 'scrollbar-gutter' && value === 'stable' };
+    document.body.style.paddingRight = '3px';
 
-    expect(await bodyPaddingWithModalOpen()).toBe('0px');
+    await open();
+    expect(document.body.style.paddingRight).toBe('3px');
   });
 
-  test('pads the body for the scrollbar gap where scrollbar-gutter is not supported', async () => {
+  test('is added to the padding of the body elsewhere, until the modal closes', async () => {
     (window as any).CSS = { supports: () => false };
+    document.body.style.paddingRight = '3px';
 
-    expect(await bodyPaddingWithModalOpen()).toBe('1024px');
+    await open();
+    expect(document.body.style.paddingRight).toBe('1027px');
+
+    app.modal.close();
+    await redraw();
+    expect(document.body.style.paddingRight).toBe('3px');
   });
 });
 
