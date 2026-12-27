@@ -208,6 +208,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
   onsubmit(e: SubmitEvent | null = null) {
     e?.preventDefault();
 
+    // "Create and add another" calls this directly, not through the form.
     if (this.loading) return;
 
     this.loading = true;
@@ -218,8 +219,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
       .createRecord<User>('users', {})
       .save(this.submitData(), {
         errorHandler: async (error) => {
-          // `false` lets the default handler show what a dismissed modal can't.
-          const result = this.isDismissed() ? false : await this.onerror(error);
+          const result = await this.onerror(error);
           handled = error;
 
           return result;
@@ -229,8 +229,7 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
         (createdUser) => {
           if (this.bulkAdd()) {
             this.resetData();
-          } else if (!this.isDismissed()) {
-            // `hide()` closes the topmost modal, which may be another one by then.
+          } else {
             this.hide();
           }
           this.attrs.onCreated?.(createdUser);
@@ -245,13 +244,6 @@ export default class CreateUserModal<CustomAttrs extends ICreateUserModalAttrs =
         this.bulkAdd(false);
         this.loaded();
       });
-  }
-
-  /**
-   * Whether the modal is closed or fading out.
-   */
-  protected isDismissed(): boolean {
-    return !this.element.isConnected || this.element.classList.contains('out');
   }
 
   /**

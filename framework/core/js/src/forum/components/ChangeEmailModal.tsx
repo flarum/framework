@@ -148,6 +148,6 @@ export default class ChangeEmailModal<CustomAttrs extends IFormModalAttrs = IFor
       error.alert.content = app.translator.trans('core.forum.change_email.incorrect_password_message');
     }
 
-    super.onerror(error);
+    return super.onerror(error);
   }
 }
