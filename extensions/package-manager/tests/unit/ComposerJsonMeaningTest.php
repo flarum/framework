@@ -14,9 +14,8 @@ use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Config\Repositories;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
-use Flarum\ExtensionManager\Work\ComposerSteps;
+use Flarum\ExtensionManager\Work\PinnedRequirements;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
 
 /**
  * An edit to composer.json changes what it was asked to change, and nothing
@@ -263,14 +262,9 @@ final class ComposerJsonMeaningTest extends TestCase
     {
         $this->write('{"name": "a/site", "require": {"a/pinned": "1.0.0"}, "config": {}, "extra": {}}');
 
-        $reflection = new ReflectionClass(ComposerSteps::class);
-        $steps = $reflection->newInstanceWithoutConstructor();
+        $pins = new PinnedRequirements(EnglishTranslator::make(), $this->dir.'/composer.json', ['a/pinned'], ['a/pinned' => '1.1.0']);
 
-        foreach (['installPath' => $this->dir, 'requested' => ['a/pinned'], 'mode' => 'update', 'repin' => ['a/pinned' => '1.1.0'], 'translator' => EnglishTranslator::make()] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($steps, $value);
-        }
-
-        $reflection->getMethod('raisePins')->invoke($steps);
+        $pins->raise();
 
         $after = json_decode((string) file_get_contents($this->dir.'/composer.json'));
 
@@ -286,15 +280,10 @@ final class ComposerJsonMeaningTest extends TestCase
     {
         $this->write('{"require": {"a/pinned": "1.0.0"');
 
-        $reflection = new ReflectionClass(ComposerSteps::class);
-        $steps = $reflection->newInstanceWithoutConstructor();
-
-        foreach (['installPath' => $this->dir, 'requested' => ['a/pinned'], 'mode' => 'update', 'repin' => ['a/pinned' => '1.1.0'], 'translator' => EnglishTranslator::make()] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($steps, $value);
-        }
+        $pins = new PinnedRequirements(EnglishTranslator::make(), $this->dir.'/composer.json', ['a/pinned'], ['a/pinned' => '1.1.0']);
 
         try {
-            $reflection->getMethod('raisePins')->invoke($steps);
+            $pins->raise();
             $this->fail('A broken composer.json was written over.');
         } catch (RefusedException) {
         }

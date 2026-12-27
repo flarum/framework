@@ -10,9 +10,8 @@
 namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
-use Flarum\ExtensionManager\Work\ComposerSteps;
+use Flarum\ExtensionManager\Work\SavedManifests;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
 
 /**
  * composer.json can hold http-basic credentials or a token in a repository
@@ -45,14 +44,7 @@ final class SavedManifestModeTest extends TestCase
 
     private function startFromSaved(): void
     {
-        $reflection = new ReflectionClass(ComposerSteps::class);
-        $steps = $reflection->newInstanceWithoutConstructor();
-
-        foreach (['installPath' => $this->dir, 'workDir' => $this->dir.'/work', 'translator' => EnglishTranslator::make()] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($steps, $value);
-        }
-
-        $reflection->getMethod('startFromSaved')->invoke($steps);
+        SavedManifests::startFrom(EnglishTranslator::make(), $this->dir.'/work', $this->dir);
     }
 
     private function mode(string $file): int

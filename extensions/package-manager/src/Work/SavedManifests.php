@@ -39,18 +39,42 @@ class SavedManifests
     /**
      * Written in the run's work directory once its manifests have been put
      * back: the hash of each live file as the restore left it. Removed before
-     * an attempt changes them again (ComposerSteps::startFromSaved()).
+     * an attempt changes them again (startFrom()).
      */
     public const RESTORED = 'manifests.restored';
 
     protected const FILES = ['composer.lock', 'composer.json'];
 
     /**
+     * Saves the manifests before Composer may rewrite them, once. A retry starts
+     * from what was saved: a resolve killed part-way can leave composer.json
+     * edited and the lock half-way to new, and saving that as "before" is what a
+     * rollback would then put back.
+     */
+    public static function startFrom(TranslatorInterface $translator, string $workDir, string $installPath): void
+    {
+        foreach (self::FILES as $file) {
+            $live = $installPath.'/'.$file;
+            $saved = $workDir.'/'.$file.'.before';
+
+            if (is_file($saved)) {
+                self::putBack($workDir, $installPath, [$file]);
+            } elseif (! self::copy($live, $saved, is_file($live) ? fileperms($live) & 0777 : 0600)) {
+                throw new RuntimeException($translator->trans('flarum-extension-manager.api.composer.save_before_resolve_failed', ['file' => $file]));
+            }
+        }
+
+        // Last, before Composer writes: if this attempt is killed, an earlier one's
+        // record would hide Undo (RunStore::putBackWhenStopped()) while the new
+        // manifests are live.
+        self::forget($translator, $workDir);
+    }
+
+    /**
      * Copy each saved manifest back over the live one, where they differ.
      *
-     * Copied beside and renamed into place, so a reader never sees half a
-     * composer.json, and the live file keeps its own mode. The saved copy is
-     * left where it is: the rollback reads it too.
+     * The live file keeps its own mode, and the saved copy is left where it is:
+     * the rollback reads it too.
      *
      * @param list<string> $only the manifests to consider
      * @return list<string> the files that were put back
@@ -63,28 +87,16 @@ class SavedManifests
             $saved = $workDir.'/'.$file.'.before';
             $live = $installPath.'/'.$file;
 
-            if (! is_file($saved) || @file_get_contents($saved) === @file_get_contents($live)) {
+            // By hash, which reads in small pieces: this also runs after a request has run out of memory.
+            if (! is_file($saved) || self::hash($saved) === self::hash($live)) {
                 continue;
             }
 
             $mode = @fileperms(is_file($live) ? $live : $saved);
-            $tmp = $live.'.extension-manager-'.bin2hex(random_bytes(3));
-            $handle = @fopen($tmp, 'x');
 
-            if ($handle === false) {
-                continue;
+            if (self::copy($saved, $live, $mode === false ? 0600 : $mode & 0777)) {
+                $done[] = $file;
             }
-
-            fclose($handle);
-
-            // Owner only while it is written: composer.json can carry a token.
-            if (! @chmod($tmp, 0600) || ! @copy($saved, $tmp) || ! @chmod($tmp, $mode === false ? 0644 : $mode & 0777) || ! @rename($tmp, $live)) {
-                @unlink($tmp);
-
-                continue;
-            }
-
-            $done[] = $file;
         }
 
         return $done;
@@ -221,6 +233,31 @@ class SavedManifests
     {
         return array_values(array_filter(self::FILES, fn (string $file): bool => is_file($workDir.'/'.$file.'.before')
             && @file_get_contents($workDir.'/'.$file.'.before') !== @file_get_contents($installPath.'/'.$file)));
+    }
+
+    /**
+     * Through a file beside it, renamed into place, so a reader never sees half
+     * of one. Only its owner can read that file until it is complete:
+     * composer.json can hold credentials, and copy() alone takes the umask's mode.
+     */
+    protected static function copy(string $from, string $to, int $mode): bool
+    {
+        $tmp = $to.'.extension-manager-'.bin2hex(random_bytes(3));
+        $handle = @fopen($tmp, 'x');
+
+        if ($handle === false) {
+            return false;
+        }
+
+        fclose($handle);
+
+        if (! @chmod($tmp, 0600) || ! @copy($from, $tmp) || ! @chmod($tmp, $mode) || ! @rename($tmp, $to)) {
+            @unlink($tmp);
+
+            return false;
+        }
+
+        return true;
     }
 
     /** What the live manifests are now, written down in the run's work directory. */

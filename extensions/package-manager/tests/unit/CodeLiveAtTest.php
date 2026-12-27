@@ -9,12 +9,8 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
-use Flarum\ExtensionManager\Apply\Applier;
-use Flarum\ExtensionManager\Apply\Journal;
+use Flarum\ExtensionManager\Host\CompiledCode;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
-use Flarum\ExtensionManager\Work\ComposerRunner;
-use Flarum\ExtensionManager\Work\ComposerSteps;
-use Flarum\ExtensionManager\Work\Fetcher;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -42,20 +38,9 @@ final class CodeLiveAtTest extends TestCase
 
     private function liveAt(int $freq): int
     {
-        $journal = new Journal(EnglishTranslator::make(), $this->dir.'/work/journal.jsonl');
-        $steps = new ComposerSteps(
-            EnglishTranslator::make(),
-            $this->dir.'/project',
-            $this->dir.'/work',
-            new ComposerRunner(EnglishTranslator::make(), $this->dir.'/project', __FILE__, $this->dir.'/home'),
-            new Fetcher(EnglishTranslator::make(), new \GuzzleHttp\Client(), $this->dir.'/work/staging'),
-            new Applier(EnglishTranslator::make(), $this->dir.'/project/vendor', $this->dir.'/work/staging', $this->dir.'/work/trash', $journal),
-            $journal,
-            new \GuzzleHttp\Client(),
-            vendorPath: $this->dir.'/project/vendor',
-        );
+        $code = new CompiledCode(EnglishTranslator::make(), new \GuzzleHttp\Client(), $this->dir.'/project', $this->dir.'/storage', '');
 
-        return (new \ReflectionMethod($steps, 'codeLiveAt'))->invoke($steps, $freq);
+        return (new \ReflectionMethod($code, 'liveAt'))->invoke($code, $freq);
     }
 
     public function test_an_untouched_autoloader_does_not_end_the_wait_early(): void
