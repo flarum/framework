@@ -527,4 +527,63 @@ class TagMentionsTest extends TestCase
         $this->assertStringContainsString('TagMention', $response['data']['attributes']['contentHtml']);
         $this->assertNotNull(CommentPost::find($response['data']['id'])->mentionsTags->find(5));
     }
+
+    #[Test]
+    public function a_tag_mention_links_to_the_slug_the_tags_driver_gives_and_keeps_the_stored_one_as_its_text()
+    {
+        $this->setting('slug_driver_'.Tag::class, 'id_with_slug');
+
+        $attributes = $this->replyWith('#flarum');
+
+        $this->assertStringContainsString('href="http://localhost/t/2-flarum"', $attributes['contentHtml']);
+        $this->assertEquals('#flarum', $attributes['content']);
+    }
+
+    #[Test]
+    public function a_tag_mentions_link_encodes_the_slug()
+    {
+        // Slugs with these characters can't be typed as a mention, but a
+        // mentioned tag can be given one later.
+        $this->app();
+        Tag::query()->whereKey(1)->update(['slug' => 'c#?100%']);
+
+        $response = $this->send(
+            $this->request('GET', '/api/posts/4', ['authenticatedAs' => 1])
+        );
+
+        $contents = (string) $response->getBody();
+
+        $this->assertEquals(200, $response->getStatusCode(), $contents);
+        $this->assertStringContainsString(
+            'href="http://localhost/t/c%23%3F100%25"',
+            json_decode($contents, true)['data']['attributes']['contentHtml']
+        );
+    }
+
+    /**
+     * @return array<string, mixed> The attributes of the new post.
+     */
+    private function replyWith(string $content): array
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/posts', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'data' => [
+                        'type' => 'posts',
+                        'attributes' => ['content' => $content],
+                        'relationships' => [
+                            'discussion' => ['data' => ['type' => 'discussions', 'id' => 2]],
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $contents = (string) $response->getBody();
+
+        $this->assertEquals(201, $response->getStatusCode(), $contents);
+
+        return json_decode($contents, true)['data']['attributes'];
+    }
 }

@@ -13,7 +13,9 @@ use Flarum\ExtensionManager\Api\Controller\RollbackController;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Rollback;
+use Flarum\ExtensionManager\Apply\SwapFinisher;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunAnnouncer;
 use Flarum\ExtensionManager\Run\RunStarter;
@@ -31,6 +33,7 @@ use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\User\User;
 use GuzzleHttp\Client;
+use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\TestCase;
@@ -104,14 +107,7 @@ class StoppedRunUndoTest extends TestCase
         file_put_contents($this->dir.'/composer.lock', 'BY-HAND');
         file_put_contents($this->dir.'/composer.json', 'BY-HAND-JSON');
 
-        try {
-            $this->undo($run);
-
-            throw new Unreached('the undo request ran for a run with nothing to undo');
-        } catch (RefusedException $e) {
-            $this->assertSame('nothing_to_roll_back', $e->getType());
-            $this->assertStringContainsString('put back', $e->getMessage());
-        }
+        $this->assertStringContainsString('put back', $this->assertUndoRefused($run, 'nothing_to_roll_back'));
 
         $this->assertSame('BY-HAND', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('BY-HAND-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -205,8 +201,7 @@ class StoppedRunUndoTest extends TestCase
 
         $this->assertUndoable($run);
 
-        $journal = new Journal(EnglishTranslator::make(), $this->work.'/journal.jsonl');
-        (new Rollback(EnglishTranslator::make(), $this->dir.'/vendor', $this->dir.'/storage/extension-manager/trash', $journal, $this->dir, $this->work))->run();
+        $this->rollBack();
 
         $this->assertSame($this->lock, file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame($this->json, file_get_contents($this->dir.'/composer.json'));
@@ -245,6 +240,156 @@ class StoppedRunUndoTest extends TestCase
         $this->assertNotUndoable($this->failedIn('plan'));
     }
 
+    // ── finished, but no package moved ───────────────────────────────────────
+
+    public function test_a_finished_run_that_moved_nothing_offers_no_undo(): void
+    {
+        $run = $this->finishes($this->lock);
+
+        $this->assertNotUndoable($run);
+
+        file_put_contents($this->dir.'/composer.lock', 'BY-HAND');
+        file_put_contents($this->dir.'/composer.json', 'BY-HAND-JSON');
+
+        $this->assertNotUndoable($run);
+        $this->assertUndoRefused($run, 'nothing_to_roll_back');
+    }
+
+    /** Composer can refresh what the lock says about a package without moving it. */
+    public function test_a_lock_that_only_describes_a_package_differently_is_nothing_to_undo(): void
+    {
+        $run = $this->finishes((string) json_encode(['packages' => [['name' => 'acme/widget', 'version' => '1.0.0', 'time' => '2026-01-01', 'dist' => ['type' => 'zip', 'url' => 'https://mirror.example.test/widget-1.zip']]]]));
+
+        $this->assertNotUndoable($run);
+    }
+
+    /** Installing what is there already, as another package's dependency, adds the requirement: that can be undone. */
+    public function test_a_finished_run_that_only_changed_composer_json_stays_undoable_until_it_is_changed_again(): void
+    {
+        $run = $this->finishes($this->lock, (string) json_encode(['require' => ['acme/widget' => '^1.0', 'acme/other' => '^1.0']]));
+
+        $this->assertUndoable($run);
+
+        foreach (['composer.lock', 'composer.json'] as $file) {
+            $left = (string) file_get_contents($this->dir.'/'.$file);
+            file_put_contents($this->dir.'/'.$file, 'BY-HAND');
+
+            $this->assertNotUndoable($run);
+            $this->assertUndoRefused($run, 'manifests_changed');
+            $this->assertSame('BY-HAND', file_get_contents($this->dir.'/'.$file));
+
+            file_put_contents($this->dir.'/'.$file, $left);
+        }
+
+        $this->assertUndoable($run);
+        $this->rollBack();
+        $this->assertSame($this->json, file_get_contents($this->dir.'/composer.json'));
+    }
+
+    /** Its plan did not record what it left behind: the live composer.json stands in for that. */
+    public function test_a_run_from_before_the_manifests_were_recorded_that_moved_nothing_offers_no_undo(): void
+    {
+        $this->savedAndNew();
+        file_put_contents($this->work.'/plan.json', json_encode(['changes' => []]));
+        $run = Run::start('r1', time())->finished(time(), 'done');
+
+        $this->assertUndoable($run);
+
+        file_put_contents($this->dir.'/composer.json', 'OLD-JSON');
+
+        $this->assertNotUndoable($run);
+    }
+
+    /** With packages in the plan, a missing journal is not "nothing moved". */
+    public function test_a_finished_run_that_planned_changes_is_never_taken_for_one_that_moved_nothing(): void
+    {
+        $this->savedAndNew();
+        file_put_contents($this->work.'/plan.json', json_encode([
+            'changes' => [['op' => 'replace', 'package' => 'acme/widget', 'from' => '1.0.0', 'to' => '2.0.0']],
+            'manifests' => ['composer.json' => sha1('OLD-JSON'), 'composer.lock' => sha1('NEW-LOCK')],
+        ]));
+
+        $this->assertUndoable(Run::start('r1', time())->finished(time(), 'done'));
+    }
+
+    // ── packages moved, then Composer by hand ────────────────────────────────
+
+    public function test_an_update_is_not_undone_over_a_lock_written_since(): void
+    {
+        $run = $this->updated();
+        $this->assertUndoable($run);
+        $this->assertNull($this->store()->present($run)['undoRefused']);
+
+        file_put_contents($this->dir.'/composer.lock', 'BY-HAND');
+
+        $this->assertNotUndoable($run);
+        $why = $this->assertUndoRefused($run, 'manifests_changed');
+        $this->assertSame($why, $this->store()->present($run)['undoRefused']);
+        $this->assertSame('BY-HAND', file_get_contents($this->dir.'/composer.lock'));
+    }
+
+    /** A repository added on the Sources tab says nothing about what is installed. */
+    public function test_an_update_stays_undoable_when_only_composer_json_was_edited_since(): void
+    {
+        $run = $this->updated();
+        file_put_contents($this->dir.'/composer.json', 'EDITED');
+
+        $this->assertUndoable($run);
+    }
+
+    /** As an undo that was cut off leaves it. */
+    public function test_an_update_whose_old_lock_is_back_stays_undoable(): void
+    {
+        $run = $this->updated();
+        file_put_contents($this->dir.'/composer.lock', $this->lock);
+
+        $this->assertUndoable($run);
+    }
+
+    public function test_a_run_with_nothing_to_undo_gives_no_reason_on_screen(): void
+    {
+        $run = $this->finishes($this->lock);
+
+        $this->assertNotUndoable($run);
+        $this->assertNull($this->store()->present($run)['undoRefused']);
+    }
+
+    public function test_a_killed_update_is_not_undone_over_a_lock_written_since(): void
+    {
+        $this->updated();
+        $run = $this->failedIn('apply');
+        $this->assertUndoable($run);
+
+        file_put_contents($this->dir.'/composer.lock', 'BY-HAND');
+
+        $this->assertNotUndoable($run);
+        $this->assertUndoRefused($run, 'manifests_changed');
+    }
+
+    /** Killed with its plan written, then again on the retry, after Composer wrote another lock but before the new plan. */
+    public function test_a_retry_killed_before_its_plan_does_not_take_its_own_lock_for_somebody_elses(): void
+    {
+        $this->updated();
+        unlink($this->work.'/journal.jsonl');
+
+        SavedManifests::startFrom(EnglishTranslator::make(), $this->work, $this->dir);
+        file_put_contents($this->dir.'/composer.lock', 'THE-RETRYS');
+
+        $this->assertUndoable($this->failedIn('plan'));
+    }
+
+    /** The run failed with that same sentence: once is enough. */
+    public function test_a_run_repaired_by_hand_does_not_give_its_reason_twice(): void
+    {
+        $this->updated();
+        file_put_contents($this->work.'/'.SwapFinisher::ABANDONED, '');
+        $run = $this->failedIn('apply');
+
+        $this->assertNotUndoable($run);
+        $this->assertUndoRefused($run, 'repaired_by_hand');
+        $this->assertNull($this->store()->present($run)['undoRefused']);
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
 
     /** Refused and put back, not saved as failed; then a retry that wrote new manifests and never came back. */
@@ -277,6 +422,43 @@ class StoppedRunUndoTest extends TestCase
 
         $this->assertTrue($store->undoable($run));
         $this->assertTrue($store->present($run)['undoable']);
+    }
+
+    /** An update that planned a new version, recorded as finished with a journal. */
+    private function updated(): Run
+    {
+        $run = $this->finishes((string) json_encode(['packages' => [['name' => 'acme/widget', 'version' => '2.0.0', 'dist' => ['type' => 'zip', 'url' => 'https://example.test/widget-2.zip']]]]));
+        file_put_contents($this->work.'/journal.jsonl', '');
+
+        return $run;
+    }
+
+    private function rollBack(): void
+    {
+        $journal = new Journal(EnglishTranslator::make(), $this->work.'/journal.jsonl');
+        (new Rollback(EnglishTranslator::make(), $this->dir.'/vendor', $this->dir.'/storage/extension-manager/trash', $journal, $this->dir, $this->work))->run();
+    }
+
+    private function assertUndoRefused(Run $run, string $type): string
+    {
+        try {
+            $this->undo($run);
+        } catch (RefusedException $e) {
+            $this->assertSame($type, $e->getType());
+
+            return $e->getMessage();
+        }
+
+        throw new Unreached('the undo request ran for a run that cannot be undone');
+    }
+
+    /** Plan with Composer writing $lock (and $json, as an install does), then finish without moving anything. */
+    private function finishes(string $lock, ?string $json = null): Run
+    {
+        $run = Run::start('r1', time());
+        $this->steps($lock, $json)->doItem('plan', 'work out what changes', $run);
+
+        return $run->finished(time(), 'done');
     }
 
     /** The saved copies are the old manifests, the live files the new ones a plan wrote. */
@@ -316,7 +498,7 @@ class StoppedRunUndoTest extends TestCase
 
     private function store(): RunStore
     {
-        return new RunStore(EnglishTranslator::make(), $this->dir.'/storage/extension-manager/runs');
+        return new RunStore(EnglishTranslator::make(), $this->dir.'/storage/extension-manager/runs', null, $this->dir);
     }
 
     private function undo(Run $run): void
@@ -326,21 +508,21 @@ class StoppedRunUndoTest extends TestCase
         $store->save($run);
         $paths = new Paths(['base' => $this->dir, 'public' => $this->dir.'/public', 'storage' => $this->dir.'/storage', 'vendor' => $this->dir.'/vendor']);
         $runner = new StepRunner($translator, $store, $this->createStub(Steps::class), fn (): int => time());
-        $starter = new RunStarter($translator, $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger()));
+        $starter = new RunStarter($translator, $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger()), new HostChecks($translator, new Container(), []));
 
         (new RollbackController($translator, $store, $paths, $starter))->handle(
             RequestUtil::withActor((new ServerRequest())->withParsedBody(['run' => $run->id]), $this->createStub(User::class))
         );
     }
 
-    private function steps(?string $resolves): ComposerSteps
+    private function steps(?string $resolves, ?string $requires = null): ComposerSteps
     {
         $translator = EnglishTranslator::make();
         $journal = new Journal($translator, $this->work.'/journal.jsonl');
 
-        // Never reaches Composer: writes $resolves as the new lock, or fails.
-        $composer = new class($translator, $this->dir, $resolves) extends ComposerRunner {
-            public function __construct(TranslatorInterface $translator, string $installPath, private ?string $resolves)
+        // Never reaches Composer: writes these as the new manifests, or fails.
+        $composer = new class($translator, $this->dir, $resolves, $requires) extends ComposerRunner {
+            public function __construct(TranslatorInterface $translator, string $installPath, private ?string $resolves, private ?string $requires)
             {
                 parent::__construct($translator, $installPath);
             }
@@ -362,6 +544,10 @@ class StoppedRunUndoTest extends TestCase
                 }
 
                 file_put_contents($this->installPath.'/composer.lock', $this->resolves);
+
+                if ($this->requires !== null) {
+                    file_put_contents($this->installPath.'/composer.json', $this->requires);
+                }
 
                 return ['code' => 0, 'output' => ''];
             }

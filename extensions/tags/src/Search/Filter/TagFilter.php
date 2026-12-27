@@ -91,8 +91,8 @@ class TagFilter implements FilterInterface
 
     /**
      * Resolve raw tag slugs to a `slug => id` map using the active slug driver.
-     * Drivers that can resolve in bulk ({@link BatchSlugDriverInterface}) do so
-     * in a single query; others fall back to per-slug resolution.
+     * Drivers that can resolve in bulk ({@link BatchSlugDriverInterface}) do so;
+     * others fall back to per-slug resolution.
      *
      * @param string[] $slugs
      * @return Collection<string, int>

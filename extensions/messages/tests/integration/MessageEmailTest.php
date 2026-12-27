@@ -148,6 +148,34 @@ class MessageEmailTest extends TestCase
     }
 
     #[Test]
+    public function the_email_links_to_the_message_by_its_number_in_the_conversation(): void
+    {
+        $this->prepareDatabase([
+            Dialog::class => [
+                ['id' => 102, 'type' => 'direct', 'first_message_id' => 205, 'last_message_id' => 205, 'created_at' => Carbon::now()],
+            ],
+            DialogMessage::class => [
+                ['id' => 205, 'dialog_id' => 102, 'user_id' => 4, 'content' => '<t><p>Hi Alice</p></t>', 'number' => 6, 'created_at' => Carbon::now()],
+            ],
+            'dialog_user' => [
+                ['dialog_id' => 102, 'user_id' => 3, 'joined_at' => Carbon::now(), 'last_read_message_id' => 205],
+                ['dialog_id' => 102, 'user_id' => 4, 'joined_at' => Carbon::now(), 'last_read_message_id' => 205],
+            ],
+        ]);
+
+        $this->captureSentMail();
+
+        [, $messageId] = $this->sendMessage(3, 'Hello Bob', 102);
+
+        $this->assertNotContains($messageId, [7, 102]);
+        $this->assertSame(1, $this->emailsTo('bob@machine.local'));
+
+        $link = '~http://localhost/messages/dialog/102/7(?!\d)~';
+        $this->assertMatchesRegularExpression($link, $this->sent[0]->getHtmlBody());
+        $this->assertMatchesRegularExpression($link, $this->sent[0]->getTextBody());
+    }
+
+    #[Test]
     public function more_messages_are_not_emailed_until_the_conversation_is_read(): void
     {
         $this->captureSentMail();

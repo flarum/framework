@@ -9,9 +9,10 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
-use Flarum\ExtensionManager\Api\Controller\CheckController;
+use Flarum\ExtensionManager\Api\Controller\ReleaseNotesController;
 use Flarum\ExtensionManager\ExtensionManagerServiceProvider;
 use Flarum\ExtensionManager\Run\Drivers;
+use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\StepsFactory;
@@ -112,6 +113,20 @@ final class WiringTest extends TestCase
         $this->assertInstanceOf($service, $this->container->make($service));
     }
 
+    /** Without the forum's folder the store cannot see that composer.json has been changed since a run. */
+    public function test_the_run_store_is_told_where_the_manifests_are(): void
+    {
+        $store = $this->container->make(RunStore::class);
+        $work = $store->dir().'/r1';
+        mkdir($work, 0775, true);
+        file_put_contents($work.'/composer.lock.before', 'OLD');
+        file_put_contents($work.'/composer.json.before', 'OLD');
+        file_put_contents($work.'/plan.json', json_encode(['changes' => [], 'manifests' => ['composer.lock' => sha1('OLD'), 'composer.json' => sha1('NEW')]]));
+        file_put_contents($this->dir.'/composer.json', 'BY-HAND');
+
+        $this->assertSame('manifests_changed', $store->whyNotUndoable(Run::start('r1', 1000)->finished(1001, 'done'))?->getType());
+    }
+
     public static function services(): array
     {
         return [
@@ -152,7 +167,7 @@ final class WiringTest extends TestCase
 
     public function test_a_controller_gets_the_one_shared_client(): void
     {
-        $controller = $this->container->make(CheckController::class);
+        $controller = $this->container->make(ReleaseNotesController::class);
         $http = (new ReflectionClass($controller))->getProperty('http')->getValue($controller);
 
         $this->assertInstanceOf(ClientInterface::class, $http);

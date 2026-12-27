@@ -231,7 +231,7 @@ export default class MessageStream<CustomAttrs extends IDialogStreamAttrs = IDia
 
     if (own && !state.atNewestEnd()) {
       // Sent from part-way through a long conversation: go to where it landed.
-      state.refresh().then(() => this.afterRedraw(() => this.scrollToBottom()));
+      state.loadNewest().then(() => this.afterRedraw(() => this.scrollToBottom()));
 
       return;
     }

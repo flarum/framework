@@ -12,6 +12,7 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Rollback;
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use PHPUnit\Framework\TestCase;
@@ -187,6 +188,43 @@ final class RollbackManifestTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->dir.'/install/vendor/lonely');
         $this->assertDirectoryExists($this->dir.'/install/vendor');
         $this->assertDirectoryExists($this->dir.'/trash/lonely+pkg@1.0.0', 'and the files are kept, not deleted');
+    }
+
+    /** A metapackage, say. An earlier run's copy under the same name in the trash is not this one's. */
+    public function test_a_removed_package_that_had_no_folder_is_undone_without_one(): void
+    {
+        file_put_contents($this->dir.'/work/composer.lock.before', '{"packages":[{"name":"acme/meta","version":"1.0.0"}]}');
+        file_put_contents($this->dir.'/install/composer.lock', '{"packages":[]}');
+        mkdir($this->dir.'/trash/acme+meta@1.0.0');
+        chmod($this->dir.'/trash/acme+meta@1.0.0', 0555);
+
+        (new Applier(
+            EnglishTranslator::make(),
+            $this->dir.'/install/vendor',
+            $this->dir.'/staging',
+            $this->dir.'/trash',
+            new Journal(EnglishTranslator::make(), $this->dir.'/work/journal.jsonl')
+        ))->applyOne(new Change(Change::REMOVE, 'acme/meta', '1.0.0', null));
+
+        $this->rollback()->refuseUnlessPossible(true);
+        $this->rollback()->run();
+
+        $this->assertStringContainsString('acme/meta', file_get_contents($this->dir.'/install/composer.lock'));
+        $this->assertDirectoryDoesNotExist($this->dir.'/install/vendor/acme/meta');
+        $this->assertDirectoryExists($this->dir.'/trash/acme+meta@1.0.0');
+    }
+
+    /** One that had a folder still needs its copy: without it, the old lock would describe the new files. */
+    public function test_a_replaced_package_whose_copy_is_gone_is_still_refused(): void
+    {
+        file_put_contents($this->dir.'/work/composer.lock.before', '{"packages":[]}');
+        $this->applyOne();
+        exec('rm -rf '.escapeshellarg($this->dir.'/trash/acme+widget@1.0.0'));
+
+        $this->expectException(RefusedException::class);
+        $this->expectExceptionMessage('acme/widget');
+
+        $this->rollback()->refuseUnlessPossible(true);
     }
 
     public function test_restoring_twice_is_harmless(): void

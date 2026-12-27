@@ -11,6 +11,20 @@
     background: var(--control-bg);
   }
 }
+// Takes the focus while the composer opens on iOS: see `ComposerState.holdKeyboard()`.
+.Composer-keyboardHolder {
+  position: fixed;
+  top: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  // Safari zooms in on a field with smaller text.
+  font-size: 16px;
+}
 .Composer-controls {
   list-style: none;
   padding: 0;

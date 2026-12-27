@@ -8,7 +8,7 @@ export default function () {
 
   if (!route.discussion) {
     route.discussion = (discussion) => {
-      return app.forum.attribute('baseUrl') + '/d/' + discussion.slug();
+      return app.forum.attribute('baseUrl') + '/d/' + encodeURIComponent(discussion.slug());
     };
   }
   if (!route.post) {
@@ -18,12 +18,12 @@ export default function () {
   }
   if (!route.tag) {
     route.tag = (tag) => {
-      return app.forum.attribute('baseUrl') + '/t/' + tag.slug();
+      return app.forum.attribute('baseUrl') + '/t/' + encodeURIComponent(tag.slug());
     };
   }
   if (!route.user) {
     route.user = (user) => {
-      return app.forum.attribute('baseUrl') + '/u/' + user.slug();
+      return app.forum.attribute('baseUrl') + '/u/' + encodeURIComponent(user.slug());
     };
   }
 }

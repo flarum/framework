@@ -46,7 +46,7 @@ class Repin
 {
     public function __construct(
         protected string $composerJsonPath,
-        protected string $updatesJsonPath,
+        protected UpdateCheck $updates,
     ) {
     }
 
@@ -137,7 +137,7 @@ class Repin
     /** @return array<string,mixed> */
     protected function cachedUpdates(): array
     {
-        return (array) (UpdateCheck::cachedIn($this->updatesJsonPath)['updates'] ?? []);
+        return (array) ($this->updates->cached()['updates'] ?? []);
     }
 
     protected function installedCore(): ?string

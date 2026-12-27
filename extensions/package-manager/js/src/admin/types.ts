@@ -27,8 +27,10 @@ export interface Run extends RunLike {
   /** The database changes undoing this run would reverse. */
   migrations: string[];
   abandoned?: AbandonedPackage[];
-  /** False once Flarum itself has changed since the run: Undo is not offered. */
+  /** False when there is nothing to undo, or it can't be undone any more: Undo is not offered. */
   undoable?: boolean;
+  /** Why it can't be undone any more, already translated. */
+  undoRefused?: string | null;
 }
 
 export interface AbandonedPackage {

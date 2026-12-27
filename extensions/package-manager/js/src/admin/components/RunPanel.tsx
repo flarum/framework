@@ -29,6 +29,7 @@ const STEPS = [
   'assets',
   'caches',
   'code_cache',
+  'other_extensions',
   'check_the_site_again',
   'tidy_the_trash',
 ];
@@ -294,6 +295,8 @@ export default class RunPanel extends Component<RunPanelAttrs> {
     const items = new ItemList<Mithril.Children>();
 
     if (this.attrs.rollbackNote) items.add('rollback', this.notice(this.attrs.rollbackNote), 60);
+
+    if (run.undoRefused) items.add('undoRefused', this.notice(run.undoRefused, 'info'), 55);
 
     if (runIsOver(run)) return items;
 
@@ -567,9 +570,11 @@ export default class RunPanel extends Component<RunPanelAttrs> {
    */
   protected watch() {
     app
-      .request<StatePayload>({
+      .request<Omit<StatePayload, 'host'>>({
         method: 'GET',
         url: app.forum.attribute('apiUrl') + '/extension-manager/state',
+        // The host's report can be slow, and isn't read here.
+        params: { host: 0 },
         errorHandler: (e: RequestError) => this.pollFailed(e),
       })
       .then((data) => {

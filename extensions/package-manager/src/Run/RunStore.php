@@ -43,6 +43,7 @@ class RunStore
         protected TranslatorInterface $translator,
         protected string $dir,
         protected ?string $vendorDir = null,
+        protected ?string $installPath = null,
     ) {
     }
 
@@ -64,63 +65,121 @@ class RunStore
         return $version[1].(preg_match("/'reference'\\s*=>\\s*'([^']+)'/", $core[1], $reference) ? '#'.$reference[1] : '');
     }
 
-    /**
-     * Whether Undo may be offered for this run.
-     *
-     * Only for a finished or failed run that left something to undo, and only
-     * while Flarum is the version the run last saw: putting a run's files back
-     * after the core has moved under it (by hand, say, which records no
-     * version) puts extensions written for the old core onto the new one.
-     */
+    /** Finished or failed, and not undone. */
+    protected function hasEnded(Run $run): bool
+    {
+        return in_array($run->state, [Run::DONE, Run::FAILED], true);
+    }
+
     public function undoable(Run $run): bool
     {
-        if (! in_array($run->state, [Run::DONE, Run::FAILED], true)) {
-            return false;
-        }
+        return $this->hasEnded($run) && $this->reasonNotUndoable($run) === null;
+    }
 
+    /**
+     * Why a finished or failed run cannot be undone, as the rollback request
+     * refuses it; null when it can be, or when it is still going.
+     */
+    public function whyNotUndoable(Run $run): ?RefusedException
+    {
+        $reason = $this->hasEnded($run) ? $this->reasonNotUndoable($run) : null;
+
+        return $reason === null ? null : new RefusedException($this->translator->trans('flarum-extension-manager.api.'.$reason[0]), $reason[1]);
+    }
+
+    /**
+     * Only a run that left something to undo can be undone, and only while
+     * Flarum is the version the run last saw: putting a run's files back after
+     * the core has moved under it (by hand, say, which records no version)
+     * puts extensions written for the old core onto the new one.
+     *
+     * @return array{string, string}|null the message's key and the refusal's type
+     */
+    protected function reasonNotUndoable(Run $run): ?array
+    {
         $work = $this->dir().'/'.$run->id;
 
-        // Nothing was saved to go back to, or vendor/ was put right by hand since.
-        if ((! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl')) || is_file($work.'/'.SwapFinisher::ABANDONED)) {
-            return false;
+        // vendor/ was put right by hand since.
+        if (is_file($work.'/'.SwapFinisher::ABANDONED)) {
+            return ['run.repaired_by_hand', 'repaired_by_hand'];
+        }
+
+        if (! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl')) {
+            return ['rollback.nothing_changed', 'nothing_to_roll_back'];
         }
 
         if (self::putBackWhenStopped($work)) {
-            return false;
+            return ['rollback.put_back_when_stopped', 'nothing_to_roll_back'];
         }
 
+        return ($run->state === Run::DONE ? $this->reasonNothingMoved($run) : null)
+            ?? ($this->coreHasChanged($run) ? ['rollback.core_changed', 'core_changed'] : null)
+            ?? ($this->lockHasChanged($run) ? ['rollback.lock_changed', 'manifests_changed'] : null);
+    }
+
+    /**
+     * Undoing a finished run that moved no package only puts the manifests back,
+     * so it must have changed what composer.json requires (Composer refreshing
+     * the lock is not worth undoing), and nobody may have changed them since.
+     *
+     * @return array{string, string}|null
+     */
+    protected function reasonNothingMoved(Run $run): ?array
+    {
+        $plan = $this->readFor($run->id, 'plan.json');
+
+        if (($plan['changes'] ?? null) !== []) {
+            return null;
+        }
+
+        $live = $this->installPath === null ? null : SavedManifests::hashes($this->installPath);
+        // Not recorded by a run of 2.1.0 or earlier.
+        $left = $plan['manifests'] ?? $live;
+
+        if (! is_array($left)) {
+            return null;
+        }
+
+        if (($left['composer.json'] ?? null) === SavedManifests::savedHashes($this->dir().'/'.$run->id)['composer.json']) {
+            return ['rollback.nothing_moved', 'nothing_to_roll_back'];
+        }
+
+        return $live !== null && $live !== $left
+            ? ['rollback.manifests_changed', 'manifests_changed']
+            : null;
+    }
+
+    protected function coreHasChanged(Run $run): bool
+    {
         if ($this->vendorDir === null) {
-            return true;
+            return false;
         }
 
         $recorded = @file_get_contents($this->path($run->id).'.core');
         $current = self::coreVersion($this->vendorDir);
 
         // A record without the commit was written before it was kept: the version alone.
-        return is_string($recorded) && $current !== null
-            && ($recorded === $current || (! str_contains($recorded, '#') && $recorded === strstr($current, '#', true)));
+        return ! is_string($recorded) || $current === null
+            || ($recorded !== $current && (str_contains($recorded, '#') || $recorded !== strstr($current, '#', true)));
     }
 
     /**
-     * Why a finished or failed run cannot be undone, as the rollback request
-     * refuses it; null when it can be, or when it is still going. Everything
-     * that offers or suggests Undo (the screen, the rollback request, the
-     * console) asks this or undoable(), so they never disagree.
+     * Whether composer.lock was written again since the run: the saved one would
+     * no longer describe what is in vendor/. Finding the saved one live is no
+     * obstacle, as an undo that was cut off can have put it back already.
      */
-    public function whyNotUndoable(Run $run): ?RefusedException
+    protected function lockHasChanged(Run $run): bool
     {
-        if (! in_array($run->state, [Run::DONE, Run::FAILED], true) || $this->undoable($run)) {
-            return null;
+        $written = $this->readFor($run->id, 'plan.json')['manifests']['composer.lock'] ?? null;
+
+        // Not recorded by a run of 2.1.0 or earlier, or one stopped before it had a plan.
+        if ($this->installPath === null || $written === null) {
+            return false;
         }
 
-        $work = $this->dir().'/'.$run->id;
+        $live = SavedManifests::hashes($this->installPath)['composer.lock'];
 
-        return match (true) {
-            is_file($work.'/'.SwapFinisher::ABANDONED) => new RefusedException($this->translator->trans('flarum-extension-manager.api.run.repaired_by_hand'), 'repaired_by_hand'),
-            ! is_file($work.'/composer.lock.before') && ! is_file($work.'/journal.jsonl') => new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.nothing_changed'), 'nothing_to_roll_back'),
-            self::putBackWhenStopped($work) => new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.put_back_when_stopped'), 'nothing_to_roll_back'),
-            default => new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.core_changed'), 'core_changed'),
-        };
+        return $live !== $written && $live !== SavedManifests::savedHashes($this->dir().'/'.$run->id)['composer.lock'];
     }
 
     /**
@@ -177,7 +236,7 @@ class RunStore
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.state_write_failed', ['path' => $path]), 'file_unwritable', 500);
         }
 
-        // What undoable() compares against, for the runs it is asked about; see there.
+        // What coreHasChanged() compares against.
         // Before the record: if this stops once that says finished, nothing comes back to add it.
         if ($this->vendorDir !== null && $run->isFinished() && ($core = self::coreVersion($this->vendorDir)) !== null) {
             @file_put_contents($path.'.core', $core);
@@ -409,12 +468,15 @@ class RunStore
 
         $migrations = $this->readFor($run->id, 'migrations.json');
         $plan = $this->readFor($run->id, 'plan.json');
+        $refusal = $this->whyNotUndoable($run);
 
         return $run->toArray() + $this->asked($run->id) + [
             // The database changes undoing would reverse; see MigrationLedger.
             'migrations' => array_values(array_map(fn ($m): string => (string) ($m['migration'] ?? ''), $migrations)),
             'abandoned' => array_values(array_filter((array) ($plan['abandoned'] ?? []), fn ($a): bool => is_array($a) && is_string($a['package'] ?? null))),
-            'undoable' => $this->undoable($run),
+            'undoable' => $refusal === null && $this->hasEnded($run),
+            // Not where there was nothing to undo, or where the run's own error says the same.
+            'undoRefused' => $refusal === null || in_array($refusal->getType(), ['nothing_to_roll_back', 'repaired_by_hand'], true) ? null : $refusal->getMessage(),
         ];
     }
 

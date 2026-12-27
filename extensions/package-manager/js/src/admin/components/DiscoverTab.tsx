@@ -14,7 +14,7 @@ import type Mithril from 'mithril';
 import keyedItems from '../keyedItems';
 
 interface Category {
-  /** '' for everything; the rest are the keys of Packagist::CATEGORIES. */
+  /** '' for everything; the rest are ids the server knows (Packagist::CATEGORIES, or another extension's). */
   id: string;
   label: Mithril.Children;
 }
@@ -41,7 +41,7 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
   }
 
   protected query = '';
-  /** '' is everything; the rest are the keys of Packagist::CATEGORIES. */
+  /** '' is everything; the rest are ids the server knows (Packagist::CATEGORIES, or another extension's). */
   protected category = '';
   protected searching = false;
   protected searched = false;

@@ -11,6 +11,7 @@ use Flarum\Audit\Extend\Audit;
 use Flarum\Extend;
 use Flarum\ExtensionManager\Api\Controller;
 use Flarum\ExtensionManager\AuditIntegration;
+use Flarum\ExtensionManager\Console\AfterUpdateCommand;
 use Flarum\ExtensionManager\Console\CheckCommand;
 use Flarum\ExtensionManager\Console\PruneCommand;
 use Flarum\ExtensionManager\Console\RebuildAssetsCommand;
@@ -48,6 +49,7 @@ return [
          */
         ->command(UpdateCommand::class)
         ->command(StatusCommand::class)
+        ->command(AfterUpdateCommand::class)
         /*
          * Daily, and cheap enough to mean it. This is one HTTP call per
          * installed package with no Composer involved — a resolve on a schedule

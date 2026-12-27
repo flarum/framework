@@ -20,6 +20,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class StickyExcerptTest extends TestCase
 {
@@ -165,6 +166,35 @@ class StickyExcerptTest extends TestCase
         $this->assertSame(
             'Hi @admin and admin',
             $this->excerptFor('<r><p>Hi <USERMENTION id="1" username="toby">@toby</USERMENTION> and <POSTMENTION discussionid="1" id="2" number="2" username="toby">@toby#2</POSTMENTION></p></r>')
+        );
+    }
+
+    #[Test]
+    #[TestWith(['Imported text, never parsed & saved as it was'])]
+    #[TestWith(['<r><p>Cut off <B><s>**</s>half'])]
+    #[TestWith([' '])]
+    public function a_first_post_that_cannot_be_read_has_an_empty_excerpt(string $content): void
+    {
+        $this->assertSame('', $this->excerptFor($content));
+    }
+
+    #[Test]
+    #[TestWith(['<s>These rules no longer apply</s>', 'These rules no longer apply'])]
+    #[TestWith(['<USERMENTION id="1">@admin</USERMENTION>', '@admin'])]
+    public function a_first_post_imported_without_the_usual_root_element_keeps_its_text(string $content, string $excerpt): void
+    {
+        $this->assertSame($excerpt, $this->excerptFor($content));
+    }
+
+    #[Test]
+    public function a_first_post_that_cannot_be_read_leaves_other_excerpts_alone(): void
+    {
+        $this->database()->table('discussions')->where('id', 2)->update(['is_sticky' => true]);
+        $this->database()->table('posts')->where('id', 2)->update(['content' => 'Imported <USERMENTION id="2"> & never parsed']);
+
+        $this->assertSame(
+            'Hi @admin',
+            $this->excerptFor('<r><p>Hi <USERMENTION displayname="Karl" id="1">@"Karl"#1</USERMENTION></p></r>')
         );
     }
 

@@ -134,6 +134,8 @@ class Applier
             $seq = $this->journal->begin([
                 'change' => $change->toArray(),
                 'trash' => $change->trashName(),
+                // Nothing to stash, so nothing for a rollback to look for: a metapackage Composer installed has no folder.
+                'absent' => $change->op !== Change::ADD && ! is_dir($this->path($this->vendorDir, $change->relativePath())),
             ]);
         }
 

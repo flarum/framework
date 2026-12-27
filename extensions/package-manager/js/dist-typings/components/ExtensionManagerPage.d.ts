@@ -95,6 +95,11 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
      * been dismissed.
      */
     undoableFromHistory(): string | null;
+    /** The latest run and why it cannot be undone, where History would otherwise offer it. */
+    undoRefusedInHistory(): {
+        id: string;
+        reason: string;
+    } | null;
     rollBackFromHistory(): void;
     /**
      * @param mode 'install' adds a package that is not here yet: `composer update`

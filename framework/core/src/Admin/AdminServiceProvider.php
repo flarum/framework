@@ -77,7 +77,7 @@ class AdminServiceProvider extends AbstractServiceProvider
         });
 
         $this->container->bind('flarum.admin.frame_ancestors', function (Container $container): FrameAncestorsHeader {
-            return new HttpMiddleware\FrameAncestorsHeader(
+            return new FrameAncestorsHeader(
                 $container->make('flarum.config'),
                 $container->make('flarum.admin.frame_ancestors_routes')
             );
@@ -88,7 +88,7 @@ class AdminServiceProvider extends AbstractServiceProvider
             // never reach it; send the same no-store header from the formatter.
             $viewFormatter = $container->make(ViewFormatter::class, ['cacheControl' => 'max-age=0, no-store']);
 
-            return new HttpMiddleware\HandleErrors(
+            return new HandleErrors(
                 $container->make(Registry::class),
                 $container['flarum.config']->inDebugMode() ? $container->make(WhoopsFormatter::class, ['viewFormatter' => $viewFormatter]) : $viewFormatter,
                 $container->tagged(Reporter::class)
@@ -96,7 +96,7 @@ class AdminServiceProvider extends AbstractServiceProvider
         });
 
         $this->container->bind('flarum.admin.route_resolver', function (Container $container): ResolveRoute {
-            return new HttpMiddleware\ResolveRoute($container->make('flarum.admin.routes'));
+            return new ResolveRoute($container->make('flarum.admin.routes'));
         });
 
         $this->container->singleton('flarum.admin.handler', function (Container $container): MiddlewarePipe {

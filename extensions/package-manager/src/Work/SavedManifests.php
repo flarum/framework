@@ -38,8 +38,9 @@ class SavedManifests
 
     /**
      * Written in the run's work directory once its manifests have been put
-     * back: the hash of each live file as the restore left it. Removed before
-     * an attempt changes them again (startFrom()).
+     * back: the hash of each live file as the restore left it, without those a
+     * later start left alone as somebody's edit. Removed before an attempt
+     * changes them again (startFrom()).
      */
     public const RESTORED = 'manifests.restored';
 
@@ -68,6 +69,9 @@ class SavedManifests
         // record would hide Undo (RunStore::putBackWhenStopped()) while the new
         // manifests are live.
         self::forget($translator, $workDir);
+
+        // Its hashes are of an earlier attempt's manifests: see RunStore::lockHasChanged().
+        @unlink($workDir.'/plan.json');
     }
 
     /**
@@ -112,7 +116,7 @@ class SavedManifests
     public static function restore(string $workDir, string $installPath): array
     {
         $done = self::putBack($workDir, $installPath);
-        self::remember($workDir, $installPath);
+        self::remember($workDir, self::hashes($installPath));
 
         return $done;
     }
@@ -135,8 +139,9 @@ class SavedManifests
      * after that alone (a repository added on the configuration screen) is
      * kept while the lock still goes back.
      *
-     * Either way it is done once: what this leaves is remembered, and a later
-     * start only touches a file still exactly as this left it.
+     * Either way it is done once: the files this puts back are remembered, and
+     * a later start only touches one still exactly as this left it. An edit it
+     * keeps is not remembered, so later starts leave it alone too.
      *
      * @return list<string> the files that were put back
      */
@@ -173,14 +178,16 @@ class SavedManifests
                     return [];
                 }
 
-                continue;
+                if (self::hash($live) !== self::hash($workDir.'/'.$file.'.before')) {
+                    continue;
+                }
             }
 
             $files[] = $file;
         }
 
         $done = self::putBack($workDir, $installPath, $files);
-        self::remember($workDir, $installPath);
+        self::remember($workDir, array_intersect_key(self::hashes($installPath), array_flip($files)) + ($left ?? []));
 
         return $done;
     }
@@ -260,15 +267,33 @@ class SavedManifests
         return true;
     }
 
-    /** What the live manifests are now, written down in the run's work directory. */
-    protected static function remember(string $workDir, string $installPath): void
+    /** @return array<string,string|null> what the live manifests are now */
+    public static function hashes(string $installPath): array
+    {
+        return self::hashAll($installPath);
+    }
+
+    /** @return array<string,string|null> what they were before the run, from its saved copies */
+    public static function savedHashes(string $workDir): array
+    {
+        return self::hashAll($workDir, '.before');
+    }
+
+    /** @return array<string,string|null> */
+    protected static function hashAll(string $dir, string $suffix = ''): array
     {
         $hashes = [];
 
         foreach (self::FILES as $file) {
-            $hashes[$file] = self::hash($installPath.'/'.$file);
+            $hashes[$file] = self::hash($dir.'/'.$file.$suffix);
         }
 
+        return $hashes;
+    }
+
+    /** @param array<string,string|null> $hashes see RESTORED */
+    protected static function remember(string $workDir, array $hashes): void
+    {
         @file_put_contents($workDir.'/'.self::RESTORED, json_encode($hashes));
     }
 

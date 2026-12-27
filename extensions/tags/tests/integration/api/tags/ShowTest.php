@@ -250,16 +250,20 @@ class ShowTest extends TestCase
     }
 
     #[Test]
-    public function stored_slug_is_not_exposed_to_users_without_edit_permission(): void
+    public function members_see_the_stored_slug_which_is_what_mentions_are_written_with(): void
     {
+        $this->setting('slug_driver_'.Tag::class, 'id_with_slug');
+
         $response = $this->send(
-            $this->request('GET', '/api/tags/primary-1', ['authenticatedAs' => 2])
+            $this->request('GET', '/api/tags/1', ['authenticatedAs' => 2])
         );
 
         $this->assertSame(200, $response->getStatusCode());
 
         $attributes = json_decode($response->getBody()->getContents(), true)['data']['attributes'];
-        $this->assertArrayNotHasKey('storedSlug', $attributes);
+
+        $this->assertSame('1-primary-1', $attributes['slug']);
+        $this->assertSame('primary-1', $attributes['storedSlug']);
     }
 
     #[Test]

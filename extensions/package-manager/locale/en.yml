@@ -252,6 +252,7 @@ flarum-extension-manager:
         assets: Publishing assets
         caches: Clearing caches
         code_cache: Clearing PHP's code cache
+        other_extensions: Letting other extensions finish
         check_the_site_again: Checking the site again
         tidy_the_trash: Tidying old copies
       failed_at: "It stopped during: {step}"
@@ -600,6 +601,13 @@ flarum-extension-manager:
       abandoned_replaced: "{package} is abandoned; use {replacement} instead."
       advice_memory: "Ask your host to raise memory_limit for this site (256 MB is plenty), or update fewer extensions at once."
       advice_time: "Composer keeps what it downloads, so pressing Update again later often gets further. If it keeps stopping, ask your host to raise max_execution_time for this site (120 seconds is plenty), or to allow proc_open so Composer can run in its own process."
+      after_update_cut_off: "{command} was started, but the update was interrupted before its result was known. It isn't started again."
+      after_update_failed: "{command} failed. The update is still in place."
+      after_update_none: "No other extension has anything left to run."
+      after_update_ran: "Ran {command}."
+      after_update_unknown: "Whether other extensions have anything to run could not be found out. The update is still in place."
+      after_update_unreadable: "{path} could not be read."
+      after_update_unwritable: "{path} could not be written, so no other extension's command is started after this. The update is still in place."
       and_more: ", and {count} more"
       assets_published: "Assets published"
       autoloader_copy_failed: "Could not save a copy of the autoloader, so Composer was not run."
@@ -734,6 +742,7 @@ flarum-extension-manager:
       no_answer: "The site did not answer at all ({error})."
       no_response: "no response"
     capability:
+      check_broken: "The check \"{id}\" could not be made"
       disk_free: "Disk: {gb} GB free"
       disk_unknown: "Disk: unknown"
       disk_why: "The previous version of anything replaced is kept so you can roll back. That needs room for what changed, not for a second copy of everything."
@@ -750,6 +759,7 @@ flarum-extension-manager:
       opcache_restart: "This host never re-reads changed files and the cache cannot be cleared from here, so PHP-FPM has to be restarted for an update to take effect."
       summary_full: "Everything works on this host. An update keeps the previous version of everything it replaces, so it can be undone."
       summary_none: "This host does not have enough memory for Composer to work out what an update involves. Everything else is ready — ask your host to raise memory_limit to 256 MB."
+      summary_refused: "Nothing can be installed, updated or removed at the moment. {reason}"
       summary_targeted: "You can update extensions one at a time here. Updating Flarum itself needs a little more memory than this host allows."
       time_limit: "Execution limit: {seconds} seconds"
       time_limit_why: "Not a problem. The Extension Manager does one small step per request, so an update that takes ten minutes still finishes on a host that cuts every request at {seconds} seconds."
@@ -823,10 +833,13 @@ flarum-extension-manager:
       busy: "This update is still working on a step, so it can't be rolled back yet. Try again in a minute."
       copies_gone: "This update can't be undone: the copies of {packages} from before it are no longer there."
       core_changed: "Flarum itself has been updated since this update ran, so it can't be undone: its old files were written for the previous Flarum."
+      lock_changed: "Composer has changed this forum's packages since this update ran, so it can't be undone here: composer.lock would no longer match what is installed. To go back, use Composer to require the versions you want."
+      manifests_changed: "composer.json or composer.lock has been changed since this update ran, so it can't be undone: that would overwrite the change."
       move_aside_failed: "Could not move {path} aside during rollback"
       nothing: "There is nothing to roll back."
       newer_run: "Another update has started since, so nothing was undone. Reload the page to see it."
       not_writable: "Nothing was undone: the web server's user cannot move these folders, usually because a command was run as root. Give them back to it, then try again:\n{paths}"
+      nothing_moved: "That update found nothing to change, so there is nothing to undo."
       nothing_changed: "That update never got as far as changing anything, so there is nothing to undo."
       put_back_when_stopped: "That update stopped before changing any files, and composer.json and composer.lock have been put back, so there is nothing to undo."
       put_back_failed: "Could not put {file} back from {from}"

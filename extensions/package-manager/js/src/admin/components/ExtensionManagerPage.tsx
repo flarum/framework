@@ -309,6 +309,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       history: this.history,
       installed: this.installed,
       undoable: this.undoableFromHistory(),
+      undoRefused: this.undoRefusedInHistory(),
       rollingBack: this.rollingBack,
       onundo: () => this.rollBackFromHistory(),
     });
@@ -425,6 +426,13 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     const run = this.run;
 
     return run && !this.showingRun() && (run.state === 'failed' || run.state === 'done') && run.undoable !== false ? run.id : null;
+  }
+
+  /** The latest run and why it cannot be undone, where History would otherwise offer it. */
+  undoRefusedInHistory(): { id: string; reason: string } | null {
+    const run = this.run;
+
+    return run?.undoRefused && !this.showingRun() ? { id: run.id, reason: run.undoRefused } : null;
   }
 
   rollBackFromHistory() {

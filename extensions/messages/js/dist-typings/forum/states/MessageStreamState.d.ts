@@ -41,6 +41,11 @@ export default class MessageStreamState<P extends MessageStreamParams = MessageS
      * held, so there is nothing to fetch.
      */
     catchUp(): Promise<void>;
+    /**
+     * Starts over from the newest messages. A refresh() of a conversation opened
+     * from a permalink returns to the permalinked message instead.
+     */
+    loadNewest(): Promise<void>;
     /** As many messages as the forum gives in one answer. */
     static REFRESH_BATCH: number;
     /**

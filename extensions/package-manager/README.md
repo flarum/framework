@@ -77,7 +77,7 @@ console entry that ends the whole class of it — see below.
 | | what follows |
 |---|---|
 | install an extension | everything below, and core migrates and publishes assets when you *enable* it |
-| update an extension | migrations, assets, caches, formatter, code cache, health check |
+| update an extension | migrations, assets, caches, formatter, code cache, other extensions' commands, health check |
 | update Flarum itself | all of the above |
 | PHP's compiled-code cache | waited for, then cleared |
 | is the site still up afterwards | checked, and rolled back if not |
@@ -93,7 +93,7 @@ When the website's PHP cannot start another program (`proc_open` in `disable_fun
 - Composer shares the request's memory and time. The Extension Manager lifts both while Composer runs where the host allows, and puts them back afterwards.
 - The first update on a cold Composer cache is slow. Measured on a forum with 346 packages and 22 private GitHub repositories: about 145 seconds cold, 27 warm. If the host or the web server cuts the request short, nothing is changed: composer.json and composer.lock are put back, and the next poll of the Extension Manager page tries again (up to six times), each time with more of Composer's cache already downloaded.
 - Git cannot run, so a Git source Composer would need git for is refused before anything changes, with the fix named: add a GitHub token under **Sources** so Composer reads the repository through GitHub's API, or serve the package from a Composer repository. Repositories marked `"no-api": true` always need git.
-- Migrations, asset publishing and cache clearing run through Flarum's own console inside a fresh request after the swap, once PHP's compiled-code cache has let go of the old files. A queue worker leaves those steps to the admin page, so keep it open until the update finishes.
+- Migrations, asset publishing, cache clearing and other extensions' commands run through Flarum's own console inside a fresh request after the swap, once PHP's compiled-code cache has let go of the old files. A queue worker leaves those steps to the admin page, so keep it open until the update finishes.
 
 ## Troubleshooting: the Extension Manager says it can't run Composer in its own process
 
@@ -216,6 +216,80 @@ the ordinary timestamp check picks it up in seconds.
 **It does not delete your data when you remove an extension.** Tables and
 settings stay. It is the reversible choice.
 
+## Extending it
+
+Other extensions can add to the Extension Manager with its extender, in a
+`Conditional`, as it may not be there. An older Extension Manager doesn't have the
+extender, so add `"flarum/extension-manager": "<2.1.1"` to `conflict` in your
+`composer.json`.
+
+```php
+(new Extend\Conditional())
+    ->whenExtensionEnabled('flarum-extension-manager', fn () => [
+        (new \Flarum\ExtensionManager\Extend\ExtensionManager())
+            ->hostCheck('acme-backups', BackupCheck::class)
+            ->afterUpdate('acme:purge-cdn')
+            ->category('acme-chat', tags: ['chat', 'messages']),
+    ]),
+```
+
+**`hostCheck()`** adds a row under **This host**. The class implements
+`Host\HostCheck` and is built by the container:
+
+```php
+class BackupCheck implements HostCheck
+{
+    public function __construct(protected Backups $backups, protected TranslatorInterface $translator)
+    {
+    }
+
+    public function check(): HostCheckResult
+    {
+        return $this->backups->isRecent()
+            ? HostCheckResult::ok($this->translator->trans('acme-backups.admin.recent'), $this->translator->trans('acme-backups.admin.recent_why'))
+            : HostCheckResult::refuse($this->translator->trans('acme-backups.admin.old'), $this->translator->trans('acme-backups.admin.old_why'));
+    }
+}
+```
+
+`ok()` and `warning()` only show a row. `refuse()` also stops anything from being
+installed, updated or removed, and gives its reason to whoever tries, on the
+command line too. It is asked each time the page loads and before every update,
+and the page waits for it: keep it quick, and cache what isn't. An update already
+started isn't checked again, and Undo is never refused. A check that throws is
+shown as a warning and refuses nothing.
+
+**`afterUpdate()`** runs a console command, registered with `Extend\Console`,
+after every install, update and removal: once the files, database and caches are
+in place, and before the forum is checked. Give its name, without arguments. It
+starts on the new code, isn't asked anything, and is started at most once per
+update, so one the host cuts off isn't tried again. After ten minutes it is
+stopped. If it fails, the update's log says so and the update stands. On a host
+that can't start separate processes and never re-reads changed PHP files, it can
+still get the old code, as migrations can. It isn't run when an update is undone;
+listen for `Event\RunRolledBack` for that. The other events in
+`Flarum\ExtensionManager\Event` say when a run starts, finishes, fails or is
+stopped.
+
+**`category()`** tells the server what a category in **Find extensions** adds to
+the search. Add its tab in JavaScript, with the same id:
+
+```js
+extend('ext:flarum/extension-manager/admin/components/DiscoverTab', 'categoryItems', (items) => {
+  items.add('acme-chat', { id: 'acme-chat', label: app.translator.trans('acme-chat.admin.category') });
+});
+```
+
+The Packagist search (`Discover\Packagist`), the check for newer versions
+(`Work\UpdateCheck`) and the report on the host (`Host\Capability`) come from the
+container, so a subclass can take their place with `$this->container->bind()` in a
+service provider. List `flarum/extension-manager` under `optional-dependencies` in
+your `composer.json`, so that yours is loaded after it. The other classes read the
+saved check with `UpdateCheck::cached()`, so override that one to offer different
+versions.
+
+How an update is planned, downloaded and swapped in is not open to other
+extensions: undoing it depends on every step.
 ## Tests
 
 ```bash
