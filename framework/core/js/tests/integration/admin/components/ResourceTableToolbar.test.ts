@@ -575,13 +575,24 @@ describe('ResourceTable toolbar', () => {
 
   describe('the keyboard focus in an open menu whose records change', () => {
     let root: HTMLElement;
-    let answers: { resolve: (ids: string[]) => void; reject: (error: unknown) => void }[];
+    let answers: { resolve: (ids: string[], next?: boolean) => void; reject: (error: unknown) => void }[];
 
     class ManyOwners extends ResourceDefinition<Gadget> {
       filters(): ItemList<Filter> {
         const filters = super.filters();
 
         patchFilter(filters, 'owner', { input: { type: 'relation', related: 'owners', multiple: true } });
+
+        return filters;
+      }
+    }
+
+    /** Has a relationship filter above the one of the owners. */
+    class TwoRelations extends ResourceDefinition<Gadget> {
+      filters(): ItemList<Filter> {
+        const filters = super.filters();
+
+        patchFilter(filters, 'status', { input: { type: 'relation', related: 'owners' } });
 
         return filters;
       }
@@ -600,8 +611,10 @@ describe('ResourceTable toolbar', () => {
 
         return new Promise((resolve, reject) => {
           answers.push({
-            resolve: (ids) =>
-              resolve(results(ids.map((id) => app.store.pushObject({ type: 'owners', id, attributes: { name: `Owner ${id}` } } as any)!))),
+            resolve: (ids, next) => {
+              const records = ids.map((id) => app.store.pushObject({ type: 'owners', id, attributes: { name: `Owner ${id}` } } as any)!);
+              resolve(Object.assign(records, { payload: { links: next ? { next: '…' } : {} } }));
+            },
             reject,
           });
         });
@@ -627,8 +640,8 @@ describe('ResourceTable toolbar', () => {
       await nextFrame();
     }
 
-    async function load(ids: string[]) {
-      answers.at(-1)!.resolve(ids);
+    async function load(ids: string[], next?: boolean) {
+      answers.at(-1)!.resolve(ids, next);
       await nextFrame();
     }
 
@@ -698,12 +711,12 @@ describe('ResourceTable toolbar', () => {
         delete (Element.prototype as Partial<Element>).scrollIntoView;
       });
 
-      function scrollChoiceTo(y: number) {
-        menu.scrollTop += top(choice) - y;
+      function scrollTo(y: number, control: HTMLElement = choice) {
+        menu.scrollTop += top(control) - y;
       }
 
       test('stays in view when the records arrive above it', async () => {
-        scrollChoiceTo(80);
+        scrollTo(80);
 
         await load(Array.from({ length: 12 }, (_, index) => String(index + 1)));
 
@@ -715,13 +728,41 @@ describe('ResourceTable toolbar', () => {
         ['out of view, when the records arrive above it', HEIGHT + ROW, ['7', '8', '9']],
         ['half out of view, when a redraw moves nothing', -ROW / 2, ['7']],
       ])('does not scroll back a choice that the admin scrolled %s', async (_, y, ids) => {
-        scrollChoiceTo(y);
+        scrollTo(y);
         const { scrollTop } = menu;
 
         await load(ids);
 
         expect(owner(ids[0])).not.toBeNull();
         expect(menu.scrollTop).toBe(scrollTop);
+      });
+
+      test('does not scroll when the page of a pressed "Load more" arrives', async () => {
+        await load(['1', '2', '3', '4', '5'], true);
+        const more = group('owner', '.ResourceTable-filterMore');
+        scrollTo(HEIGHT - ROW, more);
+        const { scrollTop } = menu;
+
+        await press(more);
+        await load(['6', '7'], true);
+
+        expect(owner('6')).not.toBeNull();
+        expect(menu.scrollTop).toBe(scrollTop);
+      });
+
+      test('keeps a "Load more" that is not loading in view when the records of another filter arrive above it', async () => {
+        await openMenu(new TwoRelations('gadgets'));
+        await load(['1'], true);
+        const more = group('owner', '.ResourceTable-filterMore');
+        menu = more.closest<HTMLElement>('.Dropdown-menu')!;
+        more.focus();
+        scrollTo(HEIGHT - ROW, more);
+
+        answers.at(-2)!.resolve(['2', '3', '4']);
+        await nextFrame();
+
+        expect(group('status', 'button[data-value="2"]')).not.toBeNull();
+        expect(top(more)).toBe(HEIGHT - ROW);
       });
     });
 
