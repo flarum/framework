@@ -18,6 +18,7 @@ use Flarum\Tags\Tag;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -199,6 +200,61 @@ class TagPageSizeTest extends TestCase
             'next' => "$url?page=3",
             'canonical' => "$url?page=2",
         ], $this->head('/t/'.rawurlencode('标签'), 2)['links']);
+    }
+
+    /**
+     * @return string[] The previous and next links in the content shown without JavaScript.
+     */
+    protected function contentPaginationLinks(string $path, int $page): array
+    {
+        $response = $this->send(
+            $this->request('GET', $path)->withQueryParams(['page' => $page])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        preg_match_all('/<a href="([^"]*\?page=\d+)">/', (string) $response->getBody(), $links);
+
+        return array_map(html_entity_decode(...), $links[1]);
+    }
+
+    #[Test]
+    #[DataProvider('slugs')]
+    public function the_pagination_links_in_the_content_lead_to_the_tags_own_pages(?string $driver, string $slug, string $expected)
+    {
+        if ($driver) {
+            $this->setting('slug_driver_'.Tag::class, $driver);
+        }
+
+        $this->app();
+        Tag::query()->whereKey(1)->update(['slug' => $slug]);
+
+        $links = $this->contentPaginationLinks("/t/$expected", 2);
+
+        $this->assertEquals([
+            "http://localhost/t/$expected?page=1",
+            "http://localhost/t/$expected?page=3",
+        ], $links);
+
+        foreach ($links as $link) {
+            parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
+
+            $response = $this->send(
+                $this->request('GET', (string) parse_url($link, PHP_URL_PATH))->withQueryParams($query)
+            );
+
+            $this->assertEquals(200, $response->getStatusCode(), $link);
+        }
+    }
+
+    public static function slugs(): array
+    {
+        return [
+            'default driver' => [null, 'plain', 'plain'],
+            'id_with_slug driver' => ['id_with_slug', 'plain', '1-plain'],
+            'URL syntax in the slug' => [null, 'c#?%', 'c%23%3F%25'],
+            'non-ASCII slug' => [null, '标签', '%E6%A0%87%E7%AD%BE'],
+        ];
     }
 
     #[Test]
