@@ -51,17 +51,24 @@ export default class DiscussionList extends Component {
     let position = 0;
 
     return (
-      <div className={classList('DiscussionList', { 'DiscussionList--searchResults': state.isSearchResults() })}>
-        <ul role="feed" aria-busy={isLoading} className="DiscussionList-discussions">
+      <div
+        className={classList('DiscussionList', { 'DiscussionList--searchResults': state.isSearchResults() })}
+        role="feed"
+        aria-busy={isLoading ? 'true' : 'false'}
+      >
+        {/* ARIA doesn't allow `feed` on a `ul`, and themes style the `ul` and `li`, so they stay, without a role. */}
+        <ul role="none" className="DiscussionList-discussions">
           {pages.map((discussions) =>
             discussions.map((discussion) => (
-              <li key={discussion.id()} data-id={discussion.id()} role="article" aria-setsize="-1" aria-posinset={++position}>
-                <DiscussionListItem discussion={discussion} params={params} />
+              <li key={discussion.id()} data-id={discussion.id()} role="none">
+                <DiscussionListItem discussion={discussion} params={params} feedPosition={++position} />
               </li>
             ))
           )}
         </ul>
-        <div className="DiscussionList-loadMore">{loading}</div>
+        <div className="DiscussionList-loadMore" role={loading ? 'article' : undefined}>
+          {loading}
+        </div>
       </div>
     );
   }
