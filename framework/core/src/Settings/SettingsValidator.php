@@ -23,6 +23,11 @@ use Illuminate\Validation\Validator;
 class SettingsValidator extends AbstractValidator
 {
     /**
+     * Far longer lengths fail every request: the dates they give are out of the database's range.
+     */
+    protected const MAX_SESSION_YEARS = 100;
+
+    /**
      * These rules apply to all attributes, alongside MaxSettingLength.
      */
     protected array $globalRules = [];
@@ -33,7 +38,18 @@ class SettingsValidator extends AbstractValidator
         EmailLogo::HEIGHT_KEY => ['integer', 'between:'.EmailLogo::MIN_DISPLAY_HEIGHT.','.EmailLogo::MAX_DISPLAY_HEIGHT],
         'search_min_length' => ['required', 'integer', 'min:1'],
         'app_start_page' => ['nullable'],
+        'session.lifetime' => ['integer', 'between:1,'.self::MAX_SESSION_YEARS * 365 * 24 * 60],
+        'database-queue.retries' => ['integer', 'min:1'],
+        'database-queue.memory' => ['integer', 'min:32'],
+        'database-queue.timeout' => ['integer', 'min:1'],
+        'database-queue.rest' => ['integer', 'min:0'],
+        'database-queue.backoff' => ['integer', 'min:0'],
     ];
+
+    /**
+     * For `session.tokens.<type>`: extensions can add token types.
+     */
+    protected array $tokenLifetimeRules = ['integer', 'between:0,'.self::MAX_SESSION_YEARS * 365 * 24 * 60 * 60];
 
     public function __construct(Factory $validator, TranslatorInterface $translator, protected Container $container)
     {
@@ -46,7 +62,9 @@ class SettingsValidator extends AbstractValidator
 
         // Apply attribute specific rules.
         foreach ($rules as $key => $value) {
-            $rules[$key] = array_merge($value, $this->rules[$key] ?? []);
+            $specific = str_starts_with($key, 'session.tokens.') ? $this->tokenLifetimeRules : [];
+
+            $rules[$key] = array_merge($value, $this->rules[$key] ?? $specific);
         }
 
         // Built only when it's saved: it looks at the forum's routes.
