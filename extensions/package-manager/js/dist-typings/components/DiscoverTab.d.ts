@@ -6,16 +6,10 @@ interface DiscoverAttrs extends ComponentAttrs {
     oninstall: (packageName: string) => void;
 }
 /**
- * Finding something to install.
+ * Finding something to install, with whether each result works with this
+ * forum's Flarum said before anything is pressed.
  *
- * The one thing this does that a bare Packagist search does not: it says
- * whether a result works with the Flarum you actually have, BEFORE you press
- * anything — not at install time, after the resolve, after the wait, and in the
- * form of a constraint error rather than a sentence.
- *
- * Verdicts arrive in a second request, so results appear immediately and the
- * badges fill in. Waiting on a dozen round trips before showing anything would
- * be the slower, worse version of the same screen.
+ * The verdicts come in a second request, so results don't wait for them.
  */
 export default class DiscoverTab extends Component<DiscoverAttrs> {
     /** One formatter for every card's download count; the locale does not change while the page is open. */
@@ -52,6 +46,7 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
     /** The pending debounce, so a new keystroke replaces it rather than adding to it. */
     protected typing: ReturnType<typeof setTimeout> | null;
     view(): JSX.Element;
+    typed(value: string): void;
     pickCategory(id: string): void;
     /**
      * A keystroke, considered.
@@ -80,14 +75,7 @@ export default class DiscoverTab extends Component<DiscoverAttrs> {
     /** A download count, abbreviated the way the forum's locale does it: 220K, 1.5M; 220 k, 1,5 M in French. */
     short(n: number): string;
     search(): void;
-    /**
-     * The next page, appended.
-     *
-     * Appended rather than replacing, because browsing is a scroll and losing
-     * what you already looked at to see more of it is the wrong trade. Each page
-     * costs its own compatibility pass, which is why they are fetched a page at a
-     * time rather than all 2306 at once.
-     */
+    /** The next page, appended to what is already on screen. */
     showMore(): void;
     checkCompat(names: string[], mine: number): void;
 }

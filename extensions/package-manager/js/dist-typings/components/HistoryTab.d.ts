@@ -8,10 +8,7 @@ export interface HistoryTabAttrs extends ComponentAttrs {
     rollingBack?: boolean;
     onundo?: () => void;
 }
-/**
- * What changed on this forum, and when — the "recently updated" list an app
- * store keeps. Read from storage/extension-manager/history.json (see History.php).
- */
+/** What changed on this forum, and when. */
 export default class HistoryTab extends Component<HistoryTabAttrs> {
     view(): JSX.Element;
     protected outcome(entry: HistoryEntry): string | any[];
