@@ -17,7 +17,7 @@ use Symfony\Component\Translation\MessageCatalogueInterface;
 
 class TranslatorReferenceResolutionTest extends TestCase
 {
-    private const DOMAIN = 'messages'.MessageCatalogueInterface::INTL_DOMAIN_SUFFIX;
+    private const string DOMAIN = 'messages'.MessageCatalogueInterface::INTL_DOMAIN_SUFFIX;
 
     private string $cacheDir;
 

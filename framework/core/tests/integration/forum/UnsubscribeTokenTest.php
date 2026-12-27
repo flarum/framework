@@ -22,8 +22,8 @@ class UnsubscribeTokenTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const FIRST_TOKEN = 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh';
-    private const SECOND_TOKEN = '123abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcde';
+    private const string FIRST_TOKEN = 'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh';
+    private const string SECOND_TOKEN = '123abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcde';
 
     protected function setUp(): void
     {

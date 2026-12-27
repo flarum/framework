@@ -24,7 +24,7 @@ require_once __DIR__.'/../../fixtures/AnimatedImages.php';
 
 class ImageResolutionTest extends TestCase
 {
-    private const FIXTURES = __DIR__.'/../../fixtures/assets/';
+    private const string FIXTURES = __DIR__.'/../../fixtures/assets/';
 
     private function assertResolution(int $frames, int $pixels, string $contents): void
     {

@@ -30,7 +30,7 @@ use Psr\Log\LoggerInterface;
 
 class AbandonedExtensionsFullMapTest extends TestCase
 {
-    private const LIST = [
+    private const array LIST = [
         'vendor/old-a' => ['replacement' => 'vendor/new-a'],
         'vendor/not-installed' => ['replacement' => 'vendor/new-b'],
     ];

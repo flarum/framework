@@ -33,7 +33,7 @@ final readonly class ImageResolution
      */
     public const MIN_FRAME_PIXELS = 200 * 200;
 
-    private const MAX_GIF_CODE_BITS = 12;
+    private const int MAX_GIF_CODE_BITS = 12;
 
     /**
      * Signatures ImageMagick looks for past the start of a file. One of these can
@@ -41,7 +41,7 @@ final readonly class ImageResolution
      *
      * @see https://github.com/ImageMagick/ImageMagick6/blob/6.9.11-60/magick/magic.c
      */
-    private const LATER_SIGNATURES = '/^(?:'
+    private const string LATER_SIGNATURES = '/^(?:'
         .'BM..(?:ftyp|\xe0\xa5)'
         .'|.{6}%!PS'
         .'|(?!RIFF).{8}WEBP'

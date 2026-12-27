@@ -20,7 +20,7 @@ use React\EventLoop\StreamSelectLoop;
 
 final class HttpRequestParserTest extends TestCase
 {
-    private const START = "POST /apps/1/events HTTP/1.1\r\nHost: localhost\r\n";
+    private const string START = "POST /apps/1/events HTTP/1.1\r\nHost: localhost\r\n";
 
     protected function setUp(): void
     {

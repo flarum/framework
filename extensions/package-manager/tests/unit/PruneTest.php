@@ -39,7 +39,7 @@ use RuntimeException;
  */
 final class PruneTest extends TestCase
 {
-    private const DAY = 86400;
+    private const int DAY = 86400;
 
     private string $dir;
     private string $mw;

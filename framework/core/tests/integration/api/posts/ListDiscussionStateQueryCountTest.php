@@ -37,7 +37,7 @@ class ListDiscussionStateQueryCountTest extends TestCase
      * Deliberately large so an N+1 produces many more `discussion_user` queries
      * than the single batched load.
      */
-    private const DISCUSSION_COUNT = 8;
+    private const int DISCUSSION_COUNT = 8;
 
     protected function setUp(): void
     {

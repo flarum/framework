@@ -18,7 +18,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class ProcessedByForeignKeyMigrationTest extends TestCase
 {
-    private const MIGRATION = __DIR__.'/../../migrations/2026_12_15_000001_null_processed_by_on_user_delete_in_gdpr_erasure_table.php';
+    private const string MIGRATION = __DIR__.'/../../migrations/2026_12_15_000001_null_processed_by_on_user_delete_in_gdpr_erasure_table.php';
 
     protected function setUp(): void
     {

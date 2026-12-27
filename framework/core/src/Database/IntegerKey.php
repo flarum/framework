@@ -21,9 +21,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class IntegerKey
 {
-    private const INT_MAX = '2147483647';
+    private const string INT_MAX = '2147483647';
 
-    private const BIGINT_MAX = '9223372036854775807';
+    private const string BIGINT_MAX = '9223372036854775807';
 
     public static function fits(Model $model, int|string $id, ?string $column = null): bool
     {

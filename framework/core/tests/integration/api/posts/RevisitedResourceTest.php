@@ -51,7 +51,7 @@ class RevisitedResourceTest extends TestCase
      * Below the repeated-query threshold, so a failure reports this test's own
      * assertion rather than the harness's N+1 detector.
      */
-    private const DISCUSSIONS = 4;
+    private const int DISCUSSIONS = 4;
 
     /**
      * Discussion id => the model instances its visibility check ran on.

@@ -24,24 +24,24 @@ class ListUsersLikedFilterTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const ADMIN = 1;
-    private const MEMBER = 2;
-    private const MODERATOR = 3;
-    private const AUTHOR = 4;
+    private const int ADMIN = 1;
+    private const int MEMBER = 2;
+    private const int MODERATOR = 3;
+    private const int AUTHOR = 4;
 
-    private const VISIBLE_POST = 1;
-    private const RESTRICTED_TAG_POST = 2;
-    private const HIDDEN_POST = 3;
-    private const UNAPPROVED_POST = 4;
-    private const UNKNOWN_POST = 999;
-    private const OUT_OF_RANGE_POST = '99999999999999999999';
+    private const int VISIBLE_POST = 1;
+    private const int RESTRICTED_TAG_POST = 2;
+    private const int HIDDEN_POST = 3;
+    private const int UNAPPROVED_POST = 4;
+    private const int UNKNOWN_POST = 999;
+    private const string OUT_OF_RANGE_POST = '99999999999999999999';
 
-    private const VISIBLE_POST_LIKER = 5;
-    private const RESTRICTED_TAG_POST_LIKER = 6;
-    private const HIDDEN_POST_LIKER = 7;
-    private const UNAPPROVED_POST_LIKER = 8;
+    private const int VISIBLE_POST_LIKER = 5;
+    private const int RESTRICTED_TAG_POST_LIKER = 6;
+    private const int HIDDEN_POST_LIKER = 7;
+    private const int UNAPPROVED_POST_LIKER = 8;
 
-    private const ALL_USERS = [
+    private const array ALL_USERS = [
         self::ADMIN,
         self::MEMBER,
         self::MODERATOR,

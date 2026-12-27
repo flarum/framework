@@ -28,8 +28,8 @@ use stdClass;
  */
 final class TypingRelayTest extends TestCase
 {
-    private const CHANNEL = 'private-typing=42';
-    private const IDENTIFIED = 'private-typingIdentified=42';
+    private const string CHANNEL = 'private-typing=42';
+    private const string IDENTIFIED = 'private-typingIdentified=42';
 
     private Container $container;
 

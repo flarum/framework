@@ -28,7 +28,7 @@ use PHPStan\Parser\ParserErrorsException;
 
 class Resolver
 {
-    private const CONDITIONAL_EXTENDER_ARGUMENTS = [
+    private const array CONDITIONAL_EXTENDER_ARGUMENTS = [
         'when' => 1,
         'whenExtensionDisabled' => 1,
         'whenExtensionEnabled' => 1,

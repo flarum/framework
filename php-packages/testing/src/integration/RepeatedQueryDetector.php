@@ -28,7 +28,7 @@ namespace Flarum\Testing\integration;
  */
 class RepeatedQueryDetector
 {
-    private const RESERVED_ALIAS = '(flarum|laravel)_reserved_\d+';
+    private const string RESERVED_ALIAS = '(flarum|laravel)_reserved_\d+';
 
     /**
      * Does this repeated shape represent work that grows with the data?

@@ -26,7 +26,7 @@ use Symfony\Component\Translation\MessageCatalogueInterface;
  */
 class LanguagePack implements ExtenderInterface, LifecycleInterface
 {
-    private const CORE_LOCALE_FILES = [
+    private const array CORE_LOCALE_FILES = [
         'core',
         'validation',
     ];

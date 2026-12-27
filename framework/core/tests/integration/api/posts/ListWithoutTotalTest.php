@@ -27,7 +27,7 @@ class ListWithoutTotalTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const POSTS = 3;
+    private const int POSTS = 3;
 
     protected function setUp(): void
     {

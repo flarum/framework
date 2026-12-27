@@ -17,7 +17,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class MailBounceTest extends TestCase
 {
-    private const SIGNING_KEY = 'test-webhook-signing-key';
+    private const string SIGNING_KEY = 'test-webhook-signing-key';
 
     public function setUp(): void
     {

@@ -29,7 +29,7 @@ use React\EventLoop\StreamSelectLoop;
  */
 final class HttpServerErrorTest extends TestCase
 {
-    private const REQUEST = "GET /app/key HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    private const string REQUEST = "GET /app/key HTTP/1.1\r\nHost: localhost\r\n\r\n";
 
     protected function setUp(): void
     {

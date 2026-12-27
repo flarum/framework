@@ -22,7 +22,7 @@ use RuntimeException;
 
 class WhoopsFormatterTest extends TestCase
 {
-    private const MESSAGE = 'Something <b>broke</b> & "burned"';
+    private const string MESSAGE = 'Something <b>broke</b> & "burned"';
 
     /**
      * PHPUnit runs on the command line, where every format is plain text, so the

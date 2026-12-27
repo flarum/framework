@@ -43,7 +43,7 @@ class NotificationEmailInjectionTest extends TestCase
      *       Until then `trans()` returns the key itself here, leaving nothing
      *       to attack and making the test meaningless.
      */
-    private const TEMPLATE = "{poster_display_name} just posted in a discussion you're following: [{title}]({url}).";
+    private const string TEMPLATE = "{poster_display_name} just posted in a discussion you're following: [{title}]({url}).";
 
     protected function setUp(): void
     {

@@ -28,7 +28,7 @@ use PHPUnit\Framework\Attributes\Test;
  */
 class InformationalEmailLinksTest extends TestCase
 {
-    private const URL = 'https://example.com/confirm/aBcD1234';
+    private const string URL = 'https://example.com/confirm/aBcD1234';
 
     private function render(string $infoContent): string
     {

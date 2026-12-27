@@ -25,15 +25,15 @@ class EditHiddenGroupsTest extends TestCase
     use RetrievesAuthorizedUsers;
 
     /** May edit users' groups, but can't see hidden groups by default. */
-    private const EDITOR = 3;
+    private const int EDITOR = 3;
 
-    private const TARGET = 4;
+    private const int TARGET = 4;
 
-    private const EDITOR_GROUP = 10;
+    private const int EDITOR_GROUP = 10;
 
-    private const HIDDEN_GROUP = 11;
+    private const int HIDDEN_GROUP = 11;
 
-    private const VISIBLE_GROUP = 12;
+    private const int VISIBLE_GROUP = 12;
 
     protected function setUp(): void
     {

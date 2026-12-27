@@ -20,7 +20,7 @@ use Throwable;
  */
 class ConnectionFailure
 {
-    private const TEMPORARY_MYSQL_ERRORS = [
+    private const array TEMPORARY_MYSQL_ERRORS = [
         1040, // Too many connections
         1203, // User already has more than 'max_user_connections' active connections
         1226, // User has exceeded the 'max_user_connections' resource
@@ -32,7 +32,7 @@ class ConnectionFailure
     /**
      * MySQL's 2002 also covers a misspelt host or a missing socket file.
      */
-    private const TEMPORARY_MYSQL_2002_MESSAGES = [
+    private const array TEMPORARY_MYSQL_2002_MESSAGES = [
         'Connection refused',
         'Connection timed out',
         'Resource temporarily unavailable',
@@ -43,7 +43,7 @@ class ConnectionFailure
      * PostgreSQL reports every connection failure as SQLSTATE 08006, wrong
      * credentials included, so only these (English) messages mark one as temporary.
      */
-    private const TEMPORARY_POSTGRES_MESSAGES = [
+    private const array TEMPORARY_POSTGRES_MESSAGES = [
         'Connection refused',
         'too many connections for',
         'sorry, too many clients already',
@@ -58,7 +58,7 @@ class ConnectionFailure
      * libpq reports a failure for each address it tried, so one may have been refused
      * while another reached a server that rejected the credentials or database.
      */
-    private const PERMANENT_POSTGRES_MESSAGES = [
+    private const array PERMANENT_POSTGRES_MESSAGES = [
         'authentication failed',
         'does not exist',
         'pg_hba.conf',

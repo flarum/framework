@@ -29,9 +29,9 @@ namespace Flarum\Mail;
  */
 abstract class SafeSubstitution
 {
-    private const PREFIX = 'flarumsafevalue';
-    private const SUFFIX = 'endflarumsafevalue';
-    private const SIGNATURE_LENGTH = 64;
+    private const string PREFIX = 'flarumsafevalue';
+    private const string SUFFIX = 'endflarumsafevalue';
+    private const int SIGNATURE_LENGTH = 64;
 
     /**
      * Never leaves the process: a message is rendered and has its values put

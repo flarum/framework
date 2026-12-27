@@ -27,7 +27,7 @@ class HiddenAdminGroupTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const MODERATOR = 3;
+    private const int MODERATOR = 3;
 
     protected function setUp(): void
     {

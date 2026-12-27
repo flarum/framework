@@ -27,7 +27,7 @@ class ErasureFallbacksTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const PASSWORD = '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim';
+    private const string PASSWORD = '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim';
 
     protected function setUp(): void
     {

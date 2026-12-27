@@ -28,7 +28,7 @@ class WebhookBounceTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const SIGNING_KEY = 'test-webhook-signing-key';
+    private const string SIGNING_KEY = 'test-webhook-signing-key';
 
     protected function setUp(): void
     {
