@@ -34,7 +34,8 @@ class ReturnUrlValidator
     }
 
     /**
-     * Returns `null` for a host that is not allowed or a scheme other than http(s).
+     * Returns `null` for a host that is not allowed, a scheme other than http(s), user
+     * info, a backslash, an ASCII control character or invalid UTF-8.
      * Relative paths are rejected too; use {@see validatePath()} for those.
      *
      * @param list<string>|null $allowedHosts Overrides {@see allowedHosts()}.
@@ -45,9 +46,17 @@ class ReturnUrlValidator
             return null;
         }
 
+        if ($this->containsInvalidCharacters($url)) {
+            return null;
+        }
+
         try {
             $uri = new Uri($url);
         } catch (\InvalidArgumentException) {
+            return null;
+        }
+
+        if ($uri->getUserInfo() !== '') {
             return null;
         }
 
@@ -74,6 +83,8 @@ class ReturnUrlValidator
      *
      * Backslashes are rejected because browsers read them as slashes, which turns
      * `/\host` into the protocol-relative `//host`.
+     *
+     * ASCII control characters and invalid UTF-8 are rejected too.
      */
     public function validatePath(?string $path, string $fallback = '/'): string
     {
@@ -84,12 +95,18 @@ class ReturnUrlValidator
         if (! str_starts_with($path, '/')
             || str_starts_with($path, '//')
             || str_contains($path, '://')
-            || str_contains($path, '\\')
-            || preg_match('/[\x00-\x1F\x7F]/', $path) === 1
+            || $this->containsInvalidCharacters($path)
         ) {
             return $fallback;
         }
 
         return $path;
+    }
+
+    protected function containsInvalidCharacters(string $value): bool
+    {
+        return str_contains($value, '\\')
+            || preg_match('/[\x00-\x1F\x7F]/', $value) === 1
+            || ! mb_check_encoding($value, 'UTF-8');
     }
 }

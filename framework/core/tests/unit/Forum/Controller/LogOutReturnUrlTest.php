@@ -56,6 +56,15 @@ class LogOutReturnUrlTest extends TestCase
         $this->assertEquals('http://flarum.test', $this->redirectFor($controller, 'https://evil.example/'));
     }
 
+    #[Test]
+    #[DataProvider('controllers')]
+    public function a_url_with_user_info_redirects_to_the_forum(string $factory)
+    {
+        $controller = $this->$factory(null);
+
+        $this->assertEquals('http://flarum.test', $this->redirectFor($controller, 'http://user@flarum.test/d/1'));
+    }
+
     protected function redirectFor(RequestHandlerInterface $controller, string $return): string
     {
         $request = RequestUtil::withActor(
