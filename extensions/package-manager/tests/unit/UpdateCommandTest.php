@@ -10,6 +10,11 @@
 namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Console\UpdateCommand;
+use Flarum\ExtensionManager\Host\Capability;
+use Flarum\ExtensionManager\Host\HostCheck;
+use Flarum\ExtensionManager\Host\HostCheckResult;
+use Flarum\ExtensionManager\Host\HostChecks;
+use Flarum\ExtensionManager\Host\PhpBinary;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunAnnouncer;
@@ -20,8 +25,10 @@ use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\SavedManifests;
+use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
+use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -45,6 +52,9 @@ use Symfony\Component\Console\Tester\CommandTester;
 final class UpdateCommandTest extends TestCase
 {
     private string $dir;
+
+    /** @var array<string,HostCheck> */
+    private array $checks = [];
 
     protected function setUp(): void
     {
@@ -76,6 +86,23 @@ final class UpdateCommandTest extends TestCase
         $this->assertSame(1, $tester->getStatusCode());
         $this->assertStringContainsString('b/absent is not installed', $tester->getDisplay());
         $this->assertNull($this->store()->latest(), 'Nothing may be started.');
+    }
+
+    public function test_it_refuses_when_another_extensions_check_does(): void
+    {
+        $this->site(require: ['a/thing' => '^1.0'], installed: ['a/thing' => '1.0.0'], updates: ['a/thing' => ['from' => '1.0.0', 'to' => '1.1.0']]);
+        $this->checks = ['managed' => new class implements HostCheck {
+            public function check(): HostCheckResult
+            {
+                return HostCheckResult::refuse('Managed', 'Acme Hosting updates this forum.');
+            }
+        }];
+
+        $tester = $this->runCommand(['packages' => ['a/thing']]);
+
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('Acme Hosting updates this forum.', $tester->getDisplay());
+        $this->assertNull($this->store()->latest());
     }
 
     public function test_it_refuses_a_name_that_is_not_a_package(): void
@@ -657,15 +684,15 @@ final class UpdateCommandTest extends TestCase
     {
         $store = $this->store();
 
-        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir, $leave), fn (): int => time()), $recheck ?? fn (): never => throw new \LogicException('No re-check expected.')) extends UpdateCommand {
+        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir, $leave), fn (): int => time()), $recheck ?? fn (): never => throw new \LogicException('No re-check expected.'), $this->hostChecks()) extends UpdateCommand {
             /** @var callable():void */
             private $recheckWith;
 
-            public function __construct(Paths $paths, RunStore $runs, StepRunner $runner, callable $recheck)
+            public function __construct(Paths $paths, RunStore $runs, StepRunner $runner, callable $recheck, HostChecks $checks)
             {
                 $this->recheckWith = $recheck;
-                $starter = new RunStarter(EnglishTranslator::make(), $runs, $runner, $paths, new RunAnnouncer($runs, new Dispatcher(), new NullLogger()));
-                parent::__construct(EnglishTranslator::make(), $paths, $runs, $runner, $starter, new \GuzzleHttp\Client());
+                $starter = new RunStarter(EnglishTranslator::make(), $runs, $runner, $paths, new RunAnnouncer($runs, new Dispatcher(), new NullLogger()), $checks);
+                parent::__construct(EnglishTranslator::make(), $paths, $runs, $runner, $starter, $http = new \GuzzleHttp\Client(), new UpdateCheck($paths->storage.'/extension-manager/updates.json', $http), new Capability(EnglishTranslator::make(), $paths->base, new PhpBinary(EnglishTranslator::make())));
             }
 
             protected function recheck(): void
@@ -686,6 +713,17 @@ final class UpdateCommandTest extends TestCase
         $tester->execute($input);
 
         return $tester;
+    }
+
+    private function hostChecks(): HostChecks
+    {
+        $container = new Container();
+
+        foreach ($this->checks as $id => $check) {
+            $container->instance($id, $check);
+        }
+
+        return new HostChecks(EnglishTranslator::make(), $container, array_combine(array_keys($this->checks), array_keys($this->checks)));
     }
 
     private function store(): RunStore

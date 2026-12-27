@@ -17,6 +17,7 @@ use Flarum\ExtensionManager\Event\RunRolledBack;
 use Flarum\ExtensionManager\Event\RunStarted;
 use Flarum\ExtensionManager\Event\RunStopped;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunActors;
@@ -32,6 +33,7 @@ use Flarum\ExtensionManager\Run\SwapRecord;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
+use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -437,6 +439,6 @@ class RunAnnouncerTest extends TestCase
         $runner = new StepRunner(EnglishTranslator::make(), $this->store(), $this->createStub(Steps::class), fn (): int => time());
         $paths = new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir.'/vendor']);
 
-        return new RunStarter(EnglishTranslator::make(), $this->store(), $runner, $paths, $this->announcer());
+        return new RunStarter(EnglishTranslator::make(), $this->store(), $runner, $paths, $this->announcer(), new HostChecks(EnglishTranslator::make(), new Container(), []));
     }
 }

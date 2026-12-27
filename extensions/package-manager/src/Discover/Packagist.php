@@ -54,6 +54,8 @@ class Packagist
         protected Cache $cache,
         protected ClientInterface $http,
         protected AbandonedList $abandoned,
+        /** @var array<string,array{q?:string,tags?:list<string>}> */
+        protected array $categories = self::CATEGORIES,
     ) {
     }
 
@@ -79,7 +81,7 @@ class Packagist
         $browsing = trim($query) === '';
 
         // An unknown category is no category, so the parameter cannot reach the URL as typed.
-        $narrow = self::CATEGORIES[$category] ?? [];
+        $narrow = $this->categories[$category] ?? [];
         $query = trim($query.' '.($narrow['q'] ?? ''));
 
         $url = 'https://packagist.org/search.json?type=flarum-extension&per_page='.$perPage

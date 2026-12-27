@@ -9,7 +9,7 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
-use Flarum\ExtensionManager\Api\Controller\CheckController;
+use Flarum\ExtensionManager\Api\Controller\ReleaseNotesController;
 use Flarum\ExtensionManager\ExtensionManagerServiceProvider;
 use Flarum\ExtensionManager\Run\Drivers;
 use Flarum\ExtensionManager\Run\Run;
@@ -167,7 +167,7 @@ final class WiringTest extends TestCase
 
     public function test_a_controller_gets_the_one_shared_client(): void
     {
-        $controller = $this->container->make(CheckController::class);
+        $controller = $this->container->make(ReleaseNotesController::class);
         $http = (new ReflectionClass($controller))->getProperty('http')->getValue($controller);
 
         $this->assertInstanceOf(ClientInterface::class, $http);

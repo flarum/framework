@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunAnnouncer;
 use Flarum\ExtensionManager\Run\RunStarter;
@@ -21,6 +22,7 @@ use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\Foundation\Paths;
+use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -231,7 +233,7 @@ final class StartLockTest extends TestCase
         $runner = new StepRunner(EnglishTranslator::make(), $store, $steps, fn (): int => time());
         $paths = new Paths(['base' => $dir, 'public' => $dir, 'storage' => $dir, 'vendor' => $dir]);
 
-        return (new RunStarter(EnglishTranslator::make(), $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger())))->start(['a/thing']);
+        return (new RunStarter(EnglishTranslator::make(), $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger()), new HostChecks(EnglishTranslator::make(), new Container(), [])))->start(['a/thing']);
     }
 
     private function raceCommand(float $go): string

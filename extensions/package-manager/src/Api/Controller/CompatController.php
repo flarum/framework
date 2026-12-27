@@ -10,19 +10,14 @@
 namespace Flarum\ExtensionManager\Api\Controller;
 
 use Composer\Semver\VersionParser;
-use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Config\Stability;
-use Flarum\ExtensionManager\Discover\AbandonedList;
-use Flarum\ExtensionManager\Discover\Cache;
 use Flarum\ExtensionManager\Discover\Compatibility;
 use Flarum\ExtensionManager\Discover\Packagist;
-use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\Foundation\Application;
 use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
-use GuzzleHttp\ClientInterface;
 use Illuminate\Support\Arr;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
@@ -45,8 +40,6 @@ class CompatController implements RequestHandlerInterface
         protected TranslatorInterface $translator,
         protected Paths $paths,
         protected Application $app,
-        protected ClientInterface $http,
-        protected AbandonedExtensionsFetcher $abandoned,
     ) {
     }
 
@@ -80,7 +73,8 @@ class CompatController implements RequestHandlerInterface
          */
         $core = $this->targetOr($this->coreVersion(), Arr::get((array) $request->getParsedBody(), 'core'));
 
-        $packagist = new Packagist($this->translator, new Cache(StorageDir::of($this->paths->storage).'/packagist'), $this->http, AbandonedList::fromCore($this->abandoned));
+        // Not injected: building it can fetch the abandoned list, which a request that isn't an admin's must not cause.
+        $packagist = resolve(Packagist::class);
 
         return new JsonResponse([
             'verdicts' => $packagist->verdicts($names, new Compatibility($core)),

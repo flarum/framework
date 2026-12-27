@@ -12,6 +12,7 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 use Flarum\ExtensionManager\Api\Controller\StartController;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\PinnedRequirements;
+use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -292,6 +293,7 @@ final class RepinTest extends TestCase
             'base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir,
         ]);
         $reflection->getProperty('paths')->setValue($controller, $paths);
+        $reflection->getProperty('updates')->setValue($controller, new UpdateCheck($this->dir.'/extension-manager/updates.json', new \GuzzleHttp\Client()));
 
         return $reflection->getMethod('repinFor')->invoke($controller, $packages, $body, 'update');
     }

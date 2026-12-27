@@ -34,6 +34,7 @@ class ReleaseNotesController implements RequestHandlerInterface
         protected TranslatorInterface $translator,
         protected Paths $paths,
         protected ClientInterface $http,
+        protected UpdateCheck $updates,
     ) {
     }
 
@@ -42,8 +43,7 @@ class ReleaseNotesController implements RequestHandlerInterface
         RequestUtil::getActor($request)->assertAdmin();
 
         $package = (string) ($request->getQueryParams()['package'] ?? '');
-        $updates = (new UpdateCheck(StorageDir::of($this->paths->storage).'/updates.json', $this->http))
-            ->current($this->paths->base.'/composer.lock')['updates'] ?? [];
+        $updates = $this->updates->current($this->paths->base.'/composer.lock')['updates'] ?? [];
 
         $notes = isset($updates[$package])
             ? (new ReleaseNotes(

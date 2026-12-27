@@ -94,7 +94,7 @@ class ComposerSteps implements Steps
             // an update about to be undone must not have its housekeeping run first.
             'finalise' => $this->planFile()->exists() && $this->planFile()->changes() === []
                 ? []
-                : ['register', 'migrations', 'assets', 'caches', 'code cache', 'check the site again', 'tidy the trash'],
+                : ['register', 'migrations', 'assets', 'caches', 'code cache', 'other extensions', 'check the site again', 'tidy the trash'],
             default => [],
         };
     }
@@ -276,8 +276,21 @@ class ComposerSteps implements Steps
             'check the site again' => $this->verify($run),
             'tidy the trash' => $this->tidyTrash(),
             'code cache' => $this->codeCache(),
+            'other extensions' => $this->afterUpdate(),
             default => $this->translator->trans('flarum-extension-manager.api.composer.nothing_to_do'),
         };
+    }
+
+    protected function afterUpdate(): string
+    {
+        $this->needsFreshCode();
+
+        return (new AfterUpdate($this->translator, $this->workDir, $this->flarumCommand()))->next();
+    }
+
+    protected function flarumCommand(): FlarumCommand
+    {
+        return new FlarumCommand($this->translator, $this->installPath, $this->composer);
     }
 
     /**
@@ -298,7 +311,7 @@ class ComposerSteps implements Steps
         // Before Flarum 2.0.0, cache:clear leaves the compiled bundles as they
         // were: the update's new screen never reached the browser.
         $this->needsFreshCode();
-        $rebuilt = (new FlarumCommand($this->translator, $this->installPath, $this->composer))->run('extension-manager:rebuild-assets');
+        $rebuilt = $this->flarumCommand()->run('extension-manager:rebuild-assets');
         $warnings = array_values(array_filter(
             array_map('trim', explode("\n", (string) $rebuilt['output'])),
             fn (string $line): bool => str_starts_with($line, 'Warning:')
@@ -446,7 +459,7 @@ class ComposerSteps implements Steps
     {
         $this->needsFreshCode();
 
-        $result = (new FlarumCommand($this->translator, $this->installPath, $this->composer))->run($command);
+        $result = $this->flarumCommand()->run($command);
 
         if ($result['code'] !== 0) {
             throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.composer.flarum_command_failed', ['command' => $command])."\n".FlarumCommand::excerpt($result['output']));
