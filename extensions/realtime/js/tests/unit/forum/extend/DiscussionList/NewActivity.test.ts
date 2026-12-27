@@ -51,6 +51,7 @@ describe('new activity on the index page', () => {
 
     root = document.body.appendChild(document.createElement('div'));
     page = Object.create(IndexPage.prototype);
+    page.element = root;
     page.oninit({} as any);
     render();
   });
