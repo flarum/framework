@@ -126,18 +126,10 @@ test('Named exports are registered under their whole names, digits and all', asy
   expect(module.value.título).toBe('title');
 });
 
-test('The forum and admin application classes are registered despite living at the top level', async () => {
-  const [forum] = await registered('src/forum/ForumApplication.js');
-  expect(forum.id).toBe('forum/ForumApplication');
-  expect(forum.value.name).toBe('ForumApplication');
-
-  const [admin] = await registered('src/admin/AdminApplication.js');
-  expect(admin.id).toBe('admin/AdminApplication');
-  expect(admin.value.name).toBe('AdminApplication');
-});
-
-test('Other top-level forum and admin files are still not registered', async () => {
+test("Files directly in an extension's forum and admin directories are not registered, whatever their names", async () => {
   expect(await registered('src/forum/routes.js')).toEqual([]);
+  expect(await registered('src/forum/ForumApplication.js')).toEqual([]);
+  expect(await registered('src/admin/AdminApplication.js')).toEqual([]);
 });
 
 test.each(['a11y', 'Vec2', 'kebab-case', 'dotted.name', '$dollar'])(
