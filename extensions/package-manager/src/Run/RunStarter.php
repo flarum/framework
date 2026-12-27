@@ -11,6 +11,7 @@ namespace Flarum\ExtensionManager\Run;
 
 use Flarum\ExtensionManager\Apply\Swapping;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Work\PendingUndo;
 use Flarum\ExtensionManager\Work\SavedManifests;
@@ -32,6 +33,7 @@ class RunStarter
         protected StepRunner $runner,
         protected Paths $paths,
         protected RunAnnouncer $announcer,
+        protected HostChecks $checks,
     ) {
     }
 
@@ -52,6 +54,10 @@ class RunStarter
         // Without a name, Composer would update everything.
         if ($packages === [] || array_filter($packages, self::isPackageName(...)) !== $packages) {
             throw new InvalidArgumentException('A run needs the names of its packages, as vendor/name.');
+        }
+
+        if (($refusal = $this->checks->refusal()) !== null) {
+            throw new RefusedException($refusal, 'host_check_refused');
         }
 
         $run = $this->locked(function () use ($packages, $mode, $repin, $actor): Run {

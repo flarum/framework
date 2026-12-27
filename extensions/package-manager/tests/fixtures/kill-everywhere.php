@@ -32,6 +32,8 @@ use Flarum\ExtensionManager\Api\Controller\RollbackController;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Swapping;
+use Flarum\ExtensionManager\Console\AfterUpdateCommand;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunActors;
 use Flarum\ExtensionManager\Run\RunAnnouncer;
@@ -46,6 +48,7 @@ use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\ComposerRunner;
 use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\Fetcher;
+use Flarum\ExtensionManager\Work\FlarumCommand;
 use Flarum\ExtensionManager\Work\PendingUndo;
 use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Foundation\Paths;
@@ -142,6 +145,22 @@ class FakeComposer extends ComposerRunner
     }
 }
 
+/** Two extensions' commands, each noting that it was started. */
+class SiteCommands extends FlarumCommand
+{
+    public function run(string $command, array $options = []): array
+    {
+        if ($command === 'extension-manager:after-update') {
+            return ['code' => 0, 'output' => AfterUpdateCommand::ANSWER.'["acme:purge","acme:warm"]'];
+        }
+
+        file_put_contents(site('started'), "$command\n", FILE_APPEND);
+        Kill::tick();
+
+        return ['code' => 0, 'output' => ''];
+    }
+}
+
 /** The run's real steps: only Composer, the network and `php flarum` are replaced. */
 class SiteSteps extends ComposerSteps
 {
@@ -154,6 +173,11 @@ class SiteSteps extends ComposerSteps
         }
 
         return $note;
+    }
+
+    protected function flarumCommand(): FlarumCommand
+    {
+        return new SiteCommands($this->translator, $this->installPath, $this->composer);
     }
 
     protected function clearCaches(): string
@@ -381,7 +405,7 @@ function undo(): void
 {
     $runner = container();
     $announcer = new RunAnnouncer(resolve(RunStore::class), new \Illuminate\Events\Dispatcher(), new \Psr\Log\NullLogger());
-    $starter = new RunStarter(resolve(TranslatorInterface::class), resolve(RunStore::class), $runner, resolve(Paths::class), $announcer);
+    $starter = new RunStarter(resolve(TranslatorInterface::class), resolve(RunStore::class), $runner, resolve(Paths::class), $announcer, new HostChecks(resolve(TranslatorInterface::class), Container::getInstance(), []));
     $controller = new class(resolve(TranslatorInterface::class), resolve(RunStore::class), resolve(Paths::class), $starter) extends RollbackController {
         protected function composer(): ComposerRunner
         {
@@ -575,6 +599,10 @@ function brokenAfter(bool $core, bool $undo): array
     $want = packages($core, $tree === 'new');
     ksort($lock);
     ksort($want);
+
+    foreach (array_count_values((array) @file(site('started'), FILE_IGNORE_NEW_LINES)) as $command => $times) {
+        $times > 1 && $broken[] = "$command was started $times times";
+    }
 
     Swapping::present(site('vendor')) && $broken[] = 'the guard is still up';
     $lock === $want || $broken[] = "composer.lock does not describe the $tree packages";

@@ -12,7 +12,6 @@ namespace Flarum\ExtensionManager\Console;
 use Flarum\Console\AbstractCommand;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Host\Capability;
-use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Plan\Nightly;
 use Flarum\ExtensionManager\Plan\Repin;
 use Flarum\ExtensionManager\Run\Run;
@@ -78,6 +77,8 @@ class UpdateCommand extends AbstractCommand
         protected StepRunner $runner,
         protected RunStarter $starter,
         protected ClientInterface $http,
+        protected UpdateCheck $updates,
+        protected Capability $capability,
     ) {
         parent::__construct();
     }
@@ -123,7 +124,7 @@ class UpdateCommand extends AbstractCommand
         }
 
         if ($all) {
-            $named = array_keys((array) ($this->check()->current($this->paths->base.'/composer.lock')['updates'] ?? []));
+            $named = array_keys((array) ($this->updates->current($this->paths->base.'/composer.lock')['updates'] ?? []));
 
             if ($named === []) {
                 /*
@@ -132,7 +133,7 @@ class UpdateCommand extends AbstractCommand
                  */
                 $this->info('Everything the last check knows about is already up to date.');
 
-                if ($this->check()->isStale()) {
+                if ($this->updates->isStale()) {
                     $this->info('That check is no longer fresh, though — run extension-manager:check --force first.');
                 }
 
@@ -166,7 +167,7 @@ class UpdateCommand extends AbstractCommand
             return 1;
         }
 
-        if ((new Capability($this->translator, $this->paths->base, \Flarum\ExtensionManager\Host\PhpBinary::forStorage($this->translator, $this->paths->storage), $this->paths->storage.'/.composer'))->resolveTier() === Capability::NONE) {
+        if ($this->capability->resolveTier() === Capability::NONE) {
             $this->error('This host does not have enough memory for Composer to work out what an update involves. '
                 .'Nothing was started. Ask your host to raise memory_limit to 256 MB and try again.');
 
@@ -185,7 +186,7 @@ class UpdateCommand extends AbstractCommand
             return 1;
         }
 
-        $repinner = new Repin($this->paths->base.'/composer.json', $this->storagePath('updates.json'));
+        $repinner = new Repin($this->paths->base.'/composer.json', $this->updates);
         $pins = $repinner->pins($named);
 
         if (array_diff_key($repinner->pinned($named), $pins) !== []) {
@@ -538,17 +539,7 @@ class UpdateCommand extends AbstractCommand
      */
     protected function recheck(): void
     {
-        $this->check()->refreshSite($this->translator, $this->paths->base);
-    }
-
-    protected function check(): UpdateCheck
-    {
-        return new UpdateCheck($this->storagePath('updates.json'), $this->http);
-    }
-
-    protected function storagePath(string $file): string
-    {
-        return StorageDir::of($this->paths->storage).'/'.$file;
+        $this->updates->refreshSite($this->translator, $this->paths->base);
     }
 
     /**

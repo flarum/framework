@@ -10,14 +10,12 @@
 namespace Flarum\ExtensionManager\Api\Controller;
 
 use Flarum\Extension\ExtensionManager;
-use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Work\PendingUndo;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
-use GuzzleHttp\ClientInterface;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -38,7 +36,7 @@ class UpdatesController implements RequestHandlerInterface
         protected ExtensionManager $extensions,
         protected Paths $paths,
         protected RunStore $runs,
-        protected ClientInterface $http,
+        protected UpdateCheck $updates,
     ) {
     }
 
@@ -48,8 +46,7 @@ class UpdatesController implements RequestHandlerInterface
 
         PendingUndo::finish($this->translator, $this->runs->latest(), $this->paths);
 
-        $check = new UpdateCheck(StorageDir::of($this->paths->storage).'/updates.json', $this->http);
-        $cached = $check->current($this->paths->base.'/composer.lock');
+        $cached = $this->updates->current($this->paths->base.'/composer.lock');
 
         return new JsonResponse([
             'available' => $this->named((array) ($cached['updates'] ?? [])),

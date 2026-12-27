@@ -13,6 +13,7 @@ use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Config\Repositories;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunAnnouncer;
 use Flarum\ExtensionManager\Run\RunStarter;
@@ -28,6 +29,7 @@ use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\Client;
+use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -437,7 +439,7 @@ final class FailedRunManifestsTest extends TestCase
         $paths = new Paths(['base' => $base, 'public' => $base, 'storage' => $base.'/storage', 'vendor' => $base.'/vendor']);
         $runner = new StepRunner($translator, $store, $steps, fn (): int => time());
 
-        (new RunStarter($translator, $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger())))->start(['acme/widget']);
+        (new RunStarter($translator, $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger()), new HostChecks(EnglishTranslator::make(), new Container(), [])))->start(['acme/widget']);
     }
 
     private function delete(string $path): void

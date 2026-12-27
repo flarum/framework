@@ -29,6 +29,7 @@ const STEPS = [
   'assets',
   'caches',
   'code_cache',
+  'other_extensions',
   'check_the_site_again',
   'tidy_the_trash',
 ];
@@ -567,9 +568,11 @@ export default class RunPanel extends Component<RunPanelAttrs> {
    */
   protected watch() {
     app
-      .request<StatePayload>({
+      .request<Omit<StatePayload, 'host'>>({
         method: 'GET',
         url: app.forum.attribute('apiUrl') + '/extension-manager/state',
+        // The host's report can be slow, and isn't read here.
+        params: { host: 0 },
         errorHandler: (e: RequestError) => this.pollFailed(e),
       })
       .then((data) => {

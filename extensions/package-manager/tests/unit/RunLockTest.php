@@ -11,6 +11,7 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Api\Controller\RollbackController;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunAnnouncer;
@@ -24,6 +25,7 @@ use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
 use Flarum\User\User;
+use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\TestCase;
@@ -101,7 +103,7 @@ final class RunLockTest extends TestCase
 
         $paths = new Paths(['base' => $this->dir, 'public' => $this->dir.'/public', 'storage' => $storage, 'vendor' => $this->dir.'/vendor']);
         $runner = new StepRunner(EnglishTranslator::make(), $runs, $this->createStub(Steps::class), fn (): int => time());
-        $starter = new RunStarter(EnglishTranslator::make(), $runs, $runner, $paths, new RunAnnouncer($runs, new Dispatcher(), new NullLogger()));
+        $starter = new RunStarter(EnglishTranslator::make(), $runs, $runner, $paths, new RunAnnouncer($runs, new Dispatcher(), new NullLogger()), new HostChecks(EnglishTranslator::make(), new Container(), []));
         $controller = new RollbackController(EnglishTranslator::make(), $runs, $paths, $starter);
 
         $admin = $this->createStub(User::class);

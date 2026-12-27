@@ -14,6 +14,7 @@ use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Rollback;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunAnnouncer;
 use Flarum\ExtensionManager\Run\RunStarter;
@@ -31,6 +32,7 @@ use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\User\User;
 use GuzzleHttp\Client;
+use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\TestCase;
@@ -326,7 +328,7 @@ class StoppedRunUndoTest extends TestCase
         $store->save($run);
         $paths = new Paths(['base' => $this->dir, 'public' => $this->dir.'/public', 'storage' => $this->dir.'/storage', 'vendor' => $this->dir.'/vendor']);
         $runner = new StepRunner($translator, $store, $this->createStub(Steps::class), fn (): int => time());
-        $starter = new RunStarter($translator, $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger()));
+        $starter = new RunStarter($translator, $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger()), new HostChecks($translator, new Container(), []));
 
         (new RollbackController($translator, $store, $paths, $starter))->handle(
             RequestUtil::withActor((new ServerRequest())->withParsedBody(['run' => $run->id]), $this->createStub(User::class))

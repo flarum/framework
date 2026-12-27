@@ -9,20 +9,17 @@
 
 namespace Flarum\ExtensionManager\Api\Controller;
 
-use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\Extension\ExtensionManager;
-use Flarum\ExtensionManager\Discover\AbandonedList;
-use Flarum\ExtensionManager\Discover\Cache;
 use Flarum\ExtensionManager\Discover\Compatibility;
 use Flarum\ExtensionManager\Discover\Packagist;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Host\Capability;
-use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Plan\Nightly;
 use Flarum\ExtensionManager\Plan\Repin;
 use Flarum\ExtensionManager\Run\Drivers;
 use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
+use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\Foundation\Application;
 use Flarum\Foundation\Paths;
 use Flarum\Foundation\ValidationException;
@@ -54,7 +51,8 @@ class StartController implements RequestHandlerInterface
         protected ExtensionManager $extensions,
         protected Application $app,
         protected ClientInterface $http,
-        protected AbandonedExtensionsFetcher $abandoned,
+        protected Capability $capability,
+        protected UpdateCheck $updates,
     ) {
     }
 
@@ -69,8 +67,8 @@ class StartController implements RequestHandlerInterface
      */
     protected function refuseReplaced(array $packages): void
     {
-        (new Packagist($this->translator, new Cache(StorageDir::of($this->paths->storage).'/packagist'), $this->http, AbandonedList::fromCore($this->abandoned)))
-            ->refuseReplaced($packages, new Compatibility(ltrim($this->app->version(), 'v')));
+        // Not injected: building it can fetch the abandoned list, which a request that isn't an install must not cause.
+        resolve(Packagist::class)->refuseReplaced($packages, new Compatibility(ltrim($this->app->version(), 'v')));
     }
 
     /**
@@ -152,8 +150,6 @@ class StartController implements RequestHandlerInterface
             }
         }
 
-        $capability = new Capability($this->translator, $this->paths->base, \Flarum\ExtensionManager\Host\PhpBinary::forStorage($this->translator, $this->paths->storage), $this->paths->storage.'/.composer');
-
         if ($packages === []) {
             throw new ValidationException(['packages' => $this->translator->trans('flarum-extension-manager.api.start.nothing_selected')]);
         }
@@ -166,7 +162,7 @@ class StartController implements RequestHandlerInterface
             throw new RefusedException($refusal, 'cannot_remove_package');
         }
 
-        if ($capability->resolveTier() === Capability::NONE) {
+        if ($this->capability->resolveTier() === Capability::NONE) {
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.not_enough_memory'), 'not_enough_memory');
         }
 
@@ -212,9 +208,6 @@ class StartController implements RequestHandlerInterface
          * what is allowed. What stays here is the question of PERMISSION: the
          * browser asks WHETHER, and never to what.
          */
-        return (new Repin(
-            $this->paths->base.'/composer.json',
-            StorageDir::of($this->paths->storage).'/updates.json'
-        ))->targetsFor($packages);
+        return (new Repin($this->paths->base.'/composer.json', $this->updates))->targetsFor($packages);
     }
 }

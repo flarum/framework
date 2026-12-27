@@ -9,17 +9,9 @@
 
 namespace Flarum\ExtensionManager\Api\Controller;
 
-use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\Extension\ExtensionManager;
-use Flarum\ExtensionManager\Discover\AbandonedList;
-use Flarum\ExtensionManager\Discover\Cache;
-use Flarum\ExtensionManager\Discover\Compatibility;
 use Flarum\ExtensionManager\Discover\Packagist;
-use Flarum\ExtensionManager\Host\StorageDir;
-use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
-use Flarum\Locale\TranslatorInterface;
-use GuzzleHttp\ClientInterface;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -38,11 +30,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 class DiscoverController implements RequestHandlerInterface
 {
     public function __construct(
-        protected TranslatorInterface $translator,
-        protected Paths $paths,
         protected ExtensionManager $extensions,
-        protected ClientInterface $http,
-        protected AbandonedExtensionsFetcher $abandoned,
     ) {
     }
 
@@ -62,8 +50,11 @@ class DiscoverController implements RequestHandlerInterface
          * somebody who does not yet know what they are looking for.
          *
          * The page number is clamped: it reaches an outbound URL.
+         *
+         * Packagist isn't injected: building it can fetch the abandoned list, which
+         * only an admin's request may cause.
          */
-        $found = (new Packagist($this->translator, $this->cache(), $this->http, AbandonedList::fromCore($this->abandoned)))->search($query, 12, $page, (string) ($params['category'] ?? ''));
+        $found = resolve(Packagist::class)->search($query, 12, $page, (string) ($params['category'] ?? ''));
 
         /*
          * Marked rather than filtered out. Somebody searching for an
@@ -86,10 +77,5 @@ class DiscoverController implements RequestHandlerInterface
         $found['installedNames'] = array_keys($installed);
 
         return new JsonResponse($found);
-    }
-
-    protected function cache(): Cache
-    {
-        return new Cache(StorageDir::of($this->paths->storage).'/packagist');
     }
 }
