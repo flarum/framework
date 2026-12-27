@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 use Ratchet\ConnectionInterface;
 use stdClass;
 
-class ClientEventRateTest extends TestCase
+final class ClientEventRateTest extends TestCase
 {
     private const SECRET = 'test-app-secret';
     private const CHANNEL = 'private-probe';

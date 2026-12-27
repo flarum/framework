@@ -13,7 +13,7 @@ use Flarum\OAuthProvider\Models\Consent;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ConsentModelTest extends TestCase
+final class ConsentModelTest extends TestCase
 {
     #[Test]
     public function covers_returns_true_when_all_requested_scopes_are_granted(): void

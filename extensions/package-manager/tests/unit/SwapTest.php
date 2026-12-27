@@ -37,7 +37,7 @@ use PHPUnit\Framework\TestCase;
  * with autoload.files) is covered by the env-matrix kill scenario; Composer is
  * faked here.
  */
-class SwapTest extends TestCase
+final class SwapTest extends TestCase
 {
     private const COUNT = 40;
 

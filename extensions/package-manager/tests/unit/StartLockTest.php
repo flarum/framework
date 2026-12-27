@@ -33,7 +33,7 @@ use Psr\Log\NullLogger;
  * both runs went on to rewrite the manifests and vendor/, each with a journal
  * that knew nothing of the other's changes.
  */
-class StartLockTest extends TestCase
+final class StartLockTest extends TestCase
 {
     private string $dir;
 

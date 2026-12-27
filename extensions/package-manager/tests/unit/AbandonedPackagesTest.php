@@ -24,7 +24,7 @@ use Flarum\ExtensionManager\Work\Fetcher;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-class AbandonedPackagesTest extends TestCase
+final class AbandonedPackagesTest extends TestCase
 {
     private string $dir;
 

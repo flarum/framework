@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
-class OverviewShortListTest extends TestCase
+final class OverviewShortListTest extends TestCase
 {
     /**
      * @param list<string> $titles

@@ -25,7 +25,7 @@ use PHPUnit\Framework\TestCase;
  * before a migrate stopped partway, and an undo that stopped partway can be
  * finished. flarum/framework#5357.
  */
-class MigrationLedgerUndoTest extends TestCase
+final class MigrationLedgerUndoTest extends TestCase
 {
     private string $dir;
     private ConnectionInterface $db;

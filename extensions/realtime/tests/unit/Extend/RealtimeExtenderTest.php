@@ -16,7 +16,7 @@ use Illuminate\Contracts\Container\Container;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class RealtimeExtenderTest extends TestCase
+final class RealtimeExtenderTest extends TestCase
 {
     private RealtimeRegistry $registry;
 

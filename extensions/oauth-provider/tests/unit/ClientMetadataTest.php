@@ -15,7 +15,7 @@ use Flarum\OAuthProvider\ClientRegistration\MetadataDocumentClients;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ClientMetadataTest extends TestCase
+final class ClientMetadataTest extends TestCase
 {
     #[Test]
     public function redirect_uris_must_be_https_or_loopback_http(): void
