@@ -196,6 +196,69 @@ class MiddlewareTest extends TestCase
     }
 
     #[Test]
+    public function a_core_middleware_registered_under_a_binding_can_be_replaced_by_class()
+    {
+        $this->assertEquals(['a', 'replacement', 'b'], $this->stack(
+            ['a', 'flarum.forum.route_resolver', 'b'],
+            (new Extend\Middleware('forum'))->replace(ResolveRoute::class, 'replacement')
+        ));
+    }
+
+    #[Test]
+    public function a_core_middleware_registered_under_a_binding_can_be_removed_by_class()
+    {
+        $this->assertEquals(['a', 'b'], $this->stack(
+            ['a', 'flarum.forum.route_resolver', 'b'],
+            (new Extend\Middleware('forum'))->remove(ResolveRoute::class)
+        ));
+    }
+
+    #[Test]
+    public function a_core_class_anchor_follows_a_replacement_by_class()
+    {
+        $container = $this->container(['a', 'flarum.forum.route_resolver', 'b']);
+
+        (new Extend\Middleware('forum'))
+            ->replace(ResolveRoute::class, 'replacement')
+            ->insertAfter(ResolveRoute::class, 'same extender')
+            ->extend($container);
+        (new Extend\Middleware('forum'))->insertBefore(ResolveRoute::class, 'later extender')->extend($container);
+
+        $this->assertEquals(
+            ['a', 'later extender', 'replacement', 'same extender', 'b'],
+            array_values($container->make('flarum.forum.middleware'))
+        );
+        $this->assertEmpty($this->logs);
+    }
+
+    #[Test]
+    public function replacing_and_removing_a_core_class_in_the_stack_leaves_its_binding_alone()
+    {
+        $middleware = [HandleErrors::class, 'flarum.forum.error_handler'];
+
+        $this->assertEquals(['replacement', 'new', 'flarum.forum.error_handler'], $this->stack(
+            $middleware,
+            (new Extend\Middleware('forum'))->replace(HandleErrors::class, 'replacement')->insertAfter(HandleErrors::class, 'new')
+        ));
+        $this->assertEquals(['flarum.forum.error_handler'], $this->stack(
+            $middleware,
+            (new Extend\Middleware('forum'))->remove(HandleErrors::class)
+        ));
+    }
+
+    #[Test]
+    public function replacing_a_core_class_whose_binding_was_replaced_keeps_the_earlier_replacement()
+    {
+        $container = $this->container(['a', 'flarum.forum.route_resolver']);
+
+        (new Extend\Middleware('forum'))->replace('flarum.forum.route_resolver', 'first')->extend($container);
+        (new Extend\Middleware('forum'))->replace(ResolveRoute::class, 'second')->extend($container);
+        (new Extend\Middleware('forum'))->insertAfter(ResolveRoute::class, 'new')->extend($container);
+
+        $this->assertEquals(['a', 'first', 'new'], array_values($container->make('flarum.forum.middleware')));
+    }
+
+    #[Test]
     public function inserting_relative_to_an_anchor_another_extender_replaced_uses_the_replacement()
     {
         $container = $this->container(['a', 'b', 'c']);

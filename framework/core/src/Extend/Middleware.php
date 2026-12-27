@@ -66,6 +66,7 @@ class Middleware implements ExtenderInterface
      * Removes a middleware from the frontend.
      *
      * @param class-string<MiddlewareInterface> $middleware: ::class attribute of the middleware class.
+     *                                    Or container binding name.
      */
     public function remove(string $middleware): self
     {
@@ -157,6 +158,7 @@ class Middleware implements ExtenderInterface
             $replacements = $this->replacements($container);
 
             foreach ($this->replaceMiddlewares as $originalMiddleware => $newMiddleware) {
+                $originalMiddleware = $this->nameInStack($originalMiddleware, $existingMiddleware);
                 $positions = array_keys($existingMiddleware, $originalMiddleware, true);
 
                 // Replacing an absent middleware must not overwrite an earlier replacement of it.
@@ -184,7 +186,10 @@ class Middleware implements ExtenderInterface
                 }
             }
 
-            return array_diff($existingMiddleware, $this->removeMiddlewares);
+            return array_diff($existingMiddleware, array_map(
+                fn (string $middleware): string => $this->nameInStack($middleware, $existingMiddleware),
+                $this->removeMiddlewares
+            ));
         });
     }
 
@@ -216,25 +221,32 @@ class Middleware implements ExtenderInterface
     }
 
     /**
+     * The name the stack lists a middleware under: its own, that of its container binding or
+     * that of its replacement. A middleware that is missing gets a name that is not in the stack.
+     *
+     * @param array<string> $existingMiddleware
+     * @param array<string, string> $replacements
+     */
+    private function nameInStack(string $middleware, array $existingMiddleware, array $replacements = []): string
+    {
+        $otherNames = $replacements + $this->bindingNames();
+        $seen = [];
+
+        while (! in_array($middleware, $existingMiddleware, true) && isset($otherNames[$middleware]) && ! isset($seen[$middleware])) {
+            $seen[$middleware] = true;
+            $middleware = $otherNames[$middleware];
+        }
+
+        return $middleware;
+    }
+
+    /**
      * @param array<string> $existingMiddleware
      * @param array<string, string> $replacements
      */
     private function offsetOf(string $originalMiddleware, string $newMiddleware, bool $optional, array $existingMiddleware, array $replacements, Container $container): ?int
     {
-        $anchor = $originalMiddleware;
-
-        if (! in_array($anchor, $existingMiddleware, true) && isset($this->bindingNames()[$anchor])) {
-            $anchor = $this->bindingNames()[$anchor];
-        }
-
-        $seen = [];
-
-        while (! in_array($anchor, $existingMiddleware, true) && isset($replacements[$anchor]) && ! isset($seen[$anchor])) {
-            $seen[$anchor] = true;
-            $anchor = $replacements[$anchor];
-        }
-
-        $offset = array_search($anchor, $existingMiddleware, true);
+        $offset = array_search($this->nameInStack($originalMiddleware, $existingMiddleware, $replacements), $existingMiddleware, true);
 
         if ($offset !== false) {
             return $offset;
