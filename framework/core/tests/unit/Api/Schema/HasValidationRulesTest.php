@@ -27,6 +27,7 @@ use Illuminate\Validation\ConditionalRules;
 use Illuminate\Validation\Factory;
 use Illuminate\Validation\PresenceVerifierInterface;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Rules\ExcludeIf;
 use Illuminate\Validation\Rules\ExcludeUnless;
 use Illuminate\Validation\Rules\In;
@@ -122,6 +123,7 @@ class HasValidationRulesTest extends TestCase
             'part of a regex containing commas' => ['regex:/^[a-z]{1,3}$/', 'regex:3}$/', 'abcd'],
             'constraint of a fluent rule' => [fn () => Rule::numeric()->max(3), 'max', '10'],
             'constraint of a conditional rule' => [fn () => Rule::when(true, 'max:3'), 'max', 'abcd'],
+            'name an enum rule is cast to' => [fn (): Enum => Rule::enum(Status::class), 'in', 'closed'],
             'rule object that is not stringable' => [fn () => new RejectingRule, 'max', 'abcd'],
             'closure validation rule' => [fn () => fn ($attribute, $value, $fail) => $fail('Rejected.'), 'max', 'abcd'],
         ];
