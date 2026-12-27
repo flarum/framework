@@ -91,8 +91,10 @@ class LockDiff
         foreach ($this->packages($after) as $package) {
             $dist = $package['dist'] ?? null;
 
-            if (! self::hasArchive($package)) {
-                // A source-only package, or a folder on this server: see withoutArchive().
+            if (! is_array($dist) || empty($dist['url'])) {
+                // A source-only package (a path repo, or one with no archive).
+                // Named rather than skipped silently, so the fetch phase can say
+                // which package it cannot get rather than failing vaguely.
                 continue;
             }
 
@@ -108,18 +110,18 @@ class LockDiff
     }
 
     /**
-     * The packages this plan adds or moves that have no archive to download:
-     * a git source only (Packagist builds archives for GitHub, GitLab and
-     * Bitbucket and nothing else), or a path repository. Each needs an address
-     * worked out from its source, or the plan has to stop before anything is
-     * downloaded or moved. Left alone, nothing fetched them and apply failed
-     * on them with "Nothing staged", putting the whole run back.
+     * The packages this plan adds or moves that have nothing to download: a
+     * git source only, as Composer records every package on a git host it
+     * does not know, or a folder on this server (a path repository). Nothing
+     * fetches them, and apply used to fail on them with "Nothing staged",
+     * putting the whole run back. Metapackages have no files to download and
+     * are left as they were.
      *
      * @param list<Change> $changes
      * @param array<string,mixed> $after
-     * @return array<string,array<string,mixed>> package => its entry in the lock, in plan order
+     * @return array<string,array<string,mixed>> package => its entry in the lock
      */
-    public function withoutArchive(array $changes, array $after): array
+    public function withoutDownload(array $changes, array $after): array
     {
         $locked = [];
 
@@ -134,7 +136,13 @@ class LockDiff
         foreach ($changes as $change) {
             $package = $locked[$change->package] ?? null;
 
-            if ($change->op !== Change::REMOVE && is_array($package) && ! self::hasArchive($package) && ! self::isMetapackage($package)) {
+            if ($change->op === Change::REMOVE || ! is_array($package) || strtolower((string) ($package['type'] ?? '')) === 'metapackage') {
+                continue;
+            }
+
+            $dist = $package['dist'] ?? null;
+
+            if (! is_array($dist) || empty($dist['url']) || self::isPath($package)) {
                 $out[$change->package] = $package;
             }
         }
@@ -142,38 +150,10 @@ class LockDiff
         return $out;
     }
 
-    /**
-     * The metapackages in a lock: metadata only, with no files in vendor/.
-     *
-     * @param array<string,mixed> $lock
-     * @return list<string>
-     */
-    public function metapackages(array $lock): array
-    {
-        return array_values(array_map(
-            fn (array $package) => (string) $package['name'],
-            array_filter($this->packages($lock), fn (array $package) => isset($package['name']) && self::isMetapackage($package))
-        ));
-    }
-
-    /** @param array<string,mixed> $package */
-    public static function isMetapackage(array $package): bool
-    {
-        return strtolower((string) ($package['type'] ?? '')) === 'metapackage';
-    }
-
     /** @param array<string,mixed> $package */
     public static function isPath(array $package): bool
     {
         return strtolower((string) ($package['dist']['type'] ?? '')) === 'path';
-    }
-
-    /** @param array<string,mixed> $package */
-    protected static function hasArchive(array $package): bool
-    {
-        $dist = $package['dist'] ?? null;
-
-        return is_array($dist) && ! empty($dist['url']) && ! self::isPath($package);
     }
 
     /**
