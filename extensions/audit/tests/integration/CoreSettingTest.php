@@ -53,6 +53,22 @@ class CoreSettingTest extends TestCase
     }
 
     #[Test]
+    public function phone_header_logo_setting()
+    {
+        $this->sendSuccessfulRequest('POST', '/api/settings', [
+            'json' => [
+                'phone_header_logo' => '1',
+            ],
+        ], 204);
+
+        $this->assertLogExists('setting_changed', [
+            'key' => 'phone_header_logo',
+            'old_value' => false,
+            'new_value' => '1',
+        ]);
+    }
+
+    #[Test]
     public function settings_reset()
     {
         $this->sendSuccessfulRequest('DELETE', '/api/settings', [

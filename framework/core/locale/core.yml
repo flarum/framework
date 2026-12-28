@@ -186,6 +186,8 @@ core:
         needs_light_and_dark_text: Needs Light Mode and Dark Mode
         offer_label: Offer
         offer_scheme_label: "Offer {scheme}"
+      phone_header_logo_help: "The page's navigation moves to a row below the logo, which hides while scrolling down and comes back when scrolling up. When this is off, or a phone is held sideways, the navigation is in the header and the logo is in the menu. This is new and may still change."
+      phone_header_logo_label: Show the logo in the header on phones
       open_as_app_help: "Phones open the forum from their home screen in a window of its own, without the browser's toolbar, and show a splash screen while it loads: the app icon on the splash screen background, the same on iPhones, iPads and Android. It needs an app icon."
       open_as_app_label: Open as an app from the home screen
       sections:
@@ -932,6 +934,7 @@ core:
       newest_button: => core.ref.newest
       oldest_button: => core.ref.oldest
       relevance_button: => core.ref.relevance
+      toggle_dropdown_accessible_label: Change post list sorting
 
     # These translations are used in the posts search page.
     posts:

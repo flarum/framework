@@ -25,6 +25,11 @@ export default class PostStreamState {
      * disabled.
      */
     paused: boolean;
+    /**
+     * Whether the page is being held at the post it jumped to while what is
+     * around it loads.
+     */
+    settling: boolean;
     loadPageTimeouts: Record<number, NodeJS.Timeout>;
     pagesLoading: number;
     /**

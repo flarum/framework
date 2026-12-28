@@ -1,6 +1,7 @@
 import type Mithril from 'mithril';
 import History from './utils/History';
 import Pane from './utils/Pane';
+import { type ILogoAttrs } from './components/Logo';
 import { ForumRoutes } from './routes';
 import Application, { ApplicationData } from '../common/Application';
 import NotificationListState from './states/NotificationListState';
@@ -89,6 +90,10 @@ export default class ForumApplication extends Application {
      * @inheritdoc
      */
     mount(): void;
+    protected mountLogos(): void;
+    protected mountLogo(link: HTMLElement | null, onclick: () => void, attrs?: ILogoAttrs): void;
+    protected watchPhoneTitleRow(): void;
+    goHome(): void;
     /**
      * Check whether or not the user is currently viewing a discussion.
      */

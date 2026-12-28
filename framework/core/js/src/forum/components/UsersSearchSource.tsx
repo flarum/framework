@@ -19,7 +19,7 @@ export default class UsersSearchResults implements SearchSource {
     return app.store
       .find<User[]>('users', {
         filter: { q: query },
-        page: { limit: 5 },
+        page: { limit: 5, total: 0 },
       })
       .then((results) => {
         this.results.set(query, results);

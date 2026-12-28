@@ -39,6 +39,29 @@ export default class ErasureRequest extends Model {
     return Model.attribute<boolean>('modeChosen').call(this);
   }
 
+  /** Whether the request still awaits the user's confirmation or processing. */
+  isOpen(): boolean {
+    const status = this.status();
+
+    return (
+      status === 'awaiting_user_confirmation' ||
+      status === 'user_confirmed' ||
+      status === 'processing' ||
+      (status === 'manual' && !this.processedAt())
+    );
+  }
+
+  /** The status as the user who made the request sees it: a manual request is processing until a moderator completes it. */
+  statusForUser(): string {
+    const status = this.status();
+
+    if (status === 'manual') {
+      return this.processedAt() ? 'processed' : 'processing';
+    }
+
+    return status;
+  }
+
   user() {
     return Model.hasOne<User>('user').call(this);
   }

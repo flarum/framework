@@ -150,7 +150,7 @@ export default class InstalledTab extends Component<InstalledTabAttrs> {
         title: app.translator.trans('flarum-extension-manager.admin.extensions.repin_confirm_title', { count: names.length }),
         message: app.translator.trans('flarum-extension-manager.admin.extensions.repin_confirm', { count: list.length }),
         details: (
-          <ul className="ExtensionManager-confirm-list">
+          <ul>
             {list.map((e) => (
               <li key={e.package}>
                 <code>{e.package}</code>{' '}

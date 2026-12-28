@@ -24,6 +24,7 @@ export default class AppearancePage extends AdminPage {
     themeImage(name: string): {
         lockedBy?: string | null;
     };
+    phoneHeaderLogo(): Mithril.Children;
     /**
      * The pages the installed app can open to: the forum's home page, or one of
      * the pages it can be set to.

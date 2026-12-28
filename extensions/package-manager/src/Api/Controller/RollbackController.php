@@ -92,20 +92,9 @@ class RollbackController implements RequestHandlerInterface
         $journal = new Journal($this->translator, $workDir->journalPath());
 
         /*
-         * An empty journal does NOT mean nothing changed.
-         *
-         * The plan phase runs Composer with --no-install, and Composer rewrites
-         * composer.json and composer.lock the moment it succeeds — before a
-         * single file has been moved, so before the journal has anything in it.
-         * A run killed before it could put them back, or whose restore could not
-         * write them, leaves the manifests describing a site that does not
-         * exist, and the version of this that refused on an empty journal
-         * said "that update never got as far as changing anything", which was
-         * simply false. Found by a `composer remove` that updated both files and
-         * then exited non-zero.
-         *
-         * So the question is not "is there a journal" but "is there anything
-         * saved to put back".
+         * An empty journal doesn't mean that nothing changed: planning can
+         * rewrite composer.json and composer.lock before any file is moved, and
+         * a run that was killed may not have put them back.
          */
         $savedLock = $workDir->root().'/composer.lock.before';
 

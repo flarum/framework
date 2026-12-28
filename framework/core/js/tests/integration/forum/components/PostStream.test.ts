@@ -405,6 +405,36 @@ describe('PostStream position sync (immediate emit + settling lifecycle)', () =>
     ]);
   });
 
+  it.each([
+    ['a jump', (instance: any) => instance.scrollToItem($(instance.element), false, true)],
+    ['settling', (instance: any) => instance.reScrollToTarget()],
+  ])('makes the post the place the page goes back to: %s', async (_, scroll) => {
+    const scrolled: string[] = [];
+    const scrollTop = jest.spyOn($.fn, 'scrollTop').mockImplementation(function (this: JQuery, value?: any) {
+      if (value === undefined) return 0;
+      scrolled.push('scrolled');
+      return this;
+    } as any);
+    const remember = jest.spyOn(pageScrollLock, 'rememberPlace').mockImplementation(() => void scrolled.push('remembered'));
+    const instance = new (PostStream as any)();
+    instance.stream = { paused: true, loadPromise: Promise.resolve() };
+    instance.element = document.createElement('div');
+    instance.element.dataset.index = '0';
+    document.body.append(instance.element);
+    instance.settlingTarget = { number: 1 };
+    instance.$settlingTargetItem = () => $(instance.element);
+    ['updateScrubber', 'loadPostsIfNeeded', 'calculatePosition', 'beginSettling'].forEach((method) => (instance[method] = jest.fn()));
+
+    await scroll(instance);
+
+    scrollTop.mockRestore();
+    remember.mockRestore();
+    instance.element.remove();
+
+    expect(scrolled.length).toBeGreaterThan(0);
+    expect(scrolled.join()).toMatch(/^(scrolled,remembered,?)+$/);
+  });
+
   it('endSettling calls calculatePosition for reconciliation', () => {
     const instance = new (PostStream as any)();
     instance.stream = { paused: false };
@@ -441,6 +471,28 @@ describe('PostStream position sync (immediate emit + settling lifecycle)', () =>
 
     expect(onPositionChange).not.toHaveBeenCalled();
     expect(instance.settling).toBe(false);
+  });
+
+  it('tells the rest of the page while it is settling', () => {
+    jest.useFakeTimers();
+
+    const instance = new (PostStream as any)();
+    instance.stream = { paused: false, settling: false };
+    instance.element = document.createElement('div');
+    instance.getMarginTop = () => 0;
+    instance.calculatePosition = jest.fn();
+    instance.setupScrollAnchoring();
+
+    instance.beginSettling({ number: 1 });
+    expect(instance.stream.settling).toBe(true);
+    window.dispatchEvent(new Event('wheel'));
+    expect(instance.stream.settling).toBe(false);
+
+    instance.beginSettling({ number: 2 });
+    instance.cleanupScrollAnchoring();
+    expect(instance.stream.settling).toBe(false);
+
+    jest.useRealTimers();
   });
 
   it('does not leak wheel listeners on consecutive beginSettling calls', () => {

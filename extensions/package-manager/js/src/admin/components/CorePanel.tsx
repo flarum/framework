@@ -145,7 +145,7 @@ export default class CorePanel extends Component<CoreAttrs> {
         }),
         details:
           packages.length > 1 ? (
-            <ul className="ExtensionManager-confirm-list">
+            <ul>
               {packages.slice(1).map((name) => (
                 <li key={name}>
                   <code>{name}</code>

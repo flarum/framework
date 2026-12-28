@@ -168,6 +168,49 @@ describe('AppearancePage', () => {
     });
   });
 
+  describe('phone header logo', () => {
+    const label = 'Show the logo in the header on phones';
+    const group = (page: any): any => Array.from(page.rootEl.querySelectorAll('.Form-group')).find((g: any) => g.textContent.includes(label));
+
+    afterEach(() => delete (app.data as any).themePhoneHeaderLogo);
+
+    test('is for the admin to choose', () => {
+      expect(group(mq(AppearancePage, { tab: 'logos' })).querySelector('input').disabled).toBe(false);
+    });
+
+    // A saved choice would keep a new default from reaching the forum.
+    test('is saved only once the admin changes it', () => {
+      // The default, as the server merges it into the settings.
+      Object.assign(app.data.settings, { phone_header_logo: false });
+      let instance: any;
+      class Page extends AppearancePage {
+        oninit(vnode: any) {
+          super.oninit(vnode);
+          instance = this;
+        }
+      }
+      mq(Page, { tab: 'logos' });
+
+      instance.setting('email_logo_height')('77');
+      expect(instance.dirty()).toHaveProperty('email_logo_height', '77');
+      expect(instance.dirty()).not.toHaveProperty('phone_header_logo');
+
+      instance.setting('phone_header_logo')(true);
+      expect(instance.dirty()).toHaveProperty('phone_header_logo', true);
+
+      delete (app.data.settings as any).phone_header_logo;
+    });
+
+    test.each([true, false])('is locked when an extension sets it to %s', (show) => {
+      (app.data as any).themePhoneHeaderLogo = { show, owner: 'Acme Theme' };
+      const input = group(mq(AppearancePage, { tab: 'logos' })).querySelector('input');
+
+      expect(input.disabled).toBe(true);
+      expect(input.checked).toBe(show);
+      expect(group(mq(AppearancePage, { tab: 'logos' })).textContent).toContain('Set by Acme Theme');
+    });
+  });
+
   test.each(['colors', 'color-schemes', 'logos', 'custom-code'])('has one save button on the %s tab', (tab) => {
     const page = mq(AppearancePage, { tab });
 

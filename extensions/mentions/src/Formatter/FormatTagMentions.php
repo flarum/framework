@@ -32,6 +32,8 @@ class FormatTagMentions
     {
         $actor = $request?->getAttribute('actorReference')?->getActor();
 
+        $xml = $this->moveTextBeforeOutOfMentions($xml);
+
         $tags = $this->mentionedModels($context, 'mentionsTags', $xml, 'TAGMENTION', Tag::query());
 
         return Utils::replaceAttributes($xml, 'TAGMENTION', function ($attributes) use ($tags, $actor) {
@@ -62,6 +64,39 @@ class FormatTagMentions
 
             return $attributes;
         });
+    }
+
+    /**
+     * Mentions parsed before 2.1.2 hold the character in front of the # (a
+     * space, a line break, a bracket), which the template doesn't render.
+     * A line break is restored as a <br> only after text or another <br>:
+     * after other markup it may have been whitespace around a block.
+     */
+    protected function moveTextBeforeOutOfMentions(string $xml): string
+    {
+        if (! str_contains($xml, '<TAGMENTION')) {
+            return $xml;
+        }
+
+        return preg_replace_callback(
+            '/(<TAGMENTION\b[^>]*>)(&[^;]+;|[^&<])(?=#)/u',
+            function (array $m) use ($xml) {
+                [$tag, $offset] = $m[1];
+                $character = $m[2][0];
+
+                if ($character === "\n") {
+                    $before = rtrim(substr($xml, max(0, $offset - 64), min(64, $offset)));
+
+                    if (str_ends_with($before, '<br/>') || ! str_ends_with($before, '>')) {
+                        $character = "<br/>\n";
+                    }
+                }
+
+                return $character.$tag;
+            },
+            $xml,
+            flags: PREG_OFFSET_CAPTURE
+        );
     }
 
     /**

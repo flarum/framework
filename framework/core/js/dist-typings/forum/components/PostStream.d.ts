@@ -167,6 +167,12 @@ export default class PostStream extends Component<import("../../common/Component
      */
     replyScrollTop($item: JQuery): number;
     /**
+     * Scroll the page, and have it stay there once an open modal is closed.
+     *
+     * @param {number} top
+     */
+    scrollPage(top: number): void;
+    /**
      * Scroll down to the given post.
      *
      * @param {JQuery} $item

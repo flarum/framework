@@ -58,6 +58,7 @@ class CoreSettingIntegration
         'mail_host',
         'mail_port',
         'mail_username',
+        'phone_header_logo',
         'show_language_selector',
         'show_theme_selector',
         'slug_driver_Flarum\Discussion\Discussion',

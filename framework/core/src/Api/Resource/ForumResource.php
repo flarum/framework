@@ -14,6 +14,7 @@ use Flarum\Api\Endpoint;
 use Flarum\Api\Resource\Contracts\Findable;
 use Flarum\Api\Schema;
 use Flarum\Forum\Branding\Branding;
+use Flarum\Forum\Branding\PhoneHeaderLogo;
 use Flarum\Forum\Branding\SplashScreen;
 use Flarum\Forum\ServiceWorker;
 use Flarum\Foundation\Application;
@@ -47,6 +48,8 @@ class ForumResource extends AbstractResource implements Findable
 
     protected ColorSchemes $colorSchemes;
 
+    protected PhoneHeaderLogo $phoneHeaderLogo;
+
     public function __construct(
         protected UrlGenerator $url,
         protected SettingsRepositoryInterface $settings,
@@ -55,13 +58,15 @@ class ForumResource extends AbstractResource implements Findable
         ?Branding $branding = null,
         ?SplashScreen $splashScreen = null,
         ?MailWebhooks $webhooks = null,
-        ?ColorSchemes $colorSchemes = null
+        ?ColorSchemes $colorSchemes = null,
+        ?PhoneHeaderLogo $phoneHeaderLogo = null
     ) {
         $this->assetsFilesystem = $filesystemFactory->disk('flarum-assets');
         $this->branding = $branding ?? resolve(Branding::class);
         $this->splashScreen = $splashScreen ?? resolve(SplashScreen::class);
         $this->webhooks = $webhooks ?? resolve(MailWebhooks::class);
         $this->colorSchemes = $colorSchemes ?? resolve(ColorSchemes::class);
+        $this->phoneHeaderLogo = $phoneHeaderLogo ?? resolve(PhoneHeaderLogo::class);
     }
 
     public function type(): string
@@ -100,13 +105,13 @@ class ForumResource extends AbstractResource implements Findable
 
         return [
             Schema\Str::make('title')
-                ->get(fn (): mixed => $this->settings->get('forum_title')),
+                ->get(fn () => $this->settings->get('forum_title')),
             Schema\Str::make('description')
-                ->get(fn (): mixed => $this->settings->get('forum_description')),
+                ->get(fn () => $this->settings->get('forum_description')),
             Schema\Boolean::make('showLanguageSelector')
-                ->get(fn (): mixed => $this->settings->get('show_language_selector', true)),
+                ->get(fn () => $this->settings->get('show_language_selector', true)),
             Schema\Boolean::make('showThemeSelector')
-                ->get(fn (): mixed => $this->settings->get('show_theme_selector', true)),
+                ->get(fn () => $this->settings->get('show_theme_selector', true)),
             Schema\Boolean::make('showPostSource')
                 ->description('Whether you may view how posts were made: their source, and the source filter.')
                 ->get(fn ($model, Context $context): bool => $context->getActor()->can('viewPostSource')),
@@ -125,14 +130,14 @@ class ForumResource extends AbstractResource implements Findable
             Schema\Str::make('apiUrl')
                 ->get(fn (): string => $this->url->to('api')->base()),
             Schema\Str::make('welcomeTitle')
-                ->get(fn (): mixed => $this->settings->get('welcome_title')),
+                ->get(fn () => $this->settings->get('welcome_title')),
             Schema\Str::make('welcomeMessage')
                 ->description('The welcome banner text, as HTML.')
-                ->get(fn (): mixed => $this->settings->get('welcome_message')),
+                ->get(fn () => $this->settings->get('welcome_message')),
             Schema\Str::make('themePrimaryColor')
-                ->get(fn (): mixed => $this->settings->get('theme_primary_color')),
+                ->get(fn () => $this->settings->get('theme_primary_color')),
             Schema\Str::make('themeSecondaryColor')
-                ->get(fn (): mixed => $this->settings->get('theme_secondary_color')),
+                ->get(fn () => $this->settings->get('theme_secondary_color')),
             Schema\Str::make('colorScheme')
                 ->description('The default color scheme, such as auto, light or dark.')
                 ->get(fn (): string => $this->colorSchemes->default()),
@@ -143,13 +148,16 @@ class ForumResource extends AbstractResource implements Findable
                 ->description('The color schemes users cannot choose.')
                 ->get(fn (): array => $this->colorSchemes->disabled()),
             Schema\Str::make('fontAwesomeForcedStyle')
-                ->get(fn (): mixed => $this->settings->get('fontawesome_forced_style'))
+                ->get(fn () => $this->settings->get('fontawesome_forced_style'))
                 // Only ship the attribute when the feature is actually on.
                 ->visible(fn (): bool => (bool) $this->settings->get('fontawesome_forced_style')),
             Schema\Str::make('logoUrl')
                 ->get(fn (): ?string => $this->getLogoUrl()),
             Schema\Str::make('logoDarkModeUrl')
                 ->get(fn (): ?string => $this->getLogoDarkModeUrl()),
+            Schema\Boolean::make('phoneHeaderLogo')
+                ->description('Whether phones show the logo in the header, with the page\'s navigation in a row below it.')
+                ->get(fn (): bool => $this->phoneHeaderLogo->shown()),
             Schema\Str::make('faviconUrl')
                 ->get(fn (): ?string => $this->getFaviconUrl()),
             Schema\Str::make('emailLogoUrl')
@@ -174,15 +182,15 @@ class ForumResource extends AbstractResource implements Findable
                 ->get(fn () => resolve(ServiceWorker::class)->enabled()),
             Schema\Str::make('headerHtml')
                 ->description('Custom HTML added to every page header.')
-                ->get(fn (): mixed => $this->settings->get('custom_header')),
+                ->get(fn () => $this->settings->get('custom_header')),
             Schema\Str::make('footerHtml')
                 ->description('Custom HTML added to every page footer.')
-                ->get(fn (): mixed => $this->settings->get('custom_footer')),
+                ->get(fn () => $this->settings->get('custom_footer')),
             Schema\Boolean::make('allowSignUp')
-                ->get(fn (): mixed => $this->settings->get('allow_sign_up')),
+                ->get(fn () => $this->settings->get('allow_sign_up')),
             Schema\Str::make('defaultRoute')
                 ->description('The path of the forum home page, such as /all.')
-                ->get(fn (): mixed => $this->settings->get('default_route')),
+                ->get(fn () => $this->settings->get('default_route')),
             Schema\Boolean::make('canViewForum')
                 ->get(fn ($model, Context $context): bool => $context->getActor()->can('viewForum')),
             Schema\Boolean::make('canStartDiscussion')

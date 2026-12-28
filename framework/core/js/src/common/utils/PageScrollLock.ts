@@ -16,6 +16,7 @@ class PageScrollLock {
     touchmove: (e: TouchEvent) => this.onTouchMove(e),
     focusin: () => this.onFocusIn(),
     focusout: () => this.onFocusOut(),
+    use: (e: Event) => this.onUse(e),
     scroll: () => this.onScroll(),
   };
 
@@ -24,6 +25,7 @@ class PageScrollLock {
   protected readerScrollTop = 0;
   protected readerPage: PageState | undefined;
   protected keyboardScrollTop: number | undefined;
+  protected fieldInUse = false;
   protected restoreTimeout: ReturnType<typeof setTimeout> | undefined;
 
   lock(holder: unknown): void {
@@ -58,6 +60,15 @@ class PageScrollLock {
   shift(by: number): void {
     this.readerScrollTop += by;
     if (this.keyboardScrollTop !== undefined) this.keyboardScrollTop += by;
+  }
+
+  /**
+   * Makes where the page is now the reader's place, after taking them there.
+   */
+  rememberPlace(): void {
+    this.readerScrollTop = window.scrollY;
+    this.readerPage = app.current;
+    this.keyboardScrollTop = undefined;
   }
 
   protected hideOverflow(): void {
@@ -101,7 +112,10 @@ class PageScrollLock {
     document.addEventListener('touchmove', this.listeners.touchmove, { capture: true, passive: false });
     document.addEventListener('focusin', this.listeners.focusin);
     document.addEventListener('focusout', this.listeners.focusout);
+    document.addEventListener('click', this.listeners.use, true);
+    document.addEventListener('keydown', this.listeners.use, true);
     window.addEventListener('scroll', this.listeners.scroll, { passive: true });
+    window.visualViewport?.addEventListener('resize', this.listeners.scroll);
   }
 
   protected removeListeners(): void {
@@ -109,7 +123,10 @@ class PageScrollLock {
     document.removeEventListener('touchmove', this.listeners.touchmove, true);
     document.removeEventListener('focusin', this.listeners.focusin);
     document.removeEventListener('focusout', this.listeners.focusout);
+    document.removeEventListener('click', this.listeners.use, true);
+    document.removeEventListener('keydown', this.listeners.use, true);
     window.removeEventListener('scroll', this.listeners.scroll);
+    window.visualViewport?.removeEventListener('resize', this.listeners.scroll);
   }
 
   protected onTouchStart(e: TouchEvent): void {
@@ -146,6 +163,7 @@ class PageScrollLock {
     clearTimeout(this.restoreTimeout);
 
     if (!this.movedForKeyboard()) this.rememberPlace();
+    if (!this.focusedField()) this.fieldInUse = false;
   }
 
   protected onFocusOut(): void {
@@ -154,18 +172,41 @@ class PageScrollLock {
     this.restoreTimeout = setTimeout(() => this.restoreScroll());
   }
 
-  protected onScroll(): void {
-    const viewport = window.visualViewport;
-    const keyboardOpen = !!viewport && window.innerHeight - viewport.height * viewport.scale > 1;
+  // The size of the visual viewport alone doesn't tell that iOS scrolled for a
+  // field: it can change after the scroll, and with a hardware keyboard it never
+  // does. Neither does the focus: a window can focus its field by itself, which
+  // needn't open the keyboard.
 
-    // Without a field in focus, something else scrolled the page while the
-    // keyboard was still on its way out.
-    if (keyboardOpen && document.activeElement !== document.body) this.keyboardScrollTop = window.scrollY;
+  protected onUse(e: Event): void {
+    const field = this.focusedField();
+
+    if (this.fieldInUse || !field || !e.composedPath().includes(field)) return;
+
+    if (!this.movedForKeyboard()) this.rememberPlace();
+    this.fieldInUse = true;
   }
 
-  protected rememberPlace(): void {
-    this.readerScrollTop = window.scrollY;
-    this.readerPage = app.current;
+  protected onScroll(): void {
+    // Without a field in focus, something else scrolled the page while the
+    // keyboard was still on its way out.
+    if (document.activeElement === document.body) return;
+
+    if (window.scrollY === this.readerScrollTop) this.keyboardScrollTop = undefined;
+    else if (this.fieldInUse || this.keyboardOpen()) this.keyboardScrollTop = window.scrollY;
+  }
+
+  protected keyboardOpen(): boolean {
+    const viewport = window.visualViewport;
+
+    return !!viewport && window.innerHeight - viewport.height * viewport.scale > 1;
+  }
+
+  protected focusedField(): Element | undefined {
+    let element = document.activeElement;
+
+    while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+
+    return element?.matches(':read-write') ? element : undefined;
   }
 
   protected restoreScroll(): void {
@@ -178,6 +219,7 @@ class PageScrollLock {
     }
 
     this.keyboardScrollTop = undefined;
+    this.fieldInUse = false;
   }
 
   protected canScroll(element: Element, x: number, y: number): boolean {

@@ -28,7 +28,7 @@
 .App.App--deckFullscreen {
   padding-block-start: 0;
 
-  #header, #app-navigation, .DeckPage .Page-container, .DeckPageHero {
+  #header, #app-navigation, &.App--phoneHeaderLogo .App-phoneLogo, .DeckPage .Page-container, .DeckPageHero {
     display: none;
   }
 
@@ -49,8 +49,8 @@
   padding-block-end: 0;
 
   @media @phone {
-    block-size: calc(~"100vh - var(--header-height-phone) - var(--deck-bottom-gap, 0px)");
-    block-size: calc(~"100dvh - var(--header-height-phone) - var(--deck-bottom-gap, 0px)");
+    block-size: calc(~"100vh - var(--header-height-phone) - var(--title-row-offset, 0px) - var(--deck-bottom-gap, 0px)");
+    block-size: calc(~"100dvh - var(--header-height-phone) - var(--title-row-offset, 0px) - var(--deck-bottom-gap, 0px)");
   }
 
   .Page-main {
