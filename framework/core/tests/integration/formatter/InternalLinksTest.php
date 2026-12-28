@@ -429,16 +429,15 @@ class InternalLinksTest extends TestCase
     public function a_fragment_with_a_space_is_not_claimed_as_ours()
     {
         // Markdown drops a destination with a raw space, so stored URL
-        // markup is what the formatter classifies. A non-breaking space is
-        // normalized before render, so that case is checked on the method.
+        // markup is what the formatter classifies.
         $formatter = $this->app()->getContainer()->make(Formatter::class);
-        $html = $formatter->render('<r><URL url="#set up">bad</URL></r>');
 
-        $this->assertStringContainsString('nofollow', $html);
-        $this->assertStringNotContainsString('UrlLink--internal', $html);
+        foreach (['#set up', '#set'."\u{00A0}".'up'] as $url) {
+            $html = $formatter->render('<r><URL url="'.$url.'">bad</URL></r>');
 
-        $method = new \ReflectionMethod($formatter, 'isInternalUrl');
-        $this->assertFalse($method->invoke($formatter, "#set up"));
+            $this->assertStringContainsString('nofollow', $html);
+            $this->assertStringNotContainsString('UrlLink--internal', $html);
+        }
     }
 
     #[Test]

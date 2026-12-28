@@ -582,10 +582,7 @@ class Formatter
      */
     protected function isInternalUrl(string $url): bool
     {
-        // A hash-only URL has no host or path, so it is this document,
-        // including a second hash. Empty fragments and any Unicode
-        // whitespace stay external. Anything else still goes through the
-        // host and path checks below.
+        // A hash-only URL has no host or path, so it is this document.
         if (str_starts_with($url, '#')) {
             $fragment = substr($url, 1);
 
