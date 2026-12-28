@@ -27,7 +27,7 @@ export default class GlobalUsersSearchSource implements GlobalSearchSource {
     return app.store
       .find<User[]>('users', {
         filter: { q: query },
-        page: { limit },
+        page: { limit, total: 0 },
       })
       .then((results) => {
         this.results.set(query.toLowerCase(), results);

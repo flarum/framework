@@ -70,7 +70,9 @@ class Tag
                 // The filter splits its value on commas and strips quotes, so a slug with either stays encoded.
                 'tag' => strpbrk($slug, ',"') !== false ? rawurlencode($slug) : $slug
             ],
-            'page' => ['number' => $page]
+            // Nothing shows the total, and counting every discussion in the tag
+            // can cost more than the page itself.
+            'page' => ['number' => $page, 'total' => 0],
         ];
 
         $params['filter'] = array_merge(is_array($filters) ? $filters : [], $params['filter']);
