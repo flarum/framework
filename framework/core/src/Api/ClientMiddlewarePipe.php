@@ -98,7 +98,7 @@ class ClientMiddlewarePipe implements MiddlewarePipeInterface
      */
     public static function excluding(array $middlewares, array $exclude): array
     {
-        return array_values(array_filter($middlewares, function ($middleware) use ($exclude) {
+        return array_values(array_filter($middlewares, function ($middleware) use ($exclude): bool {
             foreach ($exclude as $excluded) {
                 if ($middleware === $excluded || is_a($middleware, $excluded, true)) {
                     return false;

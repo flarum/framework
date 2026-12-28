@@ -164,7 +164,7 @@ class Middleware implements ExtenderInterface
                 $positions = array_keys($existingMiddleware, $originalMiddleware, true);
 
                 // Replacing an absent middleware must not overwrite an earlier replacement of it.
-                if ($positions) {
+                if ($positions !== []) {
                     $existingMiddleware = array_replace($existingMiddleware, array_fill_keys($positions, $newMiddleware));
                     $replacements[$originalMiddleware] = $newMiddleware;
                 }
