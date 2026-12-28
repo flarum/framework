@@ -43,7 +43,7 @@ export const streamingCheck = {
    * Runs the check, unless it has already run in this browser session.
    */
   runOnce(): Promise<void> {
-    return this.status === 'idle' ? this.run() : Promise.resolve();
+    return this.status === 'idle' ? flarum.reg.inBackground(() => this.run()) : Promise.resolve();
   },
 
   /**

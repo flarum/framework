@@ -4,6 +4,7 @@ import app from '../../../src/forum/app';
 import ForumApplication from '../../../src/forum/ForumApplication';
 import Application from '../../../src/common/Application';
 import PhoneTitleRow from '../../../src/forum/utils/PhoneTitleRow';
+import ItemList from '../../../src/common/utils/ItemList';
 import RequestError from '../../../src/common/utils/RequestError';
 
 // The bootstrap stubs `mount`, so keep the real one to set up the home link.
@@ -12,6 +13,8 @@ const mount = ForumApplication.prototype.mount;
 beforeAll(() => {
   bootstrapForum();
   app.boot();
+  // Drained on a timer that outlasts the test that mounted the app.
+  app.prefetch = new ItemList();
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -61,6 +64,28 @@ describe('ForumApplication phone title row', () => {
     mount.call(app);
     await settle();
   };
+
+  const loadedInBackground = async (className: string) => {
+    const inBackground = jest.spyOn(flarum.reg, 'inBackground');
+    await mountWith(className, true);
+    return inBackground.mock.calls.length;
+  };
+
+  test('loads without the loading alert', async () => {
+    expect(await loadedInBackground('App')).toBe(0);
+    expect(await loadedInBackground('App App--phoneHeaderLogo')).toBe(1);
+    expect(start).toHaveBeenCalled();
+  });
+
+  test('pull-to-refresh loads without the loading alert too', async () => {
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+
+    try {
+      expect(await loadedInBackground('App')).toBe(1);
+    } finally {
+      delete (navigator as any).standalone;
+    }
+  });
 
   const resizeTo = async (matches: boolean) => {
     phone.matches = matches;
