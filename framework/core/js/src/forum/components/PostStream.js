@@ -609,6 +609,16 @@ export default class PostStream extends Component {
   }
 
   /**
+   * Scroll the page, and have it stay there once an open modal is closed.
+   *
+   * @param {number} top
+   */
+  scrollPage(top) {
+    $(window).scrollTop(top);
+    pageScrollLock.rememberPlace();
+  }
+
+  /**
    * Scroll down to the given post.
    *
    * @param {JQuery} $item
@@ -635,7 +645,7 @@ export default class PostStream extends Component {
         const top = reply ? this.replyScrollTop($item) : $item.is(':first-child') ? 0 : itemTop;
 
         if (!animate) {
-          $container.scrollTop(top);
+          this.scrollPage(top);
         } else if (top !== scrollTop) {
           $container.animate({ scrollTop: top }, 'fast');
         }
@@ -671,11 +681,11 @@ export default class PostStream extends Component {
       let itemOffset;
       if (reply) {
         const $placeholder = this.$replyItem();
-        if ($placeholder.length) $(window).scrollTop(this.replyScrollTop($placeholder));
+        if ($placeholder.length) this.scrollPage(this.replyScrollTop($placeholder));
       } else if (index === 0) {
-        $(window).scrollTop(0);
+        this.scrollPage(0);
       } else if ((itemOffset = $(`.PostStream-item[data-index=${index}]`).offset())) {
-        $(window).scrollTop(itemOffset.top - this.getMarginTop());
+        this.scrollPage(itemOffset.top - this.getMarginTop());
       }
 
       // Enter "settling" mode. After the initial scroll, asynchronous content
@@ -750,7 +760,7 @@ export default class PostStream extends Component {
 
     if (!$item || !$item.length) return;
 
-    $(window).scrollTop(this.targetScrollTop($item));
+    this.scrollPage(this.targetScrollTop($item));
   }
 
   /**

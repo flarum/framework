@@ -134,7 +134,7 @@ describe('a finger moved on what covers the page', () => {
     lock();
     expect(dragIsPrevented(paragraph(), { fingers: 2 })).toBe(false);
 
-    (window as any).visualViewport = { scale: 2 };
+    (window as any).visualViewport = Object.assign(new EventTarget(), { scale: 2 });
     expect(dragIsPrevented(paragraph())).toBe(false);
   });
 
@@ -161,9 +161,12 @@ describe('when the page is scrolled for the keyboard', () => {
     window.dispatchEvent(new Event('scroll'));
   }
 
+  const viewport = () => window.visualViewport as unknown as EventTarget & { height: number };
+  const use = (field: Element, type = 'click') => field.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+
   function openKeyboard(field: HTMLElement, scrolledTo: number) {
     field.focus();
-    (window as any).visualViewport = { scale: 1, height: window.innerHeight / 2 };
+    viewport().height = window.innerHeight / 2;
     scrollPage(scrolledTo);
   }
 
@@ -171,6 +174,7 @@ describe('when the page is scrolled for the keyboard', () => {
     jest.useFakeTimers();
     window.app = app;
     app.current = new PageState(null);
+    (window as any).visualViewport = Object.assign(new EventTarget(), { scale: 1, height: window.innerHeight });
     scrollPage(5000);
     scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation((_: any, top?: number) => moveTo(top!));
     lock();
@@ -290,11 +294,154 @@ describe('when the page is scrolled for the keyboard', () => {
     expect(window.scrollY).toBe(0);
   });
 
-  test('scrolling without a keyboard is left alone', () => {
+  // iOS can scroll before the viewport says that the keyboard is open. With a
+  // hardware keyboard, the viewport never changes.
+  test.each(['click', 'keydown'])('it goes back when the viewport stays the same after a %s', (type) => {
+    fields()[0].focus();
+    use(fields()[0], type);
+    scrollPage(4719);
+    expect(pageScrollLock.movedForKeyboard()).toBe(true);
+
+    unlock();
+    expect(window.scrollY).toBe(5000);
+  });
+
+  test('it goes back when the keyboard of a field focused by the window is reported late', () => {
+    fields()[0].focus();
+    scrollPage(4719);
+    viewport().height /= 2;
+    viewport().dispatchEvent(new Event('resize'));
+
+    unlock();
+    expect(window.scrollY).toBe(5000);
+  });
+
+  test.each(['<textarea></textarea>', '<div contenteditable="true" tabindex="0"></div>'])('it goes back after a tap on %s', (html) => {
+    dialog().innerHTML = html;
+    const field = dialog().firstElementChild as HTMLElement;
+    field.focus();
+    use(field);
+    scrollPage(4904);
+
+    unlock();
+    expect(window.scrollY).toBe(5000);
+  });
+
+  test('it goes back after a tap on a field in a web component', () => {
+    const field = document.createElement('input');
+    dialog().attachShadow({ mode: 'open' }).append(field);
+    field.focus();
+    use(field);
+    scrollPage(4904);
+
+    unlock();
+    expect(window.scrollY).toBe(5000);
+  });
+
+  // A window can focus its field by itself, which needn't open the keyboard.
+  test('scrolling is left alone while a field is focused but not used', () => {
     fields()[0].focus();
     scrollPage(5100);
     unlock();
 
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  test('scrolling is left alone once the field that was used is left', () => {
+    dialog().insertAdjacentHTML('beforeend', '<button></button>');
+    fields()[0].focus();
+    use(fields()[0]);
+    fields()[0].blur();
+    jest.runAllTimers();
+
+    dialog().querySelector('button')!.focus();
+    scrollPage(5100);
+    unlock();
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  test('scrolling is left alone once the focus went from the field straight to something else', () => {
+    dialog().insertAdjacentHTML('beforeend', '<button></button>');
+    fields()[0].focus();
+    use(fields()[0]);
+    dialog().querySelector('button')!.focus();
+    scrollPage(5100);
+    unlock();
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  test('scrolling is left alone after a tap on something else than the focused field', () => {
+    fields()[0].focus();
+    use(paragraph());
+    scrollPage(5100);
+    unlock();
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  test('it goes back when more is typed before the browser sends the event', () => {
+    fields()[0].focus();
+    use(fields()[0], 'keydown');
+    moveTo(4719);
+    use(fields()[0], 'keydown');
+    window.dispatchEvent(new Event('scroll'));
+
+    unlock();
+    expect(window.scrollY).toBe(5000);
+  });
+
+  test('it is left where it was scrolled to after the keyboard had put it back', () => {
+    openKeyboard(fields()[0], 0);
+    scrollPage(5000);
+    fields()[0].blur();
+    scrollPage(0);
+    unlock();
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  test.each(['<button></button>', '<input type="radio" />', '<input readonly />'])('scrolling is left alone after a tap on %s', (html) => {
+    dialog().innerHTML = html;
+    const control = dialog().firstElementChild as HTMLElement;
+    control.focus();
+    use(control);
+    scrollPage(5100);
+    unlock();
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  test('it goes back to where the page was when the field was first used', () => {
+    fields()[0].focus();
+    scrollPage(5300);
+    use(fields()[0]);
+    scrollPage(5100);
+
+    unlock();
+    expect(window.scrollY).toBe(5300);
+  });
+
+  test('it is not taken for moved when content was added above it', () => {
+    openKeyboard(fields()[0], 5000);
+    moveTo(6200);
+    pageScrollLock.shift(1200);
+    window.dispatchEvent(new Event('scroll'));
+
+    expect(pageScrollLock.movedForKeyboard()).toBe(false);
+  });
+
+  test('it goes back to where the reader was taken meanwhile', () => {
+    openKeyboard(fields()[0], 4904);
+
+    moveTo(8000);
+    pageScrollLock.rememberPlace();
+    window.dispatchEvent(new Event('scroll'));
+    expect(pageScrollLock.movedForKeyboard()).toBe(false);
+
+    scrollPage(7800);
+    unlock();
+    expect(window.scrollY).toBe(8000);
   });
 });
