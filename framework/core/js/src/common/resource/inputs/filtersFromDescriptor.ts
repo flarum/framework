@@ -1,16 +1,19 @@
 import type Model from '../../Model';
 import ItemList from '../../utils/ItemList';
-import { humanize } from '../ResourceDefinition';
 import type ResourceDefinition from '../ResourceDefinition';
-import type { Filter, ResourceDescriptor } from '../types';
+import type { FieldDescriptor, Filter, FilterDescriptor } from '../types';
 
-export function filtersFromDescriptor<M extends Model>(definition: ResourceDefinition<M>, descriptor: ResourceDescriptor): ItemList<Filter> {
+export function filtersFromDescriptor<M extends Model>(
+  definition: ResourceDefinition<M>,
+  described: FilterDescriptor[],
+  fields: FieldDescriptor[],
+  humanize: (value: string) => string
+): ItemList<Filter> {
   const filters = new ItemList<Filter>();
-  const described = descriptor.filters ?? [];
   const resolvers = definition.filterResolvers();
 
   described.forEach((filter, index) => {
-    const field = descriptor.fields.find((candidate) => candidate.name === filter.key) ?? null;
+    const field = fields.find((candidate) => candidate.name === filter.key) ?? null;
 
     filters.add(
       filter.key,

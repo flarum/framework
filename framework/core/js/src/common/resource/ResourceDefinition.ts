@@ -11,7 +11,7 @@ import { resolveFilterInput, resolveInput } from './resolvers';
 import type ResourceListState from './ResourceListState';
 import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, InputResolver, ResourceDescriptor } from './types';
 
-export function humanize(value: string): string {
+function humanize(value: string): string {
   const words = value
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[-_]+/g, ' ')
@@ -102,7 +102,7 @@ export default class ResourceDefinition<M extends Model = Model> {
 
     if (!descriptor?.filters?.length) return new ItemList<Filter>();
 
-    return this.loadedInputs('filters').filtersFromDescriptor(this, descriptor);
+    return this.loadedInputs('filters').filtersFromDescriptor(this, descriptor.filters, descriptor.fields, humanize);
   }
 
   /** The built-in `edit` and `delete` need a `rowAbilities` attribute in the descriptor. */

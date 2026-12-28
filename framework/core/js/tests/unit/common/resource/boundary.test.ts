@@ -16,7 +16,7 @@ test('common/resource uses no module or translation of a single frontend', () =>
   expect(offending).toEqual([]);
 });
 
-test('admin.js leaves the default resolvers and the value helpers to a chunk', () => {
+test('admin.js leaves the lazy resource modules to their chunks', () => {
   const reached = new Set(['admin/admin.ts']);
 
   for (const file of reached) {
@@ -32,7 +32,14 @@ test('admin.js leaves the default resolvers and the value helpers to a chunk', (
     }
   }
 
-  const lazy = ['common/resource/inputs/resolvers.ts', 'common/resource/fieldValues.ts'];
+  const lazy = [
+    'common/resource/inputs/resolvers.ts',
+    'common/resource/inputs/fieldsFromDescriptor.ts',
+    'common/resource/inputs/filtersFromDescriptor.ts',
+    'common/resource/fieldValues.ts',
+    'admin/resource/definitions/fieldsAndActions.tsx',
+    'admin/components/UserListTable.tsx',
+  ];
 
   expect(reached).toContain('common/resource/ResourceDefinition.ts');
   expect(lazy.filter((file) => reached.has(file) || !fs.existsSync(path.join(src, file)))).toEqual([]);
