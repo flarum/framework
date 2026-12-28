@@ -23,6 +23,11 @@ describe('core admin pages in tabs', () => {
     app.data.slugDrivers = { 'Flarum\\User\\User': ['default', 'id'] };
     app.boot();
 
+    extend(AppearancePage.prototype, 'themeOptionItems', function (items: ItemList<Mithril.Children>) {
+      items.add('acme-before', <div className="acme-before" />, 110);
+      items.add('acme-after', <div className="acme-after" />, 90);
+    });
+
     extend(AppearancePage.prototype, 'brandingItems', function (items: ItemList<Mithril.Children>) {
       items.add('acme-near-logos', <div className="acme-near-logos" />, 84.5);
       items.add('acme-after-splash', <div className="acme-after-splash" />, 82.5);
@@ -43,7 +48,7 @@ describe('core admin pages in tabs', () => {
   const tabIds = (page: any) => Array.from(page.rootEl.querySelectorAll('.Tabs-tab')).map((tab: any) => tab.getAttribute('data-tab'));
 
   test('the pages have their tabs', () => {
-    expect(tabIds(mq(AppearancePage))).toEqual(['colors', 'color-schemes', 'logos', 'custom-code']);
+    expect(tabIds(mq(AppearancePage))).toEqual(['theme-options', 'colors', 'color-schemes', 'logos', 'custom-code']);
     expect(tabIds(mq(AdvancedPage))).toEqual(['search', 'maintenance', 'fontawesome', 'queue', 'sessions']);
     expect(tabIds(mq(BasicsPage))).toEqual(expect.arrayContaining(['forum', 'home', 'urls', 'extensions']));
   });
@@ -95,6 +100,14 @@ describe('core admin pages in tabs', () => {
 
     expect(mq(WithTab, { tab: 'acme' }).rootEl.textContent).toContain('acme body');
     expect(mq(WithTab, { tab: 'sessions' }).rootEl.textContent).not.toContain('acme body');
+  });
+
+  test('extensions can add options before and after the phone logo on Theme Options', () => {
+    const options = mq(AppearancePage, { tab: 'theme-options' });
+
+    expect(options).toHaveElement('.AdminPage-ungrouped .acme-before');
+    expect(options).toHaveElement('#appearance-theme-options .acme-after');
+    expect(mq(AppearancePage, { tab: 'colors' })).not.toHaveElement('.acme-before, .acme-after');
   });
 
   test('items other extensions add to brandingItems land on the tab of their neighbour', () => {
@@ -174,6 +187,7 @@ describe('core admin pages in tabs', () => {
     };
 
     expect(await linkOf('extension bisect')).toBe(app.route('advanced', { tab: 'maintenance' }));
+    expect(await linkOf('header on phones')).toBe(app.route('appearance', { tab: 'theme-options' }));
     expect(await linkOf('custom footer')).toBe(app.route('appearance', { tab: 'custom-code' }));
     expect(await linkOf('acme unsectioned')).toBe(app.route('basics', { tab: 'home' }));
   });

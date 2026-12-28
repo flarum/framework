@@ -17,6 +17,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     protected loadTimeout: ReturnType<typeof setTimeout> | null;
     host: HostReport | null;
     installed: Installed[];
+    protected installedFilter: string;
     updates: Updates;
     checking: boolean;
     history: HistoryEntry[];
@@ -50,7 +51,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     armLoadTimeout(): void;
     /** A timer that outlives its page fires into whatever the admin opened next. */
     onremove(vnode: Mithril.VnodeDOM<ExtensionManagerPageAttrs, this>): void;
-    load(): void;
+    load(onSettled?: () => void): void;
     /**
      * The page around the tabs: the first load, a load that failed, and the run
      * panel. While a run is live the panel is the only thing on screen, so nobody
@@ -67,6 +68,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     protected managerTab(tab: string): Mithril.Children;
     discoverTab(): Mithril.Children;
     installedTab(): Mithril.Children;
+    selectInstalledFilter(filter: string): void;
     historyTab(): Mithril.Children;
     sourcesTab(): Mithril.Children;
     hostTab(): Mithril.Children;
@@ -78,8 +80,8 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     protected hidesPage(): boolean;
     /**
      * Reloads the page, once per run and outcome, when the run changed what it is
-     * running: this extension's own code, Flarum's, or a new extension the admin
-     * sidebar doesn't have yet. See reloadAfter().
+     * running or installed. The admin sidebar is built from the page payload.
+     * See reloadAfter().
      */
     protected reloadIfSelf(run: Run | null): void;
     runPanel(): Mithril.Children;
@@ -106,7 +108,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
      *        on one does nothing and exits 0, so the wrong mode would report success.
      */
     start(packages: string[], mode?: RunMode, repin?: boolean, nightly?: boolean): void;
-    /** How many extensions "Update all" would update. Flarum itself has its own panel, and isn't one of them. */
+    /** Updates across the installed inventory, excluding Flarum itself. */
     updateCount(): number;
     checkNow(): void;
 }

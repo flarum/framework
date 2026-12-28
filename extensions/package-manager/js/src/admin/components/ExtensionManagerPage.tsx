@@ -28,13 +28,6 @@ import LoadError from './LoadError';
 /** This extension's own package: updating it means this page's code is out of date. */
 const SELF_PACKAGE = 'flarum/extension-manager';
 
-/** Flarum's id for an extension package, as core derives it (Extension::nameToId). */
-function extensionId(name: string): string {
-  const at = name.indexOf('/');
-  const pkg = at < 0 ? name : name.slice(at + 1);
-  return (at < 0 ? name : name.slice(0, at)) + '-' + pkg.replace(/flarum-ext-|flarum-/g, '');
-}
-
 /** Each tab is a chunk of its own: this page's code is part of every admin page, and few of those are this one. */
 const tabs = {
   discover: () => import('./DiscoverTab'),
@@ -61,6 +54,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   protected loadTimeout: ReturnType<typeof setTimeout> | null = null;
   host: HostReport | null = null;
   installed: Installed[] = [];
+  protected installedFilter = '';
   updates: Updates = { available: {}, checkedAt: null, stale: true, uncheckable: [], tracking: [] };
   checking = false;
   history: HistoryEntry[] = [];
@@ -167,7 +161,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
     }
   }
 
-  load() {
+  load(onSettled?: () => void) {
     this.loadError = null;
     this.loadErrorDetail = null;
     const ticket = this.loads.next();
@@ -199,7 +193,8 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
         this.loadError = serverMessage(e) || app.translator.trans('flarum-extension-manager.admin.page.load_failed', {}, true);
         this.firstLoad = false;
         m.redraw();
-      });
+      })
+      .finally(onSettled);
   }
 
   /**
@@ -296,12 +291,18 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
   installedTab(): Mithril.Children {
     return LazyComponent.of(tabs.installed, {
       installed: this.installed,
+      activeFilter: this.installedFilter,
+      onfilter: (filter: string) => this.selectInstalledFilter(filter),
       updates: this.updates,
       checking: this.checking,
       starting: this.starting,
       oncheck: () => this.checkNow(),
       onstart: this.start.bind(this),
     });
+  }
+
+  selectInstalledFilter(filter: string): void {
+    this.installedFilter = filter;
   }
 
   historyTab(): Mithril.Children {
@@ -340,11 +341,13 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
 
   /**
    * Reloads the page, once per run and outcome, when the run changed what it is
-   * running: this extension's own code, Flarum's, or a new extension the admin
-   * sidebar doesn't have yet. See reloadAfter().
+   * running or installed. The admin sidebar is built from the page payload.
+   * See reloadAfter().
    */
   protected reloadIfSelf(run: Run | null) {
-    const { reload, open: installed } = reloadAfter(run, SELF_PACKAGE);
+    const { reload, open: installed } = reloadAfter(run, SELF_PACKAGE, (name) =>
+      this.installed.some((entry) => entry.package === name && !entry.library)
+    );
     if (!run || !reload) return;
 
     const key = 'extension-manager.reloaded.' + run.id + '.' + run.state;
@@ -356,15 +359,14 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       return; // No way to remember it: better a stale page than a reload loop.
     }
 
-    if (installed) {
+    const extension = installed ? this.installed.find((entry) => entry.package === installed && !entry.library) : undefined;
+    if (extension) {
       // The run is dismissed first, or its panel would greet them on the way back.
       this.dismissed = true;
       this.rememberDismissed(run.id);
       // app.route() is a route path ("/extension/x"), not a URL; the admin
       // routes on the hash. Set synchronously, so the reload lands on it.
-      window.location.hash = app.route('extension', {
-        id: this.installed.find((e) => e.package === installed)?.id ?? extensionId(installed),
-      });
+      window.location.hash = app.route('extension', { id: extension.id });
     }
 
     window.location.reload();
@@ -405,7 +407,13 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
 
   runEnded(run: Run | null) {
     this.run = run;
-    // Versions on the cards are stale the moment an update lands.
+    if (run?.mode === 'install') {
+      this.load(() => {
+        if (!this.left && this.run?.id === run.id) this.reloadIfSelf(run);
+      });
+      return;
+    }
+
     this.load();
     this.reloadIfSelf(run);
   }
@@ -498,7 +506,7 @@ export default class ExtensionManagerPage extends ExtensionPage<ExtensionManager
       });
   }
 
-  /** How many extensions "Update all" would update. Flarum itself has its own panel, and isn't one of them. */
+  /** Updates across the installed inventory, excluding Flarum itself. */
   updateCount(): number {
     return this.installed.filter((e) => cardOffers(e).update).length;
   }
