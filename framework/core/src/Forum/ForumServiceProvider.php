@@ -217,6 +217,10 @@ class ForumServiceProvider extends AbstractServiceProvider
             return [];
         });
 
+        $this->container->singleton('flarum.theme.phone_header_logo', function (): array {
+            return [];
+        });
+
         $this->container->singleton('flarum.forum.service_worker', function (): array {
             return [];
         });

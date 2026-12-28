@@ -13,13 +13,15 @@ use Flarum\Api\Context;
 use Flarum\Api\Schema\Arr;
 use Flarum\Api\Schema\Boolean;
 use Flarum\Api\Schema\Str;
+use Flarum\Extension\ExtensionManager;
 use Flarum\Realtime\Websocket\Settings;
 use Flarum\Settings\SettingsRepositoryInterface;
 
 class ForumAttributes
 {
     public function __construct(
-        protected Settings $settings
+        protected Settings $settings,
+        protected ExtensionManager $extensions
     ) {
     }
 
@@ -38,7 +40,7 @@ class ForumAttributes
             // The restricted tags the actor may see, so the client subscribes to
             // exactly those per-tag index-typing channels instead of one channel
             // (and one auth round-trip) per visible tag. Empty unless the
-            // restricted index-typing dots are enabled and Tags is active.
+            // restricted index-typing dots are enabled and Tags is enabled.
             Arr::make('flarum-realtime.index-typing-tags')
                 ->get(fn ($model, Context $context): array => $this->indexTypingTagIds($context)),
         ];
@@ -51,7 +53,7 @@ class ForumAttributes
     {
         $actor = $context->getActor();
 
-        if ($actor->isGuest() || ! class_exists(\Flarum\Tags\Tag::class)) {
+        if ($actor->isGuest() || ! $this->extensions->isEnabled('flarum-tags')) {
             return [];
         }
 

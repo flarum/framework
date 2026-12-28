@@ -401,6 +401,291 @@ describe('ExportRegistry chunks the page has no revision for (#5676)', () => {
   });
 });
 
+describe('ExportRegistry#inBackground', () => {
+  /**
+   * The parts of webpack's runtime a chunk load goes through: a second import
+   * of a chunk in flight shares its promise and never reaches the loader, a
+   * chunk resolves while its script runs, before the script's load event, and
+   * flarum-webpack-config wraps the loader again on every import.
+   */
+  function makeRuntime(registry: ExportRegistry, namespace = 'core') {
+    const requests: { chunkId: string; callback: (event: Event) => void }[] = [];
+    const installed: Record<string, any> = {};
+    const runtime: any = {
+      f: {},
+      l: (url: string, callback: (event: Event) => void, key: any, chunkId: string) => requests.push({ chunkId, callback }),
+    };
+
+    runtime.f.compat = () => {
+      const original = runtime.l;
+      runtime.l = (url: string, done: any, key: any, chunkId: any) => registry.loadChunk(original, url, done, key, chunkId, namespace);
+    };
+    runtime.f.j = (chunkId: string, promises: Promise<void>[]) => {
+      if (installed[chunkId] === 0) return;
+
+      if (!installed[chunkId]) {
+        let settle: any;
+        const promise = new Promise<void>((resolve, reject) => (settle = { resolve, reject }));
+        installed[chunkId] = { promise, ...settle };
+        runtime.l(
+          `/${chunkId}.js`,
+          () => {
+            if (installed[chunkId] === 0) return;
+            installed[chunkId] = undefined;
+            settle.reject(new Error('ChunkLoadError'));
+          },
+          `chunk-${chunkId}`,
+          chunkId
+        );
+      }
+
+      promises.push(installed[chunkId].promise);
+    };
+
+    (registry as any)._webpack_runtimes[namespace] = runtime;
+
+    const load = (chunkId: string) => {
+      const promises: Promise<void>[] = [];
+      Object.keys(runtime.f).forEach((key) => runtime.f[key](chunkId, promises));
+      return Promise.all(promises);
+    };
+
+    const respond = async (type: 'load' | 'error' = 'load') => {
+      const { chunkId, callback } = requests.shift()!;
+
+      if (type === 'load') {
+        installed[chunkId].resolve();
+        installed[chunkId] = 0;
+        // Everything awaiting the chunk runs before its load event.
+        for (let i = 0; i < 100; i++) await Promise.resolve();
+      }
+
+      callback(new Event(type));
+    };
+
+    return { load, respond };
+  }
+
+  const pool = () => (app as any).alerts.loadingPool;
+
+  afterEach(() => expect(pool()).toBe(0));
+
+  it('does not announce a chunk loaded in the background', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    const chunk = registry.inBackground(() => load('a'));
+    expect(pool()).toBe(0);
+
+    await respond();
+    await chunk;
+  });
+
+  it('announces a chunk someone is waiting for while another loads in the background', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    registry.inBackground(() => load('a'));
+    const wanted = load('b');
+    expect(pool()).toBeGreaterThan(0);
+
+    await respond();
+    expect(pool()).toBeGreaterThan(0);
+    await respond();
+    await wanted;
+  });
+
+  it('announces a background chunk once someone asks for it', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    registry.inBackground(() => load('earlier'));
+    registry.inBackground(() => load('a'));
+    load('a');
+    load('a');
+    expect(pool()).toBe(1);
+
+    await respond();
+    expect(pool()).toBe(1);
+    await respond();
+  });
+
+  it('stays quiet when a second background load asks for the same chunk', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    registry.inBackground(() => load('a'));
+    registry.inBackground(() => load('a'));
+    expect(pool()).toBe(0);
+
+    await respond();
+  });
+
+  it('stays quiet for a chunk loaded after another in the same loader', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    const chunks = registry.inBackground(async () => {
+      await load('parent');
+      await load('child');
+    });
+    await respond();
+    await flushPromises();
+    expect(pool()).toBe(0);
+
+    const wanted = load('b');
+    expect(pool()).toBeGreaterThan(0);
+
+    await respond();
+    await respond();
+    await Promise.all([chunks, wanted]);
+  });
+
+  it.each([false, true])('announces a retry after a background load failed (asked for meanwhile: %s)', async (asked) => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    const failed = [registry.inBackground(() => load('a'))];
+    if (asked) failed.push(load('a'));
+    await respond('error');
+    await Promise.all(failed.map((chunk) => expect(chunk).rejects.toThrow('ChunkLoadError')));
+    await flushPromises();
+    expect(pool()).toBe(0);
+
+    const retried = load('a');
+    expect(pool()).toBeGreaterThan(0);
+    await respond();
+    await retried;
+  });
+
+  it('can be asked for while it waits for the connection', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    setOnline(false);
+    registry.inBackground(() => load('earlier'));
+    await respond();
+    await flushPromises();
+    const chunk = registry.inBackground(() => load('a'));
+    await respond('error');
+    expect(pool()).toBe(0);
+
+    load('a');
+    expect(pool()).toBe(1);
+
+    setOnline(true);
+    window.dispatchEvent(new Event('online'));
+    expect(pool()).toBe(1);
+    await respond();
+    await chunk;
+  });
+
+  it('tells apart chunks of two builds that share an id', async () => {
+    const registry = new ExportRegistry();
+    const core = makeRuntime(registry);
+    const extension = makeRuntime(registry, 'acme-thing');
+
+    registry.inBackground(() => core.load('a'));
+    registry.inBackground(() => extension.load('a'));
+    extension.load('a');
+    expect(pool()).toBe(1);
+
+    await core.respond();
+    expect(pool()).toBe(1);
+    await extension.respond();
+  });
+
+  it('stays quiet for a chunk loaded after one that was already there', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    const parent = load('parent');
+    await respond();
+    await parent;
+
+    const chunks = registry.inBackground(async () => {
+      await load('parent');
+      await load('child');
+    });
+    await flushPromises();
+    expect(pool()).toBe(0);
+
+    await respond();
+    await chunks;
+  });
+
+  it('stays quiet for a chunk loaded after a module that was never split out', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+    registry.add('acme-thing', 'forum/Parent', class Parent {});
+
+    const chunks = registry.inBackground(async () => {
+      await registry.asyncModuleImport('ext:acme/thing/forum/Parent');
+      await load('child');
+    });
+    await flushPromises();
+    expect(pool()).toBe(0);
+
+    await respond();
+    await chunks;
+  });
+
+  it('announces a chunk asked for right after another arrived in the background', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    registry.inBackground(() => load('earlier'));
+    registry.inBackground(() => load('a'));
+    await respond();
+    load('a');
+    load('b');
+    const waiting = pool();
+    await respond();
+    await respond();
+
+    expect(waiting).toBeGreaterThan(1);
+  });
+
+  it('announces what follows a chunk that someone waits for and the background asks for too', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    registry.inBackground(() => load('parent'));
+    const wanted = load('parent').then(() => load('child'));
+    await respond();
+    expect(pool()).toBeGreaterThan(0);
+
+    await respond();
+    await wanted;
+  });
+
+  it('announces a load whose build cannot say when its chunk is asked for', async () => {
+    const registry = new ExportRegistry();
+    let respond: any;
+    const original = (url: string, callback: any) => (respond = callback);
+
+    registry.inBackground(() => registry.loadChunk(original as any, '/chunk.js', jest.fn() as any, 0, 'a'));
+    expect(pool()).toBe(1);
+
+    respond(new Event('load'));
+  });
+
+  it('announces loads again after a loader throws', async () => {
+    const registry = new ExportRegistry();
+    const { load, respond } = makeRuntime(registry);
+
+    expect(() =>
+      registry.inBackground(() => {
+        throw new Error('no loader');
+      })
+    ).toThrow('no loader');
+
+    load('a');
+    expect(pool()).toBeGreaterThan(0);
+    await respond();
+  });
+});
+
 describe('ExportRegistry#asyncModuleImport', () => {
   // `import('ext:…')` compiles to asyncModuleImport, which loads the chunk the
   // module was split into. A module can just as well sit in its extension's

@@ -180,6 +180,7 @@ flarum-gdpr:
             export_data_help: "Requesting data export will provide you with a downloadable copy of all the information associated with your account. This includes posts, comments, and profile details."
             request_erasure_button: Erase Account
             request_erasure_help: "Requesting erasure will permanently delete your account and all associated data. This action is irreversible. Before proceeding, ensure you have saved any content you wish to keep."
+            view_erasure_request_button: View Erasure Request
 
 
         process_erasure:

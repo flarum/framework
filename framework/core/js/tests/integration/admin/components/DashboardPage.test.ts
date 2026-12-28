@@ -25,6 +25,25 @@ describe('DashboardPage', () => {
     expect(page).not.toHaveElement('.StreamingWarningWidget');
   });
 
+  test('it checks for streaming without the loading alert, but not when asked to', async () => {
+    let background = false;
+    const seen: boolean[] = [];
+    jest.spyOn(flarum.reg, 'inBackground').mockImplementation((load: () => any) => {
+      background = true;
+      const result = load();
+      background = false;
+      return result;
+    });
+    jest.spyOn(streamingCheck, 'run').mockImplementation(async () => void seen.push(background));
+    streamingCheck.status = 'idle';
+
+    await streamingCheck.runOnce();
+    await streamingCheck.run();
+    jest.restoreAllMocks();
+
+    expect(seen).toEqual([true, false]);
+  });
+
   test('it warns when the server holds streamed responses back', () => {
     streamingCheck.status = 'buffered';
     streamingCheck.verdict = 'buffered';

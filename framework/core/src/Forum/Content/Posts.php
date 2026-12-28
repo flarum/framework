@@ -50,8 +50,11 @@ class Posts
             ...$queryParams,
             'sort' => is_string($sort) && isset($sortMap[$sort]) ? $sortMap[$sort] : '-createdAt',
             'filter' => is_array($filter) ? $filter : [],
+            // Nothing shows the total, and counting every post the actor can see
+            // can cost more than the page itself.
             'page' => [
-                'number' => $page
+                'number' => $page,
+                'total' => 0,
             ],
         ];
 

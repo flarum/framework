@@ -69,6 +69,15 @@ export function postFilterGroupMentions(tag) {
   }
 }
 
+// Mirrors ConfigureMentions::isAfterQuote().
+export function rejectTagMentionAfterQuote(tag, text) {
+  const before = text.charAt(tag.getPos() - 1);
+
+  if (before === '"' || before === '“' || (before === '”' && /^[a-z]{0,3}[0-9]+$/i.test(tag.getAttribute('slug')))) {
+    tag.invalidate();
+  }
+}
+
 export function filterTagMentions(tag) {
   if ('flarum-tags' in flarum.extensions) {
     const model = findMentionedTag(tag);

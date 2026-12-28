@@ -57,4 +57,10 @@ class MemoryCacheSettingsRepository implements SettingsRepositoryInterface
 
         $this->inner->delete($keyLike);
     }
+
+    public function flush(): void
+    {
+        $this->cache = [];
+        $this->isCached = false;
+    }
 }

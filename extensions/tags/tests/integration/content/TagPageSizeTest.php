@@ -107,6 +107,30 @@ class TagPageSizeTest extends TestCase
     }
 
     #[Test]
+    public function the_discussions_are_not_counted()
+    {
+        // Nothing on the page shows the total, and counting every discussion in
+        // a large tag can cost more than the page itself.
+        $db = $this->database();
+        $db->enableQueryLog();
+
+        $response = $this->send($this->request('GET', '/t/plain'));
+
+        $queries = array_column($db->getQueryLog(), 'query');
+        $db->flushQueryLog();
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $discussions = $db->getTablePrefix().'discussions';
+        $counts = array_filter(
+            $queries,
+            fn (string $sql): bool => preg_match("/count\\(\\*\\) as aggregate from $discussions\\b/i", str_replace(['`', '"'], '', $sql)) === 1
+        );
+
+        $this->assertSame([], array_values($counts));
+    }
+
+    #[Test]
     public function later_pages_continue_from_the_end_of_the_previous_one()
     {
         $second = $this->page(2);

@@ -42,22 +42,13 @@ export default class RequestErasureModal extends FormModal {
   fields() {
     const items = new ItemList<Mithril.Children>();
 
-    const currRequest = (this.user?.erasureRequest() || null) as ErasureRequest | null;
-    const status = currRequest?.status();
-    const isOpenRequest =
-      currRequest &&
-      (status === 'awaiting_user_confirmation' ||
-        status === 'user_confirmed' ||
-        status === 'processing' ||
-        (status === 'manual' && !currRequest.processedAt()));
+    const currRequest = this.user?.erasureRequest() || null;
 
-    if (isOpenRequest) {
-      const statusKey = status === 'manual' ? 'processing' : status;
-
+    if (currRequest && currRequest.isOpen()) {
       items.add(
         'status',
         <div className="Form-group">
-          <p className="helpText">{app.translator.trans(`flarum-gdpr.forum.request_erasure.status.${statusKey}`)}</p>
+          <p className="helpText">{app.translator.trans(`flarum-gdpr.forum.request_erasure.status.${currRequest.statusForUser()}`)}</p>
         </div>
       );
 

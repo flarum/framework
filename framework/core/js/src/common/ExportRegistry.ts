@@ -58,6 +58,17 @@ export interface IChunkRegistry {
   loadChunk(original: Function, url: string, done: () => Promise<void>, key: number, chunkId: number | string, namespace?: string): Promise<void>;
 
   /**
+   * Run a function that loads chunks nobody is waiting for, without the loading
+   * indicator. It appears after all if one of them is imported again, outside
+   * this method, before it has loaded.
+   *
+   * Not covered: what the function imports after waiting for something other
+   * than an import, such as a request, and the chunks of a build that hasn't
+   * registered its webpack runtime, as an extension's does on first use.
+   */
+  inBackground<T>(load: () => T): T;
+
+  /**
    * Responsible for loading external chunks.
    * Called automatically when an extension/package tries to async import a chunked module.
    */
@@ -103,6 +114,9 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
     // @ts-ignore
     core: window.testing ? null : __webpack_require__,
   };
+  protected backgroundDepth = 0;
+  /** The chunks in flight, and whether the loading indicator counts them. */
+  protected loadingChunks = new Map<string, boolean>();
 
   add(namespace: string, id: string, object: any): void {
     this.moduleExports.set(namespace, this.moduleExports.get(namespace) || new Map());
@@ -208,16 +222,14 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
     chunkId: number | string,
     namespace?: string
   ): Promise<void> {
-    // @ts-ignore
-    app.alerts.showLoading();
+    const finishLoading = this.startLoading(url, chunkId, namespace);
 
     const location = this.chunkLocation(chunkId, namespace, url);
     const chunkUrl = location ? this.versionedChunkUrl(location.namespace, location.urlPath) : url;
 
     // A file under the chunk's bare name can hold another build's module ids.
     if (location && !chunkUrl) {
-      // @ts-ignore
-      app.alerts.clearLoading();
+      finishLoading();
 
       return done({ type: 'missing', target: { src: this.chunkPath(location.namespace, location.urlPath) } });
     }
@@ -244,8 +256,7 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
             return;
           }
 
-          // @ts-ignore
-          app.alerts.clearLoading();
+          finishLoading();
 
           return done(...args);
         },
@@ -254,6 +265,89 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
       );
 
     return await load();
+  }
+
+  /**
+   * @internal
+   */
+  inBackground<T>(load: () => T): T {
+    Object.keys(this._webpack_runtimes).forEach((namespace) => this.watchImports(namespace));
+
+    this.backgroundDepth++;
+
+    try {
+      return load();
+    } finally {
+      this.backgroundDepth--;
+    }
+  }
+
+  /**
+   * Returns what to call once the chunk has loaded or failed for good.
+   */
+  protected startLoading(url: string, chunkId: number | string, namespace?: string): () => void {
+    const key = namespace ? `${namespace}:${chunkId}` : url;
+
+    // flarum-webpack-config wraps the loader again on every import, so one load
+    // calls `loadChunk()` several times, each inside the last.
+    if (this.loadingChunks.has(key)) return () => {};
+
+    // Without a watcher, nothing would tell when the chunk is asked for.
+    const quiet = this.backgroundDepth > 0 && !!namespace && !!this._webpack_runtimes[namespace]?.f?.background;
+
+    this.loadingChunks.set(key, !quiet);
+    // @ts-ignore
+    if (!quiet) app.alerts.showLoading();
+
+    return () => {
+      // @ts-ignore
+      if (this.loadingChunks.get(key)) app.alerts.clearLoading();
+
+      this.loadingChunks.delete(key);
+    };
+  }
+
+  /**
+   * Webpack answers the import of a chunk in flight with the pending promise,
+   * without calling `loadChunk()`. But every import runs the handlers in
+   * `__webpack_require__.f`, with the promises it is going to wait for.
+   */
+  protected watchImports(namespace: string): void {
+    const handlers = this._webpack_runtimes[namespace]?.f;
+
+    if (!handlers) return;
+
+    handlers.background ??= (chunkId: number | string, promises: Promise<unknown>[]) => {
+      const key = `${namespace}:${chunkId}`;
+
+      if (this.backgroundDepth) {
+        promises.push(
+          Promise.all(promises).then(() => {
+            // Whoever else waits for it may import more, which has to show.
+            if (!this.loadingChunks.get(key)) this.stayInBackground();
+          })
+        );
+      } else if (this.loadingChunks.get(key) === false) {
+        this.loadingChunks.set(key, true);
+        // @ts-ignore
+        app.alerts.showLoading();
+      }
+    };
+  }
+
+  /**
+   * Cover what a background loader imports once it has the chunk it awaited.
+   *
+   * It resumes within a few microtasks, far fewer than 50. A timeout would also
+   * cover them, but let a click in before it, whose own imports would then go
+   * unannounced.
+   */
+  protected async stayInBackground(): Promise<void> {
+    this.backgroundDepth++;
+
+    for (let i = 0; i < 50; i++) await null;
+
+    this.backgroundDepth--;
   }
 
   /**
@@ -349,6 +443,8 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
       const loaded = this.checkModule(namespace, id);
 
       if (loaded) {
+        if (this.backgroundDepth) Promise.resolve().then(() => this.stayInBackground());
+
         return this.withDefault(loaded);
       }
 
