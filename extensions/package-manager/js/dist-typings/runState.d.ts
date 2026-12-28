@@ -20,7 +20,7 @@ export declare function reloadAfter(run: (RunLike & {
     packages?: string[];
     mode?: string;
     abandoned?: unknown[];
-}) | null, self: string): {
+}) | null, self: string, isExtension: (name: string) => boolean): {
     reload: boolean;
     open: string | null;
 };
