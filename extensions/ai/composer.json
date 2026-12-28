@@ -21,7 +21,8 @@
     ],
     "require": {
         "flarum/core": "^2.1.1",
-        "illuminate/http": "^13.0",
+        "illuminate/http": "^13.49",
+        "illuminate/json-schema": "^13.49",
         "laravel/ai": "^1.6",
         "symfony/uid": "^7.4 || ^8.0"
     },
