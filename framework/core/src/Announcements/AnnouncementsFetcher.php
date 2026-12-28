@@ -18,7 +18,7 @@ use RuntimeException;
 
 class AnnouncementsFetcher
 {
-    private readonly Client $client;
+    private Client $client;
 
     public function __construct(
         protected ApplicationInfoProvider $appInfo
