@@ -22,7 +22,7 @@ flarum-extension-manager:
     sections:
       discover:
         title: Find extensions
-        search: Search Packagist for a Flarum extension
+        search: Search Packagist
         search_button: Search
         hint: >-
           Flarum extensions published on Packagist, most widely used first. Abandoned ones only appear when you search.
@@ -30,19 +30,22 @@ flarum-extension-manager:
         # 2.0.0 and one on 2.1.0 get different answers, and saying which version
         # was used is what makes the badge checkable.
         against: "Checked against the Flarum {version} this forum runs."
-        no_match: "Nothing on Packagist matches “{query}”."
+        no_match: "No packages in this category match “{query}”."
         empty_results: >-
           Packagist returned nothing. That is unusual — it may be having a moment.
+        empty_libraries: No Flarum libraries are available to browse. Try searching by package name.
+        library_hint: Follow the package documentation for setup. Use Composer to remove a library.
         server_error: >-
           The search could not be run. Packagist may be unreachable from this server.
         show_more: Show more
         open_packagist: "{name} on Packagist"
         tabs:
           label: Show
-          all: All
+          all: All extensions
           themes: Themes
           languages: Languages
           widgets: Widgets
+          libraries: Libraries
         extension:
           downloads: "{count, plural, one {{formattedCount} download} other {{formattedCount} downloads}}"
           badges:
@@ -96,9 +99,9 @@ flarum-extension-manager:
       # sounds like maintenance, and this is maintenance.
       update: Update
       update_one: "Update {name}"
-      repin_confirm_title: "Update {count, plural, one {this extension} other {these # extensions}}?"
+      repin_confirm_title: "Update {count, plural, one {this package} other {these # packages}}?"
       repin_confirm: >-
-        {count, plural, one {The extension listed below is} other {The # extensions listed below are}} required at an exact version,
+        {count, plural, one {The package listed below is} other {The # packages listed below are}} required at an exact version,
         so composer.json will be changed to require the new {count, plural, one {version} other {versions}} before anything is downloaded.
         A rollback puts the requirement back too.
       remove: Remove
@@ -120,6 +123,8 @@ flarum-extension-manager:
       disabled: disabled
       version_unknown: version unknown
       library: Composer package
+      no_libraries: No libraries are installed directly.
+      no_packages: No installed packages match this filter.
       library_why: A library this forum requires in its own composer.json. It has no settings page, and the Extension Manager never offers to remove it.
       path_install: local checkout
       path_install_why: >-
@@ -134,9 +139,9 @@ flarum-extension-manager:
       # check knows the first and cannot know the second, and a badge that
       # overstates itself is one people stop reading.
       up_to_date: Everything checkable is up to date.
-      some_newer: "{count, plural, one {# extension has} other {# extensions have}} a newer version."
+      some_newer: "{count, plural, one {# package has} other {# packages have}} a newer version."
       core_newer: Flarum itself has a newer version.
-      some_newer_and_core: "{count, plural, one {# extension has} other {# extensions have}} a newer version. So does Flarum itself."
+      some_newer_and_core: "{count, plural, one {# package has} other {# packages have}} a newer version. So does Flarum itself."
       # {summary} is one of the four lines above; {when} is a time such as "2 hours ago".
       check_line: >-
         <b>{summary}</b> Checked {when}.{uncheckable, plural, =0 {} other { # could not be checked — no repository this forum knows about lists them.}}{tracking, plural, =0 {} other { # track a branch, so there is no version to compare.}}
@@ -174,7 +179,7 @@ flarum-extension-manager:
         # number; "the upgrade would be refused" is the thing somebody needs to
         # know, and it is why the button is disabled.
         blocked: >-
-          {count, plural, one {# extension has} other {# extensions have}} no release that works with Flarum {version}, so
+          {count, plural, one {# package has} other {# packages have}} no release that works with Flarum {version}, so
           the upgrade would be refused. They are listed below.
         clear: "Every installed extension has a release that works with Flarum {version}."
         updating_too: >-

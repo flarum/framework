@@ -37,7 +37,7 @@ export default class InfoModal extends Modal<IInternalModalAttrs> {
                 {app.translator.trans('core.admin.dashboard.info_modal.copy_button')}
               </Button>
             </div>
-            <pre className="InfoModal-content">
+            <pre className="InfoModal-content" dir="ltr">
               <code>{this.info}</code>
             </pre>
           </div>

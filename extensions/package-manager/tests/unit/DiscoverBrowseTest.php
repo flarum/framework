@@ -41,7 +41,7 @@ final class DiscoverBrowseTest extends TestCase
     }
 
     /**
-     * @param array<string,array{q?:string,tags?:list<string>}> $categories
+     * @param array<string,array{q?:string,tags?:list<string>,type?:string}> $categories
      * @return array{0: Packagist, 1: \ArrayObject<int,string>}
      *
      * An ArrayObject rather than an array, because a by-reference local would be
@@ -80,6 +80,16 @@ final class DiscoverBrowseTest extends TestCase
         $this->assertCount(12, $found['results']);
         $this->assertStringContainsString('type=flarum-extension', $urls[0] ?? '');
         $this->assertStringNotContainsString('&q=', $urls[0] ?? '', 'an empty q would narrow it to nothing');
+    }
+
+    public function test_the_libraries_category_searches_for_flarum_libraries(): void
+    {
+        [$p, $urls] = $this->packagist($this->body(3));
+
+        $p->search('redis', 12, 2, 'library');
+
+        $this->assertStringContainsString('type=flarum-library', $urls[0] ?? '');
+        $this->assertStringContainsString('&page=2&q=redis', $urls[0] ?? '');
     }
 
     public function test_a_query_narrows_it(): void
@@ -128,10 +138,11 @@ final class DiscoverBrowseTest extends TestCase
 
     public function test_a_category_another_extension_added_narrows_it_too(): void
     {
-        [$p, $urls] = $this->packagist($this->body(3), ['acme-chat' => ['q' => 'chat', 'tags' => ['realtime', 'messages']]]);
+        [$p, $urls] = $this->packagist($this->body(3), ['acme-chat' => ['q' => 'chat', 'tags' => ['realtime', 'messages'], 'type' => 'flarum-library']]);
 
         $p->search('dark', 12, 1, 'acme-chat');
 
+        $this->assertStringContainsString('type=flarum-library', $urls[0] ?? '');
         $this->assertStringContainsString('q=dark%20chat', $urls[0] ?? '');
         $this->assertStringContainsString('&tags[]=realtime&tags[]=messages', urldecode($urls[0] ?? ''));
     }

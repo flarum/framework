@@ -13,10 +13,12 @@ import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 import keyedItems from '../keyedItems';
 
-interface Category {
-  /** '' for everything; the rest are ids the server knows (Packagist::CATEGORIES, or another extension's). */
+export interface Category {
+  /** The empty id searches all extensions. Other ids match registered server categories. */
   id: string;
   label: Mithril.Children;
+  hint?: Mithril.Children;
+  empty?: Mithril.Children;
 }
 
 export interface DiscoverTabAttrs extends ComponentAttrs {
@@ -41,7 +43,6 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
   }
 
   protected query = '';
-  /** '' is everything; the rest are ids the server knows (Packagist::CATEGORIES, or another extension's). */
   protected category = '';
   protected searching = false;
   protected searched = false;
@@ -156,6 +157,17 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     items.add('languages', { id: 'language', label: app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.languages') }, 20);
     items.add('widgets', { id: 'widget', label: app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.widgets') }, 10);
 
+    items.add(
+      'libraries',
+      {
+        id: 'library',
+        label: app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.libraries'),
+        hint: app.translator.trans('flarum-extension-manager.admin.sections.discover.library_hint'),
+        empty: app.translator.trans('flarum-extension-manager.admin.sections.discover.empty_libraries'),
+      },
+      0
+    );
+
     return items;
   }
 
@@ -183,24 +195,26 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     );
   }
 
+  selectedCategory(): Category | undefined {
+    return this.categoryItems()
+      .toArray(true)
+      .find((category) => category.id === this.category);
+  }
+
   hint() {
-    return (
-      <p className="helpText">
-        {this.core
-          ? app.translator.trans('flarum-extension-manager.admin.sections.discover.against', { version: this.core })
-          : app.translator.trans('flarum-extension-manager.admin.sections.discover.hint')}
-      </p>
-    );
+    const defaultHint = this.core
+      ? app.translator.trans('flarum-extension-manager.admin.sections.discover.against', { version: this.core })
+      : app.translator.trans('flarum-extension-manager.admin.sections.discover.hint');
+
+    return <p className="helpText">{this.selectedCategory()?.hint ?? defaultHint}</p>;
   }
 
   empty() {
+    const empty = this.selectedCategory()?.empty ?? app.translator.trans('flarum-extension-manager.admin.sections.discover.empty_results');
+
     return (
       <Placeholder
-        text={
-          this.query
-            ? app.translator.trans('flarum-extension-manager.admin.sections.discover.no_match', { query: this.query })
-            : app.translator.trans('flarum-extension-manager.admin.sections.discover.empty_results')
-        }
+        text={this.query ? app.translator.trans('flarum-extension-manager.admin.sections.discover.no_match', { query: this.query }) : empty}
       />
     );
   }
@@ -223,6 +237,8 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
   pickCategory(id: string) {
     if (this.category === id) return;
     this.category = id;
+    this.results = [];
+    this.more = false;
     this.stopTyping();
     this.search();
   }
