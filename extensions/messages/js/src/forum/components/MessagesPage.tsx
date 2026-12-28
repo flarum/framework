@@ -318,7 +318,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
       <Dropdown
         buttonClassName="Button"
         label={sortOptions[app.dialogs.getParams()?.sort || 0] || Object.values(sortOptions)[0]}
-        accessibleToggleLabel={app.translator.trans('core.forum.index_sort.toggle_dropdown_accessible_label')}
+        accessibleToggleLabel={app.translator.trans('flarum-messages.forum.index_sort.toggle_dropdown_accessible_label')}
       >
         {Object.keys(sortOptions).map((value) => {
           const label = sortOptions[value];
