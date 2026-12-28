@@ -143,8 +143,8 @@ class Theme implements ExtenderInterface
      * The header shows the logo at most 30px tall. By default it is stored 90px
      * tall, so it stays sharp on screens with three times the pixel density, as
      * WebP at quality 90. A theme that shows the logo larger can store it taller.
-     * An animated logo is stored as GIF, which has no quality setting, and an SVG
-     * logo set with logo() is used as it is.
+     * An animated logo is stored as GIF, which has no quality setting. An SVG logo
+     * set with logo() is given this height only if it has no size of its own.
      *
      * A logo that has already been uploaded keeps its size and quality until it
      * is uploaded again.
@@ -167,7 +167,10 @@ class Theme implements ExtenderInterface
     /**
      * Sets the forum logo. Admins see it on the Appearance page but can't change it.
      *
-     * An SVG is used as it is. Any other image is stored like an uploaded logo.
+     * An SVG is used as it is, unless it has a viewBox but no size of its own (no
+     * width or height, or only percentages). It is then given one, as browsers
+     * need it to show the logo in the header. Any other image is stored like an
+     * uploaded logo.
      *
      * Instead of a path, any image can be given a callable that returns one,
      * to choose it on each request. Its parameters are resolved from the
