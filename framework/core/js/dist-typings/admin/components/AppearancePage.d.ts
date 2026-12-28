@@ -15,6 +15,7 @@ export default class AppearancePage extends AdminPage {
     settingsTabs(): SettingsTabConfig[];
     pageItems(): ItemList<Mithril.Children>;
     contentItems(): ItemList<Mithril.Children>;
+    themeOptionItems(): ItemList<Mithril.Children>;
     brandingItems(): ItemList<Mithril.Children>;
     /**
      * The images a theme sets with the Theme extender, with the title of the
