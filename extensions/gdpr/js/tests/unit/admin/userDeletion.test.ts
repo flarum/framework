@@ -26,7 +26,9 @@ const NOT_ENABLED_TITLE = 'flarum-gdpr.admin.userlist.delete.default_not_enabled
 const NOT_ENABLED = 'flarum-gdpr.admin.userlist.delete.default_not_enabled';
 const IRREVERSIBLE = 'core.lib.resource.bulk.delete_confirmation';
 
-beforeAll(() => {
+const definitions: Record<string, ResourceDefinition> = {};
+
+beforeAll(async () => {
   const cwd = process.cwd();
 
   try {
@@ -43,6 +45,13 @@ beforeAll(() => {
   // The bundle registers a lazy module once its chunk has loaded.
   flarum.reg.add('core', 'admin/components/resource/ResourceActionModal', ResourceActionModal);
   flarum.reg.add('core', 'admin/components/resource/ResourceDeleteModal', ResourceDeleteModal);
+
+  for (const type of ['users', 'groups']) {
+    const attributes = { schemaVersion: 1, rowAbilities: { delete: 'canDelete' } };
+
+    app.request = () => Promise.resolve({ data: { type: 'resource-schemas', id: type, attributes } }) as any;
+    definitions[type] = await app.resources.get(type).load();
+  }
 });
 
 function useSettings(defaultMode: string, anonymization: unknown, deletion: unknown) {
@@ -53,13 +62,6 @@ function useSettings(defaultMode: string, anonymization: unknown, deletion: unkn
   } as any;
 }
 
-function definition(type: string): ResourceDefinition {
-  const definition = app.resources.get(type);
-  definition.descriptor = { rowAbilities: { delete: 'canDelete' } } as any;
-
-  return definition;
-}
-
 function record(type: string, id: string) {
   return app.store.pushObject({ type, id, attributes: { displayName: 'Toby', nameSingular: 'Toby', canDelete: true } } as any)!;
 }
@@ -67,13 +69,13 @@ function record(type: string, id: string) {
 const modalAttrs = { state: {}, animateShow: () => {}, animateHide: () => {} };
 
 function rowDialog(type = 'users') {
-  return mq(ResourceDeleteModal as any, { ...modalAttrs, definition: definition(type), model: record(type, '7') });
+  return mq(ResourceDeleteModal as any, { ...modalAttrs, definition: definitions[type], model: record(type, '7') });
 }
 
-function bulkDialog(type = 'users', action: ResourceAction = definition(type).resourceActions().get('delete')) {
+function bulkDialog(type = 'users', action: ResourceAction = definitions[type].resourceActions().get('delete')) {
   return mq(ResourceActionModal as any, {
     ...modalAttrs,
-    definition: definition(type),
+    definition: definitions[type],
     action,
     models: [record(type, '7'), record(type, '8')],
     context: {},
@@ -106,7 +108,7 @@ describe('the delete dialogs of the user list', () => {
   it('with anonymization as the default, do not call the result a deletion', () => {
     useSettings('anonymization', '1', '0');
 
-    const users = definition('users');
+    const { users } = definitions;
     const summary = { ok: [record('users', '7')], failed: [], skipped: [] };
     const result = mq(BulkResultModal as any, { ...modalAttrs, definition: users, action: users.resourceActions().get('delete'), summary });
 
