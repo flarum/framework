@@ -47,8 +47,11 @@ class Index
             ...$queryParams,
             'sort' => is_string($sort) && isset($sortMap[$sort]) ? $sortMap[$sort] : null,
             'filter' => is_array($filter) ? $filter : [],
+            // Nothing shows the total, and counting every discussion the actor
+            // can see can cost more than the page itself.
             'page' => [
-                'number' => $page
+                'number' => $page,
+                'total' => 0,
             ],
         ];
 

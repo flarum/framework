@@ -22,7 +22,7 @@ export default class DiscussionsSearchSource implements SearchSource {
 
     const params = {
       filter: { q: this.queryString || query },
-      page: { limit: this.limit() },
+      page: { limit: this.limit(), total: 0 },
       include: this.includes().join(','),
     };
 

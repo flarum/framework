@@ -105,3 +105,40 @@ describe('DiscussionListState', () => {
     });
   });
 });
+
+// Discussion lists never show how many discussions match, and counting every
+// discussion the actor can see can cost more than the page itself.
+describe('DiscussionListState total', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  async function querySentBy(state: DiscussionListState, page: number = 1): Promise<Record<string, any>> {
+    jest.spyOn(app, 'preloadedApiDocument').mockReturnValue(null as any);
+    const find = jest.spyOn(app.store, 'find').mockResolvedValue(Object.assign([], { payload: { data: [] } }) as any);
+
+    await (state as any).loadPage(page);
+
+    return find.mock.calls[0][1] as any;
+  }
+
+  test('asks the API not to count every match', () => {
+    expect(new DiscussionListState({}).requestParams().page).toEqual({ total: 0 });
+  });
+
+  test('sends the opt-out with every page it loads, searches included', async () => {
+    const state = new DiscussionListState({ q: 'hello' });
+    state.pageSize = 20;
+
+    const query = await querySentBy(state, 2);
+
+    expect(query.page).toEqual({ total: 0, offset: 20, limit: 20 });
+    expect(query.filter).toEqual({ q: 'hello' });
+  });
+
+  test('leaves totalItems empty when the API sends no total', async () => {
+    const state = new DiscussionListState({});
+
+    await querySentBy(state);
+
+    expect(state.totalItems).toBeNull();
+  });
+});

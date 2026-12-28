@@ -49,6 +49,9 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
     // mount and wipes the paginated cache (see #4583).
     const params = {
       include: ['user', 'lastPostedUser'],
+      // Discussion lists show no total, and counting every discussion the
+      // actor can see can cost more than the page itself.
+      page: { total: 0 },
       filter: { ...this.params.filter },
       sort: this.currentSort(),
     };

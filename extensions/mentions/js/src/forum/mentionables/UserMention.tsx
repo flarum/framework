@@ -49,7 +49,7 @@ export default class UserMention extends MentionableModel<User, AtMentionFormat>
   }
 
   async search(typed: string): Promise<User[]> {
-    return await app.store.find<User[]>('users', { filter: { q: typed }, page: { limit: 5 } });
+    return await app.store.find<User[]>('users', { filter: { q: typed }, page: { limit: 5, total: 0 } });
   }
 
   enabled(): boolean {
