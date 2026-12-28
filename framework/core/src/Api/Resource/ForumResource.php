@@ -14,6 +14,7 @@ use Flarum\Api\Endpoint;
 use Flarum\Api\Resource\Contracts\Findable;
 use Flarum\Api\Schema;
 use Flarum\Forum\Branding\Branding;
+use Flarum\Forum\Branding\PhoneHeaderLogo;
 use Flarum\Forum\Branding\SplashScreen;
 use Flarum\Forum\ServiceWorker;
 use Flarum\Foundation\Application;
@@ -47,6 +48,8 @@ class ForumResource extends AbstractResource implements Findable
 
     protected ColorSchemes $colorSchemes;
 
+    protected PhoneHeaderLogo $phoneHeaderLogo;
+
     public function __construct(
         protected UrlGenerator $url,
         protected SettingsRepositoryInterface $settings,
@@ -55,13 +58,15 @@ class ForumResource extends AbstractResource implements Findable
         ?Branding $branding = null,
         ?SplashScreen $splashScreen = null,
         ?MailWebhooks $webhooks = null,
-        ?ColorSchemes $colorSchemes = null
+        ?ColorSchemes $colorSchemes = null,
+        ?PhoneHeaderLogo $phoneHeaderLogo = null
     ) {
         $this->assetsFilesystem = $filesystemFactory->disk('flarum-assets');
         $this->branding = $branding ?? resolve(Branding::class);
         $this->splashScreen = $splashScreen ?? resolve(SplashScreen::class);
         $this->webhooks = $webhooks ?? resolve(MailWebhooks::class);
         $this->colorSchemes = $colorSchemes ?? resolve(ColorSchemes::class);
+        $this->phoneHeaderLogo = $phoneHeaderLogo ?? resolve(PhoneHeaderLogo::class);
     }
 
     public function type(): string
@@ -150,6 +155,9 @@ class ForumResource extends AbstractResource implements Findable
                 ->get(fn (): ?string => $this->getLogoUrl()),
             Schema\Str::make('logoDarkModeUrl')
                 ->get(fn (): ?string => $this->getLogoDarkModeUrl()),
+            Schema\Boolean::make('phoneHeaderLogo')
+                ->description('Whether phones show the logo in the header, with the page\'s navigation in a row below it.')
+                ->get(fn (): bool => $this->phoneHeaderLogo->shown()),
             Schema\Str::make('faviconUrl')
                 ->get(fn (): ?string => $this->getFaviconUrl()),
             Schema\Str::make('emailLogoUrl')

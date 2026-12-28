@@ -7,6 +7,7 @@ import ReplyPlaceholder from './ReplyPlaceholder';
 import Button from '../../common/components/Button';
 import ItemList from '../../common/utils/ItemList';
 import PostType from './PostType';
+import phoneHeaderHeight from '../utils/phoneHeaderHeight';
 
 function postFadeIn(vnode) {
   $(vnode.dom).addClass('fadeIn');
@@ -546,9 +547,9 @@ export default class PostStream extends Component {
    * @return {number}
    */
   getMarginTop() {
-    const headerId = app.screen() === 'phone' ? '#app-navigation' : '#header';
+    const headerHeight = app.screen() === 'phone' ? phoneHeaderHeight() : $('#header').outerHeight();
 
-    return this.$() && $(headerId).outerHeight() + parseInt(this.$().css('margin-top'), 10);
+    return this.$() && headerHeight + parseInt(this.$().css('margin-top'), 10);
   }
 
   /**
@@ -820,6 +821,7 @@ export default class PostStream extends Component {
     clearTimeout(this.settlingStabilityTimer);
 
     this.settling = true;
+    this.stream.settling = true;
     this.settlingTarget = target;
     this.startSettlingListeners();
     this.resetStabilityTimer();
@@ -869,6 +871,7 @@ export default class PostStream extends Component {
   endSettling({ updatePosition = true } = {}) {
     if (!this.settling) return;
     this.settling = false;
+    this.stream.settling = false;
     this.stopSettlingListeners();
     clearTimeout(this.settlingStabilityTimer);
     clearTimeout(this.settlingHardTimer);

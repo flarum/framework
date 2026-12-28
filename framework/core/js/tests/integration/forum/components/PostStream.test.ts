@@ -473,6 +473,28 @@ describe('PostStream position sync (immediate emit + settling lifecycle)', () =>
     expect(instance.settling).toBe(false);
   });
 
+  it('tells the rest of the page while it is settling', () => {
+    jest.useFakeTimers();
+
+    const instance = new (PostStream as any)();
+    instance.stream = { paused: false, settling: false };
+    instance.element = document.createElement('div');
+    instance.getMarginTop = () => 0;
+    instance.calculatePosition = jest.fn();
+    instance.setupScrollAnchoring();
+
+    instance.beginSettling({ number: 1 });
+    expect(instance.stream.settling).toBe(true);
+    window.dispatchEvent(new Event('wheel'));
+    expect(instance.stream.settling).toBe(false);
+
+    instance.beginSettling({ number: 2 });
+    instance.cleanupScrollAnchoring();
+    expect(instance.stream.settling).toBe(false);
+
+    jest.useRealTimers();
+  });
+
   it('does not leak wheel listeners on consecutive beginSettling calls', () => {
     jest.useFakeTimers();
 

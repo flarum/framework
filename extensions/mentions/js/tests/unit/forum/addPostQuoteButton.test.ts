@@ -651,6 +651,57 @@ describe('the quote button', () => {
     expect(parseFloat(quoteButton().style.top)).toBeGreaterThanOrEqual(46 + 10);
   });
 
+  describe('below a navigation bar that has the logo', () => {
+    function renderTitleRow(rowTop: number, { hidden = false, inBar = false } = {}) {
+      const app = $(
+        `<div id="app" class="App App--phoneHeaderLogo ${hidden ? 'titleRowHidden' : ''}" style="${inBar ? '' : '--title-row-offset: 40px'}">` +
+          '<div id="app-navigation" style="position: fixed; height: 46px"></div>' +
+          '<div id="content"><div class="App-titleControl" style="position: fixed"></div></div></div>'
+      ).prependTo(document.body);
+      const row = app.find('.App-titleControl')[0];
+      app.find('#app-navigation')[0].getBoundingClientRect = () => ({ top: 0, bottom: 46 }) as DOMRect;
+      row.getBoundingClientRect = () => ({ top: rowTop, bottom: rowTop + 40 }) as DOMRect;
+      Object.defineProperty(row, 'offsetHeight', { value: 40 });
+    }
+
+    /** Select a line that leaves room for the button below it, at 90px, only without the title row. */
+    function selectNearTheTop(element: HTMLElement) {
+      selectByTouch(element, [{ left: 15, right: 200, top: 0, bottom: 20 }]);
+    }
+
+    it('keeps clear of the title row', () => {
+      const element = renderPost();
+      renderTitleRow(46);
+      selectNearTheTop(element);
+
+      expect(parseFloat(quoteButton().style.top)).toBeGreaterThanOrEqual(86 + 10);
+    });
+
+    it('keeps clear of where a title row that is coming back will be', () => {
+      const element = renderPost();
+      renderTitleRow(20);
+      selectNearTheTop(element);
+
+      expect(parseFloat(quoteButton().style.top)).toBeGreaterThanOrEqual(86 + 10);
+    });
+
+    it('uses the space of a hidden title row that stays in its place', () => {
+      const element = renderPost();
+      renderTitleRow(46, { hidden: true });
+      selectNearTheTop(element);
+
+      expect(quoteButton().style.top).toBe('90px');
+    });
+
+    it('ignores a title that is in the bar, as on a phone held sideways', () => {
+      const element = renderPost();
+      renderTitleRow(3, { inBar: true });
+      selectNearTheTop(element);
+
+      expect(quoteButton().style.top).toBe('90px');
+    });
+  });
+
   it('rejects an inline touch position underneath the fixed navigation bar', () => {
     const element = renderPost();
     const navigation = $('<div id="app-navigation" style="position: fixed"></div>').prependTo(document.body)[0];

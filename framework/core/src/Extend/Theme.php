@@ -25,6 +25,7 @@ class Theme implements ExtenderInterface
     private array $logoSize = [];
     private array $images = [];
     private array $manifestModifiers = [];
+    private bool|string|Closure|null $phoneHeaderLogo = null;
 
     /**
      * This can be used to override `LESS` files that are imported within the code.
@@ -300,6 +301,24 @@ class Theme implements ExtenderInterface
         return $this;
     }
 
+    /**
+     * Sets whether phones show the logo in the header, with the page's
+     * navigation in a row below it, or in the menu. Admins see it on the
+     * Appearance page but can't change it.
+     *
+     * A callable chooses on each request, with its parameters resolved from the
+     * container, or returns null to make no choice. The last extension to make
+     * one wins, and the choice is the admin's when none does.
+     *
+     * @param bool|callable|class-string $show
+     */
+    public function phoneHeaderLogo(bool|callable|string $show = true): self
+    {
+        $this->phoneHeaderLogo = is_callable($show) ? Closure::fromCallable($show) : $show;
+
+        return $this;
+    }
+
     private function imageFile(string|callable $file, bool $svg): string|Closure
     {
         if (! is_string($file)) {
@@ -350,6 +369,12 @@ class Theme implements ExtenderInterface
         $container->extend('flarum.theme.images', function (array $images) use ($owner): array {
             return array_merge($images, array_map(fn (array $image): array => $image + ['owner' => $owner], $this->images));
         });
+
+        if ($this->phoneHeaderLogo !== null) {
+            $container->extend('flarum.theme.phone_header_logo', function (array $choices) use ($owner): array {
+                return [...$choices, ['show' => $this->phoneHeaderLogo, 'owner' => $owner]];
+            });
+        }
 
         $container->extend('flarum.frontend.custom_less_functions', function (array $customFunctions): array {
             return array_merge($customFunctions, $this->customFunctions);
