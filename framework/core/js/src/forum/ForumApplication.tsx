@@ -180,7 +180,8 @@ export default class ForumApplication extends Application {
     registerServiceWorker(this.forum.attribute('basePath'), this.forum.attribute<boolean>('serviceWorker'));
 
     if (isOpenedAsApp()) {
-      import('./utils/pullToRefresh')
+      flarum.reg
+        .inBackground(() => import('./utils/pullToRefresh'))
         .then(({ default: pullToRefresh }) => pullToRefresh())
         .catch((error) => console.error('Could not load pull-to-refresh:', error));
     }
@@ -231,7 +232,8 @@ export default class ForumApplication extends Application {
       } else if (phone.matches) {
         // @todo: import this statically once the phone header's logo is on by
         // default. It is split out because few forums need it while it's off.
-        import('./utils/PhoneTitleRow')
+        flarum.reg
+          .inBackground(() => import('./utils/PhoneTitleRow'))
           .then(({ default: PhoneTitleRow }) => {
             titleRow ??= new PhoneTitleRow();
             update();
