@@ -602,8 +602,22 @@ class TagMentionsTest extends TestCase
             'ending a post mention in curly quotes that does not resolve' => ['Hey @“Ghost”#p999 there', 'Hey @“Ghost”#p999 there'],
             'ending a user mention that does not resolve' => ['Hey @"Ghost"#3000 there', 'Hey @"Ghost"#3000 there'],
             'in curly double quotes' => ['Say “#flarum”', 'Say “#flarum”'],
+            'in a word' => ['日本語#flarum', '日本語#flarum'],
             'in Swedish quotes' => ['Se ”#flarum”', 'Se ”[Flarum]”'],
         ];
+    }
+
+    #[Test]
+    public function tag_mentions_work_within_markdown()
+    {
+        $this->extension('flarum-markdown');
+
+        $attributes = $this->replyWith('**#flarum** `#flarum` \\#flarum [#flarum](http://example.org)');
+
+        $this->assertSame(
+            '<p><strong>[Flarum]</strong> <code>#flarum</code> #flarum <a href="http://example.org" rel="ugc nofollow">#flarum</a></p>',
+            $this->bracketTagMentions($attributes['contentHtml'])
+        );
     }
 
     /**
