@@ -138,6 +138,10 @@ describe('GroupListPage', () => {
     }
   });
 
+  test('the icon image field needs load()', () => {
+    expect(() => new GroupsDefinition().iconImageField()).toThrow(/load\(\)/);
+  });
+
   describe('the form', () => {
     const form = (model: Group | null, onsaved = jest.fn()) =>
       render<ResourceFormModal<Group>>(ResourceFormModal, modalAttrs({ definition: new GroupsDefinition(), model, onsaved }));

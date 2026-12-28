@@ -5,10 +5,21 @@ import ResourceDefinition from '../../../common/resource/ResourceDefinition';
 import type ItemList from '../../../common/utils/ItemList';
 import extractText from '../../../common/utils/extractText';
 import accessTokenTypeLabel from '../../utils/accessTokenTypeLabel';
+import type * as FieldsAndActions from './fieldsAndActions';
 
 export default class AccessTokensDefinition extends ResourceDefinition<AccessToken> {
+  protected fieldsAndActions: typeof FieldsAndActions | null = null;
+
   constructor(type: string = 'access-tokens') {
     super(type);
+  }
+
+  async load(): Promise<this> {
+    const [, fieldsAndActions] = await Promise.all([super.load(), import('./fieldsAndActions')]);
+
+    this.fieldsAndActions = fieldsAndActions;
+
+    return this;
   }
 
   query(): Record<string, unknown> {
@@ -41,22 +52,7 @@ export default class AccessTokensDefinition extends ResourceDefinition<AccessTok
 
     items.remove('delete');
 
-    items.add(
-      'revoke',
-      {
-        key: 'revoke',
-        label: app.translator.trans('core.admin.access_tokens.revoke_button'),
-        icon: 'fas fa-ban',
-        destructive: true,
-        scope: 'both',
-        confirmTitle: (count) => app.translator.trans('core.admin.access_tokens.revoke.bulk_confirmation_title', { count }),
-        confirm: (count) => app.translator.trans('core.admin.access_tokens.revoke.bulk_confirmation', { count }),
-        applies: (token) => !!token.canDelete() && !token.isCurrent(),
-        run: (token) => token.delete({}, { errorHandler: () => {} }),
-        open: (token, context) => context.delete(token),
-      },
-      90
-    );
+    if (this.fieldsAndActions) items.add('revoke', this.fieldsAndActions.accessTokenRevokeAction(), 90);
 
     return items;
   }

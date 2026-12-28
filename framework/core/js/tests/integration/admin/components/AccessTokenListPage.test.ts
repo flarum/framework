@@ -123,6 +123,10 @@ describe('AccessTokenListPage', () => {
     expect(requests()).toHaveLength(2);
   });
 
+  test('there are no actions before load()', () => {
+    expect(new AccessTokensDefinition().resourceActions().isEmpty()).toBe(true);
+  });
+
   test('a session is named by its type and device', () => {
     expect(new AccessTokensDefinition().recordLabel(tokens[2])).toBe(`${text('types.session_remember')} (Chrome on Mac)`);
   });

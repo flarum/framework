@@ -41,6 +41,7 @@ import './components/AnnouncementItem';
 
 // For extensions' input renderers; the other input modules load on demand.
 import '../common/resource/inputs/formGroup';
+import '../common/resource/field';
 
 import './resource/definitions/UsersDefinition';
 import './resource/definitions/GroupsDefinition';
