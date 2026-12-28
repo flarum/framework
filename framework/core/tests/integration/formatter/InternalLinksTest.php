@@ -426,17 +426,18 @@ class InternalLinksTest extends TestCase
     }
 
     #[Test]
-    public function a_fragment_with_a_space_is_not_claimed_as_ours()
+    public function a_fragment_with_a_space_is_ours()
     {
-        // Markdown drops a destination with a raw space, so stored URL
-        // markup is what the formatter classifies.
+        // Markdown percent-encodes a space. Stored markup can still carry the
+        // raw character, and it names the same anchor.
         $formatter = $this->app()->getContainer()->make(Formatter::class);
 
         foreach (['#set up', '#set'."\u{00A0}".'up'] as $url) {
             $html = $formatter->render('<r><URL url="'.$url.'">bad</URL></r>');
 
-            $this->assertStringContainsString('nofollow', $html);
-            $this->assertStringNotContainsString('UrlLink--internal', $html);
+            $this->assertStringContainsString('href="'.$url.'"', $html);
+            $this->assertStringContainsString('UrlLink--internal', $html);
+            $this->assertStringNotContainsString('nofollow', $html);
         }
     }
 

@@ -583,10 +583,10 @@ class Formatter
     protected function isInternalUrl(string $url): bool
     {
         // A hash-only URL has no host or path, so it is this document.
+        // A bare "#" names nothing. Any other fragment, including one with a
+        // raw space, is still an anchor on this page.
         if (str_starts_with($url, '#')) {
-            $fragment = substr($url, 1);
-
-            return $fragment !== '' && ! preg_match('/\s/u', $fragment);
+            return substr($url, 1) !== '';
         }
 
         // A scheme with no host — `mailto:`, `tel:`, `data:` — does not address
