@@ -94,6 +94,24 @@ describe('drainPrefetchQueue', () => {
     expect(b).toHaveBeenCalledTimes(1);
   });
 
+  test('loads in the background, so nothing announces it', async () => {
+    useSyncIdle();
+    let background = false;
+    const inBackground = jest.spyOn(flarum.reg, 'inBackground').mockImplementation((load: () => any) => {
+      background = true;
+      const result = load();
+      background = false;
+      return result;
+    });
+    const seen: boolean[] = [];
+
+    drainPrefetchQueue(queueOf(async () => seen.push(background)));
+    await new Promise((r) => setTimeout(r, 0));
+    inBackground.mockRestore();
+
+    expect(seen).toEqual([true]);
+  });
+
   test('a rejected loader does not stop the rest', async () => {
     useSyncIdle();
 
