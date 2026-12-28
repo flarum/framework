@@ -470,7 +470,7 @@ describe('Application follows the system colour scheme', () => {
 });
 
 describe('Application#route puts parameters in the path', () => {
-  const slugs = ['c#', 'why?', '100%', '50%25', 'a/b', 'c++', 'a&b', 'me@x:y', '标签', '100%标签', 'café', 'plain-slug_1'];
+  const slugs = ['c#', 'why?', '100%', '50%25', 'a/b', 'c++', 'a&b', 'me@x:y', 'a:b:c', '标签', '100%标签', 'café', 'plain-slug_1'];
 
   let prefix: string;
   let basePath: unknown;
@@ -501,11 +501,12 @@ describe('Application#route puts parameters in the path', () => {
     ['why?', '/thing/why%3F'],
     ['100%', '/thing/100%25'],
     ['a/b', '/thing/a%2Fb'],
+    ['a:b:c', '/thing/a%3Ab%3Ac'],
   ])('encodes %s', (slug, url) => {
     expect(app.route('thing', { slug })).toBe(url);
   });
 
-  it.each(['plain-slug_1', '标签', "a&b@c:d+e,f;g=h$i!j'k(l)*m~n.o"])('leaves %s as it is', (slug) => {
+  it.each(['plain-slug_1', '标签', "a&b@c+d,e;f=g$h!i'j(k)*l~m.n"])('leaves %s as it is', (slug) => {
     expect(app.route('thing', { slug })).toBe('/thing/' + slug);
   });
 

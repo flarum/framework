@@ -4,6 +4,7 @@ import Navigation from '../../../../src/common/components/Navigation';
 import type ItemList from '../../../../src/common/utils/ItemList';
 import { extend } from '../../../../src/common/extend';
 import { app } from '../../../../src/forum';
+import History from '../../../../src/forum/utils/History';
 import m from 'mithril';
 import type Mithril from 'mithril';
 import mq from 'mithril-query';
@@ -67,6 +68,15 @@ describe('Navigation', () => {
 
     expect(nav).not.toHaveElement('.Navigation-drawer');
     expect(nav).toHaveElement('.Navigation-back');
+  });
+
+  test('renders a back link to a page visited at a literal-colon URL', () => {
+    const history = new History();
+    history.push('index', 'Previous', '/t/a:b:c');
+    history.push('discussion', 'Current', '/d/1');
+    jest.replaceProperty(app, 'history', history);
+
+    expect(mq(Navigation)).toHaveElement(`.Navigation-back[href="${m.route.prefix}/t/a%3Ab%3Ac"]`);
   });
 
   test('an extension can add its own control to the group', () => {

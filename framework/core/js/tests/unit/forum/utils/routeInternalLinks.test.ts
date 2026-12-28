@@ -20,12 +20,19 @@ beforeAll(() => {
 const ORIGIN = 'http://localhost';
 
 let routed: string | null;
+let replaced: boolean | undefined;
 
 beforeEach(() => {
   routed = null;
+  replaced = undefined;
 
   // @ts-expect-error the global mithril stub carries no route helper
-  m.route = { set: (path: string) => (routed = path) };
+  m.route = {
+    set: (path: string, _data: unknown, options?: { replace?: boolean }) => {
+      routed = path;
+      replaced = options?.replace;
+    },
+  };
 
   app.forum.data.attributes!.basePath = '';
 
@@ -78,6 +85,18 @@ describe('routeInternalLinks', () => {
 
   it('leaves a same-page anchor to the browser', () => {
     expect(click(window.location.href)).toEqual({ routed: null, prevented: false });
+  });
+
+  it('replaces the current history entry for a post link with equivalent colon encoding', () => {
+    const previous = window.location.href;
+    window.history.replaceState(null, '', '/d/123-a%3Ab');
+
+    try {
+      expect(click(`${ORIGIN}/d/123-a:b`)).toEqual({ routed: '/d/123-a%3Ab', prevented: true });
+      expect(replaced).toBe(true);
+    } finally {
+      window.history.replaceState(null, '', previous);
+    }
   });
 
   it('lets a modified click open a new tab', () => {
@@ -153,6 +172,7 @@ describe('routeInternalLinks', () => {
 
     try {
       expect(click(`${ORIGIN}/t/general`).routed).toBe('/t/general');
+      expect(click(`${ORIGIN}/t/a:b:c`).routed).toBe('/t/a%3Ab%3Ac');
       expect(click(`${ORIGIN}/t/general/extra`).prevented).toBe(false);
     } finally {
       delete app.routes.tag;

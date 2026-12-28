@@ -1,3 +1,4 @@
+import encodeRouteColons from '../../common/utils/encodeRouteColons';
 import setRouteWithForcedRefresh from '../../common/utils/setRouteWithForcedRefresh';
 import IHistory, { HistoryEntry } from '../../common/IHistory';
 
@@ -41,6 +42,8 @@ export default class History implements IHistory {
    *     not provided.
    */
   push(name: string, title: string, url = m.route.get()) {
+    if (url) url = encodeRouteColons(url);
+
     // If we're pushing an item with the same name as second-to-top item in the
     // stack, we will assume that the user has clicked the 'back' button in
     // their browser. In this case, we don't want to push a new item, so we will
