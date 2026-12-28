@@ -82,6 +82,18 @@ final class DiscoverBrowseTest extends TestCase
         $this->assertStringNotContainsString('&q=', $urls[0] ?? '', 'an empty q would narrow it to nothing');
     }
 
+    public function test_a_replacement_catalogue_inherits_the_default_category_types(): void
+    {
+        $catalogue = new class extends Packagist {
+            public function __construct()
+            {
+            }
+        };
+
+        $this->assertSame('flarum-library', $catalogue->packageType('library'));
+        $this->assertSame('flarum-extension', $catalogue->packageType(''));
+    }
+
     public function test_the_libraries_category_searches_for_flarum_libraries(): void
     {
         [$p, $urls] = $this->packagist($this->body(3));

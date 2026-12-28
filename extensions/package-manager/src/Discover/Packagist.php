@@ -51,19 +51,27 @@ class Packagist
     /** Far more than anybody browses before searching instead. */
     public const LAST_PAGE = 20;
 
+    /**
+     * Replacement catalogues can supply their own constructors.
+     *
+     * @var array<string,array{q?:string,tags?:list<string>,type?:string}>
+     */
+    protected array $categories = self::CATEGORIES;
+
+    /** @param array<string,array{q?:string,tags?:list<string>,type?:string}> $categories */
     public function __construct(
         protected TranslatorInterface $translator,
         protected Cache $cache,
         protected ClientInterface $http,
         protected AbandonedList $abandoned,
-        /** @var array<string,array{q?:string,tags?:list<string>,type?:string}> */
-        protected array $categories = self::CATEGORIES,
+        array $categories = self::CATEGORIES,
     ) {
+        $this->categories = $categories;
     }
 
     public function packageType(string $category): string
     {
-        return ($this->categories ?? self::CATEGORIES)[$category]['type'] ?? 'flarum-extension';
+        return $this->categories[$category]['type'] ?? 'flarum-extension';
     }
 
     /**
