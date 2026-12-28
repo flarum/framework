@@ -428,8 +428,10 @@ class InternalLinksTest extends TestCase
     #[Test]
     public function a_fragment_with_a_space_is_ours()
     {
-        // Markdown percent-encodes a space. Stored markup can still carry the
-        // raw character, and it names the same anchor.
+        // Markdown renders "[Jump](#set up)" as literal text because it
+        // percent-encodes the space while parsing. Stored markup can still
+        // carry the raw character straight to the renderer, and it names the
+        // same anchor.
         $formatter = $this->app()->getContainer()->make(Formatter::class);
 
         foreach (['#set up', '#set'."\u{00A0}".'up'] as $url) {

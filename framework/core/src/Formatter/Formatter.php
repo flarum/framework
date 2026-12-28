@@ -583,8 +583,9 @@ class Formatter
     protected function isInternalUrl(string $url): bool
     {
         // A hash-only URL has no host or path, so it is this document.
-        // A bare "#" names nothing. Any other fragment, including one with a
-        // raw space, is still an anchor on this page.
+        // A bare "#" can scroll to the top, but it names no anchor, so it is
+        // not treated as an internal link. Any other fragment, including one
+        // with a raw space, is still an anchor on this page.
         if (str_starts_with($url, '#')) {
             return substr($url, 1) !== '';
         }
