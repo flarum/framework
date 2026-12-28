@@ -19,6 +19,16 @@ return [
         }
     },
     'down' => function (Builder $schema): void {
+        // SQLite refuses to drop a column that an index still covers. Found by its
+        // columns: the column may predate this migration, under another index name.
+        foreach ($schema->getIndexes('users') as $index) {
+            if ($index['columns'] === ['nickname']) {
+                $schema->table('users', function (Blueprint $table) use ($index): void {
+                    $index['unique'] ? $table->dropUnique($index['name']) : $table->dropIndex($index['name']);
+                });
+            }
+        }
+
         $schema->table('users', function (Blueprint $table): void {
             $table->dropColumn('nickname');
         });

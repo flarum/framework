@@ -31,7 +31,7 @@ return [
     },
 
     'down' => function (Builder $schema): void {
-        $schema->table('posts_mentions_posts', function (Blueprint $table): void {
+        $schema->table('post_mentions_post', function (Blueprint $table): void {
             $table->dropForeign(['post_id']);
             $table->dropForeign(['mentions_post_id']);
         });
