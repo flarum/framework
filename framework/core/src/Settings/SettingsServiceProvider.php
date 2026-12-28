@@ -24,13 +24,17 @@ class SettingsServiceProvider extends AbstractServiceProvider
         $this->container->singleton('flarum.settings.default', fn (): Collection => self::defaults());
         $this->container->singleton('flarum.settings.default.extensions', fn (): Collection => new Collection());
 
+        $this->container->singleton(MemoryCacheSettingsRepository::class, function (Container $container): MemoryCacheSettingsRepository {
+            return new MemoryCacheSettingsRepository(
+                new DatabaseSettingsRepository(
+                    $container->make(ConnectionInterface::class)
+                )
+            );
+        });
+
         $this->container->singleton(SettingsRepositoryInterface::class, function (Container $container): DefaultSettingsRepository {
             return new DefaultSettingsRepository(
-                new MemoryCacheSettingsRepository(
-                    new DatabaseSettingsRepository(
-                        $container->make(ConnectionInterface::class)
-                    )
-                ),
+                $container->make(MemoryCacheSettingsRepository::class),
                 $container->make('flarum.settings.default')
             );
         });
