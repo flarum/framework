@@ -265,6 +265,21 @@ describe('focus in a modal', () => {
       expect(host).not.toBeNull();
       expect(document.activeElement === host).toBe(true);
     });
+
+    test('waits for the element marked with data-autofocus to be enabled', async () => {
+      const marked = document.createElement('button');
+      marked.dataset.autofocus = 'true';
+      marked.disabled = true;
+      dialog.querySelector('.Modal-content')!.append(document.createElement('button'), marked);
+      m.redraw.sync();
+      await frame();
+      expect(document.activeElement === dialog).toBe(true);
+
+      marked.disabled = false;
+      m.redraw.sync();
+      await frame();
+      expect(document.activeElement === marked).toBe(true);
+    });
   });
 });
 

@@ -214,18 +214,19 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
   }
 
   /**
-   * Gives the first control of a dialog that opened without any the initial
-   * focus, unless focus has moved on since.
+   * Gives a dialog that opened without any controls its initial focus, once
+   * there is one that can take it, unless focus has moved on since.
    */
   protected focusAwaitedControl(): void {
     const dialog = this.dialogAwaitingControls;
     if (!dialog) return;
 
-    const control = dialog.querySelector<HTMLElement>('[data-autofocus]') ?? firstTabbable(dialog);
-    if (!control) return;
+    if (document.activeElement === dialog) {
+      (dialog.querySelector<HTMLElement>('[data-autofocus]') ?? firstTabbable(dialog))?.focus();
+    }
 
-    this.dialogAwaitingControls = undefined;
-    if (document.activeElement === dialog) control.focus();
+    // Not if the control is still disabled, or the dialog has yet to get focus.
+    if (document.activeElement !== dialog && dialog.contains(document.activeElement)) this.dialogAwaitingControls = undefined;
   }
 
   /**
