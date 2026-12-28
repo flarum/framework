@@ -15,6 +15,8 @@ use Flarum\Group\Group;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Database\Connectors\ConnectionFactory;
+use Illuminate\Database\Events\QueryExecuted;
 use PHPUnit\Framework\Attributes\Test;
 
 class DeleteUserTest extends TestCase
@@ -147,6 +149,63 @@ class DeleteUserTest extends TestCase
 
         $user = User::query()->where('id', 2)->first();
         $this->assertNull($user);
+    }
+
+    #[Test]
+    public function claiming_an_erasure_allows_another_users_first_request_to_be_inserted(): void
+    {
+        $db = $this->database();
+
+        if (! in_array($db->getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->markTestSkipped('Requires an InnoDB gap lock.');
+        }
+
+        // Both user rows must be committed for the second connection's foreign key check.
+        $db->rollBack();
+        $other = $this->app()->getContainer()->make(ConnectionFactory::class)->make($db->getConfig(), 'other');
+        $userIds = [];
+
+        try {
+            $db->statement('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+
+            foreach (['first', 'second', 'admin'] as $name) {
+                $userIds[] = $db->table('users')->insertGetId([
+                    'username' => "erasure_$name",
+                    'email' => "erasure_$name@machine.local",
+                    'password' => $this->normalUser()['password'],
+                    'is_email_confirmed' => 1,
+                ]);
+            }
+            [$first, $second, $admin] = $userIds;
+            $db->table('group_user')->insert(['user_id' => $admin, 'group_id' => Group::ADMINISTRATOR_ID]);
+            $other->statement('SET SESSION innodb_lock_wait_timeout = 1');
+            $inserted = false;
+
+            $db->listen(function (QueryExecuted $query) use ($db, $other, $first, $second, &$inserted): void {
+                if ($inserted || $query->connection !== $db || $query->bindings !== [$first]
+                    || ! str_contains(strtolower($query->sql), 'for update')
+                    || ! str_contains($query->sql, 'gdpr_erasure')) {
+                    return;
+                }
+
+                $other->table('gdpr_erasure')->insert([
+                    'user_id' => $second,
+                    'status' => ErasureRequest::STATUS_AWAITING_USER_CONFIRMATION,
+                    'created_at' => Carbon::now(),
+                ]);
+                $inserted = true;
+            });
+
+            $response = $this->send($this->request('DELETE', "/api/users/$first", ['authenticatedAs' => $admin]));
+
+            $this->assertSame(204, $response->getStatusCode(), (string) $response->getBody());
+            $this->assertTrue($inserted);
+        } finally {
+            $other->disconnect();
+            $db->table('gdpr_erasure')->whereIn('user_id', $userIds)->delete();
+            $db->table('users')->whereIn('id', $userIds)->delete();
+            $db->beginTransaction();
+        }
     }
 
     #[Test]

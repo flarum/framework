@@ -3,20 +3,13 @@ import app from 'flarum/forum/app';
 import Tag from 'ext:flarum/tags/common/models/Tag';
 import TagMention from '../../../src/forum/mentionables/TagMention';
 import HashMentionFormat from '../../../src/forum/mentionables/formats/HashMentionFormat';
-import { filterTagMentions, postFilterTagMentions, rejectMisplacedTagMentions } from '../../../src/forum/utils/textFormatter';
+import { filterTagMentions, postFilterTagMentions, rejectTagMentionAfterQuote, rejectTagMentionInWord } from '../../../src/forum/utils/textFormatter';
 
 // The part of TextFormatter's JavaScript tag that the filters use.
 class ParsedTag {
   invalid = false;
 
-  constructor(
-    public attributes: Record<string, unknown>,
-    private pos = 0
-  ) {}
-
-  getPos() {
-    return this.pos;
-  }
+  constructor(public attributes: Record<string, unknown>) {}
 
   getAttribute(name: string) {
     return this.attributes[name];
@@ -84,19 +77,49 @@ test('tags without a stored slug are mentioned by their slug', () => {
   expect(preview('plain').attributes).toMatchObject({ id: '8', slug: 'plain' });
 });
 
+describe('a # after a quote, as at the end of a mention by display name', () => {
+  function parse(text: string) {
+    const pos = text.lastIndexOf('#');
+    const tag = {
+      invalid: false,
+      getPos: () => pos,
+      getAttribute: () => text.slice(pos + 1),
+      invalidate: () => (tag.invalid = true),
+    };
+
+    rejectTagMentionAfterQuote(tag, text);
+
+    return tag.invalid ? 'rejected' : 'kept';
+  }
+
+  test.each([
+    ['#flarum', 'kept'],
+    ['About #flarum', 'kept'],
+    ['See (#flarum)', 'kept'],
+    ["Say '#flarum'", 'kept'],
+    ['@"Ghost"#p999', 'rejected'],
+    ['@“Ghost”#p999', 'rejected'],
+    ['Say “#flarum', 'rejected'],
+    ['Say "#flarum', 'rejected'],
+    ['Se ”#flarum', 'kept'],
+    ['@“Ghost”#g12', 'rejected'],
+    ['@“Ghost”#12', 'rejected'],
+  ])('%s is %s', (text, expected) => {
+    expect(parse(text)).toBe(expected);
+  });
+});
+
 test.each([
-  ['@"Gone"#1', true],
-  ['@“Gone”#1', true],
-  ['“#general”', true],
   ['é#general', true],
+  ['日本語#general', true],
   ['𝒳#general', true],
   ['😀#general', false],
-  ['and #general', false],
+  ['é #general', false],
   ['#general', false],
-])('the preview treats the # in %s as the server does', (text, invalid) => {
-  const tag = new ParsedTag({}, text.indexOf('#'));
+])('the preview treats the # in %s as part of a word when the server does', (text, invalid) => {
+  const tag = { invalid: false, getPos: () => text.indexOf('#'), invalidate: () => (tag.invalid = true) };
 
-  rejectMisplacedTagMentions(tag, text);
+  rejectTagMentionInWord(tag, text);
 
   expect(tag.invalid).toBe(invalid);
 });

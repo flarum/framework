@@ -13,6 +13,7 @@ import type { GeneralIndexItem } from '../states/GeneralSearchIndex';
 import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import ThemeMode, { ColorScheme, type ColorSchemeData } from '../../common/components/ThemeMode';
 import Switch from '../../common/components/Switch';
+import Icon from '../../common/components/Icon';
 import AppIconPreview from './AppIconPreview';
 import FaviconPreview from './FaviconPreview';
 import SplashScreenPreview from './SplashScreenPreview';
@@ -86,7 +87,17 @@ export default class AppearancePage extends AdminPage {
       {
         id: 'appearance-logos',
         description: app.translator.trans('core.admin.appearance.sections.logos.description'),
-        items: ['logo', 'logo-dark-mode', 'email-logo', 'email-logo-height', 'favicon', 'app-icon', 'app-icon-background', 'splash-screen'],
+        items: [
+          'logo',
+          'logo-dark-mode',
+          'phone-header-logo',
+          'email-logo',
+          'email-logo-height',
+          'favicon',
+          'app-icon',
+          'app-icon-background',
+          'splash-screen',
+        ],
       },
       {
         id: 'appearance-custom-code',
@@ -143,6 +154,8 @@ export default class AppearancePage extends AdminPage {
       </div>,
       99
     );
+
+    items.add('phone-header-logo', this.phoneHeaderLogo(), 97);
 
     items.add(
       'email-logo',
@@ -303,6 +316,34 @@ export default class AppearancePage extends AdminPage {
     const themeImages = this.themeImages();
 
     return name in themeImages ? { lockedBy: themeImages[name] } : {};
+  }
+
+  phoneHeaderLogo(): Mithril.Children {
+    const label = app.translator.trans('core.admin.appearance.phone_header_logo_label');
+    const forced = app.data.themePhoneHeaderLogo as { show: boolean; owner: string | null } | null | undefined;
+
+    if (!forced) {
+      return this.buildSettingComponent({
+        type: 'switch',
+        setting: 'phone_header_logo',
+        label,
+        help: app.translator.trans('core.admin.appearance.phone_header_logo_help'),
+      });
+    }
+
+    return (
+      <div className="Form-group">
+        <Switch state={forced.show} disabled={true} onchange={() => {}}>
+          {label}
+        </Switch>
+        <p className="helpText">
+          <Icon name="fas fa-lock" />{' '}
+          {forced.owner
+            ? app.translator.trans('core.admin.upload_image.set_by_extension_text', { extension: forced.owner })
+            : app.translator.trans('core.admin.upload_image.set_in_code_text')}
+        </p>
+      </div>
+    );
   }
 
   /**
@@ -566,6 +607,11 @@ export default class AppearancePage extends AdminPage {
         id: 'logo_heading',
         label: app.translator.trans('core.admin.appearance.logo_heading', {}, true),
         help: app.translator.trans('core.admin.appearance.logo_text', {}, true),
+      },
+      {
+        id: 'phone_header_logo',
+        label: app.translator.trans('core.admin.appearance.phone_header_logo_label', {}, true),
+        help: app.translator.trans('core.admin.appearance.phone_header_logo_help', {}, true),
       },
       {
         id: 'email_logo_heading',

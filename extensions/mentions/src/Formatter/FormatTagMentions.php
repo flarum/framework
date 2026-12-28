@@ -32,7 +32,7 @@ class FormatTagMentions
     {
         $actor = $request?->getAttribute('actorReference')?->getActor();
 
-        $xml = $this->moveTextOutOfMentions($xml);
+        $xml = $this->moveTextBeforeOutOfMentions($xml);
 
         $tags = $this->mentionedModels($context, 'mentionsTags', $xml, 'TAGMENTION', Tag::query());
 
@@ -67,15 +67,35 @@ class FormatTagMentions
     }
 
     /**
-     * Posts saved up to 2.1.1 hold the character before the # inside the mention, whose template
-     * doesn't show it. A line break there didn't get its <br/> either, which it only has inside text.
+     * Mentions parsed before 2.1.2 hold the character in front of the # (a
+     * space, a line break, a bracket), which the template doesn't render.
+     * A line break is restored as a <br> only after text or another <br>:
+     * after other markup it may have been whitespace around a block.
      */
-    private function moveTextOutOfMentions(string $xml): string
+    protected function moveTextBeforeOutOfMentions(string $xml): string
     {
-        return preg_replace(
-            ['/(?<!<r>|<p>|<\/s>|<\/QUOTE>|<\/LIST>|<\/CODE>)(<TAGMENTION\b[^>]*>)\n(?=#)/', '/(<TAGMENTION\b[^>]*>)(&[^;]+;|[^&<])(?=#)/u'],
-            ["<br/>\n$1", '$2$1'],
-            $xml
+        if (! str_contains($xml, '<TAGMENTION')) {
+            return $xml;
+        }
+
+        return preg_replace_callback(
+            '/(<TAGMENTION\b[^>]*>)(&[^;]+;|[^&<])(?=#)/u',
+            function (array $m) use ($xml) {
+                [$tag, $offset] = $m[1];
+                $character = $m[2][0];
+
+                if ($character === "\n") {
+                    $before = rtrim(substr($xml, max(0, $offset - 64), min(64, $offset)));
+
+                    if (str_ends_with($before, '<br/>') || ! str_ends_with($before, '>')) {
+                        $character = "<br/>\n";
+                    }
+                }
+
+                return $character.$tag;
+            },
+            $xml,
+            flags: PREG_OFFSET_CAPTURE
         );
     }
 

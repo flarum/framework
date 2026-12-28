@@ -14,6 +14,7 @@ use Flarum\Search\Filter\FilterInterface;
 use Flarum\Search\SearchState;
 use Flarum\Search\ValidateFilterTrait;
 use Flarum\Tags\Tag;
+use Illuminate\Database\Query\Builder;
 
 /**
  * @implements FilterInterface<DatabaseSearchState>
@@ -31,8 +32,12 @@ class PostTagFilter implements FilterInterface
     {
         $ids = $this->asKeyArray($value, new Tag);
 
-        $state->getQuery()
-            ->join('discussion_tag', 'discussion_tag.discussion_id', '=', 'posts.discussion_id')
-            ->whereIn('discussion_tag.tag_id', $ids, 'and', $negate);
+        $tagged = fn (Builder $tagged) => $tagged->selectRaw('1')
+            ->from('discussion_tag')
+            ->whereColumn('discussion_tag.discussion_id', 'posts.discussion_id')
+            ->whereIn('discussion_tag.tag_id', $ids);
+
+        // NOT EXISTS rather than NOT IN: PostgreSQL plans only the former as an anti-join.
+        $state->getQuery()->whereExists($tagged, 'and', $negate);
     }
 }

@@ -69,12 +69,20 @@ export function postFilterGroupMentions(tag) {
   }
 }
 
-// A # after a quote mark belongs to another mention (@"Name"#1), even one that isn't valid. One after a
-// letter isn't a mention either, which the pattern's \B only knows about ASCII letters in JavaScript.
-export function rejectMisplacedTagMentions(tag, text) {
+// Mirrors ConfigureMentions::isAfterQuote().
+export function rejectTagMentionAfterQuote(tag, text) {
+  const before = text.charAt(tag.getPos() - 1);
+
+  if (before === '"' || before === '“' || (before === '”' && /^[a-z]{0,3}[0-9]+$/i.test(tag.getAttribute('slug')))) {
+    tag.invalidate();
+  }
+}
+
+// The pattern's \B only knows about ASCII letters in JavaScript, so it lets é#general through.
+export function rejectTagMentionInWord(tag, text) {
   const pos = tag.getPos();
 
-  if (/["“”\p{L}\p{N}\p{Mn}\p{Pc}]$/u.test(text.slice(Math.max(0, pos - 2), pos))) tag.invalidate();
+  if (/[\p{L}\p{N}\p{Mn}\p{Pc}]$/u.test(text.slice(Math.max(0, pos - 2), pos))) tag.invalidate();
 }
 
 export function filterTagMentions(tag) {

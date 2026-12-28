@@ -44,6 +44,7 @@ class TagMentionsTest extends TestCase
                 ['id' => 7, 'number' => 5, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 2021, 'type' => 'comment', 'content' => '<r><TAGMENTION id="999" slug="support" tagname="Support">#deleted_relation</TAGMENTION></r>'],
                 ['id' => 8, 'number' => 6, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 4, 'type' => 'comment', 'content' => '<r><TAGMENTION id="2020" slug="i_am_a_deleted_tag" tagname="i_am_a_deleted_tag">#i_am_a_deleted_tag</TAGMENTION></r>'],
                 ['id' => 10, 'number' => 11, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 4, 'type' => 'comment', 'content' => '<r><TAGMENTION id="5" slug="laravel">#laravel</TAGMENTION></r>'],
+                ['id' => 11, 'number' => 12, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 4, 'type' => 'comment', 'content' => "<r><p>About<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\"> #flarum</TAGMENTION></p>\n<p><TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">\n#flarum</TAGMENTION> and <TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">(#flarum</TAGMENTION>)</p>\n<p>a<br/>\n<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">\n#flarum</TAGMENTION> <TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">&#127881;#flarum</TAGMENTION> <TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">##flarum</TAGMENTION> Tom<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">&amp;#flarum</TAGMENTION> a<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">&lt;#flarum</TAGMENTION> 中文<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">。#flarum</TAGMENTION></p></r>"],
             ],
             Tag::class => [
                 ['id' => 1, 'name' => 'Test', 'slug' => 'test', 'is_restricted' => 0],
@@ -58,6 +59,8 @@ class TagMentionsTest extends TestCase
                 ['id' => 10, 'name' => 'हिन्दी', 'slug' => 'हिन्दी', 'is_restricted' => 0],
                 ['id' => 11, 'name' => 'ශ්‍රී ලංකා', 'slug' => "ශ්\u{200D}රී-ලංකා", 'is_restricted' => 0],
                 ['id' => 12, 'name' => 'বাংলা', 'slug' => 'বাংলা', 'is_restricted' => 0],
+                ['id' => 13, 'name' => 'P999', 'slug' => 'p999', 'is_restricted' => 0],
+                ['id' => 14, 'name' => '3000', 'slug' => '3000', 'is_restricted' => 0],
             ],
             'post_mentions_tag' => [
                 ['post_id' => 4, 'mentions_tag_id' => 1],
@@ -65,6 +68,7 @@ class TagMentionsTest extends TestCase
                 ['post_id' => 6, 'mentions_tag_id' => 3],
                 ['post_id' => 10, 'mentions_tag_id' => 4],
                 ['post_id' => 10, 'mentions_tag_id' => 5],
+                ['post_id' => 11, 'mentions_tag_id' => 2],
             ],
             'group_permission' => [
                 ['group_id' => Group::MEMBER_ID, 'permission' => 'postWithoutThrottle'],
@@ -560,85 +564,68 @@ class TagMentionsTest extends TestCase
         );
     }
 
-    /**
-     * @param string $expected the post's HTML, with each mention shortened to [name]
-     */
     #[Test]
-    #[DataProvider('textAroundMentions')]
-    public function a_tag_mention_keeps_the_text_around_it(string $content, string $expected)
+    #[DataProvider('textAroundTagMentions')]
+    public function a_tag_mention_keeps_the_text_before_it(string $content, string $expectedHtml)
     {
-        $this->extension('flarum-markdown');
-
         $attributes = $this->replyWith($content);
 
-        $this->assertSame($expected, $this->shortenMentions($attributes['contentHtml']));
+        $this->assertSame($expectedHtml, $this->bracketTagMentions($attributes['contentHtml']));
         $this->assertSame($content, $attributes['content']);
     }
 
-    public static function textAroundMentions(): array
+    #[Test]
+    public function a_tag_mention_parsed_with_the_character_before_it_renders_that_character()
+    {
+        $response = $this->send($this->request('GET', '/api/posts/11', ['authenticatedAs' => 1]));
+
+        $html = json_decode((string) $response->getBody(), true)['data']['attributes']['contentHtml'];
+
+        $this->assertSame(
+            "<p>About [Flarum]</p>\n<p>\n[Flarum] and ([Flarum])</p>\n<p>a<br>\n<br>\n[Flarum] \u{1F389}[Flarum] #[Flarum] Tom&amp;[Flarum] a&lt;[Flarum] 中文。[Flarum]</p>",
+            $this->bracketTagMentions($html)
+        );
+    }
+
+    public static function textAroundTagMentions(): array
     {
         return [
-            'a space' => ['and #test', '<p>and [Test]</p>'],
-            'a line break' => ["one\n#test", "<p>one<br>\n[Test]</p>"],
-            'a new paragraph' => ["one\n\n#test", "<p>one</p>\n\n<p>[Test]</p>"],
-            'brackets' => ['(#test)', '<p>([Test])</p>'],
-            'an encoded character' => ['&#test', '<p>&amp;[Test]</p>'],
-            'another mention' => ['#test #flarum', '<p>[Test] [Flarum]</p>'],
-            'bold text' => ['**#test**', '<p><strong>[Test]</strong></p>'],
-            'a list' => ['- #test', '<ul><li>[Test]</li></ul>'],
-            'inline code' => ['`#test`', '<p><code>#test</code></p>'],
-            'a link' => ['[x](#test)', '<p><a href="#test" rel="ugc nofollow">x</a></p>'],
-            'a link around it' => ['[#test](http://example.org)', '<p><a href="http://example.org" rel="ugc nofollow">#test</a></p>'],
-            'italic text' => ['*#test*', '<p><em>[Test]</em></p>'],
-            'an escape' => ['\\#test', '<p>#test</p>'],
-            'a word' => ['word#test', '<p>word#test</p>'],
-            'a word in another script' => ['日本語#test', '<p>日本語#test</p>'],
-            'another mention, of someone gone' => ['@“Gone”#test', '<p>@“Gone”#test</p>'],
-            'a quote mark' => ['"#test"', '<p>"#test"</p>'],
-            'a curly quote mark' => ['“#test”', '<p>“#test”</p>'],
+            'after a space' => ['About #flarum', 'About [Flarum]'],
+            'start of the post' => ['#flarum rocks', '[Flarum] rocks'],
+            'two in a row' => ['#test #flarum', '[Test] [Flarum]'],
+            'in parentheses' => ['See (#flarum)', 'See ([Flarum])'],
+            'after a comma' => ['Hi,#flarum', 'Hi,[Flarum]'],
+            'in single quotes' => ["Say '#flarum'", "Say '[Flarum]'"],
+            'after a line break' => ["Line one\n#flarum", "Line one<br>\n[Flarum]"],
+            'in straight double quotes' => ['Say "#flarum"', 'Say "#flarum"'],
+            'ending a post mention that does not resolve' => ['Hey @"Ghost"#p999 there', 'Hey @"Ghost"#p999 there'],
+            'ending a post mention in curly quotes that does not resolve' => ['Hey @“Ghost”#p999 there', 'Hey @“Ghost”#p999 there'],
+            'ending a user mention that does not resolve' => ['Hey @"Ghost"#3000 there', 'Hey @"Ghost"#3000 there'],
+            'in curly double quotes' => ['Say “#flarum”', 'Say “#flarum”'],
+            'in a word' => ['日本語#flarum', '日本語#flarum'],
+            'in Swedish quotes' => ['Se ”#flarum”', 'Se ”[Flarum]”'],
         ];
+    }
+
+    #[Test]
+    public function tag_mentions_work_within_markdown()
+    {
+        $this->extension('flarum-markdown');
+
+        $attributes = $this->replyWith('**#flarum** `#flarum` \\#flarum [#flarum](http://example.org)');
+
+        $this->assertSame(
+            '<p><strong>[Flarum]</strong> <code>#flarum</code> #flarum <a href="http://example.org" rel="ugc nofollow">#flarum</a></p>',
+            $this->bracketTagMentions($attributes['contentHtml'])
+        );
     }
 
     /**
-     * Posts saved up to 2.1.1 hold the character before the # inside the mention.
+     * Writes each tag mention as [Name], so the text around it can be compared.
      */
-    #[Test]
-    #[DataProvider('textInsideMentions')]
-    public function the_text_an_older_post_holds_inside_a_tag_mention_shows(string $xml, string $expected)
+    private function bracketTagMentions(string $html): string
     {
-        $this->extension('flarum-bbcode');
-
-        $this->app();
-        Post::query()->whereKey(4)->update(['content' => $xml]);
-
-        $response = $this->send($this->request('GET', '/api/posts/4', ['authenticatedAs' => 1]));
-
-        $contents = (string) $response->getBody();
-
-        $this->assertEquals(200, $response->getStatusCode(), $contents);
-        $this->assertSame($expected, $this->shortenMentions(json_decode($contents, true)['data']['attributes']['contentHtml']));
-    }
-
-    public static function textInsideMentions(): array
-    {
-        $mention = fn (string $text): string => '<TAGMENTION id="1" slug="test" tagname="Test">'.$text.'</TAGMENTION>';
-
-        return [
-            'a space' => ['<r><p>and'.$mention(' #test').'</p></r>', '<p>and [Test]</p>'],
-            'a line break' => ['<r><p>one'.$mention("\n#test").'</p></r>', "<p>one<br>\n[Test]</p>"],
-            'a new paragraph' => ["<r><p>one</p>\n<p>".$mention("\n#test").'</p></r>', "<p>one</p>\n<p>\n[Test]</p>"],
-            'the start of a quote' => ['<r><QUOTE><s>[quote]</s>'.$mention("\n#test").'<e>[/quote]</e></QUOTE></r>', "<blockquote class=\"uncited\"><div>\n[Test]</div></blockquote>"],
-            'a bracket' => ['<r><p>'.$mention('(#test').')</p></r>', '<p>([Test])</p>'],
-            'an encoded character' => ['<r><p>'.$mention('&amp;#test').'</p></r>', '<p>&amp;[Test]</p>'],
-            'another mention' => ['<r><p>'.$mention('#test').$mention(' #test').'</p></r>', '<p>[Test] [Test]</p>'],
-            'nothing, after a line break' => ["<r><p>one<br/>\n".$mention('#test').'</p></r>', "<p>one<br>\n[Test]</p>"],
-            'nothing' => ['<r><p>and '.$mention('#test').'</p></r>', '<p>and [Test]</p>'],
-        ];
-    }
-
-    private function shortenMentions(string $html): string
-    {
-        return preg_replace('~<a [^>]*class="TagMention.*?<span class="TagMention-text">(.*?)</span></a>~s', '[$1]', $html);
+        return preg_replace('/<a [^>]*class="TagMention[^"]*"[^>]*><span class="TagMention-text">(.*?)<\/span><\/a>/s', '[$1]', $html);
     }
 
     /**

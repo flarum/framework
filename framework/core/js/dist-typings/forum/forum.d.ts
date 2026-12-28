@@ -18,6 +18,7 @@ import './components/Notification';
 import './components/LogInButton';
 import './components/SessionDropdown';
 import './components/HeaderPrimary';
+import './components/Logo';
 import './components/PostEdited';
 import './components/IndexPage';
 import './components/DiscussionRenamedNotification';
