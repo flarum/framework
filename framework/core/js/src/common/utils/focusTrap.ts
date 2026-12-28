@@ -1,5 +1,5 @@
 import { createFocusTrap as _createFocusTrap, type FocusTrap, type Options } from 'focus-trap';
-import { focusable, getTabIndex, isFocusable, tabbable, type FocusableElement } from 'tabbable';
+import { focusable, isFocusable, tabbable, type FocusableElement } from 'tabbable';
 
 type Containers = Parameters<typeof _createFocusTrap>[0];
 
@@ -18,9 +18,9 @@ type Containers = Parameters<typeof _createFocusTrap>[0];
  * 
  * `getShadowRoot` lets the trap find controls inside web components with an open shadow root.
  *
- * When the trap ends, focus returns to where it was before, unless it has already
- * moved to something outside the trap, such as an input that was clicked. Set
- * `setReturnFocus` to change this.
+ * When the trap ends, focus returns to where it was before, unless a click outside
+ * ended it and gave focus to something else, such as an input. Set `setReturnFocus`
+ * to change this.
  *
  * @param element The element to be the focus trap, or a selector that will be used to find the element.
  * 
@@ -42,19 +42,19 @@ function firstTabbable(container: Element, options: Options['tabbableOptions'] =
   return tabbable(container, options)[0];
 }
 
-const parentShadowRoot = (node: Node): ShadowRoot | null => {
+// Not `instanceof`, as the element may be in the document of an iframe.
+const shadowRootOf = (node: Node): ShadowRoot | null => {
   const root = node.getRootNode();
 
-  return root instanceof ShadowRoot ? root : null;
+  return 'host' in root ? (root as ShadowRoot) : null;
 };
 
-const hasFocus = (element: Element): boolean => (element.getRootNode() as Document | ShadowRoot).activeElement === element;
+const isWithin = (element: Element, ancestor: Node): boolean => {
+  for (let node: Element | undefined = element; node; node = shadowRootOf(node)?.host) {
+    if (ancestor.contains(node)) return true;
+  }
 
-const focusedElement = (): Element | null => {
-  let element = document.activeElement;
-  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
-
-  return element;
+  return false;
 };
 
 /**
@@ -69,6 +69,8 @@ const focusedElement = (): Element | null => {
 class FocusKeeper {
   readonly trap: FocusTrap;
 
+  protected document: Document;
+
   /** The control in the trap that had focus last. */
   protected last: FocusableElement | null = null;
 
@@ -78,8 +80,11 @@ class FocusKeeper {
   /** Whether the library knows about `last`, too. */
   protected lastIsKnown = false;
 
-  /** All controls when `last` got focus, to find the ones next to it. */
-  protected controls: FocusableElement[] = [];
+  /** The controls around `last`, from before it went away. */
+  protected order: FocusableElement[] = [];
+
+  /** Lists of controls to take `order` from, until the content changes. */
+  protected orders: FocusableElement[][] = [];
 
   /** The shadow roots around `last`. Focus moving within one is not seen outside it. */
   protected roots: ShadowRoot[] = [];
@@ -87,16 +92,23 @@ class FocusKeeper {
   /** Whether the library has yet to set the initial focus. */
   protected starting = false;
 
-  protected observer = new MutationObserver(() => this.onRemoval());
+  protected endedByClick = false;
+
+  protected observer = new MutationObserver((mutations) => this.onMutation(mutations));
+
+  /** Makes the library list the controls again. */
+  protected refresh: () => void;
 
   constructor(
     protected elements: Containers,
     protected options: Options
   ) {
-    const { initialFocus, onUnpause } = options;
+    const { initialFocus, clickOutsideDeactivates, onUnpause } = options;
+
+    this.document = options.document ?? document;
 
     this.trap = _createFocusTrap(elements, {
-      setReturnFocus: (previous) => (this.focusMovedOutside() ? false : previous),
+      setReturnFocus: (previous) => (this.endedByClick && this.hasFocusOutside() ? false : previous),
       ...options,
       // The library also asks for this when the focused control is removed, which
       // would take the reader back to the start.
@@ -105,6 +117,13 @@ class FocusKeeper {
         this.starting = false;
 
         return typeof initialFocus === 'function' ? initialFocus() : initialFocus;
+      },
+      clickOutsideDeactivates: (e) => {
+        const deactivates = typeof clickOutsideDeactivates === 'function' ? clickOutsideDeactivates(e) : !!clickOutsideDeactivates;
+        // The library asks again on `click`, but that does not end the trap.
+        if (e.type !== 'click') this.endedByClick = deactivates;
+
+        return deactivates;
       },
       onUnpause: () => {
         this.starting = true;
@@ -141,64 +160,69 @@ class FocusKeeper {
 
     this.trap.updateContainerElements = (containerElements) => {
       this.elements = containerElements;
+      this.orders = [];
 
       return updateContainerElements.call(this.trap, containerElements);
     };
 
-    // Lists the controls again. Throws if there is nothing to Tab to and no
-    // fallback, which is fine here, as it is only used while a control has focus.
     this.refresh = () => {
       try {
         updateContainerElements.call(this.trap, this.elements);
-      } catch {}
+      } catch {
+        // There is nothing to Tab to and no fallback, but `last` can take focus.
+      }
     };
   }
 
-  protected refresh: () => void;
-
   protected start(): void {
     this.starting = true;
+    this.endedByClick = false;
 
     // On the window, so that they run before the trap's own listener.
-    window.addEventListener('focusin', this.onFocusIn, true);
-    window.addEventListener('focusout', this.onFocusOut, true);
+    this.document.defaultView!.addEventListener('focusin', this.onFocusIn, true);
+    this.document.defaultView!.addEventListener('focusout', this.onFocusOut, true);
 
     // A control that already has focus gets no event.
-    const element = focusedElement();
-    if (element && this.containerOf(element)) this.track(element as FocusableElement, false);
+    const element = this.focusedElement();
+    if (element && this.isInTrap(element)) this.track(element, false);
   }
 
   protected stop(): void {
-    window.removeEventListener('focusin', this.onFocusIn, true);
-    window.removeEventListener('focusout', this.onFocusOut, true);
+    this.document.defaultView?.removeEventListener('focusin', this.onFocusIn, true);
+    this.document.defaultView?.removeEventListener('focusout', this.onFocusOut, true);
     this.unwatch();
     this.last = null;
     this.lastHasFocus = false;
-    this.controls = [];
+    this.order = [];
+    this.orders = [];
   }
 
   protected containers(): Element[] {
     return [this.elements]
       .flat()
-      .map((element) => (typeof element === 'string' ? document.querySelector(element) : element))
+      .map((element) => (typeof element === 'string' ? this.document.querySelector(element) : element))
       .filter((element): element is HTMLElement | SVGElement => !!element);
   }
 
-  protected containerOf(element: Element): Element | undefined {
-    const containers = this.containers();
-
-    for (let node: Element | undefined = element; node; node = parentShadowRoot(node)?.host) {
-      const container = containers.find((container) => container.contains(node!));
-      if (container) return container;
-    }
-
-    return undefined;
+  protected isInTrap(element: Element): boolean {
+    return element.isConnected && this.containers().some((container) => isWithin(element, container));
   }
 
-  protected focusMovedOutside(): boolean {
-    const element = document.activeElement;
+  protected canFocus(element: FocusableElement): boolean {
+    return this.isInTrap(element) && isFocusable(element, this.options.tabbableOptions);
+  }
 
-    return !!element && element !== document.body && !this.containerOf(element);
+  protected focusedElement(): FocusableElement | null {
+    let element = this.document.activeElement;
+    while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+
+    return element as FocusableElement | null;
+  }
+
+  protected hasFocusOutside(): boolean {
+    const element = this.focusedElement();
+
+    return !!element && element !== this.document.body && !this.isInTrap(element);
   }
 
   protected track(element: FocusableElement, isKnown: boolean): void {
@@ -206,44 +230,65 @@ class FocusKeeper {
     this.last = element;
     this.lastHasFocus = true;
     this.lastIsKnown = isKnown;
-    this.controls = this.containers().flatMap((container) => focusable(container, this.options.tabbableOptions));
+    this.order = this.orderAround(element);
 
-    for (let root = parentShadowRoot(element); root; root = parentShadowRoot(root.host)) this.roots.push(root);
+    for (let root = shadowRootOf(element); root; root = shadowRootOf(root.host)) this.roots.push(root);
 
     this.roots.forEach((root) => root.addEventListener('focusin', this.onFocusIn as EventListener));
-    [this.containerOf(element)!, ...this.roots].forEach((node) => this.observer.observe(node, { childList: true, subtree: true }));
+    [...this.containers(), ...this.roots].forEach((node) => this.observer.observe(node, { childList: true, subtree: true }));
   }
 
   protected unwatch(): void {
+    if (this.observer.takeRecords().length) this.orders = [];
     this.observer.disconnect();
     this.roots.forEach((root) => root.removeEventListener('focusin', this.onFocusIn as EventListener));
     this.roots = [];
   }
 
+  /**
+   * The tab order, or the order in the document for an element Tab skips. Looking
+   * through a long dialog is slow, so this uses the lists we have if it can.
+   */
+  protected orderAround(element: FocusableElement): FocusableElement[] {
+    const known = this.orders.find((order) => order.includes(element));
+    if (known) return known;
+
+    this.orders = [this.list(tabbable)];
+    if (!this.orders[0].includes(element)) this.orders.push(this.list(focusable));
+
+    return this.orders[this.orders.length - 1];
+  }
+
+  protected list(find: typeof tabbable): FocusableElement[] {
+    return this.containers().flatMap((container) => find(container, this.options.tabbableOptions));
+  }
+
   protected onFocusIn = (e: FocusEvent): void => {
     if (this.trap.paused) return;
 
-    const target = e.composedPath()[0];
-    if (!(target instanceof Element)) return;
+    const target = e.composedPath()[0] as FocusableElement;
+    const isSeenByLibrary = e.currentTarget === this.document.defaultView;
+    if (target.nodeType !== Node.ELEMENT_NODE) return;
 
-    if (this.containerOf(target)) {
+    if (this.isInTrap(target)) {
       // Seen on the window first, if it gets that far.
-      if (target === this.last && this.lastHasFocus) return;
+      if (target !== this.last || !this.lastHasFocus) this.track(target, isSeenByLibrary);
 
-      this.track(target as FocusableElement, e.currentTarget === window);
+      return;
+    }
+
+    if (!this.last || this.starting) return;
+
+    const canFocus = this.canFocus(this.last);
+
+    // The library focuses its last known control again.
+    if (canFocus && this.lastIsKnown && isSeenByLibrary) {
       this.refresh();
 
       return;
     }
 
-    // The library focuses its last known control again. That is all it takes,
-    // unless the control cannot take focus anymore, or is not the last one.
-    if (!this.last || this.starting) return;
-
-    const canFocus = isFocusable(this.last, this.options.tabbableOptions);
-    if (canFocus && this.lastIsKnown) return;
-
-    const next = canFocus && getTabIndex(this.last) <= 0 ? this.last : this.neighbour();
+    const next = canFocus && this.last.tabIndex <= 0 ? this.last : this.neighbour();
     if (!next) return;
 
     e.stopImmediatePropagation();
@@ -256,37 +301,42 @@ class FocusKeeper {
     // Some browsers send this when the control is removed, too. Afterwards, it
     // is clear which of the two happened.
     queueMicrotask(() => {
-      if (element && element === this.last && element.isConnected && !hasFocus(element)) this.lastHasFocus = false;
+      this.onMutation(this.observer.takeRecords());
+
+      if (element && element === this.last && this.focusedElement() !== element) this.lastHasFocus = false;
     });
   };
 
-  protected onRemoval(): void {
-    if (!this.last || this.last.isConnected || !this.lastHasFocus) return;
+  protected onMutation(mutations: MutationRecord[]): void {
+    if (!mutations.length) return;
+
+    this.orders = [];
+
+    const last = this.last;
+    if (!last || !this.lastHasFocus || this.focusedElement() === last) return;
+    if (!mutations.some(({ removedNodes }) => Array.from(removedNodes).some((node) => isWithin(last, node)))) return;
 
     this.lastHasFocus = false;
 
-    if (!this.trap.paused && document.activeElement === document.body) this.neighbour()?.focus({ preventScroll: true });
+    if (!this.trap.paused && this.document.activeElement === this.document.body) {
+      (this.canFocus(last) ? last : this.neighbour())?.focus({ preventScroll: true });
+    }
   }
 
   /**
    * The control after `last`, or else the one before it.
    */
   protected neighbour(): FocusableElement | undefined {
-    const current = this.containers().flatMap((container) => tabbable(container, this.options.tabbableOptions));
-    const index = this.controls.indexOf(this.last!);
-    const next =
-      this.controls.slice(index + 1).find((control) => current.includes(control)) ??
-      this.controls
-        .slice(0, Math.max(index, 0))
-        .reverse()
-        .find((control) => current.includes(control)) ??
-      current[0];
+    const current = this.list(tabbable);
+    const index = this.order.indexOf(this.last!);
+    const nearest = [...this.order.slice(index + 1), ...this.order.slice(0, Math.max(index, 0)).reverse()];
+    const next = nearest.find((control) => control !== this.last && current.includes(control)) ?? current[0];
     if (next) return next;
 
     const { fallbackFocus } = this.options;
     const fallback = typeof fallbackFocus === 'function' ? fallbackFocus() : fallbackFocus;
 
-    return (typeof fallback === 'string' ? document.querySelector<HTMLElement>(fallback) : fallback) ?? undefined;
+    return (typeof fallback === 'string' ? this.document.querySelector<HTMLElement>(fallback) : fallback) ?? undefined;
   }
 }
 
