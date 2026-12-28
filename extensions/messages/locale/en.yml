@@ -90,6 +90,7 @@ flarum-messages:
       latest_button: Latest
       newest_button: Newest
       oldest_button: Oldest
+      toggle_dropdown_accessible_label: Change conversation list sorting
 
     message:
       deleted_text: This message was deleted.
