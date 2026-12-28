@@ -124,11 +124,11 @@ class AddDialogMembersHandler
 
             $notices = [];
 
-            if ($users) {
+            if ($users !== []) {
                 $notices[] = $this->eventMessages->post($dialog, $actor, DialogMessage::USERS_ADDED, ['users' => $users]);
             }
 
-            if ($groups) {
+            if ($groups !== []) {
                 $notices[] = $this->eventMessages->post($dialog, $actor, DialogMessage::GROUPS_ADDED, ['groups' => $groups]);
             }
 

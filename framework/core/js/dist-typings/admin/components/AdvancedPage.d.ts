@@ -4,9 +4,15 @@ import type Mithril from 'mithril';
 import ItemList from '../../common/utils/ItemList';
 import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import type { AccessTokenLifetime } from '../AdminApplication';
+import { type DurationUnit } from '../../common/utils/duration';
 export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> extends AdminPage<CustomAttrs> {
     searchDriverOptions: Record<string, Record<string, string>>;
     urlRequestedModalHasBeenShown: boolean;
+    /** Token lifetimes being edited, as typed: seconds alone can't tell an empty field or the chosen unit. */
+    protected editedTokenLifetimes: Record<string, {
+        value: string;
+        unit: DurationUnit;
+    }>;
     oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
     headerInfo(): {
         className: string;
@@ -29,6 +35,17 @@ export default class AdvancedPage<CustomAttrs extends IPageAttrs = IPageAttrs> e
      */
     sessionTokenLifetimes(): JSX.Element | null;
     tokenLifetimeControl(token: AccessTokenLifetime): JSX.Element;
+    /**
+     * Empty means the default, which the page doesn't know: `token.lifetime` is what applied when it loaded.
+     */
+    protected savedTokenLifetime(setting: string, token: AccessTokenLifetime): {
+        value: number | string;
+        unit: DurationUnit;
+    };
+    /**
+     * Zero never expires, so a length that only rounds to it is sent as typed, for the server to refuse.
+     */
+    protected tokenLifetimeSetting(value: string, unit: DurationUnit): string;
     sessionCookieControl(): JSX.Element;
     /**
      * A name for a token type. Types core knows about are named properly; one

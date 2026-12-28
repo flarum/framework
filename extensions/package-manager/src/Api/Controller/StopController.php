@@ -55,14 +55,14 @@ class StopController implements RequestHandlerInterface
         $name = (string) $actor->display_name;
 
         try {
-            $run = $this->runner->whileHolding($run->id, '', function () use ($run, $name): Run {
+            $run = $this->runner->whileHolding($run->id, '', function () use ($run, $name, $actor): Run {
                 $current = $this->runs->load($run->id) ?? $run;
 
                 if (! Stopping::allowed($current)) {
                     throw new RefusedException($this->translator->trans('flarum-extension-manager.api.run.stop_too_late'), 'stop_too_late', 409);
                 }
 
-                return Stopping::stop($this->translator, $this->runs, $current, $name, $this->paths->base);
+                return Stopping::stop($this->translator, $this->runs, $current, $name, $this->paths->base, $actor->id);
             });
         } catch (RefusedException $busy) {
             if ($busy->getType() !== 'run_in_progress') {
@@ -70,7 +70,7 @@ class StopController implements RequestHandlerInterface
             }
 
             try {
-                $requested = Stopping::request($this->runs->dir(), $run->id, $name, $this->paths->base);
+                $requested = Stopping::request($this->runs->dir(), $run->id, $name, $this->paths->base, $actor->id);
             } catch (\RuntimeException $e) {
                 throw new RefusedException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $e->getMessage()]), 'stop_unwritable', 500);
             }

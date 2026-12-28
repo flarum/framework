@@ -52,7 +52,7 @@ class AdminConnectionsTest extends TestCase
             $this->setting('flarum-ai.default_connection', $default);
         }
 
-        if ($keys) {
+        if ($keys !== []) {
             $this->prepareDatabase(['ai_connection_keys' => array_map(
                 fn ($name, $key): array => ['connection' => $name, 'key' => $key, 'updated_at' => date('Y-m-d H:i:s')],
                 array_keys($keys),
@@ -249,7 +249,7 @@ class AdminConnectionsTest extends TestCase
     public function a_save_rejected_after_the_keys_were_checked_writes_none(): void
     {
         // Another extension rejects the same save after this one has checked it.
-        $this->extend((new Extend\Event())->listen(Saving::class, function (Saving $event) {
+        $this->extend((new Extend\Event())->listen(Saving::class, function (Saving $event): void {
             if (isset($event->settings['forum_title'])) {
                 throw new ValidationException(['forum_title' => 'No.']);
             }

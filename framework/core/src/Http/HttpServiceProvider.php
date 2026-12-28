@@ -33,8 +33,8 @@ class HttpServiceProvider extends AbstractServiceProvider
             return ['token', 'registration-token', 'mailWebhook'];
         });
 
-        $this->container->bind(Middleware\CheckCsrfToken::class, function (Container $container): CheckCsrfToken {
-            return new Middleware\CheckCsrfToken($container->make('flarum.http.csrfExemptPaths'));
+        $this->container->bind(CheckCsrfToken::class, function (Container $container): CheckCsrfToken {
+            return new CheckCsrfToken($container->make('flarum.http.csrfExemptPaths'));
         });
 
         $this->container->singleton('flarum.http.slugDrivers', function (): array {

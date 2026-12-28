@@ -1,6 +1,5 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import { jest } from '@jest/globals';
-import { clearAllBodyScrollLocks } from 'body-scroll-lock';
 import { app } from '../../../src/forum';
 import ModalManager from '../../../src/common/components/ModalManager';
 import Modal from '../../../src/common/components/Modal';
@@ -37,7 +36,6 @@ describe('focus in a modal', () => {
     m.mount(root, null);
     root.remove();
     opener.remove();
-    clearAllBodyScrollLocks();
   });
 
   test('starts on the element the modal marks with data-autofocus, and returns to the opener', async () => {

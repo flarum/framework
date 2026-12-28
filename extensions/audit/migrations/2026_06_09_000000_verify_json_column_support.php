@@ -22,10 +22,10 @@ use Illuminate\Database\Schema\Builder;
  * leave an orphaned migration row with no `down` to reverse.
  */
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         // No-op. See file header.
     },
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // No-op. See file header.
     },
 ];

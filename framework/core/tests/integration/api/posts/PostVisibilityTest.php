@@ -61,7 +61,7 @@ class PostVisibilityTest extends TestCase
     {
         // Scopers registered through test extenders live in static model
         // state and would leak into later tests in this process.
-        (function () {
+        (function (): void {
             self::$visibilityScopers = [];
         })->bindTo(null, Discussion::class)();
 
@@ -161,7 +161,7 @@ class PostVisibilityTest extends TestCase
                 ->scope(DenyOnDiscussionOne::class, $ability)
         );
 
-        if ($discussionOne) {
+        if ($discussionOne !== []) {
             $this->database()->table('discussions')->where('id', 1)->update($discussionOne);
         }
 

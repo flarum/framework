@@ -89,7 +89,7 @@ class TagResource extends AbstractDatabaseResource
                 ->eagerLoadWhenIncluded($this->relationsTheIncludesRead())
                 // Listing finds tags with the tag searcher, not scope(), which
                 // is where the actor's state is loaded: load it here instead.
-                ->eagerLoadWhere('state', function (Builder|Relation $query, FlarumContext $context) {
+                ->eagerLoadWhere('state', function (Builder|Relation $query, FlarumContext $context): void {
                     $query->where('user_id', $context->getActor()->id);
                 }),
             ...IconImageApi::endpoints(),
@@ -132,8 +132,8 @@ class TagResource extends AbstractDatabaseResource
                     return $this->slugManager->forResource($tag::class)->toSlug($tag);
                 }),
             Schema\Str::make('storedSlug')
-                ->get(fn (Tag $tag) => $tag->slug)
-                ->visible(fn (Tag $tag, FlarumContext $context): bool => $context->getActor()->can('edit', $tag)),
+                ->description('The slug as it was entered, whatever the slug driver. Mentions of the tag are written with it.')
+                ->get(fn (Tag $tag) => $tag->slug),
             Schema\Str::make('color')
                 ->description('Hex color code, or null.')
                 ->writable()

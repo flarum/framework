@@ -27,7 +27,7 @@ trait GetsRelationAggregates
 
         $name = $this->name;
 
-        $this->relationAggregate = compact('name', 'relation', 'column', 'function', 'constrain');
+        $this->relationAggregate = ['name' => $name, 'relation' => $relation, 'column' => $column, 'function' => $function, 'constrain' => $constrain];
 
         return $this;
     }

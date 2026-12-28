@@ -8,42 +8,27 @@ import type { Extension } from 'flarum/admin/AdminApplication';
 import type ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 import UpdateBanner from './components/UpdateBanner';
-import apiUrl from './apiUrl';
-import { alertError } from './errors';
+import removeWithExtensionManager from './removeWithExtensionManager';
 
 export { default as extend } from './extend';
 
 app.initializers.add('flarum/extension-manager', () => {
-  /*
-   * The banner goes on the DASHBOARD, because that is the page an admin lands
-   * on. A notice only visible on the Extension Manager's own page would only ever be read
-   * by somebody who already went looking, which is not who needs telling.
-   *
-   * Done with extend() rather than an extender: there is no declarative
-   * extender for adding to another page's content in Flarum 2.
-   */
-  extend(DashboardPage.prototype, 'content', function (items: Mithril.Children[]) {
-    items.unshift(<UpdateBanner />);
+  // Below core's warnings (85 and up), above the status widget (80).
+  extend(DashboardPage.prototype, 'availableWidgets', function (items: ItemList<Mithril.Children>) {
+    items.add('extension-manager-updates', <UpdateBanner />, 83);
   });
 
   /*
-   * The Remove button goes on each extension's OWN page, next to the buttons
-   * that are already there, because that is where somebody who wants rid of an
-   * extension goes. The Extension Manager's page can list them too, but expecting people to
-   * learn a second place for one action is how a feature ends up looking absent
-   * — which is exactly how this was reported.
-   *
-   * Only on a DISABLED extension, matching Flarum's own purge button and for the
-   * same reason: taking the files from something still switched on leaves the
-   * forum unable to load it.
+   * Beside core's Purge button, and like it only on a disabled extension:
+   * taking the files from one still switched on leaves the forum unable to
+   * load it.
    */
   extend(ExtensionPage.prototype, 'topItems', function (this: ExtensionPage, items: ItemList<Mithril.Children>) {
     const extension = this.extension;
 
     if (!extension || isExtensionEnabled(extension.id)) return;
 
-    // Removing the tool that performs the removal, mid-removal, is not a
-    // situation worth supporting.
+    // It cannot remove itself while it is doing the removing.
     if (extension.id === 'flarum-extension-manager') return;
 
     items.add(
@@ -66,27 +51,7 @@ function confirmRemove(extension: Extension) {
       confirmText: app.translator.trans('flarum-extension-manager.admin.extensions.remove'),
       danger: true,
     })
-    .then((confirmed) => confirmed && removeWithExtensionManager(extension));
-}
-
-/**
- * Start a removal, then send the admin to the page that shows progress.
- *
- * The work is started here but WATCHED there, because the run panel — the
- * phases, the log, the rollback button — lives on the Extension Manager's page and there is
- * no sense in building a second one. If starting it is refused, the server's own
- * words are shown: they name the situation, which "could not remove" would not.
- */
-function removeWithExtensionManager(extension: Extension) {
-  app
-    .request({
-      method: 'POST',
-      url: apiUrl() + '/extension-manager/update',
-      body: { packages: [extension.name], mode: 'remove' },
-      errorHandler: alertError('flarum-extension-manager.admin.run.start_failed'),
-    })
-    .then(() => m.route.set(app.route('extension', { id: 'flarum-extension-manager' })))
-    .catch(() => {
-      // Already shown by alertError.
+    .then((confirmed) => {
+      if (confirmed) removeWithExtensionManager(extension);
     });
 }

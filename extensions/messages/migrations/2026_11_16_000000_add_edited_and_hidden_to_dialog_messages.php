@@ -13,8 +13,8 @@ use Illuminate\Database\Schema\Builder;
 // Who last edited a message and when, and who deleted it (soft) and when. The
 // users stay optional: removing an account keeps what it did to others' messages.
 return [
-    'up' => function (Builder $schema) {
-        $schema->table('dialog_messages', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->table('dialog_messages', function (Blueprint $table): void {
             $table->dateTime('edited_at')->nullable();
             $table->unsignedInteger('edited_user_id')->nullable();
             $table->dateTime('hidden_at')->nullable();
@@ -29,8 +29,8 @@ return [
             $table->foreign('hidden_user_id')->references('id')->on('users')->nullOnDelete();
         });
     },
-    'down' => function (Builder $schema) {
-        $schema->table('dialog_messages', function (Blueprint $table) {
+    'down' => function (Builder $schema): void {
+        $schema->table('dialog_messages', function (Blueprint $table): void {
             $table->dropForeign(['edited_user_id']);
             $table->dropForeign(['hidden_user_id']);
             $table->dropIndex(['edited_user_id']);

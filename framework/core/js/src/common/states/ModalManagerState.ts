@@ -114,8 +114,8 @@ export default class ModalManagerState {
     // to the DOM before actually adding the modal to the modal list.
     //
     // This is because we use RAF inside the ModalManager onupdate lifecycle hook, and if we
-    // skip this RAF call, the hook will attempt to add a focus trap as well as lock scroll
-    // onto the newly added modal before it's in the DOM, creating an extra scrollbar.
+    // skip this RAF call, the hook will attempt to add a focus trap to the newly added
+    // modal before it's in the DOM.
     requestAnimationFrame(() => {
       componentClass = componentClass as UnsafeModalClass;
 

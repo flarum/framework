@@ -26,7 +26,7 @@ use stdClass;
  * and a member hiding their online status is named only on the channel that
  * holders of `user.viewLastSeenAt` may join. See Message::relayDialogTyping().
  */
-class DialogTypingRelayTest extends TestCase
+final class DialogTypingRelayTest extends TestCase
 {
     private const CHANNEL = 'private-privateMessageTyping=9';
     private const IDENTIFIED = 'private-privateMessageTypingIdentified=9';
@@ -98,7 +98,7 @@ class DialogTypingRelayTest extends TestCase
     {
         $identity = $this->createStub(TypingIdentity::class);
         $identity->method('for')->willReturn(
-            $displayName === null ? null : compact('displayName', 'discloseOnline')
+            $displayName === null ? null : ['displayName' => $displayName, 'discloseOnline' => $discloseOnline]
         );
 
         $this->container->instance(TypingIdentity::class, $identity);

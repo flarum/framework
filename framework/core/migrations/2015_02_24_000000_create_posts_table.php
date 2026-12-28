@@ -13,8 +13,8 @@ use Illuminate\Database\Schema\Builder;
 // We need a full custom migration here, because we need to add the fulltext
 // index for the content with a raw SQL statement after creating the table.
 return [
-    'up' => function (Builder $schema) {
-        $schema->create('posts', function (Blueprint $table) {
+    'up' => function (Builder $schema): void {
+        $schema->create('posts', function (Blueprint $table): void {
             $table->increments('id');
             $table->integer('discussion_id')->unsigned();
             $table->integer('number')->unsigned()->nullable();
@@ -33,13 +33,13 @@ return [
         });
 
         if ($schema->getConnection()->getDriverName() !== 'sqlite') {
-            $schema->table('posts', function (Blueprint $table) {
+            $schema->table('posts', function (Blueprint $table): void {
                 $table->fullText('content');
             });
         }
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         $schema->drop('posts');
     }
 ];

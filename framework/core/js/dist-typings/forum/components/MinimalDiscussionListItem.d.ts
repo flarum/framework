@@ -4,6 +4,9 @@ import Mithril from 'mithril';
 import type User from '../../common/models/User';
 export default class MinimalDiscussionListItem extends DiscussionListItem<IDiscussionListItemAttrs> {
     elementAttrs(): {
+        role?: string | undefined;
+        'aria-setsize'?: string | undefined;
+        'aria-posinset'?: number | undefined;
         className: string;
     };
     viewItems(): ItemList<Mithril.Children>;

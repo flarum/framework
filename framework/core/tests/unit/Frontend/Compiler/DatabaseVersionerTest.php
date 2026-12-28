@@ -36,7 +36,7 @@ class DatabaseVersionerTest extends TestCase
         $this->capsule->setEventDispatcher(new Dispatcher());
 
         $schema = $this->connection()->getSchemaBuilder();
-        $schema->create('asset_revisions', function ($table) {
+        $schema->create('asset_revisions', function ($table): void {
             $table->string('file', 255)->primary();
             $table->string('revision', 32);
         });
@@ -164,7 +164,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner->putRevision('forum.js', 'abc12345');
 
         $writes = 0;
-        $this->connection()->listen(function () use (&$writes) {
+        $this->connection()->listen(function () use (&$writes): void {
             $writes++;
         });
 
@@ -180,7 +180,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner->allRevisions();
 
         $queries = 0;
-        $this->connection()->listen(function () use (&$queries) {
+        $this->connection()->listen(function () use (&$queries): void {
             $queries++;
         });
 
@@ -203,7 +203,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner = $this->versioner();
 
         $queries = 0;
-        $this->connection()->listen(function () use (&$queries) {
+        $this->connection()->listen(function () use (&$queries): void {
             $queries++;
         });
 
@@ -224,7 +224,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner->putRevision('forum.js', 'abc12345');
 
         $queries = 0;
-        $this->connection()->listen(function () use (&$queries) {
+        $this->connection()->listen(function () use (&$queries): void {
             $queries++;
         });
 
@@ -275,7 +275,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner = $this->versioner();
 
         $queries = [];
-        $this->connection()->listen(function ($query) use (&$queries) {
+        $this->connection()->listen(function ($query) use (&$queries): void {
             $queries[] = $query->sql;
         });
 
@@ -306,7 +306,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner = $this->versioner();
 
         $queries = [];
-        $this->connection()->listen(function ($query) use (&$queries) {
+        $this->connection()->listen(function ($query) use (&$queries): void {
             $queries[] = $query->sql;
         });
 
@@ -349,7 +349,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner->putRevision('forum.js', 'abc12345');
 
         $queries = [];
-        $this->connection()->listen(function ($query) use (&$queries) {
+        $this->connection()->listen(function ($query) use (&$queries): void {
             $queries[] = $query->sql;
         });
 
@@ -395,7 +395,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner = $this->versioner();
 
         $queries = 0;
-        $this->connection()->listen(function () use (&$queries) {
+        $this->connection()->listen(function () use (&$queries): void {
             $queries++;
         });
 
@@ -414,7 +414,7 @@ class DatabaseVersionerTest extends TestCase
         $versioner = $this->versioner();
 
         $queries = [];
-        $this->connection()->listen(function ($query) use (&$queries) {
+        $this->connection()->listen(function ($query) use (&$queries): void {
             $queries[] = $query->sql;
         });
 

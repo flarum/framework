@@ -78,8 +78,8 @@ class LockDiff
     }
 
     /**
-     * Where each changed package can be downloaded from, and what it should
-     * hash to.
+     * Where each package in the new lock can be downloaded from, and what it
+     * should hash to.
      *
      * @param array<string,mixed> $after
      * @return array<string,array{url:string,type:string,reference:?string,shasum:?string}>
@@ -92,9 +92,8 @@ class LockDiff
             $dist = $package['dist'] ?? null;
 
             if (! is_array($dist) || empty($dist['url'])) {
-                // A source-only package (a path repo, or one with no archive).
-                // Named rather than skipped silently, so the fetch phase can say
-                // which package it cannot get rather than failing vaguely.
+                // Nothing to download. withoutDownload() stops the plan on any
+                // of these that changes; one that does not is never fetched.
                 continue;
             }
 
@@ -107,6 +106,52 @@ class LockDiff
         }
 
         return $out;
+    }
+
+    /**
+     * The packages this plan adds or moves that have nothing to download: a
+     * git source only, as Composer records every package on a git host it
+     * does not know, a metapackage without a dist, or a folder on this server
+     * (a path repository). The fetch phase cannot get them, and apply needs
+     * every changed package staged.
+     *
+     * @param list<Change> $changes
+     * @param array<string,mixed> $after
+     * @return array<string,array<string,mixed>> package => its entry in the lock
+     */
+    public function withoutDownload(array $changes, array $after): array
+    {
+        $locked = [];
+
+        foreach ($this->packages($after) as $package) {
+            if (isset($package['name'])) {
+                $locked[(string) $package['name']] = $package;
+            }
+        }
+
+        $out = [];
+
+        foreach ($changes as $change) {
+            $package = $locked[$change->package] ?? null;
+
+            if ($change->op === Change::REMOVE || ! is_array($package)) {
+                continue;
+            }
+
+            $dist = $package['dist'] ?? null;
+
+            if (! is_array($dist) || empty($dist['url']) || self::isPath($package)) {
+                $out[$change->package] = $package;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param array<string,mixed> $package */
+    public static function isPath(array $package): bool
+    {
+        return strtolower((string) ($package['dist']['type'] ?? '')) === 'path';
     }
 
     /**

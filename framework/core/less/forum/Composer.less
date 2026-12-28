@@ -11,6 +11,20 @@
     background: var(--control-bg);
   }
 }
+// Takes the focus while the composer opens on iOS: see `ComposerState.holdKeyboard()`.
+.Composer-keyboardHolder {
+  position: fixed;
+  top: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  // Safari zooms in on a field with smaller text.
+  font-size: 16px;
+}
 .Composer-controls {
   list-style: none;
   padding: 0;
@@ -30,11 +44,20 @@
 
   .minimized & {
     pointer-events: none;
+
+    h3 {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
 
   > li {
     display: inline-block;
     margin-inline-end: -4px;
+
+    .minimized & {
+      max-width: 100%;
+    }
   }
   h3 {
     margin: 0;
@@ -165,7 +188,8 @@
   }
   .ComposerBody-content {
     .minimized & {
-      margin-inline-end: 50px;
+      // The restore and close buttons.
+      margin-inline-end: 82px;
     }
   }
   .ComposerBody-avatar {
@@ -199,6 +223,9 @@
         justify-content: center;
 
         h3 {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
           color: var(--header-control-color);
         }
       }
@@ -271,7 +298,7 @@
 
     .minimized & {
       overflow: hidden;
-      margin-inline-end: 32px;
+      margin-inline-end: 62px;
     }
   }
   .Composer-content {

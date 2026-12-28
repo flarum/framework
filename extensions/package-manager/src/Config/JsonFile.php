@@ -11,7 +11,6 @@ namespace Flarum\ExtensionManager\Config;
 
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\Locale\TranslatorInterface;
-use RuntimeException;
 
 /**
  * Reading and writing the two files Composer will not let you get wrong twice.
@@ -71,7 +70,7 @@ class JsonFile
         $raw = @file_get_contents($this->path);
 
         if ($raw === false) {
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.config.json_unreadable', ['path' => $this->path]));
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.config.json_unreadable', ['path' => $this->path]), 'file_unreadable', 500);
         }
 
         $data = json_decode($raw, true);
@@ -189,29 +188,27 @@ class JsonFile
         $json = json_encode($this->withObjects($data, ''), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         if ($json === false) {
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.config.json_encode_failed', ['file' => basename($this->path), 'error' => json_last_error_msg()]));
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.config.json_encode_failed', ['file' => basename($this->path), 'error' => json_last_error_msg()]), 'file_unwritable', 500);
         }
 
         // Prove it parses before it goes anywhere near the real path.
         if (json_decode($json, true) === null) {
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.config.json_refuse_write', ['file' => basename($this->path)]));
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.config.json_refuse_write', ['file' => basename($this->path)]), 'file_unwritable', 500);
         }
 
         if ($this->exists()) {
             $mode &= fileperms($this->path) & 0777;
         }
 
-        $backup ? $this->backup($mode) : $this->removeBackups();
-
         $tmp = $this->path.'.extension-manager-'.bin2hex(random_bytes(4));
         $handle = $this->create($tmp, $mode);
 
         if ($handle === false) {
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.config.json_write_failed', ['path' => $this->path]));
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.config.json_write_failed', ['path' => $this->path]), 'file_unwritable', 500);
         }
 
         try {
-            fwrite($handle, $json."\n");
+            $written = @fwrite($handle, $json."\n");
             fflush($handle);
             // The file must be on disk before the rename, or a crash between the
             // two leaves an empty file where a valid one used to be.
@@ -220,11 +217,23 @@ class JsonFile
             fclose($handle);
         }
 
-        if (! @rename($tmp, $this->path)) {
+        $copy = null;
+
+        // A full disk truncates a write, and half a file must not replace a good one, or its backup.
+        if ($written !== strlen($json) + 1 || ($backup && $this->exists() && ($copy = $this->copy($mode)) === null)) {
             @unlink($tmp);
 
-            throw new RuntimeException($this->translator->trans('flarum-extension-manager.api.config.json_replace_failed', ['path' => $this->path]));
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.fs.write_failed', ['path' => $this->path]), 'file_unwritable', 500);
         }
+
+        if (! @rename($tmp, $this->path)) {
+            @unlink($tmp);
+            $copy === null || @unlink($copy);
+
+            throw new RefusedException($this->translator->trans('flarum-extension-manager.api.config.json_replace_failed', ['path' => $this->path]), 'file_unwritable', 500);
+        }
+
+        $this->replaceBackup($copy);
 
         // What was written is what a further write from this instance edits.
         $this->objects = [];
@@ -252,42 +261,47 @@ class JsonFile
         }
     }
 
+    /** A copy of the file as it is, with its own permissions, or null when it could not be made whole. */
+    protected function copy(int $mode): ?string
+    {
+        $contents = @file_get_contents($this->path);
+        $copy = $this->path.'.extension-manager-backup.'.bin2hex(random_bytes(4));
+
+        if ($contents === false || ($handle = $this->create($copy, $mode)) === false) {
+            return null;
+        }
+
+        $written = @fwrite($handle, $contents);
+        fclose($handle);
+
+        if ($written !== strlen($contents)) {
+            @unlink($copy);
+
+            return null;
+        }
+
+        return $copy;
+    }
+
     /**
-     * Keep the previous contents, once, with the file's own permissions.
+     * Keep the previous contents, once, or none when there is no copy to keep.
      *
      * Beside the file rather than in a temp directory, so somebody debugging a
      * broken site at 2am finds it without being told where to look. One copy,
      * replaced by the next write, rather than one per write kept for ever.
      */
-    protected function backup(int $mode): void
+    protected function replaceBackup(?string $copy): void
     {
-        $this->removeBackups();
+        $kept = $this->path.'.extension-manager-backup';
 
-        if (! $this->exists()) {
-            return;
+        if ($copy !== null && ! @rename($copy, $kept)) {
+            $kept = $copy;
         }
 
-        $to = $this->path.'.extension-manager-backup';
-        $tmp = $to.'.'.bin2hex(random_bytes(4));
-        $handle = $this->create($tmp, $mode);
-
-        if ($handle === false) {
-            return;
-        }
-
-        fwrite($handle, (string) @file_get_contents($this->path));
-        fclose($handle);
-
-        if (! @rename($tmp, $to)) {
-            @unlink($tmp);
-        }
-    }
-
-    /** Copies earlier versions kept, one per write, and the single copy for a file that no longer wants one. */
-    protected function removeBackups(): void
-    {
         foreach (glob($this->path.'.extension-manager-backup*') ?: [] as $old) {
-            @unlink($old);
+            if ($copy === null || $old !== $kept) {
+                @unlink($old);
+            }
         }
     }
 }

@@ -30,7 +30,7 @@ export interface IButtonAttrs extends ComponentAttrs {
   /**
    * Show a loading spinner within the button.
    *
-   * If `true`, also disables the button.
+   * If `true`, the button also does nothing when clicked. It can still take focus.
    *
    * Default: `false`
    */
@@ -108,6 +108,8 @@ export default class Button<CustomAttrs extends IButtonAttrs = IButtonAttrs> ext
       type,
       'aria-label': ariaLabel,
       ...attrs,
+      // Not the `disabled` attribute, which would take the focus away from the button.
+      ...(loading && type !== 'button' && { onclick: (e: MouseEvent) => e.preventDefault() }),
     };
 
     return <button {...buttonAttrs}>{this.getButtonContent(vnode.children)}</button>;

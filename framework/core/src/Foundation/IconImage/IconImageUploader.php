@@ -241,7 +241,7 @@ class IconImageUploader
             return;
         }
 
-        $model->afterSave(function (AbstractModel $model) use ($previousPath) {
+        $model->afterSave(function (AbstractModel $model) use ($previousPath): void {
             // The callback outlives a failed save; revert() then restores
             // the previous path, which must not be deleted on a later save.
             if ($model->getAttribute('icon_image_path') !== $previousPath) {

@@ -56,10 +56,13 @@ export default class NewAccessTokenModal<CustomAttrs extends INewAccessTokenModa
     app.store
       .createRecord<AccessToken>('access-tokens')
       .save(this.submitData())
-      .then((token) => {
-        this.attrs.onsuccess(token);
-        app.modal.close();
-      })
+      .then(
+        (token) => {
+          this.attrs.onsuccess(token);
+          this.hide();
+        },
+        () => {}
+      )
       .finally(this.loaded.bind(this));
   }
 }

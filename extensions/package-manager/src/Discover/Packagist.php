@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Discover;
 
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
@@ -54,6 +55,8 @@ class Packagist
         protected Cache $cache,
         protected ClientInterface $http,
         protected AbandonedList $abandoned,
+        /** @var array<string,array{q?:string,tags?:list<string>}> */
+        protected array $categories = self::CATEGORIES,
     ) {
     }
 
@@ -79,7 +82,7 @@ class Packagist
         $browsing = trim($query) === '';
 
         // An unknown category is no category, so the parameter cannot reach the URL as typed.
-        $narrow = self::CATEGORIES[$category] ?? [];
+        $narrow = $this->categories[$category] ?? [];
         $query = trim($query.' '.($narrow['q'] ?? ''));
 
         $url = 'https://packagist.org/search.json?type=flarum-extension&per_page='.$perPage
@@ -358,7 +361,7 @@ class Packagist
         $body = $this->fetch("https://raw.githubusercontent.com/{$m[1]}/{$m[2]}/{$ref}/composer.json");
         $real = strtolower((string) (json_decode((string) $body, true)['name'] ?? ''));
 
-        return preg_match('#^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$#', $real) && $real !== strtolower($name)
+        return RunStarter::isPackageName($real) && $real !== strtolower($name)
             ? $real
             : null;
     }

@@ -11,6 +11,7 @@ namespace Flarum\ExtensionManager\Run;
 
 use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Locale\TranslatorInterface;
+use Throwable;
 
 /**
  * Stopping a run before any file has moved.
@@ -42,14 +43,14 @@ class Stopping
      *
      * @throws \RuntimeException naming the file, when the request cannot be written
      */
-    public static function request(string $runsDir, string $id, string $name, string $base): bool
+    public static function request(string $runsDir, string $id, string $name, string $base, ?int $actorId = null): bool
     {
-        return self::gated("$runsDir/$id", function (string $dir) use ($name, $base): bool {
+        return self::gated("$runsDir/$id", function (string $dir) use ($name, $base, $actorId): bool {
             if (is_file($dir.'/'.self::CLOSED)) {
                 return false;
             }
 
-            if (@file_put_contents($dir.'/'.self::FILE, (string) json_encode(['name' => $name, 'base' => $base])) === false) {
+            if (@file_put_contents($dir.'/'.self::FILE, (string) json_encode(['name' => $name, 'base' => $base, 'actor' => $actorId])) === false) {
                 throw new \RuntimeException($dir.'/'.self::FILE);
             }
 
@@ -63,7 +64,7 @@ class Stopping
      * answered "stopping" is never dropped. Both under one gate, so a request
      * is either in before the close or refused after it.
      *
-     * @return array{name:string, base:string}|null
+     * @return array{name:string, base:string, actor:int|null}|null
      */
     public static function close(string $runsDir, string $id): ?array
     {
@@ -97,16 +98,18 @@ class Stopping
         }
     }
 
-    /** @return array{name:string, base:string}|null */
+    /** @return array{name:string, base:string, actor:int|null}|null */
     public static function pending(string $runsDir, string $id): ?array
     {
         $data = json_decode((string) @file_get_contents("$runsDir/$id/".self::FILE), true);
 
-        return is_array($data) && is_string($data['name'] ?? null) && is_string($data['base'] ?? null) ? $data : null;
+        return is_array($data) && is_string($data['name'] ?? null) && is_string($data['base'] ?? null)
+            ? ['name' => $data['name'], 'base' => $data['base'], 'actor' => is_int($data['actor'] ?? null) ? $data['actor'] : null]
+            : null;
     }
 
     /** Stops it now: put the manifests back and record who stopped it, where. */
-    public static function stop(TranslatorInterface $translator, RunStore $store, Run $run, string $name, string $base): Run
+    public static function stop(TranslatorInterface $translator, RunStore $store, Run $run, string $name, string $base, ?int $actorId = null): Run
     {
         $work = $store->dir().'/'.$run->id;
         $item = $run->current();
@@ -114,10 +117,21 @@ class Stopping
         $stopped = $translator->trans('flarum-extension-manager.api.run.stopped_by', ['name' => $name]);
         $note = $translator->trans('flarum-extension-manager.api.run.failed_during', ['step' => $where, 'error' => $stopped]);
 
+        // Only ever asked for on the web, whichever process gets to it.
+        $actors = new RunActors($work);
+        $actors->record(RunActors::STOPPED, $actorId, console: false);
+
         // Recorded first: killed in between, the next Start puts the manifests back. The
         // other way round, the run would carry on and register its packages by the old lock.
         $failed = $run->failed($stopped, $where, time(), $note, $run->phase, $item);
-        $store->save($failed);
+
+        try {
+            $store->save($failed);
+        } catch (Throwable $e) {
+            $actors->forget(RunActors::STOPPED);
+
+            throw $e;
+        }
 
         SavedManifests::restore($work, $base);
 

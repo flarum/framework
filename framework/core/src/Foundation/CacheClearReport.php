@@ -75,7 +75,7 @@ class CacheClearReport
 
     public function cleared(string $name, ?int $files = null): void
     {
-        $this->announce('cleared', $this->cleared[] = compact('name', 'files'));
+        $this->announce('cleared', $this->cleared[] = ['name' => $name, 'files' => $files]);
     }
 
     /**
@@ -146,7 +146,7 @@ class CacheClearReport
      */
     public function failed(string $step, string $message): void
     {
-        $this->announce('failed', $this->failures[] = compact('step', 'message'));
+        $this->announce('failed', $this->failures[] = ['step' => $step, 'message' => $message]);
     }
 
     /**

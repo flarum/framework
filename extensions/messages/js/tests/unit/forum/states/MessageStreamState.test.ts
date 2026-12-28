@@ -231,3 +231,18 @@ describe('refresh', () => {
     expect((find.mock.calls[0][1] as any).page.offset).toBe(0);
   });
 });
+
+describe('loadNewest', () => {
+  it('leaves the message a permalink opened on for the newest end', async () => {
+    const state = new MessageStreamState({ filter: { dialog: '1' }, sort: '-number', page: { near: 40 } } as any);
+    (state as any).pages = [{ number: 1, items: page([41, 40, 39], 20), hasPrev: true, hasNext: true }];
+    const find = jest.spyOn(app.store, 'find').mockResolvedValue(Object.assign([], { payload: { data: [], links: {}, meta: {} } }) as never);
+
+    await state.loadNewest();
+
+    expect(find).toHaveBeenCalledTimes(1);
+    expect((find.mock.calls[0][1] as any).filter.dialog).toBe('1');
+    expect((find.mock.calls[0][1] as any).page).not.toHaveProperty('near');
+    expect((find.mock.calls[0][1] as any).page.offset).toBe(0);
+  });
+});

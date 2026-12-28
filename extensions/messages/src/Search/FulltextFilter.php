@@ -43,7 +43,7 @@ class FulltextFilter extends AbstractFulltextFilter
 
         // A deleted message's words are its author's alone to find.
         $actorId = $state->getActor()->id;
-        $state->getQuery()->where(function (Builder $query) use ($actorId) {
+        $state->getQuery()->where(function (Builder $query) use ($actorId): void {
             $query->whereNull('dialog_messages.hidden_at')->orWhere('dialog_messages.user_id', $actorId);
         });
 
@@ -76,7 +76,7 @@ class FulltextFilter extends AbstractFulltextFilter
         $match = 'MATCH('.$query->getGrammar()->wrap('dialog_messages.content').') AGAINST (?)';
         $words = $this->onlyWords($text->withoutQuotes());
 
-        $state->setDefaultSort(function (Builder $query) use ($words, $match) {
+        $state->setDefaultSort(function (Builder $query) use ($words, $match): void {
             $query->orderByRaw($match.' desc', [$words]);
         });
     }
@@ -93,7 +93,7 @@ class FulltextFilter extends AbstractFulltextFilter
         $matchScore = 'ts_rank(to_tsvector(?::regconfig, '.$query->getGrammar()->wrap('dialog_messages.content').'), plainto_tsquery(?::regconfig, ?))';
         $matchBindings = [$searchConfig, $searchConfig, $text->withoutQuotes()];
 
-        $state->setDefaultSort(function (Builder $query) use ($matchBindings, $matchScore) {
+        $state->setDefaultSort(function (Builder $query) use ($matchBindings, $matchScore): void {
             $query->orderByRaw($matchScore.' desc', $matchBindings);
         });
     }

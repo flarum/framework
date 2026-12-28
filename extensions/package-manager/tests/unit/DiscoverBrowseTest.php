@@ -26,7 +26,7 @@ use PHPUnit\Framework\TestCase;
  * this refused an empty query and left the tab blank, which made a catalogue
  * behave like a command line and read, reasonably, as broken.
  */
-class DiscoverBrowseTest extends TestCase
+final class DiscoverBrowseTest extends TestCase
 {
     private string $dir;
 
@@ -41,12 +41,13 @@ class DiscoverBrowseTest extends TestCase
     }
 
     /**
+     * @param array<string,array{q?:string,tags?:list<string>}> $categories
      * @return array{0: Packagist, 1: \ArrayObject<int,string>}
      *
      * An ArrayObject rather than an array, because a by-reference local would be
      * copied on return and the recorded URLs would always come back empty.
      */
-    private function packagist(string $body): array
+    private function packagist(string $body, array $categories = Packagist::CATEGORIES): array
     {
         $urls = new \ArrayObject();
 
@@ -54,7 +55,7 @@ class DiscoverBrowseTest extends TestCase
             $urls->append($url);
 
             return $body;
-        }), new AbandonedList());
+        }), new AbandonedList(), $categories);
 
         return [$p, $urls];
     }
@@ -123,6 +124,16 @@ class DiscoverBrowseTest extends TestCase
         // Themes are found by the word, alongside whatever was typed.
         $this->assertStringContainsString('q=dark%20theme', $urls[1] ?? '');
         $this->assertStringContainsString('&tags[]=locale&tags[]=language', urldecode($urls[2] ?? ''));
+    }
+
+    public function test_a_category_another_extension_added_narrows_it_too(): void
+    {
+        [$p, $urls] = $this->packagist($this->body(3), ['acme-chat' => ['q' => 'chat', 'tags' => ['realtime', 'messages']]]);
+
+        $p->search('dark', 12, 1, 'acme-chat');
+
+        $this->assertStringContainsString('q=dark%20chat', $urls[0] ?? '');
+        $this->assertStringContainsString('&tags[]=realtime&tags[]=messages', urldecode($urls[0] ?? ''));
     }
 
     public function test_an_unknown_category_never_reaches_the_url(): void

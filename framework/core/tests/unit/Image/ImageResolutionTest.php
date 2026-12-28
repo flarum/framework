@@ -12,8 +12,12 @@ namespace Flarum\Tests\unit\Image;
 use Flarum\Image\ImageResolution;
 use Flarum\Testing\unit\TestCase;
 use Flarum\Tests\fixtures\AnimatedImages;
+use Imagick;
+use ImagickException;
 use Intervention\Gif\Decoder as GifDecoder;
+use Intervention\Image\ImageManager;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 
 require_once __DIR__.'/../../fixtures/AnimatedImages.php';
@@ -140,6 +144,8 @@ class ImageResolutionTest extends TestCase
     {
         $frame = AnimatedImages::frame();
         $nested = chr(strlen($frame)).$frame."\x00";
+        // Its bytes are also valid pixel data with codes of 12 bits.
+        $hidden = ','.pack('v4', 0, 0, 1, 1)."\x00\x02\x02\x44\x01\x00\x00\x00\x00";
 
         return [
             'stray bytes between frames' => [2, AnimatedImages::assemble(300, 300, [$frame, "\x00\x07", $frame])],
@@ -150,10 +156,300 @@ class ImageResolutionTest extends TestCase
             'graphic control extension without a terminator' => [2, AnimatedImages::assemble(300, 300, [
                 "\x21\xf9\x04\x04\x0a\x00\x00".$nested, $frame,
             ])],
+            'frames in the data after the last pixel' => [4, AnimatedImages::assemble(300, 300, [
+                substr($frame, 0, -1).chr(3 * strlen($frame)).str_repeat($frame, 3)."\x00",
+            ])],
+            'frames after a padded pixel data block' => [4, AnimatedImages::assemble(300, 300, [
+                substr($frame, 0, -1)."\x01\x00".chr(3 * strlen($frame)).str_repeat($frame, 3)."\x00",
+            ])],
+            'frames in the same data block as the last pixel' => [1, AnimatedImages::assemble(300, 300, [
+                substr($frame, 0, -4).chr(2 + 3 * strlen($frame))."\x44\x01".str_repeat($frame, 3)."\x00",
+            ])],
+            'extension labelled as a frame' => [3, AnimatedImages::assemble(300, 300, [
+                $frame, ...array_fill(0, 2, "\x21,\x00".substr($frame, 9)),
+            ])],
+            // The frame that other decoders find is in the color table of this one.
+            'two frames of different sizes sharing their pixel data' => [4, AnimatedImages::assemble(300, 300, [
+                "\x21,\x00".pack('v4', 0, 0, 1, 1)."\x81"."\x00\x00,".pack('v4', 0, 0, 100, 100)."\x00"
+                    ."\x0b\x03\x00\x08\x00".chr(3 * strlen($hidden)).str_repeat($hidden, 3)."\x00",
+            ])],
+            'application extension with an empty first block' => [3, AnimatedImages::assemble(300, 300, [
+                $frame, "\x21\xff\x00\x21\xfe\xff".str_pad(str_repeat("\x01", 31)."\x00\x00".$frame.$frame, 255, "\x00")."\x00",
+            ])],
             'loop extension with more than a loop count' => [2, AnimatedImages::assemble(300, 300, [
                 "\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00".$nested, $frame,
             ])],
         ];
+    }
+
+    #[Test]
+    public function a_gif_with_pixel_data_no_decoder_can_follow_has_no_resolution(): void
+    {
+        // Code 7 comes up before the frame has that many entries in its table.
+        $data = "\x02\x02\xfc\x01\x01\x00\x00";
+
+        $this->assertNull(ImageResolution::of(AnimatedImages::assemble(300, 300, [
+            ','.pack('v4', 0, 0, 100, 100)."\x00".$data,
+        ])));
+    }
+
+    #[Test]
+    public function a_gif_with_codes_shorter_than_the_format_allows_has_no_resolution(): void
+    {
+        foreach ([0, 1] as $codeSize) {
+            $this->assertNull(ImageResolution::of(AnimatedImages::assemble(300, 300, [
+                ','.pack('v4', 0, 0, 300, 300)."\x00".chr($codeSize)."\x01\xaa\x01\xaa\x00",
+            ])));
+        }
+    }
+
+    #[Test]
+    public function pixel_data_over_many_blocks_is_not_mistaken_for_frames(): void
+    {
+        mt_srand(1);
+
+        foreach ([2, 16, 256] as $colors) {
+            $image = imagecreate(300, 200);
+
+            for ($i = 0; $i < $colors; $i++) {
+                imagecolorallocate($image, mt_rand(0, 255), mt_rand(0, 255), mt_rand(0, 255));
+            }
+
+            for ($i = 0; $i < 300 * 200; $i++) {
+                imagesetpixel($image, $i % 300, intdiv($i, 300), mt_rand(0, $colors - 1));
+            }
+
+            foreach ([false, true] as $interlace) {
+                imageinterlace($image, $interlace);
+                ob_start();
+                imagegif($image);
+
+                $this->assertResolution(1, 300 * 200, ob_get_clean());
+            }
+        }
+    }
+
+    /**
+     * getimagesize() takes the two bytes after any marker for a length, also
+     * after the ones that have none.
+     */
+    #[Test]
+    #[DataProvider('markersWithoutLength')]
+    public function a_jpeg_counts_as_the_size_a_decoder_reads(string $marker): void
+    {
+        ob_start();
+        imagejpeg(imagecreatetruecolor(400, 300));
+        $jpeg = ob_get_clean();
+
+        $decoy = "\xff\xc0\x00\x11\x08".pack('n2', 10, 10)."\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01";
+        $jpeg = "\xff\xd8\xff$marker\x00\x06\xff\xfe".pack('n', strlen($decoy) + 2).$decoy.substr($jpeg, 2);
+
+        $this->assertSame([10, 10], array_slice(getimagesizefromstring($jpeg), 0, 2));
+        $this->assertSame(400, imagesx(imagecreatefromstring($jpeg)));
+        $this->assertResolution(1, 400 * 300, $jpeg);
+    }
+
+    public static function markersWithoutLength(): array
+    {
+        return ['TEM' => ["\x01"], 'RST0' => ["\xd0"]];
+    }
+
+    /**
+     * libjpeg reads up to ten components.
+     */
+    #[Test]
+    #[DataProvider('componentCounts')]
+    public function a_jpeg_header_counts_whatever_its_number_of_components(int $components): void
+    {
+        ob_start();
+        imagejpeg(imagecreatetruecolor(10, 10));
+
+        $this->assertResolution(1, 400 * 300, ob_get_clean()."\xff\xc2".pack('nCn2C', 8 + 3 * $components, 8, 300, 400, $components));
+    }
+
+    public static function componentCounts(): array
+    {
+        return array_map(fn (int $components) => [$components], range(1, 10));
+    }
+
+    #[Test]
+    public function a_png_that_does_not_start_with_its_header_has_no_resolution(): void
+    {
+        $png = file_get_contents(self::FIXTURES.'avatar.png');
+        $data = 'prVt'.pack('N2', 10, 10)."\x08\x02\x00\x00\x00";
+
+        $this->assertNull(ImageResolution::of(substr_replace($png, pack('N', 13).$data.pack('N', crc32($data)), 8, 0)));
+    }
+
+    #[Test]
+    #[DataProvider('pngCanvases')]
+    public function a_png_counts_as_its_canvas_in_imagemagick(int $expected, string $type, string $data): void
+    {
+        $chunk = self::pngChunk($type, $data);
+
+        $this->assertResolution(1, $expected, substr_replace(self::png(200, 100), $chunk, 33, 0));
+        $this->assertResolution(1, $expected, substr_replace(self::png(200, 100), $chunk, -12, 0));
+    }
+
+    #[Test]
+    #[RequiresPhpExtension('imagick')]
+    #[DataProvider('pngCanvases')]
+    public function imagemagick_draws_a_png_on_the_canvas_it_counts_as(int $expected, string $type, string $data): void
+    {
+        $image = ImageManager::imagick()->read(substr_replace(self::png(200, 100), self::pngChunk($type, $data), 33, 0));
+
+        $this->assertLessThanOrEqual($expected, $image->width() * $image->height());
+    }
+
+    public static function pngCanvases(): array
+    {
+        return [
+            'caNv' => [400 * 300, 'caNv', pack('N4', 400, 300, 0, 0)],
+            'caNv without a height' => [400 * 100, 'caNv', pack('N4', 400, 0, 0, 0)],
+            'caNv narrower but higher than the image' => [100 * 300, 'caNv', pack('N4', 100, 300, 0, 0)],
+            'caNv smaller than the image' => [200 * 100, 'caNv', pack('N4', 20, 10, 0, 0)],
+            'caNv with only an offset' => [200 * 100, 'caNv', pack('N4', 0, 0, 5000, 5000)],
+            'vpAg' => [400 * 300, 'vpAg', pack('N2', 400, 300)."\x00"],
+            'vpAg in another unit than pixels' => [200 * 100, 'vpAg', pack('N2', 400, 300)."\x01"],
+            'oFFs' => [200 * 100, 'oFFs', pack('N2', 5000, 5000)."\x00"],
+        ];
+    }
+
+    private static function png(int $width, int $height): string
+    {
+        ob_start();
+        imagepng(imagecreatetruecolor($width, $height));
+
+        return ob_get_clean();
+    }
+
+    private static function pngChunk(string $type, string $data): string
+    {
+        return pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+    }
+
+    /**
+     * ImageMagick can go by a signature further on, and pick another decoder
+     * than the start of the file calls for.
+     */
+    #[Test]
+    #[DataProvider('laterSignatures')]
+    public function a_file_with_the_signature_of_another_format_has_no_resolution(int $offset, string $signature): void
+    {
+        $gif = AnimatedImages::assemble(300, 300, [AnimatedImages::frame()]).str_repeat("\x00", 3000);
+
+        $this->assertResolution(1, 300 * 300, $gif);
+        $this->assertNull(ImageResolution::of(substr_replace($gif, $signature, $offset, strlen($signature))));
+    }
+
+    public static function laterSignatures(): array
+    {
+        return [
+            'CALS' => [8, 'rorient:'],
+            'CALS with a version' => [21, 'version: MIL-STD-1840'],
+            'EMF' => [40, " EMF\x00\x00\x01\x00"],
+            'PDB' => [60, 'vIMGView'],
+            'DICOM' => [128, 'DICM'],
+            'PICT' => [522, "\x00\x11\x02\xff\x0c\x00"],
+            'Photo CD' => [2048, 'PCD_'],
+        ];
+    }
+
+    #[Test]
+    public function a_gif_of_an_unknown_version_has_no_resolution(): void
+    {
+        $this->assertNull(ImageResolution::of('GIF00a'.substr(AnimatedImages::gif(300, 300, 1), 6)));
+    }
+
+    #[Test]
+    public function every_bitmap_in_a_file_is_counted(): void
+    {
+        $this->assertResolution(1, 300 * 300, AnimatedImages::bitmaps([[300, 300]]));
+        $this->assertResolution(3, 300 * 300 + 400 * 500 + 300 * 300, AnimatedImages::bitmaps([[300, 300], [400, 500], [10, 10]]));
+    }
+
+    #[Test]
+    #[DataProvider('embeddedFormats')]
+    public function a_bitmap_that_embeds_another_format_has_no_resolution(int $compression): void
+    {
+        $this->assertNull(ImageResolution::of(substr_replace(AnimatedImages::bitmaps([[10, 10]]), pack('V', $compression), 30, 4)));
+    }
+
+    public static function embeddedFormats(): array
+    {
+        return ['jpeg' => [4], 'png' => [5]];
+    }
+
+    #[Test]
+    #[RequiresPhpExtension('imagick')]
+    #[DataProvider('bitmapSignatures')]
+    public function it_counts_the_bitmaps_imagemagick_finds(string $signature): void
+    {
+        $bitmaps = AnimatedImages::bitmaps([[300, 300], [400, 500], [10, 10]]);
+        $bitmaps = 'BM'.str_replace('BM', $signature, substr($bitmaps, 2));
+
+        $imagick = new Imagick();
+        $imagick->readImageBlob($bitmaps);
+
+        $resolution = ImageResolution::of($bitmaps);
+        $pixels = 0;
+
+        foreach ($imagick->coalesceImages() as $frame) {
+            $pixels += $frame->getImageWidth() * $frame->getImageHeight();
+        }
+
+        $this->assertSame(3, $imagick->getNumberImages());
+        $this->assertSame(3, $resolution->frames);
+        $this->assertGreaterThanOrEqual($pixels, $resolution->pixels);
+    }
+
+    public static function bitmapSignatures(): array
+    {
+        return [['BM'], ['bm'], ['bM'], ['CI'], ['ci']];
+    }
+
+    #[Test]
+    #[RequiresPhpExtension('imagick')]
+    public function it_counts_the_frames_imagemagick_finds(): void
+    {
+        mt_srand(1);
+
+        $frame = AnimatedImages::frame();
+        $descriptor = ','.pack('v4', 0, 0, 2, 1)."\x00\x02";
+        $blocks = [
+            $frame,
+            // Two pixels: in one data block, over two, and with blocks to spare.
+            $descriptor."\x02\x04\x0a\x00",
+            $descriptor."\x01\x04\x01\x0a\x00",
+            $descriptor."\x02\x04\x0a".chr(strlen($frame)).$frame."\x00",
+            $descriptor."\x02\x04\x0a\x02,!\x00",
+            "\x21,\x00",
+            "\x21,\x02,,\x00",
+            "\x21\xff\x00",
+            "\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00",
+            "\x21\xfe".chr(strlen($frame) + 1)."\x00".$frame."\x00",
+            "\x00\x07",
+        ];
+        $compared = 0;
+
+        for ($i = 0; $i < 2000; $i++) {
+            $gif = AnimatedImages::assemble(300, 300, array_map(
+                fn () => $blocks[mt_rand(0, count($blocks) - 1)],
+                range(1, mt_rand(1, 8))
+            ));
+
+            try {
+                $imagick = new Imagick();
+                $imagick->readImageBlob($gif);
+            } catch (ImagickException) {
+                continue;
+            }
+
+            $this->assertGreaterThanOrEqual($imagick->getNumberImages(), ImageResolution::of($gif)->frames, bin2hex($gif));
+            $compared++;
+        }
+
+        $this->assertGreaterThan(200, $compared);
     }
 
     #[Test]

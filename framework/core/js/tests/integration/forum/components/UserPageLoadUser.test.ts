@@ -75,6 +75,24 @@ describe('UserPage.loadUser', () => {
     jest.restoreAllMocks();
   });
 
+  it.each([
+    ['c#', 'c%23'],
+    ['a/b?c=d', 'a%2Fb%3Fc%3Dd'],
+    ['100%', '100%25'],
+  ])('asks for %s by its encoded slug', (slug, id) => {
+    open(slug);
+
+    expect(find).toHaveBeenCalledWith('users', id, { bySlug: true });
+  });
+
+  it('completes a user it has by their encoded slug', () => {
+    pushAuthor('930', 'known#1');
+
+    open('known#1');
+
+    expect(find).toHaveBeenCalledWith('users', 'known%231', { bySlug: true }, expect.anything());
+  });
+
   describe('for a user that is already in the store', () => {
     it('shows them straight away, without waiting for a request', async () => {
       const author = pushAuthor('5', 'bob');

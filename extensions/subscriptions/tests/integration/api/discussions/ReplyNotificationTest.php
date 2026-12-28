@@ -293,7 +293,7 @@ class ReplyNotificationTest extends TestCase
         // to see expected new post with content containing 'restricted-test-post'.
         $this->extend(
             (new ModelVisibility(Post::class))
-                ->scope(function (User $actor, $query) {
+                ->scope(function (User $actor, $query): void {
                     if (! $actor->isAdmin()) {
                         $query->where('content', 'not like', '%restricted-test-post%');
                     }

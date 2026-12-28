@@ -11,6 +11,19 @@ describe('the arrow keys move through a radio group', () => {
     expect(radioKeyTarget('ArrowUp', 0, 4)).toBe(3);
   });
 
+  test('left and right swap in a right-to-left page, up and down do not', () => {
+    document.documentElement.dir = 'rtl';
+
+    try {
+      expect(radioKeyTarget('ArrowRight', 1, 4)).toBe(0);
+      expect(radioKeyTarget('ArrowLeft', 1, 4)).toBe(2);
+      expect(radioKeyTarget('ArrowDown', 1, 4)).toBe(2);
+      expect(radioKeyTarget('ArrowUp', 1, 4)).toBe(0);
+    } finally {
+      document.documentElement.dir = '';
+    }
+  });
+
   test('Home and End go to either end', () => {
     expect(radioKeyTarget('Home', 2, 4)).toBe(0);
     expect(radioKeyTarget('End', 0, 4)).toBe(3);

@@ -100,7 +100,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
         m.redraw();
 
         try {
-          dialog = await app.store.find<Dialog>('dialogs', dialogId, this.dialogRequestParams());
+          dialog = await app.store.find<Dialog>('dialogs', encodeURIComponent(dialogId), this.dialogRequestParams());
         } catch {
           // Gone, or not theirs; the request's own alert says which. Back to the list.
           this.loadingDialog = false;

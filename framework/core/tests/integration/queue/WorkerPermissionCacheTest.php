@@ -104,7 +104,7 @@ class WorkerPermissionCacheTest extends TestCase
 
         $this->work('custom.five', 10);
 
-        $queries = $this->countPermissionQueries(function () {
+        $queries = $this->countPermissionQueries(function (): void {
             $this->assertSame([10 => true, 11 => true], $this->work('custom.five', 10, 11));
         });
 
@@ -118,7 +118,7 @@ class WorkerPermissionCacheTest extends TestCase
 
         $queue->push(new RecordPermissionsJob('custom.five', [10]));
 
-        $queries = $this->countPermissionQueries(function () use ($queue) {
+        $queries = $this->countPermissionQueries(function () use ($queue): void {
             $queue->push(new RecordPermissionsJob('custom.five', [10]));
             $queue->push(new RecordPermissionsJob('custom.five', [11]));
         });

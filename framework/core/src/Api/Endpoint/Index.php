@@ -203,7 +203,7 @@ class Index extends Endpoint
 
                 return compact('models', 'meta', 'pagination', 'total', 'more');
             })
-            ->beforeSerialization(function (Context $context, array $results) {
+            ->beforeSerialization(function (Context $context, array $results): void {
                 // @phpstan-ignore-next-line
                 $this->loadRelations(Collection::make($results['models']), $context, $this->getInclude($context));
             })
@@ -243,7 +243,7 @@ class Index extends Endpoint
                     }
                 }
 
-                return json_api_response(compact('data', 'included', 'meta', 'links'));
+                return json_api_response(['data' => $data, 'included' => $included, 'meta' => $meta, 'links' => $links]);
             });
     }
 
@@ -331,7 +331,7 @@ class Index extends Endpoint
 
     final protected function applyFilters($query, Context $context, array $filters): void
     {
-        if (empty($filters)) {
+        if ($filters === []) {
             return;
         }
 

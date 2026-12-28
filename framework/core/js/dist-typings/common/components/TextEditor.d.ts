@@ -33,8 +33,16 @@ export default class TextEditor extends Component<import("../Component").Compone
      * Async operations to complete before the editor is ready.
      */
     _loaders: any[] | undefined;
+    /**
+     * Where each dropdown was last placed.
+     *
+     * @type {Map<HTMLElement, [start: number, end: number, minHeight: number]>}
+     */
+    placedDropdowns: Map<HTMLElement, [start: number, end: number, minHeight: number]> | undefined;
     view(): JSX.Element;
     oncreate(vnode: any): void;
+    onviewportresize: (() => number) | undefined;
+    onremove(vnode: any): void;
     onbuild(): void;
     onupdate(vnode: any): void;
     _load(): Promise<void>;
@@ -48,6 +56,19 @@ export default class TextEditor extends Component<import("../Component").Compone
         onsubmit: () => void;
     };
     buildEditor(dom: any): BasicEditorDriver;
+    /**
+     * Show a dropdown beside the text it's about, such as what it completes.
+     *
+     * The dropdown must be inside the editor's container and able to scroll. It's
+     * placed again when a soft keyboard resizes the editor, until it's hidden.
+     *
+     * @param {HTMLElement} dropdown
+     * @param {number} start Where the text starts in the editor.
+     * @param {number} end Where the text ends in the editor.
+     * @param {number} minHeight The least height worth shrinking the dropdown to.
+     */
+    placeDropdown(dropdown: HTMLElement, start: number, end: number, minHeight?: number): void;
+    repositionDropdowns(): void;
     /**
      * Build an item list for the text editor controls.
      *

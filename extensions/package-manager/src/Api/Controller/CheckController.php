@@ -10,12 +10,10 @@
 namespace Flarum\ExtensionManager\Api\Controller;
 
 use Flarum\ExtensionManager\Exception\RefusedException;
-use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\Foundation\Paths;
 use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
-use GuzzleHttp\ClientInterface;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -36,7 +34,7 @@ class CheckController implements RequestHandlerInterface
     public function __construct(
         protected TranslatorInterface $translator,
         protected Paths $paths,
-        protected ClientInterface $http,
+        protected UpdateCheck $updates,
     ) {
     }
 
@@ -44,14 +42,12 @@ class CheckController implements RequestHandlerInterface
     {
         RequestUtil::getActor($request)->assertAdmin();
 
-        $check = new UpdateCheck(StorageDir::of($this->paths->storage).'/updates.json', $this->http);
-
         // The same check as the console command, protected repositories
         // included: see UpdateCheck::refreshSite(). Within a budget, because
         // this is a web request: sixty extensions take about ten seconds when
         // Packagist is well, and a slow Packagist used to run the request
         // into a PHP or gateway timeout and lose every answer.
-        $result = $check->refreshSite($this->translator, $this->paths->base, static::BUDGET);
+        $result = $this->updates->refreshSite($this->translator, $this->paths->base, static::BUDGET);
 
         if ($result === null) {
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.check.no_lock'), 'missing_lock_file', 500);

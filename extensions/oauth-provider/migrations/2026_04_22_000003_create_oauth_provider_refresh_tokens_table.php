@@ -10,7 +10,7 @@
 use Flarum\Database\Migration;
 use Illuminate\Database\Schema\Blueprint;
 
-return Migration::createTable('oauth_provider_refresh_tokens', function (Blueprint $table) {
+return Migration::createTable('oauth_provider_refresh_tokens', function (Blueprint $table): void {
     $table->string('id', 100)->primary();
     $table->string('access_token_id', 100);
     // The authorization code the token descends from, and the resource it grants.

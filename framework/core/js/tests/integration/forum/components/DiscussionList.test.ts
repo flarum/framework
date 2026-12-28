@@ -3,6 +3,7 @@ import app from 'flarum/forum/app';
 import mq from 'mithril-query';
 import { extend } from '../../../../src/common/extend';
 import DiscussionList from '../../../../src/forum/components/DiscussionList';
+import DiscussionListItem from '../../../../src/forum/components/DiscussionListItem';
 import DiscussionListState from '../../../../src/forum/states/DiscussionListState';
 import type Discussion from '../../../../src/common/models/Discussion';
 import { makeDiscussion } from '../../../factory';
@@ -42,7 +43,7 @@ describe('DiscussionList shows a discussion once', () => {
 
   const rows = () => Array.from(mq(DiscussionList, { state }).rootEl.querySelectorAll('.DiscussionList-discussions > li')) as HTMLElement[];
   const ids = () => rows().map((row) => row.getAttribute('data-id'));
-  const positions = () => rows().map((row) => row.getAttribute('aria-posinset'));
+  const positions = () => rows().map((row) => row.querySelector('[role=article]')?.getAttribute('aria-posinset'));
 
   beforeEach(async () => {
     discussions = ['1', '2', '3', '4', '5', '6'].map((id) => app.store.pushObject<Discussion>(makeDiscussion({ id }))!);
@@ -220,5 +221,114 @@ describe('DiscussionList says it is empty', () => {
     extend(DiscussionList.prototype, 'shownPages', (pages: Discussion[][]) => pages.unshift([added]));
 
     expect(list()).toEqual({ rows: 1, placeholder: false, loadMore: false });
+  });
+});
+
+describe('DiscussionList is a feed of articles', () => {
+  let state: TestState;
+  let discussions: Discussion[];
+
+  const list = () => mq(DiscussionList, { state }).rootEl.querySelector('.DiscussionList')!;
+
+  beforeEach(async () => {
+    discussions = ['1', '2', '3'].map((id) => app.store.pushObject<Discussion>(makeDiscussion({ id }))!);
+    state = new TestState({});
+    state.server = discussions.slice();
+
+    await state.refresh();
+  });
+
+  test('with no role on the list elements that ARIA in HTML does not allow there', () => {
+    const root = list();
+
+    expect(root.matches('.DiscussionList[role=feed]')).toBe(true);
+    expect(root.querySelector('.DiscussionList-discussions')!.matches('ul[role=none]')).toBe(true);
+
+    const rows = Array.from(root.querySelectorAll('.DiscussionList-discussions > li'));
+
+    expect(rows).toHaveLength(2);
+    rows.forEach((row, i) => {
+      expect(row.getAttribute('role')).toBe('none');
+      expect(row.firstElementChild!.matches(`.DiscussionListItem[role=article][aria-setsize="-1"][aria-posinset="${i + 1}"]`)).toBe(true);
+    });
+  });
+
+  test('whose "Load more" is an article while there is one', async () => {
+    expect(list().querySelector('.DiscussionList-loadMore')!.getAttribute('role')).toBe('article');
+
+    await state.loadNext();
+
+    expect(list().querySelector('.DiscussionList-loadMore')!.hasAttribute('role')).toBe(false);
+  });
+
+  test('that says when it is busy', async () => {
+    expect(list().getAttribute('aria-busy')).toBe('false');
+
+    const loading = state.loadNext();
+    expect(list().getAttribute('aria-busy')).toBe('true');
+
+    await loading;
+    expect(list().getAttribute('aria-busy')).toBe('false');
+  });
+
+  // The items only redraw for what their SubtreeRetainer checks.
+  test('that are renumbered when one moves up', () => {
+    const output = mq(DiscussionList, { state });
+    const numbered = () =>
+      Array.from(output.rootEl.querySelectorAll('.DiscussionList-discussions > li')).map((row) => [
+        row.getAttribute('data-id'),
+        row.querySelector('[role=article]')?.getAttribute('aria-posinset'),
+      ]);
+
+    state.addDiscussion(discussions[1]);
+    output.redraw();
+
+    expect(numbered()).toEqual([
+      ['2', '1'],
+      ['1', '2'],
+    ]);
+  });
+});
+
+// Recreating them would lose the reader's scroll position, focus and open menus.
+describe('DiscussionList keeps the elements of its rows', () => {
+  let state: TestState;
+  let discussions: Discussion[];
+
+  beforeEach(async () => {
+    discussions = ['1', '2', '3', '4', '5'].map((id) => app.store.pushObject<Discussion>(makeDiscussion({ id }))!);
+    state = new TestState({});
+    state.server = discussions.slice();
+
+    await state.refresh();
+    await state.loadNext();
+  });
+
+  test.each([
+    ['one moves to the top', () => state.addDiscussion(discussions[3]), ['4', '1', '2', '3']],
+    ['a new one arrives', () => state.addDiscussion(discussions[4]), ['5', '1', '2', '3', '4']],
+    ['the list is loaded again', () => state.revalidate(), ['1', '2']],
+  ])('when %s', async (_, change, order) => {
+    const output = mq(DiscussionList, { state });
+    const rows = () =>
+      new Map(Array.from(output.rootEl.querySelectorAll('.DiscussionList-discussions > li')).map((row) => [row.getAttribute('data-id'), row]));
+    const before = rows();
+
+    await change();
+    output.redraw();
+
+    const after = rows();
+
+    expect([...after.keys()]).toEqual(order);
+    after.forEach((row, id) => before.has(id) && expect(row === before.get(id)).toBe(true));
+  });
+});
+
+describe('DiscussionListItem outside a feed', () => {
+  test('is not an article', () => {
+    const discussion = app.store.pushObject<Discussion>(makeDiscussion({ id: '1' }))!;
+    const item = mq(DiscussionListItem, { discussion, params: {} }).rootEl.querySelector('.DiscussionListItem')!;
+
+    ['role', 'aria-setsize', 'aria-posinset'].forEach((attr) => expect(item.hasAttribute(attr)).toBe(false));
   });
 });

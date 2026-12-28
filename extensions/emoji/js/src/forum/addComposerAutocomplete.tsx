@@ -1,4 +1,5 @@
 import { extend } from 'flarum/common/extend';
+import type TextEditor from 'flarum/common/components/TextEditor';
 import TextEditorButton from 'flarum/common/components/TextEditorButton';
 import KeyboardNavigatable from 'flarum/common/utils/KeyboardNavigatable';
 import Tooltip from 'flarum/common/components/Tooltip';
@@ -14,6 +15,7 @@ interface EmojiTextEditor extends Record<string, any> {
   _loaders: Array<() => Promise<void>>;
   commonEmoji: string[];
   emojiDropdown: AutocompleteDropdown;
+  placeDropdown: TextEditor['placeDropdown'];
   navigator: KeyboardNavigatable;
   emojiStart: number | null;
   emojiDismissed: { value: string; starts: number[] } | null;
@@ -67,6 +69,12 @@ export default function addComposerAutocomplete(): void {
     $editor.after($('<div class="ComposerBody-emojiDropdownContainer"></div>'));
   });
 
+  extend('flarum/common/components/TextEditor', 'onremove', function (this: EmojiTextEditor) {
+    // Rendered apart from the editor, so its tooltips aren't removed with it.
+    const container = this.$('.ComposerBody-emojiDropdownContainer')[0];
+    if (container) m.render(container, null);
+  });
+
   extend('flarum/common/components/TextEditor', 'buildEditorParams', function (this: EmojiTextEditor, params: { inputListeners: Array<() => void> }) {
     const emojiKeys = Object.keys(emojiMap!);
     const resolvedCdn = cdn();
@@ -78,6 +86,9 @@ export default function addComposerAutocomplete(): void {
       const cursor = selection[0];
 
       if (this.emojiDismissed?.value !== this.value) this.emojiDismissed = null;
+
+      // An arrow key's keyup rebuilds the list too, which mustn't scroll the chosen emoji out of view.
+      const scrollTop = (this.emojiDropdown.keyWasJustPressed && this.emojiDropdown.$().scrollTop()) || 0;
 
       this.emojiDropdown.hide();
       this.emojiDropdown.active = false;
@@ -101,7 +112,7 @@ export default function addComposerAutocomplete(): void {
 
         const makeSuggestion = ({ emoji, name, code }: { emoji: string; name: string; code: string }) => {
           return (
-            <Tooltip text={name}>
+            <Tooltip text={name} container="body">
               <button
                 type="button"
                 key={emoji}
@@ -171,29 +182,8 @@ export default function addComposerAutocomplete(): void {
             m.render(this.$('.ComposerBody-emojiDropdownContainer')[0], this.emojiDropdown.render());
 
             this.emojiDropdown.show();
-            const coordinates = this.attrs.composer.editor.getCaretCoordinates(autocompleting.absoluteStart);
-            const width = this.emojiDropdown.$().outerWidth()!;
-            const height = this.emojiDropdown.$().outerHeight()!;
-            const parent = this.emojiDropdown.$().offsetParent();
-            let left = coordinates.left;
-            let top = coordinates.top + 15;
-
-            // Keep the dropdown inside the editor.
-            if (top + height > parent.height()!) {
-              top = coordinates.top - height - 15;
-            }
-            if (left + width > parent.width()!) {
-              left = parent.width()! - width;
-            }
-
-            // Prevent the dropdown from going off screen on mobile
-            // When compact, the composer clips what's above its content.
-            const area = this.attrs.composer.coversScreen?.() && parent.closest('.Composer.compact .Composer-content, .Composer').offset();
-            const ceiling = area ? area.top : $(document).scrollTop()!;
-            top = Math.max(ceiling - parent.offset()!.top, top);
-            left = Math.max(-parent.offset()!.left, left);
-
-            this.emojiDropdown.show(left, top);
+            // At least the heading and two rows of emoji.
+            this.placeDropdown(this.emojiDropdown.$()[0], autocompleting.absoluteStart, cursor, 120);
           }
 
           return suggestions.length > 0;
@@ -202,7 +192,7 @@ export default function addComposerAutocomplete(): void {
         if (buildSuggestions()) {
           this.emojiStart = autocompleting.absoluteStart;
           this.emojiDropdown.setIndex(0);
-          this.emojiDropdown.$().scrollTop(0);
+          this.emojiDropdown.$().scrollTop(scrollTop);
         }
       }
     });

@@ -15,6 +15,7 @@ use Flarum\ExtensionManager\Config\Repositories;
 use Flarum\ExtensionManager\Config\Stability;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Tests\Unreached;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -25,7 +26,7 @@ use RuntimeException;
  *   - a malformed composer.json is never written, and never overwritten;
  *   - the settings that decide whether Composer can find anything at all.
  */
-class ConfigTest extends TestCase
+final class ConfigTest extends TestCase
 {
     private string $dir;
 
@@ -100,6 +101,37 @@ class ConfigTest extends TestCase
         // Composer matches on hostname; a URL here silently never matches.
         $this->expectExceptionMessageMatches('/hostname/');
         (new AuthTokens(EnglishTranslator::make(), $this->file('auth.json', [])))->set('github-oauth', 'https://github.com/', 'x');
+    }
+
+    /** Composer keys credentials by host and port, and a private registry is often on neither a public name nor port 443. */
+    #[DataProvider('hosts')]
+    public function test_a_host_composer_can_match_is_accepted(string $host): void
+    {
+        (new AuthTokens(EnglishTranslator::make(), $this->file('auth.json', [])))->set('bearer', $host, 'tok');
+
+        $auth = json_decode((string) file_get_contents($this->dir.'/auth.json'), true);
+        $this->assertSame('Bearer tok', AuthTokens::authorization($auth, 'https://'.$host.'/packages.json'));
+    }
+
+    public static function hosts(): array
+    {
+        return array_map(fn (string $h): array => [$h], [
+            'floxum.com', 'registry.example.com:8443', 'localhost', 'localhost:8080', 'gitlab', '10.0.0.5', '10.0.0.5:3000', '[::1]:8443', 'xn--bcher-kva.example',
+        ]);
+    }
+
+    #[DataProvider('notHosts')]
+    public function test_what_composer_could_never_match_is_refused(string $host): void
+    {
+        $this->expectExceptionMessageMatches('/hostname/');
+        (new AuthTokens(EnglishTranslator::make(), $this->file('auth.json', [])))->set('bearer', $host, 'tok');
+    }
+
+    public static function notHosts(): array
+    {
+        return array_map(fn (string $h): array => [$h], [
+            '', 'https://floxum.com', 'floxum.com/composer', 'floxum.com:', 'floxum.com:https', 'floxum.com:99999', 'floxum.com:08443', 'floxum.com:0', '8080', 'user@floxum.com', 'two words', 'a..com', '-floxum.com', '::1', "floxum.com\nx",
+        ]);
     }
 
     public function test_removing_a_credential_removes_the_empty_kind_too(): void

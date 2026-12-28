@@ -1,7 +1,7 @@
 import app from 'flarum/admin/app';
 import Modal, { type IInternalModalAttrs } from 'flarum/common/components/Modal';
+import Icon from 'flarum/common/components/Icon';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
-import apiUrl from '../apiUrl';
 import type { Release, ReleaseNotesPayload } from '../types';
 import type Mithril from 'mithril';
 
@@ -26,7 +26,11 @@ export default class ReleaseNotesModal extends Modal<IReleaseNotesModalAttrs> {
     super.oninit(vnode);
 
     app
-      .request<ReleaseNotesPayload>({ method: 'GET', url: apiUrl() + '/extension-manager/release-notes', params: { package: this.attrs.package } })
+      .request<ReleaseNotesPayload>({
+        method: 'GET',
+        url: app.forum.attribute('apiUrl') + '/extension-manager/release-notes',
+        params: { package: this.attrs.package },
+      })
       .then((data) => {
         this.releases = data.releases || [];
         this.url = data.url || null;
@@ -60,8 +64,7 @@ export default class ReleaseNotesModal extends Modal<IReleaseNotesModalAttrs> {
     const link = this.url ? (
       <p className="ExtensionManager-notesLink">
         <a href={this.url} target="_blank" rel="noopener noreferrer">
-          {app.translator.trans('flarum-extension-manager.admin.release_notes.on_github')}{' '}
-          <i className="fas fa-external-link-alt" aria-hidden="true" />
+          {app.translator.trans('flarum-extension-manager.admin.release_notes.on_github')} <Icon name="fas fa-external-link-alt" />
         </a>
       </p>
     ) : null;
@@ -81,7 +84,11 @@ export default class ReleaseNotesModal extends Modal<IReleaseNotesModalAttrs> {
                 <a href={r.url} target="_blank" rel="noopener noreferrer">
                   {r.name}
                 </a>
-                {r.publishedAt ? <time dateTime={r.publishedAt}>{new Date(r.publishedAt).toLocaleDateString()}</time> : null}
+                {r.publishedAt ? (
+                  <time datetime={r.publishedAt}>
+                    {app.translator.formatDateTime(dayjs(r.publishedAt), 'core.lib.datetime_formats.humanTimeLong')}
+                  </time>
+                ) : null}
               </h4>
               {/* Cut down to a short list of tags on the server (ReleaseNotes::clean). */}
               {r.html ? (

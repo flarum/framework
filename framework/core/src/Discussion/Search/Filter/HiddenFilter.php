@@ -31,7 +31,7 @@ class HiddenFilter implements FilterInterface
 
     protected function constrain(Builder $query, bool $negate): void
     {
-        $query->where(function ($query) use ($negate) {
+        $query->where(function ($query) use ($negate): void {
             if ($negate) {
                 $query->whereNull('hidden_at')->where('comment_count', '>', 0);
             } else {

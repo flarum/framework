@@ -12,8 +12,8 @@ namespace Flarum\Search;
 class SearchText
 {
     /**
-     * Each phrase is a condition of its own, so a long query can't be let to
-     * build an unbounded number of them. Those past the limit are words.
+     * Each phrase adds a condition to the query, so their number is limited.
+     * Those past the limit are searched for as if they weren't quoted.
      */
     public const MAX_PHRASES = 8;
 

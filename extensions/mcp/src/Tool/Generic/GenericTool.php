@@ -107,7 +107,7 @@ abstract class GenericTool extends Tool
             }
         }
 
-        if ($denied) {
+        if ($denied !== []) {
             throw new ToolError($this->translator->trans('flarum-mcp.api.fields_not_writable', [
                 'fields' => implode(', ', $denied),
                 'type' => $type,
