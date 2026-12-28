@@ -31,7 +31,6 @@ function showCreateModal(page: UserListPage): void {
 }
 
 export default class UserListTable extends ResourceTable<User, UserListTableAttrs> {
-  /** The bodies of the page's `columns()` and `actionItems()`: `extend()` those. */
   static pageColumns(page: UserListPage): ItemList<ColumnData> {
     const columns = new ItemList<ColumnData>();
 

@@ -39,7 +39,7 @@ import './components/AnnouncementsWidget';
 import './components/AnnouncementList';
 import './components/AnnouncementItem';
 
-// For extensions' input renderers; the other input modules load on demand.
+// Core uses these in async chunks only; extensions import them at boot.
 import '../common/resource/inputs/formGroup';
 import '../common/resource/field';
 

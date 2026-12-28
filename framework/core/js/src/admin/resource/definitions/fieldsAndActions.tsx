@@ -1,4 +1,3 @@
-/** An async chunk: `GroupsDefinition.load()` and `AccessTokensDefinition.load()` import it. */
 import app from '../../app';
 import GroupBadge from '../../../common/components/GroupBadge';
 import IconImageInput from '../../../common/components/IconImageInput';
