@@ -5,7 +5,6 @@ import { ucfirst } from '../utils/string';
 import { deleteAction, editAction, type ResourceAction } from './actions';
 import { loadDescriptor } from './descriptor';
 import recordLabel from './recordLabel';
-import { fieldsFromDescriptor } from './fieldsFromDescriptor';
 import type * as ResourceInputs from './inputs';
 import type InputFactory from './inputs/InputFactory';
 import { resolveFilterInput, resolveInput } from './resolvers';
@@ -81,7 +80,7 @@ export default class ResourceDefinition<M extends Model = Model> {
 
     const resolvers = this.inputResolvers();
 
-    return fieldsFromDescriptor<M>(this.descriptor, (descriptor) => this.fieldInput(descriptor, resolvers));
+    return this.loadedInputs('fields').fieldsFromDescriptor<M>(this.descriptor, (descriptor) => this.fieldInput(descriptor, resolvers));
   }
 
   filterResolvers(): ItemList<FilterResolver> {
