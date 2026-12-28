@@ -240,7 +240,7 @@ class FeaturesAndLimitsTest extends ConsoleTestCase
         agent('Be brief')->prompt('Hello');
         agent('Be brief')->prompt('Hello');
 
-        $e = $this->expectLimit(LimitType::Connection, fn () => agent('Be brief')->prompt('Hello'));
+        $e = $this->expectLimit(LimitType::Connection, fn (): AgentResponse => agent('Be brief')->prompt('Hello'));
         $this->assertSame('claude', $e->name);
         $this->assertSame(Carbon::now('UTC')->addMonthNoOverflow()->startOfMonth()->toIso8601String(), $e->resetsAt->toIso8601String());
         $this->assertCount(2, Http::recorded());

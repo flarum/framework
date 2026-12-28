@@ -122,7 +122,7 @@ class ForumResource extends AbstractResource implements Findable
             Schema\Str::make('baseUrl')
                 ->get(fn (): string => $forumUrl),
             Schema\Str::make('basePath')
-                ->get(fn () => $path),
+                ->get(fn (): string => $path),
             Schema\Str::make('baseOrigin')
                 ->get(fn (): string => substr($forumUrl, 0, strlen($forumUrl) - strlen($path))),
             Schema\Str::make('debug')
@@ -179,7 +179,7 @@ class ForumResource extends AbstractResource implements Findable
                 ->visible(fn ($model, Context $context): bool => $context->getActor()->can('administrate'))
                 ->get(fn (): string => $this->splashScreen->background()),
             Schema\Boolean::make('serviceWorker')
-                ->get(fn () => resolve(ServiceWorker::class)->enabled()),
+                ->get(fn (): bool => resolve(ServiceWorker::class)->enabled()),
             Schema\Str::make('headerHtml')
                 ->description('Custom HTML added to every page header.')
                 ->get(fn () => $this->settings->get('custom_header')),
