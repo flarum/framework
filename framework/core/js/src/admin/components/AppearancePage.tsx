@@ -37,6 +37,12 @@ export default class AppearancePage extends AdminPage {
   settingsTabs(): SettingsTabConfig[] {
     return [
       {
+        id: 'theme-options',
+        icon: 'fas fa-sliders-h',
+        label: app.translator.trans('core.admin.appearance.sections.theme_options.label'),
+        items: ['theme-options'],
+      },
+      {
         id: 'colors',
         icon: 'fas fa-palette',
         label: app.translator.trans('core.admin.appearance.colors_heading'),
@@ -70,6 +76,13 @@ export default class AppearancePage extends AdminPage {
   contentItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
+    const themeOptions = this.itemSections(this.themeOptionItems(), [
+      {
+        id: 'appearance-theme-options',
+        items: ['phone-header-logo'],
+      },
+    ]);
+
     const colors = this.itemSections(this.colorItems(), [
       {
         id: 'appearance-colors',
@@ -87,17 +100,7 @@ export default class AppearancePage extends AdminPage {
       {
         id: 'appearance-logos',
         description: app.translator.trans('core.admin.appearance.sections.logos.description'),
-        items: [
-          'logo',
-          'logo-dark-mode',
-          'phone-header-logo',
-          'email-logo',
-          'email-logo-height',
-          'favicon',
-          'app-icon',
-          'app-icon-background',
-          'splash-screen',
-        ],
+        items: ['logo', 'logo-dark-mode', 'email-logo', 'email-logo-height', 'favicon', 'app-icon', 'app-icon-background', 'splash-screen'],
       },
       {
         id: 'appearance-custom-code',
@@ -112,10 +115,19 @@ export default class AppearancePage extends AdminPage {
       if (content.length) items.add(key, content, priority);
     };
 
+    add('theme-options', themeOptions, ['ungrouped', 'appearance-theme-options'], 110);
     add('colors', colors, ['ungrouped', 'appearance-colors'], 100);
     add('color-schemes', colors, ['appearance-color-schemes'], 95);
     add('branding', branding, ['ungrouped', 'appearance-logos'], 90);
     add('custom-code', branding, ['appearance-custom-code'], 80);
+
+    return items;
+  }
+
+  themeOptionItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add('phone-header-logo', this.phoneHeaderLogo(), 100);
 
     return items;
   }
@@ -154,8 +166,6 @@ export default class AppearancePage extends AdminPage {
       </div>,
       99
     );
-
-    items.add('phone-header-logo', this.phoneHeaderLogo(), 97);
 
     items.add(
       'email-logo',
@@ -566,6 +576,14 @@ export default class AppearancePage extends AdminPage {
     const index = (tab: string, label: string, items: GeneralIndexItem[]) =>
       app.generalIndex.for('core-appearance').add('settings', indexOnTab('appearance', tab, label, items));
 
+    index('theme-options', app.translator.trans('core.admin.appearance.sections.theme_options.label', {}, true), [
+      {
+        id: 'phone_header_logo',
+        label: app.translator.trans('core.admin.appearance.phone_header_logo_label', {}, true),
+        help: app.translator.trans('core.admin.appearance.phone_header_logo_help', {}, true),
+      },
+    ]);
+
     index('colors', app.translator.trans('core.admin.appearance.colors_heading', {}, true), [
       {
         id: 'colors_heading',
@@ -607,11 +625,6 @@ export default class AppearancePage extends AdminPage {
         id: 'logo_heading',
         label: app.translator.trans('core.admin.appearance.logo_heading', {}, true),
         help: app.translator.trans('core.admin.appearance.logo_text', {}, true),
-      },
-      {
-        id: 'phone_header_logo',
-        label: app.translator.trans('core.admin.appearance.phone_header_logo_label', {}, true),
-        help: app.translator.trans('core.admin.appearance.phone_header_logo_help', {}, true),
       },
       {
         id: 'email_logo_heading',

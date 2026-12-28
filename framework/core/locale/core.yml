@@ -200,6 +200,8 @@ core:
         logos:
           description: The images that identify your forum in the header, browser tabs, emails and home screens.
           label: Logos & Icons
+        theme_options:
+          label: Theme Options
       show_theme_selector_help: Guests can only switch from here. Members can also switch in their settings.
       show_theme_selector_label: Show color scheme selector in the header
       splash_screen_background_help: "Fills the screen around the app icon, the same on iPhones, iPads and Android. Leave it empty to use the colour behind the app icon."
