@@ -49,6 +49,16 @@ export interface IChunkRegistry {
      */
     loadChunk(original: Function, url: string, done: () => Promise<void>, key: number, chunkId: number | string, namespace?: string): Promise<void>;
     /**
+     * Run a function that loads chunks nobody is waiting for, without the loading
+     * indicator. It appears after all if one of them is imported again, outside
+     * this method, before it has loaded.
+     *
+     * Not covered: what the function imports after waiting for something other
+     * than an import, such as a request, and the chunks of a build that hasn't
+     * registered its webpack runtime, as an extension's does on first use.
+     */
+    inBackground<T>(load: () => T): T;
+    /**
      * Responsible for loading external chunks.
      * Called automatically when an extension/package tries to async import a chunked module.
      */
@@ -88,6 +98,9 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
     private namespacedChunks;
     private _revisions;
     private _webpack_runtimes;
+    protected backgroundDepth: number;
+    /** The chunks in flight, and whether the loading indicator counts them. */
+    protected loadingChunks: Map<string, boolean>;
     add(namespace: string, id: string, object: any): void;
     onLoad(namespace: string, id: string, handler: (module: any) => void): void;
     get(namespace: string, id: string): any;
@@ -101,6 +114,28 @@ export default class ExportRegistry implements IExportRegistry, IChunkRegistry {
      */
     private legacyChunk;
     loadChunk(original: Function, url: string, done: (...args: any) => Promise<void>, key: number, chunkId: number | string, namespace?: string): Promise<void>;
+    /**
+     * @internal
+     */
+    inBackground<T>(load: () => T): T;
+    /**
+     * Returns what to call once the chunk has loaded or failed for good.
+     */
+    protected startLoading(url: string, chunkId: number | string, namespace?: string): () => void;
+    /**
+     * Webpack answers the import of a chunk in flight with the pending promise,
+     * without calling `loadChunk()`. But every import runs the handlers in
+     * `__webpack_require__.f`, with the promises it is going to wait for.
+     */
+    protected watchImports(namespace: string): void;
+    /**
+     * Cover what a background loader imports once it has the chunk it awaited.
+     *
+     * It resumes within a few microtasks, far fewer than 50. A timeout would also
+     * cover them, but let a click in before it, whose own imports would then go
+     * unannounced.
+     */
+    protected stayInBackground(): Promise<void>;
     /**
      * Null when the chunk is unknown, or this page has no revision for it.
      */
