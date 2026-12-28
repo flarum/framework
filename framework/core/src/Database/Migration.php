@@ -21,10 +21,11 @@ use Illuminate\Database\Schema\Builder;
  */
 abstract class Migration
 {
-    public static function createTable(string $name, callable $definition, callable|bool|null $shouldRun = null): array
+    public static function createTable(string $name, callable $definition, callable|bool|null $shouldRun = null, array $dependsOn = []): array
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
+            ...($dependsOn === [] ? [] : ['dependsOn' => $dependsOn]),
             'up' => function (Builder $schema) use ($name, $definition): void {
                 $schema->create($name, function (Blueprint $table) use ($definition, $schema): void {
                     $definition($table, $schema);
@@ -36,10 +37,11 @@ abstract class Migration
         ];
     }
 
-    public static function createTableIfNotExists(string $name, callable $definition, callable|bool|null $shouldRun = null): array
+    public static function createTableIfNotExists(string $name, callable $definition, callable|bool|null $shouldRun = null, array $dependsOn = []): array
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
+            ...($dependsOn === [] ? [] : ['dependsOn' => $dependsOn]),
             'up' => function (Builder $schema) use ($name, $definition): void {
                 if (! $schema->hasTable($name)) {
                     $schema->create($name, function (Blueprint $table) use ($definition, $schema): void {
@@ -53,10 +55,11 @@ abstract class Migration
         ];
     }
 
-    public static function renameTable(string $from, string $to, callable|bool|null $shouldRun = null): array
+    public static function renameTable(string $from, string $to, callable|bool|null $shouldRun = null, array $dependsOn = []): array
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
+            ...($dependsOn === [] ? [] : ['dependsOn' => $dependsOn]),
             'up' => function (Builder $schema) use ($from, $to): void {
                 $schema->rename($from, $to);
             },
@@ -66,10 +69,11 @@ abstract class Migration
         ];
     }
 
-    public static function addColumns(string $tableName, array $columnDefinitions, callable|bool|null $shouldRun = null): array
+    public static function addColumns(string $tableName, array $columnDefinitions, callable|bool|null $shouldRun = null, array $dependsOn = []): array
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
+            ...($dependsOn === [] ? [] : ['dependsOn' => $dependsOn]),
             'up' => function (Builder $schema) use ($tableName, $columnDefinitions): void {
                 $schema->table($tableName, function (Blueprint $table) use ($columnDefinitions): void {
                     foreach ($columnDefinitions as $columnName => $options) {
@@ -86,26 +90,28 @@ abstract class Migration
         ];
     }
 
-    public static function dropColumns(string $tableName, array $columnDefinitions, callable|bool|null $shouldRun = null): array
+    public static function dropColumns(string $tableName, array $columnDefinitions, callable|bool|null $shouldRun = null, array $dependsOn = []): array
     {
         $inverse = static::addColumns($tableName, $columnDefinitions);
 
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
+            ...($dependsOn === [] ? [] : ['dependsOn' => $dependsOn]),
             'up' => $inverse['down'],
             'down' => $inverse['up']
         ];
     }
 
-    public static function renameColumn(string $tableName, string $from, string $to, callable|bool|null $shouldRun = null): array
+    public static function renameColumn(string $tableName, string $from, string $to, callable|bool|null $shouldRun = null, array $dependsOn = []): array
     {
-        return static::renameColumns($tableName, [$from => $to], $shouldRun);
+        return static::renameColumns($tableName, [$from => $to], $shouldRun, $dependsOn);
     }
 
-    public static function renameColumns(string $tableName, array $columnNames, callable|bool|null $shouldRun = null): array
+    public static function renameColumns(string $tableName, array $columnNames, callable|bool|null $shouldRun = null, array $dependsOn = []): array
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
+            ...($dependsOn === [] ? [] : ['dependsOn' => $dependsOn]),
             'up' => function (Builder $schema) use ($tableName, $columnNames): void {
                 foreach ($columnNames as $from => $to) {
                     $schema->table($tableName, function (Blueprint $table) use ($from, $to): void {
@@ -129,10 +135,11 @@ abstract class Migration
      * You generally should use the Settings extender's `default` method instead to register settings.
      * @see Settings::default()
      */
-    public static function addSettings(array $defaults, callable|bool|null $shouldRun = null): array
+    public static function addSettings(array $defaults, callable|bool|null $shouldRun = null, array $dependsOn = []): array
     {
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
+            ...($dependsOn === [] ? [] : ['dependsOn' => $dependsOn]),
             'up' => function (Builder $schema) use ($defaults): void {
                 $settings = new DatabaseSettingsRepository(
                     $schema->getConnection()
@@ -154,7 +161,7 @@ abstract class Migration
         ];
     }
 
-    public static function addPermissions(array $permissions, callable|bool|null $shouldRun = null): array
+    public static function addPermissions(array $permissions, callable|bool|null $shouldRun = null, array $dependsOn = []): array
     {
         $rows = [];
 
@@ -169,6 +176,7 @@ abstract class Migration
 
         return [
             ...($shouldRun === null ? [] : ['shouldRun' => $shouldRun]),
+            ...($dependsOn === [] ? [] : ['dependsOn' => $dependsOn]),
             'up' => function (Builder $schema) use ($rows): void {
                 $db = $schema->getConnection();
 

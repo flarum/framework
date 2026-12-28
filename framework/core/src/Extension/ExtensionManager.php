@@ -372,7 +372,37 @@ class ExtensionManager
      */
     public function migrateDown(Extension $extension): void
     {
+        $this->rollbackDependentMigrations($extension);
+
         $this->migrate($extension, 'down');
+    }
+
+    /**
+     * Other extensions' migrations that declare `dependsOn` this one can hold on to its
+     * schema (a foreign key to one of its tables), so they go first. Being unrecorded,
+     * they are reconsidered when this extension is next enabled.
+     */
+    protected function rollbackDependentMigrations(Extension $extension): void
+    {
+        $installed = $this->getExtensions()
+            ->keyBy(fn (Extension $candidate): string => $candidate->getId())
+            ->all();
+
+        // Dependents before their dependencies. Extensions caught in a cycle can't be
+        // placed, but may still have migrations to roll back, so they follow.
+        $ordered = array_reverse(static::resolveExtensionOrder($installed)['valid']);
+        $unplaced = array_diff_key($installed, array_flip(array_map(fn (Extension $placed): string => $placed->getId(), $ordered)));
+        $ordered = [...$ordered, ...array_values($unplaced)];
+
+        try {
+            foreach ($ordered as $dependent) {
+                if ($dependent->getId() !== $extension->getId() && $dependent->hasMigrations()) {
+                    $this->migrator->rollbackDependents($dependent->getPath().'/migrations', $dependent, $extension->getId());
+                }
+            }
+        } finally {
+            $this->flushSettingsCache();
+        }
     }
 
     /**
