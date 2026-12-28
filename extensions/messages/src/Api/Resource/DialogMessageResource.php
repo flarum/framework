@@ -17,6 +17,7 @@ use Flarum\Api\Schema;
 use Flarum\Api\Sort\SortColumn;
 use Flarum\Bus\Dispatcher;
 use Flarum\Database\IntegerKey;
+use Flarum\Database\TransientDatabaseErrors;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Foundation\ErrorHandling\LogReporter;
 use Flarum\Foundation\ValidationException;
@@ -428,7 +429,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
             }
 
             return parent::create($model, $context);
-        });
+        }, TransientDatabaseErrors::TRANSACTION_ATTEMPTS);
     }
 
     /**

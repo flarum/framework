@@ -12,6 +12,7 @@ namespace Flarum\Messages;
 use Carbon\Carbon;
 use Flarum\Database\AbstractModel;
 use Flarum\Database\Eloquent\Collection;
+use Flarum\Database\TransientDatabaseErrors;
 use Flarum\Database\ScopeVisibilityTrait;
 use Flarum\Formatter\Formattable;
 use Flarum\Formatter\HasFormattedContent;
@@ -175,7 +176,7 @@ class DialogMessage extends AbstractModel implements Formattable
             }
 
             return parent::insertAndSetId($query, $attributes);
-        });
+        }, TransientDatabaseErrors::TRANSACTION_ATTEMPTS);
     }
 
     /** Off while a caller deleting many messages deletes their notifications itself. */

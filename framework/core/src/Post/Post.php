@@ -10,6 +10,7 @@
 namespace Flarum\Post;
 
 use Flarum\Database\AbstractModel;
+use Flarum\Database\TransientDatabaseErrors;
 use Flarum\Database\ScopeVisibilityTrait;
 use Flarum\Discussion\Discussion;
 use Flarum\Foundation\EventGeneratorTrait;
@@ -140,7 +141,7 @@ class Post extends AbstractModel
             }
 
             return parent::insertAndSetId($query, $attributes);
-        });
+        }, TransientDatabaseErrors::TRANSACTION_ATTEMPTS);
     }
 
     /**

@@ -23,6 +23,7 @@ use Flarum\Discussion\Event\Saving;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
 use Flarum\Notification\NotificationScope;
+use Flarum\Database\TransientDatabaseErrors;
 use Flarum\Post\Post;
 use Flarum\Post\PostRepository;
 use Illuminate\Database\Eloquent\Builder;
@@ -393,7 +394,7 @@ class DiscussionResource extends AbstractDatabaseResource
                 $model->setLastPost($post);
 
                 $model->save();
-            });
+            }, TransientDatabaseErrors::TRANSACTION_ATTEMPTS);
         }
 
         parent::saveModel($model, $context);

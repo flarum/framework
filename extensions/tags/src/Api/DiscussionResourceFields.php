@@ -94,7 +94,15 @@ class DiscussionResourceFields
                     }
 
                     $discussion->afterSave(function ($discussion) use ($newTagIds): void {
-                        $discussion->tags()->sync($newTagIds);
+                        // A new discussion has no pivot rows yet; sync() would read
+                        // them first and, on MariaDB 11.6.2+ with snapshot isolation,
+                        // later foreign-key inserts can fail with error 1020.
+                        if ($discussion->wasRecentlyCreated) {
+                            $discussion->tags()->attach($newTagIds);
+                        } else {
+                            $discussion->tags()->sync($newTagIds);
+                        }
+
                         $discussion->unsetRelation('tags');
                     });
                 }),
