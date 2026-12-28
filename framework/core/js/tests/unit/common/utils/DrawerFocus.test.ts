@@ -17,7 +17,9 @@ describe('focus in the drawer', () => {
   });
 
   beforeEach(async () => {
-    document.body.innerHTML = '<div id="app"><div id="drawer"><button class="first"></button></div><div id="content"></div></div>';
+    document.body.innerHTML =
+      '<div id="app"><div id="drawer"><button class="first"></button></div><div id="content"></div></div><button id="opener"></button><input id="overlay">';
+    document.getElementById('opener')!.focus();
     drawer = new Drawer();
     drawer.show();
     await frame();
@@ -42,5 +44,21 @@ describe('focus in the drawer', () => {
     span.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }));
 
     expect(drawer.focusTrap.active).toBe(true);
+  });
+
+  test('an input outside the drawer keeps the focus a click gives it', async () => {
+    const input = document.getElementById('overlay')!;
+    input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    input.focus();
+    await tick();
+
+    expect(document.activeElement === input).toBe(true);
+  });
+
+  test('closing the drawer returns focus to what opened it', async () => {
+    drawer.hide();
+    await tick();
+
+    expect(document.activeElement === document.getElementById('opener')).toBe(true);
   });
 });

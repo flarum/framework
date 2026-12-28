@@ -13,6 +13,9 @@ beforeAll(() => {
   bootstrapForum();
   app.boot();
 
+  // jsdom lays nothing out, so the modal's focus trap would find nothing visible to Tab to.
+  jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
+
   app.store.models.tags = Tag;
   app.store.pushPayload({
     data: [{ type: 'tags', id: '1', attributes: { name: 'General', slug: 'general', position: 0, isPrimary: true } }],

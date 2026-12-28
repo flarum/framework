@@ -1,6 +1,6 @@
 import Component from '../Component';
 
-import { createFocusTrap, FocusTrap } from '../utils/focusTrap';
+import { createFocusTrap, firstTabbable, FocusTrap } from '../utils/focusTrap';
 
 import pageScrollLock from '../utils/PageScrollLock';
 
@@ -23,6 +23,9 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
 
   // Keep track of the last set focus trap
   protected lastSetFocusTrap: number | undefined;
+
+  // The dialog that was given focus itself, as it had no controls yet
+  protected dialogAwaitingControls: HTMLElement | undefined;
 
   // Current close watcher instance
   protected closeWatcher: CloseWatcher | undefined;
@@ -172,14 +175,20 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
 
           this.focusTrap = createFocusTrap(dialog, {
             allowOutsideClick: true,
-            fallbackFocus: () => this.focusTrapFallback(dialog),
+            fallbackFocus: () => {
+              dialog.tabIndex = -1;
+              return dialog;
+            },
             ...(autofocus && { initialFocus: autofocus }),
           });
           this.focusTrap!.activate?.();
+          this.dialogAwaitingControls = firstTabbable(dialog) ? undefined : dialog;
 
           // Only once the trap is set: a redraw that lands before the dialog is
           // drawn must leave it to the next one, or the dialog is never trapped.
           this.lastSetFocusTrap = dialogKey;
+        } else {
+          this.focusAwaitedControl();
         }
 
         // Initialize CloseWatcher for the new dialog
@@ -205,18 +214,18 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
   }
 
   /**
-   * Where focus goes when a trapped dialog runs out of controls: the dialog itself.
-   *
-   * There is no fallback until the trap is active. A dialog that opens without any
-   * controls, such as one still loading, is then not trapped yet, and the next
-   * redraw tries again, so that its first control still gets the initial focus.
+   * Gives the first control of a dialog that opened without any the initial
+   * focus, unless focus has moved on since.
    */
-  protected focusTrapFallback(dialog: HTMLElement): HTMLElement {
-    if (!this.focusTrap?.active) return undefined!;
+  protected focusAwaitedControl(): void {
+    const dialog = this.dialogAwaitingControls;
+    if (!dialog) return;
 
-    dialog.tabIndex = -1;
+    const control = dialog.querySelector<HTMLElement>('[data-autofocus]') ?? firstTabbable(dialog);
+    if (!control) return;
 
-    return dialog;
+    this.dialogAwaitingControls = undefined;
+    if (document.activeElement === dialog) control.focus();
   }
 
   /**

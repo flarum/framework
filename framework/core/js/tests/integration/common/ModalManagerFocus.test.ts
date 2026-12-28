@@ -156,8 +156,67 @@ describe('focus in a modal', () => {
     expect(document.activeElement === host).toBe(true);
   });
 
-  test('keeps focus in the modal when its last tab stop goes away', async () => {
+  test.each(['the control', 'the web component'])('moves focus to the dialog when %s with focus is removed', async (removed) => {
     await open(OnlyWebComponentModal);
+
+    const dialog = document.querySelector('.OnlyWebComponentModal')!;
+    const host = dialog.querySelector('test-button')!;
+    expect(document.activeElement === host).toBe(true);
+
+    (removed === 'the control' ? host.shadowRoot!.querySelector('button')! : host).remove();
+    await tick();
+    expect(document.activeElement === dialog).toBe(true);
+
+    opener.focus();
+    expect(document.activeElement === dialog).toBe(true);
+  });
+
+  test('moves focus to a control that is left when a slotted one with focus is removed', async () => {
+    await open(AutofocusModal);
+
+    const host = document.createElement('test-button');
+    const slotted = document.createElement('button');
+    host.shadowRoot!.replaceChildren(document.createElement('slot'));
+    host.append(slotted);
+    document.querySelector('.AutofocusModal .Modal-content')!.append(host);
+
+    slotted.focus();
+    slotted.remove();
+    await tick();
+    expect(document.activeElement?.classList.contains('second')).toBe(true);
+  });
+
+  test('moves focus to the dialog when its only control, outside a web component, is removed', async () => {
+    controlReady = false;
+    await open(LateWebComponentModal);
+
+    const dialog = document.querySelector('.LateWebComponentModal')!;
+    const button = document.createElement('button');
+    dialog.querySelector('.Modal-content')!.append(button);
+    button.focus();
+    button.remove();
+    await tick();
+
+    expect(document.activeElement === dialog).toBe(true);
+  });
+
+  test('moves focus to the dialog on Tab when its last tab stop goes away', async () => {
+    await open(OnlyWebComponentModal);
+
+    const dialog = document.querySelector('.OnlyWebComponentModal')!;
+    dialog.querySelector('test-button')!.shadowRoot!.querySelector('button')!.tabIndex = -1;
+
+    expect(pressTab().defaultPrevented).toBe(true);
+    expect(document.activeElement === dialog).toBe(true);
+  });
+
+  test('pulls focus back to a late control with a positive tabindex', async () => {
+    await open(AutofocusModal);
+
+    const host = document.createElement('test-button');
+    host.shadowRoot!.querySelector('button')!.tabIndex = 1;
+    document.querySelector('.AutofocusModal .Modal-content')!.append(host);
+    host.shadowRoot!.querySelector('button')!.focus();
 
     const errors: unknown[] = [];
     const onError = (e: ErrorEvent) => {
@@ -165,39 +224,47 @@ describe('focus in a modal', () => {
       e.preventDefault();
     };
     window.addEventListener('error', onError);
-
-    const host = document.querySelector('.OnlyWebComponentModal test-button')!;
-    const button = host.shadowRoot!.querySelector('button')!;
-    button.blur();
-    button.tabIndex = -1;
-    button.focus();
-    expect(document.activeElement === host).toBe(true);
-
-    expect(pressTab().defaultPrevented).toBe(true);
-    expect(document.querySelector('.OnlyWebComponentModal')!.contains(document.activeElement)).toBe(true);
-
+    opener.focus();
     window.removeEventListener('error', onError);
-    expect(errors).toEqual([]);
+
+    expect(errors).toHaveLength(0);
+    expect(document.querySelector('.AutofocusModal')!.contains(document.activeElement)).toBe(true);
   });
 
-  // The trap needs a control to start. Until there is one, every redraw tries
-  // again, so that the first control still gets the initial focus.
-  test('starts on the first control once a redraw finds one', async () => {
-    controlReady = false;
-    await open(LateWebComponentModal);
-    expect(document.activeElement === opener).toBe(true);
+  describe('that opens without any controls', () => {
+    let dialog: HTMLElement;
 
-    controlReady = true;
-    m.redraw.sync();
-    await frame();
-    await tick();
+    beforeEach(async () => {
+      controlReady = false;
+      await open(LateWebComponentModal);
+      dialog = document.querySelector('.LateWebComponentModal')!;
+    });
 
-    const host = document.querySelector('.LateWebComponentModal test-button');
-    expect(host).not.toBeNull();
-    expect(document.activeElement === host).toBe(true);
+    test('is trapped on the dialog', () => {
+      expect(document.activeElement === dialog).toBe(true);
 
-    opener.focus();
-    expect(document.activeElement === host).toBe(true);
+      opener.focus();
+      expect(document.activeElement === dialog).toBe(true);
+    });
+
+    test('lets Tab reach a control that appears without a redraw', () => {
+      const host = document.createElement('test-button');
+      dialog.querySelector('.Modal-content')!.append(host);
+      pressTab();
+
+      expect(document.activeElement === host).toBe(true);
+    });
+
+    test('gives a control that appears with a redraw the initial focus', async () => {
+      controlReady = true;
+      m.redraw.sync();
+      await frame();
+      await tick();
+
+      const host = dialog.querySelector('test-button');
+      expect(host).not.toBeNull();
+      expect(document.activeElement === host).toBe(true);
+    });
   });
 });
 

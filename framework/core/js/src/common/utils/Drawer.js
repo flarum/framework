@@ -35,7 +35,17 @@ export default class Drawer {
     // Despite the `focus-trap` documentation, both `clickOutsideDeactivates`
     // and `allowOutsideClick` are necessary so that inputs in modals triggered
     // from the drawer's nav components can be interacted with.
-    this.focusTrap = createFocusTrap('#drawer', { allowOutsideClick: true, clickOutsideDeactivates: true });
+    this.focusTrap = createFocusTrap('#drawer', {
+      allowOutsideClick: true,
+      clickOutsideDeactivates: true,
+      // A click that closes the trap may have given focus to something else.
+      setReturnFocus: (opener) => {
+        const active = document.activeElement;
+        const movedOn = active && active !== document.body && !document.getElementById('drawer').contains(active);
+
+        return movedOn ? false : opener;
+      },
+    });
     this.drawerAvailableMediaQuery = window.matchMedia(
       `(max-width: ${getComputedStyle(document.documentElement).getPropertyValue('--screen-phone-max')})`
     );
