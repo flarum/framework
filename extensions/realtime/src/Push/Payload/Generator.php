@@ -48,7 +48,7 @@ class Generator
     private readonly SettingsRepositoryInterface $settings;
 
     public function __construct(
-        private Client $client,
+        private readonly Client $client,
         private readonly RealtimeRegistry $registry,
         ?TranslatorInterface $translator = null,
         ?SettingsRepositoryInterface $settings = null,

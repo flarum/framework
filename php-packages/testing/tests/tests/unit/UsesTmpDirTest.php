@@ -54,7 +54,7 @@ class UsesTmpDirTest extends TestCase
         $harness = new class($this->dir) {
             use UsesTmpDir;
 
-            public function __construct(private string $dir)
+            public function __construct(private readonly string $dir)
             {
             }
 

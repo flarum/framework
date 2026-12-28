@@ -25,7 +25,7 @@ class Websocket implements MessageComponentInterface
 {
     use Promises;
 
-    public function __construct(private Manager $manager)
+    public function __construct(private readonly Manager $manager)
     {
     }
 

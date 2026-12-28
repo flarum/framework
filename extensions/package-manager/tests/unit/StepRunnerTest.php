@@ -335,7 +335,7 @@ final class StepRunnerTest extends TestCase
             public ?string $waitOn = null;
             public int $waitFor = 0;
 
-            public function __construct(private array $plan)
+            public function __construct(private readonly array $plan)
             {
             }
 

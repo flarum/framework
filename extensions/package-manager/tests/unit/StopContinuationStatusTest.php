@@ -364,7 +364,7 @@ final class StopContinuationStatusTest extends TestCase
         $steps = new class($plan) implements Steps {
             public array $done = [];
 
-            public function __construct(private array $plan)
+            public function __construct(private readonly array $plan)
             {
             }
 
