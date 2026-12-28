@@ -69,6 +69,14 @@ export function postFilterGroupMentions(tag) {
   }
 }
 
+// A # after a quote mark belongs to another mention (@"Name"#1), even one that isn't valid. One after a
+// letter isn't a mention either, which the pattern's \B only knows about ASCII letters in JavaScript.
+export function rejectMisplacedTagMentions(tag, text) {
+  const pos = tag.getPos();
+
+  if (/["“”\p{L}\p{N}\p{Mn}\p{Pc}]$/u.test(text.slice(Math.max(0, pos - 2), pos))) tag.invalidate();
+}
+
 export function filterTagMentions(tag) {
   if ('flarum-tags' in flarum.extensions) {
     const model = findMentionedTag(tag);

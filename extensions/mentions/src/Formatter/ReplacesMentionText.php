@@ -14,7 +14,7 @@ use Closure;
 trait ReplacesMentionText
 {
     /**
-     * A tag mention also holds the character before its #, which is kept.
+     * In posts saved up to 2.1.1, a tag mention also holds the character before its #, which is kept.
      *
      * @param Closure(int $id): bool $shouldReplace
      */

@@ -2,6 +2,25 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
+import * as mentions from '../../../../../../extensions/mentions/js/src/forum/utils/textFormatter';
+
+const tags = { general: ['1', 'General'], हिन्दी: ['2', 'Hindi'] };
+
+function filterTagMentions(tag) {
+  const [id, name] = tags[tag.getAttribute('slug')] ?? [];
+
+  if (!id) return tag.invalidate();
+
+  tag.setAttribute('id', id);
+  tag.setAttribute('tagname', name);
+}
+
+function postFilterTagMentions(tag) {
+  tag.setAttribute('deleted', false);
+  tag.setAttribute('color', '#888');
+  tag.setAttribute('icon', 'fas fa-comment');
+}
+
 const texts = {
   paragraphs: 'one\ntwo\n\nthree  \nfour',
   'inline markdown': '**bold** _italic_ ~~gone~~ `<code>` ^sup^ ~sub~ \\*escaped\\*',
@@ -23,6 +42,7 @@ const texts = {
   'unclosed tags': '[b]a [i]b',
   'html and unsafe values': '<script>alert(1)</script> <b onclick="x">y</b> &amp; & < > " \' [url=javascript:alert(1)]x[/url]',
   emoji: ':) :D >:( 😀 👩‍👩‍👧',
+  'tag mentions': '#general and #general (#general) **#general**\n#general, `#general` "#general" “#general” é#general 日本語#हिन्दी\n\n- #general-\n- #हिन्दी now {#general}',
   unicode: 'é 日本語 العربية 𝒳',
 };
 
@@ -39,6 +59,10 @@ const canBuild = process.env.CI || fs.existsSync(path.resolve(process.cwd(), '..
 
     expect(built.unsupported).toEqual([]);
     expect(window.XSLTProcessor).toBeUndefined();
+
+    // What the script calls in the forum's and flarum/mentions' JavaScript.
+    window.app = { translator: { trans: (id) => (id === 'flarum-bbcode.forum.quote.wrote' ? 'schrieb' : id) } };
+    window.flarum.extensions = { 'flarum-mentions': { ...mentions, filterTagMentions, postFilterTagMentions } };
 
     window.eval(built.js);
     server = built.server;

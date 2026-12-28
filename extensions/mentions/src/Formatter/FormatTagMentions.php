@@ -32,6 +32,8 @@ class FormatTagMentions
     {
         $actor = $request?->getAttribute('actorReference')?->getActor();
 
+        $xml = $this->moveTextOutOfMentions($xml);
+
         $tags = $this->mentionedModels($context, 'mentionsTags', $xml, 'TAGMENTION', Tag::query());
 
         return Utils::replaceAttributes($xml, 'TAGMENTION', function ($attributes) use ($tags, $actor) {
@@ -62,6 +64,19 @@ class FormatTagMentions
 
             return $attributes;
         });
+    }
+
+    /**
+     * Posts saved up to 2.1.1 hold the character before the # inside the mention, whose template
+     * doesn't show it. A line break there didn't get its <br/> either, which it only has inside text.
+     */
+    private function moveTextOutOfMentions(string $xml): string
+    {
+        return preg_replace(
+            ['/(?<!<r>|<p>|<\/s>|<\/QUOTE>|<\/LIST>|<\/CODE>)(<TAGMENTION\b[^>]*>)\n(?=#)/', '/(<TAGMENTION\b[^>]*>)(&[^;]+;|[^&<])(?=#)/u'],
+            ["<br/>\n$1", '$2$1'],
+            $xml
+        );
     }
 
     /**

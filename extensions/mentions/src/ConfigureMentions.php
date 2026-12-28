@@ -30,9 +30,8 @@ class ConfigureMentions
     public const POST_MENTION_WITH_DISPLAY_NAME_REGEX = '/\B@["“](?<displayname>((?!"#[a-z]{0,3}[0-9]+).)+)["”]#p(?<id>[0-9]+)\b/';
     public const GROUP_MENTION_WITH_NAME_REGEX = '/\B@["“](?<groupname>((?!"#[a-z]{0,3}[0-9]+).)+)["|”]#g(?<id>[0-9]+)\b/';
     // Slugs can hold joiners (U+200C, U+200D), which spell words in Persian and Indic scripts, and
-    // can end in a spacing mark, which \b doesn't count as part of a word (#हिन्दी). The slug ends
-    // where no letter, number, mark, joiner or underscore follows, and not on a hyphen.
-    public const TAG_MENTION_WITH_SLUG_REGEX = '/(?:[^“"]|^)\B#(?<slug>[-_\p{L}\p{N}\p{M}\x{200C}\x{200D}]*[_\p{L}\p{N}\p{M}\x{200C}\x{200D}])(?![_\p{L}\p{N}\p{M}\x{200C}\x{200D}])/ui';
+    // can end in a mark, which \b doesn't count as part of a word (#हिन्दी), but not in a hyphen.
+    public const TAG_MENTION_WITH_SLUG_REGEX = '/\B#(?<slug>[-\w\pM\x{200C}\x{200D}]*[\w\pM\x{200C}\x{200D}])/ui';
 
     /**
      * A group's or tag's icon: its uploaded image if it has one, otherwise its
@@ -352,10 +351,45 @@ class ConfigureMentions
             ->addParameterByName('mentions');
 
         $tag->filterChain
+            ->prepend([static::class, 'rejectMisplacedTagMentions'])
+            ->setJS('function(tag, text) { return flarum.extensions["flarum-mentions"].rejectMisplacedTagMentions(tag, text); }')
+            ->addParameterByName('text');
+
+        $tag->filterChain
             ->append([static::class, 'dummyFilter'])
             ->setJS('function(tag) { return flarum.extensions["flarum-mentions"].postFilterTagMentions(tag); }');
 
-        $config->Preg->match(self::TAG_MENTION_WITH_SLUG_REGEX, $tagName);
+        // In JavaScript \w only matches ASCII, and \pM isn't supported.
+        $config->Preg->match(str_replace('\pM', '\pM'.$this->wordCharacterRanges(), self::TAG_MENTION_WITH_SLUG_REGEX), $tagName);
+    }
+
+    /**
+     * The letters, numbers and marks outside ASCII, up to U+FFFF, as ranges for a character class.
+     */
+    private function wordCharacterRanges(): string
+    {
+        $characters = implode('', array_map(mb_chr(...), [...range(0x80, 0xD7FF), ...range(0xE000, 0xFFFF)]));
+
+        preg_match_all('/[\p{L}\p{N}\pM]+/u', $characters, $matches);
+
+        return implode('', array_map(
+            fn (string $range): string => sprintf('\x{%04X}-\x{%04X}', mb_ord($range), mb_ord(mb_substr($range, -1))),
+            $matches[0]
+        ));
+    }
+
+    /**
+     * A # after a quote mark belongs to another mention (@"Name"#1), even one that isn't valid. The
+     * pattern can't check that: TextFormatter doesn't convert lookbehinds to JavaScript.
+     */
+    public static function rejectMisplacedTagMentions(FormatterTag $tag, string $text): void
+    {
+        $start = max(0, $tag->getPos() - strlen('“'));
+        $before = substr($text, $start, $tag->getPos() - $start);
+
+        if (preg_match('/["“”]$/D', $before)) {
+            $tag->invalidate();
+        }
     }
 
     /**
