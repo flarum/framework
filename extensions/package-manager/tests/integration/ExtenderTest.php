@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Tests\integration;
 
+use Composer\InstalledVersions;
 use Flarum\ExtensionManager\Api\Controller\CoreController;
 use Flarum\ExtensionManager\Console\AfterUpdateCommand;
 use Flarum\ExtensionManager\Discover\Packagist;
@@ -159,6 +160,41 @@ class ExtenderTest extends TestCase
     }
 
     #[Test]
+    public function a_library_category_recognizes_real_runtime_packages(): void
+    {
+        $this->extend((new ExtensionManager())->category('acme-libraries', type: 'flarum-library'));
+        $container = $this->app()->getContainer();
+        $categories = $container->make('flarum-extension-manager.categories');
+
+        $this->assertSame(['type' => 'flarum-library'], $categories['acme-libraries']);
+
+        $results = [['name' => 'acme/library'], ['name' => 'acme/dev'], ['name' => 'acme/replaced'], ['name' => 'acme/missing']];
+        $container->bind(Packagist::class, fn (): Packagist => new OneExtension($results, $categories));
+
+        $original = InstalledVersions::getAllRawData()[0];
+        $fixture = $original;
+        $fixture['versions']['acme/library'] = ['type' => 'library', 'version' => '1.0.0.0', 'dev_requirement' => false];
+        $fixture['versions']['acme/dev'] = ['type' => 'flarum-library', 'version' => '1.0.0.0', 'dev_requirement' => true];
+        $fixture['versions']['acme/replaced'] = ['replaced' => ['1.0.0'], 'dev_requirement' => false];
+        InstalledVersions::reload($fixture);
+
+        try {
+            $response = $this->send(
+                $this->request('GET', '/api/extension-manager/discover', ['authenticatedAs' => 1])
+                    ->withQueryParams(['category' => 'acme-libraries'])
+            );
+        } finally {
+            InstalledVersions::reload($original);
+        }
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(
+            ['acme/library' => true, 'acme/dev' => false, 'acme/replaced' => false, 'acme/missing' => false],
+            array_column($this->json($response)['results'], 'installed', 'name')
+        );
+    }
+
+    #[Test]
     public function the_catalogue_can_be_replaced_and_is_only_built_for_an_admin(): void
     {
         $built = 0;
@@ -245,13 +281,16 @@ class OneUpdate extends UpdateCheck
 /** A catalogue of its own, with no Packagist behind it. */
 class OneExtension extends Packagist
 {
-    public function __construct()
-    {
+    public function __construct(
+        protected array $results = [['name' => 'acme/only']],
+        array $categories = Packagist::CATEGORIES
+    ) {
+        $this->categories = $categories;
     }
 
     public function search(string $query, int $perPage = 12, int $page = 1, string $category = ''): array
     {
-        return ['results' => [['name' => 'acme/only']], 'total' => 1, 'error' => null, 'more' => false, 'page' => 1];
+        return ['results' => $this->results, 'total' => count($this->results), 'error' => null, 'more' => false, 'page' => 1];
     }
 
     public function refuseReplaced(array $names, \Flarum\ExtensionManager\Discover\Compatibility $compat): void

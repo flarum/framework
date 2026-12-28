@@ -323,9 +323,14 @@
   flex-wrap: wrap;
   gap: 6px;
 
-  .Button[aria-checked="true"] {
+  .Button[aria-checked="true"],
+  .Button[aria-pressed="true"] {
     .Button--color-auto('button-primary');
   }
+}
+
+.ExtensionManager-installedFilter {
+  margin-block-end: 12px;
 }
 
 .ExtensionManager-more {

@@ -9,6 +9,7 @@
 
 namespace Flarum\Tests\integration\api\info;
 
+use Composer\InstalledVersions;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Illuminate\Support\Arr;
@@ -77,5 +78,41 @@ class ShowTest extends TestCase
         // Check that the content contains expected information
         $this->assertStringContainsString('Flarum core:', $content);
         $this->assertStringContainsString('PHP version:', $content);
+    }
+
+    #[Test]
+    public function system_info_lists_installed_flarum_libraries(): void
+    {
+        $original = InstalledVersions::getAllRawData()[0];
+        $packages = $original;
+        $packages['versions']['example/flarum-library'] = [
+            'type' => 'flarum-library',
+            'pretty_version' => 'v1.2.3',
+            'dev_requirement' => false,
+        ];
+        $packages['versions']['example/generic-library'] = [
+            'type' => 'library',
+            'pretty_version' => 'v2.3.4',
+            'dev_requirement' => false,
+        ];
+        InstalledVersions::reload($packages);
+
+        try {
+            $response = $this->send(
+                $this->request('GET', '/api/system-info/system', [
+                    'authenticatedAs' => 1,
+                ])
+            );
+        } finally {
+            InstalledVersions::reload($original);
+        }
+
+        $this->assertSame(200, $response->getStatusCode());
+
+        $content = Arr::get(json_decode($response->getBody()->getContents(), true), 'data.attributes.content');
+        $this->assertStringContainsString('Flarum Libraries', $content);
+        $this->assertStringContainsString('example/flarum-library', $content);
+        $this->assertStringContainsString('v1.2.3', $content);
+        $this->assertStringNotContainsString('example/generic-library', $content);
     }
 }
