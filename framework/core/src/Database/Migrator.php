@@ -230,7 +230,6 @@ class Migrator
         }
 
         if ($dependents !== []) {
-
             $this->note("<comment>Rolling back $owner migrations that depend on $dependencyId</comment>");
 
             $this->runDownMigrations(array_keys($dependents), $path, $extension, $dependents);

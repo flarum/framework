@@ -9,11 +9,11 @@
 
 namespace Flarum\Messages\Tests\integration;
 
+use Carbon\Carbon;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogMessage;
 use Flarum\Tags\Tag;
-use Carbon\Carbon;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Database\Schema\Blueprint;
