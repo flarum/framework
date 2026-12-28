@@ -12,7 +12,7 @@ import { resolveFilterInput, resolveInput } from './resolvers';
 import type ResourceListState from './ResourceListState';
 import type { Field, FieldDescriptor, Filter, FilterDescriptor, FilterResolver, InputResolver, ResourceDescriptor } from './types';
 
-function humanize(value: string): string {
+export function humanize(value: string): string {
   const words = value
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[-_]+/g, ' ')
@@ -99,32 +99,11 @@ export default class ResourceDefinition<M extends Model = Model> {
 
   /** A label changed in `fields()` does not reach the filter, see `patchFilter()`. */
   filters(): ItemList<Filter> {
-    const filters = new ItemList<Filter>();
     const descriptor = this.descriptor;
-    const described = descriptor?.filters;
 
-    if (!descriptor || !described?.length) return filters;
+    if (!descriptor?.filters?.length) return new ItemList<Filter>();
 
-    const resolvers = this.filterResolvers();
-
-    described.forEach((filter, index) => {
-      const field = descriptor.fields.find((candidate) => candidate.name === filter.key) ?? null;
-
-      filters.add(
-        filter.key,
-        {
-          label: filter.label ?? field?.label ?? humanize(filter.key),
-          input: this.filterInput(filter, field, resolvers),
-          kind: filter.kind,
-          negatable: filter.negatable ?? (filter.kind === 'boolean' || field?.kind === 'boolean'),
-          required: filter.required,
-          default: filter.default,
-        },
-        (described.length - index) * 10
-      );
-    });
-
-    return filters;
+    return this.loadedInputs('filters').filtersFromDescriptor(this, descriptor);
   }
 
   /** The built-in `edit` and `delete` need a `rowAbilities` attribute in the descriptor. */
