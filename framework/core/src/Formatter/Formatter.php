@@ -582,16 +582,14 @@ class Formatter
      */
     protected function isInternalUrl(string $url): bool
     {
-        // `#setup` is the current page. It has no host and no path, so the
-        // checks below would treat it as a path-relative link and mark a
-        // same-page jump as user-generated content. A fragment that is not
-        // the whole URL (`/d/1#setup`, `https://evil.test/#x`) still has to
-        // go through those checks. A second hash (`#setup#appendix`) is still
-        // only a fragment of this document.
+        // A hash-only URL has no host or path, so it is this document,
+        // including a second hash. Empty fragments and any Unicode
+        // whitespace stay external. Anything else still goes through the
+        // host and path checks below.
         if (str_starts_with($url, '#')) {
             $fragment = substr($url, 1);
 
-            return $fragment !== '' && ! preg_match('/\s/', $fragment);
+            return $fragment !== '' && ! preg_match('/\s/u', $fragment);
         }
 
         // A scheme with no host — `mailto:`, `tel:`, `data:` — does not address

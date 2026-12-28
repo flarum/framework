@@ -30,6 +30,7 @@ beforeEach(() => {
   app.forum.data.attributes!.basePath = '';
 
   document.body.innerHTML = '';
+  window.history.pushState(null, '', '/');
 });
 
 /**
@@ -81,12 +82,17 @@ describe('routeInternalLinks', () => {
   });
 
   it('leaves a fragment-only link to the browser even when the address does not already end in it', () => {
+    window.history.pushState(null, '', '/u/admin');
+
+    expect(window.location.pathname).toBe('/u/admin');
     expect(window.location.href.endsWith('#setup')).toBe(false);
 
     expect(click('#setup')).toEqual({ routed: null, prevented: false });
   });
 
   it('leaves a fragment containing a second hash to the browser', () => {
+    window.history.pushState(null, '', '/u/admin');
+
     expect(window.location.href.endsWith('#setup#appendix')).toBe(false);
 
     expect(click('#setup#appendix')).toEqual({ routed: null, prevented: false });

@@ -425,25 +425,29 @@ class InternalLinksTest extends TestCase
         $this->assertStringNotContainsString('ugc', $html);
     }
 
+    #[Test]
     public function a_fragment_with_a_space_is_not_claimed_as_ours()
     {
-        // Markdown never makes a link out of a destination with a raw space,
-        // so this is a stored URL element, which is what the formatter
-        // actually classifies. A fragment is only a fragment when it has no
-        // host and no path, and whitespace still keeps it external.
+        // Markdown drops a destination with a raw space, so stored URL
+        // markup is what the formatter classifies. A non-breaking space is
+        // normalized before render, so that case is checked on the method.
         $formatter = $this->app()->getContainer()->make(Formatter::class);
         $html = $formatter->render('<r><URL url="#set up">bad</URL></r>');
 
         $this->assertStringContainsString('nofollow', $html);
         $this->assertStringNotContainsString('UrlLink--internal', $html);
+
+        $method = new \ReflectionMethod($formatter, 'isInternalUrl');
+        $this->assertFalse($method->invoke($formatter, "#set up"));
     }
 
     #[Test]
     public function a_javascript_link_is_not_claimed_as_ours()
     {
-        $this->extension('flarum-markdown');
-
-        $html = $this->render('[script](javascript:alert(1))');
+        // TextFormatter rejects this scheme while parsing Markdown, so the
+        // stored URL is what reaches the classifier.
+        $formatter = $this->app()->getContainer()->make(Formatter::class);
+        $html = $formatter->render('<r><URL url="javascript:alert(1)">script</URL></r>');
 
         $this->assertStringNotContainsString('UrlLink--internal', $html);
     }

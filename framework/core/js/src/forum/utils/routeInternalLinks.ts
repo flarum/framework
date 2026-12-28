@@ -36,11 +36,8 @@ export default function routeInternalLinks() {
 
     if (!href) return;
 
-    // `#setup` and `#setup#appendix` are this document. Mithril's route
-    // change replaces the address and does not scroll, so the first click
-    // has to stay with the browser. A later click, once the address already
-    // ends in that fragment, is already left alone by the exact-address
-    // check below.
+    // A hash-only href is this document, even with a second hash. Returning
+    // here lets the browser scroll; Mithril would only rewrite the address.
     if (href.startsWith('#')) return;
 
     let url: URL;
