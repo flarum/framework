@@ -110,14 +110,66 @@ class ThemeImagesTest extends TestCase
     }
 
     #[Test]
-    public function an_svg_logo_set_by_a_theme_is_used_as_it_is(): void
+    public function an_svg_logo_with_a_size_is_used_as_it_is(): void
     {
-        $this->extend((new Extend\Theme())->logo($this->svg('logo.svg'))->logoDarkMode($this->svg('logo-dark.svg')));
+        $svg = str_replace('viewBox', 'width="20" height="20" viewBox', self::SVG);
+        file_put_contents($logo = "$this->dir/logo.svg", $svg);
+        file_put_contents($dark = "$this->dir/logo-dark.svg", $svg);
+
+        $this->extend((new Extend\Theme())->logo($logo)->logoDarkMode($dark));
 
         $forum = $this->forum();
 
-        $this->assertSame(self::SVG, $this->stored($forum['logoUrl']));
-        $this->assertSame(self::SVG, $this->stored($forum['logoDarkModeUrl']));
+        $this->assertSame($svg, $this->stored($forum['logoUrl']));
+        $this->assertSame($svg, $this->stored($forum['logoDarkModeUrl']));
+    }
+
+    #[Test]
+    public function an_svg_logo_without_a_size_gets_the_height_logos_are_stored_at(): void
+    {
+        $this->extend(
+            (new Extend\Theme())
+                ->logo($this->svg('logo.svg'))
+                ->logoDarkMode($this->svg('logo-dark.svg'))
+                ->logoSize(height: 120)
+        );
+
+        $forum = $this->forum();
+
+        foreach (['logoUrl', 'logoDarkModeUrl'] as $logo) {
+            $svg = simplexml_load_string($this->stored($forum[$logo]));
+
+            $this->assertSame(['120', '120'], [(string) $svg['width'], (string) $svg['height']], $logo);
+        }
+    }
+
+    /**
+     * Stores a logo and its state as Flarum 2.1.1 did.
+     */
+    private function drawnByAnEarlierVersion(string $file, string $path): void
+    {
+        $signature = md5(json_encode([2, 'logo', [md5_file($file)], null, ['height' => 90, 'quality' => 90]]));
+
+        $this->setting('theme_images', json_encode(['images' => ['logo' => ['signature' => $signature, 'paths' => ['image' => $path], 'replaced' => []]], 'retired' => []]));
+        $this->assets()->put($path, (string) file_get_contents($file));
+    }
+
+    #[Test]
+    public function an_svg_logo_without_a_size_stored_by_an_earlier_version_is_drawn_again(): void
+    {
+        $this->extend((new Extend\Theme())->logo($file = $this->svg('logo.svg')));
+        $this->drawnByAnEarlierVersion($file, 'theme-logo-image-earlier.svg');
+
+        $this->assertSame('90', (string) simplexml_load_string($this->stored((string) $this->logoUrl()))['width']);
+    }
+
+    #[Test]
+    public function any_other_logo_stored_by_an_earlier_version_is_kept(): void
+    {
+        $this->extend((new Extend\Theme())->logo($file = $this->png('logo.png', 800, 200)));
+        $this->drawnByAnEarlierVersion($file, 'theme-logo-image-earlier.webp');
+
+        $this->assertSame('theme-logo-image-earlier.webp', $this->file($this->logoUrl()));
     }
 
     #[Test]
