@@ -28,7 +28,8 @@ export default class LinkButton extends Button {
     const vdom = super.view(vnode);
 
     vdom.tag = Link;
-    vdom.attrs.active = String(vdom.attrs.active);
+    if (vdom.attrs.active) vdom.attrs['aria-current'] = 'page';
+    delete vdom.attrs.active;
     delete vdom.attrs.type;
 
     return vdom;

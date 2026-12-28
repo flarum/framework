@@ -24,4 +24,18 @@ describe('Link displays as expected', () => {
     );
     expect(link).toHaveElement('a');
   });
+
+  it('marks the active button link as the current page', () => {
+    const link = mq(m(LinkButton, { href: '/user', active: true }));
+
+    expect(link).toHaveElementAttr('a', 'aria-current', 'page');
+    expect(link).not.toHaveElement('a[active]');
+  });
+
+  it('does not mark an inactive button link as current', () => {
+    const link = mq(m(LinkButton, { href: '/user', active: false }));
+
+    expect(link).not.toHaveElement('a[aria-current]');
+    expect(link).not.toHaveElement('a[active]');
+  });
 });
