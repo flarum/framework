@@ -3,7 +3,7 @@ import app from 'flarum/forum/app';
 import Tag from 'ext:flarum/tags/common/models/Tag';
 import TagMention from '../../../src/forum/mentionables/TagMention';
 import HashMentionFormat from '../../../src/forum/mentionables/formats/HashMentionFormat';
-import { filterTagMentions, postFilterTagMentions, rejectTagMentionAfterQuote } from '../../../src/forum/utils/textFormatter';
+import { filterTagMentions, postFilterTagMentions, rejectTagMentionAfterQuote, rejectTagMentionInWord } from '../../../src/forum/utils/textFormatter';
 
 // The part of TextFormatter's JavaScript tag that the filters use.
 class ParsedTag {
@@ -107,4 +107,19 @@ describe('a # after a quote, as at the end of a mention by display name', () => 
   ])('%s is %s', (text, expected) => {
     expect(parse(text)).toBe(expected);
   });
+});
+
+test.each([
+  ['é#general', true],
+  ['日本語#general', true],
+  ['𝒳#general', true],
+  ['😀#general', false],
+  ['é #general', false],
+  ['#general', false],
+])('the preview treats the # in %s as part of a word when the server does', (text, invalid) => {
+  const tag = { invalid: false, getPos: () => text.indexOf('#'), invalidate: () => (tag.invalid = true) };
+
+  rejectTagMentionInWord(tag, text);
+
+  expect(tag.invalid).toBe(invalid);
 });

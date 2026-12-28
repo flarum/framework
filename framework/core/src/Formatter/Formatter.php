@@ -16,11 +16,13 @@ use Flarum\User\Guest;
 use Flarum\User\User;
 use Illuminate\Contracts\Cache\Repository;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Log\LoggerInterface;
 use s9e\TextFormatter\Configurator;
 use s9e\TextFormatter\Parser;
 use s9e\TextFormatter\Renderer;
 use s9e\TextFormatter\Unparser;
 use s9e\TextFormatter\Utils;
+use Throwable;
 
 class Formatter
 {
@@ -205,7 +207,10 @@ class Formatter
         $configurator->rendering->setEngine('PHP');
         $configurator->rendering->getEngine()->cacheDir = $this->cacheDir; // @phpstan-ignore-line
 
-        $configurator->enableJavaScript();
+        $configurator->javascript = new Preview\JavaScript($configurator);
+        $configurator->javascript->onUnsupportedTemplate = static function (string $tagName, Throwable $e): void {
+            resolve(LoggerInterface::class)->warning("The composer preview shows [$tagName] without its markup: ".$e->getMessage());
+        };
         $configurator->javascript->exports = ['preview'];
 
         $configurator->javascript->setMinifier('MatthiasMullieMinify')

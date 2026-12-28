@@ -78,6 +78,15 @@ export function rejectTagMentionAfterQuote(tag, text) {
   }
 }
 
+// The pattern's \B only knows about ASCII letters in JavaScript, so it lets é#general through.
+export function rejectTagMentionInWord(tag, text) {
+  const pos = tag.getPos();
+  const [before] = [...text.slice(Math.max(0, pos - 2), pos)].slice(-1);
+
+  // Without the ^, V8 can miss letters above U+FFFF (Chromium 156, Node 26).
+  if (/^[\p{L}\p{N}\p{Mn}\p{Pc}]$/u.test(before ?? '')) tag.invalidate();
+}
+
 export function filterTagMentions(tag) {
   if ('flarum-tags' in flarum.extensions) {
     const model = findMentionedTag(tag);

@@ -357,11 +357,35 @@ class ConfigureMentions
             ->setJS('function(tag, text) { return flarum.extensions["flarum-mentions"].rejectTagMentionAfterQuote(tag, text); }')
             ->addParameterByName('text');
 
+        // PHP's \B already knows about letters outside ASCII.
+        $tag->filterChain
+            ->prepend([static::class, 'dummyFilter'])
+            ->setJS('function(tag, text) { return flarum.extensions["flarum-mentions"].rejectTagMentionInWord(tag, text); }')
+            ->addParameterByName('text');
+
         $tag->filterChain
             ->append([static::class, 'dummyFilter'])
             ->setJS('function(tag) { return flarum.extensions["flarum-mentions"].postFilterTagMentions(tag); }');
 
-        $config->Preg->match(self::TAG_MENTION_WITH_SLUG_REGEX, $tagName);
+        // TextFormatter doesn't convert \p{M} to JavaScript, where \w only matches ASCII.
+        $regex = str_replace('_\p{L}\p{N}\p{M}', '\w\pM'.$this->wordCharacterRanges(), self::TAG_MENTION_WITH_SLUG_REGEX);
+
+        $config->Preg->match($regex, $tagName);
+    }
+
+    /**
+     * The letters, numbers and marks outside ASCII, up to U+FFFF, as ranges for a character class.
+     */
+    private function wordCharacterRanges(): string
+    {
+        $characters = implode('', array_map(mb_chr(...), [...range(0x80, 0xD7FF), ...range(0xE000, 0xFFFF)]));
+
+        preg_match_all('/[\p{L}\p{N}\p{M}]+/u', $characters, $matches);
+
+        return implode('', array_map(
+            fn (string $range): string => sprintf('\x{%04X}-\x{%04X}', mb_ord($range), mb_ord(mb_substr($range, -1))),
+            $matches[0]
+        ));
     }
 
     /**

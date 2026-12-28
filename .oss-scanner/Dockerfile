@@ -94,7 +94,6 @@ RUN composer create-project --no-install --no-scripts --no-progress 'flarum/flar
     && composer clear-cache \
     && chown -R www-data:www-data /opt/flarum
 
-# The installer only copies the icon fonts; `assets:publish` also publishes core's XSLT polyfill.
 # The PostgreSQL test role is a superuser, as CI's is: flarum/testing sets session_replication_role to load fixtures
 # without foreign key checks, which PostgreSQL allows only superusers. It reaches nothing but the loopback test database.
 RUN flarum-start \
