@@ -32,7 +32,7 @@ class ConfigureMentions
     // Slugs can hold joiners (U+200C, U+200D), which spell words in Persian and Indic scripts, and
     // can end in a spacing mark, which \b doesn't count as part of a word (#हिन्दी). The slug ends
     // where no letter, number, mark, joiner or underscore follows, and not on a hyphen.
-    public const TAG_MENTION_WITH_SLUG_REGEX = '/(?:[^“"]|^)\B#(?<slug>[-_\p{L}\p{N}\p{M}\x{200C}\x{200D}]*[_\p{L}\p{N}\p{M}\x{200C}\x{200D}])(?![_\p{L}\p{N}\p{M}\x{200C}\x{200D}])/ui';
+    public const TAG_MENTION_WITH_SLUG_REGEX = '/\B#(?<slug>[-_\p{L}\p{N}\p{M}\x{200C}\x{200D}]*[_\p{L}\p{N}\p{M}\x{200C}\x{200D}])(?![_\p{L}\p{N}\p{M}\x{200C}\x{200D}])/ui';
 
     /**
      * A group's or tag's icon: its uploaded image if it has one, otherwise its
@@ -351,6 +351,12 @@ class ConfigureMentions
             ->setJS('function(tag) { return flarum.extensions["flarum-mentions"].filterTagMentions(tag); }')
             ->addParameterByName('mentions');
 
+        // A lookbehind in the regex would do, but TextFormatter can't convert one to JavaScript.
+        $tag->filterChain
+            ->prepend([static::class, 'rejectTagMentionAfterQuote'])
+            ->setJS('function(tag, text) { return flarum.extensions["flarum-mentions"].rejectTagMentionAfterQuote(tag, text); }')
+            ->addParameterByName('text');
+
         $tag->filterChain
             ->append([static::class, 'dummyFilter'])
             ->setJS('function(tag) { return flarum.extensions["flarum-mentions"].postFilterTagMentions(tag); }');
@@ -380,6 +386,29 @@ class ConfigureMentions
         }
 
         return null;
+    }
+
+    public static function rejectTagMentionAfterQuote(FormatterTag $tag, string $text): void
+    {
+        if (static::isAfterQuote($text, $tag->getPos(), $tag->getAttribute('slug'))) {
+            $tag->invalidate();
+        }
+    }
+
+    /**
+     * Whether the # at $pos may end a mention by display name (@"Name"#p1, #1
+     * or #g1) that didn't resolve. Swedish and Finnish open quotes with ”, so
+     * after it only a slug shaped like one of those endings counts.
+     */
+    public static function isAfterQuote(string $text, int $pos, string $slug): bool
+    {
+        $before = substr($text, max(0, $pos - 3), min(3, $pos));
+
+        if (str_ends_with($before, '"') || str_ends_with($before, '“')) {
+            return true;
+        }
+
+        return str_ends_with($before, '”') && preg_match('/^[a-z]{0,3}[0-9]+$/i', $slug) === 1;
     }
 
     /**

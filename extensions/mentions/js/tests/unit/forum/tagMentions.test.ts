@@ -3,7 +3,7 @@ import app from 'flarum/forum/app';
 import Tag from 'ext:flarum/tags/common/models/Tag';
 import TagMention from '../../../src/forum/mentionables/TagMention';
 import HashMentionFormat from '../../../src/forum/mentionables/formats/HashMentionFormat';
-import { filterTagMentions, postFilterTagMentions } from '../../../src/forum/utils/textFormatter';
+import { filterTagMentions, postFilterTagMentions, rejectTagMentionAfterQuote } from '../../../src/forum/utils/textFormatter';
 
 // The part of TextFormatter's JavaScript tag that the filters use.
 class ParsedTag {
@@ -75,4 +75,36 @@ test('tags without a stored slug are mentioned by their slug', () => {
 
   expect(new TagMention(new HashMentionFormat()).replacement(tag)).toBe('#plain');
   expect(preview('plain').attributes).toMatchObject({ id: '8', slug: 'plain' });
+});
+
+describe('a # after a quote, as at the end of a mention by display name', () => {
+  function parse(text: string) {
+    const pos = text.lastIndexOf('#');
+    const tag = {
+      invalid: false,
+      getPos: () => pos,
+      getAttribute: () => text.slice(pos + 1),
+      invalidate: () => (tag.invalid = true),
+    };
+
+    rejectTagMentionAfterQuote(tag, text);
+
+    return tag.invalid ? 'rejected' : 'kept';
+  }
+
+  test.each([
+    ['#flarum', 'kept'],
+    ['About #flarum', 'kept'],
+    ['See (#flarum)', 'kept'],
+    ["Say '#flarum'", 'kept'],
+    ['@"Ghost"#p999', 'rejected'],
+    ['@“Ghost”#p999', 'rejected'],
+    ['Say “#flarum', 'rejected'],
+    ['Say "#flarum', 'rejected'],
+    ['Se ”#flarum', 'kept'],
+    ['@“Ghost”#g12', 'rejected'],
+    ['@“Ghost”#12', 'rejected'],
+  ])('%s is %s', (text, expected) => {
+    expect(parse(text)).toBe(expected);
+  });
 });
