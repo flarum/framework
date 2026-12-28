@@ -106,6 +106,13 @@ describe('UserListPage', () => {
     expect(page).toHaveElement('.UserListPage');
   });
 
+  test('columns() and actionItems() fail before the table has loaded', () => {
+    const page = new UserListPage();
+
+    expect(() => page.columns()).toThrow('before columns()');
+    expect(() => page.actionItems()).toThrow('before actionItems()');
+  });
+
   describe('columns', () => {
     const names = (out: any) => out.find('thead th').map((header: Element) => header.getAttribute('data-column-name'));
 

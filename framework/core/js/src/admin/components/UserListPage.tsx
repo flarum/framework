@@ -1,24 +1,16 @@
 import Mithril from 'mithril';
-import dayjs from 'dayjs';
 
 import app from '../../admin/app';
-
-import Button from '../../common/components/Button';
-
-import listItems from '../../common/helpers/listItems';
 
 import type User from '../../common/models/User';
 import type { IPageAttrs } from '../../common/components/Page';
 import type ModalManagerState from '../../common/states/ModalManagerState';
 
 import ItemList from '../../common/utils/ItemList';
-import extractText from '../../common/utils/extractText';
 import AdminPage from './AdminPage';
 import CreateUserModal from './CreateUserModal';
-import Icon from '../../common/components/Icon';
 import type ResourceDefinition from '../../common/resource/ResourceDefinition';
 import type ResourceListState from '../../common/resource/ResourceListState';
-import type { Field } from '../../common/resource/types';
 import LoadingIndicator from '../../common/components/LoadingIndicator';
 import type { ColumnData as ResourceColumnData } from './resource/ResourceTable';
 import type UserListTable from './UserListTable';
@@ -36,15 +28,13 @@ const loadEditUserModal = () => import('../../common/components/EditUserModal');
 export default class UserListPage extends AdminPage {
   protected definition!: ResourceDefinition<User>;
 
-  protected list!: ResourceListState<User>;
+  list!: ResourceListState<User>;
 
-  protected table: UserListTable | null = null;
+  table: UserListTable | null = null;
 
   protected Table: typeof UserListTable | null = null;
 
-  private descriptorFields: ItemList<Field<User>> | null = null;
-
-  protected shownEmails = new Set<string>();
+  shownEmails = new Set<string>();
 
   /**
    * This page's array of users.
@@ -87,27 +77,14 @@ export default class UserListPage extends AdminPage {
         definition={this.definition}
         state={this.list}
         className="UserListPage-table"
-        columns={this.tableColumns()}
-        createUser={() => this.showCreateModal()}
-        editUser={(user: User) => this.showEditModal(user)}
-        actionItems={() => this.actionItems()}
-        ontable={(table: UserListTable) => (this.table = table)}
+        columns={UserListTable.mergeColumns(this.columns(), this.table?.fields ?? null)}
+        page={this}
       />,
     ];
   }
 
   actionItems(): ItemList<Mithril.Children> {
-    const items = new ItemList<Mithril.Children>();
-
-    items.add(
-      'createUser',
-      <Button className="Button Button--primary UserListPage-createUserBtn" icon="fas fa-user-plus" onclick={() => this.showCreateModal()}>
-        {app.translator.trans('core.admin.users.create_user_button')}
-      </Button>,
-      -100
-    );
-
-    return items;
+    return this.loadedTable('actionItems').pageActionItems(this);
   }
 
   /** Shown with an `onCreated(user)` callback. */
@@ -130,170 +107,18 @@ export default class UserListPage extends AdminPage {
    *
    * Optional keys: see `ColumnData` in `resource/ResourceTable`.
    *
-   * See `UserListPage.tsx` for examples.
+   * See `UserListTable.tsx` for examples.
    */
   columns(): ItemList<ColumnData> {
-    const columns = new ItemList<ColumnData>();
+    return this.loadedTable('columns').pageColumns(this);
+  }
 
-    columns.add(
-      'id',
-      {
-        name: app.translator.trans('core.admin.users.grid.columns.user_id.title'),
-        content: (user: User) => user.id() ?? null,
-        toggleable: false,
-      },
-      100
-    );
-
-    columns.add(
-      'username',
-      {
-        name: app.translator.trans('core.admin.users.grid.columns.username.title'),
-        content: (user: User) => {
-          const profileUrl = `${app.forum.attribute('baseUrl')}/u/${user.slug()}`;
-
-          return (
-            <a
-              target="_blank"
-              href={profileUrl}
-              title={extractText(app.translator.trans('core.admin.users.grid.columns.username.profile_link_tooltip', { username: user.username() }))}
-            >
-              {user.username()}
-            </a>
-          );
-        },
-        sort: 'username',
-        toggleable: false,
-      },
-      90
-    );
-
-    columns.add(
-      'displayName',
-      {
-        name: app.translator.trans('core.admin.users.grid.columns.display_name.title'),
-        content: (user: User) => user.displayName(),
-        // The display names of flarum/nicknames can contain zero-width spaces.
-        csv: (user: User) => user.displayName().replace(/\u200B/g, ''),
-      },
-      85
-    );
-
-    columns.add(
-      'joinDate',
-      {
-        name: app.translator.trans('core.admin.users.grid.columns.join_time.title'),
-        content: (user: User) => (
-          <span className="UserList-joinDate" title={user.joinTime()}>
-            {app.translator.formatDateTime(dayjs(user.joinTime()), 'core.lib.datetime_formats.userListJoinDate')}
-          </span>
-        ),
-        sort: 'joinedAt',
-        csv: (user: User) => user.joinTime()?.toISOString() ?? null,
-      },
-      80
-    );
-
-    columns.add(
-      'groupBadges',
-      {
-        name: app.translator.trans('core.admin.users.grid.columns.group_badges.title'),
-        content: (user: User) => {
-          const badges = user.badges().toArray();
-
-          if (badges.length) {
-            return <ul className="DiscussionHero-badges badges">{listItems(badges)}</ul>;
-          } else {
-            return app.translator.trans('core.admin.users.grid.columns.group_badges.no_badges');
-          }
-        },
-        csv: (user: User) =>
-          (user.groups() || [])
-            .filter(Boolean)
-            .map((group) => group!.nameSingular())
-            .join('; '),
-      },
-      70
-    );
-
-    columns.add(
-      'emailAddress',
-      {
-        name: app.translator.trans('core.admin.users.grid.columns.email.title'),
-        content: (user: User) => {
-          const shown = this.shownEmails.has(user.id()!);
-          const setEmailVisibility = (visible: boolean) => {
-            if (visible) this.shownEmails.add(user.id()!);
-            else this.shownEmails.delete(user.id()!);
-          };
-
-          return (
-            <div className="UserList-email" key={user.id()} data-email-shown={`${shown}`}>
-              <span className="UserList-emailAddress" aria-hidden={shown ? undefined : 'true'} onclick={() => setEmailVisibility(true)}>
-                {user.email()}
-              </span>
-              <button
-                onclick={() => setEmailVisibility(!shown)}
-                className="Button Button--text UserList-emailIconBtn"
-                type="button"
-                title={extractText(
-                  app.translator.trans(
-                    shown ? 'core.admin.users.grid.columns.email.visibility_hide' : 'core.admin.users.grid.columns.email.visibility_show'
-                  )
-                )}
-              >
-                <Icon name={shown ? 'far fa-eye fa-fw' : 'far fa-eye-slash fa-fw'} className="icon" />
-              </button>
-            </div>
-          );
-        },
-        csv: (user: User) => user.email() ?? '',
-      },
-      70
-    );
-
-    // Only meaningful when the active mail driver can actually report bounces.
-    // With drivers that can't (e.g. SMTP/Sendmail), every user would read the
-    // same and imply monitoring that isn't happening — so we omit the column.
-    if (app.forum.attribute('mailDriverSupportsBounceReporting')) {
-      columns.add(
-        'emailBounced',
-        {
-          name: app.translator.trans('core.admin.users.grid.columns.email_bounced.title'),
-          content: (user: User) => {
-            const bouncedAt = user.emailBouncedAt();
-
-            if (!bouncedAt) {
-              // Absence of a reported bounce — NOT a positive "delivered"
-              // signal, so we render a neutral dash rather than "OK".
-              return <span className="UserList-emailDelivery-ok">—</span>;
-            }
-
-            return (
-              <span className="UserList-emailDelivery-bounced" title={dayjs(bouncedAt).format('LLL')}>
-                {user.emailBounceReason() || app.translator.trans('core.admin.users.grid.columns.email_bounced.bounced')}
-                {' — '}
-                {dayjs(bouncedAt).fromNow()}
-              </span>
-            );
-          },
-        },
-        65
-      );
+  protected loadedTable(caller: string): typeof UserListTable {
+    if (!this.Table) {
+      throw new Error(`UserListPage: wait for the table to load before ${caller}().`);
     }
 
-    columns.add(
-      'userActions',
-      {
-        name: <span className="visually-hidden">{app.translator.trans('core.admin.users.grid.columns.user_actions.title')}</span>,
-        content: (user: User) => this.table?.rowActionsMenu(user, this.userActionItems(user)) ?? null,
-        className: 'ResourceTable-actions',
-        toggleable: false,
-      },
-      -90
-    );
-
-    return columns;
+    return this.Table;
   }
 
   userActionItems(user: User): ItemList<Mithril.Children> {
@@ -329,24 +154,5 @@ export default class UserListPage extends AdminPage {
    */
   goToPage(page: number) {
     this.loadPage(page - 1);
-  }
-
-  private showCreateModal(): void {
-    app.modal.show(this.createModal(), {
-      onCreated: () => this.loadPage(this.list.currentPage() - 1),
-    });
-  }
-
-  private showEditModal(user: User): void {
-    app.modal.show(this.editModal(user), {
-      user,
-      onsaved: () => m.redraw(),
-    });
-  }
-
-  private tableColumns(): ItemList<ColumnData> {
-    if (this.definition.descriptor) this.descriptorFields ??= this.definition.fields();
-
-    return this.Table!.mergeColumns(this.columns(), this.descriptorFields);
   }
 }
