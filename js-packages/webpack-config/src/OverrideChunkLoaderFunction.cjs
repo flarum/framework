@@ -6,6 +6,7 @@
  * registry which extension is asking (flarum/framework#5027).
  */
 const path = require('path');
+const { RuntimeGlobals } = require('webpack');
 const extensionId = require('./extensionId.cjs');
 
 class OverrideChunkLoaderFunction {
@@ -28,10 +29,15 @@ class OverrideChunkLoaderFunction {
         );
       });
 
-      // log webpack runtime after the final code, the hook isn't requireEnsure
+      // Core needs the runtime to load this build's chunks for other extensions,
+      // before the bundle has necessarily required any module of its own.
       if (namespace !== 'core') {
-        compilation.mainTemplate.hooks.require.tap('OverrideChunkLoaderFunction', (source) => {
-          return 'flarum.reg._webpack_runtimes["' + namespace + '"] ||= __webpack_require__;' + source;
+        compilation.mainTemplate.hooks.requireExtensions.tap('OverrideChunkLoaderFunction', (source, chunk) => {
+          const requirements = compilation.chunkGraph.getTreeRuntimeRequirements(chunk);
+
+          if (!requirements.has(RuntimeGlobals.ensureChunk)) return source;
+
+          return source + '\nflarum.reg._webpack_runtimes[' + JSON.stringify(namespace) + '] ||= __webpack_require__;';
         });
       }
     });
