@@ -86,6 +86,12 @@ describe('routeInternalLinks', () => {
     expect(click('#setup')).toEqual({ routed: null, prevented: false });
   });
 
+  it('leaves a fragment containing a second hash to the browser', () => {
+    expect(window.location.href.endsWith('#setup#appendix')).toBe(false);
+
+    expect(click('#setup#appendix')).toEqual({ routed: null, prevented: false });
+  });
+
   it('lets a modified click open a new tab', () => {
     expect(click(`${ORIGIN}/d/123-the-slug`, { metaKey: true })).toEqual({ routed: null, prevented: false });
   });
