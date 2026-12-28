@@ -30,8 +30,13 @@ beforeAll(() => {
   app.translator.addTranslations(flatten(jsYaml.load(readFileSync(resolve(testDir, '../../../../../resources/locale/en.yml'), 'utf8'))) as any);
 });
 
-function fieldsForStatus(status: string, reason: string | null = null, processedAt: Date | null = null) {
-  const request = { id: () => '1', status: () => status, reason: () => reason, processedAt: () => processedAt };
+let nextId = 100;
+
+function fieldsForStatus(status: string, reason: string | null = null, processedAt: string | null = null) {
+  const request = app.store.createRecord<ErasureRequest>('user-erasure-requests', {
+    id: String(nextId++),
+    attributes: { status, reason, processedAt },
+  });
   const modal = {
     user: { erasureRequest: () => request },
     reason: Stream(''),
@@ -80,8 +85,8 @@ describe('RequestErasureModal', () => {
   it('shows the request form for cancelled, processed, and completed manual requests', () => {
     for (const [status, processedAt] of [
       ['cancelled', null],
-      ['processed', new Date()],
-      ['manual', new Date()],
+      ['processed', '2026-12-01T00:00:00+00:00'],
+      ['manual', '2026-12-01T00:00:00+00:00'],
     ] as const) {
       const items = fieldsForStatus(status, null, processedAt);
       expect(items.has('status')).toBe(false);
