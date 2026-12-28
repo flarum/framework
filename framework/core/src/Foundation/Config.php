@@ -53,7 +53,7 @@ readonly class Config implements ArrayAccess
     {
         $lifetime = $this->data['session']['tokens'][$type] ?? null;
 
-        if (! is_numeric($lifetime) || $lifetime < 0) {
+        if (! is_numeric($lifetime) || $lifetime < 0 || ($lifetime > 0 && (int) $lifetime === 0)) {
             return null;
         }
 
@@ -67,7 +67,7 @@ readonly class Config implements ArrayAccess
     {
         $lifetime = $this->data['session']['lifetime'] ?? null;
 
-        if (! is_numeric($lifetime) || $lifetime <= 0) {
+        if (! is_numeric($lifetime) || (int) $lifetime <= 0) {
             return null;
         }
 

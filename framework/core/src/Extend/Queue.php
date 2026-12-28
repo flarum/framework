@@ -44,7 +44,7 @@ class Queue implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        if (empty($this->routes)) {
+        if ($this->routes === []) {
             return;
         }
 

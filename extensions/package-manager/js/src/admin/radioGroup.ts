@@ -11,11 +11,13 @@
 export function radioKeyTarget(key: string, index: number, count: number): number | null {
   if (count < 1) return null;
 
+  const isRtl = document.documentElement.dir === 'rtl';
+
   switch (key) {
-    case 'ArrowRight':
+    case isRtl ? 'ArrowLeft' : 'ArrowRight':
     case 'ArrowDown':
       return (index + 1) % count;
-    case 'ArrowLeft':
+    case isRtl ? 'ArrowRight' : 'ArrowLeft':
     case 'ArrowUp':
       return (index - 1 + count) % count;
     case 'Home':

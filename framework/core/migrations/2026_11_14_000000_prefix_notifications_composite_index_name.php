@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Builder;
 
 // Gives installs from 2.0 the index name 2026_03_25_000000 now creates.
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $connection = $schema->getConnection();
 
         // Only PostgreSQL and SQLite share index names between installs in one
@@ -29,7 +29,7 @@ return [
 
         foreach ($schema->getIndexes('notifications') as $index) {
             if ($index['columns'] === $columns && strtolower($index['name']) !== $name) {
-                $schema->table('notifications', function (Blueprint $table) use ($index, $name) {
+                $schema->table('notifications', function (Blueprint $table) use ($index, $name): void {
                     $table->renameIndex($index['name'], $name);
                 });
             }
@@ -37,6 +37,6 @@ return [
     },
 
     // 2026_03_25_000000 owns the index, and drops it under whichever name it has.
-    'down' => function () {
+    'down' => function (): void {
     }
 ];

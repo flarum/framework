@@ -23,10 +23,10 @@ class ScopeFlagVisibility
     public function __invoke(User $actor, Builder $query): void
     {
         $query
-            ->whereHas('post', function (Builder $query) use ($actor) {
+            ->whereHas('post', function (Builder $query) use ($actor): void {
                 $query->whereVisibleTo($actor);
             })
-            ->where(function (Builder $query) use ($actor) {
+            ->where(function (Builder $query) use ($actor): void {
                 if ($this->extensions->isEnabled('flarum-tags')) {
                     $query
                         ->select('flags.*')

@@ -16,7 +16,7 @@ class ScopeDialogMessageVisibility
 {
     public function __invoke(User $actor, Builder $query): void
     {
-        $query->whereHas('dialog', function (Builder $query) use ($actor) {
+        $query->whereHas('dialog', function (Builder $query) use ($actor): void {
             $query->whereVisibleTo($actor);
         });
     }

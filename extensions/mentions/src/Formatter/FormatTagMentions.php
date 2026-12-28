@@ -9,6 +9,7 @@
 
 namespace Flarum\Mentions\Formatter;
 
+use Flarum\Http\SlugManager;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Tags\Tag;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,7 +23,8 @@ class FormatTagMentions
     use LooksUpMentionedModels;
 
     public function __construct(
-        private readonly TranslatorInterface $translator
+        private readonly TranslatorInterface $translator,
+        private readonly SlugManager $slugManager
     ) {
     }
 
@@ -48,7 +50,8 @@ class FormatTagMentions
             if ($tag) {
                 $attributes['deleted'] = false;
                 $attributes['tagname'] = $tag->name;
-                $attributes['slug'] = $tag->slug;
+                // Encoded, because a tag's slug can hold characters such as # and ?, and the template links to it as it is.
+                $attributes['slug'] = rawurlencode($this->slugManager->forResource(Tag::class)->toSlug($tag));
                 $attributes['color'] = $tag->color ?? '';
                 $attributes['icon'] = $tag->icon ?? '';
                 $attributes['iconimage'] = $tag->icon_image_url ?? '';

@@ -30,7 +30,7 @@ use PHPUnit\Framework\TestCase;
  * Laravel's Worker fails the redelivered job, whenever that is. It fails the run
  * only when nothing else has it in hand.
  */
-class QueueRedeliveryTest extends TestCase
+final class QueueRedeliveryTest extends TestCase
 {
     public function test_a_job_redelivered_after_its_worker_died_mid_swap_leaves_the_run_to_recovery(): void
     {

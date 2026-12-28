@@ -10,18 +10,14 @@
 namespace Flarum\ExtensionManager\Console;
 
 use Flarum\Console\AbstractCommand;
-use Flarum\ExtensionManager\Apply\Swapping;
+use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Host\Capability;
-use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Plan\Nightly;
 use Flarum\ExtensionManager\Plan\Repin;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
-use Flarum\ExtensionManager\Run\StartLock;
-use Flarum\ExtensionManager\Run\StartLockUnwritable;
 use Flarum\ExtensionManager\Run\StepRunner;
-use Flarum\ExtensionManager\Work\PendingUndo;
-use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
@@ -79,7 +75,10 @@ class UpdateCommand extends AbstractCommand
         protected Paths $paths,
         protected RunStore $runs,
         protected StepRunner $runner,
+        protected RunStarter $starter,
         protected ClientInterface $http,
+        protected UpdateCheck $updates,
+        protected Capability $capability,
     ) {
         parent::__construct();
     }
@@ -125,7 +124,7 @@ class UpdateCommand extends AbstractCommand
         }
 
         if ($all) {
-            $named = array_keys((array) ($this->check()->current($this->paths->base.'/composer.lock')['updates'] ?? []));
+            $named = array_keys((array) ($this->updates->current($this->paths->base.'/composer.lock')['updates'] ?? []));
 
             if ($named === []) {
                 /*
@@ -134,7 +133,7 @@ class UpdateCommand extends AbstractCommand
                  */
                 $this->info('Everything the last check knows about is already up to date.');
 
-                if ($this->check()->isStale()) {
+                if ($this->updates->isStale()) {
                     $this->info('That check is no longer fresh, though — run extension-manager:check --force first.');
                 }
 
@@ -149,8 +148,7 @@ class UpdateCommand extends AbstractCommand
         }
 
         foreach ($named as $package) {
-            // The only value here that reaches a command line.
-            if (! preg_match('#^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$#', $package)) {
+            if (! RunStarter::isPackageName($package)) {
                 $this->error("That is not a package name: $package");
 
                 return 1;
@@ -169,7 +167,7 @@ class UpdateCommand extends AbstractCommand
             return 1;
         }
 
-        if ((new Capability($this->translator, $this->paths->base, \Flarum\ExtensionManager\Host\PhpBinary::forStorage($this->translator, $this->paths->storage), $this->paths->storage.'/.composer'))->resolveTier() === Capability::NONE) {
+        if ($this->capability->resolveTier() === Capability::NONE) {
             $this->error('This host does not have enough memory for Composer to work out what an update involves. '
                 .'Nothing was started. Ask your host to raise memory_limit to 256 MB and try again.');
 
@@ -188,7 +186,7 @@ class UpdateCommand extends AbstractCommand
             return 1;
         }
 
-        $repinner = new Repin($this->paths->base.'/composer.json', $this->storagePath('updates.json'));
+        $repinner = new Repin($this->paths->base.'/composer.json', $this->updates);
         $pins = $repinner->pins($named);
 
         if (array_diff_key($repinner->pinned($named), $pins) !== []) {
@@ -255,75 +253,20 @@ class UpdateCommand extends AbstractCommand
     }
 
     /**
-     * Create the run under the installation-wide start lock, checking again
-     * inside it that nothing else started meanwhile: the screen and this
-     * command can be pressed at the same moment. See Run\StartLock.
-     *
      * @param list<string> $packages
      * @param array<string,string> $repin
      */
     protected function start(array $packages, array $repin): ?Run
     {
-        $lock = new StartLock(StorageDir::of($this->paths->storage).'/locks');
-
         try {
-            $held = ! $lock->acquire();
-        } catch (StartLockUnwritable $e) {
-            $this->error("Could not create the update lock in {$e->path}. Make sure the user running this command can write to that folder. Nothing was started.");
+            return $this->starter->start($packages, 'update', $repin);
+        } catch (RefusedException $e) {
+            $this->error($e->getMessage());
 
             return null;
-        }
-
-        if ($held) {
-            $this->error('Another update is starting right now. Nothing was started.');
-
-            return null;
-        }
-
-        try {
-            // As StartController: only the latest run's undo is ever finished.
-            if (($unfinished = PendingUndo::refusal($this->translator, $this->runs->latest(), $this->paths)) !== null) {
-                $this->error($unfinished);
-
-                return null;
-            }
-
-            $existing = $this->runs->latest();
-
-            if ($existing !== null && ! $existing->isFinished()) {
-                $this->error('An update is already in progress. Drive it with --resume, or abandon it on the Extension Manager screen. Nothing was started.');
-
-                return null;
-            }
-
-            // A swap still being finished or put back (only web requests are guarded): a new run would take its marker over.
-            if (Swapping::present($this->paths->vendor)) {
-                $this->error('An earlier update stopped while it was moving files, and has not been finished or put back yet. Open the forum once so it can settle it, then try again. Nothing was started.');
-
-                return null;
-            }
-
-            // What a failed run could not put back itself; see SavedManifests.
-            if ($existing !== null) {
-                SavedManifests::afterFailedRun($existing, (new WorkDir($this->translator, $this->paths->storage, $existing->id))->root(), $this->paths->base);
-            }
-
-            $id = 'r'.date('Ymd-His').'-'.bin2hex(random_bytes(3));
-            (new WorkDir($this->translator, $this->paths->storage, $id))->create()->remember($packages, 'update', $repin);
-
-            return $this->runner->begin($id);
-        } finally {
-            $lock->release();
         }
     }
 
-    /**
-     * Take over a run somebody else started.
-     *
-     * Worth having on its own: a run left behind by a browser tab that was
-     * closed, or by a worker that died, is exactly the state that used to need
-     * someone to know what a work directory was.
-     */
     /**
      * Finish a run in a fresh process, after this one replaced its own code.
      */
@@ -367,11 +310,22 @@ class UpdateCommand extends AbstractCommand
          * hand-over below finishes: run --resume, and the new code completes it.
          */
         if ($run->state === Run::FAILED && $run->phase === 'finalise') {
-            $run = $run->finalising(time(), "Retrying Finishing up from its first step, after: {$run->error}");
-            $this->runs->save($run);
-            $this->info("Retrying {$run->id} from the start of Finishing up.");
+            try {
+                $retried = $this->starter->retryFinishing($run, "Retrying Finishing up from its first step, after: {$run->error}");
+            } catch (RefusedException $e) {
+                $this->error($e->getMessage());
 
-            return $this->pump($run);
+                return 1;
+            }
+
+            if ($retried !== null) {
+                $this->info("Retrying {$run->id} from the start of Finishing up.");
+
+                return $this->pump($retried);
+            }
+
+            // Undone or retried by somebody else since it was read, or a newer run has started: that one is not ours.
+            $run = $this->runs->load($run->id) ?? $run;
         }
 
         if ($run->isFinished()) {
@@ -472,8 +426,18 @@ class UpdateCommand extends AbstractCommand
         }
 
         $this->error("Failed at {$run->errorStep}: {$run->error}");
-        $this->error("Nothing was rolled back automatically. Roll {$run->id} back from the Extension Manager screen, "
-            .'or fix the cause and run this again.');
+
+        // The same answer the screen and the rollback request go by.
+        $refusal = $this->runs->whyNotUndoable($run);
+
+        if ($this->runs->undoable($run)) {
+            $this->error("Nothing was rolled back automatically. Roll {$run->id} back from the Extension Manager screen, "
+                .'or fix the cause and run this again.');
+        } elseif ($refusal === null || $refusal->getType() === 'nothing_to_roll_back') {
+            $this->error('Nothing was changed, so there is nothing to undo. Fix the cause above, then run this again.');
+        } else {
+            $this->error($refusal->getMessage());
+        }
 
         return 1;
     }
@@ -568,17 +532,7 @@ class UpdateCommand extends AbstractCommand
      */
     protected function recheck(): void
     {
-        $this->check()->refreshSite($this->translator, $this->paths->base);
-    }
-
-    protected function check(): UpdateCheck
-    {
-        return new UpdateCheck($this->storagePath('updates.json'), $this->http);
-    }
-
-    protected function storagePath(string $file): string
-    {
-        return StorageDir::of($this->paths->storage).'/'.$file;
+        $this->updates->refreshSite($this->translator, $this->paths->base);
     }
 
     /**

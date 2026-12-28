@@ -25,7 +25,7 @@ class RemoveFlagWhenApproved
             return;
         }
 
-        $event->post->afterSave(function (Post $post) use ($event) {
+        $event->post->afterSave(function (Post $post) use ($event): void {
             if (! $post->is_approved) {
                 return;
             }

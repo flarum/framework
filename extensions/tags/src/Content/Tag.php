@@ -15,6 +15,7 @@ use Flarum\Frontend\Document;
 use Flarum\Http\Exception\RouteNotFoundException;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
+use Flarum\Http\UrlGenerator;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Tags\Tag as TagModel;
 use Flarum\Tags\TagRepository;
@@ -30,7 +31,8 @@ class Tag
         protected TagRepository $tags,
         protected TranslatorInterface $translator,
         protected SlugManager $slugger,
-        protected DiscussionResource $resource
+        protected DiscussionResource $resource,
+        protected UrlGenerator $url
     ) {
     }
 
@@ -39,7 +41,8 @@ class Tag
         $queryParams = $request->getQueryParams();
         $actor = RequestUtil::getActor($request);
 
-        $slug = Arr::pull($queryParams, 'slug');
+        // Route parameters are still percent-encoded.
+        $slug = rawurldecode(Arr::pull($queryParams, 'slug'));
         $sort = Arr::pull($queryParams, 'sort');
         $q = Arr::pull($queryParams, 'q', '');
         $page = max(1, intval(Arr::pull($queryParams, 'page')));
@@ -64,7 +67,8 @@ class Tag
         $params = [
             'sort' => $sort && isset($sortMap[$sort]) ? $sortMap[$sort] : '',
             'filter' => [
-                'tag' => "$slug"
+                // The filter splits its value on commas and strips quotes, so a slug with either stays encoded.
+                'tag' => strpbrk($slug, ',"') !== false ? rawurlencode($slug) : $slug
             ],
             'page' => ['number' => $page]
         ];
@@ -96,8 +100,18 @@ class Tag
         } else {
             $document->meta['description'] = $this->translator->trans('flarum-tags.forum.tag.meta_description_text', ['{tag}' => $tag->name]);
         }
-        $document->content = $this->view->make('tags::frontend.content.tag', compact('apiDocument', 'page', 'tag'));
+
+        // Encoded, because a slug can contain URL syntax such as "#", and because
+        // Document can't add the page number to a URL that isn't plain ASCII.
+        $tagUrl = $this->url->to('forum')->route('tag', [
+            'slug' => rawurlencode($this->slugger->forResource(TagModel::class)->toSlug($tag))
+        ]);
+
+        $document->content = $this->view->make('tags::frontend.content.tag', ['apiDocument' => $apiDocument, 'page' => $page, 'tag' => $tag, 'tagUrl' => $tagUrl]);
         $document->payload['apiDocument'] = $apiDocument;
+        $document->canonicalUrl = $tagUrl;
+        $document->page = $page;
+        $document->hasNextPage = isset($apiDocument->links->next);
 
         return $document;
     }
@@ -119,7 +133,7 @@ class Tag
                 ->withQueryParams([
                     'include' => 'children,children.parent,parent,parent.children.parent'
                 ])
-                ->get("/tags/$slug")
+                ->get('/tags/'.rawurlencode($slug))
                 ->getBody()
         );
     }

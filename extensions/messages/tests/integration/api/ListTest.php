@@ -126,7 +126,17 @@ class ListTest extends TestCase
         ];
     }
 
-    public function test_can_list_near_accessible_dialog_messages(): void
+    public static function nearPages(): array
+    {
+        return [
+            'in the middle' => [10, null, 19],
+            'the first message' => [1, null, 10],
+            'one message a page' => [10, 1, 1],
+        ];
+    }
+
+    #[DataProvider('nearPages')]
+    public function test_can_list_near_accessible_dialog_messages(int $near, ?int $limit, int $expectedCount): void
     {
         $messages = [];
 
@@ -153,7 +163,7 @@ class ListTest extends TestCase
                 'authenticatedAs' => 3,
             ])->withQueryParams([
                 'include' => 'dialog',
-                'page' => ['near' => 10],
+                'page' => array_filter(['near' => $near, 'limit' => $limit]),
                 'filter' => ['dialog' => 200],
             ]),
         );
@@ -168,6 +178,7 @@ class ListTest extends TestCase
         $prettyJson = json_encode(json_decode($json), JSON_PRETTY_PRINT);
 
         $this->assertEquals(40, $this->database()->table('dialog_messages')->count());
-        $this->assertCount(19, $data, $prettyJson);
+        $this->assertCount($expectedCount, $data, $prettyJson);
+        $this->assertContains($near, array_column(array_column($data, 'attributes'), 'number'), $prettyJson);
     }
 }

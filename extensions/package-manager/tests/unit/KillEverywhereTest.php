@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
  * of a swap, a put-back and an undo. See tests/fixtures/kill-everywhere.php,
  * which can also be run by hand for longer sweeps.
  */
-class KillEverywhereTest extends TestCase
+final class KillEverywhereTest extends TestCase
 {
     /** @var array<string, array{0: resource, 1: resource}> */
     private static array $running = [];

@@ -46,7 +46,7 @@ class AddAssetsRevisionHeaderTest extends TestCase
             [m::mock(Container::class), $revision]
         )->shouldAllowMockingProtectedMethods();
 
-        $middleware->shouldReceive('recompileDirtyAssets')->once()->andReturnUsing(function () use (&$order) {
+        $middleware->shouldReceive('recompileDirtyAssets')->once()->andReturnUsing(function () use (&$order): void {
             $order[] = 'rebuild';
         });
 

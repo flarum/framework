@@ -28,7 +28,7 @@ use ReflectionClass;
  * These are the paid ones. Before this, they came back "uncheckable" on every
  * run and their owner was never told a newer version existed.
  */
-class PrivateIndexTest extends TestCase
+final class PrivateIndexTest extends TestCase
 {
     private string $dir;
 
@@ -190,7 +190,6 @@ class PrivateIndexTest extends TestCase
     {
         $index = $this->index([]);
 
-        $method = (new ReflectionClass($index))->getMethod('fetchIndex');
         $parsed = $this->parse($index, [
             'packages' => [
                 'vendor/paid' => ['1.0.0' => ['version' => '1.0.0'], '1.1.0' => ['version' => '1.1.0']],

@@ -103,7 +103,7 @@ class LoginFailedTest extends TestCase
     protected function logIn(string $identification, string $password, int $status = 401): void
     {
         $this->sendForumCsrfRequest('POST', '/api/token', [
-            'json' => compact('identification', 'password'),
+            'json' => ['identification' => $identification, 'password' => $password],
         ], $status);
     }
 }

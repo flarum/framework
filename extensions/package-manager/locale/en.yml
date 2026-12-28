@@ -4,7 +4,6 @@ flarum-extension-manager:
   admin:
     actions:
       add: Add
-      cancel: Cancel
       remove: Remove
       save: Save
 
@@ -25,7 +24,6 @@ flarum-extension-manager:
         title: Find extensions
         search: Search Packagist for a Flarum extension
         search_button: Search
-        searching: Searching…
         hint: >-
           Flarum extensions published on Packagist, most widely used first. Abandoned ones only appear when you search.
         # Against the version this forum RUNS, not against "Flarum 2". A forum on
@@ -38,7 +36,6 @@ flarum-extension-manager:
         server_error: >-
           The search could not be run. Packagist may be unreachable from this server.
         show_more: Show more
-        loading_more: Loading…
         open_packagist: "{name} on Packagist"
         tabs:
           label: Show
@@ -140,34 +137,26 @@ flarum-extension-manager:
       some_newer: "{count, plural, one {# extension has} other {# extensions have}} a newer version."
       core_newer: Flarum itself has a newer version.
       some_newer_and_core: "{count, plural, one {# extension has} other {# extensions have}} a newer version. So does Flarum itself."
-      # {summary} is one of the four lines above; {when} is one of the "ago" strings below.
+      # {summary} is one of the four lines above; {when} is a time such as "2 hours ago".
       check_line: >-
         <b>{summary}</b> Checked {when}.{uncheckable, plural, =0 {} other { # could not be checked — no repository this forum knows about lists them.}}{tracking, plural, =0 {} other { # track a branch, so there is no version to compare.}}
       check_now: Check now
       check_for_updates: Check for updates
       check_overdue: Check for updates to get the latest security fixes and features for your extensions.
-      checking: Checking…
       update_all: "Update all {count}"
-      starting: Starting…
-      ago:
-        minutes: "{count, plural, one {# minute} other {# minutes}} ago"
-        hours: "{count, plural, one {# hour} other {# hours}} ago"
-        days: "{count, plural, one {# day} other {# days}} ago"
 
       # On the dashboard.
       banner:
         title: "{count, plural, one {# package has} other {# packages have}} a newer version"
-        # {checked} is "yes" when there has been a check; {when} is one of the "ago" strings.
+        # {checked} is "yes" when there has been a check; {when} is a time such as "2 hours ago".
         details: >-
           That does not always mean you can install it — what else has to change, and
           whether anything blocks it, is worked out when you ask.{checked, select, yes { Last checked {when}.} other {}}{uncheckable, plural, =0 {} one { # package could not be checked at all.} other { # packages could not be checked at all.}}
         more: "and {count} more"
         open: Take a look
-        dismiss: Not now
 
       flarum: Flarum itself
       core:
-        loading: Checking Flarum…
         running: "This forum runs Flarum {version}."
         current: No newer Flarum has been published since the last check.
         update_to: "Update Flarum to {version}"
@@ -263,12 +252,12 @@ flarum-extension-manager:
         assets: Publishing assets
         caches: Clearing caches
         code_cache: Clearing PHP's code cache
+        other_extensions: Letting other extensions finish
         check_the_site_again: Checking the site again
         tidy_the_trash: Tidying old copies
       failed_at: "It stopped during: {step}"
       failed_at_step: "It stopped during: {phase} → {step}"
       roll_back: Undo this update
-      rolling_back: Undoing…
       roll_back_confirm_title: Undo this update?
       roll_back_confirm_button: Undo
       roll_back_confirm: >-
@@ -320,7 +309,6 @@ flarum-extension-manager:
       stop_confirm: >-
         It has not changed any of the forum's files yet, and composer.json and
         composer.lock go back to how they were.
-      stopping: Stopping…
       stop_failed: The update could not be stopped.
 
     composer:
@@ -340,6 +328,7 @@ flarum-extension-manager:
         no_match: "No repository matches “{query}”."
         open: Open in a new tab
         remove_named: "Remove {name}?"
+        remove_confirm: Composer will stop looking here, so it can no longer install or update packages that come from it.
         duplicate: That repository is already listed.
         will_add: "Adds {name} from {where}."
         types:
@@ -403,7 +392,8 @@ flarum-extension-manager:
       add_label: Add a credential
       edit_label: Replace
       remove_host_label: "Remove {name}"
-      remove_q: Remove?
+      remove_confirm_title: "Remove the credential for {host}?"
+      remove_confirm: It is deleted from auth.json. Packages that need it can't be downloaded until you add it again.
       submit_button: Save credential
       token_stored: token stored
       username_stored: "username {username}"
@@ -459,7 +449,6 @@ flarum-extension-manager:
       keep_runs: or for the last
       runs: updates
       prune: Tidy now
-      pruning: Tidying…
       saved: Saved.
       rule: >-
         Copies from the last {days} days or the last {runs} updates are kept,
@@ -612,6 +601,13 @@ flarum-extension-manager:
       abandoned_replaced: "{package} is abandoned; use {replacement} instead."
       advice_memory: "Ask your host to raise memory_limit for this site (256 MB is plenty), or update fewer extensions at once."
       advice_time: "Composer keeps what it downloads, so pressing Update again later often gets further. If it keeps stopping, ask your host to raise max_execution_time for this site (120 seconds is plenty), or to allow proc_open so Composer can run in its own process."
+      after_update_cut_off: "{command} was started, but the update was interrupted before its result was known. It isn't started again."
+      after_update_failed: "{command} failed. The update is still in place."
+      after_update_none: "No other extension has anything left to run."
+      after_update_ran: "Ran {command}."
+      after_update_unknown: "Whether other extensions have anything to run could not be found out. The update is still in place."
+      after_update_unreadable: "{path} could not be read."
+      after_update_unwritable: "{path} could not be written, so no other extension's command is started after this. The update is still in place."
       and_more: ", and {count} more"
       assets_published: "Assets published"
       autoloader_copy_failed: "Could not save a copy of the autoloader, so Composer was not run."
@@ -643,13 +639,20 @@ flarum-extension-manager:
       missing: "Composer itself could not be found. It ships with the Extension Manager, so this usually means the install is incomplete — reinstalling the extension should restore it."
       needs_git: "Composer needed to run git (for a Git or path repository) and this host does not allow PHP to start other programs. For a GitHub or GitLab repository, add an access token under the Extension Manager → Sources so Composer uses their API instead of git; otherwise install the package from a Composer repository (Packagist, Private Packagist or Satis)."
       no_archive: "There is no downloadable archive for {package}. It is probably installed from source or a path repository, which the Extension Manager cannot fetch."
+      no_download: "{count, plural, one {The author of {packages} publishes no download for it} other {The authors of {packages} publish no download for them}}, and Composer needs git on the server to install {count, plural, one {it} other {them}}."
+      no_download_path: "{packages} {count, plural, one {comes} other {come}} from a folder on this server (a path repository), which the Extension Manager does not install from."
+      no_download_metapackage: "{packages} {count, plural, one {is a metapackage} other {are metapackages}} without a download, which the Extension Manager can't install or update yet."
+      no_download_one_by_one: "You can try updating the others one at a time."
+      no_download_way_out: "Nothing was downloaded or changed. To make this change, run {count, plural, one {this} other {these}} with Composer on the command line instead:"
+      no_download_raise_by_hand: "Before the commands below, raise the requirement for {packages} in composer.json to the new version by hand."
+      no_download_way_out_then_flarum: "Nothing was downloaded or changed. To make this change, run these on the command line instead, in this order. The three after Composer run the new code's migrations, publish its assets and clear Flarum's cache:"
       nothing_changed_install: "Nothing changed — that package is already installed at this version."
       nothing_changed_remove: "Nothing changed — that package was not a direct requirement of this site."
       nothing_moved_pinned: "Nothing moved, because {pins}. A newer version cannot be installed until that requirement is changed."
       nothing_to_do: "nothing to do"
       nothing_to_update: "Nothing to update — everything is already at the newest version it can be."
       permissions_not_checked: "File permissions not checked on this host"
-      plan_unreadable: "The plan for this update at {path} could not be read, so the update stopped there. The disk may be full: free some space, then roll back and start again."
+      plan_unreadable: "The plan for this update at {path} could not be read, so the update stopped there. The disk may be full: free some space, then start the update again."
       permissions_ok: "Every file this update changes is writable"
       pin_raised: "{package} required at {version} instead of {current}"
       pinned_to: "{package} is pinned to {constraint}"
@@ -663,7 +666,7 @@ flarum-extension-manager:
       resolve_gave_up: "Nothing was changed. {how} — {attempts} times in a row, before Composer finished working out this update."
       resolve_retrying: "{how} before Composer finished. Nothing was changed. Trying again (attempt {attempt} of {attempts}); Composer kept what it had already downloaded, so this attempt starts further along."
       save_before_resolve_failed: "Could not save a copy of {file} before resolving, so nothing was started."
-      still_wants_changes: "Composer still wants to change {count, plural, one {# package} other {# packages}} after the update was applied, so it was stopped before touching any files. Nothing is broken; roll this run back from the Extension Manager screen."
+      still_wants_changes: "Composer still wants to change {count, plural, one {# package} other {# packages}} after the update was applied, so it was stopped before touching any files. Nothing is broken."
       stopped: "The web server stopped the request"
       stopped_memory: "This host stopped the request when it reached its memory limit ({limit})"
       stopped_time: "This host stopped the request after {seconds} seconds"
@@ -739,6 +742,7 @@ flarum-extension-manager:
       no_answer: "The site did not answer at all ({error})."
       no_response: "no response"
     capability:
+      check_broken: "The check \"{id}\" could not be made"
       disk_free: "Disk: {gb} GB free"
       disk_unknown: "Disk: unknown"
       disk_why: "The previous version of anything replaced is kept so you can roll back. That needs room for what changed, not for a second copy of everything."
@@ -755,6 +759,7 @@ flarum-extension-manager:
       opcache_restart: "This host never re-reads changed files and the cache cannot be cleared from here, so PHP-FPM has to be restarted for an update to take effect."
       summary_full: "Everything works on this host. An update keeps the previous version of everything it replaces, so it can be undone."
       summary_none: "This host does not have enough memory for Composer to work out what an update involves. Everything else is ready — ask your host to raise memory_limit to 256 MB."
+      summary_refused: "Nothing can be installed, updated or removed at the moment. {reason}"
       summary_targeted: "You can update extensions one at a time here. Updating Flarum itself needs a little more memory than this host allows."
       time_limit: "Execution limit: {seconds} seconds"
       time_limit_why: "Not a problem. The Extension Manager does one small step per request, so an update that takes ten minutes still finishes on a host that cuts every request at {seconds} seconds."
@@ -828,11 +833,15 @@ flarum-extension-manager:
       busy: "This update is still working on a step, so it can't be rolled back yet. Try again in a minute."
       copies_gone: "This update can't be undone: the copies of {packages} from before it are no longer there."
       core_changed: "Flarum itself has been updated since this update ran, so it can't be undone: its old files were written for the previous Flarum."
+      lock_changed: "Composer has changed this forum's packages since this update ran, so it can't be undone here: composer.lock would no longer match what is installed. To go back, use Composer to require the versions you want."
+      manifests_changed: "composer.json or composer.lock has been changed since this update ran, so it can't be undone: that would overwrite the change."
       move_aside_failed: "Could not move {path} aside during rollback"
       nothing: "There is nothing to roll back."
       newer_run: "Another update has started since, so nothing was undone. Reload the page to see it."
       not_writable: "Nothing was undone: the web server's user cannot move these folders, usually because a command was run as root. Give them back to it, then try again:\n{paths}"
+      nothing_moved: "That update found nothing to change, so there is nothing to undo."
       nothing_changed: "That update never got as far as changing anything, so there is nothing to undo."
+      put_back_when_stopped: "That update stopped before changing any files, and composer.json and composer.lock have been put back, so there is nothing to undo."
       put_back_failed: "Could not put {file} back from {from}"
       remove_failed: "Could not remove {path} during rollback"
       restore_failed: "Could not restore {from} to {to}"
@@ -877,7 +886,7 @@ flarum-extension-manager:
       in_progress_stale: "An update is already in progress, though nothing has moved for {minutes} minutes."
       undo_unfinished: "An undo is still taking its database changes back. Wait a moment, then try again. Nothing was started."
       swap_unfinished: "An earlier update stopped while it was moving files, and has not been finished or put back yet. Open the forum once so it can settle it, then try again. Nothing was started."
-      lock_unwritable: "Could not create the update lock in {path}. Make sure the web server can write to that folder, then try again. Nothing was started."
+      lock_unwritable: "Could not create the update lock in {path}. Make sure the user PHP runs as can write to that folder, then try again. Nothing was started."
       no_nightly: "There is no nightly build to move to: Packagist has no development branch for this Flarum, or could not be reached. Nothing was started."
       not_a_package: "That is not a package name: {package}"
       not_direct: "{package} is not something this site requires directly — it was installed because another extension depends on it. Removing that extension will take this one with it."
@@ -892,3 +901,22 @@ flarum-extension-manager:
       no_storage: "Flarum's updater was not asked to update the database: it is given a one-time token rather than the database credentials, and this site has no storage directory to keep one in. Update Flarum from the command line instead, with php flarum extension-manager:update."
       token_refused: "Flarum's updater did not accept the one-time token, so the database was not updated. The token is redeemed before Flarum starts, from the config.php and storage directory beside vendor/; on a site that keeps them elsewhere, update Flarum from the command line instead, with php flarum extension-manager:update."
       unreachable: "Flarum's updater did not update the database (it could not be reached: {error})."
+
+# Sentences for the (optional) flarum/audit browser, under its namespace so it finds them.
+flarum-audit:
+  lib:
+    browser:
+      extension_manager:
+        run_started: "{mode, select, install {Started installing} remove {Started removing} other {Started updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}}"
+        run_finished: "{mode, select, install {Installed} remove {Removed} other {Updated}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}} ({changed, plural, =0 {nothing changed} one {# package changed} other {# packages changed}})"
+        run_failed: "{mode, select, install {Installing} remove {Removing} other {Updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}} failed at {step}"
+        run_stopped: "Stopped {mode, select, install {installing} remove {removing} other {updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}}"
+        run_rolled_back: "{automatic, select, true {Automatically undid} other {Undid}} {mode, select, install {installing} remove {removing} other {updating}} {package}{others, plural, =0 {} one { and # more package} other { and # more packages}}"
+        repository_added: "{local, select, true {Added a package source on this server} other {Added a package source at {host}}} ({type})"
+        repository_removed: "{local, select, true {Removed a package source on this server} other {Removed a package source at {host}}}"
+        stability_changed: "Changed the minimum package stability to {minimum_stability}{prefer_stable, select, true {, preferring stable versions} other {}}"
+        credential_saved: Saved a {kind} credential for {host}
+        credential_removed: Removed the {kind} credential for {host}
+        php_path_changed: "{automatic, select, true {Went back to finding the command-line PHP automatically} other {Set the command-line PHP to {path}}}"
+        retention_changed: "Changed how long rollback copies are kept to {keep_days, plural, one {# day} other {# days}} and {keep_runs, plural, one {# update} other {# updates}}"
+        copies_pruned: "Tidied old rollback copies: {removed, plural, one {# item} other {# items}} removed"

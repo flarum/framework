@@ -117,7 +117,7 @@ class CreateTest extends TestCase
     {
         $events = [];
 
-        $this->app()->getContainer()->make(Dispatcher::class)->listen([Created::class, Renamed::class], function (object $event) use (&$events) {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen([Created::class, Renamed::class], function (object $event) use (&$events): void {
             $events[] = $event::class;
         });
 

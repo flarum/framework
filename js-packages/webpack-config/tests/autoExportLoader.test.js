@@ -126,6 +126,12 @@ test('Named exports are registered under their whole names, digits and all', asy
   expect(module.value.título).toBe('title');
 });
 
+test("Files directly in an extension's forum and admin directories are not registered, whatever their names", async () => {
+  expect(await registered('src/forum/routes.js')).toEqual([]);
+  expect(await registered('src/forum/ForumApplication.js')).toEqual([]);
+  expect(await registered('src/admin/AdminApplication.js')).toEqual([]);
+});
+
 test.each(['a11y', 'Vec2', 'kebab-case', 'dotted.name', '$dollar'])(
   'A module in a file named %s is registered under its import path',
   async (name) => {

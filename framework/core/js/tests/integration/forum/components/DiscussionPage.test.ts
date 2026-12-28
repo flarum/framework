@@ -124,6 +124,14 @@ describe('DiscussionPage', () => {
     pending!.resolve(models);
   };
 
+  test('asks for the discussion by its encoded id', () => {
+    routeParams = { id: '476-a/b?c#d' };
+
+    mountPage();
+
+    expect(findsFor('discussions')[0][1]).toBe('476-a%2Fb%3Fc%23d');
+  });
+
   test('keeps the page structure while the discussion loads instead of blanking', () => {
     // Navigating between discussions remounts the page. Rendering a bare
     // loading indicator during the fetch blanks the whole layout — including

@@ -40,6 +40,12 @@ class SiteHealth
     ) {
     }
 
+    /** Null where the site's address isn't known, so there is nothing to ask. */
+    public static function at(TranslatorInterface $translator, ClientInterface $http, string $siteUrl): ?self
+    {
+        return $siteUrl === '' ? null : new self($translator, $http, $siteUrl);
+    }
+
     /**
      * @return array{ok:bool, status:int|null, why:string}
      */
@@ -106,7 +112,7 @@ class SiteHealth
          */
         $host = (string) parse_url($url, PHP_URL_HOST);
         $port = parse_url($url, PHP_URL_PORT);
-        $path = (string) (parse_url($url, PHP_URL_PATH) ?: '/').(($q = parse_url($url, PHP_URL_QUERY)) ? '?'.$q : '');
+        $path = (parse_url($url, PHP_URL_PATH) ?: '/').(($q = parse_url($url, PHP_URL_QUERY)) ? '?'.$q : '');
 
         if ($host === '') {
             return $direct;

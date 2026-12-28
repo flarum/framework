@@ -21,7 +21,7 @@ use PHPUnit\Framework\TestCase;
  * answer was worked out again each time: a list's serialization runs hundreds
  * of checks on the same users.
  */
-class IsAdminTest extends TestCase
+final class IsAdminTest extends TestCase
 {
     #[Test]
     public function a_guest_is_never_an_administrator(): void

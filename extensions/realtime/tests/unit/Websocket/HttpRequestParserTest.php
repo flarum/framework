@@ -18,7 +18,7 @@ use Ratchet\Http\HttpServerInterface;
 use React\EventLoop\Loop;
 use React\EventLoop\StreamSelectLoop;
 
-class HttpRequestParserTest extends TestCase
+final class HttpRequestParserTest extends TestCase
 {
     private const START = "POST /apps/1/events HTTP/1.1\r\nHost: localhost\r\n";
 

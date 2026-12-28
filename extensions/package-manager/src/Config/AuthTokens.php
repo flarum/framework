@@ -112,7 +112,7 @@ class AuthTokens
         $basic = $auth['http-basic'][$origin] ?? null;
 
         if (is_array($basic) && isset($basic['username'], $basic['password'])) {
-            return 'Basic '.base64_encode((string) $basic['username'].':'.(string) $basic['password']);
+            return 'Basic '.base64_encode($basic['username'].':'.$basic['password']);
         }
 
         $github = $auth['github-oauth'][$origin] ?? ($origin === 'api.github.com' ? ($auth['github-oauth']['github.com'] ?? null) : null);
@@ -134,9 +134,9 @@ class AuthTokens
 
         $host = strtolower(trim($host));
 
-        // A host, not a URL: Composer matches on the hostname, and pasting a full
-        // URL here silently never matches anything.
-        if (! preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $host)) {
+        // A host, not a URL: Composer matches on the hostname and port, and pasting
+        // a full URL here silently never matches anything.
+        if (! $this->isHost($host)) {
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.config.not_a_hostname'));
         }
 
@@ -161,6 +161,23 @@ class AuthTokens
         // and a second copy would be one more place to leak from. The write is
         // atomic and refuses invalid JSON, which is what a backup guards against.
         $this->file->write($data, 0600, false);
+    }
+
+    /** A name, IPv4 or bracketed IPv6 address, with a port or without: what Composer takes from a repository's URL. */
+    protected function isHost(string $host): bool
+    {
+        if (! preg_match('/^(?<name>\[[0-9a-f:.]+\]|[^\[\]:]+)(?::(?<port>[1-9]\d{0,4}))?$/D', $host, $match) || (int) ($match['port'] ?? 0) > 65535) {
+            return false;
+        }
+
+        // PHP makes a key of digits alone an integer, and Composer then renumbers it.
+        if (ctype_digit($host)) {
+            return false;
+        }
+
+        return $match['name'][0] === '['
+            ? filter_var(trim($match['name'], '[]'), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false
+            : (bool) preg_match('/^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)*$/D', $match['name']);
     }
 
     public function remove(string $kind, string $host): void

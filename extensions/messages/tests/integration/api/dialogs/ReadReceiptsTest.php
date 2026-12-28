@@ -269,7 +269,7 @@ class ReadReceiptsTest extends TestCase
         $this->app();
 
         $queries = 0;
-        $this->database()->listen(function () use (&$queries) {
+        $this->database()->listen(function () use (&$queries): void {
             $queries++;
         });
 
@@ -424,7 +424,7 @@ class ReadReceiptsTest extends TestCase
         $this->app();
 
         $queries = 0;
-        $this->database()->listen(function () use (&$queries) {
+        $this->database()->listen(function () use (&$queries): void {
             $queries++;
         });
 

@@ -10,11 +10,9 @@
 namespace Flarum\ExtensionManager\Console;
 
 use Flarum\Console\AbstractCommand;
-use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
-use GuzzleHttp\ClientInterface;
 use Symfony\Component\Console\Input\InputOption;
 
 /**
@@ -33,7 +31,7 @@ class CheckCommand extends AbstractCommand
     public function __construct(
         protected TranslatorInterface $translator,
         protected Paths $paths,
-        protected ClientInterface $http,
+        protected UpdateCheck $updates,
     ) {
         parent::__construct();
     }
@@ -47,9 +45,7 @@ class CheckCommand extends AbstractCommand
 
     protected function fire(): int
     {
-        $check = new UpdateCheck(StorageDir::of($this->paths->storage).'/updates.json', $this->http);
-
-        if (! $this->input->getOption('force') && ! $check->isStale()) {
+        if (! $this->input->getOption('force') && ! $this->updates->isStale()) {
             $this->info('The last check is still fresh. Use --force to check anyway.');
 
             return 0;
@@ -63,7 +59,7 @@ class CheckCommand extends AbstractCommand
          * was never told a new version existed. Packagist stays FIRST so a
          * protected repository can never shadow a public package.
          */
-        $result = $check->refreshSite($this->translator, $this->paths->base);
+        $result = $this->updates->refreshSite($this->translator, $this->paths->base);
 
         if ($result === null) {
             $this->error('Could not read composer.lock, so there is nothing to check.');

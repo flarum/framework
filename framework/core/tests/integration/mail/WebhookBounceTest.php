@@ -151,7 +151,7 @@ class WebhookBounceTest extends TestCase
         $attempts = 0;
         $this->app()->getContainer()->make(\Illuminate\Contracts\Events\Dispatcher::class)->listen(
             \Flarum\Mail\Event\EmailBounced::class,
-            function () use (&$attempts) {
+            function () use (&$attempts): void {
                 if ($attempts++ === 0) {
                     throw new \RuntimeException('Temporary listener failure');
                 }
@@ -347,7 +347,7 @@ class WebhookBounceTest extends TestCase
     {
         $recipients = [];
         $events = $this->app()->getContainer()->make(\Illuminate\Contracts\Events\Dispatcher::class);
-        $capture = function (EmailBounced|EmailComplained $event) use (&$recipients) {
+        $capture = function (EmailBounced|EmailComplained $event) use (&$recipients): void {
             $recipients[$event::class] = $event->recipients->pluck('id')->all();
         };
         $events->listen(EmailBounced::class, $capture);
@@ -365,7 +365,7 @@ class WebhookBounceTest extends TestCase
         $recipients = null;
         $this->app()->getContainer()->make(\Illuminate\Contracts\Events\Dispatcher::class)->listen(
             EmailBounced::class,
-            function (EmailBounced $event) use (&$recipients) {
+            function (EmailBounced $event) use (&$recipients): void {
                 $recipients = $event->recipients;
             }
         );

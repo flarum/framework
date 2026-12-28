@@ -11,7 +11,8 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Api\Controller\StartController;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
-use Flarum\ExtensionManager\Work\ComposerSteps;
+use Flarum\ExtensionManager\Work\PinnedRequirements;
+use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -23,7 +24,7 @@ use ReflectionClass;
  * nothing and said Finished. It edits composer.json, so every rule here is
  * about making that edit small, expected, and reversible.
  */
-class RepinTest extends TestCase
+final class RepinTest extends TestCase
 {
     private string $dir;
 
@@ -270,8 +271,8 @@ class RepinTest extends TestCase
 
         $this->assertIsString($source);
         // Nightly targets come from Plan\Nightly; every other run still asks repinFor().
-        $this->assertMatchesRegularExpression('/begin\(\$packages, .*\$mode, \$nightly \?\? \$this->repinFor\(/', (string) $source);
-        $this->assertStringContainsString('->remember($packages, $mode, $repin)', (string) $source);
+        $this->assertMatchesRegularExpression('/start\(\$packages, .*\$mode, \$nightly \?\? \$this->repinFor\(/', (string) $source);
+        $this->assertStringContainsString('->remember($packages, $mode, $repin)', (string) file_get_contents(dirname(__DIR__, 2).'/src/Run/RunStarter.php'));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
@@ -292,6 +293,7 @@ class RepinTest extends TestCase
             'base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir,
         ]);
         $reflection->getProperty('paths')->setValue($controller, $paths);
+        $reflection->getProperty('updates')->setValue($controller, new UpdateCheck($this->dir.'/extension-manager/updates.json', new \GuzzleHttp\Client()));
 
         return $reflection->getMethod('repinFor')->invoke($controller, $packages, $body, 'update');
     }
@@ -301,20 +303,7 @@ class RepinTest extends TestCase
     {
         file_put_contents($this->dir.'/composer.json', json_encode($composerJson));
 
-        $reflection = new ReflectionClass(ComposerSteps::class);
-        $steps = $reflection->newInstanceWithoutConstructor();
-
-        foreach ([
-            'installPath' => $this->dir,
-            'requested' => $requested,
-            'mode' => 'update',
-            'repin' => $repin,
-            'translator' => EnglishTranslator::make(),
-        ] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($steps, $value);
-        }
-
-        $reflection->getMethod('raisePins')->invoke($steps);
+        (new PinnedRequirements(EnglishTranslator::make(), $this->dir.'/composer.json', $requested, $repin))->raise();
 
         return json_decode((string) file_get_contents($this->dir.'/composer.json'), true);
     }

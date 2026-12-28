@@ -91,9 +91,8 @@ describe('RequestErasureModal', () => {
 
   it('shows the request form again after cancelling', async () => {
     const originalRequest = app.request;
-    const originalClose = app.modal.close;
+    let hidden = 0;
     app.request = () => Promise.resolve() as any;
-    app.modal.close = () => {};
 
     try {
       const request = app.store.createRecord<ErasureRequest>('user-erasure-requests', {
@@ -106,6 +105,7 @@ describe('RequestErasureModal', () => {
         reason: Stream(''),
         password: Stream(''),
         oncancel: RequestErasureModal.prototype.oncancel,
+        hide: () => hidden++,
       };
 
       expect(RequestErasureModal.prototype.fields.call(modal).has('cancel')).toBe(true);
@@ -116,9 +116,9 @@ describe('RequestErasureModal', () => {
       const items = RequestErasureModal.prototype.fields.call(modal);
       expect(items.has('cancel')).toBe(false);
       expect(items.has('submit')).toBe(true);
+      expect(hidden).toBe(1);
     } finally {
       app.request = originalRequest;
-      app.modal.close = originalClose;
     }
   });
 

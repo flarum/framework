@@ -13,6 +13,7 @@ use Closure;
 use Flarum\Extension\Extension;
 use Flarum\Foundation\Config;
 use Illuminate\Contracts\Container\Container;
+use InvalidArgumentException;
 use Laminas\Diactoros\Uri;
 use s9e\TextFormatter\Renderer;
 use s9e\TextFormatter\Utils;
@@ -22,6 +23,10 @@ class Link implements ExtenderInterface
     protected ?Closure $setRel = null;
     protected ?Closure $setTarget = null;
 
+    /**
+     * Not called for a URL `Uri` rejects (an invalid port, a scheme other than
+     * http(s)): the link keeps core's defaults.
+     */
     public function setRel(Closure $callable): self
     {
         $this->setRel = $callable;
@@ -29,6 +34,10 @@ class Link implements ExtenderInterface
         return $this;
     }
 
+    /**
+     * Not called for a URL `Uri` rejects (an invalid port, a scheme other than
+     * http(s)): the link keeps core's defaults.
+     */
     public function setTarget(Closure $callable): self
     {
         $this->setTarget = $callable;
@@ -42,9 +51,13 @@ class Link implements ExtenderInterface
 
         (new Formatter)->render(function (Renderer $renderer, $context, string $xml) use ($siteUrl) {
             return Utils::replaceAttributes($xml, 'URL', function ($attributes) use ($siteUrl) {
-                $uri = isset($attributes['url'])
-                    ? new Uri($attributes['url'])
-                    : null;
+                try {
+                    $uri = isset($attributes['url'])
+                        ? new Uri($attributes['url'])
+                        : null;
+                } catch (InvalidArgumentException) {
+                    return $attributes;
+                }
 
                 $setRel = $this->setRel;
                 if ($setRel && $rel = $setRel($uri, $siteUrl, $attributes)) {

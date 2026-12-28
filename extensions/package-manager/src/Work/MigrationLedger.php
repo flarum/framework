@@ -63,7 +63,7 @@ class MigrationLedger
         if (! is_file($path)) {
             $this->write($path, (string) json_encode([
                 'migrations' => $this->current($db),
-                // From the table, not the settings repository: see ComposerSteps::recordedVersion().
+                // From the table, not the settings repository: see CoreBridge::recordedVersion().
                 'version' => $db->table('settings')->where('key', 'version')->value('value'),
             ]));
         }
@@ -184,7 +184,7 @@ class MigrationLedger
             } catch (Throwable $e) {
                 throw new RuntimeException(
                     $this->translator->trans('flarum-extension-manager.api.migrations.undo_stopped', ['migration' => $m['migration'], 'error' => $e->getMessage()]).' '
-                    .($done ? $this->translator->trans('flarum-extension-manager.api.migrations.already_reversed', ['list' => implode(', ', $done)]) : $this->translator->trans('flarum-extension-manager.api.migrations.none_reversed'))
+                    .($done !== [] ? $this->translator->trans('flarum-extension-manager.api.migrations.already_reversed', ['list' => implode(', ', $done)]) : $this->translator->trans('flarum-extension-manager.api.migrations.none_reversed'))
                 );
             }
 

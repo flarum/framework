@@ -19,6 +19,7 @@ use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Host\UpdaterToken;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Work\ComposerRunner;
+use Flarum\ExtensionManager\Work\CoreBridge;
 use Flarum\ExtensionManager\Work\FlarumCommand;
 use Flarum\ExtensionManager\Work\InProcess;
 use Flarum\ExtensionManager\Work\MigrationLedger;
@@ -302,7 +303,7 @@ class Unfinished
         SwapFinisher::preload();
 
         $finisher = $this->finisher();
-        $movesCore = (bool) array_filter((array) $plan, fn (Change $c): bool => $c->package === 'flarum/core' && $c->op === Change::REPLACE);
+        $movesCore = CoreBridge::neededFor((array) $plan);
 
         if ($finisher->putBackDone() || $direction === Swapping::BACK) {
             $finisher->resumePutBack($this->translator->trans('flarum-extension-manager.api.run.put_back_resumed'), $compose, fn () => $this->restoreVersion($work->root(), $compose));

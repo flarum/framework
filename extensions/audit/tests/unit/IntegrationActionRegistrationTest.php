@@ -29,7 +29,7 @@ use ReflectionProperty;
  * registered, so e.g. `user.password_change_requested` was invisible in the UI. These tests
  * lock the behaviour in.
  */
-class IntegrationActionRegistrationTest extends TestCase
+final class IntegrationActionRegistrationTest extends TestCase
 {
     /**
      * Read the protected `$actions` the extender accumulated.

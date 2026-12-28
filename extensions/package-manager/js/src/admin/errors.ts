@@ -30,13 +30,21 @@ export function serverMessage(e: unknown): string | null {
  * An `errorHandler` for `app.request` that shows why a request failed through
  * Flarum's alerts: the server's words when it sent any, otherwise the string
  * `fallbackKey` names. It replaces Flarum's generic alert rather than adding a
- * second one beside it.
+ * second one beside it. Without a `fallbackKey`, Flarum's is the fallback.
  */
-export function alertError(fallbackKey: string) {
-  return (e: RequestError): void => {
-    app.alerts.show({ type: 'error' }, serverMessage(e) || app.translator.trans(fallbackKey, {}, true));
+export function alertError(fallbackKey?: string) {
+  return (e: RequestError): void | false => {
+    const message = serverMessage(e) || (fallbackKey && app.translator.trans(fallbackKey, {}, true));
+
+    // Core shows its own alert when the handler returns false.
+    if (!message) return false;
+
+    app.alerts.show({ type: 'error' }, message);
   };
 }
+
+/** What only the admin can put right, so the server's words are shown even while polling. */
+const NEEDS_ADMIN = ['extension_manager_stuck', 'file_unwritable', 'file_unreadable', 'lock_failed'];
 
 /**
  * An `errorHandler` for a request that repeats on a timer, such as the run
@@ -51,13 +59,19 @@ export function alertError(fallbackKey: string) {
  */
 export function alertOnce() {
   let key: AlertIdentifier | null = null;
+  let explained = false;
 
   return {
     handler: (e: RequestError): void => {
-      if (key !== null) return;
+      const needsAdmin = !!errorPayload(e).errors?.some((error) => NEEDS_ADMIN.includes(error.code ?? ''));
+
+      if (key !== null && (explained || !needsAdmin)) return;
 
       // Nothing the page does helps here: only the server's own words say what to do.
-      if (errorPayload(e).errors?.some((error) => error.code === 'extension_manager_stuck')) {
+      if (needsAdmin) {
+        if (key !== null) app.alerts.dismiss(key);
+
+        explained = true;
         key = app.alerts.show({ type: 'error' }, serverMessage(e) || '');
 
         return;
@@ -72,6 +86,7 @@ export function alertOnce() {
 
       app.alerts.dismiss(key);
       key = null;
+      explained = false;
     },
   };
 }

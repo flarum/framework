@@ -271,10 +271,8 @@ describe('DiscussionList is a feed of articles', () => {
     expect(list().getAttribute('aria-busy')).toBe('false');
   });
 
-  // The items only redraw for what their SubtreeRetainer checks. The first one
-  // to move up starts a page of its own, which recreates the rows after it, so
-  // it takes a second one to renumber a row that is kept.
-  test('that are renumbered when others move up', () => {
+  // The items only redraw for what their SubtreeRetainer checks.
+  test('that are renumbered when one moves up', () => {
     const output = mq(DiscussionList, { state });
     const numbered = () =>
       Array.from(output.rootEl.querySelectorAll('.DiscussionList-discussions > li')).map((row) => [
@@ -282,16 +280,47 @@ describe('DiscussionList is a feed of articles', () => {
         row.querySelector('[role=article]')?.getAttribute('aria-posinset'),
       ]);
 
-    state.addDiscussion(discussions[2]);
-    output.redraw();
     state.addDiscussion(discussions[1]);
     output.redraw();
 
     expect(numbered()).toEqual([
       ['2', '1'],
-      ['3', '2'],
-      ['1', '3'],
+      ['1', '2'],
     ]);
+  });
+});
+
+// Recreating them would lose the reader's scroll position, focus and open menus.
+describe('DiscussionList keeps the elements of its rows', () => {
+  let state: TestState;
+  let discussions: Discussion[];
+
+  beforeEach(async () => {
+    discussions = ['1', '2', '3', '4', '5'].map((id) => app.store.pushObject<Discussion>(makeDiscussion({ id }))!);
+    state = new TestState({});
+    state.server = discussions.slice();
+
+    await state.refresh();
+    await state.loadNext();
+  });
+
+  test.each([
+    ['one moves to the top', () => state.addDiscussion(discussions[3]), ['4', '1', '2', '3']],
+    ['a new one arrives', () => state.addDiscussion(discussions[4]), ['5', '1', '2', '3', '4']],
+    ['the list is loaded again', () => state.revalidate(), ['1', '2']],
+  ])('when %s', async (_, change, order) => {
+    const output = mq(DiscussionList, { state });
+    const rows = () =>
+      new Map(Array.from(output.rootEl.querySelectorAll('.DiscussionList-discussions > li')).map((row) => [row.getAttribute('data-id'), row]));
+    const before = rows();
+
+    await change();
+    output.redraw();
+
+    const after = rows();
+
+    expect([...after.keys()]).toEqual(order);
+    after.forEach((row, id) => before.has(id) && expect(row === before.get(id)).toBe(true));
   });
 });
 

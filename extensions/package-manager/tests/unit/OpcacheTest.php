@@ -27,7 +27,7 @@ use PHPUnit\Framework\TestCase;
  * by default, so opcache resolves a symlink once and caches it. Slots would
  * trade a microsecond of a missing package for minutes of serving stale code.
  */
-class OpcacheTest extends TestCase
+final class OpcacheTest extends TestCase
 {
     public function test_a_revalidate_window_is_treated_as_stale_risk_not_as_fine(): void
     {

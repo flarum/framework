@@ -64,7 +64,7 @@ class SearchDriver implements ExtenderInterface
      */
     public function addFilter(string $searcherClass, string $filterClass): self
     {
-        $this->filters[$searcherClass][] = compact('filterClass');
+        $this->filters[$searcherClass][] = ['filterClass' => $filterClass];
 
         return $this;
     }

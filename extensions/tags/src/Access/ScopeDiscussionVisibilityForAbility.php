@@ -59,40 +59,40 @@ class ScopeDiscussionVisibilityForAbility
         // runs many times per request: don't build subqueries that match nothing.
         $noPermittedTag = $requiresPermittedTag && $grantedTagIds === [];
 
-        $permittedTagIds = function ($query) use ($actor, $permission, $requiresPermittedTag, $grantedTagIds) {
+        $permittedTagIds = function ($query) use ($actor, $permission, $requiresPermittedTag, $grantedTagIds): void {
             Tag::query()->setQuery($query->from('tags'))->whereHasPermission($actor, $permission, $requiresPermittedTag, $grantedTagIds)->select('tags.id');
         };
 
         // Exclude discussions with a counted tag that doesn't grant the
         // permission: a double notIn, because every such tag must grant it,
         // not just one.
-        $query->where(function ($query) use ($actor, $permission, $onlyRestrictedTags, $requiresPermittedTag, $noPermittedTag, $permittedTagIds) {
+        $query->where(function ($query) use ($actor, $permission, $onlyRestrictedTags, $requiresPermittedTag, $noPermittedTag, $permittedTagIds): void {
             $query
-                ->where(function ($query) use ($onlyRestrictedTags, $requiresPermittedTag, $noPermittedTag, $permittedTagIds) {
+                ->where(function ($query) use ($onlyRestrictedTags, $requiresPermittedTag, $noPermittedTag, $permittedTagIds): void {
                     if ($noPermittedTag) {
                         $query->whereRaw('1 = 0');
 
                         return;
                     }
 
-                    $query->whereNotIn('discussions.id', function ($query) use ($onlyRestrictedTags, $permittedTagIds) {
+                    $query->whereNotIn('discussions.id', function ($query) use ($onlyRestrictedTags, $permittedTagIds): void {
                         $query->select('discussion_id')
                             ->from('discussion_tag')
                             ->whereNotIn('tag_id', $permittedTagIds)
-                            ->when($onlyRestrictedTags, fn ($query) => $query->whereIn('tag_id', function ($query) {
+                            ->when($onlyRestrictedTags, fn ($query) => $query->whereIn('tag_id', function ($query): void {
                                 $query->select('id')->from('tags')->where('is_restricted', true);
                             }));
                     });
 
                     if ($requiresPermittedTag) {
-                        $query->whereIn('discussions.id', function ($query) use ($permittedTagIds) {
+                        $query->whereIn('discussions.id', function ($query) use ($permittedTagIds): void {
                             $query->select('discussion_id')
                                 ->from('discussion_tag')
                                 ->whereIn('tag_id', $permittedTagIds);
                         });
                     }
                 })
-                ->orWhere(function ($query) use ($actor, $permission) {
+                ->orWhere(function ($query) use ($actor, $permission): void {
                     // Allow extensions a way to override scoping for any given permission.
                     $query->whereVisibleTo($actor, "{$permission}InRestrictedTags");
                 });

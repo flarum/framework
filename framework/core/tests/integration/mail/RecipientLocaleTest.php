@@ -65,7 +65,7 @@ class RecipientLocaleTest extends TestCase
 
     private function captureMails(): void
     {
-        $this->container()->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) {
+        $this->container()->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event): void {
             $this->mails[] = ['locale' => $this->locale(), 'text' => $event->message->getTextBody()];
 
             if ($this->failToSend) {

@@ -37,7 +37,7 @@ class FlaggedFilter implements FilterInterface
         $state->getQuery()->whereIn('posts.id', $flagged, 'and', $negate);
 
         if (! $negate) {
-            $state->setDefaultSort(function (Builder $query) {
+            $state->setDefaultSort(function (Builder $query): void {
                 $query->orderByDesc(
                     Flag::query()->selectRaw('max(created_at)')->whereColumn('flags.post_id', 'posts.id')
                 );

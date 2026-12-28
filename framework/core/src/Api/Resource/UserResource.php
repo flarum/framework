@@ -615,7 +615,7 @@ class UserResource extends AbstractDatabaseResource
             'email' => $this->validationError('email', $user->email, $context, onlyUnique: true),
         ]);
 
-        if (! $errors) {
+        if ($errors === []) {
             return;
         }
 
@@ -772,7 +772,11 @@ class UserResource extends AbstractDatabaseResource
     {
         $contents = $this->retrieveAvatarFromUrl($url);
 
-        if ($contents === null || ! $this->withinMaxResolution($contents)) {
+        if (
+            $contents === null
+            || ! $this->withinMaxResolution($contents)
+            || ! $this->imageValidator->allowsContents($contents)
+        ) {
             return null;
         }
 

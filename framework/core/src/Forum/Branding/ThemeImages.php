@@ -46,12 +46,13 @@ class ThemeImages
     public const STATE_KEY = 'theme_images';
 
     /**
-     * Raise to draw every theme image again, after changing how they are drawn.
+     * Raise to draw the theme images again, after changing how they are drawn,
+     * except those with a version of their own below.
      */
     protected const VERSION = 1;
 
     /**
-     * Raise to draw only these images again, instead of every image.
+     * Raise one of these to draw only that image again.
      */
     protected const VERSIONS = ['logo' => 2, 'email_logo' => 2];
 
@@ -266,7 +267,7 @@ class ThemeImages
                 return;
             }
 
-            if (! $missing) {
+            if ($missing === []) {
                 continue;
             }
 

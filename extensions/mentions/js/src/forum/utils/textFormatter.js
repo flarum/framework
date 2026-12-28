@@ -1,6 +1,9 @@
 import app from 'flarum/forum/app';
 import username from 'flarum/common/helpers/username';
 import extractText from 'flarum/common/utils/extractText';
+import tagMentionSlug from './tagMentionSlug';
+
+const findMentionedTag = (tag) => app.store.all('tags').find((model) => tagMentionSlug(model) === tag.getAttribute('slug'));
 
 export function filterUserMentions(tag) {
   let user;
@@ -68,7 +71,7 @@ export function postFilterGroupMentions(tag) {
 
 export function filterTagMentions(tag) {
   if ('flarum-tags' in flarum.extensions) {
-    const model = app.store.getBy('tags', 'slug', tag.getAttribute('slug'));
+    const model = findMentionedTag(tag);
 
     if (model) {
       tag.setAttribute('id', model.id());
@@ -83,8 +86,10 @@ export function filterTagMentions(tag) {
 
 export function postFilterTagMentions(tag) {
   if ('flarum-tags' in flarum.extensions) {
-    const model = app.store.getBy('tags', 'slug', tag.getAttribute('slug'));
+    const model = findMentionedTag(tag);
 
+    // The template links to the slug as it is.
+    tag.setAttribute('slug', encodeURIComponent(model.slug()));
     tag.setAttribute('icon', model.attribute('icon') || '');
     tag.setAttribute('iconimage', model.iconImageUrl() || '');
     tag.setAttribute('iconsrcset', model.iconImageSrcset() || '');

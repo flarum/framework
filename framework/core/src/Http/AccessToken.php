@@ -239,9 +239,9 @@ class AccessToken extends AbstractModel
             $date = Carbon::now();
         }
 
-        $query->where(function (Builder $query) use ($date) {
+        $query->where(function (Builder $query) use ($date): void {
             foreach ($this->getModels() as $model) {
-                $query->orWhere(function (Builder $query) use ($model, $date) {
+                $query->orWhere(function (Builder $query) use ($model, $date): void {
                     $query->where('type', $model::$type);
                     $model::scopeValid($query, $date);
                 });
@@ -258,9 +258,9 @@ class AccessToken extends AbstractModel
             $date = Carbon::now();
         }
 
-        $query->where(function (Builder $query) use ($date) {
+        $query->where(function (Builder $query) use ($date): void {
             foreach ($this->getModels() as $model) {
-                $query->orWhere(function (Builder $query) use ($model, $date) {
+                $query->orWhere(function (Builder $query) use ($model, $date): void {
                     $query->where('type', $model::$type);
                     $model::scopeExpired($query, $date);
                 });

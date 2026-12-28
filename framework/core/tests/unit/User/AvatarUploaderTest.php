@@ -141,7 +141,7 @@ class AvatarUploaderTest extends TestCase
     public function test_upload_generates_all_three_variants_for_large_source()
     {
         $putPaths = [];
-        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths) {
+        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths): void {
             $putPaths[] = $path;
         });
         $this->filesystem->shouldIgnoreMissing();
@@ -163,7 +163,7 @@ class AvatarUploaderTest extends TestCase
     public function test_upload_skips_variants_that_would_require_upscaling()
     {
         $putPaths = [];
-        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths) {
+        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths): void {
             $putPaths[] = $path;
         });
         $this->filesystem->shouldIgnoreMissing();
@@ -183,7 +183,7 @@ class AvatarUploaderTest extends TestCase
     public function test_upload_generates_two_variants_for_mid_size_source()
     {
         $putPaths = [];
-        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths) {
+        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths): void {
             $putPaths[] = $path;
         });
         $this->filesystem->shouldIgnoreMissing();
@@ -204,7 +204,7 @@ class AvatarUploaderTest extends TestCase
     public function test_upload_generates_base_variant_for_small_source()
     {
         $putPaths = [];
-        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths) {
+        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths): void {
             $putPaths[] = $path;
         });
         $this->filesystem->shouldIgnoreMissing();
@@ -375,7 +375,7 @@ class AvatarUploaderTest extends TestCase
         $this->filesystem->shouldReceive('exists')->with('commit@3x.webp')->andReturn(false);
         $this->filesystem->shouldReceive('delete')->with('commit.webp')->once()->andReturn(true);
 
-        $db->transaction(function () use ($uploader, &$deletedDuringTx) {
+        $db->transaction(function () use ($uploader, &$deletedDuringTx): void {
             $uploader->deleteAllVariants('commit.webp');
             $this->assertFalse($deletedDuringTx, 'Avatar files must not be deleted before the transaction commits.');
         });

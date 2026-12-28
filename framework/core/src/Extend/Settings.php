@@ -43,7 +43,7 @@ class Settings implements ExtenderInterface
      */
     public function serializeToForum(string $attributeName, string $key, callable|string|null $callback = null): self
     {
-        $this->settings[$key] = compact('attributeName', 'callback');
+        $this->settings[$key] = ['attributeName' => $attributeName, 'callback' => $callback];
 
         return $this;
     }
@@ -91,7 +91,7 @@ class Settings implements ExtenderInterface
      */
     public function registerLessConfigVar(string $configName, string $key, callable|string|null $callback = null): self
     {
-        $this->lessConfigs[$configName] = compact('key', 'callback');
+        $this->lessConfigs[$configName] = ['key' => $key, 'callback' => $callback];
 
         return $this;
     }
@@ -128,7 +128,7 @@ class Settings implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        if (! empty($this->defaults)) {
+        if ($this->defaults !== []) {
             $container->extend('flarum.settings.default', function (Collection $defaults) use ($container, $extension): Collection {
                 foreach ($this->defaults as $key => $value) {
                     if ($defaults->has($key)) {
@@ -149,17 +149,15 @@ class Settings implements ExtenderInterface
             });
         }
 
-        if (! empty($this->resetWhen)) {
-            foreach ($this->resetWhen as $key => $callback) {
-                Arr::set(
-                    SetSettingsController::$resetWhen,
-                    $key,
-                    ContainerUtil::wrapCallback($callback, $container)
-                );
-            }
+        foreach ($this->resetWhen as $key => $callback) {
+            Arr::set(
+                SetSettingsController::$resetWhen,
+                $key,
+                ContainerUtil::wrapCallback($callback, $container)
+            );
         }
 
-        if (! empty($this->settings)) {
+        if ($this->settings !== []) {
             (new ApiResource(ForumResource::class))
                 ->fields(function () use ($container): array {
                     $settings = $container->make(SettingsRepositoryInterface::class);
@@ -181,7 +179,7 @@ class Settings implements ExtenderInterface
                 ->extend($container, $extension);
         }
 
-        if (! empty($this->lessConfigs)) {
+        if ($this->lessConfigs !== []) {
             $container->extend('flarum.less.config', function (array $existingConfig, Container $container): array {
                 $config = $this->lessConfigs;
 
@@ -195,8 +193,8 @@ class Settings implements ExtenderInterface
             });
         }
 
-        if (! empty($this->resetJsCacheFor)) {
-            $container->afterResolving(WhenSavingSettings::class, function (WhenSavingSettings $whenSavingSettings) {
+        if ($this->resetJsCacheFor !== []) {
+            $container->afterResolving(WhenSavingSettings::class, function (WhenSavingSettings $whenSavingSettings): void {
                 $whenSavingSettings->resetJsCacheFor($this->resetJsCacheFor);
             });
         }

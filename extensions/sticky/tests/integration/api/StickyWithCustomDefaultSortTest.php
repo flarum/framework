@@ -69,7 +69,7 @@ class StickyWithCustomDefaultSortTest extends TestCase
                 ->sorts(fn (): array => [
                     SortColumn::make('plain')->column('comment_count'),
                     SortColumn::make('qualified')->column('discussions.comment_count'),
-                    new CallbackSort('raw', function ($query, $direction) {
+                    new CallbackSort('raw', function ($query, $direction): void {
                         $column = $query->getGrammar()->wrap('discussions.comment_count');
                         $query->orderByRaw("$column + ? $direction", [1]);
                     }),
@@ -128,7 +128,7 @@ class StickyWithCustomDefaultSortTest extends TestCase
     {
         $response = $this->send(
             $this->request('GET', '/api/discussions', ['authenticatedAs' => $actor])
-                ->withQueryParams($page ? ['page' => $page] : [])
+                ->withQueryParams($page !== [] ? ['page' => $page] : [])
         );
 
         $body = $response->getBody()->getContents();

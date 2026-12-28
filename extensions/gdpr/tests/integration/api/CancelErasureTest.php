@@ -153,7 +153,7 @@ class CancelErasureTest extends TestCase
         $cancelled = [];
 
         $this->extend((new Extend\Event())
-            ->listen(ErasureCancelled::class, function (ErasureCancelled $event) use (&$cancelled) {
+            ->listen(ErasureCancelled::class, function (ErasureCancelled $event) use (&$cancelled): void {
                 $cancelled[] = $event->request->id;
             }));
 

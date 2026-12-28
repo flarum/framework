@@ -60,7 +60,7 @@ trait HasValidationRules
 
     public function rule(string|callable $rule, bool|callable $condition = true): static
     {
-        $this->rules[] = compact('rule', 'condition');
+        $this->rules[] = ['rule' => $rule, 'condition' => $condition];
 
         return $this;
     }

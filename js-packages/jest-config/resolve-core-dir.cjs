@@ -4,11 +4,9 @@ const fs = require('fs');
 /**
  * Locate Flarum core's frontend source (its `js` directory).
  *
- * Inside the monorepo, `@flarum/core` resolves as a workspace package. A
- * standalone, Composer-installed extension has no such package; instead core's
- * source is vendored at `vendor/flarum/core/js`. Detect the monorepo case
- * first (so core and the bundled extensions are unaffected) and fall back to
- * the vendored path, so the same config works in both layouts with no setup.
+ * A standalone extension has it in `vendor/flarum/core/js`, where Composer
+ * installed it. Core and the bundled extensions have no such copy and use the
+ * monorepo's, so the same config works in both layouts with no setup.
  */
 module.exports = function resolveCoreDir(cwd) {
   // A standalone, Composer-installed extension carries core's frontend source

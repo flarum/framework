@@ -57,11 +57,8 @@ class ValidateCustomLess
         // A setting registered as a LESS config variable (e.g.
         // `theme_primary_color`) is interpolated as a variable value —
         // `@config-primary-color: <value>;` — so a value that closes the
-        // declaration can append a directive of its own. These hold colours and
-        // have no legitimate use for an import, so any directive is refused
-        // outright, before the trial compile. That matters: rejecting during
-        // the compile still returns 422 but leaves the value stored, whereas
-        // refusing here stops it being persisted at all.
+        // declaration can append a directive of its own. These values have no
+        // legitimate use for an import or a file's contents, so both are refused.
         foreach ($configVarKeys as $key) {
             // `@impor` is matched as well as `@import`, because less.php
             // matches the directive as `@import?` and so parses both the same.
@@ -166,7 +163,7 @@ class ValidateCustomLess
 
     protected function hasDirtyCustomLessSettings(Saved|Saving $event): bool
     {
-        if (empty($this->customLessSettings)) {
+        if ($this->customLessSettings === []) {
             return false;
         }
 
@@ -177,6 +174,6 @@ class ValidateCustomLess
             }, $this->customLessSettings)
         );
 
-        return ! empty($dirtySettings);
+        return $dirtySettings !== [];
     }
 }

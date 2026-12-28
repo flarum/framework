@@ -10,14 +10,13 @@
 namespace Flarum\ExtensionManager\Discover;
 
 use Flarum\Extension\AbandonedExtensionsFetcher;
+use Flarum\ExtensionManager\Run\RunStarter;
 
 /**
  * Where it names a package, it wins over Packagist and composer.lock, as it does on core's extension pages.
  */
 class AbandonedList
 {
-    protected const PACKAGE_NAME = '#^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$#';
-
     /** @param array<string,?string> $entries lowercase name => replacement */
     final public function __construct(protected array $entries = [])
     {
@@ -43,7 +42,7 @@ class AbandonedList
             $name = strtolower($name);
             $replacement = strtolower(trim(is_string($entry['replacement'] ?? null) ? $entry['replacement'] : ''));
 
-            if ($replacement === $name || ! preg_match(self::PACKAGE_NAME, $replacement)) {
+            if ($replacement === $name || ! RunStarter::isPackageName($replacement)) {
                 $replacement = null;
             }
 
