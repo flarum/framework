@@ -166,7 +166,7 @@ class User extends AbstractModel
      * Difference from the current `last_seen` attribute value before `updateLastSeen()`
      * will update the attribute on the DB. Measured in seconds.
      */
-    private const LAST_SEEN_UPDATE_DIFF = 180;
+    private const int LAST_SEEN_UPDATE_DIFF = 180;
 
     public static function boot()
     {

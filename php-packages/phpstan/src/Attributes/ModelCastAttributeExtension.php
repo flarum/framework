@@ -34,7 +34,7 @@ class ModelCastAttributeExtension implements PropertiesClassReflectionExtension
      * Laravel's built-in cast names and the PHPDoc types they read as. They are matched before
      * class names, since class lookups ignore case and "datetime" would otherwise find DateTime.
      */
-    private const BUILT_IN_CAST_TYPES = [
+    private const array BUILT_IN_CAST_TYPES = [
         'int' => 'int',
         'integer' => 'int',
         'real' => 'float',
@@ -62,7 +62,7 @@ class ModelCastAttributeExtension implements PropertiesClassReflectionExtension
     /**
      * Built-in casts that accept more on write than they return on read.
      */
-    private const BUILT_IN_CAST_WRITE_TYPES = [
+    private const array BUILT_IN_CAST_WRITE_TYPES = [
         'decimal' => 'int|float|numeric-string',
     ];
 
