@@ -204,15 +204,16 @@ class Migrator
     /**
      * Rolls back the applied migrations that declare a dependency on the given extension.
      *
+     * @param string[]|null $ran the owner's applied migrations, when already known
      * @return string[] the migrations rolled back, newest first
      */
-    public function rollbackDependents(string $path, ?Extension $extension, string $dependencyId): array
+    public function rollbackDependents(string $path, ?Extension $extension, string $dependencyId, ?array $ran = null): array
     {
         $dependents = [];
 
         $owner = $extension?->getId() ?? 'core';
 
-        foreach (array_reverse($this->repository->getRan($extension?->getId())) as $file) {
+        foreach (array_reverse($ran ?? $this->repository->getRan($extension?->getId())) as $file) {
             // Loading a migration runs its file: leave out the ones that can't declare this dependency.
             if (! $this->files->exists("$path/$file.php") || ! str_contains($this->files->get("$path/$file.php"), $dependencyId)) {
                 continue;

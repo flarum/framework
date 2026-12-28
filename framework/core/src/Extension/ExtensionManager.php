@@ -394,10 +394,12 @@ class ExtensionManager
         $unplaced = array_diff_key($installed, array_flip(array_map(fn (Extension $placed): string => $placed->getId(), $ordered)));
         $ordered = [...$ordered, ...array_values($unplaced)];
 
+        $ran = $this->migrator->getRepository()->getRanByExtension();
+
         try {
             foreach ($ordered as $dependent) {
-                if ($dependent->getId() !== $extension->getId() && $dependent->hasMigrations()) {
-                    $this->migrator->rollbackDependents($dependent->getPath().'/migrations', $dependent, $extension->getId());
+                if ($dependent->getId() !== $extension->getId() && isset($ran[$dependent->getId()])) {
+                    $this->migrator->rollbackDependents($dependent->getPath().'/migrations', $dependent, $extension->getId(), $ran[$dependent->getId()]);
                 }
             }
         } finally {

@@ -542,4 +542,23 @@ PHP, '2026_01_01_000002_bystander');
         $this->assertSame(['2026_01_01_000001_dependent'], $this->migrator->rollbackDependents($this->path, null, 'acme-provider'));
         $this->assertFalse($this->db->getSchemaBuilder()->hasTable('dependent'));
     }
+
+    #[Test]
+    public function the_repository_lists_every_extensions_migrations_in_one_query(): void
+    {
+        $repository = $this->migrator->getRepository();
+        $repository->log('2026_01_01_000001_core');
+        $repository->log('2026_01_01_000001_one', 'acme-one');
+        $repository->log('2026_01_01_000001_two', 'acme-two');
+        $repository->log('2026_01_01_000002_one', 'acme-one');
+
+        $this->db->enableQueryLog();
+        $ran = $repository->getRanByExtension();
+
+        $this->assertCount(1, $this->db->getQueryLog());
+        $this->assertSame([
+            'acme-one' => ['2026_01_01_000001_one', '2026_01_01_000002_one'],
+            'acme-two' => ['2026_01_01_000001_two'],
+        ], $ran);
+    }
 }

@@ -29,6 +29,17 @@ class DatabaseMigrationRepository implements MigrationRepositoryInterface
                 ->toArray();
     }
 
+    public function getRanByExtension(): array
+    {
+        return $this->table()
+            ->whereNotNull('extension')
+            ->orderBy('id', 'asc')
+            ->get(['migration', 'extension'])
+            ->groupBy('extension')
+            ->map(fn ($migrations) => $migrations->pluck('migration')->all())
+            ->all();
+    }
+
     public function log(string $file, ?string $extension = null): void
     {
         $record = ['migration' => $file, 'extension' => $extension];
