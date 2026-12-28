@@ -29,7 +29,7 @@ trait CapturesSentMail
         $this->sent = $sent = new \ArrayObject();
 
         $transport = new class($sent) implements TransportInterface {
-            public function __construct(private \ArrayObject $sent)
+            public function __construct(private readonly \ArrayObject $sent)
             {
             }
 

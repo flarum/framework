@@ -66,7 +66,7 @@ class ReRequestErasureTest extends TestCase
         $captured = new \ArrayObject();
 
         $transport = new class($captured) implements TransportInterface {
-            public function __construct(private \ArrayObject $captured)
+            public function __construct(private readonly \ArrayObject $captured)
             {
             }
 
