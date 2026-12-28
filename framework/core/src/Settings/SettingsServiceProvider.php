@@ -9,6 +9,7 @@
 
 namespace Flarum\Settings;
 
+use Flarum\Forum\Branding\PhoneHeaderLogo;
 use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\Mail\EmailLogo;
 use Flarum\Settings\Event\Saving;
@@ -53,6 +54,9 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'open_as_app' => true,
             'app_start_page' => '',
             'mail_suppress_bounced' => false,
+            // @todo: when this becomes true, take PhoneTitleRow out of its own
+            // chunk (see watchPhoneTitleRow() in ForumApplication.tsx).
+            PhoneHeaderLogo::SETTING => false,
             'fontawesome_source' => 'local',
             'fontawesome_forced_style' => '',
             'maintenance_mode' => 'none',

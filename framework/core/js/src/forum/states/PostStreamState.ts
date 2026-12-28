@@ -38,6 +38,12 @@ export default class PostStreamState {
    */
   paused = false;
 
+  /**
+   * Whether the page is being held at the post it jumped to while what is
+   * around it loads.
+   */
+  settling = false;
+
   loadPageTimeouts: Record<number, NodeJS.Timeout> = {};
   pagesLoading = 0;
 

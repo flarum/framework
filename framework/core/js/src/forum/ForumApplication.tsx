@@ -4,6 +4,7 @@ import app from './app';
 import History from './utils/History';
 import Pane from './utils/Pane';
 import DiscussionPage from './components/DiscussionPage';
+import Logo, { type ILogoAttrs } from './components/Logo';
 import HeaderPrimary from './components/HeaderPrimary';
 import HeaderSecondary from './components/HeaderSecondary';
 import DiscussionRenamedNotification from './components/DiscussionRenamedNotification';
@@ -33,6 +34,7 @@ import Notices from './components/Notices';
 import Footer from './components/Footer';
 import SearchManager from '../common/SearchManager';
 import homepageAddress from './utils/homepageAddress';
+import type PhoneTitleRow from './utils/PhoneTitleRow';
 
 export interface ForumApplicationData extends ApplicationData {}
 
@@ -165,21 +167,9 @@ export default class ForumApplication extends Application {
     // are not on every page — so a missing one cannot stop this from running.
     routeInternalLinks();
 
-    // Route the home link back home when clicked. We do not want it to register
-    // if the user is opening it in a new tab, however.
-    document.getElementById('home-link')?.addEventListener('click', (e) => {
-      if (e.ctrlKey || e.metaKey || e.button === 1) return;
-      e.preventDefault();
-      app.history.home();
+    this.mountLogos();
 
-      // Reload the current user so that their unread notification count is refreshed.
-      // If that fails, the request has shown its own error.
-      const userId = app.session.user?.id();
-      if (userId) {
-        app.store.find('users', userId).catch(() => {});
-        m.redraw();
-      }
-    });
+    if (document.querySelector('.App--phoneHeaderLogo')) this.watchPhoneTitleRow();
 
     if (isSafariMobile()) {
       $(() => {
@@ -198,6 +188,72 @@ export default class ForumApplication extends Application {
     // Once the app is mounted, warm any registered code-split chunks in the
     // background so later navigations don't pay for them on the critical path.
     drainPrefetchQueue(this.prefetch);
+  }
+
+  protected mountLogos(): void {
+    this.mountLogo(document.getElementById('home-link'), () => this.goHome());
+
+    this.mountLogo(
+      document.querySelector('.App--phoneHeaderLogo > .App-phoneLogo > a'),
+      () => {
+        // Extensions follow the logo by listening for clicks on #home-link, so
+        // a tap on the phone header's counts as one.
+        const homeLink = document.getElementById('home-link');
+
+        homeLink ? homeLink.click() : this.goHome();
+      },
+      { phone: true }
+    );
+  }
+
+  protected mountLogo(link: HTMLElement | null, onclick: () => void, attrs: ILogoAttrs = {}): void {
+    if (!link) return;
+
+    // Until an extension changes it, it would render what the server did, which
+    // themes and extensions may have changed or hold on to.
+    if (Logo.isChanged()) m.mount(link, { view: () => <Logo {...attrs} /> });
+
+    // We do not want it to register if the user is opening it in a new tab.
+    link.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.button === 1) return;
+      e.preventDefault();
+      onclick();
+    });
+  }
+
+  protected watchPhoneTitleRow(): void {
+    const phone = this.drawer.drawerAvailableMediaQuery;
+    let titleRow: PhoneTitleRow | undefined;
+
+    const update = () => {
+      if (titleRow) {
+        phone.matches ? titleRow.start() : titleRow.stop();
+      } else if (phone.matches) {
+        // @todo: import this statically once the phone header's logo is on by
+        // default. It is split out because few forums need it while it's off.
+        import('./utils/PhoneTitleRow')
+          .then(({ default: PhoneTitleRow }) => {
+            titleRow ??= new PhoneTitleRow();
+            update();
+          })
+          .catch((error) => console.error('Could not load the phone title row:', error));
+      }
+    };
+
+    phone.addEventListener('change', update);
+    update();
+  }
+
+  public goHome(): void {
+    this.history.home();
+
+    // Reload the current user so that their unread notification count is refreshed.
+    // If that fails, the request has shown its own error.
+    const userId = this.session.user?.id();
+    if (userId) {
+      this.store.find('users', userId).catch(() => {});
+      m.redraw();
+    }
   }
 
   /**
