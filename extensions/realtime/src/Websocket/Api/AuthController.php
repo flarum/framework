@@ -10,7 +10,10 @@
 namespace Flarum\Realtime\Websocket\Api;
 
 use Flarum\Api\ApiKey;
+use Flarum\Database\IntegerKey;
 use Flarum\Discussion\Discussion;
+use Flarum\Extension\ExtensionManager;
+use Flarum\Http\Exception\InvalidParameterException;
 use Flarum\Http\RequestUtil;
 use Flarum\Realtime\Push\Payload\Generator;
 use Flarum\Realtime\Websocket\TypingActivity;
@@ -37,7 +40,8 @@ class AuthController implements RequestHandlerInterface
         protected Pusher $pusher,
         protected Generator $generator,
         protected PresenceChannelAuthorizer $presenceAuthorizer,
-        protected SettingsRepositoryInterface $settings
+        protected SettingsRepositoryInterface $settings,
+        protected ExtensionManager $extensions
     ) {
     }
 
@@ -45,15 +49,26 @@ class AuthController implements RequestHandlerInterface
     {
         $attributes = $request->getParsedBody();
 
-        $this->actor = RequestUtil::getActor($request);
         $channel = Arr::get($attributes, 'channel_name');
+        $socketId = Arr::get($attributes, 'socket_id');
+
+        if (! is_string($channel) || $channel === '') {
+            throw new InvalidParameterException('channel_name must be a non-empty string');
+        }
+
+        // Pusher::authorizeChannel() throws on any other format.
+        if (! is_string($socketId) || ! preg_match('~\A\d+\.\d+\z~', $socketId)) {
+            throw new InvalidParameterException('socket_id must be two numbers joined by a dot');
+        }
+
+        $this->actor = RequestUtil::getActor($request);
         // The websocket server needs it to drop the socket once the user is logged
         // out or this token is gone.
         $binding = $this->actor->isGuest() ? null : json_encode(['user' => $this->actor->id, ...$this->credential($request)]);
 
         if ($channel === TypingActivity::CHANNEL) {
             if ($this->typingActivity()) {
-                $body = $this->pusher->authorizeChannel($channel, Arr::get($attributes, 'socket_id'), $binding);
+                $body = $this->pusher->authorizeChannel($channel, $socketId, $binding);
 
                 return new JsonResponse(json_decode($body, true));
             }
@@ -61,9 +76,8 @@ class AuthController implements RequestHandlerInterface
             return new EmptyResponse(403);
         }
 
-        if (preg_match('~^private-index-typing-tag=(?<id>[1-9][0-9]*)$~', $channel, $m)) {
+        if (preg_match('~^private-index-typing-tag=(?<id>[1-9][0-9]*)\z~', $channel, $m)) {
             if ($this->indexTypingTag((int) $m['id'])) {
-                $socketId = Arr::get($attributes, 'socket_id');
                 $body = $this->pusher->authorizeChannel($channel, $socketId, $binding);
 
                 return new JsonResponse(json_decode($body, true));
@@ -72,16 +86,15 @@ class AuthController implements RequestHandlerInterface
             return new EmptyResponse(403);
         }
 
-        if (preg_match('~^private-(?<subject>[a-zA-Z]+)=(?<id>[1-9][0-9]*)$~', $channel, $m)) {
+        if (preg_match('~^private-(?<subject>[a-zA-Z]+)=(?<id>[1-9][0-9]*)\z~', $channel, $m)) {
             if (in_array($m['subject'], self::PRIVATE_CHANNELS, true) && $this->{$m['subject']}((int) $m['id'])) {
-                $socketId = Arr::get($attributes, 'socket_id');
                 $body = $this->pusher->authorizeChannel($channel, $socketId, $binding);
 
                 return new JsonResponse(json_decode($body, true));
             }
         }
 
-        if (preg_match('~^presence-(?<subject>[a-z-]+)$~', $channel, $m)) {
+        if (preg_match('~^presence-(?<subject>[a-z-]+)\z~', $channel, $m)) {
             if (! $this->actor->isGuest() && in_array($m['subject'], self::PRESENCE_CHANNELS, true)
                 && $this->presenceAuthorizer->authorize($m['subject'], $this->actor)
             ) {
@@ -92,7 +105,7 @@ class AuthController implements RequestHandlerInterface
                     // The websocket server keeps the credential from the other members.
                     $body = $this->pusher->authorizeChannel(
                         $channel,
-                        Arr::get($attributes, 'socket_id'),
+                        $socketId,
                         json_encode([
                             'user_id' => (string) $this->actor->id,
                             'user_info' => $payload,
@@ -127,12 +140,15 @@ class AuthController implements RequestHandlerInterface
 
     protected function typing(int $id): bool
     {
-        return Discussion::whereVisibleTo($this->actor)->where('id', $id)->exists();
+        return IntegerKey::fits(new Discussion, $id)
+            && Discussion::whereVisibleTo($this->actor)->where('id', $id)->exists();
     }
 
     protected function privateMessageTyping(int $id): bool
     {
-        return \Flarum\Messages\Dialog::whereVisibleTo($this->actor)->where('id', $id)->exists();
+        return $this->extensions->isEnabled('flarum-messages')
+            && IntegerKey::fits(new \Flarum\Messages\Dialog, $id)
+            && \Flarum\Messages\Dialog::whereVisibleTo($this->actor)->where('id', $id)->exists();
     }
 
     /**
@@ -160,7 +176,8 @@ class AuthController implements RequestHandlerInterface
     protected function typingIdentified(int $id): bool
     {
         if (! $this->settings->get('flarum-realtime.typing-indicator')
-            || ! $this->actor->hasPermission('user.viewLastSeenAt')) {
+            || ! $this->actor->hasPermission('user.viewLastSeenAt')
+            || ! IntegerKey::fits(new Discussion, $id)) {
             return false;
         }
 
@@ -188,11 +205,9 @@ class AuthController implements RequestHandlerInterface
      */
     protected function indexTypingTag(int $id): bool
     {
-        if (! class_exists(\Flarum\Tags\Tag::class)) {
-            return false;
-        }
-
-        return $this->actor->can('viewForum')
+        return $this->extensions->isEnabled('flarum-tags')
+            && $this->actor->can('viewForum')
+            && IntegerKey::fits(new \Flarum\Tags\Tag, $id)
             && \Flarum\Tags\Tag::whereVisibleTo($this->actor)->where('id', $id)->exists();
     }
 
