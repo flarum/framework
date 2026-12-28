@@ -49,12 +49,14 @@ class GroupFilterTest extends TestCase
             ],
             Group::class => [
                 ['id' => 10, 'name_singular' => 'Agent', 'name_plural' => 'Agents', 'is_hidden' => 1],
-                ['id' => 11, 'name_singular' => 'Équipe', 'name_plural' => 'Équipes', 'is_hidden' => 0],
+                ['id' => 11, 'name_singular' => 'Équipe', 'name_plural' => 'Équipeß ', 'is_hidden' => 0],
+                ['id' => 12, 'name_singular' => '4', 'name_plural' => '4', 'is_hidden' => 0],
             ],
             'group_user' => [
                 ['user_id' => 3, 'group_id' => Group::MODERATOR_ID],
                 ['user_id' => 4, 'group_id' => 10],
                 ['user_id' => 2, 'group_id' => 11],
+                ['user_id' => 1, 'group_id' => 12],
             ],
         ]);
     }
@@ -95,7 +97,8 @@ class GroupFilterTest extends TestCase
         return [
             'as stored' => ['Équipe'],
             'lowercase' => ['équipe'],
-            'uppercase plural' => ['ÉQUIPES'],
+            'uppercase plural, ß as SS' => ['ÉQUIPESS'],
+            'plural without the stored trailing space' => ['équipeß'],
         ];
     }
 
@@ -130,6 +133,36 @@ class GroupFilterTest extends TestCase
     {
         $this->assertEquals([], $this->filter(['group' => 'nobody']));
         $this->assertEquals([], $this->filter(['group' => 'guests']));
+    }
+
+    #[Test]
+    public function ignores_spaces_around_identifiers()
+    {
+        $this->assertEqualsCanonicalizing(['1', '3'], $this->filter(['group' => 'mods, admins']));
+        $this->assertEqualsCanonicalizing(['1', '3'], $this->filter(['group' => ' 4 ,1']));
+    }
+
+    public static function malformedIds(): array
+    {
+        return [
+            'fraction' => ['3.5'],
+            'exponent' => ['4e0'],
+            'negative' => ['-4'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('malformedIds')]
+    public function malformed_id_matches_nothing(string $group)
+    {
+        $this->assertEquals([], $this->filter(['group' => $group]));
+        $this->assertEqualsCanonicalizing(['1', '2', '3', '4', '5'], $this->filter(['-group' => $group]));
+    }
+
+    #[Test]
+    public function number_is_an_id_not_a_name()
+    {
+        $this->assertEquals(['3'], $this->filter(['group' => '4']));
     }
 
     #[Test]
