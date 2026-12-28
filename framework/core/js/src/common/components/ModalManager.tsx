@@ -40,6 +40,7 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
 
   protected keyUpListener: null | ((e: KeyboardEvent) => void) = null;
   protected keyDownListener: null | ((e: KeyboardEvent) => void) = null;
+  protected focusInListener: null | ((e: FocusEvent) => void) = null;
 
   // The modal that was on top when Escape went down. An Escape pressed
   // elsewhere can open a modal, like the composer's discard prompt, and its
@@ -101,6 +102,10 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
     this.keyUpListener = this.handleEscPress.bind(this);
     document.body.addEventListener('keydown', this.keyDownListener, true);
     document.body.addEventListener('keyup', this.keyUpListener);
+
+    // On the window, so that it runs before the focus trap's own listener.
+    this.focusInListener = this.refreshFocusTrap.bind(this);
+    window.addEventListener('focusin', this.focusInListener, true);
   }
 
   onbeforeremove(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void {
@@ -110,6 +115,8 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
     this.keyUpListener = null;
     this.keyDownListener && document.body.removeEventListener('keydown', this.keyDownListener, true);
     this.keyDownListener = null;
+    this.focusInListener && window.removeEventListener('focusin', this.focusInListener, true);
+    this.focusInListener = null;
   }
 
   onremove(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void {
@@ -201,6 +208,21 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
         // We can expect errors to occur here due to the nature of mithril rendering
       }
     });
+  }
+
+  /**
+   * The focus trap only knows the controls inside web components that were there
+   * when it last looked, and would pull focus back out of one added since then.
+   * Have it look again when focus lands inside a web component in the dialog.
+   */
+  protected refreshFocusTrap(e: FocusEvent): void {
+    const host = e.target;
+
+    if (!this.focusTrap?.active || !(host instanceof Element) || !host.shadowRoot) return;
+
+    const dialog = this.activeDialogElement;
+
+    if (dialog?.contains(host)) this.focusTrap.updateContainerElements(dialog);
   }
 
   /**

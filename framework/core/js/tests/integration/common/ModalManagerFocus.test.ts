@@ -70,7 +70,102 @@ describe('focus in a modal', () => {
 
     expect(document.activeElement?.classList.contains('second')).toBe(true);
   });
+
+  const open = async (modal: any) => {
+    await app.modal.show(modal);
+    await frame();
+    m.redraw.sync();
+    await frame();
+    await tick();
+  };
+
+  const pressTab = (shiftKey = false) => {
+    const active = document.activeElement!;
+    const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true, composed: true });
+    (active.shadowRoot?.activeElement ?? active).dispatchEvent(event);
+
+    return event;
+  };
+
+  test('includes a control inside a web component in the tab order', async () => {
+    await open(WebComponentModal);
+
+    const host = document.querySelector('.WebComponentModal test-button')!;
+    const close = document.querySelector<HTMLElement>('.WebComponentModal .Modal-close button')!;
+
+    // The browser moves focus on to the web component; the trap must not wrap yet.
+    document.querySelector<HTMLElement>('.WebComponentModal .light')!.focus();
+    expect(pressTab().defaultPrevented).toBe(false);
+
+    // Backwards from the first control, the trap wraps to the web component.
+    close.focus();
+    pressTab(true);
+    expect(document.activeElement === host).toBe(true);
+    expect(host.shadowRoot!.activeElement).not.toBeNull();
+
+    // And forwards from there, back to the first one.
+    pressTab();
+    expect(document.activeElement === close).toBe(true);
+  });
+
+  test('traps focus when every control is inside a web component', async () => {
+    await open(OnlyWebComponentModal);
+
+    expect(document.activeElement === document.querySelector('.OnlyWebComponentModal test-button')).toBe(true);
+
+    opener.focus();
+    expect(document.activeElement === document.querySelector('.OnlyWebComponentModal test-button')).toBe(true);
+  });
+
+  test('lets a web component added after the modal opened take focus', async () => {
+    await open(AutofocusModal);
+
+    const host = document.createElement('test-button');
+    document.querySelector('.AutofocusModal .Modal-content')!.append(host);
+    host.shadowRoot!.querySelector('button')!.focus();
+
+    expect(document.activeElement === host).toBe(true);
+
+    opener.focus();
+    expect(document.activeElement === host).toBe(true);
+  });
 });
+
+customElements.define(
+  'test-button',
+  class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' }).append(document.createElement('button'));
+    }
+  }
+);
+
+class WebComponentModal extends Modal {
+  className() {
+    return 'WebComponentModal';
+  }
+
+  title() {
+    return 'Title';
+  }
+
+  content() {
+    return m('div', [m('button.light', 'Light'), m('test-button')]);
+  }
+}
+
+class OnlyWebComponentModal extends WebComponentModal {
+  protected static readonly isDismissibleViaCloseButton: boolean = false;
+
+  className() {
+    return 'OnlyWebComponentModal';
+  }
+
+  content() {
+    return m('test-button');
+  }
+}
 
 class AutofocusModal extends Modal {
   className() {
