@@ -17,7 +17,7 @@
     "dayjs": "^1.10.7",
     "flarum-webpack-config": "^3.1.0",
     "flat": "^5.0.2",
-    "focus-trap": "^6.7.1",
+    "focus-trap": "^7.8.0",
     "format-message": "^6.2.4",
     "jest": "^29.3.1",
     "jest-environment-jsdom": "^29.3.1",

@@ -9,7 +9,7 @@
         "clsx": "^1.1.1",
         "color-thief-browser": "^2.0.2",
         "dayjs": "^1.10.7",
-        "focus-trap": "^6.7.1",
+        "focus-trap": "^7.8.0",
         "format-message": "^6.2.4",
         "jquery": "^3.6.0",
         "jquery.hotkeys": "^0.1.0",

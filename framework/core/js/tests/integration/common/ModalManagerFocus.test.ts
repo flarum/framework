@@ -10,7 +10,9 @@ beforeAll(() => {
   app.boot();
 
   // jsdom lays nothing out, so the focus trap would find nothing visible to focus.
-  jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
+  jest.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+    return (getComputedStyle(this).display === 'none' ? [] : [{ width: 1, height: 1 }]) as unknown as DOMRectList;
+  });
 });
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -97,13 +99,11 @@ describe('focus in a modal', () => {
     document.querySelector<HTMLElement>('.WebComponentModal .light')!.focus();
     expect(pressTab().defaultPrevented).toBe(false);
 
-    // Backwards from the first control, the trap wraps to the web component.
     close.focus();
     pressTab(true);
     expect(document.activeElement === host).toBe(true);
     expect(host.shadowRoot!.activeElement).not.toBeNull();
 
-    // And forwards from there, back to the first one.
     pressTab();
     expect(document.activeElement === close).toBe(true);
   });
@@ -129,7 +129,79 @@ describe('focus in a modal', () => {
     opener.focus();
     expect(document.activeElement === host).toBe(true);
   });
+
+  test('skips a hidden control in a nested web component when wrapping', async () => {
+    await open(AutofocusModal);
+
+    const outer = document.createElement('test-button');
+    const inner = document.createElement('test-button');
+    outer.shadowRoot!.replaceChildren(inner);
+    inner.shadowRoot!.querySelector('button')!.style.display = 'none';
+    document.querySelector('.AutofocusModal .Modal-content')!.append(outer);
+
+    document.querySelector<HTMLElement>('.AutofocusModal .Modal-close button')!.focus();
+    pressTab(true);
+
+    expect(document.activeElement?.classList.contains('second')).toBe(true);
+  });
+
+  test('lets a control inside a web component that is not a tab stop take focus', async () => {
+    await open(AutofocusModal);
+
+    const host = document.createElement('test-button');
+    host.shadowRoot!.querySelector('button')!.tabIndex = -1;
+    document.querySelector('.AutofocusModal .Modal-content')!.append(host);
+    host.shadowRoot!.querySelector('button')!.focus();
+
+    expect(document.activeElement === host).toBe(true);
+  });
+
+  test('keeps focus in the modal when its last tab stop goes away', async () => {
+    await open(OnlyWebComponentModal);
+
+    const errors: unknown[] = [];
+    const onError = (e: ErrorEvent) => {
+      errors.push(e.error);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onError);
+
+    const host = document.querySelector('.OnlyWebComponentModal test-button')!;
+    const button = host.shadowRoot!.querySelector('button')!;
+    button.blur();
+    button.tabIndex = -1;
+    button.focus();
+    expect(document.activeElement === host).toBe(true);
+
+    expect(pressTab().defaultPrevented).toBe(true);
+    expect(document.querySelector('.OnlyWebComponentModal')!.contains(document.activeElement)).toBe(true);
+
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
+
+  // The trap needs a control to start. Until there is one, every redraw tries
+  // again, so that the first control still gets the initial focus.
+  test('starts on the first control once a redraw finds one', async () => {
+    controlReady = false;
+    await open(LateWebComponentModal);
+    expect(document.activeElement === opener).toBe(true);
+
+    controlReady = true;
+    m.redraw.sync();
+    await frame();
+    await tick();
+
+    const host = document.querySelector('.LateWebComponentModal test-button');
+    expect(host).not.toBeNull();
+    expect(document.activeElement === host).toBe(true);
+
+    opener.focus();
+    expect(document.activeElement === host).toBe(true);
+  });
 });
+
+let controlReady = false;
 
 customElements.define(
   'test-button',
@@ -164,6 +236,16 @@ class OnlyWebComponentModal extends WebComponentModal {
 
   content() {
     return m('test-button');
+  }
+}
+
+class LateWebComponentModal extends OnlyWebComponentModal {
+  className() {
+    return 'LateWebComponentModal';
+  }
+
+  content() {
+    return controlReady ? m('test-button') : m('p', 'Loading');
   }
 }
 

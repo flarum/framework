@@ -40,7 +40,6 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
 
   protected keyUpListener: null | ((e: KeyboardEvent) => void) = null;
   protected keyDownListener: null | ((e: KeyboardEvent) => void) = null;
-  protected focusInListener: null | ((e: FocusEvent) => void) = null;
 
   // The modal that was on top when Escape went down. An Escape pressed
   // elsewhere can open a modal, like the composer's discard prompt, and its
@@ -102,10 +101,6 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
     this.keyUpListener = this.handleEscPress.bind(this);
     document.body.addEventListener('keydown', this.keyDownListener, true);
     document.body.addEventListener('keyup', this.keyUpListener);
-
-    // On the window, so that it runs before the focus trap's own listener.
-    this.focusInListener = this.refreshFocusTrap.bind(this);
-    window.addEventListener('focusin', this.focusInListener, true);
   }
 
   onbeforeremove(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void {
@@ -115,8 +110,6 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
     this.keyUpListener = null;
     this.keyDownListener && document.body.removeEventListener('keydown', this.keyDownListener, true);
     this.keyDownListener = null;
-    this.focusInListener && window.removeEventListener('focusin', this.focusInListener, true);
-    this.focusInListener = null;
   }
 
   onremove(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void {
@@ -179,6 +172,7 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
 
           this.focusTrap = createFocusTrap(dialog, {
             allowOutsideClick: true,
+            fallbackFocus: () => this.focusTrapFallback(dialog),
             ...(autofocus && { initialFocus: autofocus }),
           });
           this.focusTrap!.activate?.();
@@ -211,18 +205,18 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
   }
 
   /**
-   * The focus trap only knows the controls inside web components that were there
-   * when it last looked, and would pull focus back out of one added since then.
-   * Have it look again when focus lands inside a web component in the dialog.
+   * Where focus goes when a trapped dialog runs out of controls: the dialog itself.
+   *
+   * There is no fallback until the trap is active. A dialog that opens without any
+   * controls, such as one still loading, is then not trapped yet, and the next
+   * redraw tries again, so that its first control still gets the initial focus.
    */
-  protected refreshFocusTrap(e: FocusEvent): void {
-    const host = e.target;
+  protected focusTrapFallback(dialog: HTMLElement): HTMLElement {
+    if (!this.focusTrap?.active) return undefined!;
 
-    if (!this.focusTrap?.active || !(host instanceof Element) || !host.shadowRoot) return;
+    dialog.tabIndex = -1;
 
-    const dialog = this.activeDialogElement;
-
-    if (dialog?.contains(host)) this.focusTrap.updateContainerElements(dialog);
+    return dialog;
   }
 
   /**
