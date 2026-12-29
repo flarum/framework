@@ -202,4 +202,30 @@ class PasswordEmailTokensTest extends TestCase
         $this->assertEquals(302, $response->getStatusCode());
         $this->assertEquals(0, PasswordToken::query()->where('user_id', 2)->count());
     }
+
+    #[Test]
+    public function confirming_an_email_someone_else_has_taken_shows_an_error()
+    {
+        $this->app();
+
+        $token = EmailToken::generate('admin@machine.local', 2);
+        $token->save();
+
+        $response = $this->send(
+            $this->requestWithCsrfToken(
+                $this->request('POST', '/confirm/'.$token->token)
+            )
+        );
+
+        $this->assertEquals(302, $response->getStatusCode());
+        $this->assertStringEndsWith('/confirm/'.$token->token, $response->getHeaderLine('Location'));
+        $this->assertEquals('normal@machine.local', User::query()->find(2)->email);
+
+        $page = $this->send(
+            $this->request('GET', '/confirm/'.$token->token, ['cookiesFrom' => $response])
+        );
+
+        $this->assertEquals(200, $page->getStatusCode());
+        $this->assertStringContainsString('The email has already been taken.', $page->getBody()->getContents());
+    }
 }
