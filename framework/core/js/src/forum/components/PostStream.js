@@ -291,6 +291,7 @@ export default class PostStream extends Component {
     if (this.stream.paused || this.stream.pagesLoading) return;
 
     this.updateScrubber(top);
+    if (this.settling) this.keepScrubberOnTarget(top);
 
     this.loadPostsIfNeeded(top, this.scrollDirection);
 
@@ -431,6 +432,25 @@ export default class PostStream extends Component {
     this.stream.index = indexFromViewPort !== null ? indexFromViewPort + 1 : this.stream.count();
     this.stream.visible = visible;
     if (period) this.stream.description = app.translator.formatDateTime(dayjs(period), 'core.lib.datetime_formats.scrubber');
+  }
+
+  /**
+   * Have the scrubber name the settling target rather than the first post in
+   * the viewport, which differs when the page ends before the target could
+   * reach the top. Once the target is out of view, such as when the reader drags
+   * the browser's scrollbar, the scrubber follows the viewport again.
+   *
+   * @param {number} top
+   */
+  keepScrubberOnTarget(top) {
+    const $item = this.$settlingTargetItem();
+
+    if (!$item?.length) return;
+
+    const itemTop = $item.offset().top;
+    const isInView = itemTop < top + $(window).height() && itemTop + $item.outerHeight(true) > top + this.getMarginTop();
+
+    if (isInView) this.stream.index = $item.data('index') + 1;
   }
 
   /**
