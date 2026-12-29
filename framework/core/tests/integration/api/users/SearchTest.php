@@ -89,7 +89,7 @@ class SearchTest extends TestCase
     {
         $queries = $this->userQueries(['q' => 'al'], 10, ['commentCount' => 'desc']);
 
-        $this->assertMatchesRegularExpression('/order by coalesce\(.comment_count., null\) desc, .users.\..id. desc/', $queries[0]);
+        $this->assertMatchesRegularExpression('/order by coalesce\(.comment_count., null\) desc, .\w*users.\..id. desc/', $queries[0]);
     }
 
     #[Test]
