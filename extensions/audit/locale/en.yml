@@ -133,6 +133,7 @@ flarum-audit:
                 login_failed_unmatched: Failed to log in with an unknown username or email
                 password_changed: Changed {username}'s password
                 password_change_requested: Requested to change {username}'s password
+                password_confirmation_failed: Failed to confirm {username}'s password
                 password_reset_attempted: Requested a password reset for {username}
                 password_reset_attempted_unmatched: Requested a password reset for {email} (no matching account)
                 provider_connected: Connected provider {provider} to {username} account
