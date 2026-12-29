@@ -1076,9 +1076,10 @@ export default class Application {
    * Encode what a parameter can't hold in the path of a route. Characters that
    * are legal there, and non-ASCII ones, which `m.route.get()` has decoded, stay
    * as they are: links compare their `href` with the current route.
+   * Colons stay encoded because Mithril treats them as template syntax.
    */
   protected encodeRouteParam(value: unknown): string {
-    return encodeURIComponent(String(value)).replace(/%(?:24|26|2B|2C|3A|3B|3D|40)|(?:%[89A-F][0-9A-F])+/g, decodeURIComponent);
+    return encodeURIComponent(String(value)).replace(/%(?:24|26|2B|2C|3B|3D|40)|(?:%[89A-F][0-9A-F])+/g, decodeURIComponent);
   }
 
   public handleErrorOnce(extension: null | string, errorId: string, userTitle: string, consoleTitle: string, error: any) {
