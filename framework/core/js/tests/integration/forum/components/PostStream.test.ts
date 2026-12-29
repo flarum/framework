@@ -631,45 +631,76 @@ describe('PostStream jump position', () => {
     window.scrollY = 0;
   });
 
-  // Jumps to a post that isn't loaded, with a redraw while its page is being
-  // fetched, so the stream starts the jump before the post has rendered.
-  async function jumpWithEarlyRedraw(postCount: number, number: number) {
-    const { discussion, stream } = seed(postCount, 20);
-    mount(discussion, stream, true);
-    layOut();
-    // Animations apply at once: the test env's requestAnimationFrame is synchronous, which overflows jQuery's scheduler.
-    jest.spyOn($.fn, 'animate').mockImplementation(function (this: JQuery, style: any) {
+  // Animations apply at once: the test env's requestAnimationFrame is synchronous, which overflows jQuery's scheduler.
+  function applyAnimationsAtOnce() {
+    return jest.spyOn($.fn, 'animate').mockImplementation(function (this: JQuery, style: any) {
       return this.css(style);
     } as any);
+  }
+
+  // The toggle shown on phones, then the handle's info shown on desktop.
+  const readouts = () => Array.from(container.querySelectorAll('.Scrubber-index'), (element) => element.textContent);
+  const scrubberHeight = (part: string) => parseFloat((container.querySelector(`.Scrubber-${part}`) as HTMLElement).style.height);
+  const pageEnd = () => container.querySelectorAll('.PostStream-item').length * postHeight - viewport;
+
+  // Jumps to a post that isn't loaded, with redraws while its page is being
+  // fetched: the first starts the jump before the post has rendered, and the
+  // second uses up the scrubber update the jump asked for.
+  async function jumpWithEarlyRedraws(postCount: number, number: number) {
+    const { discussion, stream } = seed(postCount, 20);
+    const instance = mount(discussion, stream, true);
+    layOut();
+    applyAnimationsAtOnce();
 
     const page = discussion.postIds().slice(postCount - 20).map((id) => app.store.getById<Post>('posts', id));
     let respond!: () => void;
     jest.spyOn(app.store, 'find').mockReturnValue(new Promise((resolve) => (respond = () => resolve(page))) as any);
+    const scrollToItem = jest.spyOn(instance, 'scrollToItem');
 
     const jump = stream.goToNumber(number, true);
     m.redraw.sync();
+    m.redraw.sync();
     respond();
     await jump;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The scrubber's update is queued before this resolves.
+    await scrollToItem.mock.results[0].value;
 
-    const height = (part: string) => parseFloat((container.querySelector(`.Scrubber-${part}`) as HTMLElement).style.height);
-
-    return { readout: container.querySelector('.Scrubber-index')!.textContent, before: height('before'), after: height('after') };
+    return instance;
   }
 
   it('shows the target on the scrubber when a redraw starts the jump before its post is loaded', async () => {
-    const { readout, before } = await jumpWithEarlyRedraw(60, 50);
+    await jumpWithEarlyRedraws(60, 50);
 
-    expect(readout).toBe('50');
+    // Post 50 is the tenth of the loaded page, posts 41 to 60.
+    expect(window.scrollY).toBe(900);
+    expect(readouts()).toEqual(['50', '50']);
     // 49 posts above the handle, each 1/60 of the track.
-    expect(before).toBeCloseTo((49 * 100) / 60);
+    expect(scrubberHeight('before')).toBeCloseTo((49 * 100) / 60);
   });
 
   it('shows the target on the scrubber when the discussion ends before it can reach the top', async () => {
-    const { readout, after } = await jumpWithEarlyRedraw(60, 60);
+    await jumpWithEarlyRedraws(60, 60);
 
-    expect(readout).toBe('60');
-    expect(after).toBeCloseTo(0);
+    expect(window.scrollY).toBe(pageEnd());
+    expect(readouts()).toEqual(['60', '60']);
+    expect(scrubberHeight('after')).toBeCloseTo(0);
+  });
+
+  it('animates the scrubber once when jumping to a post that is already rendered', async () => {
+    const { discussion, stream } = seed(20, 20);
+    const instance = mount(discussion, stream, true);
+    layOut();
+    const animate = applyAnimationsAtOnce();
+
+    stream.loadPromise = Promise.resolve();
+    stream.targetPost = { number: 5 };
+    await instance.scrollToNumber(5, false);
+    // Carries out any scrubber update that is still waiting for a redraw.
+    m.redraw.sync();
+    await stream.loadPromise;
+
+    expect(readouts()).toEqual(['5', '5']);
+    expect(animate.mock.contexts.filter((context: any) => context.is('.Scrubber-before'))).toHaveLength(1);
   });
 
   it('keeps an already rendered first post of the page at its place below the header', async () => {
