@@ -1,5 +1,5 @@
-import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import mockLayout from '@flarum/jest-config/src/mockLayout';
 import Drawer from '../../../../src/common/utils/Drawer';
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -11,9 +11,7 @@ describe('focus in the drawer', () => {
 
   beforeAll(() => {
     bootstrapForum();
-
-    // jsdom lays nothing out, so the focus trap would find nothing visible to focus.
-    jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
+    mockLayout();
   });
 
   beforeEach(async () => {
@@ -53,6 +51,35 @@ describe('focus in the drawer', () => {
     await tick();
 
     expect(document.activeElement === input).toBe(true);
+  });
+
+  test('a touch on an input outside the drawer does not take focus to the opener first', async () => {
+    const input = document.getElementById('overlay')!;
+    const focused: EventTarget[] = [];
+    const onFocusIn = (e: FocusEvent) => focused.push(e.target!);
+    document.addEventListener('focusin', onFocusIn);
+
+    // The finger stays down for a moment, and the browser only focuses the input after it lifts.
+    input.dispatchEvent(new Event('touchstart', { bubbles: true, composed: true }));
+    await tick();
+    await tick();
+    expect(drawer.focusTrap.active).toBe(false);
+    expect(focused).toHaveLength(0);
+
+    input.dispatchEvent(new Event('touchend', { bubbles: true, composed: true }));
+    input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }));
+    input.focus();
+    await tick();
+    document.removeEventListener('focusin', onFocusIn);
+
+    expect(focused.map((target) => (target as Element).id)).toEqual(['overlay']);
+  });
+
+  test('a click on something outside that cannot take focus returns it to what opened the drawer', async () => {
+    document.getElementById('content')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await tick();
+
+    expect(document.activeElement === document.getElementById('opener')).toBe(true);
   });
 
   test('closing the drawer returns focus to what opened it', async () => {

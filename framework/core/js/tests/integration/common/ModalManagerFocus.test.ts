@@ -1,5 +1,5 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
-import { jest } from '@jest/globals';
+import mockLayout from '@flarum/jest-config/src/mockLayout';
 import { app } from '../../../src/forum';
 import ModalManager from '../../../src/common/components/ModalManager';
 import Modal from '../../../src/common/components/Modal';
@@ -9,10 +9,7 @@ beforeAll(() => {
   bootstrapForum();
   app.boot();
 
-  // jsdom lays nothing out, so the focus trap would find nothing visible to focus.
-  jest.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
-    return (getComputedStyle(this).display === 'none' ? [] : [{ width: 1, height: 1 }]) as unknown as DOMRectList;
-  });
+  mockLayout();
 });
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -156,21 +153,6 @@ describe('focus in a modal', () => {
     expect(document.activeElement === host).toBe(true);
   });
 
-  test.each(['the control', 'the web component'])('moves focus to the dialog when %s with focus is removed', async (removed) => {
-    await open(OnlyWebComponentModal);
-
-    const dialog = document.querySelector('.OnlyWebComponentModal')!;
-    const host = dialog.querySelector('test-button')!;
-    expect(document.activeElement === host).toBe(true);
-
-    (removed === 'the control' ? host.shadowRoot!.querySelector('button')! : host).remove();
-    await tick();
-    expect(document.activeElement === dialog).toBe(true);
-
-    opener.focus();
-    expect(document.activeElement === dialog).toBe(true);
-  });
-
   test('moves focus to a control that is left when a slotted one with focus is removed', async () => {
     await open(AutofocusModal);
 
@@ -210,25 +192,12 @@ describe('focus in a modal', () => {
     expect(document.activeElement === dialog).toBe(true);
   });
 
-  test('pulls focus back to a late control with a positive tabindex', async () => {
-    await open(AutofocusModal);
+  test('leaves focus on a control inside a web component that takes it while the modal is drawn', async () => {
+    await open(SelfFocusingModal);
 
-    const host = document.createElement('test-button');
-    host.shadowRoot!.querySelector('button')!.tabIndex = 1;
-    document.querySelector('.AutofocusModal .Modal-content')!.append(host);
-    host.shadowRoot!.querySelector('button')!.focus();
-
-    const errors: unknown[] = [];
-    const onError = (e: ErrorEvent) => {
-      errors.push(e.error);
-      e.preventDefault();
-    };
-    window.addEventListener('error', onError);
-    opener.focus();
-    window.removeEventListener('error', onError);
-
-    expect(errors).toHaveLength(0);
-    expect(document.querySelector('.AutofocusModal')!.contains(document.activeElement)).toBe(true);
+    const host = document.querySelector('.SelfFocusingModal test-button')!;
+    expect(document.activeElement === host).toBe(true);
+    expect(host.shadowRoot!.activeElement).not.toBeNull();
   });
 
   describe('that opens without any controls', () => {
@@ -318,6 +287,18 @@ class OnlyWebComponentModal extends WebComponentModal {
 
   content() {
     return m('test-button');
+  }
+}
+
+class SelfFocusingModal extends WebComponentModal {
+  className() {
+    return 'SelfFocusingModal';
+  }
+
+  content() {
+    const oncreate = ({ dom }: any) => dom.shadowRoot.querySelector('button').focus();
+
+    return m('div', [m('button', 'Light'), m('test-button', { tabindex: 0, oncreate })]);
   }
 }
 

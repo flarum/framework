@@ -1,4 +1,5 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import mockLayout from '@flarum/jest-config/src/mockLayout';
 import { jest } from '@jest/globals';
 import app from 'flarum/forum/app';
 import ModalManager from 'flarum/common/components/ModalManager';
@@ -13,8 +14,8 @@ beforeAll(() => {
   bootstrapForum();
   app.boot();
 
-  // jsdom lays nothing out, so the modal's focus trap would find nothing visible to Tab to.
-  jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
+  // The modal's focus trap needs something visible to Tab to.
+  mockLayout();
 
   app.store.models.tags = Tag;
   app.store.pushPayload({

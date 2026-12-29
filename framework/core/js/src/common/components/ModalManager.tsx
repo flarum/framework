@@ -173,16 +173,19 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
           // element on close, rather than to what opened the modal.
           const autofocus = dialog.querySelector<HTMLElement>('[data-autofocus]');
 
+          this.dialogAwaitingControls = undefined;
           this.focusTrap = createFocusTrap(dialog, {
             allowOutsideClick: true,
+            // Only asked for while there is nothing in the dialog to Tab to.
             fallbackFocus: () => {
               dialog.tabIndex = -1;
+              this.dialogAwaitingControls = dialog;
+
               return dialog;
             },
             ...(autofocus && { initialFocus: autofocus }),
           });
           this.focusTrap!.activate?.();
-          this.dialogAwaitingControls = firstTabbable(dialog) ? undefined : dialog;
 
           // Only once the trap is set: a redraw that lands before the dialog is
           // drawn must leave it to the next one, or the dialog is never trapped.

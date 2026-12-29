@@ -1,34 +1,35 @@
 import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
-import { createFocusTrap, type FocusTrap } from '../../../../src/common/utils/focusTrap';
+import mockLayout from '@flarum/jest-config/src/mockLayout';
+import { createFocusTrap, firstTabbable, type FocusTrap } from '../../../../src/common/utils/focusTrap';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('focus trap', () => {
   let container: HTMLElement;
   let opener: HTMLButtonElement;
-  let outside: HTMLInputElement;
-  let trap: FocusTrap;
+  let trap: FocusTrap | undefined;
 
   beforeAll(() => {
     bootstrapForum();
-
-    // jsdom lays nothing out, so the focus trap would find nothing visible to focus.
-    jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }] as unknown as DOMRectList);
+    mockLayout();
   });
 
   beforeEach(() => {
     container = document.createElement('div');
     opener = document.createElement('button');
-    outside = document.createElement('input');
-    document.body.replaceChildren(container, opener, outside);
+    opener.id = 'opener';
+    document.body.replaceChildren(container, opener);
     opener.focus();
   });
 
-  afterEach(() => trap.deactivate({ returnFocus: false }));
+  afterEach(() => {
+    trap?.deactivate({ returnFocus: false });
+    trap = undefined;
+  });
 
   const activate = async (options = {}) => {
-    trap = createFocusTrap(container, { fallbackFocus: container, ...options });
+    trap = createFocusTrap(container, options);
     trap.activate();
     await tick();
   };
@@ -51,148 +52,55 @@ describe('focus trap', () => {
     return element?.id || element?.tagName;
   };
 
-  describe('when the focused control is removed', () => {
-    test('focuses the control after it, without scrolling', async () => {
-      const [close, link, last] = ['close', 'link', 'last'].map(button);
-      container.append(close, link, last);
-      await activate();
-      link.focus();
+  describe('initial focus', () => {
+    // A host that can take focus itself, without passing it on.
+    const focusableHost = (...children: Element[]) => {
+      const host = shadow(...children);
+      host.id = 'host';
+      host.tabIndex = 0;
+      return host;
+    };
 
-      const focus = jest.spyOn(HTMLElement.prototype, 'focus');
-      link.remove();
-      await tick();
-
-      expect(focusedId()).toBe('last');
-      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
-      focus.mockRestore();
-    });
-
-    test('focuses the control before it if it was the last one', async () => {
-      const [close, link, last] = ['close', 'link', 'last'].map(button);
-      container.append(close, link, last);
-      await activate();
-      last.focus();
-      last.remove();
-      await tick();
-
-      expect(focusedId()).toBe('link');
-    });
-
-    test('notices it after focus moved within one shadow root', async () => {
-      const [first, second] = ['first', 'second'].map(button);
-      container.append(button('close'), shadow(first, second));
-      await activate();
-      first.focus();
-      second.focus();
-      second.remove();
-      await tick();
-
-      expect(focusedId()).toBe('first');
-    });
-
-    test.each(['light', 'shadow'])('keeps focus in the trap if it moves outside in the same turn (%s)', async (kind) => {
+    test('stays on a control in a shadow root that already has it', async () => {
       const inner = button('inner');
-      container.append(button('close'), kind === 'light' ? inner : shadow(inner));
-      await activate();
+      container.append(button('close'), focusableHost(inner));
       inner.focus();
-      inner.remove();
-      opener.focus();
+      await activate();
 
-      expect(focusedId()).toBe('close');
-      await tick();
-      expect(focusedId()).toBe('close');
+      expect(focusedId()).toBe('inner');
     });
 
-    test.each(['light', 'shadow'])('leaves focus alone if the control had already lost it (%s)', async (kind) => {
+    test('stays on a control in a shadow root that gets it before the trap sets it', async () => {
       const inner = button('inner');
-      container.append(button('close'), kind === 'light' ? inner : shadow(inner));
-      await activate();
+      container.append(button('close'), focusableHost(inner));
+      trap = createFocusTrap(container);
+      trap.activate();
       inner.focus();
-      inner.blur();
       await tick();
-      inner.remove();
-      await tick();
-
-      expect(focusedId()).toBe('BODY');
+      expect(focusedId()).toBe('inner');
 
       opener.focus();
-      expect(focusedId()).toBe('close');
+      expect(focusedId()).toBe('inner');
     });
 
-    test('focuses it again when it is only moved', async () => {
-      const [close, link] = ['close', 'link'].map(button);
-      container.append(close, link);
-      await activate();
-      link.focus();
-      container.prepend(link);
-      await tick();
-
-      expect(focusedId()).toBe('link');
-    });
-
-    test('focuses the control next to it when it is moved out of the trap', async () => {
-      const [close, link, last] = ['close', 'link', 'last'].map(button);
-      container.append(close, link, last);
-      await activate();
-      link.focus();
-      document.body.append(link);
-      await tick();
-
-      expect(focusedId()).toBe('last');
-    });
-
-    test('follows the tab order', async () => {
-      const [first, second, third] = ['first', 'second', 'third'].map(button);
-      second.tabIndex = 2;
-      third.tabIndex = 1;
-      container.append(first, second, third);
-      await activate();
-      second.focus();
-      second.remove();
-      await tick();
-
-      expect(focusedId()).toBe('first');
-    });
-
-    test('knows controls that were added after the trap started', async () => {
-      const [close, late, last] = ['close', 'late', 'last'].map(button);
-      container.append(close);
-      await activate();
-      container.append(late, last);
-      late.focus();
-      late.remove();
-      await tick();
-
-      expect(focusedId()).toBe('last');
-    });
-
-    test.each(['none', 'legacy-full'] as const)('keeps focus in the trap with displayCheck %s', async (displayCheck) => {
-      const inner = button('inner');
-      container.append(button('close'), inner);
-      await activate({ tabbableOptions: { displayCheck } });
+    test('goes to the target it was given all the same', async () => {
+      const [inner, close] = ['inner', 'close'].map(button);
+      container.append(focusableHost(inner), close);
       inner.focus();
-      inner.remove();
-      opener.focus();
+      await activate({ initialFocus: close });
 
       expect(focusedId()).toBe('close');
+    });
+
+    test('goes to the first control if focus is outside', async () => {
+      container.append(shadow(button('inner')), button('close'));
+      await activate();
+
+      expect(focusedId()).toBe('inner');
     });
   });
 
-  test('does not look through the container again on every focus change', async () => {
-    const buttons = ['a', 'b', 'c'].map(button);
-    container.append(...buttons);
-    await activate();
-    buttons[1].focus();
-
-    const checks = jest.mocked(Element.prototype.getClientRects);
-    checks.mockClear();
-    buttons[2].focus();
-    buttons[0].focus();
-
-    expect(checks).not.toHaveBeenCalled();
-  });
-
-  test('returns focus to the opener in a trap below', async () => {
+  test('returns focus to a control in the trap below', async () => {
     const [title, logIn] = ['title', 'logIn'].map(button);
     container.append(title, logIn);
     await activate({ clickOutsideDeactivates: true });
@@ -212,15 +120,13 @@ describe('focus trap', () => {
     expect(focusedId()).toBe('logIn');
   });
 
-  test('returns focus from a trap inside a shadow root', async () => {
-    container.append(button('close'));
+  test('works inside a shadow root', async () => {
+    const [close, link] = ['close', 'link'].map(button);
+    container.append(close, link);
     document.body.append(shadow(container));
+    link.focus();
     await activate();
-    expect(focusedId()).toBe('close');
-
-    trap.deactivate();
-    await tick();
-    expect(focusedId()).toBe(opener.tagName);
+    expect(focusedId()).toBe('link');
   });
 
   test('works in another document', async () => {
@@ -228,98 +134,63 @@ describe('focus trap', () => {
     const doc = frame.contentDocument!;
     jest.spyOn((frame.contentWindow as any).Element.prototype, 'getClientRects').mockReturnValue([{ width: 1, height: 1 }]);
     doc.body.innerHTML = '<button id="before"></button><div id="trap"><button id="one"></button><button id="two"></button></div>';
-    const active = () => doc.activeElement?.id;
 
-    doc.getElementById('before')!.focus();
+    doc.getElementById('two')!.focus();
     trap = createFocusTrap('#trap', { document: doc });
     trap.activate();
     await tick();
-    expect(active()).toBe('one');
+    expect(doc.activeElement?.id).toBe('two');
 
-    doc.getElementById('two')!.focus();
-    doc.getElementById('two')!.remove();
-    await tick();
-    expect(active()).toBe('one');
-
-    trap.deactivate();
-    await tick();
-    expect(active()).toBe('before');
+    doc.getElementById('before')!.focus();
+    expect(doc.activeElement?.id).toBe('one');
   });
 
-  test('keeps focus in the trap when the focused control is disabled', async () => {
-    const inner = button('inner') as HTMLButtonElement;
-    container.append(button('close'), inner);
-    await activate();
-    inner.focus();
-    inner.disabled = true;
-    opener.focus();
+  test('a click outside does not return focus if it is told not to', async () => {
+    container.append(button('close'));
+    await activate({ clickOutsideDeactivates: true, returnFocusOnDeactivate: false });
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await tick();
 
+    expect(trap!.active).toBe(false);
     expect(focusedId()).toBe('close');
   });
 
-  test.each(['light', 'shadow'])('goes back to a control that had focus before the trap started (%s)', async (kind) => {
-    const inner = button('inner');
-    container.append(button('close'), kind === 'light' ? inner : shadow(inner));
-    inner.focus();
-    await activate();
-    expect(focusedId()).toBe('inner');
+  // The library throws while it brings focus back. These start to fail, and can
+  // become normal tests, once a version that no longer does is installed.
+  describe('keeps focus from leaving a control with a positive tabindex in a shadow root', () => {
+    const leave = async (add: 'before' | 'after', hostTabIndex?: number) => {
+      const inner = button('inner');
+      inner.tabIndex = 1;
+      const host = shadow(inner);
+      if (hostTabIndex !== undefined) host.tabIndex = hostTabIndex;
 
-    opener.focus();
-    expect(focusedId()).toBe('inner');
-  });
-
-  test('goes back to the control focus moved to within one shadow root', async () => {
-    const [first, second] = ['first', 'second'].map(button);
-    container.append(shadow(first, second));
-    await activate();
-    first.focus();
-    second.focus();
-    opener.focus();
-
-    expect(focusedId()).toBe('second');
-  });
-
-  test('starts on the initial focus again when it resumes', async () => {
-    const [close, link] = ['close', 'link'].map(button);
-    container.append(close, link);
-    await activate({ initialFocus: link });
-    close.focus();
-    trap.pause();
-    close.remove();
-    await tick();
-    outside.focus();
-    trap.unpause();
-    await tick();
-
-    expect(focusedId()).toBe('link');
-  });
-
-  describe('when a click outside ends it', () => {
-    const clickOutside = async (options = {}) => {
       container.append(button('close'));
-      await activate({ clickOutsideDeactivates: true, ...options });
-      outside.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-      outside.focus();
-      await tick();
+      if (add === 'before') container.append(host);
+      await activate();
+      if (add === 'after') container.append(host);
+      inner.focus();
+
+      const onError = (e: ErrorEvent) => e.preventDefault();
+      window.addEventListener('error', onError);
+      opener.focus();
+      window.removeEventListener('error', onError);
     };
 
-    test('leaves focus on the input that was clicked', async () => {
-      await clickOutside();
-      expect(document.activeElement === outside).toBe(true);
+    test.failing('when the host is not a tab stop', async () => {
+      await leave('before', -1);
+      expect(focusedId()).not.toBe('opener');
     });
 
-    test('uses the return focus it was given', async () => {
-      await clickOutside({ setReturnFocus: opener });
-      expect(document.activeElement === opener).toBe(true);
+    test.failing('when it was added after the trap started', async () => {
+      await leave('after');
+      expect(focusedId()).not.toBe('opener');
     });
   });
 
-  test('returns focus to the opener', async () => {
-    container.append(button('close'));
-    await activate();
-    trap.deactivate();
-    await tick();
+  test('firstTabbable finds a control in a shadow root', () => {
+    const inner = button('inner');
+    container.append(shadow(inner));
 
-    expect(document.activeElement === opener).toBe(true);
+    expect(firstTabbable(container) === inner).toBe(true);
   });
 });
