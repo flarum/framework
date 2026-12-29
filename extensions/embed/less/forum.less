@@ -21,9 +21,10 @@
 .App-header, .App--phoneHeaderLogo .App-phoneLogo {
   display: none;
 }
-// There's nowhere to navigate "back" to in a single-discussion embed, so hide
-// the back-control that the app mounts outside the header.
-.Navigation-back {
+// The app mounts these outside the header. A single-discussion embed has nowhere
+// to go "back" to, and the drawer holds only the hidden header. Hide the buttons,
+// not .App-navigation: core takes that being hidden to mean a wide screen.
+.Navigation-back, .Navigation-drawer {
   display: none;
 }
 // With no header, collapse the header-height offset so elements anchored to it
@@ -131,13 +132,24 @@
     position: absolute;
     bottom: auto;
     top: auto;
-    right: auto !important;
-    padding-bottom: 0 !important;
+    inset-inline-end: auto !important;
     transition: none;
 
     &.Dropdown-menu--right {
-      left: auto !important;
-      right: 0 !important;
+      inset-inline-start: auto !important;
+      inset-inline-end: 0 !important;
+    }
+  }
+  .Dropdown:not(.PostMeta) .Dropdown-menu {
+    padding-bottom: 0 !important;
+  }
+  // These open from the middle of a row, where a menu anchored to its button can
+  // run off either side of the screen. Span the width of the embed instead.
+  .DiscussionPage-nav .Dropdown, .PostMeta {
+    position: static;
+
+    .Dropdown-menu {
+      inset-inline: 0 !important;
     }
   }
   .Composer:not(.minimized) {
