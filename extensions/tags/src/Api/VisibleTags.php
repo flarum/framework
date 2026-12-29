@@ -47,7 +47,9 @@ class VisibleTags
             // Keep the buffer's scoped load separate from policy reads. Even
             // linkage needs a query rather than the raw parent_id shortcut.
             return $context->resource->getValue(
-                $model->withoutRelations(), $context->field, $context->withInclude($context->include ?? [])
+                $model->withoutRelations(),
+                $context->field,
+                $context->withInclude($context->include ?? [])
             );
         }
 
