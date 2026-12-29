@@ -535,6 +535,7 @@ describe('PostStream jump position', () => {
   let container: HTMLElement;
   let onPositionChange: jest.Mock;
   let shown: boolean;
+  let scrubber: any;
 
   function seed(postCount: number, loaded: number) {
     const base = nextId;
@@ -572,15 +573,21 @@ describe('PostStream jump position', () => {
 
   function mount(discussion: Discussion, stream: PostStreamState, withScrubber = false): any {
     let vnode: any;
+    let scrubberVnode: any;
     container = document.createElement('div');
     document.body.appendChild(container);
     onPositionChange = jest.fn();
     shown = true;
     // The scrubber comes first, as the page sidebar does.
     m.mount(container, {
-      view: () => shown && [withScrubber && m(PostStreamScrubber, { stream }), (vnode = m(PostStream, { discussion, stream, onPositionChange }))],
+      view: () =>
+        shown && [
+          withScrubber && (scrubberVnode = m(PostStreamScrubber, { stream })),
+          (vnode = m(PostStream, { discussion, stream, onPositionChange })),
+        ],
     });
 
+    scrubber = scrubberVnode?.state;
     const instance = vnode.state;
     instance.getMarginTop = () => 0;
 
@@ -684,6 +691,32 @@ describe('PostStream jump position', () => {
     expect(window.scrollY).toBe(pageEnd());
     expect(readouts()).toEqual(['60', '60']);
     expect(scrubberHeight('after')).toBeCloseTo(0);
+  });
+
+  // What a scroll event runs, in the order that shows the stream's new index.
+  // Called directly, as ScrollListener only runs once with the test env's requestAnimationFrame.
+  function handleScroll(instance: any) {
+    instance.onscroll();
+    scrubber.scrollListener.update();
+  }
+
+  it('keeps showing a target that cannot reach the top when the page scrolls while the jump settles', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+
+    handleScroll(instance);
+
+    expect(readouts()).toEqual(['60', '60']);
+    expect(scrubberHeight('after')).toBeCloseTo(0);
+  });
+
+  it('follows the page once the target is scrolled out of view while the jump settles', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+
+    // Halfway through post 43, the third of the loaded page, as by dragging the browser's scrollbar.
+    window.scrollY = 250;
+    handleScroll(instance);
+
+    expect(readouts()).toEqual(['43', '43']);
   });
 
   it('animates the scrubber once when jumping to a post that is already rendered', async () => {
