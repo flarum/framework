@@ -14,9 +14,11 @@ use Flarum\Api\ApiKey;
 use Flarum\Post\Exception\FloodingException;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\Event\PasswordConfirmationFailed;
 use Flarum\User\PasswordConfirmation;
 use Flarum\User\User;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
 use Laminas\Diactoros\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -52,12 +54,16 @@ class PasswordConfirmationTest extends TestCase
     #[Test]
     public function wrong_passwords_are_limited()
     {
+        $events = $this->recordFailures();
+
         $this->failConfirmations(5);
+        $this->assertCount(5, $events);
 
         $response = $this->changeEmail('incorrect');
 
         $this->assertEquals(429, $response->getStatusCode());
         $this->assertEquals('too_many_requests', json_decode((string) $response->getBody(), true)['errors'][0]['code']);
+        $this->assertCount(5, $events, 'A refused attempt dispatches nothing');
     }
 
     #[Test]
@@ -189,15 +195,53 @@ class PasswordConfirmationTest extends TestCase
     #[Test]
     public function an_attempt_made_while_another_is_counted_is_refused()
     {
+        $events = $this->recordFailures();
         $container = $this->app()->getContainer();
         $lock = $container->make(Repository::class)->getStore()->lock('password-confirmation:2:lock', 10);
         $this->assertTrue($lock->get());
 
         $this->assertEquals(429, $this->changeEmail('too-obscure')->getStatusCode());
+        $this->assertEquals(429, $this->changeEmail('incorrect')->getStatusCode());
+        $this->assertCount(0, $events);
 
         $lock->release();
 
         $this->assertEquals(200, $this->changeEmail('too-obscure')->getStatusCode());
+    }
+
+    #[Test]
+    public function each_wrong_password_dispatches_an_event()
+    {
+        $events = $this->recordFailures();
+
+        $this->failConfirmations(2);
+
+        $this->assertCount(2, $events);
+        $this->assertEquals(2, $events[0]->user->id);
+    }
+
+    #[Test]
+    public function the_right_password_does_not_dispatch_an_event()
+    {
+        $events = $this->recordFailures();
+
+        $this->assertEquals(200, $this->changeEmail('too-obscure')->getStatusCode());
+
+        $this->assertCount(0, $events);
+    }
+
+    /**
+     * @return \ArrayObject<int, PasswordConfirmationFailed>
+     */
+    private function recordFailures(): \ArrayObject
+    {
+        $events = new \ArrayObject();
+
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(PasswordConfirmationFailed::class, function (PasswordConfirmationFailed $event) use ($events): void {
+            $events[] = $event;
+        });
+
+        return $events;
     }
 
     private function failConfirmations(int $times): void

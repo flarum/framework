@@ -10,9 +10,11 @@
 namespace Flarum\User;
 
 use Flarum\Post\Exception\FloodingException;
+use Flarum\User\Event\PasswordConfirmationFailed;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
 
 /**
  * Checks the password a signed-in user gives to confirm an action, and limits
@@ -30,7 +32,8 @@ class PasswordConfirmation
 
     public function __construct(
         protected RateLimiter $limiter,
-        protected Repository $cache
+        protected Repository $cache,
+        protected Dispatcher $events
     ) {
     }
 
@@ -50,6 +53,8 @@ class PasswordConfirmation
         }
 
         if (! (is_string($password) || is_int($password)) || ! $user->checkPassword((string) $password)) {
+            $this->events->dispatch(new PasswordConfirmationFailed($user));
+
             return false;
         }
 
