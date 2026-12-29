@@ -63,7 +63,7 @@ class TerminateRevokedConnections
             } elseif ($model instanceof ApiKey) {
                 $this->push(TerminateConnectionsJob::forApiKey($model->id));
             } elseif ($model instanceof User) {
-                // Not the Deleted event, which some callers (GDPR erasure) don't
+                // Not the Deleted event, which a plain $user->delete() raises but doesn't
                 // dispatch. Their tokens go by a foreign-key cascade, without events.
                 $this->terminateUser($model->id);
             }

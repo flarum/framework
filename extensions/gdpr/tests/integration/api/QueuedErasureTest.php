@@ -11,6 +11,7 @@ namespace Flarum\Gdpr\tests\integration\api;
 
 use Carbon\Carbon;
 use Flarum\Api\Context;
+use Flarum\Extend\Event;
 use Flarum\Gdpr\Api\Resource\ErasureRequestResource;
 use Flarum\Gdpr\Console\ProcessEraseRequests;
 use Flarum\Gdpr\Data\Type;
@@ -19,6 +20,8 @@ use Flarum\Gdpr\Jobs\ErasureJob;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\Event\Deleted;
+use Flarum\User\Event\Deleting;
 use Flarum\User\Exception\PermissionDeniedException;
 use Flarum\User\User;
 use Illuminate\Contracts\Queue\Queue;
@@ -93,6 +96,33 @@ class QueuedErasureTest extends TestCase
                 ],
             ])
         );
+    }
+
+    #[Test]
+    public function deletion_events_are_dispatched_once_by_the_worker(): void
+    {
+        $dispatched = [];
+
+        foreach ([Deleting::class, Deleted::class] as $class) {
+            $this->extend((new Event())->listen($class, function (Deleting|Deleted $event) use (&$dispatched): void {
+                $dispatched[] = [$event::class, $event->user->id, $event->actor?->id];
+            }));
+        }
+
+        $this->assertEquals(200, $this->approveRequest()->getStatusCode());
+        $this->assertSame([], $dispatched);
+
+        $payload = $this->database()->table('queue_jobs')->value('payload');
+        $this->runNextQueuedJob();
+
+        $expected = [[Deleting::class, 5, 3], [Deleted::class, 5, 3]];
+        $this->assertSame($expected, $dispatched);
+
+        $this->app()->getContainer()->make(Queue::class)->pushRaw($payload);
+        $this->runNextQueuedJob();
+
+        $this->assertSame(0, $this->database()->table('queue_jobs')->count());
+        $this->assertSame($expected, $dispatched);
     }
 
     #[Test]

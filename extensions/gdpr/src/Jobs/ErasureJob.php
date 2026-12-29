@@ -10,6 +10,7 @@
 namespace Flarum\Gdpr\Jobs;
 
 use Carbon\Carbon;
+use Flarum\Foundation\DispatchEventsTrait;
 use Flarum\Foundation\ValidationException;
 use Flarum\Gdpr\DataProcessor;
 use Flarum\Gdpr\ErasureModes;
@@ -24,6 +25,8 @@ use Flarum\Http\UrlGenerator;
 use Flarum\Locale\LocaleManager;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Settings\SettingsRepositoryInterface;
+use Flarum\User\Event\Deleting;
+use Flarum\User\Guest;
 use Flarum\User\User;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Filesystem\Factory;
@@ -40,6 +43,9 @@ use Throwable;
 
 class ErasureJob extends GdprJob
 {
+    use DispatchEventsTrait;
+
+    protected Dispatcher $events;
     protected Builder $schema;
     protected TranslatorInterface $translator;
     protected Factory $filesystemFactory;
@@ -85,6 +91,7 @@ class ErasureJob extends GdprJob
         LoggerInterface $logger,
         LocaleManager $locales,
     ): void {
+        $this->events = $events;
         $this->translator = $translator;
         $this->filesystemFactory = $filesystemFactory;
         $this->settings = $settings;
@@ -109,7 +116,8 @@ class ErasureJob extends GdprJob
                 $logger,
                 $locales,
                 $mailer,
-                $view
+                $view,
+                $previousLocale
             ): void {
                 /** @var ErasureRequest|null $request */
                 $request = ErasureRequest::query()
@@ -279,19 +287,25 @@ class ErasureJob extends GdprJob
                 if (! is_string($locale) || ! $locales->hasLocale($locale)) {
                     $locale = $this->settings->get('default_locale');
                 }
-                $translator->setLocale($locale);
 
-                // Registered before the data types' own callbacks, so that a slow or failing
-                // one can't prevent the audit entry or the confirmation.
+                // Registered before those of the data types and of Deleting's listeners, so that
+                // a slow or failing one can't prevent the audit entry or the confirmation.
                 $request->getConnection()->afterCommit(fn () => $this->announce(
                     new Erased($username, $email, $mode, $user, $request),
                     $locale,
+                    $previousLocale,
                     $events,
                     $mailer,
                     $translator,
                     $view,
                     $logger
                 ));
+
+                if ($mode === ErasureRequest::MODE_DELETION) {
+                    $events->dispatch(new Deleting($user, $request->processedBy ?? new Guest(), []));
+                }
+
+                $translator->setLocale($locale);
 
                 $this->{$mode}($user, $processor);
                 $this->markProcessed($request);
@@ -310,6 +324,7 @@ class ErasureJob extends GdprJob
     private function announce(
         Erased $erased,
         ?string $locale,
+        string $eventLocale,
         Dispatcher $events,
         Mailer $mailer,
         TranslatorInterface $translator,
@@ -328,6 +343,12 @@ class ErasureJob extends GdprJob
             );
         }
 
+        // Not after anonymizing: what is pending then, such as Renamed and
+        // EmailChanged, carries the username and email that were just erased.
+        if ($erased->mode === ErasureRequest::MODE_DELETION) {
+            $this->announceDeletion($erased->user, $eventLocale, $translator, $logger);
+        }
+
         $previousLocale = $translator->getLocale();
 
         try {
@@ -339,6 +360,24 @@ class ErasureJob extends GdprJob
         } catch (Throwable $e) {
             $logger->error(
                 sprintf('Could not send erasure confirmation email for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
+                ['exception' => $e, 'erasure_request_id' => $this->erasureRequest->id]
+            );
+        } finally {
+            $translator->setLocale($previousLocale);
+        }
+    }
+
+    private function announceDeletion(User $user, string $locale, TranslatorInterface $translator, LoggerInterface $logger): void
+    {
+        $previousLocale = $translator->getLocale();
+
+        try {
+            $translator->setLocale($locale);
+
+            $this->dispatchEventsFor($user, $this->erasureRequest->processedBy);
+        } catch (Throwable $e) {
+            $logger->error(
+                sprintf('Could not dispatch the deletion events for request #%d: %s', $this->erasureRequest->id, $e->getMessage()),
                 ['exception' => $e, 'erasure_request_id' => $this->erasureRequest->id]
             );
         } finally {
