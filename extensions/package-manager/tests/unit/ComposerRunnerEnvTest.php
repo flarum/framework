@@ -66,8 +66,17 @@ final class ComposerRunnerEnvTest extends TestCase
         putenv('CURL_CA_BUNDLE=/etc/ssl/bundle.pem');
         putenv('COMPOSER_CAFILE=/etc/ssl/composer.pem');
         putenv('UNRELATED_SETTING=1');
+        $server = $_SERVER;
+        $environment = $_ENV;
+        $_SERVER['UNRELATED_SETTING'] = '1';
+        $_ENV['ONLY_IN_ENV'] = '1';
 
-        $env = $this->childEnv();
+        try {
+            $env = $this->childEnv();
+        } finally {
+            $_SERVER = $server;
+            $_ENV = $environment;
+        }
 
         $this->assertSame('http://proxy.example.test:3128', $env['HTTPS_PROXY'] ?? null);
         $this->assertSame('http://proxy.example.test:3128', $env['https_proxy'] ?? null);
@@ -77,6 +86,7 @@ final class ComposerRunnerEnvTest extends TestCase
         $this->assertSame('/etc/ssl/bundle.pem', $env['CURL_CA_BUNDLE'] ?? null);
         $this->assertSame('/etc/ssl/composer.pem', $env['COMPOSER_CAFILE'] ?? null);
         $this->assertArrayNotHasKey('UNRELATED_SETTING', $env, 'everything else is still left behind');
+        $this->assertArrayNotHasKey('ONLY_IN_ENV', $env);
         $this->assertSame('-1', $env['COMPOSER_MEMORY_LIMIT'] ?? null);
     }
 

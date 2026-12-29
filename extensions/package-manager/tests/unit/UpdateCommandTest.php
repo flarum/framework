@@ -30,8 +30,10 @@ use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
 use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -425,17 +427,42 @@ final class UpdateCommandTest extends TestCase
      * must not carry on: Finishing up goes to a fresh process (1.24.0 to
      * 1.25.0 failed at "register" with "TranslatorInterface, string given").
      */
-    public function test_a_run_that_replaces_the_updater_itself_finishes_in_a_fresh_process(): void
+    #[TestWith([OutputInterface::VERBOSITY_NORMAL])]
+    #[TestWith([OutputInterface::VERBOSITY_QUIET])]
+    public function test_a_run_that_replaces_the_updater_itself_finishes_in_a_fresh_process(int $verbosity): void
     {
         $this->site(require: ['flarum/extension-manager' => '^1.0'], installed: ['flarum/extension-manager' => '1.0.0']);
 
-        $tester = $this->runCommand(['packages' => ['flarum/extension-manager']], [
-            'apply' => ['flarum/extension-manager'],
-            'finalise' => ['register', 'caches'],
-        ]);
+        file_put_contents($this->dir.'/flarum', <<<'PHP'
+            <?php
+            echo implode(' ', array_slice($argv, 1));
+            if ((int) getenv('SHELL_VERBOSITY') >= 0) {
+                fwrite(STDERR, '<error>resume failed</error>');
+            }
+            exit(7);
+            PHP);
+
+        $env = $_ENV;
+        $_ENV['SHELL_VERBOSITY'] = $verbosity === OutputInterface::VERBOSITY_QUIET ? '-1' : '0';
+
+        try {
+            $tester = $this->runCommand(['packages' => ['flarum/extension-manager'], '--timeout' => '120'], [
+                'apply' => ['flarum/extension-manager'],
+                'finalise' => ['register', 'caches'],
+            ], options: ['verbosity' => $verbosity, 'capture_stderr_separately' => true]);
+        } finally {
+            $_ENV = $env;
+        }
 
         $run = $this->store()->latest();
-        $this->assertStringContainsString("HANDED OVER {$run?->id} at finalise", $tester->getDisplay());
+        $this->assertSame(7, $tester->getStatusCode());
+        if ($verbosity === OutputInterface::VERBOSITY_NORMAL) {
+            $this->assertStringContainsString('extension-manager:update --resume --timeout=120', $tester->getDisplay());
+        } else {
+            $this->assertSame('', $tester->getDisplay());
+        }
+        $this->assertSame('<error>resume failed</error>', $tester->getErrorOutput());
+        $this->assertSame('finalise', $run?->phase);
         $this->assertStringNotContainsString('finalise register', $tester->getDisplay(), 'Nothing in Finishing up ran with the old code.');
         $this->assertSame(Run::RUNNING, $run?->state);
     }
@@ -446,7 +473,7 @@ final class UpdateCommandTest extends TestCase
 
         $tester = $this->runCommand(['packages' => ['a/thing']], ['apply' => ['a/thing'], 'finalise' => ['register']]);
 
-        $this->assertStringNotContainsString('HANDED OVER', $tester->getDisplay());
+        $this->assertSame(0, $tester->getStatusCode());
         $this->assertSame(Run::DONE, $this->store()->latest()?->state);
     }
 
@@ -679,8 +706,9 @@ final class UpdateCommandTest extends TestCase
      * @param (callable():void)|null $recheck stands in for asking Packagist again
      * @param list<array<string,mixed>>|null $planChanges written as the run's plan.json
      * @param array<string,string> $leave files the failing step leaves in the run's work directory
+     * @param array<string,mixed> $options
      */
-    private function runCommand(array $input, array $plan = [], ?string $failOn = null, ?callable $recheck = null, ?array $planChanges = null, array $leave = []): CommandTester
+    private function runCommand(array $input, array $plan = [], ?string $failOn = null, ?callable $recheck = null, ?array $planChanges = null, array $leave = [], array $options = []): CommandTester
     {
         $store = $this->store();
 
@@ -699,18 +727,10 @@ final class UpdateCommandTest extends TestCase
             {
                 ($this->recheckWith)();
             }
-
-            // A real hand-over starts `php flarum`; here it only says it would.
-            protected function handOver(Run $run): int
-            {
-                $this->output->writeln("HANDED OVER {$run->id} at {$run->phase}");
-
-                return 0;
-            }
         };
 
         $tester = new CommandTester($command);
-        $tester->execute($input);
+        $tester->execute($input, $options);
 
         return $tester;
     }

@@ -466,11 +466,7 @@ flarum-extension-manager:
       done: "{count, plural, =0 {Nothing needed removing.} one {Removed # item, freeing {size}.} other {Removed # items, freeing {size}.}}"
       failed: The Extension Manager could not read its rollback copies.
 
-    # The host tab's PHP diagnosis. Three faults, three fixes: proc_open
-    # disabled, no command-line PHP found (usually open_basedir), or one found
-    # that fails to run. And always the reminder that the PHP somebody tests
-    # over SSH is configured separately from the website's. The server sends
-    # these keys, relative to admin.
+    # The server sends these keys relative to admin.
     host:
       title: This host
       # Read out for each row's status icon.
@@ -493,8 +489,8 @@ flarum-extension-manager:
         seconds the first time, about {warm} once the cache is warm), and
         private Git repositories need a GitHub token or a Composer repository,
         because git cannot run here.
-      in_process_fix_ini: "To run Composer in its own process instead, ask your host to remove proc_open from disable_functions. The setting comes from {ini}, or from the PHP settings of this site in your hosting panel."
-      in_process_fix: To run Composer in its own process instead, ask your host to remove proc_open from disable_functions for this site.
+      in_process_fix_ini: "To run Composer in its own process instead, ask your host to remove {functions} from disable_functions. The setting comes from {ini}, or from the PHP settings of this site in your hosting panel."
+      in_process_fix: To run Composer in its own process instead, ask your host to remove {functions} from disable_functions for this site.
       in_process_no_php: >-
         No command-line PHP was found to start a separate process with (the PHP
         row below says why). Fixing that moves Composer back into its own
@@ -528,7 +524,7 @@ flarum-extension-manager:
       git_needed_token: "Add a GitHub token under Sources so Composer reads these through GitHub's API instead: {urls}"
       git_needed_git: "These can only be read with git. Serve their packages from a Composer repository (Packagist, Private Packagist or Satis) instead, or remove the source: {urls}"
       ssh_differs: >-
-        If proc_open and PHP work when you test them over SSH, that is expected:
+        If these checks pass over SSH, that is expected:
         the PHP you use over SSH is a different program, configured separately
         from the PHP that runs your website. What matters here is the website's.
       php_found: "Command-line PHP: {path} {version}"
@@ -605,7 +601,7 @@ flarum-extension-manager:
       abandoned_no_replacement: "{package} is abandoned, and no replacement is named."
       abandoned_replaced: "{package} is abandoned; use {replacement} instead."
       advice_memory: "Ask your host to raise memory_limit for this site (256 MB is plenty), or update fewer extensions at once."
-      advice_time: "Composer keeps what it downloads, so pressing Update again later often gets further. If it keeps stopping, ask your host to raise max_execution_time for this site (120 seconds is plenty), or to allow proc_open so Composer can run in its own process."
+      advice_time: "Composer keeps what it downloads, so pressing Update again later often gets further. If it keeps stopping, ask your host to raise max_execution_time for this site (120 seconds is plenty), or to enable the process functions listed under This host."
       after_update_cut_off: "{command} was started, but the update was interrupted before its result was known. It isn't started again."
       after_update_failed: "{command} failed. The update is still in place."
       after_update_none: "No other extension has anything left to run."

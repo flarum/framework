@@ -24,7 +24,8 @@
     },
     "require": {
         "flarum/core": "^2.1.1",
-        "composer/composer": "^2.11.4"
+        "composer/composer": "^2.11.4",
+        "symfony/process": "^7.4.13 || ~8.0.13 || ^8.1.0-stable"
     },
     "require-dev": {
         "flarum/testing": "^2.1.1",
