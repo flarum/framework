@@ -19,6 +19,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 
 class SearchIndexTest extends TestCase
 {
@@ -126,6 +127,24 @@ class SearchIndexTest extends TestCase
         );
 
         Assert::assertEquals('delete', TestIndexer::$triggered, $response->getBody()->getContents());
+    }
+
+    #[Test]
+    #[DataProvider('modelProvider')]
+    public function rolled_back_deletes_do_not_change_the_index(string $type, string $modelClass, array $attributes): void
+    {
+        $this->extend((new Extend\SearchIndex())->indexer($modelClass, TestIndexer::class));
+        $database = $this->database();
+
+        $database->beginTransaction();
+        try {
+            $response = $this->send($this->request('DELETE', "/api/$type/1", ['authenticatedAs' => 1]));
+            $this->assertSame(204, $response->getStatusCode());
+        } finally {
+            $database->rollBack();
+        }
+
+        $this->assertNull(TestIndexer::$triggered);
     }
 
     #[DataProvider('modelProvider')]

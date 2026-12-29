@@ -9,6 +9,7 @@
 
 namespace Flarum\Discussion;
 
+use Flarum\Foundation\DispatchEventsTrait;
 use Flarum\Post\Event\Deleted;
 use Flarum\Post\Event\Hidden;
 use Flarum\Post\Event\Posted;
@@ -18,6 +19,12 @@ use Illuminate\Contracts\Events\Dispatcher;
 
 class DiscussionMetadataUpdater
 {
+    use DispatchEventsTrait;
+
+    public function __construct(protected Dispatcher $events)
+    {
+    }
+
     public function subscribe(Dispatcher $events): void
     {
         $events->listen(Posted::class, $this->whenPostWasPosted(...));
@@ -40,13 +47,38 @@ class DiscussionMetadataUpdater
 
     public function whenPostWasDeleted(Deleted $event): void
     {
-        $this->removePost($event->post);
-
         $discussion = $event->post->discussion;
 
-        if ($discussion && $discussion->posts()->count() === 0) {
-            $discussion->delete();
+        if ($event->discussionMetadataUpdated || ! $discussion?->exists) {
+            return;
         }
+
+        $discussion->withDeletionLock(function (?Discussion $current) use ($discussion, $event): void {
+            if (! $current) {
+                $discussion->exists = false;
+
+                return;
+            }
+
+            $event->post->setRelation('discussion', $current);
+            $this->updateAfterPostDeletion($event);
+        });
+    }
+
+    /** @internal Call while holding the discussion's deletion lock. */
+    public function updateAfterPostDeletion(Deleted $event): void
+    {
+        $event->discussionMetadataUpdated = true;
+        $discussion = $event->post->discussion;
+
+        // Saving a zero comment count before deletion would hide the discussion from deletion listeners.
+        if ($discussion?->exists && $discussion->posts()->doesntExist() && $discussion->delete()) {
+            $discussion->getConnection()->afterCommit(fn () => $this->dispatchEventsFor($discussion, $event->actor));
+
+            return;
+        }
+
+        $this->removePost($event->post);
     }
 
     public function whenPostWasHidden(Hidden $event): void
@@ -74,7 +106,7 @@ class DiscussionMetadataUpdater
             $discussion->refreshCommentCount();
             $discussion->refreshParticipantCount();
 
-            if ($discussion->last_post_id == $post->id) {
+            if ($discussion->last_post_id === null || $discussion->last_post_id == $post->id) {
                 $discussion->refreshLastPost();
             }
 

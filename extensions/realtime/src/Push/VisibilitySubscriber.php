@@ -12,6 +12,7 @@ namespace Flarum\Realtime\Push;
 use Flarum\Approval\Event\PostWasApproved;
 use Flarum\Discussion\Discussion;
 use Flarum\Discussion\Event\Deleted as DiscussionDeleted;
+use Flarum\Discussion\Event\Deleting as DiscussionDeleting;
 use Flarum\Discussion\Event\Hidden as DiscussionHidden;
 use Flarum\Discussion\Event\Restored as DiscussionRestored;
 use Flarum\Discussion\Event\Started;
@@ -44,7 +45,7 @@ class VisibilitySubscriber extends Subscriber
     public const DISCUSSION_HIDDEN = 'discussionHidden';
     public const DISCUSSION_RESTORED = 'discussionRestored';
 
-    /** @var WeakMap<Discussion, array{public: bool, users: int[]|null}|null> */
+    /** @var WeakMap<Discussion, array{public: bool, users: int[]|null}|false> */
     protected WeakMap $snapshots;
 
     public function __construct(
@@ -60,6 +61,7 @@ class VisibilitySubscriber extends Subscriber
 
         $this->listen(DiscussionHidden::class, [$this, 'discussionHidden']);
         $this->listen(DiscussionRestored::class, [$this, 'discussionRestored']);
+        $this->listen(DiscussionDeleting::class, [$this, 'discussionWillBeDeleted']);
         $this->listen(DiscussionDeleted::class, [$this, 'discussionDeleted']);
 
         $this->listen(PostHidden::class, [$this, 'postHidden']);
@@ -73,13 +75,20 @@ class VisibilitySubscriber extends Subscriber
     public function discussionSaving(Discussion $discussion): void
     {
         if ($discussion->exists && $discussion->isDirty('hidden_at') && $discussion->hidden_at !== null) {
-            $this->snapshots[$discussion] = $this->audience->snapshot($discussion);
+            $this->snapshots[$discussion] = $this->audience->snapshot($discussion) ?? false;
         }
     }
 
     public function discussionDeleting(Discussion $discussion): void
     {
-        $this->snapshots[$discussion] = $this->audience->snapshot($discussion);
+        if (! $this->snapshots->offsetExists($discussion)) {
+            $this->snapshots[$discussion] = $this->audience->snapshot($discussion) ?? false;
+        }
+    }
+
+    public function discussionWillBeDeleted(DiscussionDeleting $event): void
+    {
+        $this->discussionDeleting($event->discussion);
     }
 
     public function discussionHidden(DiscussionHidden $event): void
@@ -131,9 +140,9 @@ class VisibilitySubscriber extends Subscriber
      */
     protected function takeSnapshot(Discussion $discussion): ?array
     {
-        $snapshot = $this->snapshots[$discussion] ?? null;
+        $snapshot = $this->snapshots[$discussion] ?? false;
         unset($this->snapshots[$discussion]);
 
-        return $snapshot;
+        return $snapshot === false ? null : $snapshot;
     }
 }

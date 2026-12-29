@@ -14,6 +14,9 @@ use Flarum\User\User;
 
 class Deleted
 {
+    /** @internal */
+    public bool $discussionMetadataUpdated = false;
+
     public function __construct(
         public Post $post,
         public ?User $actor = null

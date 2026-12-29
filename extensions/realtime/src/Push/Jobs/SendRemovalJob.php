@@ -122,6 +122,12 @@ class SendRemovalJob extends Job
             ? ($audience->connectedUserIds() ?? [])
             : ($this->snapshot['users'] ?? []);
 
+        if (! Discussion::query()->whereKey($this->id)->exists()) {
+            $ids = $candidates === [] ? [] : User::query()->whereKey($candidates)->pluck('id')->all();
+
+            return [$ids, $this->snapshot['public']];
+        }
+
         $userIds = $this->users($candidates)
             ->filter(fn (User $user): bool => ! $audience->canSeeDiscussion($this->id, $user))
             ->map(fn (User $user) => $user->id)

@@ -103,7 +103,7 @@
         "symfony/var-dumper": "^7.4"
     },
     "conflict": {
-        "flarum/tags": "<2.1.0-beta.5",
+        "flarum/tags": "<2.1.2",
         "fof/pwa": "<2.1.0"
     },
     "autoload": {
