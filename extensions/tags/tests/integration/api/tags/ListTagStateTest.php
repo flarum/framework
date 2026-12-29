@@ -11,7 +11,9 @@ namespace Flarum\Tags\Tests\integration\api\tags;
 
 use Flarum\Api\Context;
 use Flarum\Api\Schema;
+use Flarum\Discussion\Discussion;
 use Flarum\Extend;
+use Flarum\Post\Post;
 use Flarum\Tags\Api\Resource\TagResource;
 use Flarum\Tags\Tag;
 use Flarum\Tags\Testing\RetrievesRepresentativeTags;
@@ -111,6 +113,36 @@ class ListTagStateTest extends TestCase
         $this->assertEquals(['20' => true, '21' => false, '22' => false, '23' => false], array_intersect_key($tags, array_flip(['20', '21', '22', '23'])));
         $this->assertCount(4, $tags);
         $this->assertLessThanOrEqual(2, $stateQueries);
+    }
+
+    #[Test]
+    public function nested_discussion_tags_and_parents_load_state_together(): void
+    {
+        $this->prepareDatabase([
+            Tag::class => [
+                ['id' => 30, 'name' => 'Featured', 'slug' => 'featured', 'last_posted_discussion_id' => 1],
+            ],
+            Discussion::class => [
+                ['id' => 1, 'title' => 'Featured', 'user_id' => 1, 'comment_count' => 1, 'first_post_id' => 1],
+            ],
+            Post::class => [
+                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1, 'type' => 'comment', 'content' => '<t>Text</t>'],
+            ],
+            'discussion_tag' => array_map(fn (int $id): array => [
+                'discussion_id' => 1, 'tag_id' => $id,
+            ], [30, 1, 3, 4, 9, 10, 22, 23]),
+        ]);
+
+        [$tags, $queries] = $this->list(
+            $this->request('GET', '/api/tags', ['authenticatedAs' => 3])
+                ->withQueryParams(['filter' => ['q' => 'Featured'], 'include' => 'lastPostedDiscussion.tags.parent'])
+        );
+
+        $this->assertCount(11, $tags);
+        $this->assertTrue($tags[2]);
+        $this->assertTrue($tags[20]);
+        $this->assertFalse($tags[1]);
+        $this->assertLessThanOrEqual(3, $queries);
     }
 
     /**

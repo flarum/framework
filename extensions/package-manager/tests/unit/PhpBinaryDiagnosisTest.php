@@ -13,6 +13,7 @@ use Flarum\ExtensionManager\Host\Capability;
 use Flarum\ExtensionManager\Host\PhpBinary;
 use Flarum\ExtensionManager\Host\PhpOverride;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 
@@ -31,6 +32,14 @@ final class PhpBinaryDiagnosisTest extends TestCase
     private const PLESK_FPM = '/opt/plesk/php/8.5/sbin/php-fpm';
     private const PLESK_CLI = '/opt/plesk/php/8.5/bin/php';
     private const PLESK_BASEDIR = '/var/www/vhosts/example.com/:/tmp/';
+
+    public function test_the_running_cli_binary_passes_a_real_probe(): void
+    {
+        $probe = (new PhpBinary(EnglishTranslator::make()))->probe(PHP_BINARY);
+
+        $this->assertTrue($probe['ok']);
+        $this->assertSame(PHP_VERSION, $probe['version']);
+    }
 
     /** @param array<string, array{code:int, out:string, err:string}> $answers */
     private function host(array $answers, ?string $override = null, string $basedir = self::PLESK_BASEDIR, string $disabled = '', ?array $candidates = null): PhpBinary
@@ -123,6 +132,27 @@ final class PhpBinaryDiagnosisTest extends TestCase
         }
     }
 
+    public function test_a_signaled_binary_keeps_its_startup_error(): void
+    {
+        if (! is_executable('/bin/sh')) {
+            $this->markTestSkipped('This probe needs a Unix shell.');
+        }
+
+        $bin = tempnam(sys_get_temp_dir(), 'php');
+
+        try {
+            file_put_contents($bin, "#!/bin/sh\necho 'CLI failed at startup' >&2\nkill -TERM $$\n");
+            chmod($bin, 0700);
+
+            $probe = (new PhpBinary(EnglishTranslator::make()))->probe($bin);
+            $this->assertFalse($probe['ok']);
+            $this->assertTrue($probe['ran']);
+            $this->assertSame('CLI failed at startup', $probe['error']);
+        } finally {
+            unlink($bin);
+        }
+    }
+
     public function test_the_fpm_binary_is_not_mistaken_for_the_cli(): void
     {
         $php = $this->host([self::PLESK_CLI => ['code' => 0, 'out' => 'fpm-fcgi 8.5.1', 'err' => '']]);
@@ -131,9 +161,17 @@ final class PhpBinaryDiagnosisTest extends TestCase
         $this->assertSame('host.php_fails', $this->phpRow($php)['whatKey']);
     }
 
-    public function test_proc_open_disabled_is_its_own_fault_and_names_the_ini(): void
+    #[TestWith(['proc_open'])]
+    #[TestWith(['proc_get_status'])]
+    #[TestWith(['proc_close'])]
+    #[TestWith(['proc_terminate'])]
+    public function test_disabled_process_functions_are_named_in_the_host_check(string $function): void
     {
-        $php = $this->host([], null, self::PLESK_BASEDIR, 'exec, proc_open,system');
+        if ($function === 'proc_terminate' && DIRECTORY_SEPARATOR !== '/') {
+            $this->markTestSkipped('Symfony only uses proc_terminate on Unix.');
+        }
+
+        $php = $this->host([], null, self::PLESK_BASEDIR, "exec, $function,system");
 
         $report = (new Capability(EnglishTranslator::make(), sys_get_temp_dir(), $php))->report();
         $rows = array_column($report['checks'], null, 'id');
@@ -145,6 +183,7 @@ final class PhpBinaryDiagnosisTest extends TestCase
         $this->assertSame('host.in_process', $rows['subprocess']['whatKey']);
         $keys = array_column($rows['subprocess']['whyKeys'], 'key');
         $this->assertNotEmpty(array_intersect(['host.in_process_fix_ini', 'host.in_process_fix'], $keys), 'it names the fix');
+        $this->assertSame($function, $rows['subprocess']['whyKeys'][2]['params']['functions']);
         $this->assertContains('host.ssh_differs', $keys);
         $this->assertArrayNotHasKey('php', $rows, 'the CLI PHP row would only repeat the same blocker');
     }

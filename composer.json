@@ -197,6 +197,7 @@
         "symfony/mime": "^7.4.27",
         "symfony/polyfill-intl-messageformatter": "^1.27",
         "symfony/postmark-mailer": "^7.4.18",
+        "symfony/process": "^7.4.13 || ~8.0.13 || ^8.1.0-stable",
         "symfony/remote-event": "^7.4",
         "symfony/translation": "^7.4",
         "symfony/translation-contracts": "^2.5.3 || ^3.3",

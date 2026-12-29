@@ -18,6 +18,7 @@ use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
+use Flarum\ExtensionManager\Work\Subprocess;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
@@ -25,6 +26,9 @@ use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\ClientInterface;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Process\Exception\ExceptionInterface;
 
 /**
  * `php flarum extension-manager:update vendor/name` — the update the admin screen
@@ -272,25 +276,41 @@ class UpdateCommand extends AbstractCommand
      */
     protected function handOver(Run $run): int
     {
-        $disabled = array_map('trim', explode(',', (string) ini_get('disable_functions')));
-
-        if (! function_exists('proc_open') || in_array('proc_open', $disabled, true)) {
-            $this->error("This update replaced the updater itself, so {$run->id} has to finish with the new code. "
-                .'Run `php flarum extension-manager:update --resume`, or open the Extension Manager in the admin panel.');
-
-            return 1;
+        if ($this->capability->inProcess()) {
+            return $this->resumeManually($run);
         }
 
-        $this->info('This update replaced the updater itself, so a fresh process finishes it with the new code.');
+        try {
+            $process = new Subprocess(
+                [PHP_BINARY, $this->paths->base.'/flarum', 'extension-manager:update', '--resume', '--timeout='.(int) $this->input->getOption('timeout')],
+                $this->paths->base,
+                // Let the parent filter quiet output so the child still emits its errors.
+                $this->output->isQuiet() ? ['SHELL_VERBOSITY' => '0'] : [],
+                timeout: null
+            );
+            $process->disableOutput();
 
-        $process = proc_open(
-            [PHP_BINARY, $this->paths->base.'/flarum', 'extension-manager:update', '--resume', '--timeout='.(int) $this->input->getOption('timeout')],
-            [STDIN, STDOUT, STDERR],
-            $pipes,
-            $this->paths->base
-        );
+            $this->info('This update replaced the updater itself, so a fresh process finishes it with the new code.');
 
-        return is_resource($process) ? proc_close($process) : 1;
+            return $process->run(function (string $type, string $chunk): void {
+                $output = $type === Subprocess::ERR && $this->output instanceof ConsoleOutputInterface
+                    ? $this->output->getErrorOutput()
+                    : $this->output;
+
+                $verbosity = $type === Subprocess::ERR ? OutputInterface::VERBOSITY_QUIET : OutputInterface::VERBOSITY_NORMAL;
+                $output->write($chunk, false, OutputInterface::OUTPUT_RAW | $verbosity);
+            });
+        } catch (ExceptionInterface) {
+            return $this->resumeManually($run);
+        }
+    }
+
+    protected function resumeManually(Run $run): int
+    {
+        $this->error("This update replaced the updater itself, so {$run->id} has to finish with the new code. "
+            .'Run `php flarum extension-manager:update --resume`, or open the Extension Manager in the admin panel.');
+
+        return 1;
     }
 
     protected function resume(): int

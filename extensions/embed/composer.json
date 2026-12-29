@@ -22,6 +22,9 @@
     "require": {
         "flarum/core": "^2.1.1"
     },
+    "conflict": {
+        "flarum/mentions": "<2.1.2"
+    },
     "autoload": {
         "psr-4": {
             "Flarum\\Embed\\": "src/"

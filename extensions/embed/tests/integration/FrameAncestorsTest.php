@@ -9,30 +9,10 @@
 
 namespace Flarum\Embed\Tests\integration;
 
-use Carbon\Carbon;
-use Flarum\Discussion\Discussion;
-use Flarum\Post\Post;
-use Flarum\Testing\integration\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
-class FrameAncestorsTest extends TestCase
+class FrameAncestorsTest extends EmbedTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->extension('flarum-embed');
-
-        $this->prepareDatabase([
-            Discussion::class => [
-                ['id' => 1, 'title' => 'Embedded', 'user_id' => 1, 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'comment_count' => 1, 'first_post_id' => 1, 'last_post_number' => 1, 'is_private' => false],
-            ],
-            Post::class => [
-                ['id' => 1, 'discussion_id' => 1, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Hello</p></t>', 'created_at' => Carbon::now(), 'number' => 1],
-            ],
-        ]);
-    }
-
     #[Test]
     public function embed_route_can_be_framed_by_any_site()
     {

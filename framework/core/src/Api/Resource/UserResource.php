@@ -43,7 +43,6 @@ use GuzzleHttp\Psr7\Utils;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Unique;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -542,6 +541,20 @@ class UserResource extends AbstractDatabaseResource
     }
 
     /** @param User $model */
+    public function create(object $model, \Tobyz\JsonApiServer\Context $context): object
+    {
+        try {
+            return parent::create($model, $context);
+        } catch (Throwable $e) {
+            if (! $model->exists) {
+                $this->deleteUnusedAvatar($model);
+            }
+
+            throw $e;
+        }
+    }
+
+    /** @param User $model */
     public function saved(object $model, \Tobyz\JsonApiServer\Context $context): ?object
     {
         if (($token = $context->getParam('token')) instanceof RegistrationToken) {
@@ -611,12 +624,20 @@ class UserResource extends AbstractDatabaseResource
             return;
         }
 
-        // The provider's avatar is already stored, and nothing else would remove it.
+        $this->deleteUnusedAvatar($user);
+
+        throw new ValidationException($errors);
+    }
+
+    /**
+     * A provider's avatar is stored before the user is, and nothing else would
+     * remove it when they can't be.
+     */
+    private function deleteUnusedAvatar(User $user): void
+    {
         if ($avatarPath = $user->getAttributes()['avatar_url'] ?? null) {
             $this->avatarUploader->deleteAllVariants($avatarPath);
         }
-
-        throw new ValidationException($errors);
     }
 
     /**
@@ -627,11 +648,7 @@ class UserResource extends AbstractDatabaseResource
     {
         /** @var Schema\Str $field */
         $field = $context->fields($this)[$name];
-        $rules = $field->getValidationRules($context)[$name];
-
-        if ($onlyUnique) {
-            $rules = array_filter($rules, fn ($rule): bool => $rule instanceof Unique || (is_string($rule) && str_starts_with($rule, 'unique:')));
-        }
+        $rules = $onlyUnique ? $field->getUniqueRules($context) : $field->getValidationRules($context)[$name];
 
         $validator = $this->validationFactory()->make(
             [$name => $value],
