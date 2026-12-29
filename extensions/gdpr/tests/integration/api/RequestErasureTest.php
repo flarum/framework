@@ -15,6 +15,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 
 class RequestErasureTest extends TestCase
 {
@@ -66,26 +67,7 @@ class RequestErasureTest extends TestCase
     #[Test]
     public function user_providing_incorrect_password_cannot_request_erasure()
     {
-        $response = $this->send(
-            $this->request(
-                'POST',
-                '/api/user-erasure-requests',
-                [
-                    'authenticatedAs' => 2,
-                    'json' => [
-                        'data' => [
-                            'attributes' => [
-                                'reason' => 'I want to be forgotten',
-
-                            ],
-                            'meta' => [
-                                'password' => 'wrong-password',
-                            ],
-                        ],
-                    ],
-                ]
-            )->withAttribute('bypassCsrfToken', true)
-        );
+        $response = $this->requestErasure('wrong-password');
 
         $this->assertEquals(422, $response->getStatusCode());
 
@@ -93,6 +75,64 @@ class RequestErasureTest extends TestCase
 
         $this->assertEquals('validation_error', $body['errors'][0]['code']);
         $this->assertEquals('Incorrect password', $body['errors'][0]['detail']);
+    }
+
+    #[Test]
+    public function wrong_passwords_are_limited()
+    {
+        foreach (range(1, 5) as $attempt) {
+            $this->assertEquals(422, $this->requestErasure('incorrect')->getStatusCode(), "Attempt $attempt");
+        }
+
+        $this->assertEquals(429, $this->requestErasure('too-obscure')->getStatusCode());
+        $this->assertEquals(0, ErasureRequest::query()->count());
+    }
+
+    #[Test]
+    public function wrong_passwords_given_to_change_the_email_count_too()
+    {
+        foreach (range(1, 3) as $attempt) {
+            $this->assertEquals(401, $this->changeEmail('incorrect')->getStatusCode(), "Attempt $attempt");
+        }
+
+        foreach (range(1, 2) as $attempt) {
+            $this->assertEquals(422, $this->requestErasure('incorrect')->getStatusCode(), "Attempt $attempt");
+        }
+
+        $this->assertEquals(429, $this->changeEmail('too-obscure')->getStatusCode());
+        $this->assertEquals(429, $this->requestErasure('too-obscure')->getStatusCode());
+    }
+
+    #[Test]
+    public function a_password_that_is_not_text_is_wrong()
+    {
+        $this->assertEquals(422, $this->requestErasure(['too-obscure'])->getStatusCode());
+    }
+
+    private function changeEmail(string $password): ResponseInterface
+    {
+        return $this->send(
+            $this->request('PATCH', '/api/users/2', [
+                'authenticatedAs' => 2,
+                'json' => [
+                    'data' => ['attributes' => ['email' => 'new@machine.local']],
+                    'meta' => ['password' => $password],
+                ],
+            ])
+        );
+    }
+
+    private function requestErasure(mixed $password): ResponseInterface
+    {
+        return $this->send(
+            $this->request('POST', '/api/user-erasure-requests', [
+                'authenticatedAs' => 2,
+                'json' => [
+                    'data' => ['attributes' => ['reason' => 'I want to be forgotten']],
+                    'meta' => ['password' => $password],
+                ],
+            ])
+        );
     }
 
     #[Test]

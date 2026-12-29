@@ -33,6 +33,7 @@ use Flarum\User\Event\RegisteringFromProvider;
 use Flarum\User\Event\Saving;
 use Flarum\User\Exception\NotAuthenticatedException;
 use Flarum\User\Exception\PermissionDeniedException;
+use Flarum\User\PasswordConfirmation;
 use Flarum\User\RegistrationToken;
 use Flarum\User\User;
 use GuzzleHttp\Client;
@@ -64,6 +65,7 @@ class UserResource extends AbstractDatabaseResource
         protected AvatarValidator $imageValidator,
         protected Dispatcher $bus,
         protected LocaleManager $locales,
+        protected PasswordConfirmation $passwordConfirmation,
     ) {
     }
 
@@ -141,9 +143,7 @@ class UserResource extends AbstractDatabaseResource
                     // their own email address.
 
                     if (isset($body['data']['attributes']['email']) && $actor->id === $user->id) {
-                        $password = (string) Arr::get($body, 'meta.password');
-
-                        if (! $actor->checkPassword($password)) {
+                        if (! $this->passwordConfirmation->check($actor, Arr::get($body, 'meta.password'))) {
                             throw new NotAuthenticatedException;
                         }
                     }

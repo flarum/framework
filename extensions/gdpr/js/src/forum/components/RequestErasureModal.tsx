@@ -5,6 +5,7 @@ import Button from 'flarum/common/components/Button';
 import extractText from 'flarum/common/utils/extractText';
 import ItemList from 'flarum/common/utils/ItemList';
 import Stream from 'flarum/common/utils/Stream';
+import type RequestError from 'flarum/common/utils/RequestError';
 import type Mithril from 'mithril';
 import type User from 'flarum/common/models/User';
 import type ErasureRequest from '../../common/models/ErasureRequest';
@@ -85,6 +86,8 @@ export default class RequestErasureModal extends FormModal {
           <div className="Form-group">
             <input
               type="password"
+              name="password"
+              autocomplete="current-password"
               className="FormControl"
               bidi={this.password}
               placeholder={extractText(app.translator.trans('flarum-gdpr.forum.request_erasure.password_label'))}
@@ -171,10 +174,11 @@ export default class RequestErasureModal extends FormModal {
     e.preventDefault();
 
     this.loading = true;
+    this.alertAttrs = null;
 
     app.store
       .createRecord<ErasureRequest>('user-erasure-requests')
-      .save(this.data(), { meta: { password: this.password() } })
+      .save(this.data(), { errorHandler: this.onerror.bind(this), meta: { password: this.password() } })
       .then((erasureRequest) => {
         if (this.user) {
           this.user.pushData({ relationships: { erasureRequest } });
@@ -186,5 +190,13 @@ export default class RequestErasureModal extends FormModal {
         this.loading = false;
         m.redraw();
       });
+  }
+
+  onerror(error: RequestError) {
+    if (error.status === 429 && error.alert) {
+      error.alert.content = app.translator.trans('flarum-gdpr.forum.request_erasure.too_many_requests_message');
+    }
+
+    return super.onerror(error);
   }
 }

@@ -146,6 +146,8 @@ export default class ChangeEmailModal<CustomAttrs extends IFormModalAttrs = IFor
   onerror(error: RequestError) {
     if (error.status === 401 && error.alert) {
       error.alert.content = app.translator.trans('core.forum.change_email.incorrect_password_message');
+    } else if (error.status === 429 && error.alert) {
+      error.alert.content = app.translator.trans('core.forum.change_email.too_many_requests_message');
     }
 
     return super.onerror(error);
