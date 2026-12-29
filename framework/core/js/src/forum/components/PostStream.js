@@ -652,6 +652,9 @@ export default class PostStream extends Component {
     this.stream.forceUpdateScrubber = true;
 
     return Promise.all([$container.promise(), this.stream.loadPromise]).then(() => {
+      // A redraw during the load may have used up the flag. The scrubber updates
+      // in a microtask, so after the final index is set below.
+      this.stream.forceUpdateScrubber = true;
       m.redraw.sync();
 
       // The stream was removed while the jump was under way.
@@ -708,11 +711,6 @@ export default class PostStream extends Component {
       updateScrubberHeight();
 
       this.stream.paused = false;
-
-      // A redraw during the load may have consumed the flag before the final index was set.
-      this.stream.forceUpdateScrubber = true;
-      m.redraw();
-
       // Check if we need to load more posts after scrolling.
       this.loadPostsIfNeeded();
     });
