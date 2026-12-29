@@ -17,6 +17,7 @@ use Flarum\Foundation\IconImage\IconImageApi;
 use Flarum\Foundation\ValidationException;
 use Flarum\Http\SlugManager;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\Tags\Api\VisibleTags;
 use Flarum\Tags\Event\Creating;
 use Flarum\Tags\Event\Deleting;
 use Flarum\Tags\Event\Saving;
@@ -192,6 +193,9 @@ class TagResource extends AbstractDatabaseResource
                 ->description('The parent primary tag of a child tag. Set only when the tag is created as a primary tag; afterwards it changes with the tag order.')
                 ->type('tags')
                 ->includable()
+                // TagPolicy checks the parent even when only the child is visible.
+                ->withoutRelatedScope()
+                ->get(VisibleTags::get(...))
                 // Moving a tag also needs positions recalculated, which only the
                 // tag order does. The flag is read from the nested array: a dotted
                 // Arr::get() would match a literal top-level key first.

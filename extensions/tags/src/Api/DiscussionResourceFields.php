@@ -37,6 +37,9 @@ class DiscussionResourceFields
             Schema\Relationship\ToMany::make('tags')
                 ->description('The discussion\'s tags. Creating a discussion may require a number of primary and secondary tags. A child tag needs its parent tag as well.')
                 ->includable()
+                // DiscussionPolicy must check even the tags the reader cannot see.
+                ->withoutRelatedScope()
+                ->get(VisibleTags::get(...))
                 ->writable()
                 ->required(fn (Context $context, Discussion $discussion): bool => $context->creating() && ! $context->getActor()->hasPermission('bypassTagCounts'))
                 ->set(function (Discussion $discussion, array $newTags, Context $context): void {
@@ -54,7 +57,7 @@ class DiscussionResourceFields
                         $oldTagIds = $oldTags->pluck('id')->all();
 
                         if ($oldTagIds == $newTagIds) {
-                            $this->validateParentTags($newTags);
+                            $this->validateParentTags($newTags, $context);
 
                             return;
                         }
@@ -86,7 +89,7 @@ class DiscussionResourceFields
                         throw new PermissionDeniedException;
                     }
 
-                    $this->validateParentTags($newTags);
+                    $this->validateParentTags($newTags, $context);
 
                     if (! $actor->hasPermission('bypassTagCounts')) {
                         $this->validateTagCount('primary', $primaryParentCount);
@@ -104,18 +107,18 @@ class DiscussionResourceFields
     /**
      * @param Tag[] $tags
      */
-    protected function validateParentTags(array $tags): void
+    protected function validateParentTags(array $tags, Context $context): void
     {
         $tagIds = array_map(fn (Tag $tag) => $tag->id, $tags);
 
         foreach ($tags as $tag) {
             if ($tag->parent_id !== null && ! in_array($tag->parent_id, $tagIds)) {
-                throw new ValidationException([], [
-                    'tags' => $this->translator->trans('flarum-tags.api.parent_tag_required_message', [
-                        'tag' => $tag->name,
-                        'parent' => $tag->parent->name,
-                    ]),
-                ]);
+                $parent = VisibleTags::query($context)->whereKey($tag->parent_id)->value('tags.name');
+                $message = $parent === null
+                    ? $this->translator->trans('flarum-tags.api.tag_unavailable_message', ['tag' => $tag->name])
+                    : $this->translator->trans('flarum-tags.api.parent_tag_required_message', ['tag' => $tag->name, 'parent' => $parent]);
+
+                throw new ValidationException([], ['tags' => $message]);
             }
         }
     }
