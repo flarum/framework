@@ -27,7 +27,10 @@ describe('Form modals that send a request', () => {
 
   beforeAll(() => {
     app.boot();
-    app.translator.addTranslations({ 'core.forum.change_email.incorrect_password_message': 'The password you entered is incorrect.' });
+    app.translator.addTranslations({
+      'core.forum.change_email.incorrect_password_message': 'The password you entered is incorrect.',
+      'core.forum.change_email.too_many_requests_message': 'Please wait a few minutes.',
+    });
   });
 
   beforeEach(() => {
@@ -179,6 +182,15 @@ describe('Form modals that send a request', () => {
 
     expect(root.querySelector('.Modal-alert')!.textContent).toContain('It was refused.');
     expect(pageAlerts()).toBe('');
+  });
+
+  test('changing the email says to wait after too many attempts', async () => {
+    changeEmail(show(ChangeEmailModal));
+    submit();
+    rejectRequest(refusal(429));
+    await settle();
+
+    expect(root.querySelector('.Modal-alert')!.textContent).toContain('Please wait a few minutes.');
   });
 
   test('a refusal is shown in the modal when another one is stacked on top', async () => {

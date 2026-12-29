@@ -213,6 +213,7 @@ flarum-gdpr:
             reason_label: Reason (optional)
             cancel_button: Cancel request
             request_button: Request erasure
+            too_many_requests_message: => core.ref.too_many_attempts_message
         notification:
             export-ready: "Your data export for {username} is now ready to download."
         export_file: Export of user data for {username} ({email}) prepared at {date} from {forumTitle} ({url})

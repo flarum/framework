@@ -8,6 +8,11 @@ import mq from 'mithril-query';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
+import { jest } from '@jest/globals';
+import ModalManager from 'flarum/common/components/ModalManager';
+import Model from 'flarum/common/Model';
+import User from 'flarum/common/models/User';
+import RequestError from 'flarum/common/utils/RequestError';
 import RequestErasureModal from '../../../../src/forum/components/RequestErasureModal';
 import ErasureRequest from '../../../../src/common/models/ErasureRequest';
 
@@ -26,6 +31,7 @@ beforeAll(() => {
 
   app.boot();
   app.store.models['user-erasure-requests'] = ErasureRequest;
+  User.prototype.erasureRequest = Model.hasOne<ErasureRequest>('erasureRequest');
 
   app.translator.addTranslations(flatten(jsYaml.load(readFileSync(resolve(testDir, '../../../../../resources/locale/en.yml'), 'utf8'))) as any);
 });
@@ -146,5 +152,48 @@ describe('RequestErasureModal', () => {
     } finally {
       app.request = originalRequest;
     }
+  });
+
+  describe('when the request is refused', () => {
+    let root: HTMLElement;
+
+    beforeEach(() => {
+      app.translator.addTranslations({ 'flarum-gdpr.forum.request_erasure.too_many_requests_message': 'Please wait a few minutes.' });
+      root = document.body.appendChild(document.createElement('div'));
+      m.mount(root, { view: () => m(ModalManager, { state: app.modal }) });
+      app.modal.show(RequestErasureModal);
+      m.redraw.sync();
+    });
+
+    afterEach(() => {
+      app.modal.close();
+      m.mount(root, null);
+      root.remove();
+      jest.restoreAllMocks();
+    });
+
+    async function submit(response: Promise<unknown>) {
+      jest.spyOn(m, 'request').mockReturnValueOnce(response as any);
+      root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 0));
+      m.redraw.sync();
+    }
+
+    const refusal = (status: number, detail = '') =>
+      Promise.reject(new RequestError(status, JSON.stringify({ errors: [{ detail }] }), {} as any, {} as XMLHttpRequest));
+
+    it('says to wait after too many wrong passwords', async () => {
+      await submit(refusal(429));
+
+      expect(root.querySelector('.Modal-alert')!.textContent).toContain('Please wait a few minutes.');
+    });
+
+    it('drops the error once the request is accepted', async () => {
+      await submit(refusal(422, 'Incorrect password'));
+      expect(root.querySelector('.Modal-alert')!.textContent).toContain('Incorrect password');
+
+      await submit(Promise.resolve({ data: { type: 'user-erasure-requests', id: '900', attributes: { status: 'awaiting_user_confirmation' } } }));
+      expect(root.querySelector('.Modal-alert')).toBeNull();
+    });
   });
 });

@@ -1,6 +1,7 @@
 import FormModal from 'flarum/common/components/FormModal';
 import ItemList from 'flarum/common/utils/ItemList';
 import Stream from 'flarum/common/utils/Stream';
+import type RequestError from 'flarum/common/utils/RequestError';
 import type Mithril from 'mithril';
 import type User from 'flarum/common/models/User';
 export default class RequestErasureModal extends FormModal {
@@ -17,4 +18,5 @@ export default class RequestErasureModal extends FormModal {
         reason: string;
     };
     onsubmit(e: Event): void;
+    onerror(error: RequestError): false | void | Promise<false | void>;
 }

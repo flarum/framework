@@ -46,6 +46,8 @@ class DiscussionResourceFields
                     $actor = $context->getActor();
 
                     $newTagIds = array_map(fn (Tag $tag) => $tag->id, $newTags);
+                    $hiddenTags = [];
+                    $removedTagIds = [];
 
                     $primaryParentCount = 0;
                     $secondaryOrPrimaryChildCount = 0;
@@ -56,8 +58,15 @@ class DiscussionResourceFields
                         $oldTags = $discussion->tags()->get();
                         $oldTagIds = $oldTags->pluck('id')->all();
 
-                        if ($oldTagIds == $newTagIds) {
-                            $this->validateParentTags($newTags, $context);
+                        // An actor is never sent the tags they can't see, so
+                        // the tags they save leave those out. Keep them.
+                        $visibleTagIds = VisibleTags::query($context)->whereKey($oldTagIds)->pluck('tags.id')->all();
+                        $hiddenTags = $oldTags->except($visibleTagIds)->all();
+
+                        $removedTagIds = array_diff($visibleTagIds, $newTagIds);
+
+                        if (! $removedTagIds && ! array_diff($newTagIds, $visibleTagIds)) {
+                            $this->validateParentTags($newTags, $hiddenTags, $context);
 
                             return;
                         }
@@ -89,27 +98,35 @@ class DiscussionResourceFields
                         throw new PermissionDeniedException;
                     }
 
-                    $this->validateParentTags($newTags, $context);
+                    $this->validateParentTags($newTags, $hiddenTags, $context);
+                    $this->validateRemovedTags($removedTagIds, $hiddenTags);
 
                     if (! $actor->hasPermission('bypassTagCounts')) {
                         $this->validateTagCount('primary', $primaryParentCount);
                         $this->validateTagCount('secondary', $secondaryOrPrimaryChildCount);
                     }
 
-                    $discussion->afterSave(function ($discussion) use ($newTagIds): void {
-                        $discussion->tags()->sync($newTagIds);
+                    // Leaves the hidden tags alone, rather than writing back
+                    // ones that may have been removed since they were read.
+                    $discussion->afterSave(function ($discussion) use ($newTagIds, $removedTagIds): void {
+                        $discussion->tags()->detach($removedTagIds);
+                        $discussion->tags()->syncWithoutDetaching($newTagIds);
                         $discussion->unsetRelation('tags');
                     });
-                }),
+                })
+                // The setter stores the tags itself, so skip the default save,
+                // which would remove every tag the request didn't send.
+                ->save(fn (): null => null),
         ];
     }
 
     /**
      * @param Tag[] $tags
+     * @param Tag[] $hiddenTags The discussion's tags the actor can't see.
      */
-    protected function validateParentTags(array $tags, Context $context): void
+    protected function validateParentTags(array $tags, array $hiddenTags, Context $context): void
     {
-        $tagIds = array_map(fn (Tag $tag) => $tag->id, $tags);
+        $tagIds = array_map(fn (Tag $tag) => $tag->id, [...$tags, ...$hiddenTags]);
 
         foreach ($tags as $tag) {
             if ($tag->parent_id !== null && ! in_array($tag->parent_id, $tagIds)) {
@@ -119,6 +136,22 @@ class DiscussionResourceFields
                     : $this->translator->trans('flarum-tags.api.parent_tag_required_message', ['tag' => $tag->name, 'parent' => $parent]);
 
                 throw new ValidationException([], ['tags' => $message]);
+            }
+        }
+    }
+
+    /**
+     * @param int[] $removedTagIds
+     * @param Tag[] $hiddenTags The discussion's tags the actor can't see.
+     */
+    protected function validateRemovedTags(array $removedTagIds, array $hiddenTags): void
+    {
+        foreach ($hiddenTags as $tag) {
+            if ($tag->parent_id !== null && in_array($tag->parent_id, $removedTagIds)) {
+                // Naming the child would reveal a tag the actor can't see.
+                throw new ValidationException([], [
+                    'tags' => $this->translator->trans('flarum-tags.api.tag_not_removable_message', ['tag' => $tag->parent->name]),
+                ]);
             }
         }
     }

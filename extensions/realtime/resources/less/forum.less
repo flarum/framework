@@ -36,8 +36,8 @@
 
 .NotificationToasts {
     position: fixed;
-    top: 24px;
-    right: 24px;
+    top: calc(~"var(--header-height) + 24px");
+    inset-inline-end: 24px;
     z-index: 9999;
     display: flex;
     flex-direction: column;
@@ -45,9 +45,16 @@
     pointer-events: none;
 
     @media @phone {
-        top: 12px;
-        right: 12px;
-        left: 12px;
+        top: calc(~"var(--header-height-phone) + 12px");
+        inset-inline: 12px;
+
+        // The toasts are outside .App, so they don't inherit its --title-row-offset.
+        // The condition is the one PhoneHeaderLogo.less has the title row in.
+        @media (orientation: portrait), (min-height: 480px) {
+            .App--phoneHeaderLogo:has(#content .App-titleControl) ~ * > & {
+                top: calc(~"var(--header-height-phone) + var(--title-row-height-phone) + 12px");
+            }
+        }
     }
 }
 
