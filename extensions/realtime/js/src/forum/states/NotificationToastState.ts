@@ -20,8 +20,7 @@ export default class NotificationToastState {
   }
 
   push(notification: NotificationModel): void {
-    const settings = (app.data?.settings ?? {}) as unknown as Record<string, number>;
-    const dismissAfterS = settings['flarum-realtime.notification-toast-dismiss-after'] ?? 10;
+    const dismissAfterS = app.forum.attribute<number>('flarum-realtime.notification-toast-dismiss-after');
 
     if (dismissAfterS === 0) return;
 
