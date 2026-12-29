@@ -80,9 +80,8 @@ export default class ReplyComposer extends ComposerBody {
 
     const data = this.data();
 
-    app.store
-      .createRecord('posts')
-      .save(data)
+    app.notifications
+      .withCounts(() => app.store.createRecord('posts').save(data))
       .then((post) => {
         // If we're currently viewing the discussion which this reply was made
         // in, then we can update the post stream and scroll to the post.

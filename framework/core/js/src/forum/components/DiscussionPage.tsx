@@ -8,6 +8,7 @@ import DiscussionListPane from './DiscussionListPane';
 import SplitDropdown from '../../common/components/SplitDropdown';
 import listItems from '../../common/helpers/listItems';
 import DiscussionControls from '../utils/DiscussionControls';
+import saveReadPosition from '../utils/saveReadPosition';
 import PostStreamState from '../states/PostStreamState';
 import Discussion from '../../common/models/Discussion';
 import Post from '../../common/models/Post';
@@ -61,6 +62,12 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
    * mistake) cannot silently drop the window and force a redundant request.
    */
   protected pendingPostWindow: Post[] = [];
+
+  /**
+   * Whether saving the read position again would read notifications about posts
+   * that were read before.
+   */
+  protected hasUnreadPostNotifications: boolean = false;
 
   protected useBrowserScrollRestoration = true;
 
@@ -380,6 +387,7 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
    */
   protected markIncludedPosts(discussion: ApiResponseSingle<Discussion>): void {
     const { included = [], meta } = discussion.payload ?? {};
+    this.hasUnreadPostNotifications = !!meta?.hasUnreadPostNotifications;
     const pagePostIds: string[] = meta?.pagePostIds ?? [];
 
     PostStreamState.markIncluded(
@@ -444,10 +452,19 @@ export default class DiscussionPage<CustomAttrs extends IDiscussionPageAttrs = I
 
     // If the user hasn't read past here before, then we'll update their read
     // state and redraw.
-    if (app.session.user && endNumber > (discussion.lastReadPostNumber() || 0)) {
+    const lastRead = discussion.lastReadPostNumber() || 0;
+    const hasReadFurther = endNumber > lastRead;
+
+    const hasNotifications = this.hasUnreadPostNotifications;
+
+    if (app.session.user && (hasReadFurther || hasNotifications)) {
+      this.hasUnreadPostNotifications = false;
+
       // A failed save has shown its own error and put the old read position
       // back, so the next scroll past here saves it again.
-      discussion.save({ lastReadPostNumber: endNumber }).catch(() => {});
+      saveReadPosition(discussion, hasReadFurther ? endNumber : lastRead).catch(() => {
+        this.hasUnreadPostNotifications = hasNotifications;
+      });
       m.redraw();
     }
   }

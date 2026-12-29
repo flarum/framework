@@ -353,7 +353,13 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
         // old `user.save()` read that value back from the response. In the
         // "everything" case refetch the user so unread badges follow the
         // server's time rather than the browser's, which may be wrong.
-        const settled = everything && user ? app.store.find('users', user.id()!) : Promise.resolve();
+        //
+        // Reading discussions also reads the notifications about their posts, so
+        // it carries the new counts too.
+        const hasNotifications = !!user?.unreadNotificationCount();
+        if (hasNotifications) app.notifications.invalidate();
+
+        const settled = user && (everything || hasNotifications) ? app.store.find('users', user.id()!) : Promise.resolve();
 
         return settled.then(() => {
           m.redraw();

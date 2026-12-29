@@ -16,6 +16,7 @@ use Flarum\Discussion\Event\Started;
 use Flarum\Extend;
 use Flarum\Notification\AlertableInterface;
 use Flarum\Notification\Blueprint\BlueprintInterface;
+use Flarum\Notification\Event\Sent;
 use Flarum\Notification\Notification;
 use Flarum\Notification\NotificationScope;
 use Flarum\Notification\NotificationSyncer;
@@ -180,6 +181,32 @@ class NotificationScopeTest extends TestCase
         $this->work();
 
         $this->assertNull(NotificationScope::current());
+    }
+
+    #[Test]
+    public function jobs_know_when_the_action_that_queued_them_ran()
+    {
+        $this->notifyOn();
+        $this->config('queue', ['driver' => 'database']);
+        $startedAt = [];
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(Sent::class, function (Sent $event) use (&$startedAt): void {
+            $startedAt[$event->blueprint::getType()] = NotificationScope::startedAt()?->toDateTimeString();
+        });
+
+        Carbon::setTestNow('2026-01-02 03:04:05');
+
+        try {
+            $this->reply();
+            $user = User::query()->findOrFail(2);
+            $this->app()->getContainer()->make(NotificationSyncer::class)->sync(new MentionedBlueprint(Post::query()->findOrFail(1)), [$user]);
+            Carbon::setTestNow('2026-01-02 04:00:00');
+            $this->work();
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $this->assertEquals([FollowedBlueprint::getType() => '2026-01-02 03:04:05', MentionedBlueprint::getType() => null], $startedAt, 'not carried over to a job queued outside a scope');
+        $this->assertNull(NotificationScope::startedAt());
     }
 
     #[Test]

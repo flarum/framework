@@ -12,6 +12,7 @@ namespace Flarum\Api\Resource;
 use Carbon\Carbon;
 use Flarum\Api\Context;
 use Flarum\Api\Endpoint;
+use Flarum\Api\Resource\Concerns\HasNotificationCounts;
 use Flarum\Api\Schema;
 use Flarum\Api\Sort\SortColumn;
 use Flarum\Bus\Dispatcher;
@@ -39,6 +40,8 @@ use Tobyz\JsonApiServer\Exception\ConflictException;
  */
 class PostResource extends AbstractDatabaseResource
 {
+    use HasNotificationCounts;
+
     public static int $defaultLimit = 20;
 
     public function __construct(
@@ -115,7 +118,8 @@ class PostResource extends AbstractDatabaseResource
                     'user',
                     'discussion',
                     'discussion.lastPostedUser'
-                ]),
+                ])
+                ->meta($this->notificationCounts()),
             Endpoint\Update::make()
                 ->authenticated()
                 ->defaultInclude([

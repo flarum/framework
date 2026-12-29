@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Arr;
 
 /**
@@ -241,6 +242,18 @@ class Notification extends AbstractModel
             $cache->forget("user.$userId.unread_notification_count");
             $cache->forget("user.$userId.new_notification_count");
         }
+    }
+
+    /**
+     * A number stored in `data`, to compare with columns in a query. Each
+     * database returns what it reads from JSON as a type of its own.
+     */
+    public static function dataInteger(string $key): Expression
+    {
+        $connection = static::query()->getConnection();
+        $type = in_array($connection->getDriverName(), ['mysql', 'mariadb'], true) ? 'signed' : 'integer';
+
+        return new Expression('cast('.$connection->getQueryGrammar()->wrap("notifications.data->$key")." as $type)");
     }
 
     /**

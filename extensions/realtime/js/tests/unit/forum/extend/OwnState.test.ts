@@ -56,7 +56,7 @@ describe('notification state from another session', () => {
     const notifications: any = app.notifications;
     notifications.pages = [{ number: 1, items: [] }];
     const clear = jest.spyOn(notifications, 'clear');
-    const loadNext = jest.spyOn(PaginatedListState.prototype, 'loadNext').mockResolvedValue(undefined);
+    const refresh = jest.spyOn(PaginatedListState.prototype, 'refresh').mockResolvedValue(undefined);
 
     applyNotifications({ newNotificationCount: 0 });
 
@@ -67,12 +67,25 @@ describe('notification state from another session', () => {
     expect(notifications.pages).toHaveLength(1);
 
     notifications.load();
-    expect(loadNext).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
 
     notifications.pages = [{ number: 1, items: [] }];
     notifications.load();
-    expect(loadNext).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
+});
+
+test('notifications read with their posts update the counts, and the list reloads when next opened', () => {
+  const invalidate = jest.spyOn(app.notifications, 'invalidate');
+  const [read, unread] = ['81', '82'].map((id) => app.store.pushObject({ type: 'notifications', id, attributes: { isRead: false } } as any) as any);
+
+  applyNotifications({ readWithPosts: ['81', '99'], unreadNotificationCount: 1, newNotificationCount: 1 });
+
+  expect(read.isRead()).toBe(true);
+  expect(unread.isRead()).toBe(false);
+
+  expect(app.session.user!.unreadNotificationCount()).toBe(1);
+  expect(invalidate).toHaveBeenCalledTimes(1);
 });
 
 describe('discussion read state from another session', () => {

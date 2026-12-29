@@ -11,6 +11,7 @@ import Dropdown from '../../common/components/Dropdown';
 import TerminalPost from './TerminalPost';
 import SubtreeRetainer from '../../common/utils/SubtreeRetainer';
 import DiscussionControls from '../utils/DiscussionControls';
+import saveReadPosition from '../utils/saveReadPosition';
 import slidable from '../utils/slidable';
 import classList from '../../common/utils/classList';
 import DiscussionPage from './DiscussionPage';
@@ -286,7 +287,7 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
     const discussion = this.attrs.discussion;
 
     if (discussion.isUnread()) {
-      discussion.save({ lastReadPostNumber: discussion.lastPostNumber() });
+      saveReadPosition(discussion, discussion.lastPostNumber()!);
       m.redraw();
     }
   }

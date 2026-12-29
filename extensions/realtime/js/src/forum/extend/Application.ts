@@ -67,7 +67,8 @@ export default function () {
         userChannel.bind('notification', (data: unknown) => {
           const notification = app.store.pushPayload(data as any) as any;
 
-          if (notification) {
+          // It can have been read since it was queued.
+          if (notification && !notification.isRead()) {
             const user = app.session.user as any;
             user?.pushAttributes({
               unreadNotificationCount: (user.unreadNotificationCount() ?? 0) + 1,

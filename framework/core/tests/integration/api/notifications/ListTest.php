@@ -359,6 +359,32 @@ class ListTest extends TestCase
     }
 
     #[Test]
+    public function an_unread_notification_is_listed_rather_than_a_newer_read_one_about_the_same_subject()
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 10, 'title' => 'A', 'comment_count' => 1, 'user_id' => 2],
+                ['id' => 11, 'title' => 'B', 'comment_count' => 1, 'user_id' => 2],
+            ],
+            Notification::class => array_map(fn (array $row): array => array_combine(['id', 'subject_id', 'read_at'], $row) + [
+                'user_id' => 2, 'type' => 'discussionRenamed', 'created_at' => Carbon::now()->subDay()->addMinutes($row[0]),
+            ], [
+                [20, 10, null], [21, 10, null], [22, 10, Carbon::now()],
+                [30, 11, Carbon::now()], [31, 11, Carbon::now()],
+            ]),
+        ]);
+
+        [$body, $grouped] = $this->listNotifications(['total' => 0]);
+        $this->assertSame([], $grouped);
+
+        $ids = array_column($body['data'], 'id');
+        $this->assertSame(['31', '21'], array_values(array_intersect($ids, ['20', '21', '22', '30', '31'])));
+
+        $expected = $this->app()->getContainer()->make(NotificationRepository::class)->query(User::query()->findOrFail(2))->pluck('id');
+        $this->assertSame($expected->map(strval(...))->all(), $ids);
+    }
+
+    #[Test]
     public function pages_match_the_grouped_notification_query()
     {
         $this->assertPagesMatchTheGroupedQuery(false);
@@ -542,7 +568,7 @@ class ListTest extends TestCase
                 ['id' => 13, 'discussion_id' => 12, 'user_id' => 1, 'type' => 'comment', 'content' => 'D', 'number' => 1],
             ],
             Notification::class => [
-                // Three on discussion 10: the newest row by id is the older date.
+                // Three on discussion 10: the newest unread row by id is the older date.
                 ['id' => 20, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 10, 'read_at' => $now, 'created_at' => $now->copy()->subHours(5)],
                 ['id' => 21, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 10, 'read_at' => null, 'created_at' => $now->copy()->subHours(1)],
                 ['id' => 22, 'user_id' => 2, 'type' => 'discussionRenamed', 'subject_id' => 10, 'read_at' => null, 'created_at' => $now->copy()->subHours(3)],

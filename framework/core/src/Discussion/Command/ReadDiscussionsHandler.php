@@ -12,6 +12,7 @@ namespace Flarum\Discussion\Command;
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
 use Flarum\Discussion\UserState;
+use Flarum\Notification\PostNotificationReader;
 use Flarum\Search\SearchCriteria;
 use Flarum\Search\SearchManager;
 use RuntimeException;
@@ -29,7 +30,8 @@ class ReadDiscussionsHandler
     public const CHUNK_SIZE = 500;
 
     public function __construct(
-        protected SearchManager $search
+        protected SearchManager $search,
+        protected PostNotificationReader $notifications
     ) {
     }
 
@@ -49,6 +51,8 @@ class ReadDiscussionsHandler
         if ($filters === [] || array_keys($filters) === ['unread']) {
             $actor->markAllAsRead();
             $actor->save();
+
+            $this->notifications->readAll($actor);
 
             return;
         }
@@ -129,14 +133,10 @@ class ReadDiscussionsHandler
                 // here, and extensions keep their own columns on it (a
                 // subscription, say), so only the read columns are written.
                 //
-                // This upsert is the only write the bulk path makes: unlike
-                // `ReadDiscussionHandler`, it does not raise `UserRead` or
-                // dispatch the per-discussion read-state events that go with
-                // it, so an extension reacting to a single discussion being
-                // read (to send a notification, say) will not see one for a
-                // discussion marked read through this endpoint. That trade-off
-                // is deliberate — raising events for what may be thousands of
-                // discussions at once would undo the point of writing in bulk.
+                // Unlike `ReadDiscussionHandler`, the bulk path doesn't raise
+                // `UserRead` or the other events of a single discussion being
+                // read: raising them for what may be thousands at once would
+                // undo the point of writing in bulk.
                 $query = UserState::query();
                 $connection = $query->getModel()->getConnection();
                 $grammar = $connection->getQueryGrammar();
@@ -159,6 +159,8 @@ class ReadDiscussionsHandler
                     'last_read_at' => $connection->raw("case when $advances then $incomingReadAt else $readAt end"),
                     'last_read_post_number' => $connection->raw("case when $advances then $incoming else $current end"),
                 ]);
+
+                $this->notifications->readDiscussions($actor, array_column($records, 'discussion_id'));
             }
 
             if (! $results->areMoreResults()) {

@@ -26,19 +26,22 @@ class NotificationRepository
     }
 
     /**
+     * The newest unread notification about each subject, or the newest one if
+     * they are all read.
+     *
      * @return Builder<Notification>
      */
     public function query(User $user, ?int $limit = null, int $offset = 0): Builder
     {
         $primaries = Notification::query()
-            ->selectRaw('MAX(id) AS id')
+            ->selectRaw('COALESCE(MAX(CASE WHEN read_at IS NULL THEN id END), MAX(id)) AS id')
             ->selectRaw('COUNT(read_at IS NULL) AS unread_count')
             ->where('user_id', $user->id)
             ->whereIn('type', $user->getAlertableNotificationTypes())
             ->where('is_deleted', false)
             ->whereSubjectVisibleTo($user)
             ->groupBy('type', 'subject_id')
-            ->orderByRaw('MAX(created_at) DESC')
+            ->orderByRaw('COALESCE(MAX(CASE WHEN read_at IS NULL THEN created_at END), MAX(created_at)) DESC')
             ->when($limit, fn (Builder $query) => $query->skip($offset)->take($limit));
 
         return Notification::query()
@@ -49,27 +52,35 @@ class NotificationRepository
 
     /**
      * The rows query() groups into, before the user's visibility of their
-     * subjects is checked: the newest notification by id about each subject.
+     * subjects is checked: the newest unread notification by id about each
+     * subject, or the newest one if they are all read.
      *
      * @internal
      * @return Builder<Notification>
      */
     public function latestPerSubject(User $user): Builder
     {
+        $sameSubject = fn (QueryBuilder $query): QueryBuilder => $query
+            ->selectRaw('1')
+            ->from('notifications as other')
+            ->whereColumn('other.user_id', 'notifications.user_id')
+            ->whereColumn('other.type', 'notifications.type')
+            ->whereColumn('other.subject_id', 'notifications.subject_id')
+            ->where('other.is_deleted', false);
+
         return Notification::query()
             ->select('notifications.*')
             ->where('notifications.user_id', $user->id)
             ->whereIn('notifications.type', $user->getAlertableNotificationTypes())
             ->where('notifications.is_deleted', false)
-            ->whereNotExists(function (QueryBuilder $query): void {
-                $query->selectRaw('1')
-                    ->from('notifications as newer')
-                    ->whereColumn('newer.user_id', 'notifications.user_id')
-                    ->whereColumn('newer.type', 'notifications.type')
-                    ->whereColumn('newer.subject_id', 'notifications.subject_id')
-                    ->where('newer.is_deleted', false)
-                    ->whereColumn('newer.id', '>', 'notifications.id');
-            })
+            ->whereNotExists(fn (QueryBuilder $query) => $sameSubject($query)
+                ->whereColumn('other.id', '>', 'notifications.id')
+                ->where(fn (QueryBuilder $query) => $query
+                    ->whereNull('other.read_at')
+                    ->orWhereNotNull('notifications.read_at')))
+            ->whereNotExists(fn (QueryBuilder $query) => $sameSubject($query)
+                ->whereNotNull('notifications.read_at')
+                ->whereNull('other.read_at'))
             ->latest('notifications.created_at');
     }
 

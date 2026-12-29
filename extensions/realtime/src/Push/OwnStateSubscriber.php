@@ -13,9 +13,11 @@ use Flarum\Discussion\Event\UserRead;
 use Flarum\Notification\Event\DeletedAll;
 use Flarum\Notification\Event\Read;
 use Flarum\Notification\Event\ReadAll;
+use Flarum\Notification\Event\ReadWithPosts;
 use Flarum\Realtime\Push\Jobs\SendOwnStateJob;
 use Flarum\User\User;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Support\Arr;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -24,6 +26,11 @@ class OwnStateSubscriber extends Subscriber
     public const NOTIFICATIONS = 'ownNotifications';
     public const DISCUSSION_READ = 'ownDiscussionRead';
     public const ALL_DISCUSSIONS_READ = 'ownAllDiscussionsRead';
+
+    /**
+     * Keeps the push well under the websocket server's message size limit.
+     */
+    protected const MAX_READ_IDS = 100;
 
     public function subscribe(Dispatcher $events): void
     {
@@ -38,6 +45,13 @@ class OwnStateSubscriber extends Subscriber
         $this->listen(ReadAll::class, function (ReadAll $event): void {
             // Only what existed then: a tab may have received newer ones since.
             $this->push($event->actor->id, self::NOTIFICATIONS, ['allRead' => $event->timestamp->format(DATE_ATOM)], true);
+        });
+
+        $this->listen(ReadWithPosts::class, function (ReadWithPosts $event): void {
+            $this->push($event->actor->id, self::NOTIFICATIONS, [
+                // The newest are the ones an open list may be showing.
+                'readWithPosts' => array_map(strval(...), array_slice(Arr::sortDesc($event->notificationIds), 0, self::MAX_READ_IDS)),
+            ], true);
         });
 
         $this->listen(DeletedAll::class, function (DeletedAll $event): void {

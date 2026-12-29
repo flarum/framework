@@ -31,6 +31,8 @@ class NotificationScope
 {
     public const PAYLOAD_KEY = 'flarumNotificationScope';
 
+    public const STARTED_AT_PAYLOAD_KEY = 'flarumNotificationScopeStartedAt';
+
     /**
      * Long enough for a failed job to be retried by hand.
      */
@@ -40,10 +42,12 @@ class NotificationScope
 
     protected static ?string $current = null;
 
+    protected static ?int $startedAt = null;
+
     /**
      * The scope each running job replaced, by job.
      *
-     * @var array<int, string|null>
+     * @var array<int, array{0: string|null, 1: int|null}>
      */
     protected static array $replaced = [];
 
@@ -63,20 +67,30 @@ class NotificationScope
      */
     public static function run(callable $callback): mixed
     {
-        $previous = static::$current;
+        $previous = [static::$current, static::$startedAt];
         // Time-ordered, so new claims append to the primary key and old ones are pruned together.
         static::$current = (string) Str::orderedUuid();
+        static::$startedAt = Carbon::now()->getTimestamp();
 
         try {
             return $callback();
         } finally {
-            static::$current = $previous;
+            [static::$current, static::$startedAt] = $previous;
         }
     }
 
     public static function current(): ?string
     {
         return static::$current;
+    }
+
+    /**
+     * When the action the current scope belongs to ran, including in the jobs
+     * it queued. Null outside a scope.
+     */
+    public static function startedAt(): ?Carbon
+    {
+        return static::$startedAt === null ? null : Carbon::createFromTimestamp(static::$startedAt, date_default_timezone_get());
     }
 
     /**
@@ -154,7 +168,10 @@ class NotificationScope
      */
     public static function addToPayload(): array
     {
-        return static::$current === null ? [] : [static::PAYLOAD_KEY => static::$current];
+        return static::$current === null ? [] : [
+            static::PAYLOAD_KEY => static::$current,
+            static::STARTED_AT_PAYLOAD_KEY => static::$startedAt,
+        ];
     }
 
     /**
@@ -162,9 +179,12 @@ class NotificationScope
      */
     public static function jobProcessing(JobProcessing $event): void
     {
-        static::$replaced[spl_object_id($event->job)] = static::$current;
+        static::$replaced[spl_object_id($event->job)] = [static::$current, static::$startedAt];
 
-        static::$current = $event->job->payload()[static::PAYLOAD_KEY] ?? null;
+        $payload = $event->job->payload();
+
+        static::$current = $payload[static::PAYLOAD_KEY] ?? null;
+        static::$startedAt = $payload[static::STARTED_AT_PAYLOAD_KEY] ?? null;
     }
 
     /**
@@ -175,7 +195,7 @@ class NotificationScope
         $id = spl_object_id($event->job);
 
         if (array_key_exists($id, static::$replaced)) {
-            static::$current = static::$replaced[$id];
+            [static::$current, static::$startedAt] = static::$replaced[$id];
 
             unset(static::$replaced[$id]);
         }
