@@ -11,8 +11,8 @@ namespace Flarum\Api\Resource;
 
 use Flarum\Api\Context;
 use Flarum\Api\Endpoint;
-use Flarum\Api\Resource\Concerns\HasNotificationCounts;
 use Flarum\Api\JsonApi;
+use Flarum\Api\Resource\Concerns\HasNotificationCounts;
 use Flarum\Api\Schema;
 use Flarum\Api\Sort\SortColumn;
 use Flarum\Bus\Dispatcher;
