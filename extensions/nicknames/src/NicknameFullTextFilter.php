@@ -12,7 +12,6 @@ namespace Flarum\Nicknames;
 use Flarum\Search\AbstractFulltextFilter;
 use Flarum\Search\Database\DatabaseSearchState;
 use Flarum\Search\SearchState;
-use Flarum\User\UserRepository;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -20,20 +19,6 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class NicknameFullTextFilter extends AbstractFulltextFilter
 {
-    public function __construct(
-        protected UserRepository $users
-    ) {
-    }
-
-    private function getUserSearchSubQuery(string $searchValue): Builder
-    {
-        return $this->users
-            ->query()
-            ->select('id')
-            ->whereLike('username', "%{$searchValue}%")
-            ->orWhereLike('nickname', "%{$searchValue}%");
-    }
-
     /**
      * Matches the text anywhere in a username or nickname, with names that
      * start with it first.
@@ -42,11 +27,11 @@ class NicknameFullTextFilter extends AbstractFulltextFilter
     {
         $value = addcslashes($value, '\\%_');
 
-        $state->getQuery()
-            ->whereIn(
-                'id',
-                $this->getUserSearchSubQuery($value)
-            );
+        $state->getQuery()->where(function (Builder $query) use ($value): void {
+            $query
+                ->whereLike('users.username', "%$value%")
+                ->orWhereLike('users.nickname', "%$value%");
+        });
 
         $state->setDefaultSort(function (Builder $query) use ($value): void {
             $grammar = $query->getGrammar();
