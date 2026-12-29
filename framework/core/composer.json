@@ -96,6 +96,7 @@
         "symfony/translation-contracts": "^2.5.3 || ^3.3",
         "symfony/webhook": "^7.4.27",
         "symfony/yaml": "^7.4.23",
+        "vlucas/phpdotenv": "^5.6.1",
         "wikimedia/less.php": "^5.4"
     },
     "require-dev": {
