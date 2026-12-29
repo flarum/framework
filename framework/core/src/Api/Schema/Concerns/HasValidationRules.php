@@ -11,6 +11,7 @@ namespace Flarum\Api\Schema\Concerns;
 
 use Flarum\Api\Context;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 
 trait HasValidationRules
 {
@@ -83,6 +84,17 @@ trait HasValidationRules
         return [
             $this->name => $rules
         ];
+    }
+
+    /**
+     * @return array<Unique|string>
+     */
+    public function getUniqueRules(Context $context): array
+    {
+        return array_values(array_filter(
+            $this->getValidationRules($context)[$this->name],
+            fn (mixed $rule): bool => $rule instanceof Unique || (is_string($rule) && str_starts_with($rule, 'unique:'))
+        ));
     }
 
     public function getValidationMessages(Context $context): array

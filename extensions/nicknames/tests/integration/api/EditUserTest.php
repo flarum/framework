@@ -14,6 +14,7 @@ use Flarum\Locale\TranslatorInterface;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Database\Events\QueryExecuted;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -264,5 +265,38 @@ class EditUserTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode(), $body);
         $this->assertEquals('normal', json_decode($body, true)['data']['attributes']['displayName']);
         $this->assertNull(User::find(2)->nickname);
+    }
+
+    #[Test]
+    public function a_username_taken_while_the_nickname_is_reset_does_not_blame_the_nickname(): void
+    {
+        $this->setting('flarum-nicknames.unique', true);
+
+        $this->app();
+        User::query()->whereKey(2)->update(['nickname' => 'Jane']);
+
+        $raced = false;
+        $this->database()->listen(function (QueryExecuted $query) use (&$raced): void {
+            if (! $raced && str_starts_with($query->sql, 'select count(*)') && in_array('raced', $query->bindings, true)) {
+                $raced = true;
+                $query->connection->table('users')->insert(['username' => 'raced', 'email' => 'raced@machine.local', 'password' => '']);
+            }
+        });
+
+        $response = $this->send(
+            $this->request('PATCH', '/api/users/2', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'users', 'attributes' => ['username' => 'raced', 'nickname' => null]]],
+            ])
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertTrue($raced);
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertEquals(
+            ['/data/attributes/username'],
+            array_column(array_column(json_decode($body, true)['errors'], 'source'), 'pointer')
+        );
     }
 }
