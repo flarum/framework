@@ -10,8 +10,10 @@
 namespace Flarum\Discussion;
 
 use Carbon\Carbon;
+use Closure;
 use Flarum\Database\AbstractModel;
 use Flarum\Database\ScopeVisibilityTrait;
+use Flarum\Database\UsesReadCommitted;
 use Flarum\Discussion\Event\Deleted;
 use Flarum\Discussion\Event\Hidden;
 use Flarum\Discussion\Event\Renamed;
@@ -61,6 +63,7 @@ class Discussion extends AbstractModel
     use EventGeneratorTrait;
     use ScopeVisibilityTrait;
     use HasFactory;
+    use UsesReadCommitted;
 
     /**
      * An array of posts that have been modified during this request.
@@ -95,20 +98,35 @@ class Discussion extends AbstractModel
         parent::boot();
 
         static::deleting(function (self $discussion): void {
-            Notification::whereSubjectModel(Post::class)
+            Notification::deleteMatching(Notification::whereSubjectModel(Post::class)
                 ->whereIn('subject_id', function ($query) use ($discussion): void {
                     $query->select('id')->from('posts')->where('discussion_id', $discussion->id);
-                })
-                ->delete();
+                }));
         });
 
         static::deleted(function (self $discussion): void {
             $discussion->raise(new Deleted($discussion));
 
-            Notification::whereSubject($discussion)->delete();
+            Notification::deleteMatching(Notification::whereSubject($discussion));
 
             // SQLite foreign constraints don't work since they were added *after* the table creation.
             $discussion->posts()->delete();
+        });
+    }
+
+    /** @param Closure(?self): void $callback */
+    public function withDeletionLock(Closure $callback): void
+    {
+        $connection = $this->getConnection();
+        $this->useReadCommitted($connection);
+
+        $connection->transaction(function () use ($callback, $connection): void {
+            if ($connection->getDriverName() === 'sqlite') {
+                // SQLite needs a write before its first read to wait for other writers.
+                $this->newQuery()->whereRaw('1 = 0')->update(['comment_count' => 0]);
+            }
+
+            $callback($this->newQuery()->lockForUpdate()->find($this->getKey()));
         });
     }
 

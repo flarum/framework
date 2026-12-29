@@ -106,8 +106,10 @@ class UpdateTagMetadata
     public function whenPostIsDeleted(PostDeleted $event): void
     {
         $discussion = $event->post->discussion;
-        $delta = ! $discussion->exists && $discussion->hidden_at === null ? -1 : 0;
-        $this->updateTags($discussion, $delta);
+
+        if ($discussion?->exists) {
+            $this->updateTags($discussion);
+        }
     }
 
     public function whenPostIsHidden(PostHidden $event): void
