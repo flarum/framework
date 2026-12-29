@@ -10,8 +10,13 @@
 namespace Flarum\Extend;
 
 use Flarum\Extension\Extension;
+use Flarum\Http\Middleware\CheckForMaintenanceMode;
+use Flarum\Http\Middleware\FrameAncestorsHeader;
+use Flarum\Http\Middleware\HandleErrors;
+use Flarum\Http\Middleware\ResolveRoute;
 use Illuminate\Contracts\Container\Container;
 use Psr\Http\Server\MiddlewareInterface;
+use Psr\Log\LoggerInterface;
 
 class Middleware implements ExtenderInterface
 {
@@ -61,6 +66,7 @@ class Middleware implements ExtenderInterface
      * Removes a middleware from the frontend.
      *
      * @param class-string<MiddlewareInterface> $middleware: ::class attribute of the middleware class.
+     *                                    Or container binding name.
      */
     public function remove(string $middleware): self
     {
@@ -72,6 +78,10 @@ class Middleware implements ExtenderInterface
     /**
      * Inserts a middleware before an existing middleware.
      *
+     * If the original middleware was replaced, its replacement is used. If neither is
+     * in the stack, a warning is logged and the first middleware is used instead; to
+     * skip the insertion in that case, use {@see insertBeforeIfPresent()}.
+     *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
      * @param class-string<MiddlewareInterface> $newMiddleware: ::class attribute of the middleware class.
@@ -79,13 +89,16 @@ class Middleware implements ExtenderInterface
      */
     public function insertBefore(string $originalMiddleware, string $newMiddleware): self
     {
-        $this->insertBeforeMiddlewares[$originalMiddleware] = $newMiddleware;
+        $this->insertBeforeMiddlewares[] = [$originalMiddleware, $newMiddleware, false];
 
         return $this;
     }
 
     /**
      * Inserts a middleware after an existing middleware.
+     *
+     * A replaced or missing original middleware is handled as in {@see insertBefore()};
+     * to skip the insertion when it is missing, use {@see insertAfterIfPresent()}.
      *
      * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
      *                                    Or container binding name.
@@ -94,47 +107,173 @@ class Middleware implements ExtenderInterface
      */
     public function insertAfter(string $originalMiddleware, string $newMiddleware): self
     {
-        $this->insertAfterMiddlewares[$originalMiddleware] = $newMiddleware;
+        $this->insertAfterMiddlewares[] = [$originalMiddleware, $newMiddleware, false];
+
+        return $this;
+    }
+
+    /**
+     * Like {@see insertBefore()}, but skips the insertion if neither the original
+     * middleware nor its replacement is in the stack, for example because the
+     * extension that adds it is disabled.
+     *
+     * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
+     *                                    Or container binding name.
+     * @param class-string<MiddlewareInterface> $newMiddleware: ::class attribute of the middleware class.
+     *                            Must implement \Psr\Http\Server\MiddlewareInterface.
+     */
+    public function insertBeforeIfPresent(string $originalMiddleware, string $newMiddleware): self
+    {
+        $this->insertBeforeMiddlewares[] = [$originalMiddleware, $newMiddleware, true];
+
+        return $this;
+    }
+
+    /**
+     * Like {@see insertAfter()}, but skips the insertion if neither the original
+     * middleware nor its replacement is in the stack.
+     *
+     * @param class-string<MiddlewareInterface> $originalMiddleware: ::class attribute of the original middleware class.
+     *                                    Or container binding name.
+     * @param class-string<MiddlewareInterface> $newMiddleware: ::class attribute of the middleware class.
+     *                            Must implement \Psr\Http\Server\MiddlewareInterface.
+     */
+    public function insertAfterIfPresent(string $originalMiddleware, string $newMiddleware): self
+    {
+        $this->insertAfterMiddlewares[] = [$originalMiddleware, $newMiddleware, true];
 
         return $this;
     }
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend("flarum.$this->frontend.middleware", function ($existingMiddleware): array {
+        $container->extend("flarum.$this->frontend.middleware", function ($existingMiddleware) use ($container): array {
+            // remove() leaves gaps in the keys, and insert() uses keys as offsets.
+            $existingMiddleware = array_values($existingMiddleware);
+
             foreach ($this->addMiddlewares as $addMiddleware) {
                 $existingMiddleware[] = $addMiddleware;
             }
 
+            // Kept for later extenders, which may name a middleware that is no longer in the stack.
+            $replacementsKey = "flarum.$this->frontend.middleware.replacements";
+            $replacements = $container->bound($replacementsKey) ? $container->make($replacementsKey) : [];
+
             foreach ($this->replaceMiddlewares as $originalMiddleware => $newMiddleware) {
-                $existingMiddleware = array_replace(
-                    $existingMiddleware,
-                    array_fill_keys(
-                        array_keys($existingMiddleware, $originalMiddleware),
-                        $newMiddleware
-                    )
-                );
+                $originalMiddleware = $this->nameInStack($originalMiddleware, $existingMiddleware);
+                $positions = array_keys($existingMiddleware, $originalMiddleware, true);
+
+                // Replacing an absent middleware must not overwrite an earlier replacement of it.
+                if ($positions !== []) {
+                    $existingMiddleware = array_replace($existingMiddleware, array_fill_keys($positions, $newMiddleware));
+                    $replacements[$originalMiddleware] = $newMiddleware;
+                }
             }
 
-            foreach ($this->insertBeforeMiddlewares as $originalMiddleware => $newMiddleware) {
-                array_splice(
-                    $existingMiddleware,
-                    array_search($originalMiddleware, $existingMiddleware),
-                    0,
-                    $newMiddleware
-                );
-            }
+            $container->instance($replacementsKey, $replacements);
 
-            foreach ($this->insertAfterMiddlewares as $originalMiddleware => $newMiddleware) {
-                array_splice(
-                    $existingMiddleware,
-                    array_search($originalMiddleware, $existingMiddleware) + 1,
-                    0,
-                    $newMiddleware
-                );
-            }
+            $existingMiddleware = $this->insert($this->insertBeforeMiddlewares, 0, $existingMiddleware, $replacements, $container);
+            $existingMiddleware = $this->insert($this->insertAfterMiddlewares, 1, $existingMiddleware, $replacements, $container);
 
-            return array_diff($existingMiddleware, $this->removeMiddlewares);
+            return array_diff($existingMiddleware, array_map(
+                fn (string $middleware): string => $this->nameInStack($middleware, $existingMiddleware),
+                $this->removeMiddlewares
+            ));
         });
+    }
+
+    /**
+     * Core middleware that the stacks list by container binding, not by class name.
+     *
+     * @return array<class-string<MiddlewareInterface>, string>
+     */
+    private function bindingNames(): array
+    {
+        return [
+            HandleErrors::class => "flarum.$this->frontend.error_handler",
+            ResolveRoute::class => "flarum.$this->frontend.route_resolver",
+            CheckForMaintenanceMode::class => "flarum.$this->frontend.check_for_maintenance",
+            FrameAncestorsHeader::class => "flarum.$this->frontend.frame_ancestors",
+        ];
+    }
+
+    /**
+     * The name the stack lists a middleware under, or one that is not in the stack if it is missing.
+     *
+     * @param array<string> $existingMiddleware
+     * @param array<string, string> $replacements
+     */
+    private function nameInStack(string $middleware, array $existingMiddleware, array $replacements = []): string
+    {
+        $otherNames = $replacements + $this->bindingNames();
+        $seen = [];
+
+        while (! in_array($middleware, $existingMiddleware, true) && isset($otherNames[$middleware]) && ! isset($seen[$middleware])) {
+            $seen[$middleware] = true;
+            $middleware = $otherNames[$middleware];
+        }
+
+        return $middleware;
+    }
+
+    /**
+     * Insertions at the same middleware go in together, so that they end up in call order.
+     *
+     * @param array<array{string, string, bool}> $insertions
+     * @param int $shift 0 to insert before, 1 to insert after.
+     * @param array<string> $existingMiddleware
+     * @param array<string, string> $replacements
+     * @return array<string>
+     */
+    private function insert(array $insertions, int $shift, array $existingMiddleware, array $replacements, Container $container): array
+    {
+        $insertionsByAnchor = [];
+        $possibleAnchors = $existingMiddleware;
+
+        foreach ($insertions as $insertion) {
+            [$originalMiddleware, $newMiddleware] = $insertion;
+
+            $insertionsByAnchor[$this->nameInStack($originalMiddleware, $possibleAnchors, $replacements)][] = $insertion;
+            $possibleAnchors[] = $newMiddleware;
+        }
+
+        foreach ($insertionsByAnchor as $anchor => $insertionsAtAnchor) {
+            // Resolved again, because an insertion that would have added the anchor may have been skipped.
+            $offset = array_search($this->nameInStack($anchor, $existingMiddleware, $replacements), $existingMiddleware, true);
+            $newMiddlewares = [];
+
+            foreach ($insertionsAtAnchor as [$originalMiddleware, $newMiddleware, $optional]) {
+                if ($offset === false) {
+                    $this->logMissingAnchor($originalMiddleware, $newMiddleware, $optional, $container);
+
+                    if ($optional) {
+                        continue;
+                    }
+                }
+
+                $newMiddlewares[] = $newMiddleware;
+            }
+
+            array_splice($existingMiddleware, (int) $offset + $shift, 0, $newMiddlewares);
+        }
+
+        return $existingMiddleware;
+    }
+
+    private function logMissingAnchor(string $originalMiddleware, string $newMiddleware, bool $optional, Container $container): void
+    {
+        $message = "Cannot insert middleware [$newMiddleware] relative to [$originalMiddleware]:"
+            ." it is not present in the [$this->frontend] middleware stack.";
+
+        $logger = $container->make(LoggerInterface::class);
+
+        if ($optional) {
+            $logger->debug($message.' The insertion was skipped.');
+        } else {
+            $logger->warning($message
+                .' Another extension may have removed it, or it was never registered.'
+                .' It was inserted relative to the first middleware instead; use insertBeforeIfPresent() or'
+                .' insertAfterIfPresent() to skip the insertion.');
+        }
     }
 }

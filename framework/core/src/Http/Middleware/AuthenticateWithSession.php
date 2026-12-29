@@ -36,6 +36,12 @@ class AuthenticateWithSession implements Middleware
         if ($session->has('access_token')) {
             $token = AccessToken::findValid($session->get('access_token'));
 
+            if ($token && ! $this->acceptsToken($token, $request)) {
+                // Deleted so that a remember cookie cannot sign the session straight back in.
+                $token->delete();
+                $token = null;
+            }
+
             if ($token) {
                 $actor = $token->user;
                 $actor->updateLastSeen();
@@ -56,5 +62,20 @@ class AuthenticateWithSession implements Middleware
         }
 
         return null;
+    }
+
+    /**
+     * Returning `false` deletes the token and resets the session. An override that doesn't call the
+     * parent method skips the checks added with {@see \Flarum\Extend\Auth::addSessionTokenChecker()}.
+     */
+    protected function acceptsToken(AccessToken $token, Request $request): bool
+    {
+        foreach (resolve('flarum.http.session_token_checkers') as $checker) {
+            if ($checker($token, $request) !== true) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

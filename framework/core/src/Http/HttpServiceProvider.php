@@ -71,12 +71,19 @@ class HttpServiceProvider extends AbstractServiceProvider
             return new SlugManager($container->make('flarum.http.selectedSlugDrivers'));
         });
 
+        // The container only fills an optional constructor parameter when its class is bound.
+        $this->container->bind(ReturnUrlValidator::class);
+
         $this->container->singleton('flarum.http.access_token_types', function (): array {
             return [
                 DeveloperAccessToken::class,
                 RememberAccessToken::class,
                 SessionAccessToken::class,
             ];
+        });
+
+        $this->container->singleton('flarum.http.session_token_checkers', function (): array {
+            return [];
         });
     }
 
