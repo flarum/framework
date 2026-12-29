@@ -201,7 +201,7 @@ class TerminateRevokedConnectionsTest extends TestCase
         $this->app();
         $this->fakePusher();
 
-        // As GDPR erasure does: the model is deleted, and its Deleted event never dispatched.
+        // The model raises its Deleted event, but nothing dispatches it.
         User::query()->findOrFail(2)->delete();
 
         $this->assertSame([['users', '2']], array_map(fn (array $t): array => [$t[0], $t[1]], $this->terminated));
