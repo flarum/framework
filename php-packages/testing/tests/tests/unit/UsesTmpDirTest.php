@@ -11,6 +11,8 @@ namespace Flarum\Testing\Tests\unit;
 
 use FilesystemIterator;
 use Flarum\Testing\integration\UsesTmpDir;
+use Illuminate\Cache\FileStore;
+use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
@@ -47,12 +49,9 @@ class UsesTmpDirTest extends TestCase
         parent::tearDown();
     }
 
-    #[Test]
-    public function the_directory_translations_are_cached_in_is_created()
+    private function setupTmpDir(): void
     {
-        $dir = $this->dir;
-
-        $harness = new class($dir) {
+        $harness = new class($this->dir) {
             use UsesTmpDir;
 
             public function __construct(private string $dir)
@@ -66,9 +65,25 @@ class UsesTmpDirTest extends TestCase
         };
 
         $harness->setupTmpDir();
+    }
+
+    #[Test]
+    public function the_directory_translations_are_cached_in_is_created()
+    {
+        $this->setupTmpDir();
 
         // The translator writes its catalogues here without creating it, so
         // a test that translated anything warned about a missing directory.
-        $this->assertDirectoryExists($dir.'/storage/locale');
+        $this->assertDirectoryExists($this->dir.'/storage/locale');
+    }
+
+    #[Test]
+    public function the_cache_can_be_cleared_before_anything_is_cached()
+    {
+        $this->setupTmpDir();
+
+        // The store only creates its directory when it first caches something,
+        // and reports a missing one as a failed clear.
+        $this->assertTrue((new FileStore(new Filesystem, $this->dir.'/storage/cache'))->flush());
     }
 }
