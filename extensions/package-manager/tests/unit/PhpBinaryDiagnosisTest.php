@@ -139,6 +139,7 @@ final class PhpBinaryDiagnosisTest extends TestCase
         }
 
         $bin = tempnam(sys_get_temp_dir(), 'php');
+
         try {
             file_put_contents($bin, "#!/bin/sh\necho 'CLI failed at startup' >&2\nkill -TERM $$\n");
             chmod($bin, 0700);
