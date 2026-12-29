@@ -35,6 +35,9 @@ export default class PostStream extends Component {
     this.stream = this.attrs.stream;
 
     this.scrollListener = new ScrollListener(this.onscroll.bind(this));
+    this.onfocus = this.positionAddedPosts.bind(this);
+    // The height the composer hid when posts were last positioned.
+    this.hiddenHeight = 0;
     this.lastScrollTop = undefined;
     this.lastScrollAdjustment = this.stream.scrollAdjustment;
     this.scrollDirection = 0;
@@ -239,6 +242,7 @@ export default class PostStream extends Component {
 
     this.triggerScroll();
     this.observeNewPostItems();
+    this.positionAddedPosts();
   }
 
   oncreate(vnode) {
@@ -250,14 +254,18 @@ export default class PostStream extends Component {
     // This is wrapped in setTimeout due to the following Mithril issue:
     // https://github.com/lhorie/mithril.js/issues/637
     setTimeout(() => this.scrollListener.start());
+
+    window.addEventListener('focus', this.onfocus);
   }
 
   onremove(vnode) {
     super.onremove(vnode);
 
     this.scrollListener.stop();
+    window.removeEventListener('focus', this.onfocus);
     this.cleanupScrollAnchoring();
     clearTimeout(this.calculatePositionTimeout);
+    clearTimeout(this.addedPostsTimeout);
   }
 
   /**
@@ -274,6 +282,48 @@ export default class PostStream extends Component {
     } else if ('index' in target) {
       this.scrollToIndex(target.index, this.stream.animateScroll, target.reply);
     }
+  }
+
+  /**
+   * Update the position for posts that were added to the end of the stream
+   * where the reader can already see them. That waits while they can't: they
+   * are in another window, or writing in a composer that covers the posts.
+   */
+  positionAddedPosts() {
+    if (this.addedPostsTimeout || !this.canPositionAddedPosts()) return;
+
+    // Everyone reading the discussion gets a new post at the same moment, and
+    // each saves their position. Spread out, that also takes in the next posts.
+    this.addedPostsTimeout = setTimeout(
+      () => {
+        this.addedPostsTimeout = null;
+
+        // Settling ends with the position being updated.
+        if (this.canPositionAddedPosts() && !this.settling) this.calculatePosition();
+      },
+      1000 + Math.random() * 2000
+    );
+  }
+
+  canPositionAddedPosts() {
+    // Closing the composer can bring posts it hid into view.
+    const needsPosition = this.stream.addedAfter !== null || this.composerHeight() < this.hiddenHeight;
+
+    return needsPosition && !this.stream.paused && !this.stream.pagesLoading && this.canSeePosts();
+  }
+
+  canSeePosts() {
+    return document.hasFocus() && !app.composer.coversScreen() && !pageScrollLock.movedForKeyboard();
+  }
+
+  /**
+   * How much of the viewport is behind a docked or minimized composer.
+   */
+  composerHeight() {
+    if (!app.composer.isVisible()) return 0;
+
+    // Minimized, its height is left to the CSS.
+    return Number(app.composer.computedHeight()) || ($('.Composer').outerHeight() ?? 0);
   }
 
   /**
@@ -450,6 +500,7 @@ export default class PostStream extends Component {
     const viewportHeight = $window.height() - marginTop;
     const scrollTop = $window.scrollTop() + marginTop;
     const viewportTop = top + marginTop;
+    const visibleBottom = scrollTop + viewportHeight - this.composerHeight();
 
     let startNumber;
     let endNumber;
@@ -467,7 +518,7 @@ export default class PostStream extends Component {
       }
 
       if (itemTop + height > scrollTop) {
-        if (itemTop + height < scrollTop + viewportHeight) {
+        if (itemTop + height < visibleBottom) {
           if ($item.data('number')) {
             endNumber = $item.data('number');
           }
@@ -530,6 +581,14 @@ export default class PostStream extends Component {
    */
   calculatePosition(top = window.scrollY, { fallbackToTarget = false } = {}) {
     let { startNumber, endNumber } = this.computeVisiblePosition(top);
+
+    this.hiddenHeight = this.composerHeight();
+
+    // Whatever else updates the position, added posts wait until they are seen.
+    if (this.stream.addedAfter !== null) {
+      if (this.canSeePosts()) this.stream.addedAfter = null;
+      else if (endNumber > this.stream.addedAfter) endNumber = this.stream.addedAfter;
+    }
 
     if ((!startNumber && fallbackToTarget) || this.isTargetBelowPageEnd(top)) {
       startNumber = this.resolveTargetStartNumber() || startNumber;

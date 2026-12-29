@@ -1,8 +1,18 @@
 import app from '../../forum/app';
+import type { MetaInformation } from '../../common/Store';
 import PaginatedListState, { type PaginatedListRequestParams } from '../../common/states/PaginatedListState';
 import Notification from '../../common/models/Notification';
 
 export default class NotificationListState extends PaginatedListState<Notification> {
+  protected stale = false;
+
+  /**
+   * The latest request made through `withCounts()`, and the latest whose
+   * counts are shown.
+   */
+  protected countsRequested = 0;
+  protected countsShown = 0;
+
   constructor() {
     super({}, 1, null);
   }
@@ -17,15 +27,18 @@ export default class NotificationListState extends PaginatedListState<Notificati
   }
 
   /**
-   * Load the next page of notification results.
+   * Load the notifications, unless they already are and nothing has changed since.
    */
   load(): Promise<void> {
-    if (app.session.user?.newNotificationCount()) {
-      this.pages = [];
-      this.location = { page: 1 };
+    if (this.stale || app.session.user?.newNotificationCount()) {
+      this.stale = false;
+      app.session.user?.pushAttributes({ newNotificationCount: 0 });
+
+      // Unlike loading the next page, this replaces a request already on its way.
+      return this.refresh();
     }
 
-    if (this.pages.length > 0) {
+    if (this.pages.length > 0 || this.isInitialLoading()) {
       return Promise.resolve();
     }
 
@@ -35,12 +48,45 @@ export default class NotificationListState extends PaginatedListState<Notificati
   }
 
   /**
+   * Have the list load again when it is next opened, leaving one that is open
+   * on screen.
+   */
+  invalidate(): void {
+    this.stale = true;
+  }
+
+  /**
+   * Make a request that also reads the notifications about the posts it reads,
+   * and show the counts it answers with.
+   */
+  async withCounts<T extends { payload?: { meta?: MetaInformation } }>(request: () => Promise<T>): Promise<T> {
+    const order = ++this.countsRequested;
+    const response = await request();
+    const { unreadNotificationCount, newNotificationCount } = response?.payload?.meta ?? {};
+    const user = app.session.user;
+
+    // Answers can arrive out of order, and an older one has older counts.
+    if (user && unreadNotificationCount !== undefined && order > this.countsShown) {
+      this.countsShown = order;
+
+      if (unreadNotificationCount !== user.unreadNotificationCount()) this.invalidate();
+
+      user.pushAttributes({ unreadNotificationCount, newNotificationCount });
+      m.redraw();
+    }
+
+    return response;
+  }
+
+  /**
    * Mark all of the notifications as read.
    */
   markAllAsRead() {
     if (this.pages.length === 0) return;
 
     app.session.user?.pushAttributes({ unreadNotificationCount: 0 });
+    // Answers still on their way have counts from before this.
+    this.countsShown = this.countsRequested;
 
     this.pages.forEach((page) => {
       page.items.forEach((notification) => notification.pushAttributes({ isRead: true }));
@@ -59,6 +105,8 @@ export default class NotificationListState extends PaginatedListState<Notificati
     if (this.pages.length === 0) return;
 
     app.session.user?.pushAttributes({ unreadNotificationCount: 0 });
+    // Answers still on their way have counts from before this.
+    this.countsShown = this.countsRequested;
 
     this.pages = [];
 

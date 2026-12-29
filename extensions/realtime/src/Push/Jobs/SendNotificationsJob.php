@@ -45,6 +45,8 @@ class SendNotificationsJob extends Job
         // have been inserted, so the matching rows are guaranteed to exist here.
         $notifications = Notification::matchingBlueprint($this->blueprint)
             ->whereIn('user_id', $recipients->map(fn (User $user) => $user->id)->all())
+            // Someone who read the post before this ran has nothing to be told.
+            ->whereNull('read_at')
             ->get()
             ->keyBy('user_id');
 

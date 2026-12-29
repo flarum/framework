@@ -196,6 +196,10 @@ export default class PostStreamScrubber<CustomAttrs extends IPostStreamScrubberA
 
       this.syncValues(vnode.dom, 'Scrubber-unread', { styles: { ...newStyle, opacity: String(newStyle.opacity) } });
 
+      // A redraw during the animation must not cut it short: Safari can then
+      // leave the last frame on screen.
+      if (vnode.state.oldStyle?.height === newStyle.height && $element.is(':animated')) return;
+
       if (vnode.state.oldStyle) {
         $element.stop(true).css(vnode.state.oldStyle).animate(newStyle);
       } else {

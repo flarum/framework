@@ -146,4 +146,24 @@ describe('DiscussionListState.markAllAsRead', () => {
     requestSpy.mockRestore();
     findSpy.mockRestore();
   });
+
+  test('a filtered list refetches the user for the counts while there are unread notifications', async () => {
+    app.session.user!.pushAttributes({ unreadNotificationCount: 1 });
+    const state = new DiscussionListState({ filter: { tag: 'foo' } } as any);
+    (state as any).pages = [{ number: 0, items: [] }];
+
+    const requestSpy = jest.spyOn(app, 'request').mockResolvedValue({} as any);
+    const findSpy = jest.spyOn(app.store, 'find').mockResolvedValue(null as any);
+    const invalidateSpy = jest.spyOn(app.notifications, 'invalidate');
+
+    try {
+      await state.markAllAsRead();
+
+      expect(findSpy).toHaveBeenCalledWith('users', app.session.user!.id()!);
+      expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      app.session.user!.pushAttributes({ unreadNotificationCount: 0 });
+      [requestSpy, findSpy, invalidateSpy].forEach((spy) => spy.mockRestore());
+    }
+  });
 });

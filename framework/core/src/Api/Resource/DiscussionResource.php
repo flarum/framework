@@ -12,6 +12,7 @@ namespace Flarum\Api\Resource;
 use Flarum\Api\Context;
 use Flarum\Api\Endpoint;
 use Flarum\Api\JsonApi;
+use Flarum\Api\Resource\Concerns\HasNotificationCounts;
 use Flarum\Api\Schema;
 use Flarum\Api\Sort\SortColumn;
 use Flarum\Bus\Dispatcher;
@@ -23,6 +24,7 @@ use Flarum\Discussion\Event\Saving;
 use Flarum\Http\RequestUtil;
 use Flarum\Http\SlugManager;
 use Flarum\Notification\NotificationScope;
+use Flarum\Notification\PostNotificationReader;
 use Flarum\Post\Post;
 use Flarum\Post\PostRepository;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,10 +37,13 @@ use Laminas\Diactoros\Response\EmptyResponse;
  */
 class DiscussionResource extends AbstractDatabaseResource
 {
+    use HasNotificationCounts;
+
     public function __construct(
         protected Dispatcher $bus,
         protected SlugManager $slugManager,
-        protected PostRepository $posts
+        protected PostRepository $posts,
+        protected PostNotificationReader $postNotifications
     ) {
     }
 
@@ -89,7 +94,8 @@ class DiscussionResource extends AbstractDatabaseResource
                     'lastPost'
                 ]),
             Endpoint\Update::make()
-                ->authenticated(),
+                ->authenticated()
+                ->meta($this->notificationCounts($this->isMarkingAsRead(...))),
             Endpoint\Delete::make()
                 ->authenticated()
                 ->can('delete'),
@@ -107,7 +113,14 @@ class DiscussionResource extends AbstractDatabaseResource
                     'firstPost.hiddenUser',
                     'lastPost'
                 ])
-                ->eagerLoad(['state', 'user.groups', 'lastPostedUser.groups', 'firstPost.user.groups']),
+                ->eagerLoad(['state', 'user.groups', 'lastPostedUser.groups', 'firstPost.user.groups'])
+                // Saving lastReadPostNumber again reads them.
+                ->meta([
+                    Schema\Boolean::make('hasUnreadPostNotifications')
+                        ->visible(fn (Discussion $discussion): bool => $discussion->state !== null)
+                        ->get(fn (Discussion $discussion, Context $context): bool => $context->getActor()->getUnreadNotificationCount() > 0
+                            && $this->postNotifications->hasUnread($context->getActor(), $discussion->state)),
+                ]),
             Endpoint\Index::make()
                 ->defaultInclude([
                     'user',
@@ -143,6 +156,11 @@ class DiscussionResource extends AbstractDatabaseResource
                 })
                 ->response(fn (): EmptyResponse => new EmptyResponse(204)),
         ];
+    }
+
+    protected function isMarkingAsRead(?object $model, Context $context): bool
+    {
+        return Arr::get($context->body(), 'data.attributes.lastReadPostNumber') > 0;
     }
 
     public function fields(): array
@@ -229,7 +247,7 @@ class DiscussionResource extends AbstractDatabaseResource
                     return $discussion->state->last_read_at;
                 }),
             Schema\Integer::make('lastReadPostNumber')
-                ->description('Number of the last post you have read. Set it to mark the discussion as read up to that post.')
+                ->description('Number of the last post you have read. Set it to mark the discussion as read up to that post, along with your notifications about the posts up to there.')
                 ->visible(fn (Discussion $discussion): bool => $discussion->state !== null)
                 ->get(function (Discussion $discussion) {
                     return $discussion->state?->last_read_post_number;
@@ -238,10 +256,10 @@ class DiscussionResource extends AbstractDatabaseResource
                     return $context->updating();
                 })
                 ->set(function (Discussion $discussion, int $value, Context $context): void {
-                    if ($readNumber = Arr::get($context->body(), 'data.attributes.lastReadPostNumber')) {
-                        $discussion->afterSave(function (Discussion $discussion) use ($readNumber, $context): void {
+                    if ($value) {
+                        $discussion->afterSave(function (Discussion $discussion) use ($value, $context): void {
                             $this->bus->dispatch(
-                                new ReadDiscussion($discussion->id, $context->getActor(), $readNumber)
+                                new ReadDiscussion($discussion->id, $context->getActor(), $value)
                             );
                         });
                     }

@@ -383,4 +383,24 @@ describe('PostStreamScrubber', () => {
       delete (window as any).CloseWatcher;
     }
   });
+
+  test('a redraw does not cut the unread marker\'s animation short', () => {
+    let unread = 10;
+    const { root, redraw } = mount(PostStreamScrubber, { stream: fakeStream({ discussion: { unreadCount: () => unread } }) });
+    const marker = root.querySelector<HTMLElement>('.Scrubber-unread')!;
+
+    $.fx.off = false;
+
+    try {
+      unread = 0;
+      redraw();
+      redraw();
+
+      expect($(marker).is(':animated')).toBe(true);
+      expect(Number(marker.style.opacity)).toBeGreaterThan(0);
+    } finally {
+      $(marker).stop(true);
+      $.fx.off = true;
+    }
+  });
 });

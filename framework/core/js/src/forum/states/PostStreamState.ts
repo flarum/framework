@@ -65,6 +65,12 @@ export default class PostStreamState {
 
   animateScroll = false;
   needsScroll = false;
+
+  /**
+   * The number of the last post before those added without the reader scrolling
+   * to them, until the read position has been worked out again.
+   */
+  addedAfter: number | null = null;
   targetPost: { number: number } | { index: number; reply?: boolean } | null = null;
 
   /**
@@ -122,9 +128,15 @@ export default class PostStreamState {
    * entered the store.
    */
   syncEnd(): Promise<Post[]> {
+    const last = this.posts().pop()?.number() ?? 0;
+
     this.visibleEnd = this.count();
 
-    return this.loadRange(this.visibleStart, this.visibleEnd);
+    return this.loadRange(this.visibleStart, this.visibleEnd).then((posts) => {
+      this.addedAfter ??= last;
+
+      return posts;
+    });
   }
 
   /**

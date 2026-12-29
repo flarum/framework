@@ -22,6 +22,7 @@ use Flarum\Locale\LocaleManager;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\Notification;
 use Flarum\Notification\NotificationSyncer;
+use Flarum\Notification\PostNotificationReader;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\AvatarUploader;
 use Flarum\User\AvatarValidator;
@@ -66,6 +67,7 @@ class UserResource extends AbstractDatabaseResource
         protected Dispatcher $bus,
         protected LocaleManager $locales,
         protected PasswordConfirmation $passwordConfirmation,
+        protected PostNotificationReader $postNotifications,
     ) {
     }
 
@@ -397,12 +399,13 @@ class UserResource extends AbstractDatabaseResource
                 }),
 
             Schema\DateTime::make('markedAllAsReadAt')
-                ->description('When you last marked all discussions as read. Set any date to mark everything as read now.')
+                ->description('When you last marked all discussions as read. Set any date to mark everything as read now, along with your notifications about posts.')
                 ->visible(fn (User $user, Context $context): bool => ($context->collection instanceof self || $context->collection instanceof ForumResource) && $context->getActor()->id === $user->id)
                 ->writable(fn (User $user, Context $context): bool => $context->getActor()->id === $user->id)
                 ->set(function (User $user, $value): void {
                     if (! empty($value)) {
                         $user->markAllAsRead();
+                        $user->afterSave(fn (User $user) => $this->postNotifications->readAll($user));
                     }
                 }),
 

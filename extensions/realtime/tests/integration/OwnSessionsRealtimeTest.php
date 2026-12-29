@@ -235,6 +235,31 @@ class OwnSessionsRealtimeTest extends TestCase
     }
 
     #[Test]
+    public function notifications_read_with_their_posts_update_the_other_sessions(): void
+    {
+        $this->extension('flarum-mentions');
+        $this->app();
+        Notification::query()->insert(['id' => 3, 'user_id' => 2, 'from_user_id' => 1, 'type' => 'userMentioned', 'subject_id' => 2, 'created_at' => Carbon::now(), 'is_deleted' => 0]);
+
+        $this->sendAs($this->request('PATCH', '/api/discussions/1', [
+            'authenticatedAs' => 2,
+            'json' => ['data' => ['type' => 'discussions', 'id' => '1', 'attributes' => ['lastReadPostNumber' => 2]]],
+        ]), '111.222');
+
+        $jobs = array_values(array_filter(
+            $this->pushedOf(SendOwnStateJob::class),
+            fn (SendOwnStateJob $job): bool => $this->prop($job, 'event') === OwnStateSubscriber::NOTIFICATIONS
+        ));
+
+        $this->assertCount(1, $jobs);
+
+        [$triggered] = $this->runJob($jobs[0]);
+
+        $this->assertSame(['readWithPosts' => ['3'], 'unreadNotificationCount' => 2, 'newNotificationCount' => 2], $triggered[2]);
+        $this->assertSame(['socket_id' => '111.222'], $triggered[3]);
+    }
+
+    #[Test]
     public function marking_everything_read_updates_the_other_sessions(): void
     {
         $this->sendAs($this->request('PATCH', '/api/users/2', [

@@ -1,7 +1,6 @@
-import { extend, override } from 'flarum/common/extend';
+import { extend } from 'flarum/common/extend';
 import app from 'flarum/forum/app';
 import Application from 'flarum/common/Application';
-import NotificationListState from 'flarum/forum/states/NotificationListState';
 import type Notification from 'flarum/common/models/Notification';
 import type Discussion from 'flarum/common/models/Discussion';
 import RealtimeState from '../RealtimeState';
@@ -15,20 +14,10 @@ export interface NotificationsPayload {
   /** When everything up to then was read or deleted. */
   allRead?: string;
   allDeleted?: string;
+  /** The newest of those read along with the posts they are about, by ID. */
+  readWithPosts?: string[];
   unreadNotificationCount?: number;
   newNotificationCount?: number;
-}
-
-let notificationListStale = false;
-
-/**
- * Core only reloads the list while there are new notifications, and pushed ones
- * never join its pages. Not refetched now: that request would push to the
- * user's other tabs, and theirs back to this one. Nor cleared, which would
- * blank a list that is open.
- */
-function forgetNotificationList(): void {
-  notificationListStale = true;
 }
 
 export function applyNotifications(data: NotificationsPayload): void {
@@ -40,8 +29,13 @@ export function applyNotifications(data: NotificationsPayload): void {
   if (data.newNotificationCount !== undefined) counts.newNotificationCount = data.newNotificationCount;
   user.pushAttributes(counts);
 
-  if (data.allDeleted || (data.newNotificationCount === 0 && !data.read && !data.allRead)) {
-    forgetNotificationList();
+  // An open list keeps showing its pages until it is next opened.
+  data.readWithPosts?.forEach((id) => app.store.getById<Notification>('notifications', id)?.pushAttributes({ isRead: true }));
+
+  if (data.allDeleted || data.readWithPosts || (data.newNotificationCount === 0 && !data.read && !data.allRead)) {
+    // Not refetched now: that request would push to the user's other tabs, and
+    // theirs back to this one.
+    app.notifications.invalidate();
   } else if (data.allRead || data.read) {
     const cutoff = data.allRead ? new Date(data.allRead).getTime() : null;
     const read = data.read;
@@ -89,7 +83,7 @@ export function catchUpOwnState(): void {
   const user = app.session.user;
   if (!user) return;
 
-  forgetNotificationList();
+  app.notifications.invalidate();
 
   // Spread out: a daemon restart reconnects every tab at once.
   setTimeout(() => {
@@ -113,16 +107,6 @@ export default function OwnState(): void {
     extend(options, 'config', (_: unknown, xhr: unknown) => {
       (xhr as XMLHttpRequest).setRequestHeader('X-Socket-ID', socketId);
     });
-  });
-
-  override(NotificationListState.prototype, 'load', function (this: any, original: () => Promise<void>) {
-    if (notificationListStale) {
-      notificationListStale = false;
-      this.pages = [];
-      this.location = { page: 1 };
-    }
-
-    return original();
   });
 
   RealtimeState.onUserChannelReady((channel: any) => {

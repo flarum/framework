@@ -170,6 +170,21 @@ class SendNotificationsJobTest extends TestCase
     }
 
     #[Test]
+    public function it_skips_a_notification_read_before_it_ran(): void
+    {
+        $this->app();
+        Notification::query()->whereKey(1)->update(['read_at' => Carbon::now()]);
+
+        $recipient = User::query()->findOrFail(2);
+        $pushed = [];
+        $job = $this->jobWithConnected(new UserMentionedBlueprint(Post::query()->findOrFail(11)), [$recipient], [$recipient]);
+
+        $job->handle($this->recordingQueue($pushed));
+
+        $this->assertCount(0, $pushed);
+    }
+
+    #[Test]
     public function it_skips_recipients_who_are_not_connected(): void
     {
         $this->app();
