@@ -7,17 +7,14 @@
  * LICENSE file that was distributed with this source code.
  */
 
-namespace Flarum\Gdpr;
+namespace Flarum\Database;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 
 trait UsesReadCommitted
 {
-    /**
-     * Applies to the next transaction only, so call it right before that starts:
-     * any query in between uses it up.
-     */
+    /** Applies to the next transaction only. Any intervening query uses it up. */
     protected function useReadCommitted(ConnectionInterface $connection): void
     {
         if ($connection instanceof Connection

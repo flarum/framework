@@ -9,7 +9,7 @@
 
 namespace Flarum\Gdpr\Jobs;
 
-use Flarum\Gdpr\UsesReadCommitted;
+use Flarum\Database\UsesReadCommitted;
 use Flarum\Queue\AbstractJob;
 
 abstract class GdprJob extends AbstractJob

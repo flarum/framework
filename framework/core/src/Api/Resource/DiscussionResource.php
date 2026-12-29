@@ -400,6 +400,29 @@ class DiscussionResource extends AbstractDatabaseResource
     }
 
     /** @param Discussion $model */
+    public function deleteAction(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        $model->withDeletionLock(function (?Discussion $current) use ($model, $context): void {
+            if ($current) {
+                $actor = $context->getActor();
+                $actor->assertCan('delete', $current);
+                $actor->assertPermission($current->newQuery()->whereKey($current->id)->whereVisibleTo($actor)->exists());
+
+                $model->setRawAttributes($current->getAttributes(), true);
+                $model->setRelations($current->getRelations());
+
+                parent::deleteAction($model, $context);
+            }
+        });
+    }
+
+    /** @param Discussion $model */
+    protected function dispatchDeleteEvents(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        $model->getConnection()->afterCommit(fn () => parent::dispatchDeleteEvents($model, $context));
+    }
+
+    /** @param Discussion $model */
     public function deleting(object $model, \Tobyz\JsonApiServer\Context $context): void
     {
         $this->events->dispatch(

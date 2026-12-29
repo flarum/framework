@@ -11,7 +11,11 @@ namespace Flarum\Realtime\Tests\integration;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Discussion\Event\Deleting as DiscussionDeleting;
 use Flarum\Discussion\Event\Hidden as DiscussionHidden;
+use Flarum\Extend\ExtenderInterface;
+use Flarum\Extension\Extension;
+use Flarum\Group\Group;
 use Flarum\Post\Post;
 use Flarum\Realtime\Push\Audience;
 use Flarum\Realtime\Push\Jobs\SendRemovalJob;
@@ -19,7 +23,9 @@ use Flarum\Realtime\Push\Jobs\SendTriggerJob;
 use Flarum\Realtime\Push\VisibilitySubscriber;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\Guest;
 use Flarum\User\User;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Queue\NullQueue;
 use PHPUnit\Framework\Attributes\Test;
@@ -84,14 +90,24 @@ class VisibilityRealtimeTest extends TestCase
         };
     }
 
-    private function pusher(): Pusher
+    private function pusher(array $connected = []): Pusher
     {
         $triggered = &$this->triggered;
 
-        return new class($triggered) extends Pusher {
-            public function __construct(private array &$triggered)
+        return new class($triggered, $connected) extends Pusher {
+            public function __construct(private array &$triggered, private array $connected)
             {
                 parent::__construct('key', 'secret', 'app');
+            }
+
+            public function getChannels(array $params = []): object
+            {
+                $channels = [];
+                foreach ($this->connected as $id) {
+                    $channels["private-user=$id"] = (object) [];
+                }
+
+                return (object) ['channels' => (object) $channels];
             }
 
             public function trigger($channels, string $event, $data, array $params = [], bool $already_encoded = false): object
@@ -155,11 +171,100 @@ class VisibilityRealtimeTest extends TestCase
     }
 
     #[Test]
+    public function deleting_the_only_post_announces_the_removal_of_a_public_discussion(): void
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 3, 'title' => 'One post', 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 1, 'first_post_id' => 4, 'last_post_id' => 4, 'last_post_number' => 1, 'comment_count' => 1],
+            ],
+            Post::class => [
+                ['id' => 4, 'number' => 1, 'discussion_id' => 3, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Only post</p></t>'],
+            ],
+        ]);
+
+        $pushed = [];
+        $this->app()->getContainer()->instance(Queue::class, $this->recordingQueue($pushed));
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/posts/4', ['authenticatedAs' => 1])
+        );
+
+        $this->assertSame(204, $response->getStatusCode());
+        $this->assertNull(Discussion::find(3));
+
+        $audience = $this->audience([2, 3]);
+        foreach ($pushed as $job) {
+            if ($job instanceof SendRemovalJob) {
+                $job->handle($this->pusher(), $audience);
+            }
+        }
+
+        $this->assertSame(['private-user=2', 'private-user=3', 'public'], $this->removalChannels());
+        $this->assertSame(['type' => 'discussions', 'id' => '3'], $this->triggered[0]['data']['data']);
+    }
+
+    #[Test]
+    public function deleting_a_pending_discussions_only_post_notifies_its_approver(): void
+    {
+        $this->extension('flarum-flags', 'flarum-approval');
+        $this->prepareDatabase([
+            Group::class => [
+                ['id' => 5, 'name_singular' => 'Approver', 'name_plural' => 'Approvers'],
+            ],
+            'group_user' => [['group_id' => 5, 'user_id' => 2]],
+            'group_permission' => [['group_id' => 5, 'permission' => 'discussion.approvePosts']],
+            Discussion::class => [
+                ['id' => 3, 'title' => 'Pending discussion', 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 1, 'first_post_id' => 4, 'last_post_id' => 4, 'last_post_number' => 1, 'comment_count' => 0, 'is_private' => true, 'is_approved' => false],
+            ],
+            Post::class => [
+                ['id' => 4, 'number' => 1, 'discussion_id' => 3, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Pending post</p></t>', 'is_private' => true, 'is_approved' => false],
+            ],
+        ]);
+
+        $this->extend(new class($this->pusher([2, 3])) implements ExtenderInterface {
+            public function __construct(private Pusher $pusher)
+            {
+            }
+
+            public function extend(Container $container, ?Extension $extension = null): void
+            {
+                $container->extend(Pusher::class, fn () => $this->pusher);
+            }
+        });
+
+        $this->app();
+        $this->assertTrue(Discussion::whereVisibleTo(User::findOrFail(2))->whereKey(3)->exists());
+        $this->assertFalse(Discussion::whereVisibleTo(User::findOrFail(3))->whereKey(3)->exists());
+        $this->assertFalse(Discussion::whereVisibleTo(new Guest)->whereKey(3)->exists());
+
+        $response = $this->send(
+            $this->request('DELETE', '/api/posts/4', ['authenticatedAs' => 1])
+        );
+
+        $this->assertSame(204, $response->getStatusCode());
+        $this->assertSame(['private-user=2'], $this->removalChannels());
+        $this->assertSame(['type' => 'discussions', 'id' => '3'], $this->triggered[0]['data']['data']);
+    }
+
+    #[Test]
     public function without_a_snapshot_nobody_is_told(): void
     {
         SendRemovalJob::forDiscussion(2, null)->handle($this->pusher(), $this->audience([1, 2, 3]));
 
         $this->assertSame([], $this->triggered);
+    }
+
+    #[Test]
+    public function a_failed_snapshot_is_only_attempted_once(): void
+    {
+        $this->app();
+        $discussion = Discussion::findOrFail(2);
+        $audience = $this->createMock(Audience::class);
+        $audience->expects($this->once())->method('snapshot')->with($discussion)->willReturn(null);
+
+        $subscriber = new VisibilitySubscriber($audience);
+        $subscriber->discussionWillBeDeleted(new DiscussionDeleting($discussion, User::findOrFail(1)));
+        $subscriber->discussionDeleting($discussion);
     }
 
     #[Test]
