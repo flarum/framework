@@ -9,7 +9,9 @@
 
 namespace Flarum\ExtensionManager\Host;
 
+use Flarum\ExtensionManager\Work\Subprocess;
 use Flarum\Locale\TranslatorInterface;
+use Symfony\Component\Process\Exception\ExceptionInterface;
 
 /**
  * Where the command-line PHP is — and, when it cannot be found, WHY.
@@ -266,13 +268,24 @@ class PhpBinary
 
     public function canSpawn(): bool
     {
-        if (! function_exists('proc_open')) {
-            return false;
-        }
+        return $this->disabledProcessFunctions() === [];
+    }
 
+    /** @return list<string> */
+    public function disabledProcessFunctions(): array
+    {
         $disabled = array_map('trim', explode(',', $this->disabledFunctions ?? (string) ini_get('disable_functions')));
 
-        return ! in_array('proc_open', $disabled, true);
+        $required = ['proc_open', 'proc_get_status', 'proc_close'];
+
+        if (DIRECTORY_SEPARATOR === '/') {
+            $required[] = 'proc_terminate';
+        }
+
+        return array_values(array_filter(
+            $required,
+            fn (string $function) => ! function_exists($function) || in_array($function, $disabled, true)
+        ));
     }
 
     /** The open_basedir list, or null when there is none. */
@@ -392,17 +405,13 @@ class PhpBinary
             return ($this->runner)($command[0]);
         }
 
-        $process = @proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-
-        if (! is_resource($process)) {
+        try {
+            $process = new Subprocess($command);
+            $code = $process->runForStatus();
+        } catch (ExceptionInterface) {
             return ['code' => -1, 'out' => '', 'err' => ''];
         }
 
-        $out = (string) stream_get_contents($pipes[1]);
-        $err = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-
-        return ['code' => proc_close($process), 'out' => $out, 'err' => $err];
+        return ['code' => $code, 'out' => $process->getOutput(), 'err' => $process->getErrorOutput()];
     }
 }
