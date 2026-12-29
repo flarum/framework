@@ -103,6 +103,7 @@ class DeletionTest extends TestCase
 
         $database = $this->database();
         $database->beginTransaction();
+
         try {
             $response = $this->send($this->request('DELETE', $path, ['authenticatedAs' => 1]));
             $this->assertSame(204, $response->getStatusCode());

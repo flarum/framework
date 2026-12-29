@@ -137,6 +137,7 @@ class SearchIndexTest extends TestCase
         $database = $this->database();
 
         $database->beginTransaction();
+
         try {
             $response = $this->send($this->request('DELETE', "/api/$type/1", ['authenticatedAs' => 1]));
             $this->assertSame(204, $response->getStatusCode());
