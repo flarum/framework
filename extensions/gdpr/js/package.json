@@ -8,10 +8,10 @@
         "lodash-es": "^4.18.1"
     },
     "devDependencies": {
-        "@flarum/jest-config": "^2.1.1",
+        "@flarum/jest-config": "^2.2.0",
         "@flarum/prettier-config": "^1.0.0",
         "flarum-tsconfig": "^2.0.0",
-        "flarum-webpack-config": "^3.1.1",
+        "flarum-webpack-config": "^3.1.4",
         "prettier": "^3.9.10",
         "typescript": "^5.9.3",
         "typescript-coverage-report": "^0.6.4",
