@@ -606,7 +606,8 @@ describe('PostStream position sync (immediate emit + settling lifecycle)', () =>
 
 describe('PostStream jump position', () => {
   const postHeight = 100;
-  let viewport: number;
+  const viewport = 800;
+  const originalInnerHeight = window.innerHeight;
   let nextId = 3000;
   let container: HTMLElement;
   let onPositionChange: jest.Mock;
@@ -672,7 +673,8 @@ describe('PostStream jump position', () => {
 
   // Stacks the rendered items, postHeight apart, and clamps scrolling to the
   // end of the page as a browser does. Items no longer in the page measure 0.
-  // The scrubber's track is a viewport tall.
+  // The scrubber's track is a viewport tall. The page ends by window.innerHeight,
+  // which grows when a phone's browser hides its toolbar; $(window).height() doesn't.
   function layOut(headerHeight = 0) {
     const items = () => Array.from(container.querySelectorAll('.PostStream-item'));
     const pageHeight = () => headerHeight + items().length * postHeight;
@@ -695,7 +697,7 @@ describe('PostStream jump position', () => {
     } as any);
     jest.spyOn($.fn, 'scrollTop').mockImplementation(function (this: JQuery, value?: number) {
       if (value === undefined) return window.scrollY;
-      if (isViewport(this[0])) window.scrollY = Math.min(Math.max(0, value), pageHeight() - viewport);
+      if (isViewport(this[0])) window.scrollY = Math.min(Math.max(0, value), pageHeight() - window.innerHeight);
 
       return this;
     } as any);
@@ -717,7 +719,7 @@ describe('PostStream jump position', () => {
   }
 
   beforeEach(async () => {
-    viewport = 800;
+    window.innerHeight = viewport;
     if (!app.session) app.boot();
     await finishQueuedRedraws();
   });
@@ -726,6 +728,7 @@ describe('PostStream jump position', () => {
     m.mount(container, null);
     container.remove();
     jest.restoreAllMocks();
+    window.innerHeight = originalInnerHeight;
     window.scrollY = 0;
   });
 
@@ -739,7 +742,7 @@ describe('PostStream jump position', () => {
   // The toggle shown on phones, then the handle's info shown on desktop.
   const readouts = () => Array.from(container.querySelectorAll('.Scrubber-index'), (element) => element.textContent);
   const scrubberHeight = (part: string) => parseFloat((container.querySelector(`.Scrubber-${part}`) as HTMLElement).style.height);
-  const pageEnd = () => container.querySelectorAll('.PostStream-item').length * postHeight - viewport;
+  const pageEnd = () => container.querySelectorAll('.PostStream-item').length * postHeight - window.innerHeight;
 
   // Jumps to a post that isn't loaded, with redraws while its page is being
   // fetched: the first starts the jump before the post has rendered, and the
@@ -834,14 +837,15 @@ describe('PostStream jump position', () => {
     expect(readouts()).toEqual([shows, shows]);
   });
 
-  it('keeps showing the target when the end of the page moves with the height of the viewport', async () => {
+  it("keeps showing and naming the target at the end of the page when a phone's browser hides its toolbar", async () => {
     const instance = await jumpWithEarlyRedraws(60, 60);
 
-    // As when a phone's browser shows its toolbar.
-    viewport = 740;
+    window.innerHeight = viewport + 60;
     handleScroll(instance, pageEnd(), pageEnd());
+    instance.endSettling();
 
     expect(readouts()).toEqual(['60', '60']);
+    expect(emitted().pop()).toBe(60);
   });
 
   it('keeps showing the target when a layout shift moves it and the browser rounds the scroll position', async () => {
