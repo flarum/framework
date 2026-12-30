@@ -437,20 +437,17 @@ export default class PostStream extends Component {
   /**
    * Have the scrubber name the settling target rather than the first post in
    * the viewport, which differs when the page ends before the target could
-   * reach the top. Once the target is out of view, such as when the reader drags
-   * the browser's scrollbar, the scrubber follows the viewport again.
+   * reach the top. Once the page is no longer where the jump put it, such as when
+   * the reader drags the browser's scrollbar, the scrubber follows the viewport.
    *
    * @param {number} top
    */
   keepScrubberOnTarget(top) {
-    const $item = this.$settlingTargetItem();
+    const index = this.$settlingTargetItem()?.data('index');
+    const isInPlace = Math.abs(top - this.stream.scrollAdjustment - this.settlingTop) <= 1;
 
-    if (!$item?.length) return;
-
-    const itemTop = $item.offset().top;
-    const isInView = itemTop < top + $(window).height() && itemTop + $item.outerHeight(true) > top + this.getMarginTop();
-
-    if (isInView) this.stream.index = $item.data('index') + 1;
+    // The end of the page moves when a phone's browser shows or hides its toolbar.
+    if (index !== undefined && (isInPlace || this.isTargetBelowPageEnd(top))) this.stream.index = index + 1;
   }
 
   /**
@@ -774,6 +771,16 @@ export default class PostStream extends Component {
     if (!$item || !$item.length) return;
 
     $(window).scrollTop(this.targetScrollTop($item));
+    this.rememberSettlingTop();
+  }
+
+  /**
+   * Remember where the page is while it is on the settling target, leaving out
+   * the stream's own scroll adjustments. Read back from the browser, which stops
+   * at the end of the page.
+   */
+  rememberSettlingTop() {
+    this.settlingTop = window.scrollY - this.stream.scrollAdjustment;
   }
 
   /**
@@ -834,6 +841,7 @@ export default class PostStream extends Component {
 
     this.settling = true;
     this.settlingTarget = target;
+    this.rememberSettlingTop();
     this.startSettlingListeners();
     this.resetStabilityTimer();
     this.settlingHardTimer = setTimeout(() => this.endSettling(), 30000);

@@ -530,7 +530,7 @@ describe('PostStream position sync (immediate emit + settling lifecycle)', () =>
 
 describe('PostStream jump position', () => {
   const postHeight = 100;
-  const viewport = 800;
+  let viewport: number;
   let nextId = 3000;
   let container: HTMLElement;
   let onPositionChange: jest.Mock;
@@ -641,6 +641,7 @@ describe('PostStream jump position', () => {
   }
 
   beforeEach(async () => {
+    viewport = 800;
     if (!app.session) app.boot();
     await finishQueuedRedraws();
   });
@@ -731,6 +732,53 @@ describe('PostStream jump position', () => {
     handleScroll(instance);
 
     expect(readouts()).toEqual(['43', '43']);
+  });
+
+  it.each([
+    { target: 50, scrollY: 650, shows: '47' },
+    { target: 60, scrollY: 1150, shows: '52' },
+  ])('follows the page once it moves while target $target is still in view', async ({ target, scrollY, shows }) => {
+    const instance = await jumpWithEarlyRedraws(60, target);
+
+    window.scrollY = scrollY;
+    handleScroll(instance);
+
+    expect(readouts()).toEqual([shows, shows]);
+  });
+
+  it('keeps showing the target when the end of the page moves with the height of the viewport', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+
+    // As when a phone's browser shows its toolbar.
+    viewport = 740;
+    window.scrollY = pageEnd();
+    handleScroll(instance);
+
+    expect(readouts()).toEqual(['60', '60']);
+  });
+
+  it('keeps showing the target when a layout shift moves it and the browser rounds the scroll position', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 50);
+
+    layOut(200);
+    instance.reScrollToTarget();
+    expect(window.scrollY).toBe(1100);
+    window.scrollY = 1099.5;
+    handleScroll(instance);
+
+    expect(readouts()).toEqual(['50', '50']);
+  });
+
+  it('keeps showing the target when the stream scrolls the page for posts loaded above it', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 50);
+
+    instance.stream.visibleStart = 20;
+    m.redraw.sync();
+    instance.stream.scrollAdjustment += 2000;
+    window.scrollY = 2899.5;
+    handleScroll(instance);
+
+    expect(readouts()).toEqual(['50', '50']);
   });
 
   it('animates the scrubber once when jumping to a post that is already rendered', async () => {
