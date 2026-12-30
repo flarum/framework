@@ -23,7 +23,7 @@
         "source": "https://github.com/flarum/extension-manager"
     },
     "require": {
-        "flarum/core": "^2.1.2",
+        "flarum/core": "^2.1.0",
         "composer/composer": "^2.11.4",
         "symfony/process": "^7.4.13 || ~8.0.13 || ^8.1.0-stable"
     },

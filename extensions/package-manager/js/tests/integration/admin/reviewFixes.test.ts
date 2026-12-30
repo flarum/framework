@@ -126,7 +126,7 @@ describe('the core Update button', () => {
     expect(begun).toEqual([]);
     expect(modals).toHaveLength(1);
     expect(text(modals[0].title)).toBe('Update Flarum to 2.1.0?');
-    expect(text(modals[0].message)).toContain('This forum runs Flarum 2.0.0 now. 1 extension listed below is updated with it');
+    expect(text(modals[0].message)).toContain('This forum runs Flarum 2.0.0 now. Its bundled extensions are updated with it. 1 extension listed below is updated too');
 
     modals[0].onanswer(true);
     await flush();
