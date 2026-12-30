@@ -784,17 +784,22 @@ describe('PostStream jump position', () => {
     expect(scrubberHeight('after')).toBeCloseTo(0);
   });
 
-  // What a scroll event runs, in the order that shows the stream's new index.
+  // What a scroll event at each of the positions runs. The scrubber, in the page
+  // sidebar, starts listening before the stream does, so it shows the index the
+  // stream set at the previous event: a position shows once a second event follows.
   // Called directly, as ScrollListener only runs once with the test env's requestAnimationFrame.
-  function handleScroll(instance: any) {
-    instance.onscroll();
-    scrubber.scrollListener.update();
+  function handleScroll(instance: any, ...positions: number[]) {
+    positions.forEach((position) => {
+      window.scrollY = position;
+      scrubber.scrollListener.update();
+      instance.onscroll();
+    });
   }
 
   it('keeps showing a target that cannot reach the top when the page scrolls while the jump settles', async () => {
     const instance = await jumpWithEarlyRedraws(60, 60);
 
-    handleScroll(instance);
+    handleScroll(instance, pageEnd(), pageEnd());
 
     expect(readouts()).toEqual(['60', '60']);
     expect(scrubberHeight('after')).toBeCloseTo(0);
@@ -804,8 +809,7 @@ describe('PostStream jump position', () => {
     const instance = await jumpWithEarlyRedraws(60, 60);
 
     // Halfway through post 43, the third of the loaded page, as by dragging the browser's scrollbar.
-    window.scrollY = 250;
-    handleScroll(instance);
+    handleScroll(instance, 250, 250);
 
     expect(readouts()).toEqual(['43', '43']);
   });
@@ -816,8 +820,7 @@ describe('PostStream jump position', () => {
   ])('follows the page once it moves while target $target is still in view', async ({ target, scrollY, shows }) => {
     const instance = await jumpWithEarlyRedraws(60, target);
 
-    window.scrollY = scrollY;
-    handleScroll(instance);
+    handleScroll(instance, scrollY, scrollY);
 
     expect(readouts()).toEqual([shows, shows]);
   });
@@ -827,8 +830,7 @@ describe('PostStream jump position', () => {
 
     // As when a phone's browser shows its toolbar.
     viewport = 740;
-    window.scrollY = pageEnd();
-    handleScroll(instance);
+    handleScroll(instance, pageEnd(), pageEnd());
 
     expect(readouts()).toEqual(['60', '60']);
   });
@@ -839,8 +841,7 @@ describe('PostStream jump position', () => {
     layOut(200);
     instance.reScrollToTarget();
     expect(window.scrollY).toBe(1100);
-    window.scrollY = 1099.5;
-    handleScroll(instance);
+    handleScroll(instance, 1099.5, 1099.5);
 
     expect(readouts()).toEqual(['50', '50']);
   });
@@ -851,10 +852,24 @@ describe('PostStream jump position', () => {
     instance.stream.visibleStart = 20;
     m.redraw.sync();
     instance.stream.scrollAdjustment += 2000;
-    window.scrollY = 2899.5;
-    handleScroll(instance);
+    handleScroll(instance, 2899.5, 2899.5);
 
     expect(readouts()).toEqual(['50', '50']);
+  });
+
+  it('keeps showing the target when it is the first post of the loaded page, below the header', async () => {
+    const { discussion, stream } = seed(60, 20);
+    stream.reset(40, 60);
+    const instance = mount(discussion, stream, true);
+    layOut(200);
+    applyAnimationsAtOnce();
+
+    stream.targetPost = { number: 41 };
+    await instance.scrollToNumber(41, false);
+    expect(window.scrollY).toBe(200);
+    handleScroll(instance, 200, 200);
+
+    expect(readouts()).toEqual(['41', '41']);
   });
 
   it('follows the viewport, not the reply placeholder, when the page scrolls while a reply jump settles', async () => {
