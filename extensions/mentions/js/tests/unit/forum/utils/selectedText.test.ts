@@ -110,6 +110,52 @@ describe('selectedText', () => {
     });
   });
 
+  describe('a link an extension marks as showing something else for a bare address', () => {
+    const href = 'https://example.com/packages/1?a=1&copy=2';
+    const card = `<a href="${href}" class="Card" data-bare-url><img src="https://example.com/icon.png"><span class="Card-title">A title</span> <span>1,234 downloads</span></a>`;
+
+    test('is quoted as the address', () => {
+      expect(quote(`<p>before ${card} after</p>`)).toBe(`before ${href} after`);
+    });
+
+    test('is quoted as the address in a spoiler', () => {
+      expect(quote(`<p>x <span class="spoiler" data-spoiler>${card}</span></p>`)).toBe(`x >!${href}!<`);
+      expect(quote(`<details class="spoiler"><p>${card}</p></details>`)).toBe(`>! ${href}\n`);
+    });
+
+    test.each([
+      ['on its own', card, href],
+      ['in an inline spoiler', `<span class="spoiler" data-spoiler>${card}</span>`, `>!${href}!<`],
+      ['for a discussion label', label(URL, favicon + discussion + post), URL],
+    ])('is quoted as the address when all its text is selected from inside it, %s', (_, html, expected) => {
+      const $body = postBody(`<p>${html}</p>`);
+      const spans = $body.find('a > span');
+
+      select((range) => {
+        range.setStart(spans[0].firstChild!, 0);
+        range.setEnd(spans[1].lastChild!, spans[1].lastChild!.textContent!.length);
+      });
+
+      expect(selectedText($body)).toBe(expected);
+    });
+
+    test('is quoted as the words selected when only some of its text is', () => {
+      const $body = postBody(`<p>${card}</p>`);
+      const title = $body.find('.Card-title')[0].firstChild!;
+
+      select((range) => {
+        range.setStart(title, 2);
+        range.setEnd(title, 7);
+      });
+
+      expect(selectedText($body)).toBe('title');
+    });
+
+    test('keeps its text when it has no address', () => {
+      expect(quote('<p><a data-bare-url>words</a></p>')).toBe('[words]()');
+    });
+  });
+
   describe('text from the post is quoted as text, never parsed as HTML', () => {
     // What the server renders for `[<img src=x onerror=…>](https://example.com)`:
     // the link text is escaped.
@@ -157,8 +203,7 @@ describe('selectedText', () => {
 describe('spoilers', () => {
   // What the markdown extension renders: see its ispoiler template and
   // Litedown's block spoiler. Keep in step with them.
-  const inline = (inner: string) =>
-    `<span class="spoiler" data-spoiler="" onclick="removeAttribute('class')">${inner}</span>`;
+  const inline = (inner: string) => `<span class="spoiler" data-spoiler="" onclick="removeAttribute('class')">${inner}</span>`;
   const revealed = (inner: string) => `<span data-spoiler="" onclick="removeAttribute('class')">${inner}</span>`;
   const block = (inner: string) => `<details class="spoiler">${inner}</details>`;
 
@@ -195,9 +240,11 @@ describe('spoilers', () => {
   });
 
   test('keeps images, emoji and links', () => {
-    expect(quote(`<p>${inline('<img src="https://example.com/a.png"> <img class="emoji" alt="😀" src="e.png"> <a href="https://example.com/">site</a>')}</p>`)).toBe(
-      '>!![](https://example.com/a.png) 😀 [site](https://example.com/)!<'
-    );
+    expect(
+      quote(
+        `<p>${inline('<img src="https://example.com/a.png"> <img class="emoji" alt="😀" src="e.png"> <a href="https://example.com/">site</a>')}</p>`
+      )
+    ).toBe('>!![](https://example.com/a.png) 😀 [site](https://example.com/)!<');
     expect(quote(block('<p><img src="https://example.com/a.png"></p>'))).toBe('>! ![](https://example.com/a.png)\n');
   });
 
@@ -400,7 +447,9 @@ describe('a selection that runs past the post body', () => {
   // the start of the footer's text instead.
   test("quotes a triple click on the last paragraph of a post with a footer, which Chrome ends at the footer's start", () => {
     const { $first } = posts();
-    document.querySelector('#first .Post-actions')!.insertAdjacentHTML('afterend', '<footer class="Post-footer"><ul><li>You like this.</li></ul></footer>');
+    document
+      .querySelector('#first .Post-actions')!
+      .insertAdjacentHTML('afterend', '<footer class="Post-footer"><ul><li>You like this.</li></ul></footer>');
 
     select((range) => {
       range.setStart($first.find('p')[1].firstChild!, 0);
