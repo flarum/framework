@@ -349,6 +349,13 @@ export default class Application {
      */
     request<ResponseType>(originalOptions: FlarumRequestOptions<ResponseType>): Promise<ResponseType>;
     /**
+     * Send a request, unless the path of its URL has a `..` segment.
+     *
+     * URLs are often built from what is in the address bar. Such a segment can
+     * lead to another path, and whatever answers is trusted as the API.
+     */
+    protected sendRequest<ResponseType>(options: InternalFlarumRequestOptions<ResponseType>): Promise<ResponseType>;
+    /**
      * Whether a failed request should be held back and retried once
      * connectivity is restored, instead of being rejected.
      *
