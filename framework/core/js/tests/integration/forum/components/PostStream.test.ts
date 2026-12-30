@@ -781,6 +781,23 @@ describe('PostStream jump position', () => {
     expect(readouts()).toEqual(['50', '50']);
   });
 
+  it('follows the viewport, not the reply placeholder, when the page scrolls while a reply jump settles', async () => {
+    const { discussion, stream } = seed(60, 20);
+    stream.reset(40, 60);
+    jest.spyOn(discussion, 'canReply').mockReturnValue(true);
+    jest.spyOn((app as any).composer, 'computedHeight').mockReturnValue(0);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    stream.targetPost = { index: 59, reply: true };
+    await instance.scrollToItem(instance.$replyItem(), false, true, true);
+    expect(window.scrollY).toBe(pageEnd());
+    instance.onscroll();
+
+    // The viewport starts right at the end of post 53; the placeholder would give 61.
+    expect(stream.index).toBe(54);
+  });
+
   it('animates the scrubber once when jumping to a post that is already rendered', async () => {
     const { discussion, stream } = seed(20, 20);
     const instance = mount(discussion, stream, true);

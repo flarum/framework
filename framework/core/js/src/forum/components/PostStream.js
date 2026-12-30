@@ -439,10 +439,13 @@ export default class PostStream extends Component {
    * the viewport, which differs when the page ends before the target could
    * reach the top. Once the page is no longer where the jump put it, such as when
    * the reader drags the browser's scrollbar, the scrubber follows the viewport.
+   * It always does for the reply placeholder, whose index is past the last post.
    *
    * @param {number} top
    */
   keepScrubberOnTarget(top) {
+    if (this.settlingTarget?.reply) return;
+
     const index = this.$settlingTargetItem()?.data('index');
     const isInPlace = Math.abs(top - this.stream.scrollAdjustment - this.settlingTop) <= 1;
 
