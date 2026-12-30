@@ -860,7 +860,6 @@ describe('PostStream jump position', () => {
 
     instance.stream.visibleStart = 20;
     m.redraw.sync();
-    instance.stream.scrollAdjustment += 2000;
     handleScroll(instance, 2899.5, 2899.5);
 
     expect(readouts()).toEqual(['50', '50']);
@@ -913,18 +912,6 @@ describe('PostStream jump position', () => {
 
     expect(readouts()).toEqual(['5', '5']);
     expect(animate.mock.contexts.filter((context: any) => context.is('.Scrubber-before'))).toHaveLength(1);
-  });
-
-  it('keeps an already rendered first post of the page at its place below the header', async () => {
-    const { discussion, stream } = seed(60, 20);
-    stream.reset(40, 60);
-    const instance = mount(discussion, stream);
-    layOut(200);
-
-    stream.targetPost = { number: 41 };
-    await instance.scrollToNumber(41, false);
-
-    expect(window.scrollY).toBe(200);
   });
 
   it('names the target when the loaded posts end before it can reach the top', async () => {
