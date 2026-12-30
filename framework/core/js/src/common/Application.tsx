@@ -13,6 +13,7 @@ import extractText from './utils/extractText';
 import Drawer from './utils/Drawer';
 import mapRoutes from './utils/mapRoutes';
 import RequestError, { InternalFlarumRequestOptions } from './utils/RequestError';
+import hasParentSegment from './utils/hasParentSegment';
 import ScrollListener from './utils/ScrollListener';
 import liveHumanTimes from './utils/liveHumanTimes';
 // @ts-expect-error We need to explicitly use the prefix to distinguish between the extend folder.
@@ -786,13 +787,40 @@ export default class Application {
       this.networkErrorAlert = null;
     }
 
-    return m.request(options).catch((e) => {
+    return this.sendRequest(options).catch((e) => {
       if (this.shouldDeferRequest(e, originalOptions)) {
         return this.deferRequest(originalOptions);
       }
 
       return this.requestErrorCatch(e, originalOptions.errorHandler);
     });
+  }
+
+  /**
+   * Send a request, unless the path of its URL has a `..` segment.
+   *
+   * URLs are often built from what is in the address bar. Such a segment can
+   * lead to another path, and whatever answers is trusted as the API.
+   */
+  protected sendRequest<ResponseType>(options: InternalFlarumRequestOptions<ResponseType>): Promise<ResponseType> {
+    let url = options.url;
+
+    try {
+      // Mithril fills in URL parameters itself, so check what it will request.
+      url = m.buildPathname(options.url, options.params ?? {});
+    } catch {
+      // An invalid URL template, which m.request() rejects with the same error.
+    }
+
+    if (hasParentSegment(url)) {
+      const reason = 'Not sent: the path of the URL has a ".." segment.';
+
+      return Promise.reject(new RequestError<ResponseType>(404, reason, options, new XMLHttpRequest()));
+    }
+
+    // Returned as it is: with `background: false`, Mithril redraws once
+    // everything chained onto its own promise has settled.
+    return m.request(options);
   }
 
   /**

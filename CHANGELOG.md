@@ -48,6 +48,10 @@
 
 - (deps) require Illuminate 13.49 and Carbon 3.17 by @imorland [#6103]
 
+### Security
+
+- (core, oauth-provider) refuse API requests whose path has a parent segment, which could lead to XSS (also in 1.8.24) by @imorland, reported by @lightangel1412 [GHSA-42q4-gq63-878r](https://github.com/flarum/framework/security/advisories/GHSA-42q4-gq63-878r)
+
 ### Performance
 
 - (core) list notifications quickly when many are about the same subject by @imorland [#6134]

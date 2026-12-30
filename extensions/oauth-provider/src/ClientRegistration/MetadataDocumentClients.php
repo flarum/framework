@@ -99,6 +99,7 @@ class MetadataDocumentClients
             && ! empty($parts['host'])
             && isset($parts['path']) && $parts['path'] !== '/'
             && ! self::hasDotSegments($parts['path'])
+            && ! self::hasEncodedParentSegment($clientId)
             && ! isset($parts['fragment'])
             && ! isset($parts['user']);
     }
@@ -109,6 +110,20 @@ class MetadataDocumentClients
     protected static function hasDotSegments(string $path): bool
     {
         return preg_match('~(?:^|/)(?:\.|%2e){1,2}(?:/|$)~i', $path) === 1;
+    }
+
+    /**
+     * The ID goes encoded into the path of API URLs, where core's frontend
+     * refuses a ".." segment at any level of encoding (hasParentSegment.ts): a
+     * client with one couldn't be revoked or deleted from the admin panel.
+     */
+    protected static function hasEncodedParentSegment(string $clientId): bool
+    {
+        while (($decoded = rawurldecode($clientId)) !== $clientId) {
+            $clientId = $decoded;
+        }
+
+        return in_array('..', preg_split('~[/\\\\?#]~', $clientId), true);
     }
 
     /**

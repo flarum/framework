@@ -73,6 +73,13 @@ final class ClientMetadataTest extends TestCase
         $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl("https://app.example.com/.\t./users/1"));
         $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl("https://app.example.com/.\n./users/1"));
         $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/client .json'));
+        // As an ID in the path of an API URL, all of it is encoded alike: the query string and encoded slashes are no different.
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/client.json?x=/../y'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/a/..%2Fclient.json'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/a%5C..%5Cclient.json'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/a/%252e%252e/client.json'));
+        $this->assertFalse(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/a/..%3Fclient.json'));
+        $this->assertTrue(MetadataDocumentClients::isMetadataDocumentUrl('https://app.example.com/client.json?v=1..2'));
     }
 
     #[Test]

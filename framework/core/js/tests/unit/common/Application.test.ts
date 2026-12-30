@@ -343,6 +343,64 @@ describe('Application defers GET requests that fail while offline', () => {
   });
 });
 
+describe('Application#request keeps to the path it was given', () => {
+  let sendSpy: ReturnType<typeof jest.spyOn>;
+
+  beforeEach(() => {
+    sendSpy = jest.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    sendSpy.mockRestore();
+  });
+
+  it.each([
+    ['a URL', { url: '/api/tags/../../assets/file' }],
+    ['an encoded URL', { url: '/api/tags/..%2F..%2Fassets%2Ffile' }],
+    ['a URL parameter', { url: '/api/tags/:slug', params: { slug: '../../assets/file' } }],
+    ['a request that writes', { method: 'DELETE', url: '/api/tags/../users/1' }],
+  ])('answers not found, without sending anything, for a parent segment in %s', async (_, options) => {
+    await expect(app.request(options)).rejects.toMatchObject({ status: 404 });
+
+    expect(sendSpy).not.toHaveBeenCalled();
+    expect(activeAlerts().map(({ text }) => text)).toEqual([trans('core.lib.error.not_found_message')]);
+  });
+
+  it('gives the error to a custom error handler', async () => {
+    const errorHandler = jest.fn();
+
+    await expect(app.request({ url: '/api/tags/..%2Fusers', errorHandler })).rejects.toBeInstanceOf(RequestError);
+
+    expect(errorHandler).toHaveBeenCalledWith(expect.objectContaining({ status: 404 }));
+    expect(activeAlerts()).toHaveLength(0);
+  });
+
+  it('refuses a record ID that leaves the resource', async () => {
+    await expect(app.store.find('tags', encodeURIComponent('../../assets/file'))).rejects.toMatchObject({ status: 404 });
+
+    expect(sendSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns the promise Mithril tracks for a foreground redraw', () => {
+    const promise = Promise.resolve(null);
+    const requestSpy = jest.spyOn(m, 'request').mockReturnValue(promise as any);
+
+    expect((app as any).sendRequest({ url: '/api/tags', background: false })).toBe(promise);
+
+    requestSpy.mockRestore();
+  });
+
+  it('rejects an invalid URL template', async () => {
+    await expect(app.request({ url: '/api/tags/:a:b' })).rejects.toBeInstanceOf(SyntaxError);
+  });
+
+  it('sends other requests, whatever their query string holds', () => {
+    app.request({ url: '/api/discussions', params: { filter: { q: '../..' } } });
+
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Application restores a guest colour scheme for the tab session', () => {
   const setColorScheme = jest.spyOn(app, 'setColorScheme').mockImplementation(() => {});
 
