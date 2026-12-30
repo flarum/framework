@@ -24,23 +24,14 @@ use Pusher\Pusher;
 /**
  * Signs a client's subscription to a websocket channel, once the
  * {@link ChannelRegistry} says the actor may join it.
- *
- * This only routes: it parses the channel name into a type, a subject and an
- * optional id, and hands those to the registry. Which channels exist, whether each
- * takes an id, and what each one requires, lives there — including realtime's
- * own, which are registered from `extend.php` like any extension's.
  */
 class AuthController implements RequestHandlerInterface
 {
     /**
-     * A hyphenated subject needs no special case (`private-index-typing-tag={id}`
-     * and `private-typing-activity` used to). The id is optional in the pattern;
-     * whether a given channel requires or forbids one is the registry's call.
-     *
      * There is one spelling of each id: the websocket server and whoever pushes to
      * the channel know it by its exact name, so `=01` would be another channel.
      */
-    private const CHANNEL = '~^(?<type>private|presence)-(?<subject>[a-zA-Z][a-zA-Z0-9-]*)(?:=(?<id>[1-9][0-9]*))?\z~';
+    private const CHANNEL = '~^(?<type>private|presence)-(?<subject>'.ChannelRegistry::SUBJECT_PATTERN.')(?:=(?<id>[1-9][0-9]*))?\z~';
 
     public function __construct(
         protected Pusher $pusher,
@@ -103,7 +94,7 @@ class AuthController implements RequestHandlerInterface
      *
      * @return array<string, mixed>|false|null
      */
-    private function authorizePrivate(ServerRequestInterface $request, User $actor, string $subject, ?int $id): array|false|null
+    protected function authorizePrivate(ServerRequestInterface $request, User $actor, string $subject, ?int $id): array|false|null
     {
         if (! $this->registry->authorizePrivate($subject, $actor, $id)) {
             return false;
@@ -115,17 +106,16 @@ class AuthController implements RequestHandlerInterface
     /**
      * What to sign into the subscription, or false to refuse it.
      *
-     * A presence channel publishes a member list keyed by user id, so there is
-     * nothing to put in it for a guest. The registry is consulted before the guards
-     * so that they only ever run for channels that exist.
+     * The member list is keyed by user id, so there is nothing to put in it for a
+     * guest. Guards only run for channels that exist.
      *
      * @return array<string, mixed>|false
      */
-    private function authorizePresence(ServerRequestInterface $request, User $actor, string $subject, ?int $id): array|false
+    protected function authorizePresence(ServerRequestInterface $request, User $actor, string $subject, ?int $id): array|false
     {
         if ($actor->isGuest()
             || ! $this->registry->accepts(ChannelRegistry::PRESENCE, $subject, $id)
-            || ! $this->presenceAuthorizer->authorize($subject, $actor)) {
+            || ! $this->presenceAuthorizer->authorize($subject, $actor, $id)) {
             return false;
         }
 

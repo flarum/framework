@@ -20,6 +20,7 @@ use Illuminate\Contracts\Container\Container;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class RealtimeExtenderTest extends TestCase
 {
@@ -30,17 +31,16 @@ final class RealtimeExtenderTest extends TestCase
     {
         parent::setUp();
         $this->registry = new RealtimeRegistry();
-        $this->channels = new ChannelRegistry();
+        $this->channels = new ChannelRegistry(new NullLogger());
     }
 
     /**
      * Runs the extender against a fake container that immediately calls the
      * afterResolving callbacks for Settings, RealtimeRegistry and ChannelRegistry.
      */
-    private function runExtender(RealtimeExtender $extender, array $instances = []): void
+    private function runExtender(RealtimeExtender $extender, array $instances = [], ?Settings $settings = null): void
     {
-        $settings = $this->createMock(Settings::class);
-        $settings->method('use');
+        $settings ??= $this->createStub(Settings::class);
 
         $container = $this->createMock(Container::class);
 
@@ -238,31 +238,6 @@ final class RealtimeExtenderTest extends TestCase
         $this->assertSame(['ok' => true], $this->channels->authorizePresence('acme-readers', new User, 1));
     }
 
-    /**
-     * Within one extender, a second registration for a subject used to overwrite
-     * the first in the extender's own array, so the registry never saw the clash
-     * and the later — possibly more permissive — callback silently won.
-     */
-    #[Test]
-    public function registering_a_private_subject_twice_on_one_extender_throws(): void
-    {
-        $extender = (new RealtimeExtender())->privateChannel('acme', fn (): bool => false);
-
-        $this->expectException(\InvalidArgumentException::class);
-
-        $extender->privateChannel('acme', fn (): bool => true);
-    }
-
-    #[Test]
-    public function registering_a_presence_subject_twice_on_one_extender_throws(): void
-    {
-        $extender = (new RealtimeExtender())->presenceChannel('acme', fn (): bool => false);
-
-        $this->expectException(\InvalidArgumentException::class);
-
-        $extender->presenceChannel('acme', fn (): array => ['ok' => true]);
-    }
-
     #[Test]
     public function private_and_presence_channels_may_share_a_subject_on_one_extender(): void
     {
@@ -275,31 +250,32 @@ final class RealtimeExtenderTest extends TestCase
         $this->assertTrue($this->channels->authorizePrivate('acme', new User, 1));
     }
 
-    /**
-     * Across extenders the registry sees both registrations, and fails closed.
-     */
     #[Test]
-    public function the_same_subject_from_two_extenders_is_refused(): void
+    public function the_same_subject_twice_is_refused(): void
     {
-        $this->runExtender((new RealtimeExtender())->privateChannel('acme', fn (): bool => true));
-        $this->runExtender((new RealtimeExtender())->privateChannel('acme', fn (): bool => true));
+        $this->runExtender(
+            (new RealtimeExtender())
+                ->privateChannel('acme', fn (): bool => true)
+                ->privateChannel('acme', fn (): bool => true)
+                ->privateChannel('other', fn (): bool => true)
+        );
+        $this->runExtender((new RealtimeExtender())->privateChannel('shared', fn (): bool => true));
+        $this->runExtender((new RealtimeExtender())->privateChannel('shared', fn (): bool => true));
 
         $this->assertFalse($this->channels->authorizePrivate('acme', new User, 1));
+        $this->assertFalse($this->channels->authorizePrivate('shared', new User, 1));
+        $this->assertTrue($this->channels->authorizePrivate('other', new User, 1));
     }
 
-    /**
-     * Found any later, it would fail the authorization of every channel, realtime's
-     * own included.
-     */
     #[Test]
-    #[DataProvider('malformedCallbacks')]
-    public function a_malformed_callback_is_rejected_when_the_channel_is_registered(array $callback): void
+    #[DataProvider('unusableSubjects')]
+    public function a_subject_the_endpoint_would_never_match_throws(string $subject): void
     {
         foreach (['privateChannel', 'presenceChannel'] as $method) {
             try {
-                (new RealtimeExtender())->$method('acme', $callback);
-            } catch (\InvalidArgumentException) {
-                $this->addToAssertionCount(1);
+                (new RealtimeExtender())->$method($subject, fn (): bool => true);
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("\"$subject\"", $e->getMessage());
 
                 continue;
             }
@@ -308,15 +284,47 @@ final class RealtimeExtenderTest extends TestCase
         }
     }
 
-    public static function malformedCallbacks(): array
+    public static function unusableSubjects(): array
     {
         return [
-            'an object without the method' => [[new \stdClass, 'misspelled']],
-            'no method' => [['AcmeChannels']],
-            'empty' => [[]],
-            'too many elements' => [['AcmeChannels', 'allow', 'extra']],
-            'named keys' => [['class' => 'AcmeChannels', 'method' => 'allow']],
+            'an underscore' => ['acme_readers'],
+            'a dot' => ['acme.readers'],
+            'a leading digit' => ['2fa'],
+            'an id' => ['acme=1'],
+            'a trailing newline' => ["acme\n"],
+            'empty' => [''],
+            "Pusher's own prefix" => ['encrypted-acme'],
         ];
+    }
+
+    #[Test]
+    public function a_malformed_callback_fails_its_own_channel_only(): void
+    {
+        $this->runExtender(
+            (new RealtimeExtender())
+                ->privateChannel('acme', [new \stdClass, 'misspelled'])
+                ->privateChannel('other', fn (): bool => true)
+        );
+
+        $this->assertTrue($this->channels->authorizePrivate('other', new User, 1));
+
+        $this->expectException(\Throwable::class);
+
+        $this->channels->authorizePrivate('acme', new User, 1);
+    }
+
+    /**
+     * Realtime registers its own channels with an extender that configures nothing,
+     * and may well be loaded after an extension that does.
+     */
+    #[Test]
+    public function an_extender_without_configuration_leaves_the_servers_alone(): void
+    {
+        $settings = $this->createMock(Settings::class);
+        $settings->expects($this->once())->method('use')->with(['max-connections' => 7]);
+
+        $this->runExtender((new RealtimeExtender())->maxConnections(7), settings: $settings);
+        $this->runExtender((new RealtimeExtender())->privateChannel('acme', fn (): bool => true), settings: $settings);
     }
 
     #[Test]
@@ -334,11 +342,6 @@ final class RealtimeExtenderTest extends TestCase
         $this->assertNull($this->channels->authorizePresence('acme-room', new User, 1));
     }
 
-    /**
-     * Realtime's own channels are registered as `[DefaultChannels::class, 'method']`
-     * so that DefaultChannels can have its dependencies injected; that only works
-     * if the extender resolves the class through the container.
-     */
     #[Test]
     public function a_class_method_pair_is_resolved_through_the_container(): void
     {

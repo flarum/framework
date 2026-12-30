@@ -16,12 +16,7 @@ use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 
 /**
- * How realtime's own channels are authorized.
- *
- * They are registered into the {@link ChannelRegistry} from `extend.php`, through
- * the same extender an extension would use, so there is no private path only
- * realtime can take. The extender resolves this class through the container, so
- * its dependencies are injected as usual.
+ * How realtime's own channels are authorized. They are registered in `extend.php`.
  */
 class DefaultChannels
 {

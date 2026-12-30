@@ -13,6 +13,7 @@ use Flarum\Database\AbstractModel;
 use Flarum\Discussion\Discussion;
 use Flarum\Extend\ExtenderInterface;
 use Flarum\Extension\Extension;
+use Flarum\Foundation\ContainerUtil;
 use Flarum\Realtime\Push\RealtimeRegistry;
 use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Api\PresenceChannelAuthorizer;
@@ -58,28 +59,31 @@ class Realtime implements ExtenderInterface
     protected array $presenceChannelGuards = [];
 
     /**
-     * @var array<string, array{authorize: callable|string|array, scoped: bool}>
+     * @var array<int, array{subject: string, authorize: callable|string|array, scoped: bool}>
      */
     protected array $privateChannels = [];
 
     /**
-     * @var array<string, array{authorize: callable|string|array, scoped: bool}>
+     * @var array<int, array{subject: string, authorize: callable|string|array, scoped: bool}>
      */
     protected array $presenceChannels = [];
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
         $container->afterResolving(Settings::class, function (Settings $settings): void {
-            $settings->use($this->configuration);
+            // It replaces what any other extender has configured.
+            if ($this->configuration !== []) {
+                $settings->use($this->configuration);
+            }
         });
 
         $container->afterResolving(ChannelRegistry::class, function (ChannelRegistry $registry) use ($container): void {
-            foreach ($this->privateChannels as $subject => $channel) {
-                $registry->addPrivate($subject, $this->resolveChannelCallback($channel['authorize'], $container), $channel['scoped']);
+            foreach ($this->privateChannels as $channel) {
+                $registry->addPrivate($channel['subject'], $this->wrapChannelCallback($channel['authorize'], $container), $channel['scoped']);
             }
 
-            foreach ($this->presenceChannels as $subject => $channel) {
-                $registry->addPresence($subject, $this->resolveChannelCallback($channel['authorize'], $container), $channel['scoped']);
+            foreach ($this->presenceChannels as $channel) {
+                $registry->addPresence($channel['subject'], $this->wrapChannelCallback($channel['authorize'], $container), $channel['scoped']);
             }
         });
 
@@ -396,71 +400,44 @@ class Realtime implements ExtenderInterface
     /**
      * Register a private channel, and how to decide who may subscribe to it.
      *
-     * By default the channel is scoped to one object: it is `private-{subject}={id}`,
-     * and the callback is given the actor and that id. Pass `scoped: false` for a
-     * forum-wide channel, `private-{subject}` with no id (the callback then gets
-     * null). A name of the other shape is refused before the callback runs.
+     * The channel is scoped to one object: its name is `private-{subject}={id}`, and
+     * the callback gets the actor and the id. Pass `scoped: false` for a forum-wide
+     * `private-{subject}`, where the id is null. Only `true` admits the actor.
      *
-     * Return true to sign the subscription; anything else refuses it.
-     *
-     * Because the check runs here — in an ordinary request, once per subscription —
-     * it has the full permission machinery available, and the websocket server does
-     * no permission work per event. That makes the channel a real privilege
-     * boundary: an extension can carry data on it that the audience of an existing
-     * channel is not entitled to, rather than having to borrow one of realtime's and
-     * inherit its audience.
-     *
-     * Guests reach the callback. Private channels have never required a session (the
-     * discussion typing channel is authorized for anyone who can see the discussion,
-     * guests included), so a members-only channel must say so itself.
-     *
-     * The check isn't repeated while the socket stays subscribed. A member whose
-     * session ends is dropped, but one who merely loses the permission keeps
-     * listening until they reconnect.
-     *
-     * Subscribers can send each other `client-` events on the channel, which are
-     * relayed as they are. Don't trust who such an event says it is from.
-     *
-     * The id comes from the client. PostgreSQL refuses to compare a number beyond
-     * the column's range, so check it with `IntegerKey::fits()` before a query.
-     *
-     * Prefix the subject to keep it yours. Registering one twice on the same
-     * extender throws straight away; if two extensions claim the same subject, the
-     * channel refuses every subscription and the clash is logged, rather than
-     * either extension's permissions silently applying to the other's channel.
-     *
-     * The callback may be a closure, an invokable class name, or
-     * `[SomeClass::class, 'method']`; class names are resolved through the
-     * container when the channel is first authorized, so they can inject what they
-     * need.
+     *  - Guests reach the callback. A members-only channel has to refuse them itself.
+     *  - The id comes from the client. PostgreSQL refuses to compare a number beyond
+     *    the column's range, so check it with `IntegerKey::fits()` before a query.
+     *  - The check isn't repeated while the socket stays open. A member whose session
+     *    ends is dropped, but one who only loses the permission isn't.
+     *  - Subscribers can send each other `client-` events, which are relayed as they
+     *    are. Don't trust who such an event says it is from.
      *
      * Example (in an extension's extend.php):
      *
      *   (new Extend\Conditional())
      *       ->whenExtensionEnabled('flarum-realtime', fn () => [
      *           (new \Flarum\Realtime\Extend\Realtime())
-     *               ->privateChannel('acme-readers', function (User $actor, int $discussionId): bool {
-     *                   if (! IntegerKey::fits(new Discussion, $discussionId)) {
-     *                       return false;
-     *                   }
-     *
-     *                   $discussion = Discussion::whereVisibleTo($actor)->find($discussionId);
+     *               ->privateChannel('acme-readers', function (User $actor, int $id): bool {
+     *                   $discussion = IntegerKey::fits(new Discussion, $id)
+     *                       ? Discussion::whereVisibleTo($actor)->find($id)
+     *                       : null;
      *
      *                   return $discussion !== null
      *                       && $actor->can('acme-readers.view', $discussion);
      *               }),
      *       ]),
      *
-     * @param string $subject  Channel subject, e.g. 'acme-readers'.
+     * @param string $subject  Letters, digits and hyphens, starting with a letter but not
+     *                         with `encrypted-`. Prefix it with your extension's name: a
+     *                         subject registered twice refuses everyone.
      * @param callable(User $actor, ?int $id): bool|class-string|array{class-string, string} $authorize
      * @param bool $scoped  Whether the channel name carries `={id}`.
      */
     public function privateChannel(string $subject, callable|string|array $authorize, bool $scoped = true): self
     {
-        $this->assertNewChannel($this->privateChannels, 'private', $subject);
-        $this->assertChannelCallback($authorize);
+        $this->assertChannelSubject($subject);
 
-        $this->privateChannels[$subject] = ['authorize' => $authorize, 'scoped' => $scoped];
+        $this->privateChannels[] = ['subject' => $subject, 'authorize' => $authorize, 'scoped' => $scoped];
 
         return $this;
     }
@@ -468,114 +445,76 @@ class Realtime implements ExtenderInterface
     /**
      * Register a presence channel, and how to decide who may subscribe to it.
      *
-     * Presence channels keep a member list and emit `member_added`/`member_removed`,
-     * so a roster needs no announce/keepalive protocol of its own. Return the member
-     * data to publish for this actor — a non-empty array, broadcast to the rest of
-     * the channel, so put only what everyone there may see — or false to refuse.
-     * An empty array is a refusal too.
+     * As {@link privateChannel()}, but its subscribers see who else is there, and who
+     * joins and leaves. The callback returns the data to show them about the actor, a
+     * non-empty array, or false to refuse. They always get the actor's user id with
+     * it, so refuse anyone who must not be identified.
      *
-     * By default the channel is scoped to one object, `presence-{subject}={id}`, and
-     * the id is passed to the callback. Pass `scoped: false` for a forum-wide roster,
-     * `presence-{subject}` with no id (the callback then gets null). A name of the
-     * other shape is refused before the callback runs, so a forum-wide channel can't
-     * be multiplied by a client appending ids to it.
+     * Guests are refused before the callback runs.
      *
-     * Guests are refused before the callback runs: the member list is keyed by user
-     * id, so there is nothing to publish for them.
+     * Keep the data small. The client sends it back over the socket, which closes on
+     * a message larger than `max-message-size` (16 KB by default).
      *
-     * Subjects and callbacks follow the same rules as {@link privateChannel()}. To
-     * add a further condition to a channel someone else registered, use
-     * {@link authorizePresenceChannel()} instead; guards stack, definitions do not.
+     * To add a condition to a channel someone else registered, use
+     * {@link authorizePresenceChannel()}.
      *
      * Example:
      *
      *   (new \Flarum\Realtime\Extend\Realtime())
-     *       ->presenceChannel('acme-readers', function (User $actor, int $discussionId): array|false {
-     *           if (! IntegerKey::fits(new Discussion, $discussionId)) {
-     *               return false;
-     *           }
+     *       ->presenceChannel('acme-room', function (User $actor): array|false {
+     *           return $actor->hasPermission('acme-room.join')
+     *               ? ['displayName' => $actor->display_name]
+     *               : false;
+     *       }, scoped: false),
      *
-     *           $discussion = Discussion::whereVisibleTo($actor)->find($discussionId);
-     *
-     *           if ($discussion === null || ! $actor->can('acme-readers.view', $discussion)) {
-     *               return false;
-     *           }
-     *
-     *           return ['displayName' => $actor->display_name];
-     *       }),
-     *
-     * @param string $subject  Channel subject, e.g. 'acme-readers'.
+     * @param string $subject  See {@link privateChannel()}.
      * @param callable(User $actor, ?int $id): (array<string, mixed>|false|null)|class-string|array{class-string, string} $authorize
      * @param bool $scoped  Whether the channel name carries `={id}`.
      */
     public function presenceChannel(string $subject, callable|string|array $authorize, bool $scoped = true): self
     {
-        $this->assertNewChannel($this->presenceChannels, 'presence', $subject);
-        $this->assertChannelCallback($authorize);
+        $this->assertChannelSubject($subject);
 
-        $this->presenceChannels[$subject] = ['authorize' => $authorize, 'scoped' => $scoped];
+        $this->presenceChannels[] = ['subject' => $subject, 'authorize' => $authorize, 'scoped' => $scoped];
 
         return $this;
     }
 
     /**
-     * Within one extender a repeated subject is a plain mistake, and catching it
-     * here surfaces it while `extend.php` is evaluated — before a second callback,
-     * possibly a more permissive one, could quietly replace the first.
+     * The auth endpoint would refuse any other subject without a word.
      */
-    private function assertNewChannel(array $registered, string $type, string $subject): void
+    protected function assertChannelSubject(string $subject): void
     {
-        if (isset($registered[$subject])) {
+        if (! preg_match('~^'.ChannelRegistry::SUBJECT_PATTERN.'\z~', $subject)) {
             throw new InvalidArgumentException(
-                "The $type channel subject \"$subject\" is already registered on this extender."
+                "The channel subject \"$subject\" must be letters, digits and hyphens, starting with a letter but not with \"encrypted-\"."
             );
         }
     }
 
     /**
-     * Checked while `extend.php` is evaluated: once the registry is being resolved,
-     * an exception would fail the authorization of every channel, not just this one.
+     * A malformed callback fails when its own channel is asked for, not here, where it
+     * would fail every channel.
      */
-    private function assertChannelCallback(callable|string|array $callback): void
+    protected function wrapChannelCallback(callable|string|array $callback, Container $container): callable
     {
-        if (is_callable($callback) || is_string($callback)) {
-            return;
-        }
+        if (is_array($callback) && ! is_callable($callback)) {
+            return function (User $actor, ?int $id) use ($callback, $container): mixed {
+                [$class, $method] = $callback;
 
-        if (! array_is_list($callback) || count($callback) !== 2 || ! is_string($callback[0]) || ! is_string($callback[1])) {
-            throw new InvalidArgumentException('A channel callback must be callable, an invokable class name, or a [class, method] pair.');
-        }
-    }
-
-    /**
-     * Turn an invokable class name or a `[class-string, method]` pair into a
-     * callable, resolving the class through the container only when the channel is
-     * first authorized.
-     */
-    private function resolveChannelCallback(callable|string|array $callback, Container $container): callable
-    {
-        if (is_callable($callback)) {
-            return $callback;
-        }
-
-        if (is_array($callback)) {
-            [$class, $method] = $callback;
-
-            return function (mixed ...$args) use ($container, $class, $method): mixed {
-                return $container->make($class)->$method(...$args);
+                return $container->make($class)->$method($actor, $id);
             };
         }
 
-        return function (mixed ...$args) use ($container, $callback): mixed {
-            return $container->make($callback)(...$args);
-        };
+        return ContainerUtil::wrapCallback($callback, $container);
     }
 
     /**
      * Register a callback to authorize access to a presence channel.
      *
-     * The callback receives the actor and the channel subject name (the part
-     * after `presence-`, e.g. `'online'` for `presence-online`). Return
+     * The callback receives the actor, the channel subject name (the part
+     * after `presence-`, e.g. `'online'` for `presence-online`) and the id of the
+     * object the channel is scoped to, or null if it is forum-wide. Return
      * `false` to deny; any other return value (including `null`) is treated as
      * a pass. All registered callbacks for the channel must pass before the
      * authentication response is issued.
@@ -593,7 +532,7 @@ class Realtime implements ExtenderInterface
      *       ]),
      *
      * @param string $channel  Channel subject name, e.g. 'online'.
-     * @param callable(User $actor, string $channel): bool $callback
+     * @param callable(User $actor, string $channel, ?int $id): bool $callback
      */
     public function authorizePresenceChannel(string $channel, callable $callback): self
     {

@@ -14,15 +14,8 @@ use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
+use Psr\Log\NullLogger;
 
-/**
- * The registry decides who may subscribe to a channel, so it has to fail closed:
- * an unregistered subject, a callback that refuses, and a callback that returns
- * something other than a clear "yes" must all be refusals.
- *
- * The complementary integration test (ExtensionChannelAuthTest) drives the same
- * rules through the HTTP endpoint with real permissions.
- */
 final class ChannelRegistryTest extends TestCase
 {
     private ChannelRegistry $registry;
@@ -31,7 +24,7 @@ final class ChannelRegistryTest extends TestCase
     {
         parent::setUp();
 
-        $this->registry = new ChannelRegistry;
+        $this->registry = new ChannelRegistry(new NullLogger);
     }
 
     private function actor(): User
@@ -125,12 +118,6 @@ final class ChannelRegistryTest extends TestCase
         $this->assertNull($seen);
     }
 
-    /**
-     * `presence-online` is forum-wide. Before channels declared their shape, the
-     * optional id in the presence pattern let a client sign `presence-online=1`,
-     * `presence-online=2`, … — as many forum-wide-style rosters as it liked, each
-     * publishing the member's display name.
-     */
     #[Test]
     public function a_forum_wide_channel_refuses_an_id(): void
     {
@@ -174,11 +161,6 @@ final class ChannelRegistryTest extends TestCase
         $this->assertFalse($this->registry->accepts(ChannelRegistry::PRIVATE, 'scoped', 1));
     }
 
-    /**
-     * The old controller refused a falsy payload. A presence callback returning `[]`
-     * or `true` is far more likely a botched "no" than a deliberate "yes, publish
-     * nothing", so neither admits the actor.
-     */
     #[Test]
     public function presence_admits_only_a_non_empty_array(): void
     {
@@ -201,13 +183,11 @@ final class ChannelRegistryTest extends TestCase
     }
 
     /**
-     * A second registration overwriting the first would give one extension's
-     * channel another extension's permissions; throwing would break every channel,
-     * since the registry is only built on the first websocket auth request. So the
-     * clash fails closed for that subject alone, and is logged.
+     * The registry is built for every auth request, so it's only logged for the
+     * channel in question.
      */
     #[Test]
-    public function a_subject_registered_twice_refuses_everyone_and_is_logged(): void
+    public function a_subject_registered_twice_refuses_everyone_and_is_logged_when_asked_for(): void
     {
         $logger = new class extends AbstractLogger {
             public array $errors = [];
@@ -223,9 +203,10 @@ final class ChannelRegistryTest extends TestCase
         $registry->addPrivate('acme', fn (): bool => true);
         $registry->addPrivate('other', fn (): bool => true);
 
-        $this->assertFalse($registry->authorizePrivate('acme', $this->actor(), 1));
         $this->assertTrue($registry->authorizePrivate('other', $this->actor(), 1));
+        $this->assertSame([], $logger->errors);
 
+        $this->assertFalse($registry->authorizePrivate('acme', $this->actor(), 1));
         $this->assertCount(1, $logger->errors);
         $this->assertSame('error', $logger->errors[0][0]);
         $this->assertStringContainsString('"acme"', $logger->errors[0][1]);

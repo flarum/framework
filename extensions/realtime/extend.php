@@ -45,8 +45,6 @@ return [
     (new Extend\Routes('api'))
         ->post('/websocket/auth', 'websocket.auth', Websocket\Api\AuthController::class),
 
-    // Realtime's own channels, registered through the same extender an extension
-    // would use. See Websocket\Api\DefaultChannels for what each one requires.
     // Channels are scoped to one object (`={id}`) unless marked `scoped: false`.
     (new RealtimeExtender())
         ->privateChannel('user', [Websocket\Api\DefaultChannels::class, 'user'])

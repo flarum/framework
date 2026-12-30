@@ -25,10 +25,10 @@ class PresenceChannelAuthorizer
      * Run all registered guards for the given channel.
      * Returns false if any guard explicitly returns false; true otherwise.
      */
-    public function authorize(string $channel, User $actor): bool
+    public function authorize(string $channel, User $actor, ?int $id = null): bool
     {
         foreach ($this->guards[$channel] ?? [] as $guard) {
-            if ($guard($actor, $channel) === false) {
+            if ($guard($actor, $channel, $id) === false) {
                 return false;
             }
         }
