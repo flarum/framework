@@ -43,6 +43,12 @@ export default class CorePanel extends Component<CoreAttrs> {
     confirmUpdate(): void;
     confirmNightly(): void;
     summary(): JSX.Element | null;
+    /** What may stop or break the update without blocking it. With any of these, the pre-flight is no all-clear. */
+    warningItems(p: Preflight): ItemList<Mithril.Children>;
+    packagesWarning(intro: Mithril.Children, packages: {
+        package: string;
+        note: Mithril.Children;
+    }[]): JSX.Element;
     rows(): JSX.Element | null;
     blocked(): number;
     /**

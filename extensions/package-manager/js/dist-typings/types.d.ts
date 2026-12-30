@@ -160,6 +160,11 @@ export interface Preflight {
     blocked: number;
     updating: number;
     overrides?: CoreOverride[];
+    /** Flarum's own packages that composer.json keeps older than the target. */
+    heldBack?: {
+        package: string;
+        constraint: string;
+    }[];
 }
 export interface CorePayload {
     current: string;
