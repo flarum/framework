@@ -36,7 +36,8 @@ use Flarum\ExtensionManager\Work\UpdateCheck;
  *     is now, before anything is raised.
  *   - **The site's own spelling is kept.** A forum that writes `v0.3.1` gets
  *     `v0.3.2`, not `0.3.2`: a constraint that changes shape reads as something
- *     nobody did on purpose.
+ *     nobody did on purpose. Only the `=` of `=0.3.1` goes, which says nothing
+ *     the version alone doesn't.
  *
  * Asking is separate from allowing. This says what COULD be raised; the caller
  * still has to have been given permission — `repin: true` from the screen, or
@@ -74,6 +75,7 @@ class Repin
 
         foreach ($this->pinned($packages) as $package => $constraint) {
             $to = $available[$package]['to'] ?? null;
+            $pin = ltrim($constraint, '= ');
 
             /*
              * Only a target NEWER than the pin. The check is saved when it
@@ -81,7 +83,7 @@ class Repin
              * to v1.21.3 it still said "→ v1.21.3": --repin "raised" v1.21.3 to
              * v1.21.3 and the run moved nothing (live box, 2026-10-13).
              */
-            if (! is_string($to) || version_compare(ltrim($to, 'v'), ltrim($constraint, 'v'), '<=')) {
+            if (! is_string($to) || version_compare(ltrim($to, 'v'), ltrim($pin, 'v'), '<=')) {
                 continue;
             }
 
@@ -95,7 +97,7 @@ class Repin
 
             $out[$package] = [
                 'from' => $constraint,
-                'to' => str_starts_with($constraint, 'v') && ! str_starts_with($to, 'v') ? 'v'.$to : $to,
+                'to' => str_starts_with($pin, 'v') && ! str_starts_with($to, 'v') ? 'v'.$to : $to,
             ];
         }
 
@@ -117,22 +119,57 @@ class Repin
     {
         $require = (array) ($this->readJson($this->composerJsonPath)['require'] ?? []);
         $refused = $this->newerCore($packages)['conflict'] ?? [];
+        $held = $this->held($packages);
         $out = [];
 
         foreach ($packages as $package) {
             $constraint = $require[$package] ?? null;
 
-            // An exact version, and nothing with a range operator anywhere in it.
-            if (! is_string($constraint) || ! preg_match('/^v?\d+\.\d+\.\d+/', $constraint) || preg_match('/[\^~*|]|\s-\s/', $constraint)) {
+            // One of the refused packages that isn't held moves to the version it is pinned to.
+            if (is_string($constraint) && self::isExact($constraint) && (! isset($refused[$package]) || isset($held[$package]))) {
+                $out[$package] = $constraint;
+            }
+        }
+
+        return $out;
+    }
+
+    /** An exact version (`1.2.3`, `v1.2.3`, `=1.2.3`), and nothing with a range operator anywhere in it. */
+    public static function isExact(string $constraint): bool
+    {
+        return preg_match('/^(==?\s*)?v?\d+\.\d+\.\d+/', $constraint) === 1 && ! preg_match('/[\^~*|]|\s-\s/', $constraint);
+    }
+
+    /**
+     * When Flarum is updated: the packages the newer one refuses which
+     * composer.json, in `require` or `require-dev`, keeps from the release
+     * that goes with it.
+     *
+     * Only those in pinned() as well can be raised. A range is somebody's
+     * decision, and a run writes nothing to `require-dev`.
+     *
+     * @param list<string> $packages
+     * @return array<string,string> package => what composer.json requires
+     */
+    public function held(array $packages): array
+    {
+        $core = $this->newerCore($packages);
+        $rule = StabilityRule::fromComposerJson($this->composerJsonPath);
+        $out = [];
+
+        foreach ($core['conflict'] ?? [] as $package => $refused) {
+            $constraint = $rule->requirement($package);
+            $to = $core['along'][$package] ?? null;
+
+            // Without a release to go to, changing the requirement would not help.
+            if ($constraint === null || ($to === null && array_key_exists($package, $core['along'] ?? []))) {
                 continue;
             }
 
-            // Raised by hand already, to a release the newer Flarum accepts: updating moves it there.
-            if (isset($refused[$package]) && ! CoreUpgrade::refuses($refused[$package], $constraint)) {
-                continue;
+            // An exact version is judged by itself: somebody may have raised it already, to another release that fits.
+            if (self::isExact($constraint) ? CoreUpgrade::refuses($refused, ltrim($constraint, '= ')) : $to !== null && ! $rule->admits($package, $to)) {
+                $out[$package] = $constraint;
             }
-
-            $out[$package] = $constraint;
         }
 
         return $out;
@@ -161,7 +198,7 @@ class Repin
      * @param list<string> $packages
      * @return array<string,mixed>
      */
-    protected function newerCore(array $packages): array
+    public function newerCore(array $packages): array
     {
         return in_array('flarum/core', $packages, true)
             ? (array) ($this->updates->current(dirname($this->composerJsonPath).'/composer.lock')['updates']['flarum/core'] ?? [])

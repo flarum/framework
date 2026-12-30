@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Work;
 
 use Flarum\ExtensionManager\Config\JsonFile;
+use Flarum\ExtensionManager\Plan\Repin;
 use Flarum\Locale\TranslatorInterface;
 
 /**
@@ -91,8 +92,8 @@ class PinnedRequirements
         foreach ($this->requested as $package) {
             $constraint = $require[$package] ?? null;
 
-            // Exactly one version. A range genuinely can be at its newest already.
-            if (is_string($constraint) && preg_match('/^v?\d+\.\d+\.\d+/', $constraint) && ! preg_match('/[\^~*|]|\s-\s/', $constraint)) {
+            // A range genuinely can be at its newest already.
+            if (is_string($constraint) && Repin::isExact($constraint)) {
                 $pinned[] = $this->translator->trans('flarum-extension-manager.api.composer.pinned_to', ['package' => $package, 'constraint' => $constraint]);
             }
         }

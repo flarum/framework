@@ -189,7 +189,7 @@ describe('grid ordering', () => {
 
 describe('a requirement that admits exactly one version', () => {
   it('recognises an exact pin', () => {
-    for (const c of ['3.5.1', 'v0.3.1', '1.0.0', '2.14.3']) {
+    for (const c of ['3.5.1', 'v0.3.1', '1.0.0', '2.14.3', '=3.5.1', '== v3.5.1']) {
       expect(isExactPin(c)).toBe(true);
     }
   });

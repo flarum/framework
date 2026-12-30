@@ -15,6 +15,7 @@ use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\PinnedRequirements;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
@@ -147,7 +148,45 @@ final class RepinTest extends TestCase
         $this->assertSame(['flarum/tags' => 'v2.1.1'], $this->repinFor(['flarum/tags'], ['repin' => true], $pins, $updates));
 
         $repin = new Repin($this->dir.'/composer.json', new UpdateCheck($this->dir.'/extension-manager/updates.json', new \GuzzleHttp\Client()));
-        $this->assertSame(['flarum/tags', 'acme/none'], array_keys($repin->pinned(['flarum/core', ...array_keys($pins)])), 'one raised by hand is no longer in the way');
+        $this->assertSame(['flarum/tags' => 'v2.1.0'], $repin->pinned(['flarum/core', ...array_keys($pins)]), 'not one raised by hand, nor one without a release to raise it to');
+    }
+
+    /** Whatever leaves out the release that goes with the newer core is in the way. Only an exact version in `require` can be raised. */
+    #[TestWith(['v2.1.1', 'v2.1.2'])]
+    #[TestWith(['=2.1.1', '2.1.2'])]
+    #[TestWith(['=v2.1.1', 'v2.1.2'])]
+    #[TestWith(['v2.1.1', null, 'require-dev'])]
+    #[TestWith(['>=2.1.0 <2.1.2', null])]
+    #[TestWith(['~2.1.0 !=2.1.2', null, 'require-dev'])]
+    public function test_a_requirement_that_leaves_out_the_release_for_the_newer_core_holds_the_package(string $requirement, ?string $raised, string $section = 'require'): void
+    {
+        $repin = $this->beforeANewerCore([$section => ['flarum/tags' => $requirement]]);
+
+        $this->assertSame(['flarum/tags' => $requirement], $repin->held(['flarum/core', 'flarum/tags']));
+        $this->assertSame($raised === null ? [] : ['flarum/tags' => $raised], $repin->targetsFor(['flarum/core', 'flarum/tags']));
+        $this->assertSame([], $repin->held(['flarum/tags']), 'only together with Flarum');
+    }
+
+    /** The last two are not the newest release, and were chosen by somebody. */
+    #[TestWith(['^2.1'])]
+    #[TestWith(['*'])]
+    #[TestWith(['self.version'])]
+    #[TestWith(['v2.1.3'])]
+    #[TestWith(['=2.1.3'])]
+    public function test_a_requirement_that_admits_the_release_or_cannot_be_read_holds_nothing(string $requirement): void
+    {
+        $repin = $this->beforeANewerCore(['require' => ['flarum/tags' => $requirement]]);
+
+        $this->assertSame([], $repin->held(['flarum/core', 'flarum/tags']));
+        $this->assertSame([], $repin->pinned(['flarum/core', 'flarum/tags']));
+    }
+
+    /** What an update says when nothing moved names the same exact versions. */
+    public function test_nothing_moved_names_a_pin_written_with_an_equals_sign(): void
+    {
+        file_put_contents($this->dir.'/composer.json', json_encode(['require' => ['a/pinned' => '=1.0.0', 'a/range' => '^1.0']]));
+
+        $this->assertStringContainsString('a/pinned is pinned to =1.0.0', (new PinnedRequirements(EnglishTranslator::make(), $this->dir.'/composer.json', ['a/pinned', 'a/range']))->whyNothingMoved());
     }
 
     public function test_nothing_is_raised_unless_it_was_asked_for(): void
@@ -323,6 +362,18 @@ final class RepinTest extends TestCase
         $reflection->getProperty('updates')->setValue($controller, new UpdateCheck($this->dir.'/extension-manager/updates.json', new \GuzzleHttp\Client()));
 
         return $reflection->getMethod('repinFor')->invoke($controller, $packages, $body, 'update');
+    }
+
+    /** @param array<string,array<string,string>> $composerJson */
+    private function beforeANewerCore(array $composerJson): Repin
+    {
+        file_put_contents($this->dir.'/composer.json', json_encode($composerJson));
+        file_put_contents($this->dir.'/composer.lock', json_encode(['packages' => [['name' => 'flarum/core', 'version' => 'v2.1.1'], ['name' => 'flarum/tags', 'version' => 'v2.1.1']]]));
+        file_put_contents($this->dir.'/extension-manager/updates.json', json_encode(['checkedAt' => time(), 'updates' => [
+            'flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2', 'conflict' => ['flarum/tags' => '<2.1.2'], 'along' => ['flarum/tags' => '2.1.2']],
+        ]]));
+
+        return new Repin($this->dir.'/composer.json', new UpdateCheck($this->dir.'/extension-manager/updates.json', new \GuzzleHttp\Client()));
     }
 
     /** @return array<string,mixed> the composer.json as it is left */

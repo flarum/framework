@@ -9,14 +9,14 @@
 
 namespace Flarum\ExtensionManager\Tests\integration\api;
 
+use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Testing\FakeHttp;
 use Flarum\ExtensionManager\Work\WorkDir;
-use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Testing\integration\TestCase;
-use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Updating Flarum from the admin page when the newer one refuses an installed
@@ -24,24 +24,7 @@ use PHPUnit\Framework\Attributes\Test;
  */
 class FlarumUpdateTest extends TestCase
 {
-    /** @var list<string> */
-    protected array $written = [];
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->extension('flarum-extension-manager');
-    }
-
-    protected function tearDown(): void
-    {
-        foreach ($this->written as $path) {
-            is_dir($path) ? (new Filesystem)->deleteDirectory($path) : @unlink($path);
-        }
-
-        parent::tearDown();
-    }
+    use WritesForumFiles;
 
     #[Test]
     public function the_preflight_says_what_happens_to_an_extension_the_newer_flarum_refuses(): void
@@ -61,18 +44,27 @@ class FlarumUpdateTest extends TestCase
     {
         $this->forum(['flarum/core' => '^2.1', 'flarum/tags' => 'v2.1.1']);
 
-        $this->assertSame(['ready', 'ready'], array_column($this->preflight('2.1.3')['verdicts'], 'state'));
+        $preflight = $this->preflight('2.1.3');
+
+        $this->assertSame(['ready', 'ready'], array_column($preflight['verdicts'], 'state'));
+        $this->assertFalse($preflight['repin']);
     }
 
+    /** Only an exact version in `require` is one that --repin raises. */
     #[Test]
-    public function the_preflight_names_the_exact_version_that_holds_a_refused_extension(): void
+    #[TestWith(['v2.1.1', 'require', true])]
+    #[TestWith(['=2.1.1', 'require', true])]
+    #[TestWith(['>=2.1.0 <2.1.2', 'require', false])]
+    #[TestWith(['v2.1.1', 'require-dev', false])]
+    public function the_preflight_names_the_requirement_that_holds_a_refused_extension(string $requirement, string $section, bool $repin): void
     {
-        $this->forum(['flarum/core' => '^2.1', 'flarum/tags' => 'v2.1.1']);
+        $this->forum([]);
+        $this->write($this->paths()->base.'/composer.json', [$section => ['flarum/tags' => $requirement]]);
 
         $preflight = $this->preflight('v2.1.2');
 
-        $this->assertSame(1, $preflight['blocked']);
-        $this->assertSame(['flarum/tags', 'blocked', 'v2.1.1'], [$preflight['verdicts'][0]['package'], $preflight['verdicts'][0]['state'], $preflight['verdicts'][0]['pinned']]);
+        $this->assertSame([1, $repin], [$preflight['blocked'], $preflight['repin']]);
+        $this->assertSame(['flarum/tags', 'blocked', $requirement], [$preflight['verdicts'][0]['package'], $preflight['verdicts'][0]['state'], $preflight['verdicts'][0]['held']]);
     }
 
     #[Test]
@@ -81,6 +73,24 @@ class FlarumUpdateTest extends TestCase
         $this->forum(['flarum/core' => '^2.1', 'flarum/tags' => '^2.1']);
 
         $this->assertSame(['flarum/core', 'flarum/tags'], $this->start(['packages' => ['flarum/core']])->requested());
+    }
+
+    /** A worker killed after Composer wrote the new lock leaves one that says both have moved. */
+    #[Test]
+    public function what_goes_along_is_read_from_the_lock_a_cut_off_run_gets_back(): void
+    {
+        $this->forum(['flarum/core' => '^2.1', 'flarum/tags' => '^2.1']);
+        $lock = $this->paths()->base.'/composer.lock';
+        $runs = $this->app()->getContainer()->make(RunStore::class);
+        $runs->save(Run::start('cut-off', time() - 120)->enteredPhase('apply', time() - 30)->failed('the worker stopped', 'queue worker', time() - 30, 'failed'));
+
+        $old = (array) json_decode((string) file_get_contents($lock), true);
+        $this->write($runs->dir().'/cut-off/composer.lock.before', $old);
+        $this->write($lock, ['packages' => array_map(fn (array $package): array => ['version' => 'v2.1.2'] + $package, $old['packages'])]);
+        touch($lock, time() - 60);
+
+        $this->assertSame(['flarum/core', 'flarum/tags'], $this->start(['packages' => ['flarum/core']])->requested());
+        $this->assertSame($old, json_decode((string) file_get_contents($lock), true));
     }
 
     /** The branch is not the release the update check found. */
@@ -138,18 +148,5 @@ class FlarumUpdateTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
 
         return new WorkDir($container->make(TranslatorInterface::class), $this->paths()->storage, json_decode((string) $response->getBody(), true)['run']['id']);
-    }
-
-    protected function paths(): Paths
-    {
-        return $this->app()->getContainer()->make(Paths::class);
-    }
-
-    /** @param array<string,mixed> $contents */
-    protected function write(string $path, array $contents): void
-    {
-        (new Filesystem)->ensureDirectoryExists(dirname($path));
-        file_put_contents($path, json_encode($contents));
-        $this->written[] = $path;
     }
 }

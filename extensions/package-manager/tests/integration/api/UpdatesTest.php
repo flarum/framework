@@ -11,31 +11,12 @@ namespace Flarum\ExtensionManager\Tests\integration\api;
 
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
-use Flarum\Foundation\Paths;
 use Flarum\Testing\integration\TestCase;
-use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\Test;
 
 class UpdatesTest extends TestCase
 {
-    /** @var list<string> */
-    protected array $written = [];
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->extension('flarum-extension-manager');
-    }
-
-    protected function tearDown(): void
-    {
-        foreach ($this->written as $path) {
-            is_dir($path) ? (new Filesystem)->deleteDirectory($path) : @unlink($path);
-        }
-
-        parent::tearDown();
-    }
+    use WritesForumFiles;
 
     #[Test]
     public function it_names_what_is_out_of_date_and_leaves_out_the_rest(): void
@@ -89,17 +70,5 @@ class UpdatesTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
 
         return json_decode((string) $response->getBody(), true);
-    }
-
-    protected function paths(): Paths
-    {
-        return $this->app()->getContainer()->make(Paths::class);
-    }
-
-    protected function write(string $path, array $contents): void
-    {
-        (new Filesystem)->ensureDirectoryExists(dirname($path));
-        file_put_contents($path, json_encode($contents));
-        $this->written[] = $path;
     }
 }

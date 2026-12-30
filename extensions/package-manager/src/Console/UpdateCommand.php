@@ -145,9 +145,6 @@ class UpdateCommand extends AbstractCommand
             }
         }
 
-        $asked = $named;
-        $named = $this->withRefused($asked);
-
         if ($named === []) {
             $this->error('Name at least one package as vendor/name, or pass --all.');
 
@@ -193,27 +190,67 @@ class UpdateCommand extends AbstractCommand
             return 1;
         }
 
+        try {
+            $this->starter->settle();
+        } catch (RefusedException $e) {
+            $this->error($e->getMessage());
+
+            return 1;
+        }
+
+        $lock = $this->paths->base.'/composer.lock';
+        $asked = $named;
+        $named = $this->updates->withRefused($asked, $lock);
         $repinner = new Repin($this->paths->base.'/composer.json', $this->updates);
         $pins = $repinner->pins($named);
 
-        if (array_diff_key($repinner->pinned($named), $pins) !== []) {
-            /*
-             * A pin with no newer version in the stored check. Straight
-             * after a release the check still predates it, so --repin had
-             * nothing to raise to: the run went through every step, said
-             * "Done." and moved nothing (live box, 2026-10-13, v1.21.2). Ask
-             * again before deciding; refuse if there is still nothing newer.
-             */
-            $this->info('The last check knows of nothing newer for '
-                .implode(', ', array_keys(array_diff_key($repinner->pinned($named), $pins))).', so checking again first.');
+        /*
+         * A pin with no newer version in the stored check. Straight
+         * after a release the check still predates it, so --repin had
+         * nothing to raise to: the run went through every step, said
+         * "Done." and moved nothing (live box, 2026-10-13, v1.21.2). Ask
+         * again before deciding; refuse if there is still nothing newer.
+         */
+        $unknown = [...array_keys(array_diff_key($repinner->pinned($named), $pins)), ...$this->withoutRelease($repinner->newerCore($asked))];
+
+        // What has to move with Flarum is only known for a newer one the check found.
+        $withFlarum = in_array('flarum/core', $asked, true);
+
+        if ($withFlarum && $repinner->newerCore($asked) === []) {
+            $unknown[] = 'flarum/core';
+        }
+
+        if ($unknown !== [] || ($withFlarum && $this->updates->isStale())) {
+            $this->info(($unknown === [] ? 'The last check is no longer fresh' : 'The last check knows of nothing newer for '.implode(', ', array_unique($unknown))).', so checking again first.');
             $this->recheck();
-            // It can have found a newer Flarum, which refuses other packages.
-            $named = $this->withRefused($asked);
+            $named = $this->updates->withRefused($asked, $lock);
             $pins = $repinner->pins($named);
+
+            if (($silent = array_intersect($named, (array) ($this->updates->cached()['unreachable'] ?? []))) !== []) {
+                $this->info('Could not ask about '.implode(', ', $silent).', so going by what was known before.');
+            }
         }
 
         if (($along = array_diff($named, $asked)) !== []) {
             $this->info('The newer Flarum does not work with the installed version of '.implode(', ', $along).', so that has to move with it.');
+        }
+
+        if (($reasons = $this->whyFlarumStays($repinner, $named)) !== []) {
+            foreach ($reasons as $reason) {
+                $this->error($reason);
+            }
+
+            $others = array_values(array_diff($asked, ['flarum/core']));
+
+            if (! $all || $others === []) {
+                $this->error('Nothing was started.');
+
+                return 1;
+            }
+
+            $this->info('Flarum stays as it is. Updating the others.');
+            $named = $others;
+            $pins = $repinner->pins($named);
         }
 
         if (($stuck = array_diff_key($repinner->pinned($named), $pins)) !== []) {
@@ -266,16 +303,39 @@ class UpdateCommand extends AbstractCommand
     }
 
     /**
-     * Flarum is named together with the installed packages the newer one refuses.
+     * The packages a newer Flarum refuses for which no release is known that
+     * goes with it: there is none, or they could not be asked about.
      *
-     * @param list<string> $packages
+     * @param array<string,mixed> $newerCore
      * @return list<string>
      */
-    protected function withRefused(array $packages): array
+    protected function withoutRelease(array $newerCore): array
     {
-        return in_array('flarum/core', $packages, true)
-            ? array_values(array_unique([...$packages, ...$this->updates->refusedByNewerCore($this->paths->base.'/composer.lock')]))
-            : $packages;
+        return array_values(array_diff(array_keys($newerCore['conflict'] ?? []), array_keys(array_filter($newerCore['along'] ?? []))));
+    }
+
+    /**
+     * What Composer would answer with "Nothing to update": a package the newer
+     * Flarum refuses has no release for it, or composer.json leaves that out.
+     *
+     * @param list<string> $named
+     * @return list<string>
+     */
+    protected function whyFlarumStays(Repin $repinner, array $named): array
+    {
+        $along = $repinner->newerCore($named)['along'] ?? [];
+        $reasons = [];
+
+        foreach (array_keys($along, null, true) as $package) {
+            $reasons[] = "There is no release of $package yet that works with the newer Flarum.";
+        }
+
+        foreach (array_diff_key($repinner->held($named), $repinner->pinned($named)) as $package => $constraint) {
+            $reasons[] = "composer.json requires $package at $constraint, which leaves out ".($along[$package] ?? 'what works with the newer Flarum')
+                .'. --repin only raises an exact version under "require", so that has to be changed by hand.';
+        }
+
+        return $reasons;
     }
 
     /**

@@ -174,8 +174,8 @@ export interface CoreRow {
   to: string | null;
   /** The versions of it that the newer Flarum refuses, when the installed one is among them. */
   refused?: string;
-  /** The exact version composer.json holds a refused one at, when that is what stops it. */
-  pinned?: string | null;
+  /** What composer.json requires of a refused one, when that leaves out the release it could move to. */
+  held?: string | null;
 }
 
 export interface CoreOverride {
@@ -190,6 +190,8 @@ export interface Preflight {
   blocked: number;
   updating: number;
   overrides?: CoreOverride[];
+  /** Whether --repin on the command line can raise everything that is held. */
+  repin?: boolean;
 }
 
 export interface CorePayload {

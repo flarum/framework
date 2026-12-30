@@ -169,7 +169,7 @@ export function isExactPin(constraint: string | null | undefined): boolean {
   if (!constraint) return false;
   if (/[\^~*|]|\s-\s/.test(constraint)) return false;
 
-  return /^v?\d+\.\d+\.\d+/.test(constraint);
+  return /^(==?\s*)?v?\d+\.\d+\.\d+/.test(constraint);
 }
 
 /**

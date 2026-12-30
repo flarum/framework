@@ -13,6 +13,7 @@ import DiscoverTab from '../../../src/admin/components/DiscoverTab';
 import HistoryTab from '../../../src/admin/components/HistoryTab';
 import ExtensionManagerPage from '../../../src/admin/components/ExtensionManagerPage';
 import InstalledTab from '../../../src/admin/components/InstalledTab';
+import type { CoreRow } from '../../../src/admin/types';
 import { alertOnce } from '../../../src/admin/errors';
 import { reloadAfter } from '../../../src/admin/runState';
 
@@ -146,9 +147,9 @@ describe('the core Update button', () => {
   });
 
   /** The panel after the server's pre-flight has answered with one extension the newer Flarum refuses. */
-  const refusing = async (row: object, onbegin: (p: string[]) => void = () => {}) => {
+  const refusing = async (row: Pick<CoreRow, 'state'> & Partial<CoreRow>, onbegin: (p: string[]) => void = () => {}, repin = false) => {
     const out = mq(CorePanel, { starting: false, checkedAt: 1, onbegin, onnightly: () => {} });
-    const verdict: any = { package: 'flarum/tags', installed: 'v2.1.1', requires: '^2.1.1', to: null, refused: '<2.1.2', pinned: null, ...row };
+    const verdict: CoreRow = { package: 'flarum/tags', installed: 'v2.1.1', requires: '^2.1.1', to: null, refused: '<2.1.2', held: null, ...row };
 
     calls[0].resolve({ current: '2.1.1', newest: { from: 'v2.1.1', to: 'v2.1.2' }, preflight: null });
     await flush();
@@ -159,6 +160,7 @@ describe('the core Update button', () => {
         pending: [],
         blocked: verdict.state === 'blocked' ? 1 : 0,
         updating: verdict.state === 'needs-update' ? 1 : 0,
+        repin,
       },
     });
     await flush();
@@ -181,14 +183,22 @@ describe('the core Update button', () => {
     expect(updateButton(out).disabled).toBe(true);
   });
 
-  test('says so when an exact version in composer.json is what stops it', async () => {
-    const out = await refusing({ state: 'blocked', to: 'v2.1.2', pinned: 'v2.1.1' });
+  test('names what composer.json requires when that stops it, and the command only where it can raise that', async () => {
+    const out = await refusing({ state: 'blocked', to: 'v2.1.2', held: '>=2.1.0 <2.1.2' });
 
-    out.should.contain('composer.json requires 1 package at an exact version');
-    out.should.contain('pinned to v2.1.1 — this Flarum refuses <2.1.2');
+    out.should.contain('What composer.json requires of 1 package leaves out the release that works with Flarum v2.1.2');
+    out.should.contain('composer.json requires >=2.1.0 <2.1.2 — this Flarum refuses <2.1.2');
     out.should.not.contain('has no release');
+    out.should.not.contain('--repin');
     out.should.not.have('.Alert--success');
     expect(updateButton(out).disabled).toBe(true);
+
+    calls = [];
+    const pinned = await refusing({ state: 'blocked', to: 'v2.1.2', held: 'v2.1.1' }, () => {}, true);
+
+    // One element for each word, which the stylesheet keeps in one piece.
+    expect(pinned.find('.ExtensionManager-command')[0].textContent).toBe('php flarum extension-manager:update flarum/core --repin');
+    expect(pinned.find('.ExtensionManager-command span').map((e: Element) => e.textContent)).toContain('--repin');
   });
 
   test('lists a refused extension that could not be checked, and does not say all is well', async () => {

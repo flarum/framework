@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Config;
 
+use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
 
 /**
@@ -37,11 +38,13 @@ class StabilityRule
     /**
      * @param array<string,int> $flags package => the least stable rank its
      *                                 own requirement allows
+     * @param array<string,string> $requires package => its root requirement
      */
     public function __construct(
         protected int $minimum = 0,
         protected array $flags = [],
         protected bool $preferStable = false,
+        protected array $requires = [],
     ) {
     }
 
@@ -57,7 +60,28 @@ class StabilityRule
         $minimum = self::RANK[VersionParser::normalizeStability((string) ($data['minimum-stability'] ?? 'stable'))] ?? 0;
         $requires = array_merge((array) ($data['require'] ?? []), (array) ($data['require-dev'] ?? []));
 
-        return new self($minimum, self::flags($requires, $minimum), (bool) ($data['prefer-stable'] ?? false));
+        return new self(
+            $minimum,
+            self::flags($requires, $minimum),
+            (bool) ($data['prefer-stable'] ?? false),
+            array_change_key_case(array_filter($requires, is_string(...)))
+        );
+    }
+
+    /** What composer.json itself requires of a package, `require-dev` included. */
+    public function requirement(string $package): ?string
+    {
+        return $this->requires[strtolower($package)] ?? null;
+    }
+
+    /** Whether that requirement admits this version. One that can't be read is left to Composer. */
+    public function admits(string $package, string $version): bool
+    {
+        try {
+            return Semver::satisfies($version, $this->requirement($package) ?? '*');
+        } catch (\UnexpectedValueException) {
+            return true;
+        }
     }
 
     public function allows(string $package, string $version): bool

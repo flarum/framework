@@ -56,9 +56,7 @@ class RunStarter
             throw new InvalidArgumentException('A run needs the names of its packages, as vendor/name.');
         }
 
-        if (($refusal = $this->checks->refusal()) !== null) {
-            throw new RefusedException($refusal, 'host_check_refused');
-        }
+        $this->refuseIfAHostCheckDoes();
 
         $run = $this->locked(function () use ($packages, $mode, $repin, $actor): Run {
             $this->refuseUnlessClear();
@@ -70,6 +68,26 @@ class RunStarter
         $this->announcer->started($run, $actor);
 
         return $run;
+    }
+
+    /**
+     * Puts back what a run that was cut off left in composer.json and
+     * composer.lock, for a caller that reads them to decide what to start.
+     * start() does the same, but by then that has been decided.
+     *
+     * @throws RefusedException for whatever start() would refuse
+     */
+    public function settle(): void
+    {
+        $this->refuseIfAHostCheckDoes();
+        $this->locked($this->refuseUnlessClear(...));
+    }
+
+    protected function refuseIfAHostCheckDoes(): void
+    {
+        if (($refusal = $this->checks->refusal()) !== null) {
+            throw new RefusedException($refusal, 'host_check_refused');
+        }
     }
 
     /**

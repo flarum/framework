@@ -628,11 +628,13 @@ final class UpdateCheckTest extends TestCase
         $found = $check->refresh($installed)['updates'];
 
         $this->assertArrayNotHasKey('flarum/tags', $found, 'not offered by itself: it needs the newer core');
-        $this->assertSame(['flarum/tags'], $check->refusedByNewerCore($base.'/composer.lock'));
+        $this->assertSame(['flarum/core', 'flarum/tags'], $check->withRefused(['flarum/core', 'flarum/tags'], $base.'/composer.lock'));
+        $this->assertSame(['fof/pwa', 'flarum/core', 'flarum/tags'], $check->withRefused(['fof/pwa', 'flarum/core'], $base.'/composer.lock'));
+        $this->assertSame(['fof/pwa'], $check->withRefused(['fof/pwa'], $base.'/composer.lock'), 'only together with Flarum');
 
         // Moved: nothing is left to take along.
         $after = $this->site(['require' => ['flarum/core' => '^2.0']], ['flarum/core' => 'v2.1.2', 'flarum/tags' => 'v2.1.2']);
-        $this->assertSame([], $check->refusedByNewerCore($after.'/composer.lock'));
+        $this->assertSame(['flarum/core'], $check->withRefused(['flarum/core'], $after.'/composer.lock'));
     }
 
     /** Flarum's own answer can come before or after the others'. */
@@ -696,7 +698,25 @@ final class UpdateCheckTest extends TestCase
         // Saved by a version that did not work it out.
         $this->assertSame([], $save(['conflict' => $conflict])->current($lock)['updates']['flarum/core']['along']);
         $this->assertSame(['from' => 'v2.1.1', 'to' => 'v2.1.2'], $save([])->current($lock)['updates']['flarum/core']);
-        $this->assertSame([], $save([])->refusedByNewerCore($lock));
+        $this->assertSame(['flarum/core'], $save([])->withRefused(['flarum/core'], $lock));
+    }
+
+    /** Composer picks among what composer.json admits, so an older release that fits is what the package moves to. */
+    public function test_the_release_that_goes_with_a_newer_core_is_one_composer_json_admits(): void
+    {
+        $extensions = ['acme/older' => '2.0.4', 'acme/dev' => '2.0.4', 'acme/left-out' => '2.0.4', 'acme/unreadable' => '2.0.4'];
+        $releases = array_map(fn (string $version): array => ['version' => $version, 'require' => ['flarum/core' => '^2.0']], ['2.2.0', '2.1.5', '2.0.4']);
+        $http = $this->packagist($this->refusingCore(array_fill_keys(array_keys($extensions), '<2.1.0')) + array_fill_keys(array_keys($extensions), $releases));
+
+        $base = $this->site([
+            'require' => ['flarum/core' => '^2.1', 'Acme/Older' => '~2.0.0 || ~2.1.0', 'acme/left-out' => '~2.0.1', 'acme/unreadable' => 'self.version'],
+            'require-dev' => ['acme/dev' => '<2.2'],
+        ], ['flarum/core' => 'v2.1.1'] + $extensions);
+
+        $this->assertSame(
+            ['acme/older' => '2.1.5', 'acme/dev' => '2.1.5', 'acme/left-out' => '2.2.0', 'acme/unreadable' => '2.2.0'],
+            ((array) (new UpdateCheck($this->cache, $http))->refreshSite(EnglishTranslator::make(), $base))['updates']['flarum/core']['along']
+        );
     }
 
     /** A check saved before the rule, or before minimum-stability was raised, stops offering it. */

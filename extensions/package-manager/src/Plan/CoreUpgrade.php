@@ -51,10 +51,11 @@ class CoreUpgrade
      * @param array<string,string> $conflict what that core lists under `conflict`: package => refused versions
      * @param array<string,string|null> $along the release of each refused package that goes with that core, null for
      *        none; see UpdateCheck::along()
-     * @param array<string,string> $pinned the refused packages composer.json holds at an exact version: package => version
+     * @param array<string,string> $held the refused packages that composer.json keeps from that release: package =>
+     *        what it requires; see Repin::held()
      * @return array{target:string, verdicts:list<array<string,mixed>>, pending:list<string>, blocked:int, updating:int}
      */
-    public function preflight(array $lockPackages, string $target, array $conflict = [], array $along = [], array $pinned = []): array
+    public function preflight(array $lockPackages, string $target, array $conflict = [], array $along = [], array $held = []): array
     {
         $compat = new Compatibility($target);
         $verdicts = [];
@@ -67,21 +68,19 @@ class CoreUpgrade
 
             // Whatever its own requirement says, and a library as well: all of these have to move with that core.
             if (self::refuses($conflict[$name] ?? null, $installed)) {
-                $none = array_key_exists($name, $along) && $along[$name] === null;
-                $pin = $none ? null : ($pinned[$name] ?? null);
-
                 $verdicts[$name] = [
                     'package' => $name,
                     'installed' => $installed,
                     'state' => match (true) {
-                        $none, $pin !== null => self::BLOCKED,
+                        isset($held[$name]) => self::BLOCKED,
                         isset($along[$name]) => self::NEEDS_UPDATE,
+                        array_key_exists($name, $along) => self::BLOCKED,
                         default => self::UNKNOWN,
                     },
                     'requires' => is_string($constraint) ? $constraint : null,
                     'to' => $along[$name] ?? null,
                     'refused' => $conflict[$name],
-                    'pinned' => $pin,
+                    'held' => $held[$name] ?? null,
                 ];
                 continue;
             }

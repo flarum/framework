@@ -82,9 +82,12 @@ class CoreController implements RequestHandlerInterface
         $newest = $this->newestCore();
         // Known only for the release the last check found, which is the one the screen asks about.
         $core = ltrim((string) ($newest['to'] ?? ''), 'v') === ltrim($target, 'v') ? $newest : [];
-        $conflict = (array) ($core['conflict'] ?? []);
-        $pinned = (new Repin($this->paths->base.'/composer.json', $this->updates))->pinned(['flarum/core', ...array_keys($conflict)]);
-        $preflight = (new CoreUpgrade())->preflight($packages, $target, $conflict, (array) ($core['along'] ?? []), $pinned);
+        $repin = new Repin($this->paths->base.'/composer.json', $this->updates);
+        $held = $core !== [] ? $repin->held(['flarum/core']) : [];
+        $preflight = (new CoreUpgrade())->preflight($packages, $target, (array) ($core['conflict'] ?? []), (array) ($core['along'] ?? []), $held);
+
+        // Whether --repin on the command line gets past everything composer.json holds back.
+        $preflight['repin'] = $held !== [] && array_diff_key($held, $repin->pinned(['flarum/core', ...array_keys($held)])) === [];
 
         // Extensions that replace part of Flarum: their `require` can say yes and still be wrong.
         $preflight['overrides'] = (new CoreOverrides())->find($packages, $this->paths->vendor);

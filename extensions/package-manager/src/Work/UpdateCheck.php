@@ -255,6 +255,9 @@ class UpdateCheck
      * that runs on it and isn't refused as well. Null when there is none, and
      * no entry when the package could not be asked about.
      *
+     * One that composer.json admits is preferred. Without one, the release
+     * says what the requirement leaves out: see Repin::held().
+     *
      * @param array<string,mixed> $core Flarum's own update
      * @param array<string,mixed> $previous the same from the last check
      * @param array<string,string> $installed
@@ -272,8 +275,10 @@ class UpdateCheck
             }
 
             if (isset($asked[$name])) {
-                $accepted = array_filter($asked[$name], fn (string $version): bool => ! CoreUpgrade::refuses($refused, $version));
-                $along[$name] = $this->newestComparable(array_values($accepted), $installed[$name], $name, $rule, $core['to']);
+                $accepted = array_values(array_filter($asked[$name], fn (string $version): bool => ! CoreUpgrade::refuses($refused, $version)));
+                $admitted = array_values(array_filter($accepted, fn (string $version): bool => $rule === null || $rule->admits($name, $version)));
+                $along[$name] = $this->newestComparable($admitted, $installed[$name], $name, $rule, $core['to'])
+                    ?? $this->newestComparable($accepted, $installed[$name], $name, $rule, $core['to']);
             } elseif (isset($known[$name])) {
                 // A release stays published. That there was none can have changed since, so null isn't kept.
                 $along[$name] = $known[$name];
@@ -524,15 +529,19 @@ class UpdateCheck
     }
 
     /**
-     * The installed packages which the newer Flarum refuses. They have to be
-     * named in the same run, because Composer moves only what it is asked to
-     * move and refuses Flarum while one of them stays.
+     * The packages of an update, and with Flarum among them the installed ones
+     * which the newer Flarum refuses. Those have to be named in the same run,
+     * because Composer moves only what it is asked to move and refuses Flarum
+     * while one of them stays.
      *
+     * @param list<string> $packages
      * @return list<string>
      */
-    public function refusedByNewerCore(string $lockPath): array
+    public function withRefused(array $packages, string $lockPath): array
     {
-        return array_keys((array) ($this->current($lockPath)['updates']['flarum/core']['conflict'] ?? []));
+        return in_array('flarum/core', $packages, true)
+            ? array_values(array_unique([...$packages, ...array_keys((array) ($this->current($lockPath)['updates']['flarum/core']['conflict'] ?? []))]))
+            : $packages;
     }
 
     protected function runsOn(string $name, string $version, ?string $core): bool

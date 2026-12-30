@@ -23,6 +23,8 @@ interface CoreAttrs extends ComponentAttrs {
 /** Asked in batches, because each one can cost an outbound call. */
 const BATCH = 12;
 
+const REPIN_COMMAND = 'php flarum extension-manager:update flarum/core --repin';
+
 /**
  * Flarum itself: which version, and what updating it would do to each extension,
  * by name, before anything is pressed.
@@ -178,21 +180,24 @@ export default class CorePanel extends Component<CoreAttrs> {
       );
 
     const blocked = this.blocked();
-    const pinned = p.verdicts.filter((r) => r.pinned).length;
+    const held = p.verdicts.filter((r) => r.held).length;
     const updating = p.updating || 0;
     const pending = (p.pending || []).length;
     const overrides = p.overrides || [];
 
     return (
       <div className="ExtensionManager-coreSummary">
-        {blocked > pinned ? (
+        {blocked > held ? (
           <Alert type="error" dismissible={false}>
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked', { count: blocked - pinned, version: p.target })}
+            {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked', { count: blocked - held, version: p.target })}
           </Alert>
         ) : null}
-        {pinned > 0 ? (
+        {held > 0 ? (
           <Alert type="error" dismissible={false}>
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked_pinned', { count: pinned, version: p.target })}
+            {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked_held', { count: held, version: p.target })}{' '}
+            {p.repin && blocked === held
+              ? app.translator.trans('flarum-extension-manager.admin.updater.core.held_repin', { command: this.repinCommand() })
+              : null}
           </Alert>
         ) : null}
         {/* A replaced core class can break the forum whatever its extension's requirement says. A warning, not a block. */}
@@ -247,6 +252,15 @@ export default class CorePanel extends Component<CoreAttrs> {
     );
   }
 
+  /** Each word on its own, because a line may also break after a hyphen, and `--repin` has two. */
+  repinCommand() {
+    return (
+      <code className="ExtensionManager-command" dir="ltr">
+        {REPIN_COMMAND.split(' ').map((word, i) => [i > 0 ? ' ' : null, <span>{word}</span>])}
+      </code>
+    );
+  }
+
   /** Versions are isolated: in a right-to-left sentence, `<2.1.2` would read `2.1.2>`. */
   rowState(r: CoreRow): Mithril.Children {
     if (r.state === 'needs-update') {
@@ -255,9 +269,9 @@ export default class CorePanel extends Component<CoreAttrs> {
 
     if (r.state !== 'blocked') return app.translator.trans('flarum-extension-manager.admin.updater.core.row_unknown');
 
-    if (r.pinned) {
-      return app.translator.trans('flarum-extension-manager.admin.updater.core.row_pinned', {
-        pin: <bdi>{r.pinned}</bdi>,
+    if (r.held) {
+      return app.translator.trans('flarum-extension-manager.admin.updater.core.row_held', {
+        requirement: <bdi>{r.held}</bdi>,
         versions: <bdi>{r.refused}</bdi>,
       });
     }

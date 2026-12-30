@@ -73,16 +73,14 @@ final class CoreUpgradeTest extends TestCase
             '2.1.2',
             ['acme/none' => '<2.1.3', 'acme/not-asked' => '<2.1.3'],
             ['acme/none' => null],
-            ['acme/none' => '2.1.1'],
         );
 
         $this->assertSame([], $r['pending']);
         $this->assertSame(['acme/none' => 'blocked', 'acme/not-asked' => 'unknown'], array_column($r['verdicts'], 'state', 'package'));
         $this->assertSame(['<2.1.3', '<2.1.3'], array_column($r['verdicts'], 'refused'));
-        $this->assertNull($r['verdicts'][0]['pinned'], 'raising the pin would not help');
     }
 
-    public function test_a_refused_extension_held_at_an_exact_version_blocks_the_new_core(): void
+    public function test_a_refused_extension_that_composer_json_holds_back_blocks_the_new_core(): void
     {
         $core = new CoreUpgrade();
         $lock = [$this->ext('flarum/tags', 'v2.1.1', '^2.1.1')];
@@ -91,7 +89,7 @@ final class CoreUpgradeTest extends TestCase
             $r = $core->preflight($lock, '2.1.2', ['flarum/tags' => '<2.1.2'], $along, ['flarum/tags' => 'v2.1.1']);
 
             $this->assertSame(1, $r['blocked']);
-            $this->assertSame('v2.1.1', $r['verdicts'][0]['pinned']);
+            $this->assertSame('v2.1.1', $r['verdicts'][0]['held']);
         }
     }
 
