@@ -54,7 +54,7 @@ return [
         ->privateChannel('privateMessageTypingIdentified', [Websocket\Api\DefaultChannels::class, 'privateMessageTypingIdentified'])
         ->privateChannel('index-typing-tag', [Websocket\Api\DefaultChannels::class, 'indexTypingTag'])
         ->privateChannel('typing-activity', [Websocket\Api\DefaultChannels::class, 'typingActivity'], scoped: false)
-        ->presenceChannel('online', [Websocket\Api\DefaultChannels::class, 'online'], scoped: false, clientEvents: true),
+        ->presenceChannel('online', [Websocket\Api\DefaultChannels::class, 'online'], scoped: false),
 
     (new Extend\ApiResource(Resource\ForumResource::class))
         ->fields(Websocket\Api\ForumAttributes::class),

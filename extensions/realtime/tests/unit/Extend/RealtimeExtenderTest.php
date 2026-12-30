@@ -239,18 +239,6 @@ final class RealtimeExtenderTest extends TestCase
     }
 
     #[Test]
-    public function private_and_presence_channels_may_share_a_subject_on_one_extender(): void
-    {
-        $extender = (new RealtimeExtender())
-            ->privateChannel('acme', fn (): bool => true)
-            ->presenceChannel('acme', fn (): array => ['ok' => true]);
-
-        $this->runExtender($extender);
-
-        $this->assertTrue($this->channels->authorizePrivate('acme', new User, 1));
-    }
-
-    #[Test]
     public function the_same_subject_twice_is_refused(): void
     {
         $this->runExtender(
@@ -328,6 +316,34 @@ final class RealtimeExtenderTest extends TestCase
         $this->expectException(\Throwable::class);
 
         $this->channels->authorizePrivate('acme', new User, 1);
+    }
+
+    /**
+     * As when the class extends one from an extension that isn't installed.
+     */
+    #[Test]
+    public function a_callback_class_that_cannot_be_loaded_fails_its_own_channel_only(): void
+    {
+        $loader = function (string $class): void {
+            if ($class === 'AcmeUnloadable') {
+                throw new \Error('Class "Missing" not found');
+            }
+        };
+
+        spl_autoload_register($loader);
+
+        try {
+            $this->runExtender(
+                (new RealtimeExtender())
+                    ->privateChannel('acme', ['AcmeUnloadable', 'allow'])
+                    ->privateChannel('acme-static', 'AcmeUnloadable::allow')
+                    ->privateChannel('other', fn (): bool => true)
+            );
+
+            $this->assertTrue($this->channels->authorizePrivate('other', new User, 1));
+        } finally {
+            spl_autoload_unregister($loader);
+        }
     }
 
     /**

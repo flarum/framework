@@ -119,6 +119,7 @@ class ChannelRegistry
     public function relaysClientEvents(string $channelName): bool
     {
         return preg_match('~^(private|presence)-('.self::SUBJECT_PATTERN.')(=[0-9]+)?\z~', $channelName, $m) === 1
+            && ! isset($this->conflicted[$m[1]][$m[2]])
             && ($this->channels[$m[1]][$m[2]]['clientEvents'] ?? false);
     }
 

@@ -587,6 +587,9 @@ class GroupAddressTest extends TestCase
     #[DataProvider('typingRevocations')]
     public function typing_stops_after_access_is_revoked_on_an_existing_socket(string $scenario): void
     {
+        // Registers the typing channels.
+        $this->extension('flarum-realtime');
+
         $hidden = in_array($scenario, ['hidden', 'permission'], true);
         if ($hidden) {
             $this->prepareDatabase(['group_permission' => [['group_id' => 4, 'permission' => 'user.viewLastSeenAt']]]);

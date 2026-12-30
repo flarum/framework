@@ -75,7 +75,7 @@ class WebsocketBindingsTest extends TestCase
     {
         $registry = $this->app()->getContainer()->make(ChannelRegistry::class);
 
-        foreach (['private-user=1', 'private-typing=1', 'private-privateMessageTyping=1', 'presence-online'] as $name) {
+        foreach (['private-user=1', 'private-typing=1', 'private-privateMessageTyping=1'] as $name) {
             $this->assertTrue($registry->relaysClientEvents($name), $name);
         }
 
@@ -84,6 +84,7 @@ class WebsocketBindingsTest extends TestCase
             'private-privateMessageTypingIdentified=1',
             'private-typing-activity',
             'private-index-typing-tag=1',
+            'presence-online',
         ] as $name) {
             $this->assertFalse($registry->relaysClientEvents($name), $name);
         }

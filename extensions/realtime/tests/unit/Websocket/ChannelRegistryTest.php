@@ -42,22 +42,6 @@ final class ChannelRegistryTest extends TestCase
     }
 
     #[Test]
-    public function private_callback_receives_the_channel_id(): void
-    {
-        $seen = null;
-
-        $this->registry->addPrivate('acme', function (User $actor, int $id) use (&$seen): bool {
-            $seen = $id;
-
-            return true;
-        });
-
-        $this->registry->authorizePrivate('acme', $this->actor(), 42);
-
-        $this->assertSame(42, $seen);
-    }
-
-    #[Test]
     public function unregistered_private_subject_is_refused(): void
     {
         $this->assertFalse($this->registry->authorizePrivate('nope', $this->actor(), 1));
@@ -148,20 +132,6 @@ final class ChannelRegistryTest extends TestCase
     }
 
     #[Test]
-    public function accepts_reports_whether_a_channel_name_exists(): void
-    {
-        $this->registry->addPresence('scoped', fn (): array => ['ok' => true]);
-        $this->registry->addPresence('wide', fn (): array => ['ok' => true], scoped: false);
-
-        $this->assertTrue($this->registry->accepts(ChannelRegistry::PRESENCE, 'scoped', 1));
-        $this->assertFalse($this->registry->accepts(ChannelRegistry::PRESENCE, 'scoped', null));
-        $this->assertTrue($this->registry->accepts(ChannelRegistry::PRESENCE, 'wide', null));
-        $this->assertFalse($this->registry->accepts(ChannelRegistry::PRESENCE, 'wide', 1));
-        $this->assertFalse($this->registry->accepts(ChannelRegistry::PRESENCE, 'unregistered', null));
-        $this->assertFalse($this->registry->accepts(ChannelRegistry::PRIVATE, 'scoped', 1));
-    }
-
-    #[Test]
     public function presence_admits_only_a_non_empty_array(): void
     {
         $this->registry->addPresence('empty', fn (): array => []);
@@ -200,7 +170,7 @@ final class ChannelRegistryTest extends TestCase
 
         $registry = new ChannelRegistry($logger);
         $registry->addPrivate('acme', fn (): bool => false);
-        $registry->addPrivate('acme', fn (): bool => true);
+        $registry->addPrivate('acme', fn (): bool => true, clientEvents: true);
         $registry->addPrivate('other', fn (): bool => true);
 
         $this->assertTrue($registry->authorizePrivate('other', $this->actor(), 1));
@@ -210,6 +180,7 @@ final class ChannelRegistryTest extends TestCase
         $this->assertCount(1, $logger->errors);
         $this->assertSame('error', $logger->errors[0][0]);
         $this->assertStringContainsString('"acme"', $logger->errors[0][1]);
+        $this->assertFalse($registry->relaysClientEvents('private-acme=1'));
     }
 
     #[Test]

@@ -63,7 +63,7 @@ final class ClientEventRateTest extends TestCase
         Container::setInstance($container);
 
         $registry = new ChannelRegistry(new NullLogger());
-        $registry->addPrivate('probe', fn (): bool => true, clientEvents: true);
+        $registry->addPrivate('probe', fn (): bool => true, scoped: false, clientEvents: true);
         $container->instance(ChannelRegistry::class, $registry);
 
         $this->listener = $this->subscribed('9.9');

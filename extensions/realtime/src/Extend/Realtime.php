@@ -495,20 +495,20 @@ class Realtime implements ExtenderInterface
     }
 
     /**
-     * A malformed callback fails when its own channel is asked for, not here, where it
-     * would fail every channel.
+     * Nothing is checked or loaded before the channel is asked for: a callback that
+     * can't be used would otherwise fail every channel, not just its own.
      */
     protected function wrapChannelCallback(callable|string|array $callback, Container $container): callable
     {
-        if (is_array($callback) && ! is_callable($callback)) {
-            return function (User $actor, ?int $id) use ($callback, $container): mixed {
+        return function (User $actor, ?int $id) use ($callback, $container): mixed {
+            if (is_array($callback) && ! is_callable($callback)) {
                 [$class, $method] = $callback;
 
                 return $container->make($class)->$method($actor, $id);
-            };
-        }
+            }
 
-        return ContainerUtil::wrapCallback($callback, $container);
+            return ContainerUtil::wrapCallback($callback, $container)($actor, $id);
+        };
     }
 
     /**
