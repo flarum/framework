@@ -64,7 +64,7 @@ final class RealtimeExtenderTest extends TestCase
 
         $container
             ->method('make')
-            ->willReturnCallback(fn (string $abstract) => $instances[$abstract]);
+            ->willReturnCallback(fn (string $abstract): object => $instances[$abstract]);
 
         $extender->extend($container);
     }
@@ -224,8 +224,8 @@ final class RealtimeExtenderTest extends TestCase
             ->broadcastDialogEvent('DialogEvent', fn ($e) => $e->message)
             ->broadcastFlagEvent('FlagEvent', fn ($e) => $e->discussion, 'flagged')
             ->registerModelEndpoint('MyModel', 'my-models')
-            ->privateChannel('acme-readers', fn () => true)
-            ->presenceChannel('acme-readers', fn () => ['ok' => true]);
+            ->privateChannel('acme-readers', fn (): bool => true)
+            ->presenceChannel('acme-readers', fn (): array => ['ok' => true]);
 
         $this->runExtender($extender);
 
@@ -245,29 +245,29 @@ final class RealtimeExtenderTest extends TestCase
     #[Test]
     public function registering_a_private_subject_twice_on_one_extender_throws(): void
     {
-        $extender = (new RealtimeExtender())->privateChannel('acme', fn () => false);
+        $extender = (new RealtimeExtender())->privateChannel('acme', fn (): bool => false);
 
         $this->expectException(\InvalidArgumentException::class);
 
-        $extender->privateChannel('acme', fn () => true);
+        $extender->privateChannel('acme', fn (): bool => true);
     }
 
     #[Test]
     public function registering_a_presence_subject_twice_on_one_extender_throws(): void
     {
-        $extender = (new RealtimeExtender())->presenceChannel('acme', fn () => false);
+        $extender = (new RealtimeExtender())->presenceChannel('acme', fn (): bool => false);
 
         $this->expectException(\InvalidArgumentException::class);
 
-        $extender->presenceChannel('acme', fn () => ['ok' => true]);
+        $extender->presenceChannel('acme', fn (): array => ['ok' => true]);
     }
 
     #[Test]
     public function private_and_presence_channels_may_share_a_subject_on_one_extender(): void
     {
         $extender = (new RealtimeExtender())
-            ->privateChannel('acme', fn () => true)
-            ->presenceChannel('acme', fn () => ['ok' => true]);
+            ->privateChannel('acme', fn (): bool => true)
+            ->presenceChannel('acme', fn (): array => ['ok' => true]);
 
         $this->runExtender($extender);
 
@@ -280,8 +280,8 @@ final class RealtimeExtenderTest extends TestCase
     #[Test]
     public function the_same_subject_from_two_extenders_is_refused(): void
     {
-        $this->runExtender((new RealtimeExtender())->privateChannel('acme', fn () => true));
-        $this->runExtender((new RealtimeExtender())->privateChannel('acme', fn () => true));
+        $this->runExtender((new RealtimeExtender())->privateChannel('acme', fn (): bool => true));
+        $this->runExtender((new RealtimeExtender())->privateChannel('acme', fn (): bool => true));
 
         $this->assertFalse($this->channels->authorizePrivate('acme', new User, 1));
     }
@@ -290,8 +290,8 @@ final class RealtimeExtenderTest extends TestCase
     public function a_forum_wide_channel_is_registered_without_an_id(): void
     {
         $extender = (new RealtimeExtender())
-            ->privateChannel('acme-feed', fn () => true, scoped: false)
-            ->presenceChannel('acme-room', fn () => ['ok' => true], scoped: false);
+            ->privateChannel('acme-feed', fn (): bool => true, scoped: false)
+            ->presenceChannel('acme-room', fn (): array => ['ok' => true], scoped: false);
 
         $this->runExtender($extender);
 

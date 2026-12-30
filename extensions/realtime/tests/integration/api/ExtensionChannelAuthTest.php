@@ -11,11 +11,14 @@ namespace Flarum\Realtime\Tests\integration\api;
 
 use Flarum\Discussion\Discussion;
 use Flarum\Group\Group;
+use Flarum\Http\AccessToken;
 use Flarum\Post\Post;
 use Flarum\Realtime\Extend\Realtime as RealtimeExtender;
+use Flarum\Realtime\Websocket\Settings;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -30,7 +33,7 @@ use PHPUnit\Framework\Attributes\Test;
  * for the discussion typing channel is everyone who can see the discussion,
  * guests included.
  */
-class ExtensionChannelAuthTest extends TestCase
+final class ExtensionChannelAuthTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
@@ -42,11 +45,11 @@ class ExtensionChannelAuthTest extends TestCase
 
         $this->extend(
             (new RealtimeExtender())
-                ->privateChannel('acme-readers', function (User $actor, int $id) {
+                ->privateChannel('acme-readers', function (User $actor, int $id): bool {
                     return $actor->hasPermission('acme-readers.view')
                         && Discussion::whereVisibleTo($actor)->where('id', $id)->exists();
                 })
-                ->presenceChannel('acme-readers', function (User $actor, ?int $id) {
+                ->presenceChannel('acme-readers', function (User $actor, ?int $id): array|false {
                     if ($id === null || ! $actor->hasPermission('acme-readers.view')) {
                         return false;
                     }
@@ -150,11 +153,8 @@ class ExtensionChannelAuthTest extends TestCase
     }
 
     /**
-     * Subjects used to be resolved with `method_exists()` on the controller, so any
-     * method name was a channel name: the controller would call `handle('1')` or
-     * `online('1')` and die on the argument type, handing an unauthenticated caller
-     * a 500. Channels come from the registry now, and a name that is not registered
-     * is simply refused.
+     * Subjects were once resolved to methods on the controller. They come from the
+     * registry now, and a name that is not registered is simply refused.
      */
     #[Test]
     public function a_controller_method_name_is_not_a_channel_name(): void
@@ -211,12 +211,12 @@ class ExtensionChannelAuthTest extends TestCase
 
         $this->extend(
             (new RealtimeExtender())
-                ->authorizePresenceChannel('acme-nothing', function (User $actor, string $channel) use (&$seen) {
+                ->authorizePresenceChannel('acme-nothing', function (User $actor, string $channel) use (&$seen): bool {
                     $seen[] = $channel;
 
                     return true;
                 })
-                ->authorizePresenceChannel('online', function (User $actor, string $channel) use (&$seen) {
+                ->authorizePresenceChannel('online', function (User $actor, string $channel) use (&$seen): bool {
                     $seen[] = $channel;
 
                     return true;
@@ -229,5 +229,115 @@ class ExtensionChannelAuthTest extends TestCase
 
         $this->assertSame(200, $this->authorize('presence-online', 3));
         $this->assertSame(['online'], $seen);
+    }
+
+    /**
+     * The websocket server drops a socket when its session ends, by the user and
+     * credential signed into each subscription. Without them here, a member who was
+     * logged out would keep listening on an extension's channel.
+     */
+    #[Test]
+    public function the_credential_is_signed_into_an_extension_private_channel(): void
+    {
+        $body = $this->auth('private-acme-readers=1', 3);
+        $tokenId = AccessToken::query()->where('user_id', 3)->value('id');
+
+        $this->assertNotNull($tokenId);
+        $this->assertSame(json_encode(['user' => 3, 'token' => $tokenId]), $body['channel_data'] ?? null);
+        $this->assertSigned('private-acme-readers=1', $body);
+    }
+
+    #[Test]
+    public function the_credential_is_signed_into_an_extension_presence_channel(): void
+    {
+        $body = $this->auth('presence-acme-readers=1', 3);
+        $tokenId = AccessToken::query()->where('user_id', 3)->value('id');
+
+        $this->assertNotNull($tokenId);
+        $this->assertSame(
+            ['user_id' => '3', 'user_info' => ['displayName' => 'reader'], 'token' => $tokenId],
+            json_decode($body['channel_data'], true)
+        );
+        $this->assertSigned('presence-acme-readers=1', $body);
+    }
+
+    #[Test]
+    public function a_guest_admitted_by_an_extension_channel_carries_no_binding(): void
+    {
+        $this->extend(
+            (new RealtimeExtender())->privateChannel('acme-open', fn (User $actor, int $id): bool => true)
+        );
+
+        $body = $this->auth('private-acme-open=1', null);
+
+        $this->assertArrayHasKey('auth', $body);
+        $this->assertArrayNotHasKey('channel_data', $body);
+    }
+
+    /**
+     * Whoever pushes to the channel names it one way. A subscriber let in under
+     * another spelling of the same id would sit in a channel of their own.
+     */
+    #[Test]
+    #[DataProvider('otherSpellings')]
+    public function an_id_that_is_not_canonical_never_reaches_the_callback(string $id): void
+    {
+        $seen = [];
+
+        $this->extend(
+            (new RealtimeExtender())
+                ->privateChannel('acme-any', function (User $actor, int $id) use (&$seen): bool {
+                    $seen[] = $id;
+
+                    return true;
+                })
+                ->presenceChannel('acme-any', function (User $actor, int $id) use (&$seen): array {
+                    $seen[] = $id;
+
+                    return ['displayName' => $actor->display_name];
+                })
+        );
+
+        $this->assertSame(403, $this->authorize("private-acme-any=$id", 3));
+        $this->assertSame(403, $this->authorize("presence-acme-any=$id", 3));
+        $this->assertSame([], $seen);
+
+        $this->assertSame(200, $this->authorize('private-acme-any=1', 3));
+        $this->assertSame([1], $seen);
+    }
+
+    public static function otherSpellings(): array
+    {
+        return [
+            'zero' => ['0'],
+            'a leading zero' => ['01'],
+            'a trailing newline' => ["1\n"],
+            'a sign' => ['+1'],
+            'no digits' => [''],
+            // Casting it to an integer gives PHP_INT_MAX, as it does for any larger one.
+            'beyond an integer' => ['9223372036854775808'],
+        ];
+    }
+
+    private function auth(string $channel, ?int $actorId): array
+    {
+        $response = $this->send($this->request('POST', '/api/websocket/auth', array_filter([
+            'authenticatedAs' => $actorId,
+            'json' => ['channel_name' => $channel, 'socket_id' => '123.456'],
+        ])));
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+
+        return json_decode((string) $response->getBody(), true);
+    }
+
+    private function assertSigned(string $channel, array $body): void
+    {
+        $secret = $this->app()->getContainer()->make(Settings::class)->appSecret;
+
+        $this->assertSame(
+            hash_hmac('sha256', "123.456:$channel:{$body['channel_data']}", $secret),
+            explode(':', $body['auth'])[1]
+        );
     }
 }

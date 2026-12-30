@@ -414,6 +414,16 @@ class Realtime implements ExtenderInterface
      * discussion typing channel is authorized for anyone who can see the discussion,
      * guests included), so a members-only channel must say so itself.
      *
+     * The check isn't repeated while the socket stays subscribed. A member whose
+     * session ends is dropped, but one who merely loses the permission keeps
+     * listening until they reconnect.
+     *
+     * Subscribers can send each other `client-` events on the channel, which are
+     * relayed as they are. Don't trust who such an event says it is from.
+     *
+     * The id comes from the client. PostgreSQL refuses to compare a number beyond
+     * the column's range, so check it with `IntegerKey::fits()` before a query.
+     *
      * Prefix the subject to keep it yours. Registering one twice on the same
      * extender throws straight away; if two extensions claim the same subject, the
      * channel refuses every subscription and the clash is logged, rather than
@@ -429,7 +439,11 @@ class Realtime implements ExtenderInterface
      *   (new Extend\Conditional())
      *       ->whenExtensionEnabled('flarum-realtime', fn () => [
      *           (new \Flarum\Realtime\Extend\Realtime())
-     *               ->privateChannel('acme-readers', function (User $actor, int $discussionId) {
+     *               ->privateChannel('acme-readers', function (User $actor, int $discussionId): bool {
+     *                   if (! IntegerKey::fits(new Discussion, $discussionId)) {
+     *                       return false;
+     *                   }
+     *
      *                   $discussion = Discussion::whereVisibleTo($actor)->find($discussionId);
      *
      *                   return $discussion !== null
@@ -475,7 +489,11 @@ class Realtime implements ExtenderInterface
      * Example:
      *
      *   (new \Flarum\Realtime\Extend\Realtime())
-     *       ->presenceChannel('acme-readers', function (User $actor, int $discussionId) {
+     *       ->presenceChannel('acme-readers', function (User $actor, int $discussionId): array|false {
+     *           if (! IntegerKey::fits(new Discussion, $discussionId)) {
+     *               return false;
+     *           }
+     *
      *           $discussion = Discussion::whereVisibleTo($actor)->find($discussionId);
      *
      *           if ($discussion === null || ! $actor->can('acme-readers.view', $discussion)) {
