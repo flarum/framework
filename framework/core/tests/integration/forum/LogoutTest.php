@@ -14,6 +14,7 @@ use Flarum\Http\AccessToken;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 
@@ -146,6 +147,71 @@ class LogoutTest extends TestCase
 
         $this->assertEquals(302, $response->getStatusCode());
         $this->assertStringNotContainsString('evil.example.com', $response->getHeaderLine('location'));
+    }
+
+    /**
+     * PHP reads the host of all of these as localhost.
+     */
+    public static function returnUrlsWithUserInfo(): array
+    {
+        return [
+            'backslash after a port' => ['https://evil.example:443\\@localhost'],
+            'backslash after an empty port' => ['https://evil.example:\\@localhost/some-page'],
+            'no scheme' => ['//evil.example:443\\@localhost'],
+            'username only' => ['https://evil.example@localhost'],
+            'invalid UTF-8' => ["https://evil.example:\xFF@localhost"],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('returnUrlsWithUserInfo')]
+    public function guest_return_url_with_user_info_redirects_to_base(string $url): void
+    {
+        $response = $this->send(
+            $this->request('GET', '/logout')->withQueryParams(['return' => $url])
+        );
+
+        $this->assertEquals(302, $response->getStatusCode());
+        $this->assertEquals('http://localhost', $response->getHeaderLine('location'));
+    }
+
+    #[Test]
+    #[DataProvider('returnUrlsWithUserInfo')]
+    public function post_with_user_info_in_return_url_redirects_to_base(string $url): void
+    {
+        $loginResponse = $this->loginAsNormalUser();
+
+        $response = $this->send(
+            $this->request('POST', '/logout', [
+                'cookiesFrom' => $loginResponse,
+            ])->withQueryParams(['return' => $url])
+        );
+
+        $this->assertEquals(302, $response->getStatusCode());
+        $this->assertEquals('http://localhost', $response->getHeaderLine('location'));
+    }
+
+    public static function allowedReturnUrls(): array
+    {
+        return [
+            'forum page' => ['http://localhost/some-page?a=b#c'],
+            'no scheme' => ['//localhost/some-page'],
+            'configured redirect domain' => ['https://www.example.com/welcome'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('allowedReturnUrls')]
+    public function guest_is_redirected_to_an_allowed_return_url(string $url): void
+    {
+        $this->config('redirectDomains', ['www.example.com']);
+
+        $response = $this->send(
+            $this->request('GET', '/logout')->withQueryParams(['return' => $url])
+        );
+
+        $this->assertEquals(302, $response->getStatusCode());
+        $this->assertEquals($url, $response->getHeaderLine('location'));
     }
 
     // -------------------------------------------------------------------------

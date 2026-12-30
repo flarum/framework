@@ -16,13 +16,14 @@ use Illuminate\Contracts\View\Factory;
 use Illuminate\Support\Arr;
 use Laminas\Diactoros\Response\HtmlResponse;
 use Laminas\Diactoros\Response\RedirectResponse;
-use Laminas\Diactoros\Uri;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Server\RequestHandlerInterface;
 
 class LogOutViewController implements RequestHandlerInterface
 {
+    use SanitizesReturnUrl;
+
     public function __construct(
         protected Factory $view,
         protected UrlGenerator $url,
@@ -52,34 +53,5 @@ class LogOutViewController implements RequestHandlerInterface
             ->with('actorClass', RequestUtil::getActorHtmlClass($request));
 
         return new HtmlResponse($view->render());
-    }
-
-    protected function sanitizeReturnUrl(string $url, string $base): Uri
-    {
-        if (empty($url)) {
-            return new Uri($base);
-        }
-
-        try {
-            $parsedUrl = new Uri($url);
-        } catch (\InvalidArgumentException) {
-            return new Uri($base);
-        }
-
-        if (in_array($parsedUrl->getHost(), $this->getAllowedRedirectDomains())) {
-            return $parsedUrl;
-        }
-
-        return new Uri($base);
-    }
-
-    protected function getAllowedRedirectDomains(): array
-    {
-        $forumUri = $this->config->url();
-
-        return array_merge(
-            [$forumUri->getHost()],
-            $this->config->offsetGet('redirectDomains') ?? []
-        );
     }
 }
