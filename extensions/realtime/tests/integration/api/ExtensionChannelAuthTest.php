@@ -261,6 +261,21 @@ final class ExtensionChannelAuthTest extends TestCase
         $this->assertSigned('presence-acme-readers=1', $body);
     }
 
+    /**
+     * Pusher takes a failed encoding for no data, and would sign a subscription that
+     * nothing ties to the user, so that it outlives their session.
+     */
+    #[Test]
+    public function member_data_that_cannot_be_encoded_is_not_signed(): void
+    {
+        $this->extend(
+            (new RealtimeExtender())->presenceChannel('acme-broken', fn (User $actor, int $id): array => ['displayName' => "\xB1"])
+        );
+
+        $this->assertSame(500, $this->authorize('presence-acme-broken=1', 3));
+        $this->assertSame(200, $this->authorize('presence-acme-readers=1', 3));
+    }
+
     #[Test]
     public function a_guest_admitted_by_an_extension_channel_carries_no_binding(): void
     {

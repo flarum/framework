@@ -458,6 +458,7 @@ class Realtime implements ExtenderInterface
     public function privateChannel(string $subject, callable|string|array $authorize, bool $scoped = true): self
     {
         $this->assertNewChannel($this->privateChannels, 'private', $subject);
+        $this->assertChannelCallback($authorize);
 
         $this->privateChannels[$subject] = ['authorize' => $authorize, 'scoped' => $scoped];
 
@@ -510,6 +511,7 @@ class Realtime implements ExtenderInterface
     public function presenceChannel(string $subject, callable|string|array $authorize, bool $scoped = true): self
     {
         $this->assertNewChannel($this->presenceChannels, 'presence', $subject);
+        $this->assertChannelCallback($authorize);
 
         $this->presenceChannels[$subject] = ['authorize' => $authorize, 'scoped' => $scoped];
 
@@ -531,13 +533,32 @@ class Realtime implements ExtenderInterface
     }
 
     /**
+     * Checked while `extend.php` is evaluated: once the registry is being resolved,
+     * an exception would fail the authorization of every channel, not just this one.
+     */
+    private function assertChannelCallback(callable|string|array $callback): void
+    {
+        if (is_callable($callback) || is_string($callback)) {
+            return;
+        }
+
+        if (! array_is_list($callback) || count($callback) !== 2 || ! is_string($callback[0]) || ! is_string($callback[1])) {
+            throw new InvalidArgumentException('A channel callback must be callable, an invokable class name, or a [class, method] pair.');
+        }
+    }
+
+    /**
      * Turn an invokable class name or a `[class-string, method]` pair into a
      * callable, resolving the class through the container only when the channel is
      * first authorized.
      */
     private function resolveChannelCallback(callable|string|array $callback, Container $container): callable
     {
-        if (is_array($callback) && is_string($callback[0] ?? null) && ! is_callable($callback)) {
+        if (is_callable($callback)) {
+            return $callback;
+        }
+
+        if (is_array($callback)) {
             [$class, $method] = $callback;
 
             return function (mixed ...$args) use ($container, $class, $method): mixed {
@@ -545,17 +566,9 @@ class Realtime implements ExtenderInterface
             };
         }
 
-        if (is_string($callback) && ! is_callable($callback)) {
-            return function (mixed ...$args) use ($container, $callback): mixed {
-                return $container->make($callback)(...$args);
-            };
-        }
-
-        if (! is_callable($callback)) {
-            throw new InvalidArgumentException('A channel callback must be callable, an invokable class name, or a [class, method] pair.');
-        }
-
-        return $callback;
+        return function (mixed ...$args) use ($container, $callback): mixed {
+            return $container->make($callback)(...$args);
+        };
     }
 
     /**

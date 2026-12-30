@@ -17,6 +17,7 @@ use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Settings;
 use Flarum\User\User;
 use Illuminate\Contracts\Container\Container;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -284,6 +285,38 @@ final class RealtimeExtenderTest extends TestCase
         $this->runExtender((new RealtimeExtender())->privateChannel('acme', fn (): bool => true));
 
         $this->assertFalse($this->channels->authorizePrivate('acme', new User, 1));
+    }
+
+    /**
+     * Found any later, it would fail the authorization of every channel, realtime's
+     * own included.
+     */
+    #[Test]
+    #[DataProvider('malformedCallbacks')]
+    public function a_malformed_callback_is_rejected_when_the_channel_is_registered(array $callback): void
+    {
+        foreach (['privateChannel', 'presenceChannel'] as $method) {
+            try {
+                (new RealtimeExtender())->$method('acme', $callback);
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+
+                continue;
+            }
+
+            $this->fail("$method() accepted it.");
+        }
+    }
+
+    public static function malformedCallbacks(): array
+    {
+        return [
+            'an object without the method' => [[new \stdClass, 'misspelled']],
+            'no method' => [['AcmeChannels']],
+            'empty' => [[]],
+            'too many elements' => [['AcmeChannels', 'allow', 'extra']],
+            'named keys' => [['class' => 'AcmeChannels', 'method' => 'allow']],
+        ];
     }
 
     #[Test]

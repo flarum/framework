@@ -87,7 +87,10 @@ class AuthController implements RequestHandlerInterface
             return new EmptyResponse(403);
         }
 
-        $body = $this->pusher->authorizeChannel($channel, $socketId, $data === null ? null : json_encode($data));
+        // Pusher takes a failed encoding for no data at all, and would sign the
+        // subscription without the user and credential.
+        $data = $data === null ? null : json_encode($data, JSON_THROW_ON_ERROR);
+        $body = $this->pusher->authorizeChannel($channel, $socketId, $data);
 
         return new JsonResponse(json_decode($body, true));
     }
