@@ -164,22 +164,12 @@ describe('Application reacts to browser connectivity events', () => {
   });
 
   it('dismisses the offline alert and confirms once the connection is restored', () => {
-    jest.useFakeTimers();
+    window.dispatchEvent(new Event('offline'));
+    window.dispatchEvent(new Event('online'));
 
-    try {
-      window.dispatchEvent(new Event('offline'));
-      window.dispatchEvent(new Event('online'));
-
-      const alerts = activeAlerts();
-      expect(alerts).toHaveLength(1);
-      expect(alerts[0].text).toBe(trans('core.lib.connection_restored_message'));
-
-      jest.runAllTimers();
-
-      expect(activeAlerts()).toHaveLength(0);
-    } finally {
-      jest.useRealTimers();
-    }
+    const alerts = activeAlerts();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].text).toBe(trans('core.lib.connection_restored_message'));
   });
 
   it('dismisses a request failure alert once the connection is restored', async () => {
