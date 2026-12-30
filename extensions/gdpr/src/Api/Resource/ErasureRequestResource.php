@@ -276,13 +276,17 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
     public function update(object $model, OriginalContext $context): object
     {
+        // Not Arr::get(): a key with dots in it would win over the attributes
+        // that were validated.
+        $data = $context->body()['data']['attributes'] ?? [];
+
         $attributes = array_merge($model->getDirty(), [
             'status' => ErasureRequest::STATUS_PROCESSING,
             'processed_by' => $context->getActor()->id,
             'processed_at' => null,
             // From the request only: the model may still have a previous moderator's.
-            'processed_mode' => Arr::get($context->body(), 'data.attributes.processedMode'),
-            'processor_comment' => Arr::get($context->body(), 'data.attributes.processorComment'),
+            'processed_mode' => $data['processedMode'] ?? null,
+            'processor_comment' => $data['processorComment'] ?? null,
             'mode_chosen' => true,
             'processing_started_at' => Carbon::now(),
             'requeue_attempts' => 0,
