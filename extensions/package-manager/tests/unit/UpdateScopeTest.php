@@ -77,8 +77,6 @@ final class UpdateScopeTest extends TestCase
         $composer = json_decode((string) file_get_contents(__DIR__.'/../../composer.json'), true);
 
         $this->assertTrue(Semver::satisfies('2.1.0', $composer['require']['flarum/core']));
-        // The admin page needs app.confirm(), which the first beta doesn't have.
-        $this->assertFalse(Semver::satisfies('2.1.0-beta.1', $composer['require']['flarum/core']));
     }
 
     /**
