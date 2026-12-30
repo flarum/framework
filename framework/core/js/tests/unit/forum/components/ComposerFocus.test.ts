@@ -16,7 +16,7 @@ describe('Composer focus', () => {
 
   // A composer whose header holds a button added by an extension, rendered
   // before the text editor, as in the real composer.
-  const mount = (componentClass: unknown, editorInView = false) => {
+  const mount = (componentClass: unknown, focusesInPlace = false) => {
     const root = document.createElement('div');
     root.className = 'Composer';
     root.innerHTML = `
@@ -30,7 +30,7 @@ describe('Composer focus', () => {
 
     const composer = Object.create(Composer.prototype);
     composer.element = root;
-    composer.state = { body: { componentClass }, editorInView: () => editorInView };
+    composer.state = { body: { componentClass }, focusesInPlace: () => focusesInPlace };
     composer.attrs = { state: composer.state };
 
     return { root, composer };
@@ -51,18 +51,17 @@ describe('Composer focus', () => {
     expect(document.activeElement).toBe(root.querySelector('.TextEditor-editor'));
   });
 
-  // On iOS, that scroll moves a composer opened at the end of the page partly off the screen.
   test.each([
-    ['leaves the page where it is when the editor is in view', true],
-    ['lets the browser scroll to an editor that may not be', false],
-  ])('%s', (_name, editorInView) => {
-    const { root, composer } = mount(ReplyComposer, editorInView);
+    ['leaves the page where it is when the state says so', true],
+    ['lets the browser scroll to the editor otherwise', false],
+  ])('%s', (_name, focusesInPlace) => {
+    const { root, composer } = mount(ReplyComposer, focusesInPlace);
     const focus = jest.spyOn(root.querySelector<HTMLElement>('.TextEditor-editor')!, 'focus');
 
     composer.focus();
 
     expect(focus).toHaveBeenCalledTimes(1);
-    expect(focus.mock.calls[0]).toEqual(editorInView ? [{ preventScroll: true }] : []);
+    expect(focus.mock.calls[0]).toEqual(focusesInPlace ? [{ preventScroll: true }] : []);
   });
 
   test('copes with a composer that has nothing to focus', () => {

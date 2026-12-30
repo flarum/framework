@@ -266,7 +266,7 @@ export default class Composer extends Component {
       this.attrs.state.body.componentClass.focusOnSelector?.() || '.Composer-content :input:enabled:visible, .TextEditor-editor'
     ).first()[0];
 
-    if (field && this.state.editorInView()) focusInPlace(field);
+    if (field && this.state.focusesInPlace()) focusInPlace(field);
     else field?.focus();
   }
 

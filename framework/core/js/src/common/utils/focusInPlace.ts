@@ -4,15 +4,17 @@ import getCaretCoordinates from 'textarea-caret';
  * Focus a field that's in view already, without scrolling the page to it.
  *
  * With the soft keyboard up, iOS would scroll the page to center the field all
- * the same. The browser then doesn't scroll a textarea to its cursor either, so
- * that's done here.
+ * the same, and at the page's end that pushes a composer that covers the screen
+ * partly off it. The browser then doesn't scroll a textarea to its cursor
+ * either, so that's done here.
  */
 export default function focusInPlace(field: HTMLElement): void {
   field.focus({ preventScroll: true });
 
-  if (!(field instanceof HTMLTextAreaElement)) return;
+  if (!(field instanceof HTMLTextAreaElement) || field.scrollHeight <= field.clientHeight) return;
 
-  const { top, height } = getCaretCoordinates(field, field.selectionEnd);
+  const cursor = field.selectionDirection === 'backward' ? field.selectionStart : field.selectionEnd;
+  const { top, height } = getCaretCoordinates(field, cursor);
   const bottom = top + (height || 0);
 
   if (top < field.scrollTop) {

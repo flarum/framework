@@ -58,18 +58,21 @@ describe('TextEditor', () => {
   });
 
   // Inserting a mention or a quote focuses the editor before the composer does.
-  it.each([true, false])('scrolls the page to the focused editor unless it is in view (in view: %s)', async (inView) => {
-    const editor = mountEditor({ onchange: jest.fn() });
-    editor.finishLoading();
-    await flushPromises();
-    editor.composer.editorInView = () => inView;
-    const focus = jest.spyOn(editor.root.querySelector('textarea')!, 'focus');
+  it.each([true, false])(
+    'leaves scrolling to the focused editor to the browser, unless the composer focuses in place (in place: %s)',
+    async (inPlace) => {
+      const editor = mountEditor({ onchange: jest.fn() });
+      editor.finishLoading();
+      await flushPromises();
+      editor.composer.focusesInPlace = () => inPlace;
+      const focus = jest.spyOn(editor.root.querySelector('textarea')!, 'focus');
 
-    editor.composer.editor.insertAtCursor('@alice ');
+      editor.composer.editor.insertAtCursor('@alice ');
 
-    expect(focus.mock.calls[0]).toEqual(inView ? [{ preventScroll: true }] : []);
-    editor.remove();
-  });
+      expect(focus.mock.calls[0]).toEqual(inPlace ? [{ preventScroll: true }] : []);
+      editor.remove();
+    }
+  );
 
   it('builds into its container once loaded', async () => {
     const driver = {};
