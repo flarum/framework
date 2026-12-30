@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.8.24](https://github.com/flarum/framework/compare/v1.8.23...v1.8.24)
+### Security
+* XSS via path traversal in API requests built from the page address (https://github.com/flarum/framework/security/advisories/GHSA-42q4-gq63-878r)
+* Password reset requests accepting addresses that registration refuses, and that could take a long time to check
+
 ## [v1.8.23](https://github.com/flarum/framework/compare/v1.8.22...v1.8.23)
 ### Fixed
 * Forum failing to boot in browsers without native XSLT when assets had not been republished; core now serves the XSLT polyfill itself (https://github.com/flarum/framework/pull/5734)
@@ -8,6 +13,8 @@
 * Update `xslt-polyfill` to 1.0.38 (https://github.com/flarum/framework/pull/5675)
 
 ## [v1.8.22](https://github.com/flarum/framework/compare/v1.8.21...v1.8.22)
+### Security
+* [Mentions] Stored XSS when selecting text in a post (https://github.com/flarum/framework/security/advisories/GHSA-3gcq-q292-8cfp)
 ### Fixed
 * Hide a discussion's first, last and most relevant post when the actor cannot see it (https://github.com/flarum/framework/pull/5533)
 * Validate avatar URLs without DNS lookups (https://github.com/flarum/framework/pull/5532)

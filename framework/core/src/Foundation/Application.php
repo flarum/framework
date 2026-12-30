@@ -23,7 +23,7 @@ class Application
      *
      * @var string
      */
-    const VERSION = '1.8.23';
+    const VERSION = '1.8.24';
 
     /**
      * The IoC container for the Flarum application.

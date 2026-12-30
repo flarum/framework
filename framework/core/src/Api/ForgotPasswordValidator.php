@@ -24,6 +24,6 @@ class ForgotPasswordValidator extends AbstractValidator
      * {@inheritdoc}
      */
     protected $rules = [
-        'email' => ['required', 'email']
+        'email' => ['required', 'email:filter']
     ];
 }

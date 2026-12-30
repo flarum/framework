@@ -85,4 +85,33 @@ class SendPasswordResetEmailTest extends TestCase
 
         $this->assertEquals(204, $response->getStatusCode());
     }
+
+    /**
+     * RFC validation, the default of the "email" rule, takes quadratic time on
+     * an internationalised domain label.
+     *
+     * @test
+     * @dataProvider addressesNoAccountCanHave
+     */
+    public function addresses_registration_would_refuse_are_refused(string $email)
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/forgot', [
+                'authenticatedAs' => 3,
+                'json' => [
+                    'email' => $email
+                ]
+            ])
+        );
+
+        $this->assertEquals(422, $response->getStatusCode());
+    }
+
+    public function addressesNoAccountCanHave(): array
+    {
+        return [
+            'long internationalised domain label' => ['a@x'.str_repeat("\u{0301}", 1000).'.com'],
+            'line break in a comment' => ["a(x\r\ny)@example.com"],
+        ];
+    }
 }
