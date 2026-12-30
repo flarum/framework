@@ -92,8 +92,8 @@
     },
     "require-dev": {
         "flarum/core": "*@dev",
-        "flarum/testing": "^2.1.1",
-        "flarum/suspend": "^2.1.1",
+        "flarum/testing": "^2.1.2",
+        "flarum/suspend": "^2.1.2",
         "flarum/audit": "*"
     },
     "repositories": [
