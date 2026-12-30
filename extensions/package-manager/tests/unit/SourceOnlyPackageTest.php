@@ -213,6 +213,7 @@ class SourceOnlyPackageTest extends TestCase
 
         $this->assertSame(['composer update acme/normal --with-dependencies', ...$then], NoDownload::commands('update', ['acme/normal']));
         $this->assertSame(['composer require --no-update "acme/normal:2.0.0"', 'composer update acme/normal --with-dependencies', ...$then], NoDownload::commands('update', ['acme/normal'], ['acme/normal' => '2.0.0']));
+        $this->assertSame(["composer update flarum/core 'flarum/*' --with-dependencies", ...$then], NoDownload::commands('update', ['flarum/core']));
         $this->assertSame(['composer require acme/a acme/b'], NoDownload::commands('install', ['acme/a', 'acme/b']));
         $this->assertSame(['composer remove acme/a --no-update-with-dependencies', ...$then], NoDownload::commands('remove', ['acme/a']));
     }

@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
+use Composer\Semver\Semver;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Apply\Tree;
@@ -57,6 +58,27 @@ final class UpdateScopeTest extends TestCase
         $this->plan(['require' => ['a/one' => '^1.0']], ['a/one']);
 
         $this->assertSame(['update', 'a/one', '--with-dependencies', '--no-install'], $this->composer->ran);
+    }
+
+    /** Core can conflict with a bundled extension's older release, which Composer leaves locked unless it is named. */
+    public function test_an_update_of_flarum_may_move_its_bundled_extensions(): void
+    {
+        $this->plan(['require' => ['flarum/core' => '^2.0']], ['flarum/core', 'a/one']);
+
+        $this->assertSame(['update', 'flarum/core', 'a/one', 'flarum/*', '--with-dependencies', '--no-install'], $this->composer->ran);
+    }
+
+    /**
+     * A forum gets a fix to how Flarum is updated only by updating this
+     * extension first, so a release can't require the Flarum it ships with.
+     */
+    public function test_it_can_be_installed_before_flarum_is_updated(): void
+    {
+        $composer = json_decode((string) file_get_contents(__DIR__.'/../../composer.json'), true);
+
+        $this->assertTrue(Semver::satisfies('2.1.0', $composer['require']['flarum/core']));
+        // The admin page needs app.confirm(), which the first beta doesn't have.
+        $this->assertFalse(Semver::satisfies('2.1.0-beta.1', $composer['require']['flarum/core']));
     }
 
     /**

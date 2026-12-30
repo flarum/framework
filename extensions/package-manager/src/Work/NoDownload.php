@@ -74,6 +74,7 @@ class NoDownload
     public static function commands(string $mode, array $requested, array $raised = []): array
     {
         $names = implode(' ', $requested);
+        $bundled = implode('', array_map(fn (string $pattern): string => " '$pattern'", Resolver::bundled($requested)));
         $then = ['php flarum migrate', 'php flarum assets:publish', 'php flarum cache:clear'];
         $raised = array_filter($raised, static::isPlain(...));
 
@@ -82,7 +83,7 @@ class NoDownload
             'remove' => ["composer remove $names --no-update-with-dependencies", ...$then],
             default => [
                 ...($raised === [] ? [] : ['composer require --no-update '.implode(' ', array_map(fn (string $package, string $version): string => '"'.$package.':'.$version.'"', array_keys($raised), $raised))]),
-                "composer update $names --with-dependencies",
+                "composer update $names$bundled --with-dependencies",
                 ...$then,
             ],
         };

@@ -113,8 +113,21 @@ class Resolver
             'remove' => ['remove', ...$this->requested, '--no-install', '--no-scripts', '--no-update-with-dependencies'],
             // Not `--with-all-dependencies`, which also moves the site's own
             // requirements: updating one extension moved 25 unrelated packages.
-            default => ['update', ...$this->requested, '--with-dependencies', '--no-install'],
+            default => ['update', ...$this->requested, ...static::bundled($this->requested), '--with-dependencies', '--no-install'],
         };
+    }
+
+    /**
+     * What may move with Flarum itself. A newer core can conflict with a bundled
+     * extension's older release, and Composer never unlocks a package for a
+     * conflict, only for a requirement.
+     *
+     * @param list<string> $requested
+     * @return list<string>
+     */
+    public static function bundled(array $requested): array
+    {
+        return in_array('flarum/core', $requested, true) ? ['flarum/*'] : [];
     }
 
     /**
