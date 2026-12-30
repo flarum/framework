@@ -99,6 +99,15 @@ trait HasHooks
 
         $this->deleted($model, $context);
 
+        $this->dispatchDeleteEvents($model, $context);
+    }
+
+    /**
+     * @param M $model
+     * @param FlarumContext $context
+     */
+    protected function dispatchDeleteEvents(object $model, Context $context): void
+    {
         $this->dispatchEventsFor($model, $context->getActor());
     }
 

@@ -84,7 +84,7 @@ class ListQueriesTest extends TestCase
             $this->assertTrue($dialog['attributes']['canSendMessage']);
         }
 
-        $lastMessages = array_filter($body['included'], fn (array $item) => $item['type'] === 'dialog-messages');
+        $lastMessages = array_filter($body['included'], fn (array $item): bool => $item['type'] === 'dialog-messages');
         $this->assertCount(7, $lastMessages);
 
         foreach ($lastMessages as $message) {
@@ -94,7 +94,7 @@ class ListQueriesTest extends TestCase
         $queries = array_map(fn (array $query) => str_replace(['`', '"'], '"', $query['query']), $db->getQueryLog());
 
         $this->assertEmpty(
-            array_filter($queries, fn (string $sql) => str_contains($sql, 'from "dialogs" where "dialogs"."id" = ?')),
+            array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "dialogs" where "dialogs"."id" = ?')),
             'Each last message reads the dialog it was listed under.'
         );
 
@@ -103,7 +103,7 @@ class ListQueriesTest extends TestCase
         // Alice's own groups are looked up once; everyone else's with the page.
         $this->assertLessThanOrEqual(
             1,
-            count(array_filter($queries, fn (string $sql) => str_contains($sql, 'from "groups" inner join "group_user"') && str_contains($sql, '"group_user"."user_id" = ?'))),
+            count(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'from "groups" inner join "group_user"') && str_contains($sql, '"group_user"."user_id" = ?'))),
             'The authors of the last messages come with their groups.'
         );
     }

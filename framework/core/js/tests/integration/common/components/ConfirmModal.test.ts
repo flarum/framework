@@ -98,6 +98,10 @@ describe('app.confirm', () => {
     manager = mq(ModalManager, { state: app.modal });
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   const opened = async () => {
     await until(() => {
       manager.redraw();
@@ -135,6 +139,66 @@ describe('app.confirm', () => {
 
     await expect(answer).resolves.toBe(true);
     await closed();
+  });
+
+  it('is named by its message when it has no title', async () => {
+    const answer = app.confirm({ message: 'Delete it?' });
+
+    await opened();
+    const wrapper = manager.find('.ModalManager')[0];
+
+    expect(manager.find(`#${wrapper.getAttribute('aria-labelledby')}`)[0].textContent).toBe('Delete it?');
+    expect(wrapper.getAttribute('aria-describedby')).toBeNull();
+
+    manager.click('.ConfirmModal-cancel');
+    await answerOf(answer);
+  });
+
+  it.each([
+    { title: 'Delete discussion', label: '.ConfirmModal-message', name: 'Delete it?', description: undefined },
+    { title: undefined, label: '.ConfirmModal-confirm', name: 'Confirm', description: 'Delete it?' },
+  ])('describes itself by its message unless that names it ($label)', async ({ title, label, name, description }) => {
+    jest.spyOn(ConfirmModal.prototype, 'labelElement').mockImplementation(function (this: ConfirmModal) {
+      return this.element.querySelector(label);
+    });
+
+    // Drawn once: a later redraw would hide a name that was missing at first.
+    app.modal.modal = { componentClass: ConfirmModal, attrs: { title, message: 'Delete it?', onanswer: () => {} }, key: 0 };
+    app.modal.modalList = [app.modal.modal];
+    manager.redraw();
+
+    const wrapper = manager.find('.ModalManager')[0];
+    const textOf = (attribute: string) => wrapper.querySelector(`[id="${wrapper.getAttribute(attribute)}"]`)?.textContent;
+
+    expect(textOf('aria-labelledby')).toBe(name);
+    expect(textOf('aria-describedby')).toBe(description);
+  });
+
+  it('keeps its description in step when its label changes', async () => {
+    let label = '.ConfirmModal-title';
+    jest.spyOn(ConfirmModal.prototype, 'labelElement').mockImplementation(function (this: ConfirmModal) {
+      return this.element.querySelector(label);
+    });
+    const answer = app.confirm({ title: 'Delete discussion', message: 'Delete it?' });
+
+    await opened();
+    const wrapper = manager.find('.ModalManager')[0];
+    const textOf = (attribute: string) => wrapper.querySelector(`[id="${wrapper.getAttribute(attribute)}"]`)?.textContent;
+
+    for (const [selector, name, description] of [
+      ['.ConfirmModal-message', 'Delete it?', undefined],
+      ['.ConfirmModal-title', 'Delete discussion', 'Delete it?'],
+      ['.ConfirmModal-message', 'Delete it?', undefined],
+    ] as const) {
+      label = selector;
+      manager.redraw();
+
+      expect(textOf('aria-labelledby')).toBe(name);
+      expect(textOf('aria-describedby')).toBe(description);
+    }
+
+    manager.click('.ConfirmModal-cancel');
+    await answerOf(answer);
   });
 
   it('tells assistive technology what it asks', async () => {

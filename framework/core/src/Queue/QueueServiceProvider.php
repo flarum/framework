@@ -68,11 +68,11 @@ class QueueServiceProvider extends AbstractServiceProvider
         // The queue stats provider backing the admin dashboard widget.
         // Extensions with a different queue backend (fof/redis, fof/horizon)
         // override this binding so the same core widget works for every driver.
-        $this->container->singleton(QueueStatsProvider::class, function (Container $container) {
+        $this->container->singleton(QueueStatsProvider::class, function (Container $container): DatabaseQueueStatsProvider {
             return new DatabaseQueueStatsProvider($container->make('db.connection'));
         });
 
-        $this->container->singleton(FailedJobs::class, function (Container $container) {
+        $this->container->singleton(FailedJobs::class, function (Container $container): FailedJobs {
             return new FailedJobs(
                 $container->make('queue.failer'),
                 $container->make(Factory::class),
@@ -83,7 +83,7 @@ class QueueServiceProvider extends AbstractServiceProvider
         // The queue names known to this installation. Extensions that route
         // jobs onto named queues should append theirs so admin tooling can
         // offer per-queue controls.
-        $this->container->singleton('flarum.queue.queues', function () {
+        $this->container->singleton('flarum.queue.queues', function (): array {
             return ['default'];
         });
 
@@ -91,11 +91,11 @@ class QueueServiceProvider extends AbstractServiceProvider
         // connection consults it on push (via RoutingQueue) to place a job onto
         // its registered queue without the dispatch site having to know.
         // Populated via Flarum\Extend\Queue::route().
-        $this->container->singleton('queue.routes', function () {
+        $this->container->singleton('queue.routes', function (): QueueRoutes {
             return new QueueRoutes();
         });
 
-        $this->container->singleton(Factory::class, function (Container $container) {
+        $this->container->singleton(Factory::class, function (Container $container): QueueFactory {
             return new QueueFactory(
                 function () use ($container) {
                     return $container->make('flarum.queue.connection');
@@ -136,11 +136,11 @@ class QueueServiceProvider extends AbstractServiceProvider
 
         $this->container->singleton(WorkerHeartbeat::class);
 
-        $this->container->singleton(ExceptionHandling::class, function (Container $container) {
+        $this->container->singleton(ExceptionHandling::class, function (Container $container): ExceptionHandler {
             return new ExceptionHandler($container['log']);
         });
 
-        $this->container->singleton(Worker::class, function (Container $container) {
+        $this->container->singleton(Worker::class, function (Container $container): Worker {
             /** @var Config $config */
             $config = $container->make(Config::class);
 
@@ -160,7 +160,7 @@ class QueueServiceProvider extends AbstractServiceProvider
 
         // Override the Laravel native Listener, so that we can ignore the environment
         // option and force the binary to flarum.
-        $this->container->singleton(QueueListener::class, function (Container $container) {
+        $this->container->singleton(QueueListener::class, function (Container $container): Listener {
             return new Listener($container->make(Paths::class)->base);
         });
 
@@ -190,7 +190,7 @@ class QueueServiceProvider extends AbstractServiceProvider
             };
         });
 
-        $this->container->singleton('queue.failer', function (Container $container) {
+        $this->container->singleton('queue.failer', function (Container $container): DatabaseUuidFailedJobProvider|NullFailedJobProvider {
             $queue = static::unwrapQueue($container->make('flarum.queue.connection'));
 
             if ($queue instanceof DatabaseQueue) {
@@ -250,7 +250,7 @@ class QueueServiceProvider extends AbstractServiceProvider
                 $scheduled[] = [
                     'command' => Console\WorkCommand::class,
                     'args' => $workerArgs->args(),
-                    'callback' => function ($event) use ($workerArgs) {
+                    'callback' => function ($event) use ($workerArgs): void {
                         $event->everyMinute()
                             // Laravel names the lock after the whole command, settings included:
                             // saving one mid-run would let a second worker start and orphan the lock.
@@ -293,7 +293,7 @@ class QueueServiceProvider extends AbstractServiceProvider
             return new RoutingQueue($queue, $container->make('queue.routes'));
         });
 
-        $events->listen(JobFailed::class, function (JobFailed $event) use ($container) {
+        $events->listen(JobFailed::class, function (JobFailed $event) use ($container): void {
             /** @var Registry $registry */
             $registry = $container->make(Registry::class);
 
@@ -309,15 +309,15 @@ class QueueServiceProvider extends AbstractServiceProvider
             }
         });
 
-        $events->listen(JobPopping::class, function () use ($container) {
+        $events->listen(JobPopping::class, function () use ($container): void {
             $container->make(WorkerHeartbeat::class)->popping();
         });
 
-        $events->listen(WorkerStarting::class, function (WorkerStarting $event) use ($container) {
+        $events->listen(WorkerStarting::class, function (WorkerStarting $event) use ($container): void {
             $container->make(WorkerHeartbeat::class)->workerTimeout($event->workerOptions->timeout);
         });
 
-        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($container) {
+        $events->listen(JobProcessing::class, function (JobProcessing $event) use ($container): void {
             // The sync driver runs jobs inside the request: there is no worker to record.
             if (! $event->job instanceof SyncJob) {
                 $container->make(WorkerHeartbeat::class)->processing($event->job);

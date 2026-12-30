@@ -147,6 +147,10 @@ describe('AuditItem', () => {
     });
   });
 
+  it('describes a wrong password given to confirm an action', () => {
+    expect(rows(render(null, 'user.password_confirmation_failed', { user_id: 2 })).join(' ')).toContain('Failed to confirm');
+  });
+
   it("does not say the author was deleted when the entry's post isn't available", () => {
     // E.g. a post the reader may not see.
     const details = rows(render('1', 'post.revised', { post_id: 6, discussion_id: 5 }))[1];

@@ -75,7 +75,7 @@ class NestedIncludeQueryCountTest extends TestCase
         $this->assertCount(self::DISCUSSIONS, $body['data']);
 
         // Every discussion's first post is in the document...
-        $included = array_column(array_filter($body['included'], fn ($r) => $r['type'] === 'posts'), 'id');
+        $included = array_column(array_filter($body['included'], fn (array $r): bool => $r['type'] === 'posts'), 'id');
         sort($included);
         $this->assertEquals(array_map('strval', range(1, self::DISCUSSIONS)), $included);
 
@@ -88,7 +88,7 @@ class NestedIncludeQueryCountTest extends TestCase
         $posts = $db->getTablePrefix().'posts';
         $firstPostLoads = array_filter(
             array_column($queries, 'query'),
-            fn (string $sql) => str_contains(str_replace(['`', '"'], '', $sql), "from $posts where $posts.id in (")
+            fn (string $sql): bool => str_contains(str_replace(['`', '"'], '', $sql), "from $posts where $posts.id in (")
         );
 
         $this->assertCount(1, $firstPostLoads, 'The included discussions\' first posts load in a single query');

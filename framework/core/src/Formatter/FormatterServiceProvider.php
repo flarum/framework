@@ -22,7 +22,7 @@ class FormatterServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.formatter', function (Container $container) {
+        $this->container->singleton('flarum.formatter', function (Container $container): Formatter {
             return new Formatter(
                 new Repository($container->make('cache.filestore')),
                 $container[Paths::class]->storage.'/formatter',
@@ -38,7 +38,7 @@ class FormatterServiceProvider extends AbstractServiceProvider
         // Extensions can configure the formatter differently depending on
         // which other extensions are enabled, so toggling any extension can
         // change it, not just one that registers formatter extenders.
-        $events->listen([Enabled::class, Disabled::class], function () use ($container) {
+        $events->listen([Enabled::class, Disabled::class], function () use ($container): void {
             $container->make(Formatter::class)->flush();
         });
     }

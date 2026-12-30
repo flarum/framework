@@ -59,10 +59,24 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
    */
   alertAttrs: AlertAttrs | null = null;
 
+  /**
+   * The element `updateLabel()` last named the dialog by, and its id at the time.
+   */
+  protected dialogLabel: Element | null = null;
+  protected dialogLabelId: string | null = null;
+
   oncreate(vnode: Mithril.VnodeDOM<ModalAttrs, this>) {
     super.oncreate(vnode);
 
+    this.updateLabel();
+
     this.attrs.animateShow(() => this.onready());
+  }
+
+  onupdate(vnode: Mithril.VnodeDOM<ModalAttrs, this>) {
+    super.onupdate(vnode);
+
+    this.updateLabel();
   }
 
   onbeforeremove(vnode: Mithril.VnodeDOM<ModalAttrs, this>): Promise<void> | void {
@@ -136,6 +150,45 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
   abstract title(): Mithril.Children;
 
   /**
+   * Get the element whose text names the dialog for assistive technology, or
+   * `null` to name it another way, such as with an `aria-label`.
+   */
+  labelElement(): Element | null {
+    return this.element.querySelector('.Modal-header h3');
+  }
+
+  /**
+   * Points the dialog, which the `ModalManager` draws around the modal, at its
+   * label. An `aria-labelledby` that something else has set is left as it is.
+   */
+  protected updateLabel(): void {
+    const dialog = this.element.closest('.ModalManager');
+
+    if (!dialog) return;
+
+    const labelledBy = dialog.getAttribute('aria-labelledby');
+
+    if (labelledBy && labelledBy !== this.dialogLabelId) return;
+
+    const label = this.labelElement();
+    const generatedId = `Modal-${dialog.getAttribute('data-modal-key')}-label`;
+
+    if (this.dialogLabel !== label && this.dialogLabel?.id === generatedId) this.dialogLabel.removeAttribute('id');
+
+    if (label) label.id ||= generatedId;
+
+    const id = label?.id ?? null;
+
+    if (id !== labelledBy) {
+      if (id) dialog.setAttribute('aria-labelledby', id);
+      else dialog.removeAttribute('aria-labelledby');
+    }
+
+    this.dialogLabel = label;
+    this.dialogLabelId = id;
+  }
+
+  /**
    * Get the content of the modal.
    */
   abstract content(): Mithril.Children;
@@ -148,10 +201,40 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
   }
 
   /**
-   * Hides the modal.
+   * Hides the modal. Does nothing if it is already dismissed.
    */
   hide(): void {
-    this.attrs.animateHide();
+    if (this.isDismissed()) return;
+
+    const key = this.managedKey();
+
+    // `animateHide()` hides the topmost modal, which is another one if it was stacked on this one.
+    if (key !== null && this.attrs.state.modal?.key !== key) {
+      this.attrs.state.remove(key);
+    } else {
+      this.attrs.animateHide();
+    }
+  }
+
+  /**
+   * Whether the modal is closed or fading out, so nothing it shows would be seen.
+   */
+  protected isDismissed(): boolean {
+    const key = this.managedKey();
+
+    if (key === null) return false;
+
+    // A closed modal stays in the document until the next redraw, so the state is what tells.
+    return this.element.classList.contains('out') || !this.attrs.state.modalList.some((modal) => modal.key === key);
+  }
+
+  /**
+   * The key the `ModalManager` shows the modal under, or `null` if it isn't drawn in one.
+   */
+  protected managedKey(): number | null {
+    const key = this.element?.closest('.ModalManager')?.getAttribute('data-modal-key');
+
+    return key ? Number(key) : null;
   }
 
   /**

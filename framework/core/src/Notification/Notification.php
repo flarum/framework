@@ -14,6 +14,7 @@ use Flarum\Database\AbstractModel;
 use Flarum\Notification\Blueprint\BlueprintInterface;
 use Flarum\User\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Arr;
@@ -75,6 +76,15 @@ class Notification extends AbstractModel
         $this->read_at = Carbon::now();
     }
 
+    /** @param Builder<self> $query */
+    public static function deleteMatching(Builder $query): void
+    {
+        // Deleting by primary key keeps subject scans from locking unrelated notifications.
+        $query->select('id')->chunkById(1000, function (Collection $notifications): void {
+            static::query()->whereKey($notifications->modelKeys())->delete();
+        });
+    }
+
     /**
      * Get the subject model for this notification record by looking up its
      * type in our subject model map.
@@ -105,7 +115,7 @@ class Notification extends AbstractModel
      */
     public function scopeWhereSubjectVisibleTo(Builder $query, User $actor): Builder
     {
-        return $query->where(function ($query) use ($actor) {
+        return $query->where(function ($query) use ($actor): void {
             $classes = [];
 
             foreach (static::$subjectModels as $type => $class) {
@@ -113,9 +123,9 @@ class Notification extends AbstractModel
             }
 
             foreach ($classes as $class => $types) {
-                $query->orWhere(function ($query) use ($types, $class, $actor) {
+                $query->orWhere(function ($query) use ($types, $class, $actor): void {
                     $query->whereIn('type', $types)
-                        ->whereExists(function ($query) use ($class, $actor) {
+                        ->whereExists(function ($query) use ($class, $actor): void {
                             $query->selectRaw(1)
                                 ->from((new $class)->getTable())
                                 ->whereColumn('id', 'subject_id');
@@ -145,7 +155,7 @@ class Notification extends AbstractModel
      */
     public function scopeWhereSubjectModel(Builder $query, string $class): Builder
     {
-        $notificationTypes = array_filter(self::getSubjectModels(), function (string $modelClass) use ($class) {
+        $notificationTypes = array_filter(self::getSubjectModels(), function (string $modelClass) use ($class): bool {
             return $modelClass === $class || is_subclass_of($class, $modelClass);
         });
 
@@ -203,7 +213,7 @@ class Notification extends AbstractModel
         $now = Carbon::now()->toDateTimeString();
 
         static::insert(
-            array_map(function (User $user) use ($attributes, $now) {
+            array_map(function (User $user) use ($attributes, $now): array {
                 return $attributes + [
                     'user_id' => $user->id,
                     'created_at' => $now

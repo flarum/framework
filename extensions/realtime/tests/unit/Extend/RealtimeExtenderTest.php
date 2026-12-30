@@ -9,6 +9,8 @@
 
 namespace Flarum\Realtime\Tests\unit\Extend;
 
+use Flarum\Messages\Dialog;
+use Flarum\Messages\DialogMessage;
 use Flarum\Realtime\Extend\Realtime as RealtimeExtender;
 use Flarum\Realtime\Push\RealtimeRegistry;
 use Flarum\Realtime\Websocket\Settings;
@@ -16,7 +18,7 @@ use Illuminate\Contracts\Container\Container;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class RealtimeExtenderTest extends TestCase
+final class RealtimeExtenderTest extends TestCase
 {
     private RealtimeRegistry $registry;
 
@@ -41,7 +43,7 @@ class RealtimeExtenderTest extends TestCase
 
         $container
             ->method('afterResolving')
-            ->willReturnCallback(function (string $abstract, callable $callback) use ($settings, $registry) {
+            ->willReturnCallback(function (string $abstract, callable $callback) use ($settings, $registry): void {
                 if ($abstract === Settings::class) {
                     $callback($settings);
                 }
@@ -110,7 +112,7 @@ class RealtimeExtenderTest extends TestCase
     #[Test]
     public function broadcast_dialog_removal_registers_with_registry(): void
     {
-        $getRemoval = fn ($e) => ['id' => 1, 'dialogId' => 2, 'dialogDeleted' => false, 'userIds' => [3]];
+        $getRemoval = fn ($e): array => ['id' => 1, 'dialogId' => 2, 'dialogDeleted' => false, 'userIds' => [3]];
 
         $extender = (new RealtimeExtender())
             ->broadcastDialogRemoval('DialogRemoval', $getRemoval);
@@ -127,7 +129,7 @@ class RealtimeExtenderTest extends TestCase
     #[Test]
     public function broadcast_to_users_registers_with_registry(): void
     {
-        $getPayloads = fn ($e) => [3 => ['dialogId' => '2']];
+        $getPayloads = fn ($e): array => [3 => ['dialogId' => '2']];
 
         $extender = (new RealtimeExtender())
             ->broadcastToUsers(['UserRead', 'UserReadAgain'], $getPayloads);
@@ -163,15 +165,15 @@ class RealtimeExtenderTest extends TestCase
     public function register_model_endpoint_registers_with_registry(): void
     {
         $extender = (new RealtimeExtender())
-            ->registerModelEndpoint('Flarum\\Messages\\Dialog', 'dialogs')
-            ->registerModelEndpoint('Flarum\\Messages\\DialogMessage', 'dialog-messages');
+            ->registerModelEndpoint(Dialog::class, 'dialogs')
+            ->registerModelEndpoint(DialogMessage::class, 'dialog-messages');
 
         $this->runExtender($extender);
 
         $endpoints = $this->registry->getModelEndpoints();
 
-        $this->assertSame('dialogs', $endpoints['Flarum\\Messages\\Dialog']);
-        $this->assertSame('dialog-messages', $endpoints['Flarum\\Messages\\DialogMessage']);
+        $this->assertSame('dialogs', $endpoints[Dialog::class]);
+        $this->assertSame('dialog-messages', $endpoints[DialogMessage::class]);
     }
 
     #[Test]

@@ -63,8 +63,8 @@ class GroupAddressTest extends TestCase
             'authenticatedAs' => $actor,
             'json' => ['data' => ['type' => 'dialog-messages', 'attributes' => [
                 'content' => 'Hello team',
-                'groups' => array_map(fn ($id) => ['id' => $id], $groups),
-                'users' => array_map(fn ($id) => ['id' => $id], $users),
+                'groups' => array_map(fn ($id): array => ['id' => $id], $groups),
+                'users' => array_map(fn ($id): array => ['id' => $id], $users),
             ]]],
         ])->withQueryParams(['include' => 'dialog']));
     }
@@ -243,7 +243,7 @@ class GroupAddressTest extends TestCase
         $pusher = $this->createMock(Pusher::class);
         $pusher->method('getChannels')->willReturn((object) ['channels' => (object) ['private-user=1' => new stdClass(), 'private-user=3' => new stdClass()]]);
         $channels = [];
-        $pusher->method('trigger')->willReturnCallback(function ($channel) use (&$channels) {
+        $pusher->method('trigger')->willReturnCallback(function ($channel) use (&$channels): \stdClass {
             $channels[] = $channel;
 
             return new stdClass();
@@ -254,7 +254,7 @@ class GroupAddressTest extends TestCase
         $generator = new PayloadGenerator($this->app()->getContainer()->make(Client::class), $registry);
         $jobs = [];
         $queue = $this->createMock(Queue::class);
-        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs) { $jobs[] = $job; });
+        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs): void { $jobs[] = $job; });
         (new SendDialogMessageJob('created', $message))($queue);
         foreach ($jobs as $job) {
             $job->handle($generator, $pusher);
@@ -296,7 +296,7 @@ class GroupAddressTest extends TestCase
     {
         $ids = range(5, 15);
         $this->setting('flarum-messages.recipient_groups', json_encode($ids));
-        $this->prepareDatabase([Group::class => array_map(fn ($id) => ['id' => $id, 'name_singular' => "Team$id", 'name_plural' => "Team$id"], $ids)]);
+        $this->prepareDatabase([Group::class => array_map(fn ($id): array => ['id' => $id, 'name_singular' => "Team$id", 'name_plural' => "Team$id"], $ids)]);
         $response = $this->start(groups: $ids);
         $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
         $this->assertSame(0, Dialog::query()->count());
@@ -307,7 +307,7 @@ class GroupAddressTest extends TestCase
     {
         $ids = range(5, 14);
         $this->setting('flarum-messages.recipient_groups', json_encode($ids));
-        $this->prepareDatabase([Group::class => array_map(fn ($id) => ['id' => $id, 'name_singular' => "Team$id", 'name_plural' => "Team$id"], $ids)]);
+        $this->prepareDatabase([Group::class => array_map(fn ($id): array => ['id' => $id, 'name_singular' => "Team$id", 'name_plural' => "Team$id"], $ids)]);
         $id = $this->dialogId($this->start(groups: $ids));
         $this->assertSame(10, Dialog::findOrFail($id)->groups()->count());
         $this->assertSame(1, Dialog::findOrFail($id)->users()->count());
@@ -470,7 +470,7 @@ class GroupAddressTest extends TestCase
         $container = $this->app()->getContainer();
         $jobs = [];
         $queue = $this->createStub(Queue::class);
-        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs) { $jobs[] = $job; });
+        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs): void { $jobs[] = $job; });
         $container->instance(Queue::class, $queue);
         $this->dialogId($this->start());
         $notifications = array_shift($jobs);
@@ -507,7 +507,7 @@ class GroupAddressTest extends TestCase
         $realQueue = $container->make(Queue::class);
         $jobs = [];
         $queue = $this->createStub(Queue::class);
-        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs) { $jobs[] = $job; });
+        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs): void { $jobs[] = $job; });
         $container->instance(Queue::class, $queue);
         $id = $this->dialogId($this->start());
         $this->assertSame(201, $this->reply($id, 1)->getStatusCode());
@@ -563,12 +563,12 @@ class GroupAddressTest extends TestCase
         }
         $jobs = [];
         $queue = $this->createStub(Queue::class);
-        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs) { $jobs[] = $job; });
+        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs): void { $jobs[] = $job; });
         $container = $this->app()->getContainer();
         $container->instance(Queue::class, $queue);
         $id = $this->dialogId($this->start());
         $maxBindings = 0;
-        $container->make('events')->listen(\Illuminate\Database\Events\QueryExecuted::class, function ($query) use (&$maxBindings) {
+        $container->make('events')->listen(\Illuminate\Database\Events\QueryExecuted::class, function ($query) use (&$maxBindings): void {
             $maxBindings = max($maxBindings, count($query->bindings));
         });
         $jobs[0]->handle($container->make(NotificationSyncer::class));
@@ -604,7 +604,7 @@ class GroupAddressTest extends TestCase
         $manager = new ChannelManager($settings, $config);
         $container->instance(WebsocketSettings::class, $settings);
         $container->instance(ChannelManager::class, $manager);
-        $socket = fn ($id) => new class($id) implements ConnectionInterface {
+        $socket = fn ($id): object => new class($id) implements ConnectionInterface {
             public array $sent = [];
 
             public function __construct(public string $socketId)

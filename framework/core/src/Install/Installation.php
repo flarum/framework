@@ -129,17 +129,17 @@ class Installation
 
         $this->dbConfig->prepare($this->paths);
 
-        $pipeline->pipe(function () {
+        $pipeline->pipe(function (): Steps\ConnectToDatabase {
             return new Steps\ConnectToDatabase(
                 $this->dbConfig,
-                function ($connection) {
+                function ($connection): void {
                     $this->db = $connection;
                 },
                 $this->paths->base
             );
         });
 
-        $pipeline->pipe(function () {
+        $pipeline->pipe(function (): Steps\StoreConfig {
             return new Steps\StoreConfig(
                 $this->debug,
                 $this->dbConfig,
@@ -149,23 +149,23 @@ class Installation
             );
         });
 
-        $pipeline->pipe(function () {
+        $pipeline->pipe(function (): Steps\RunMigrations {
             return new Steps\RunMigrations($this->db, $this->dbConfig, $this->getMigrationPath());
         });
 
-        $pipeline->pipe(function () {
+        $pipeline->pipe(function (): Steps\WriteSettings {
             return new Steps\WriteSettings($this->db, $this->customSettings);
         });
 
-        $pipeline->pipe(function () {
+        $pipeline->pipe(function (): Steps\CreateAdminUser {
             return new Steps\CreateAdminUser($this->db, $this->adminUser, $this->accessToken);
         });
 
-        $pipeline->pipe(function () {
+        $pipeline->pipe(function (): Steps\PublishAssets {
             return new Steps\PublishAssets($this->paths->vendor, $this->getAssetPath());
         });
 
-        $pipeline->pipe(function () {
+        $pipeline->pipe(function (): Steps\EnableBundledExtensions {
             return new Steps\EnableBundledExtensions(
                 $this->db,
                 $this->paths->vendor,

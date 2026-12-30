@@ -156,7 +156,7 @@ class IconImageApi
 
         $classes = preg_split('/\s+/', $icon, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        $classes = array_filter($classes, fn (string $class) => ! preg_match('/^IconImage(--.*)?$/', $class));
+        $classes = array_filter($classes, fn (string $class): bool => ! preg_match('/^IconImage(--.*)?$/', $class));
 
         return implode(' ', $classes);
     }

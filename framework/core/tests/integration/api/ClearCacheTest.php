@@ -76,7 +76,7 @@ class ClearCacheTest extends TestCase
         $written = ob_get_clean();
 
         return array_map(
-            fn (string $line) => json_decode($line, true),
+            fn (string $line): mixed => json_decode($line, true),
             array_filter(explode("\n", trim($written)))
         );
     }
@@ -128,7 +128,7 @@ class ClearCacheTest extends TestCase
     #[Test]
     public function each_rebuilt_bundle_carries_its_own_state()
     {
-        $rebuilt = array_values(array_filter($this->steps(), fn (array $s) => $s['type'] === 'rebuilt'));
+        $rebuilt = array_values(array_filter($this->steps(), fn (array $s): bool => $s['type'] === 'rebuilt'));
 
         foreach ($rebuilt as $row) {
             $this->assertArrayHasKey('frontend', $row);

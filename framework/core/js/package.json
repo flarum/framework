@@ -5,7 +5,6 @@
     "type": "module",
     "prettier": "@flarum/prettier-config",
     "dependencies": {
-        "body-scroll-lock": "^4.0.0-beta.0",
         "bootstrap": "^3.4.1",
         "clsx": "^1.1.1",
         "color-thief-browser": "^2.0.2",
@@ -20,13 +19,11 @@
         "sortablejs": "^1.14.0",
         "textarea-caret": "^3.1.0",
         "throttle-debounce": "^3.0.1",
-        "web-haptics": "^0.0.6",
-        "xslt-polyfill": "^1.0.38"
+        "web-haptics": "^0.0.6"
     },
     "devDependencies": {
         "@flarum/jest-config": "^2.1.1",
         "@flarum/prettier-config": "^1.0.0",
-        "@types/body-scroll-lock": "^3.1.0",
         "@types/dom-close-watcher": "^1.0.0",
         "@types/jquery": "^3.5.10",
         "@types/mithril": "^2.0.8",
@@ -48,7 +45,7 @@
     },
     "scripts": {
         "dev": "webpack --mode development --watch",
-        "build": "webpack --mode production && yarn run copy-xslt-polyfill",
+        "build": "webpack --mode production",
         "analyze": "cross-env ANALYZER=true yarn run build",
         "format": "prettier --write src",
         "format-check": "prettier --check src",
@@ -57,7 +54,6 @@
         "post-build-typings": "find dist-typings -type f -name '*.d.ts' -print0 | xargs -0 sed -i 's,../src/@types,@types,g'",
         "check-typings": "tsc --noEmit --emitDeclarationOnly false",
         "check-typings-coverage": "typescript-coverage-report",
-        "test": "yarn node --experimental-vm-modules $(yarn bin jest)",
-        "copy-xslt-polyfill": "rm -rf dist/xslt-polyfill && mkdir -p dist/xslt-polyfill/dist && SRC=$(node -e \"console.log(require('path').dirname(require.resolve('xslt-polyfill/package.json')))\") && cp $SRC/xslt-polyfill.min.js dist/xslt-polyfill/ && cp $SRC/dist/xslt-wasm.js dist/xslt-polyfill/dist/ && cp $SRC/package.json dist/xslt-polyfill/"
+        "test": "yarn node --experimental-vm-modules $(yarn bin jest)"
     }
 }

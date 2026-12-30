@@ -25,6 +25,7 @@ class Theme implements ExtenderInterface
     private array $logoSize = [];
     private array $images = [];
     private array $manifestModifiers = [];
+    private bool|string|Closure|null $phoneHeaderLogo = null;
 
     /**
      * This can be used to override `LESS` files that are imported within the code.
@@ -37,7 +38,7 @@ class Theme implements ExtenderInterface
      */
     public function overrideLessImport(string $file, string $newFilePath, ?string $extensionId = null): self
     {
-        $this->lessImportOverrides[] = compact('file', 'newFilePath', 'extensionId');
+        $this->lessImportOverrides[] = ['file' => $file, 'newFilePath' => $newFilePath, 'extensionId' => $extensionId];
 
         return $this;
     }
@@ -53,7 +54,7 @@ class Theme implements ExtenderInterface
      */
     public function overrideFileSource(string $file, string $newFilePath, ?string $extensionId = null): self
     {
-        $this->fileSourceOverrides[] = compact('file', 'newFilePath', 'extensionId');
+        $this->fileSourceOverrides[] = ['file' => $file, 'newFilePath' => $newFilePath, 'extensionId' => $extensionId];
 
         return $this;
     }
@@ -78,7 +79,7 @@ class Theme implements ExtenderInterface
      */
     public function addCustomLessFunction(string $functionName, callable $callable): self
     {
-        $this->customFunctions[$functionName] = function (...$args) use ($callable, $functionName) {
+        $this->customFunctions[$functionName] = function (...$args) use ($callable, $functionName): \Less_Tree_Keyword|\Less_Tree_Quoted|\Less_Tree_Dimension {
             $argVals = array_map(function ($arg) {
                 return $arg->value;
             }, $args);
@@ -142,8 +143,8 @@ class Theme implements ExtenderInterface
      * The header shows the logo at most 30px tall. By default it is stored 90px
      * tall, so it stays sharp on screens with three times the pixel density, as
      * WebP at quality 90. A theme that shows the logo larger can store it taller.
-     * An animated logo is stored as GIF, which has no quality setting, and an SVG
-     * logo set with logo() is used as it is.
+     * An animated logo is stored as GIF, which has no quality setting. An SVG logo
+     * set with logo() is given this height only if it has no size of its own.
      *
      * A logo that has already been uploaded keeps its size and quality until it
      * is uploaded again.
@@ -158,7 +159,7 @@ class Theme implements ExtenderInterface
      */
     public function logoSize(?int $height = null, ?int $quality = null): self
     {
-        $this->logoSize = array_merge($this->logoSize, array_filter(compact('height', 'quality'), fn (?int $value) => $value !== null));
+        $this->logoSize = array_merge($this->logoSize, array_filter(['height' => $height, 'quality' => $quality], fn (?int $value): bool => $value !== null));
 
         return $this;
     }
@@ -166,7 +167,10 @@ class Theme implements ExtenderInterface
     /**
      * Sets the forum logo. Admins see it on the Appearance page but can't change it.
      *
-     * An SVG is used as it is. Any other image is stored like an uploaded logo.
+     * An SVG is used as it is, unless it has a viewBox but no size of its own (no
+     * width or height, or only percentages). It is then given one, as browsers
+     * need it to show the logo in the header. Any other image is stored like an
+     * uploaded logo.
      *
      * Instead of a path, any image can be given a callable that returns one,
      * to choose it on each request. Its parameters are resolved from the
@@ -300,6 +304,24 @@ class Theme implements ExtenderInterface
         return $this;
     }
 
+    /**
+     * Sets whether phones show the logo in the header, with the page's
+     * navigation in a row below it, or in the menu. Admins see it on the
+     * Appearance page but can't change it.
+     *
+     * A callable chooses on each request, with its parameters resolved from the
+     * container, or returns null to make no choice. The last extension to make
+     * one wins, and the choice is the admin's when none does.
+     *
+     * @param bool|callable|class-string $show
+     */
+    public function phoneHeaderLogo(bool|callable|string $show = true): self
+    {
+        $this->phoneHeaderLogo = is_callable($show) ? Closure::fromCallable($show) : $show;
+
+        return $this;
+    }
+
     private function imageFile(string|callable $file, bool $svg): string|Closure
     {
         if (! is_string($file)) {
@@ -337,29 +359,35 @@ class Theme implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.forum.logo', function (array $logo) {
+        $container->extend('flarum.forum.logo', function (array $logo): array {
             return array_merge($logo, $this->logoSize);
         });
 
-        $container->extend('flarum.forum.manifest', function (array $modifiers) {
+        $container->extend('flarum.forum.manifest', function (array $modifiers): array {
             return array_merge($modifiers, $this->manifestModifiers);
         });
 
         $owner = $extension?->getTitle();
 
-        $container->extend('flarum.theme.images', function (array $images) use ($owner) {
-            return array_merge($images, array_map(fn (array $image) => $image + ['owner' => $owner], $this->images));
+        $container->extend('flarum.theme.images', function (array $images) use ($owner): array {
+            return array_merge($images, array_map(fn (array $image): array => $image + ['owner' => $owner], $this->images));
         });
 
-        $container->extend('flarum.frontend.custom_less_functions', function (array $customFunctions) {
+        if ($this->phoneHeaderLogo !== null) {
+            $container->extend('flarum.theme.phone_header_logo', function (array $choices) use ($owner): array {
+                return [...$choices, ['show' => $this->phoneHeaderLogo, 'owner' => $owner]];
+            });
+        }
+
+        $container->extend('flarum.frontend.custom_less_functions', function (array $customFunctions): array {
             return array_merge($customFunctions, $this->customFunctions);
         });
 
-        $container->extend('flarum.less.custom_variables', function (array $lessVariables) {
+        $container->extend('flarum.less.custom_variables', function (array $lessVariables): array {
             return array_merge($this->lessVariables, $lessVariables);
         });
 
-        $container->extend('flarum.assets.factory', function (callable $factory) {
+        $container->extend('flarum.assets.factory', function (callable $factory): Closure {
             return function (...$args) use ($factory) {
                 /** @var Assets $assets */
                 $assets = $factory(...$args);

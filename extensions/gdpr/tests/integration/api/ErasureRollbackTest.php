@@ -439,7 +439,7 @@ class ErasureRollbackTest extends TestCase
         $container->instance(AvatarUploader::class, $uploader);
 
         $erasedDispatched = false;
-        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched) {
+        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched): void {
             $erasedDispatched = true;
         });
 
@@ -514,7 +514,7 @@ class ErasureRollbackTest extends TestCase
         $container->instance('mailer', $failingMailer);
 
         $erasedDispatched = false;
-        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched) {
+        $container->make('events')->listen(Erased::class, function () use (&$erasedDispatched): void {
             $erasedDispatched = true;
         });
 
@@ -525,7 +525,7 @@ class ErasureRollbackTest extends TestCase
         $this->assertEquals(ErasureRequest::STATUS_PROCESSED, ErasureRequest::find(1)->status);
         $this->assertNotEmpty(array_filter(
             $records,
-            fn (array $entry) => $entry['level'] === 'error' && str_contains($entry['message'], 'SMTP connection refused.')
+            fn (array $entry): bool => $entry['level'] === 'error' && str_contains($entry['message'], 'SMTP connection refused.')
         ));
     }
 
@@ -607,7 +607,7 @@ class ErasureRollbackTest extends TestCase
         };
         $container->instance(LoggerInterface::class, $logger);
 
-        $container->make('events')->listen(Erased::class, function () {
+        $container->make('events')->listen(Erased::class, function (): never {
             throw new RuntimeException('Audit listener failed.');
         });
 
@@ -623,7 +623,7 @@ class ErasureRollbackTest extends TestCase
         $this->assertSame(1, $sentCount, 'Confirmation email must still be sent when an Erased listener throws.');
         $this->assertNotEmpty(array_filter(
             $records,
-            fn (array $entry) => $entry['level'] === 'error' && str_contains($entry['message'], 'Audit listener failed.')
+            fn (array $entry): bool => $entry['level'] === 'error' && str_contains($entry['message'], 'Audit listener failed.')
         ));
 
         // Even if failed() were invoked on a fresh unserialized copy after commit,
@@ -671,7 +671,7 @@ class ErasureRollbackTest extends TestCase
         $request->forceFill(['status' => $status, 'processed_mode' => ErasureRequest::MODE_ANONYMIZATION])->save();
 
         $tokens = null;
-        $container->make('events')->listen(Erasing::class, function () use (&$tokens) {
+        $container->make('events')->listen(Erasing::class, function () use (&$tokens): void {
             $tokens = AccessToken::query()->where('user_id', 5)->count();
         });
 
@@ -769,7 +769,7 @@ class ErasureRollbackTest extends TestCase
             $memberWriteError = null;
             $replyVisible = null;
 
-            $container->make('events')->listen(Erasing::class, function () use ($db, $secondPdo, $prefix, $discussionId, $erasedUserId, $replierUserId, $now, &$replyPostId, &$memberWriteError, &$replyVisible) {
+            $container->make('events')->listen(Erasing::class, function () use ($db, $secondPdo, $prefix, $discussionId, $erasedUserId, $replierUserId, $now, &$replyPostId, &$memberWriteError, &$replyVisible): void {
                 // Under REPEATABLE READ this fixes the snapshot, which then hides the reply below.
                 $db->table('posts')->count();
 

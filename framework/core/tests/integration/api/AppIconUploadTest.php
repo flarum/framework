@@ -92,7 +92,7 @@ class AppIconUploadTest extends TestCase
             ->whereIn('key', ['app_icon_path', 'app_icon_paths'])->orderBy('key')->pluck('value', 'key')->all();
         $before = $settings();
         $writes = 0;
-        $this->database()->beforeExecuting(function (string $sql, array $bindings) use (&$writes) {
+        $this->database()->beforeExecuting(function (string $sql, array $bindings) use (&$writes): void {
             if (array_intersect(['app_icon_path', 'app_icon_paths'], $bindings) && ++$writes === 2) {
                 throw new RuntimeException('Failed to save the second setting');
             }
@@ -109,7 +109,7 @@ class AppIconUploadTest extends TestCase
     public function a_rejected_background_change_leaves_the_icon_set_alone(): void
     {
         $this->extend(
-            (new Extend\Event())->listen(Saving::class, function (Saving $event) {
+            (new Extend\Event())->listen(Saving::class, function (Saving $event): never {
                 throw new ValidationException(['app_icon_background' => 'Rejected']);
             })
         );

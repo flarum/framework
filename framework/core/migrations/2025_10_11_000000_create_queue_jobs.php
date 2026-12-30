@@ -12,7 +12,7 @@ use Illuminate\Database\Schema\Blueprint;
 
 return Migration::createTableIfNotExists(
     'queue_jobs',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->bigIncrements('id');
         $table->string('queue')->index();
         $table->longText('payload');

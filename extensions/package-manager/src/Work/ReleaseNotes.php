@@ -94,7 +94,7 @@ class ReleaseNotes
             }
         }
 
-        $body = ($get ?? fn (string $u) => $this->get($u))('https://api.github.com/repos/'.$repo.'/releases?per_page=100');
+        $body = ($get ?? fn (string $u): ?string => $this->get($u))('https://api.github.com/repos/'.$repo.'/releases?per_page=100');
         $list = is_string($body) ? json_decode($body, true) : null;
 
         // Not cached: GitHub being down or rate-limiting should not stick for six hours.
@@ -121,7 +121,7 @@ class ReleaseNotes
             ];
         }
 
-        usort($releases, fn ($a, $b) => version_compare(ltrim($b['tag'], 'v'), ltrim($a['tag'], 'v')));
+        usort($releases, fn (array $a, array $b): int => version_compare(ltrim($b['tag'], 'v'), ltrim($a['tag'], 'v')));
 
         $result = ['url' => $url, 'releases' => array_slice($releases, 0, 20)];
 

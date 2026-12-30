@@ -80,7 +80,7 @@ class MailgunWebhookProvisioningTest extends TestCase
     private function requests(): array
     {
         return array_map(
-            fn (array $entry) => $entry['request']->getMethod().' '.$entry['request']->getUri()->getPath(),
+            fn (array $entry): string => $entry['request']->getMethod().' '.$entry['request']->getUri()->getPath(),
             $this->history
         );
     }

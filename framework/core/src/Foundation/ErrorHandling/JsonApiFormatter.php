@@ -33,7 +33,7 @@ readonly class JsonApiFormatter implements HttpFormatter
             $errors = $this->default($error);
         }
 
-        return new JsonApiResponse(compact('errors'), $error->getStatusCode());
+        return new JsonApiResponse(['errors' => $errors], $error->getStatusCode());
     }
 
     private function default(HandledError $error): array
@@ -58,7 +58,7 @@ readonly class JsonApiFormatter implements HttpFormatter
         ];
 
         return array_map(
-            function ($row) use ($data) {
+            function ($row) use ($data): array {
                 return array_merge($data, $row);
             },
             $error->getDetails()

@@ -21,11 +21,11 @@ class SessionServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton('flarum.session.drivers', function () {
+        $this->container->singleton('flarum.session.drivers', function (): array {
             return [];
         });
 
-        $this->container->singleton('session', function (Container $container) {
+        $this->container->singleton('session', function (Container $container): SessionManager {
             $manager = new SessionManager($container);
             $drivers = $container->make('flarum.session.drivers');
             $settings = $container->make(SettingsRepositoryInterface::class);
@@ -67,7 +67,7 @@ class SessionServiceProvider extends AbstractServiceProvider
         // configured lifetime there before any of them is built.
         // Global rather than keyed: a keyed callback makes every make() run
         // is_subclass_of(), autoloading string keys like `config` (#5638).
-        $this->container->beforeResolving(function ($abstract) {
+        $this->container->beforeResolving(function ($abstract): void {
             if ($abstract === 'session.handler') {
                 $this->container->make(ConfigRepository::class)->set('session.lifetime', $this->container->make(SessionConfig::class)->lifetime());
             }

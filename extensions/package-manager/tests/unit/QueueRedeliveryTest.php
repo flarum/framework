@@ -30,7 +30,7 @@ use PHPUnit\Framework\TestCase;
  * Laravel's Worker fails the redelivered job, whenever that is. It fails the run
  * only when nothing else has it in hand.
  */
-class QueueRedeliveryTest extends TestCase
+final class QueueRedeliveryTest extends TestCase
 {
     public function test_a_job_redelivered_after_its_worker_died_mid_swap_leaves_the_run_to_recovery(): void
     {
@@ -46,7 +46,7 @@ class QueueRedeliveryTest extends TestCase
         $c->instance(\Illuminate\Contracts\Container\Container::class, $c);
         $c->instance(RunStore::class, $store);
         $c->instance(TranslatorInterface::class, EnglishTranslator::make());
-        $c->instance(StepRunner::class, new StepRunner(EnglishTranslator::make(), $store, $this->createStub(Steps::class), fn () => time()));
+        $c->instance(StepRunner::class, new StepRunner(EnglishTranslator::make(), $store, $this->createStub(Steps::class), fn (): int => time()));
         $c->instance(\Illuminate\Contracts\Bus\Dispatcher::class, $this->createStub(\Illuminate\Contracts\Bus\Dispatcher::class));
         $events = new \Illuminate\Events\Dispatcher($c);
         $c->instance('events', $events);
@@ -80,7 +80,7 @@ class QueueRedeliveryTest extends TestCase
             $this->createStub(\Illuminate\Queue\QueueManager::class),
             $events,
             $this->createStub(\Illuminate\Contracts\Debug\ExceptionHandler::class),
-            fn () => false
+            fn (): bool => false
         );
 
         try {
@@ -143,7 +143,7 @@ class QueueRedeliveryTest extends TestCase
         $store->save(Run::start('r1', time()));
 
         try {
-            $test($store, new StepRunner(EnglishTranslator::make(), $store, $this->createStub(Steps::class), fn () => time(), "$dir/locks"), "$dir/locks");
+            $test($store, new StepRunner(EnglishTranslator::make(), $store, $this->createStub(Steps::class), fn (): int => time(), "$dir/locks"), "$dir/locks");
         } finally {
             exec('rm -rf '.escapeshellarg($dir));
         }

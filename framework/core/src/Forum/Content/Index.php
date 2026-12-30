@@ -47,8 +47,11 @@ class Index
             ...$queryParams,
             'sort' => is_string($sort) && isset($sortMap[$sort]) ? $sortMap[$sort] : null,
             'filter' => is_array($filter) ? $filter : [],
+            // Nothing shows the total, and counting every discussion the actor
+            // can see can cost more than the page itself.
             'page' => [
-                'number' => $page
+                'number' => $page,
+                'total' => 0,
             ],
         ];
 
@@ -65,7 +68,7 @@ class Index
         $defaultRoute = $this->settings->get('default_route');
 
         $document->title = $this->translator->trans('core.forum.index.meta_title_text');
-        $document->content = $this->view->make('flarum.forum::frontend.content.index', compact('apiDocument', 'page'));
+        $document->content = $this->view->make('flarum.forum::frontend.content.index', ['apiDocument' => $apiDocument, 'page' => $page]);
         $document->payload['apiDocument'] = $apiDocument;
 
         $document->canonicalUrl = $this->url->to('forum')->base().($defaultRoute === '/all' ? '' : $request->getUri()->getPath());

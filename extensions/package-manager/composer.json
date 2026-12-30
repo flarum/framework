@@ -23,11 +23,13 @@
         "source": "https://github.com/flarum/extension-manager"
     },
     "require": {
-        "flarum/core": "^2.1.0",
-        "composer/composer": "^2.11.4"
+        "flarum/core": "^2.1.1",
+        "composer/composer": "^2.11.4",
+        "symfony/process": "^7.4.13 || ~8.0.13 || ^8.1.0-stable"
     },
     "require-dev": {
-        "flarum/testing": "^2.1.0"
+        "flarum/testing": "^2.1.1",
+        "flarum/audit": "*"
     },
     "replace": {
         "ernestdefoe/millwright": "*"
@@ -35,6 +37,9 @@
     "extra": {
         "flarum-extension": {
             "title": "Extension Manager",
+            "optional-dependencies": [
+                "flarum/audit"
+            ],
             "icon": {
                 "name": "fas fa-box-open",
                 "backgroundColor": "#117187",

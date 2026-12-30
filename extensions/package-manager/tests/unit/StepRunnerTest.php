@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * The driver's promise: an update completes however many times it is
  * interrupted, and it never lies about what it is doing.
  */
-class StepRunnerTest extends TestCase
+final class StepRunnerTest extends TestCase
 {
     private string $dir;
     private int $clock = 1000;
@@ -314,12 +314,12 @@ class StepRunnerTest extends TestCase
             $run = $runner->step('r1');
         }
 
-        $this->assertSame(1, count(array_filter($run->log, fn ($l) => $l === 'not live yet')));
+        $this->assertSame(1, count(array_filter($run->log, fn ($l): bool => $l === 'not live yet')));
     }
 
     private function newRunner(object $steps): StepRunner
     {
-        return new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->dir), $steps, fn () => $this->clock);
+        return new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->dir), $steps, fn (): int => $this->clock);
     }
 
     private function fakeSteps(array $plan): object

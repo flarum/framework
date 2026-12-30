@@ -94,7 +94,7 @@ abstract class EloquentBuffer
         // keys). Passing them to Laravel's load()/loadAggregate() would crash
         // when mapping query results back to the collection.
         $collection = $model->newCollection($models)
-            ->filter(fn (Model $m) => $m->exists && $m->getKey() !== null);
+            ->filter(fn (Model $m): bool => $m->exists && $m->getKey() !== null);
 
         self::setBuffer($model, $relationName, $aggregate, []);
 
@@ -108,7 +108,7 @@ abstract class EloquentBuffer
             }
 
             // Set the inverse relation on the loaded relations.
-            $collection->each(function (Model $model) use ($relationName, $relationship) {
+            $collection->each(function (Model $model) use ($relationName, $relationship): void {
                 /** @var Model|Collection|null $related */
                 $related = $model->getRelation($relationName);
 
@@ -195,7 +195,7 @@ abstract class EloquentBuffer
         // but the endpoint's nested eager loads are.
         $ids = array_unique(array_merge(...array_values($idsByParent) ?: [[]]));
 
-        $rows = $ids
+        $rows = $ids !== []
             ? $related->newQuery()->setEagerLoads($eagerLoads)->whereIn($related->getQualifiedKeyName(), $ids)->get()->keyBy($relatedKeyName)
             : collect();
 

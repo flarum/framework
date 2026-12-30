@@ -146,7 +146,7 @@ class ReadAllTest extends TestCase
         $readAt = Carbon::now()->addSecond()->toDateTimeString();
         $interleaved = false;
         // Inject the concurrent write after the bulk search, immediately before its INSERT.
-        $connection->beforeExecuting(function (string $sql) use ($connection, $key, $readAt, &$interleaved) {
+        $connection->beforeExecuting(function (string $sql) use ($connection, $key, $readAt, &$interleaved): void {
             if (! $interleaved && str_starts_with(strtolower($sql), 'insert into') && str_contains($sql, 'discussion_user')) {
                 $interleaved = true;
                 $connection->table('discussion_user')->updateOrInsert($key, [
@@ -172,7 +172,7 @@ class ReadAllTest extends TestCase
     public function a_search_driver_that_repeats_a_written_page_does_not_loop()
     {
         $this->app();
-        $results = new SearchResults(Discussion::whereIn('id', [1, 2])->get(), true, fn () => 1000);
+        $results = new SearchResults(Discussion::whereIn('id', [1, 2])->get(), true, fn (): int => 1000);
         $search = $this->createMock(SearchManager::class);
         $search->expects($this->exactly(2))->method('query')->willReturn($results);
         $this->app()->getContainer()->instance(SearchManager::class, $search);
@@ -202,7 +202,7 @@ class ReadAllTest extends TestCase
 
         $request = $this->request('POST', '/api/discussions/read', ['authenticatedAs' => 2]);
 
-        if (! empty($filter)) {
+        if ($filter !== []) {
             $request = $request->withQueryParams(['filter' => $filter]);
         }
 

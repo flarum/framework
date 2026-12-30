@@ -10,14 +10,17 @@
 namespace Flarum\Api\Resource;
 
 use Flarum\Api\Context as FlarumContext;
+use Flarum\Api\Schema\Attribute as FlarumAttribute;
 use Flarum\Api\Schema\Contracts\RelationAggregator;
 use Flarum\Database\IntegerKey;
+use Flarum\Foundation\ValidationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Tobyz\JsonApiServer\Context;
@@ -94,7 +97,7 @@ abstract class AbstractDatabaseResource extends AbstractResource implements
             }
 
             /** @var Relationship|null $relationship */
-            $relationship = collect($context->fields($this))->first(fn ($f) => $f->name === $relationName);
+            $relationship = collect($context->fields($this))->first(fn ($f): bool => $f->name === $relationName);
 
             // A model that already has the value has nothing to load, so it
             // must not be queued: only load() empties the queue.
@@ -303,7 +306,7 @@ abstract class AbstractDatabaseResource extends AbstractResource implements
      */
     public function create(object $model, Context $context): object
     {
-        $this->saveModel($model, $context);
+        $this->saveUniqueModel($model, $context);
 
         return $model;
     }
@@ -314,9 +317,86 @@ abstract class AbstractDatabaseResource extends AbstractResource implements
      */
     public function update(object $model, Context $context): object
     {
-        $this->saveModel($model, $context);
+        $this->saveUniqueModel($model, $context);
 
         return $model;
+    }
+
+    /**
+     * Another request can store the same value between validation and saving.
+     * The database then refuses this one, which is the same validation error.
+     *
+     * @param M $model
+     * @param FlarumContext $context
+     * @throws ValidationException
+     */
+    protected function saveUniqueModel(Model $model, Context $context): void
+    {
+        $connection = $model->getConnection();
+        $save = fn () => $this->saveModel($model, $context);
+
+        try {
+            // PostgreSQL refuses every query after a failed one in the same
+            // transaction, so without a savepoint the values couldn't be checked.
+            if ($connection->transactionLevel() > 0 && $this->uniqueFields($context) !== []) {
+                $connection->transaction($save);
+            } else {
+                $save();
+            }
+        } catch (UniqueConstraintViolationException $e) {
+            $table = $connection->getQueryGrammar()->wrapTable($model->getTable());
+
+            // Saving also runs listeners, whose own queries can fail.
+            $errors = Str::startsWith($e->getSql(), ["insert into $table ", "update $table "])
+                ? $this->takenValueErrors($model, $context)
+                : [];
+
+            throw $errors === [] ? $e : new ValidationException($errors);
+        }
+    }
+
+    /**
+     * @param FlarumContext $context
+     * @return array<FlarumAttribute>
+     */
+    protected function uniqueFields(Context $context): array
+    {
+        return array_filter(
+            $context->fields($this),
+            fn (Field $field): bool => $field instanceof FlarumAttribute && $field->getUniqueRules($context) !== []
+        );
+    }
+
+    /**
+     * Check the values being saved, which may not be the ones in the request,
+     * against the unique rules of their fields.
+     *
+     * @param M $model
+     * @param FlarumContext $context
+     * @return array<string, string>
+     */
+    protected function takenValueErrors(Model $model, Context $context): array
+    {
+        $values = $rules = $messages = $attributes = [];
+
+        foreach ($this->uniqueFields($context) as $field) {
+            $property = $this->property($field);
+            $value = $model->getAttributes()[$property] ?? null;
+
+            // Unique indexes allow any number of nulls; the rule doesn't.
+            if ($value === null || ! $model->isDirty($property)) {
+                continue;
+            }
+
+            $values[$field->name] = $value;
+            $rules[$field->name] = $field->getUniqueRules($context);
+            $messages = array_merge($messages, $field->getValidationMessages($context));
+            $attributes = array_merge($attributes, $field->getValidationAttributes($context));
+        }
+
+        $errors = $this->validationFactory()->make($values, $rules, $messages, $attributes)->errors()->messages();
+
+        return array_map(fn (array $messages): string => implode(' ', $messages), $errors);
     }
 
     /**

@@ -35,7 +35,7 @@ class Session implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.session.drivers', function ($drivers) {
+        $container->extend('flarum.session.drivers', function ($drivers): array {
             return array_merge($drivers, $this->drivers);
         });
     }

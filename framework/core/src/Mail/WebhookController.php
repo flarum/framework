@@ -161,7 +161,7 @@ class WebhookController implements RequestHandlerInterface
             $remote->getRecipientEmail(), $remote->getPayload()['timestamp'] ?? null,
         ]));
 
-        $this->database->transaction(function () use ($key, $event) {
+        $this->database->transaction(function () use ($key, $event): void {
             if ($this->database->table('mail_webhook_receipts')->insertOrIgnore(['id' => $key])) {
                 $this->events->dispatch($event);
             }

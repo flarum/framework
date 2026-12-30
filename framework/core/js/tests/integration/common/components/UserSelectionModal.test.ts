@@ -112,7 +112,7 @@ describe('UserSelectionModal', () => {
 
     await search(manager, query);
 
-    expect(app.store.find).toHaveBeenLastCalledWith('users', { filter: { q: query } });
+    expect(app.store.find).toHaveBeenLastCalledWith('users', { filter: { q: query }, page: { total: 0 } });
     expect(manager).toHaveElement('.UserSearchResult[data-id="2"]');
     expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
   });
@@ -161,7 +161,7 @@ describe('UserSelectionModal', () => {
     await jest.advanceTimersByTimeAsync(500);
     manager.redraw();
 
-    expect(app.store.find).toHaveBeenLastCalledWith('users', { filter: { q: 'bob' } });
+    expect(app.store.find).toHaveBeenLastCalledWith('users', { filter: { q: 'bob' }, page: { total: 0 } });
     expect(manager).toHaveElement('.UserSearchResult[data-id="3"]');
     expect(manager).not.toHaveElement('.UserSearchResult[data-id="2"]');
   });

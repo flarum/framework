@@ -32,11 +32,11 @@ class SearchIndex implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        if (empty($this->indexers)) {
+        if ($this->indexers === []) {
             return;
         }
 
-        $container->extend('flarum.search.indexers', function (array $indexers) {
+        $container->extend('flarum.search.indexers', function (array $indexers): array {
             foreach ($this->indexers as $resourceClass => $indexerClasses) {
                 $indexers[$resourceClass] = array_merge(
                     $indexers[$resourceClass] ?? [],

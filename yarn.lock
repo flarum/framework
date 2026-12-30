@@ -1417,11 +1417,6 @@
   dependencies:
     "@babel/types" "^7.20.7"
 
-"@types/body-scroll-lock@^3.1.0":
-  version "3.1.2"
-  resolved "https://registry.yarnpkg.com/@types/body-scroll-lock/-/body-scroll-lock-3.1.2.tgz#1ae7857d98180dbe6c3b05abbe7ec1fa67b614e3"
-  integrity sha512-ELhtuphE/YbhEcpBf/rIV9Tl3/O0A0gpCVD+oYFSS8bWstHFJUgA4nNw1ZakVlRC38XaQEIsBogUZKWIPBvpfQ==
-
 "@types/dom-close-watcher@^1.0.0":
   version "1.0.0"
   resolved "https://registry.yarnpkg.com/@types/dom-close-watcher/-/dom-close-watcher-1.0.0.tgz#aa23a076e226070397a10ead5b712881b29e632f"
@@ -5411,11 +5406,6 @@ xmlchars@^2.2.0:
   version "2.2.0"
   resolved "https://registry.yarnpkg.com/xmlchars/-/xmlchars-2.2.0.tgz#060fe1bcb7f9c76fe2a17db86a9bc3ab894210cb"
   integrity sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==
-
-xslt-polyfill@^1.0.38:
-  version "1.0.38"
-  resolved "https://registry.yarnpkg.com/xslt-polyfill/-/xslt-polyfill-1.0.38.tgz#95af09730382442c03da988a069a7961d5c18837"
-  integrity sha512-/4cJmNC0+IOGjFe3kKAFhiSzGdmh9UobOqdyaWMJ8UNlAv+IyPYkTFZK3wY6N1x7INmI5TZAfbjJXmndL9m8Qg==
 
 y18n@^5.0.5:
   version "5.0.8"

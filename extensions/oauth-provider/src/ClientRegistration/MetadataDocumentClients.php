@@ -272,7 +272,7 @@ class MetadataDocumentClients
                 // Connect to the address that passed the guard (DNS rebinding).
                 'curl' => [CURLOPT_RESOLVE => [$pin]],
                 'sink' => $body,
-                'on_headers' => function (ResponseInterface $response) {
+                'on_headers' => function (ResponseInterface $response): void {
                     $length = $response->getHeaderLine('Content-Length');
 
                     if ($length !== '' && (int) $length > self::MAX_BODY_BYTES) {

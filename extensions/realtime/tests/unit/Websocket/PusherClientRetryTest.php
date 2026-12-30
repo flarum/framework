@@ -33,7 +33,7 @@ use PHPUnit\Framework\TestCase;
  * are siblings under `TransferException`, not parent and child. So a reset
  * escaped the SDK's own handling entirely.
  */
-class PusherClientRetryTest extends TestCase
+final class PusherClientRetryTest extends TestCase
 {
     private function request(): Request
     {
@@ -49,7 +49,7 @@ class PusherClientRetryTest extends TestCase
         $mock = new MockHandler($queue);
 
         // No sleeping in tests: the factory's delay is exercised separately.
-        return [PusherClientFactory::make(3, $mock, fn () => 0, $retryTimeouts), $mock];
+        return [PusherClientFactory::make(3, $mock, fn (): int => 0, $retryTimeouts), $mock];
     }
 
     /**

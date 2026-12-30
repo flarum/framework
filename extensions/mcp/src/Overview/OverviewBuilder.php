@@ -111,7 +111,7 @@ class OverviewBuilder
             'core' => array_filter([
                 'types' => $types[ExtensionOwnership::CORE] ?? [],
                 'instructions' => $instructions[ExtensionOwnership::CORE] ?? null,
-            ], fn ($value) => $value !== null),
+            ], fn ($value): bool => $value !== null),
             'extensions' => $extensions,
             'guidance' => static::GUIDANCE,
         ];
@@ -174,10 +174,10 @@ class OverviewBuilder
             $notes[] = $more;
         }
 
-        $body = $notes ? "\nNotes:\n".implode("\n", $notes)."\n" : '';
+        $body = $notes !== [] ? "\nNotes:\n".implode("\n", $notes)."\n" : '';
         $room = static::INSTRUCTIONS_LENGTH - mb_strlen($head) - mb_strlen($tail) - mb_strlen($body);
 
-        if ($lines) {
+        if ($lines !== []) {
             $list = "\nEnabled extensions:\n".implode("\n", $lines)."\n";
 
             if (mb_strlen($list) > $room) {
@@ -220,7 +220,7 @@ class OverviewBuilder
 
         $more = count($titles) - count($shown);
 
-        return "\nEnabled extensions: ".implode(', ', $shown).($more ? ($shown ? ', and ' : '')."$more more (see flarum://forum)" : '').".\n";
+        return "\nEnabled extensions: ".implode(', ', $shown).($more ? ($shown !== [] ? ', and ' : '')."$more more (see flarum://forum)" : '').".\n";
     }
 
     /**
@@ -233,7 +233,7 @@ class OverviewBuilder
             // `discussion.reply` is checked globally: tags may still restrict it per tag.
             $allowed = $ability === 'discussion.reply'
                 ? $actor->hasPermission($ability)
-                : $this->failures->attempt(fn () => $actor->can($ability), false);
+                : $this->failures->attempt(fn (): bool => $actor->can($ability), false);
 
             if ($allowed) {
                 $can[] = ['ability' => $ability, 'label' => $label];

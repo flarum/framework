@@ -57,7 +57,7 @@ class EventStreamTest extends TestCase
 
         $this->assertStringEndsWith("\n", $written);
 
-        return array_map(fn (string $line) => json_decode($line, true, flags: JSON_THROW_ON_ERROR), explode("\n", trim($written)));
+        return array_map(fn (string $line): mixed => json_decode($line, true, flags: JSON_THROW_ON_ERROR), explode("\n", trim($written)));
     }
 
     /**
@@ -66,7 +66,7 @@ class EventStreamTest extends TestCase
     #[Test]
     public function the_response_is_streamed_and_not_held_back_downstream()
     {
-        $response = $this->events()->response(fn () => null);
+        $response = $this->events()->response(fn (): null => null);
 
         $this->assertInstanceOf(CallbackStream::class, $response->getBody());
         $this->assertStringStartsWith('application/x-ndjson', $response->getHeaderLine('Content-Type'));
@@ -77,7 +77,7 @@ class EventStreamTest extends TestCase
     #[Test]
     public function each_event_is_a_line_with_its_type_data_and_time()
     {
-        $response = $this->events()->response(function (Closure $send) {
+        $response = $this->events()->response(function (Closure $send): void {
             $send('step', ['name' => 'Ünïcode/path']);
             usleep(20_000);
             $send('done');
@@ -98,7 +98,7 @@ class EventStreamTest extends TestCase
     #[Test]
     public function an_uncaught_exception_is_reported_and_sent_as_an_error()
     {
-        $response = $this->events()->response(function (Closure $send) {
+        $response = $this->events()->response(function (Closure $send): never {
             $send('start');
 
             throw new RuntimeException('Broken');
@@ -114,7 +114,7 @@ class EventStreamTest extends TestCase
     {
         $ran = false;
 
-        $this->events()->response(function () use (&$ran) {
+        $this->events()->response(function () use (&$ran): void {
             $ran = true;
         });
 

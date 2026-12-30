@@ -85,7 +85,7 @@ class ShowOpenSearchSuggestionsController implements RequestHandlerInterface
                         ->whereNotIn('discussions.id', $discussions->modelKeys())
                         ->limit(self::CANDIDATES)
                         ->get()
-                        ->filter(fn (Discussion $discussion) => $this->startsWords($discussion->title, $words))
+                        ->filter(fn (Discussion $discussion): bool => $this->startsWords($discussion->title, $words))
                 )->take(self::LIMIT);
             }
 
@@ -113,9 +113,9 @@ class ShowOpenSearchSuggestionsController implements RequestHandlerInterface
     protected function matching(User $actor, array $words, array $patterns): Builder
     {
         return Discussion::whereVisibleTo($actor)
-            ->where(function (Builder $titles) use ($words, $patterns) {
+            ->where(function (Builder $titles) use ($words, $patterns): void {
                 foreach ($words as $word) {
-                    $titles->where(function (Builder $title) use ($word, $patterns) {
+                    $titles->where(function (Builder $title) use ($word, $patterns): void {
                         foreach ($patterns as $pattern) {
                             $title->orWhereLike('discussions.title', sprintf($pattern, $word));
                         }

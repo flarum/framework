@@ -36,7 +36,7 @@ class Messages extends Type
 
         DialogMessage::query()
             ->where('user_id', $this->user->id)
-            ->eachById(function (DialogMessage $message) use (&$export) {
+            ->eachById(function (DialogMessage $message) use (&$export): void {
                 $export[] = [
                     "messages/message-{$message->id}.json" => $this->encodeForExport(
                         Arr::only($message->toArray(), ['content', 'created_at', 'ip_address', 'dialog_id'])
@@ -101,19 +101,19 @@ class Messages extends Type
             return;
         }
 
-        DialogMessageFlag::query()->select(['id', 'snapshot'])->lazyById()->each(function (DialogMessageFlag $flag) {
+        DialogMessageFlag::query()->select(['id', 'snapshot'])->lazyById()->each(function (DialogMessageFlag $flag): void {
             if (! $this->holdsCopies($flag)) {
                 return;
             }
 
             // Locked, so that two erasures at once can't put back what the other removed.
-            $flag->getConnection()->transaction(function () use ($flag) {
+            $flag->getConnection()->transaction(function () use ($flag): void {
                 $flag = DialogMessageFlag::query()->lockForUpdate()->find($flag->id);
 
                 if ($flag && $this->holdsCopies($flag)) {
                     $flag->snapshot = ['messages' => array_values(array_filter(
                         $flag->snapshot['messages'] ?? [],
-                        fn (array $message) => ($message['userId'] ?? null) !== $this->user->id
+                        fn (array $message): bool => ($message['userId'] ?? null) !== $this->user->id
                     ))];
                     $flag->save();
                 }

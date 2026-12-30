@@ -1,15 +1,10 @@
 import app from 'flarum/admin/app';
-import apiUrl from './apiUrl';
 import { alertError } from './errors';
 import type { RollbackPayload, Run } from './types';
 
 /**
  * Asks before undoing a run, and says whether the database goes back too.
- *
- * Every way to undo a run comes through here: a finished run, a failed one,
- * and the History tab. Undoing a FAILED run skipped it at first, so the one
- * case where migrations may have half run was the one with no warning that
- * they would be reversed.
+ * Every undo an admin starts comes through here.
  */
 export function confirmRollback(run: Run, onconfirm: () => void): void {
   const count = run.migrations?.length || 0;
@@ -30,7 +25,7 @@ export function confirmRollback(run: Run, onconfirm: () => void): void {
 export function requestRollback(runId: string): Promise<RollbackPayload> {
   return app.request<RollbackPayload>({
     method: 'POST',
-    url: apiUrl() + '/extension-manager/rollback',
+    url: app.forum.attribute('apiUrl') + '/extension-manager/rollback',
     body: { run: runId },
     errorHandler: alertError('flarum-extension-manager.admin.run.rollback_failed'),
   });

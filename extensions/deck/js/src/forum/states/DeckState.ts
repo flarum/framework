@@ -1,6 +1,6 @@
 import app from 'flarum/forum/app';
 import DeckColumnState from './DeckColumnState';
-import { REMOVED, subjectPost } from '../columns/realtimeEvents';
+import { REMOVED, subjectPost, subjectPostId } from '../columns/realtimeEvents';
 import type Post from 'flarum/common/models/Post';
 import type Discussion from 'flarum/common/models/Discussion';
 import {
@@ -370,9 +370,8 @@ export default class DeckState {
     }
 
     // Post events carry their discussion as the main item, so tell two replies
-    // in one discussion apart by the post appended to `included`.
-    const postRef = [...(data.included ?? [])].reverse().find((item: any) => item?.type === 'posts');
-    const key = `${name}:${data.data.type}:${data.data.id}:${postRef?.id ?? ''}`;
+    // in one discussion apart by the post they are about.
+    const key = `${name}:${data.data.type}:${data.data.id}:${subjectPostId(data) ?? ''}`;
     const now = Date.now();
     const seen = this.recentEvents.get(key);
 

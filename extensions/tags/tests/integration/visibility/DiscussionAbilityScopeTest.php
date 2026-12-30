@@ -192,7 +192,7 @@ class DiscussionAbilityScopeTest extends TestCase
         // Extend before database(), which boots the app.
         $this->extend(
             (new Extend\ModelVisibility(Discussion::class))
-                ->scope(function (User $actor, Builder $query) {
+                ->scope(function (User $actor, Builder $query): void {
                     $query->where('discussions.id', 3);
                 }, 'arbitraryAbilityInRestrictedTags')
         );

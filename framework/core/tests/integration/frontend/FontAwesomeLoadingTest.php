@@ -90,13 +90,13 @@ class FontAwesomeLoadingTest extends TestCase
         // from the cache, not from hashing the font again.
         $events = new \Illuminate\Events\Dispatcher();
         $hits = [];
-        $events->listen(\Illuminate\Cache\Events\CacheHit::class, function ($event) use (&$hits) {
+        $events->listen(\Illuminate\Cache\Events\CacheHit::class, function ($event) use (&$hits): void {
             $hits[] = $event->key;
         });
         $this->app()->getContainer()->make('cache.store')->setEventDispatcher($events);
 
         $this->assertSame($revision, $assets->fontRevision('fa-solid-900.woff2'));
-        $this->assertNotEmpty(array_filter($hits, fn ($key) => str_starts_with($key, 'flarum.frontend.font_revision.')));
+        $this->assertNotEmpty(array_filter($hits, fn ($key): bool => str_starts_with($key, 'flarum.frontend.font_revision.')));
     }
 
     #[Test]

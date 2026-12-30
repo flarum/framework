@@ -25,6 +25,7 @@ use Flarum\Gdpr\Notifications\ErasureRequestCancelledBlueprint;
 use Flarum\Notification\NotificationSyncer;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\Exception\PermissionDeniedException;
+use Flarum\User\PasswordConfirmation;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Database\ConnectionInterface;
@@ -47,6 +48,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
         protected Queue $queue,
         protected Dispatcher $events,
         protected ConnectionInterface $db,
+        protected PasswordConfirmation $passwordConfirmation,
     ) {
     }
 
@@ -96,12 +98,12 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
         return [
             Endpoint\Create::make()
                 ->authenticated()
-                ->before(function (Context $context) {
+                ->before(function (Context $context): void {
                     $actor = $context->getActor();
 
                     // If they signed up using a third party oauth provider, they won't have a password
                     // so we can't check it. We'll just assume they're authenticated.
-                    if ($actor->loginProviders()->count() === 0 && ! $actor->checkPassword(Arr::get($context->body(), 'meta.password', ''))) {
+                    if ($actor->loginProviders()->count() === 0 && ! $this->passwordConfirmation->check($actor, Arr::get($context->body(), 'meta.password'))) {
                         throw new ValidationException(['password' => 'Incorrect password']);
                     }
 
@@ -116,7 +118,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
                 ->route('POST', '{id}/cancel')
                 ->authenticated()
                 ->can('cancel')
-                ->action(function (Context $context) {
+                ->action(function (Context $context): void {
                     /** @var ErasureRequest $request */
                     $request = $context->model;
 
@@ -147,7 +149,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
                     $this->events->dispatch(new ErasureCancelled($context->getActor(), $request));
                 })
-                ->response(fn () => new EmptyResponse(204)),
+                ->response(fn (): EmptyResponse => new EmptyResponse(204)),
             Endpoint\Index::make()
                 ->can('processErasure')
                 ->defaultInclude(['user', 'processedBy'])

@@ -149,6 +149,12 @@ function selectByTouch(element: HTMLElement, rects: Partial<DOMRect>[]) {
   jest.advanceTimersByTime(1);
 }
 
+function openComposer(top: number) {
+  const composer = $('<div id="composer"><div class="Composer visible"></div></div>').appendTo(document.body).children()[0];
+  composer.getBoundingClientRect = () => ({ top }) as DOMRect;
+  composer.getClientRects = () => [{ top }] as unknown as DOMRectList;
+}
+
 function quoteButton(): HTMLElement {
   return document.querySelector<HTMLElement>('.PostQuoteButton')!;
 }
@@ -356,6 +362,81 @@ describe('the quote button', () => {
     expect(quoteButton().style.top).toBe(`${80 + 5}px`);
   });
 
+  describe('of a selection made with a mouse', () => {
+    const HEADER_BOTTOM = 52;
+
+    function placed(rects: Partial<DOMRect>[], pointer: { clientX: number; clientY: number }, composerTop?: number) {
+      const element = renderPost();
+      const header = $('<header id="header" style="position: fixed"></header>').prependTo(document.body)[0];
+      header.getBoundingClientRect = () => ({ top: 0, bottom: HEADER_BOTTOM }) as DOMRect;
+
+      if (composerTop) openComposer(composerTop);
+
+      selectAndRelease(element, rects, pointer);
+
+      const { left, top } = quoteButton().style;
+      return { left: parseFloat(left), top: parseFloat(top) };
+    }
+
+    // Dragged towards the start of the text, so the pointer is over the start.
+    const towardsStart = (rect: Partial<DOMRect>) => ({ clientX: rect.left!, clientY: rect.top! + 10 });
+    const towardsEnd = (rect: Partial<DOMRect>) => ({ clientX: rect.right!, clientY: rect.bottom! + 5 });
+
+    it('sits above the start when there is room below the header', () => {
+      const line = { left: 100, right: 200, top: 120, bottom: 140 };
+
+      expect(placed([line], towardsStart(line))).toEqual({ left: 100, top: 120 - 5 - BUTTON_HEIGHT });
+    });
+
+    it('goes below a line that is just under the header', () => {
+      const line = { left: 100, right: 200, top: 57, bottom: 77 };
+
+      expect(placed([line], towardsStart(line))).toEqual({ left: 100, top: 77 + 5 });
+    });
+
+    it('goes below the last of several lines that start just under the header', () => {
+      const lines = [
+        { left: 100, right: 360, top: 57, bottom: 77 },
+        { left: 15, right: 200, top: 77, bottom: 97 },
+      ];
+
+      expect(placed(lines, towardsStart(lines[0]))).toEqual({ left: 100, top: 97 + 5 });
+    });
+
+    it('goes above a line that is at the bottom of the window', () => {
+      const line = { left: 100, right: 300, top: 670, bottom: 690 };
+
+      expect(placed([line], towardsEnd(line))).toEqual({ left: 300 - BUTTON_WIDTH, top: 670 - 5 - BUTTON_HEIGHT });
+    });
+
+    describe('that fills the window', () => {
+      const lines = [
+        { left: 100, right: 360, top: 57, bottom: 77 },
+        { left: 15, right: 200, top: 670, bottom: 690 },
+      ];
+
+      it('stays below the header', () => {
+        expect(placed(lines, towardsStart(lines[0])).top).toBe(HEADER_BOTTOM + 10);
+      });
+
+      it('stays above the bottom of the window', () => {
+        expect(placed(lines, towardsEnd(lines[1])).top).toBe(VIEWPORT_HEIGHT - BUTTON_HEIGHT - 10);
+      });
+    });
+
+    it('gives up its margins to fit between the header and a tall composer', () => {
+      const line = { left: 100, right: 300, top: HEADER_BOTTOM + 5, bottom: HEADER_BOTTOM + 25 };
+
+      expect(placed([line], towardsEnd(line), HEADER_BOTTOM + BUTTON_HEIGHT + 6).top).toBe(HEADER_BOTTOM + 3);
+    });
+
+    it('goes above a line that is just above an open composer', () => {
+      const line = { left: 100, right: 300, top: 470, bottom: 490 };
+
+      expect(placed([line], towardsEnd(line), 500)).toEqual({ left: 300 - BUTTON_WIDTH, top: 470 - 5 - BUTTON_HEIGHT });
+    });
+  });
+
   // Selecting text elsewhere by touch fires no click to hide the button.
   it('hides when text elsewhere is selected by touch', () => {
     const element = renderPost();
@@ -535,6 +616,26 @@ describe('the quote button', () => {
     expect(quoteButton().style.top).toBe(`${(10 + (VIEWPORT_HEIGHT - BUTTON_HEIGHT - 10)) / 2}px`);
   });
 
+  it('shows above a touch selection that is just above an open composer', () => {
+    const element = renderPost();
+    openComposer(500);
+
+    selectByTouch(element, [{ left: 15, right: 360, top: 470, bottom: 490 }]);
+
+    expect(quoteButton().style.top).toBe(`${470 - 70 - BUTTON_HEIGHT}px`);
+  });
+
+  // Core gives the composer its class before the editor has loaded, and only
+  // then shows it. Until then it has no box, and its rectangle is all zeros.
+  it('is not kept clear of a composer that is still loading', () => {
+    const element = renderPost();
+    $('<div id="composer"><div class="Composer visible" style="display: none"></div></div>').appendTo(document.body);
+
+    selectAndRelease(element, [{ left: 40, right: 200, top: 300, bottom: 320 }], { clientX: 200, clientY: 330 });
+
+    expect(quoteButton().style.top).toBe('325px');
+  });
+
   // On a phone the navigation bar stays fixed over the top of the page. A
   // button under it can't be tapped: the tap lands on the bar instead.
   it('keeps clear of a fixed navigation bar at the top of the screen', () => {
@@ -548,6 +649,57 @@ describe('the quote button', () => {
     ]);
 
     expect(parseFloat(quoteButton().style.top)).toBeGreaterThanOrEqual(46 + 10);
+  });
+
+  describe('below a navigation bar that has the logo', () => {
+    function renderTitleRow(rowTop: number, { hidden = false, inBar = false } = {}) {
+      const app = $(
+        `<div id="app" class="App App--phoneHeaderLogo ${hidden ? 'titleRowHidden' : ''}" style="${inBar ? '' : '--title-row-offset: 40px'}">` +
+          '<div id="app-navigation" style="position: fixed; height: 46px"></div>' +
+          '<div id="content"><div class="App-titleControl" style="position: fixed"></div></div></div>'
+      ).prependTo(document.body);
+      const row = app.find('.App-titleControl')[0];
+      app.find('#app-navigation')[0].getBoundingClientRect = () => ({ top: 0, bottom: 46 }) as DOMRect;
+      row.getBoundingClientRect = () => ({ top: rowTop, bottom: rowTop + 40 }) as DOMRect;
+      Object.defineProperty(row, 'offsetHeight', { value: 40 });
+    }
+
+    /** Select a line that leaves room for the button below it, at 90px, only without the title row. */
+    function selectNearTheTop(element: HTMLElement) {
+      selectByTouch(element, [{ left: 15, right: 200, top: 0, bottom: 20 }]);
+    }
+
+    it('keeps clear of the title row', () => {
+      const element = renderPost();
+      renderTitleRow(46);
+      selectNearTheTop(element);
+
+      expect(parseFloat(quoteButton().style.top)).toBeGreaterThanOrEqual(86 + 10);
+    });
+
+    it('keeps clear of where a title row that is coming back will be', () => {
+      const element = renderPost();
+      renderTitleRow(20);
+      selectNearTheTop(element);
+
+      expect(parseFloat(quoteButton().style.top)).toBeGreaterThanOrEqual(86 + 10);
+    });
+
+    it('uses the space of a hidden title row that stays in its place', () => {
+      const element = renderPost();
+      renderTitleRow(46, { hidden: true });
+      selectNearTheTop(element);
+
+      expect(quoteButton().style.top).toBe('90px');
+    });
+
+    it('ignores a title that is in the bar, as on a phone held sideways', () => {
+      const element = renderPost();
+      renderTitleRow(3, { inBar: true });
+      selectNearTheTop(element);
+
+      expect(quoteButton().style.top).toBe('90px');
+    });
   });
 
   it('rejects an inline touch position underneath the fixed navigation bar', () => {

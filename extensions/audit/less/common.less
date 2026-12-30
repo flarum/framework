@@ -2,7 +2,7 @@
     padding: 20px;
 
     .AuditSearch-refresh {
-        margin-left: 5px;
+        margin-inline-start: 5px;
         vertical-align: top;
     }
 
@@ -14,13 +14,20 @@
 
         .FormControl {
             width: 20em;
-            margin-right: 5px;
+            margin-inline-end: 5px;
+
+            // Filters read left to right, but stay on the page's starting side.
+            unicode-bidi: plaintext;
+
+            &:dir(rtl) {
+                text-align: right;
+            }
         }
 
         .Search-clear {
             position: absolute;
             top: 0;
-            right: 5px;
+            inset-inline-end: 5px;
             width: 36px;
             outline: none;
         }
@@ -30,7 +37,7 @@
 .AuditAutocomplete {
     position: absolute;
     top: 100%;
-    left: 0;
+    inset-inline-start: 0;
     z-index: var(--zindex-dropdown, 1000);
     min-width: 16em;
     max-height: 18em;
@@ -62,7 +69,7 @@
     .AuditAutocomplete-item {
         display: block;
         width: 100%;
-        text-align: left;
+        text-align: start;
         padding: 4px 12px;
         border: 0;
         background: none;
@@ -79,10 +86,9 @@
 }
 
 .AuditFilters {
-    // Match the search input's left text edge: the .AuditSearch row pads 20px and the input
-    // itself adds its own inner padding + border, so the chips line up under the placeholder
-    // text rather than under the input's outer border.
-    padding: 0 20px 10px 33px;
+    // Lines the chips up with the search input's text, not its border.
+    padding-block: 0 10px;
+    padding-inline: 33px 20px;
     font-size: 0.9em;
 
     .AuditFilters-quick {
@@ -97,9 +103,13 @@
     }
 
     .AuditFilters-toggle {
-        margin-left: auto;
+        margin-inline-start: auto;
         color: var(--muted-color);
         background: none;
+
+        .fa-caret-right:dir(rtl) {
+            transform: scaleX(-1);
+        }
 
         &:hover {
             background: none;
@@ -139,6 +149,8 @@
         }
 
         code {
+            // `user:` would read `:user` in a right-to-left page.
+            unicode-bidi: plaintext;
             background: none;
             color: inherit;
             padding: 0;
@@ -179,7 +191,7 @@
     }
 
     .AuditFilters-values {
-        margin-left: 8px;
+        margin-inline-start: 8px;
         display: inline-flex;
         flex-wrap: wrap;
         gap: 4px;
@@ -187,7 +199,7 @@
 
     .AuditFilters-syntax {
         margin: 12px 0 0;
-        padding-left: 18px;
+        padding-inline-start: 18px;
         color: var(--muted-color);
     }
 }
@@ -199,6 +211,16 @@
 
     code, pre {
         background: var(--control-bg);
+    }
+
+    // Values can be in any language, so each takes its own direction.
+    code {
+        unicode-bidi: plaintext;
+    }
+
+    pre {
+        direction: ltr;
+        white-space: pre-wrap;
     }
 }
 
@@ -212,13 +234,29 @@
     .Avatar {
         .Avatar--size(36px);
     }
+
+    @media @phone {
+        width: 50px;
+        justify-content: start;
+    }
 }
 
 .AuditItemData {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 5px;
     flex-grow: 1;
+    min-width: 0;
 
     .Dropdown {
-        float: right;
+        grid-column: 2;
+        grid-row: ~"1 / span 3";
+        align-self: start;
+    }
+
+    .AuditItemRow {
+        grid-column: 1;
+        overflow-wrap: anywhere;
     }
 
     // The "filter by …" affordances (actor, client, action) are Button--link buttons rather
@@ -229,6 +267,8 @@
         padding: 0;
         height: auto;
         font: inherit;
+        white-space: normal;
+        text-align: start;
         color: var(--link-color);
         vertical-align: baseline;
     }

@@ -87,7 +87,7 @@ class DialogMessageThrottler
         }
 
         if ($adding) {
-            $reaching = count(array_filter((array) ($attributes['users'] ?? []), fn ($user) => is_array($user)))
+            $reaching = count(array_filter((array) ($attributes['users'] ?? []), fn ($user): bool => is_array($user)))
                 + $this->recipientGroups->countMembers(NewRecipients::ids($attributes['groups'] ?? []) ?? [], $actor);
 
             return $reaching && $this->reachedThisHour($actor) + $reaching > max(self::$newRecipientsPerHour, $this->recipientLimit->get()) ? true : null;
@@ -157,7 +157,7 @@ class DialogMessageThrottler
             ->where('user_id', $actorId)
             ->whereIn('type', [DialogMessage::USERS_ADDED, DialogMessage::GROUPS_ADDED])
             ->where('created_at', '>=', $since)
-            ->each(function (DialogMessage $notice) use (&$reached, &$groups) {
+            ->each(function (DialogMessage $notice) use (&$reached, &$groups): void {
                 $reached += count((array) ($notice->eventData()['users'] ?? []));
                 $groups = [...$groups, ...(array) ($notice->eventData()['groups'] ?? [])];
             });
@@ -177,7 +177,7 @@ class DialogMessageThrottler
         $actorId = $actor->id;
         $recipients = array_unique(array_map('intval', array_filter(
             Arr::pluck($attributes['users'] ?? [], 'id'),
-            fn (mixed $id) => $id && (int) $id !== $actorId
+            fn (mixed $id): bool => $id && (int) $id !== $actorId
         )));
 
         $groups = NewRecipients::ids($attributes['groups'] ?? []) ?? [];
@@ -185,7 +185,7 @@ class DialogMessageThrottler
         // Unless they may address them all, the message is refused.
         if ($groups && count($groups) <= RecipientGroups::LIMIT && count($this->recipientGroups->addressable($actor, $groups)) === count($groups)) {
             return User::query()->where('users.id', '!=', $actorId)
-                ->where(function ($query) use ($recipients, $groups) {
+                ->where(function ($query) use ($recipients, $groups): void {
                     $query->whereIn('users.id', $recipients)->orWhereHas('groups', fn ($query) => $query->whereIn('groups.id', $groups));
                 })->count();
         }

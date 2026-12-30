@@ -40,7 +40,7 @@ class AssetsTest extends TestCase
 
         $makeCompiler = function (string $class) use (&$commitArgs) {
             $compiler = m::mock($class);
-            $compiler->shouldReceive('commit')->andReturnUsing(function (...$args) use (&$commitArgs) {
+            $compiler->shouldReceive('commit')->andReturnUsing(function (...$args) use (&$commitArgs): void {
                 $commitArgs[] = $args;
             });
             $compiler->shouldReceive('getUrl')->andReturn(null);

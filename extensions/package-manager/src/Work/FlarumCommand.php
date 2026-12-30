@@ -49,7 +49,7 @@ class FlarumCommand
              * extensions ship: 597 MB on dev, past a customer's 128 MB CLI limit
              * with 26 extensions (2026-10-18), failing every update at its end.
              */
-            $argv = [(string) $this->composer->php(), '-d', 'memory_limit=-1', $this->installPath.'/flarum', $command];
+            $argv = [(string) $this->composer->php(), '-d', 'memory_limit=-1', $this->installPath.'/flarum', $command, '--no-interaction'];
 
             foreach ($options as $name => $value) {
                 $argv[] = $value === true ? $name : $name.'='.$value;
@@ -73,8 +73,8 @@ class FlarumCommand
     public static function excerpt(string $output, int $head = 4, int $tail = 8): string
     {
         $lines = array_map(
-            fn (string $line) => mb_strimwidth(rtrim($line), 0, 300, '…'),
-            array_values(array_filter(explode("\n", $output), fn (string $line) => trim($line) !== ''))
+            fn (string $line): string => mb_strimwidth(rtrim($line), 0, 300, '…'),
+            array_values(array_filter(explode("\n", $output), fn (string $line): bool => trim($line) !== ''))
         );
 
         if (count($lines) > $head + $tail) {

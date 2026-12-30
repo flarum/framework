@@ -86,24 +86,33 @@ describe('the abandoned-package notice', () => {
 });
 
 /*
- * A single-package install reloads onto the new extension's page and dismisses
- * its run. Here the run finished between two polls, so the admin never saw it.
+ * An extension install normally opens its settings page. These cases keep the
+ * successful run visible when the administrator still needs its result.
  */
 describe('after a single-package install', () => {
   const finished = (over: Record<string, unknown> = {}) => ({ id: 'r5', state: 'done', mode: 'install', packages: ['acme/widget'], ...over });
 
+  const isExtension = (name: string) => name === 'acme/widget';
+
   test('with abandoned packages, the page reloads onto the run panel instead of the extension', () => {
-    expect(reloadAfter(finished({ abandoned }), 'flarum/extension-manager')).toEqual({ reload: true, open: null });
+    expect(reloadAfter(finished({ abandoned }), 'flarum/extension-manager', isExtension)).toEqual({ reload: true, open: null });
   });
 
   test('without any, it still opens the new extension', () => {
-    expect(reloadAfter(finished({ abandoned: [] }), 'flarum/extension-manager')).toEqual({ reload: true, open: 'acme/widget' });
-    expect(reloadAfter(finished(), 'flarum/extension-manager')).toEqual({ reload: true, open: 'acme/widget' });
+    expect(reloadAfter(finished({ abandoned: [] }), 'flarum/extension-manager', isExtension)).toEqual({ reload: true, open: 'acme/widget' });
+    expect(reloadAfter(finished(), 'flarum/extension-manager', isExtension)).toEqual({ reload: true, open: 'acme/widget' });
+  });
+
+  test('refreshes Extension Manager and keeps the completed library run open', () => {
+    expect(reloadAfter(finished({ packages: ['acme/library'] }), 'flarum/extension-manager', isExtension)).toEqual({
+      reload: true,
+      open: null,
+    });
   });
 
   test('nothing reloads while the run is going, or for an ordinary update', () => {
-    expect(reloadAfter(finished({ state: 'running', abandoned }), 'flarum/extension-manager').reload).toBe(false);
-    expect(reloadAfter(finished({ mode: 'update', abandoned }), 'flarum/extension-manager').reload).toBe(false);
+    expect(reloadAfter(finished({ state: 'running', abandoned }), 'flarum/extension-manager', isExtension).reload).toBe(false);
+    expect(reloadAfter(finished({ mode: 'update', abandoned }), 'flarum/extension-manager', isExtension).reload).toBe(false);
   });
 });
 

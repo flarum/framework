@@ -15,7 +15,7 @@ use Illuminate\Database\Schema\Blueprint;
 // removed them would stop doing so once the extension was disabled.
 return Migration::createTable(
     'ai_connection_keys',
-    function (Blueprint $table) {
+    function (Blueprint $table): void {
         $table->string('connection', 50)->primary();
         $table->text('key');
         $table->dateTime('updated_at');

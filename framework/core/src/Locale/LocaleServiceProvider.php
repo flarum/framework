@@ -24,7 +24,7 @@ class LocaleServiceProvider extends AbstractServiceProvider
 {
     public function register(): void
     {
-        $this->container->singleton(LocaleManager::class, function (Container $container) {
+        $this->container->singleton(LocaleManager::class, function (Container $container): LocaleManager {
             $locales = new LocaleManager(
                 $container->make('translator'),
                 $this->getCacheDir($container),
@@ -40,7 +40,7 @@ class LocaleServiceProvider extends AbstractServiceProvider
 
         $this->container->alias(LocaleManager::class, 'flarum.locales');
 
-        $this->container->singleton('translator', function (Container $container) {
+        $this->container->singleton('translator', function (Container $container): Translator {
             $translator = new Translator(
                 $this->getDefaultLocale($container),
                 null,
@@ -82,7 +82,7 @@ class LocaleServiceProvider extends AbstractServiceProvider
         // they compare it on their next request and rebuild then.
         $events->listen(
             [Enabled::class, Disabled::class, ClearingCache::class],
-            function () use ($container) {
+            function () use ($container): void {
                 $container->make(SettingsRepositoryInterface::class)
                     ->set(LocaleManager::REVISION_STAMP_KEY, (string) microtime(true));
             }

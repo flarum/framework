@@ -3,6 +3,7 @@ import type Mithril from 'mithril';
 import subclassOf from '../../common/utils/subclassOf';
 import Stream from '../../common/utils/Stream';
 import Component from '../../common/Component';
+import extractText from '../../common/utils/extractText';
 import type EditorDriverInterface from '../../common/utils/EditorDriverInterface';
 import type ComposerBody from '../components/ComposerBody';
 import type Discussion from '../../common/models/Discussion';
@@ -77,6 +78,8 @@ class ComposerState {
    */
   mounted: boolean = false;
 
+  protected keyboardHolder?: HTMLInputElement;
+
   protected onExit: { callback: () => boolean; message: string } | null = null;
 
   // Shared, so Escape held down in the editor asks once rather than stacking dialogs.
@@ -96,8 +99,16 @@ class ComposerState {
    *
    */
   async load(componentClass: () => Promise<any & { default: ComposerBody }> | ComposerBody, attrs: object) {
+    // Before the first await, which ends the tap.
+    if (!this.needsExitConfirmation()) this.holdKeyboard();
+
     if (!(componentClass.prototype instanceof Component)) {
-      componentClass = (await componentClass()).default;
+      try {
+        componentClass = (await componentClass()).default;
+      } catch (error) {
+        this.releaseKeyboard();
+        throw error;
+      }
     }
 
     const body = { componentClass, attrs };
@@ -152,9 +163,16 @@ class ComposerState {
    * Show the composer.
    */
   async show() {
+    if (this.position === ComposerState.Position.MINIMIZED) this.holdKeyboard();
+
     if (!this.mounted) {
-      const Composer = (await import('../components/Composer')).default;
-      m.mount(document.getElementById('composer')!, { view: () => <Composer state={this} /> });
+      try {
+        const Composer = (await import('../components/Composer')).default;
+        m.mount(document.getElementById('composer')!, { view: () => <Composer state={this} /> });
+      } catch (error) {
+        this.releaseKeyboard();
+        throw error;
+      }
       this.mounted = true;
     }
 
@@ -173,8 +191,64 @@ class ComposerState {
    * Close the composer.
    */
   hide() {
+    this.releaseKeyboard();
     this.clear();
     m.redraw();
+  }
+
+  /**
+   * Bring up the soft keyboard on iOS while the composer opens.
+   *
+   * iOS opens it only for a field focused during the tap itself, and the
+   * composer's own fields come later: they load on demand and slide in. Once
+   * open, it stays when the focus moves on to them from another field.
+   */
+  holdKeyboard(): void {
+    if (this.keyboardHolder || !this.keyboardNeedsTap()) return;
+
+    const holder = document.createElement('input');
+    holder.className = 'Composer-keyboardHolder';
+    holder.autocomplete = 'off';
+    holder.setAttribute('aria-label', extractText(app.translator.trans('core.lib.loading_indicator.accessible_label')));
+    holder.addEventListener('blur', () => {
+      this.releaseKeyboard();
+      if (holder.value) this.insertEarlyTyping(holder.value);
+    });
+
+    this.keyboardHolder = holder;
+    document.body.appendChild(holder);
+    holder.focus({ preventScroll: true });
+  }
+
+  /**
+   * Remove the field `holdKeyboard()` added. The keyboard closes with it,
+   * unless the focus has moved on to another field.
+   */
+  releaseKeyboard(): void {
+    const holder = this.keyboardHolder;
+
+    // Removing it can fire its `blur` event.
+    this.keyboardHolder = undefined;
+    holder?.remove();
+  }
+
+  /**
+   * Pass on what the user typed before the composer's own field was ready.
+   */
+  protected insertEarlyTyping(text: string): void {
+    // The next field has the focus only after the `blur` event.
+    setTimeout(() => {
+      // Unlike setting the value, this works in any editor and fires its input events.
+      if (document.activeElement?.closest('.Composer')) document.execCommand('insertText', false, text);
+    });
+  }
+
+  /**
+   * Whether the browser ignores a field focused after the tap when it comes to
+   * the keyboard. All of them on iOS do, and only they support this property.
+   */
+  protected keyboardNeedsTap(): boolean {
+    return typeof CSS !== 'undefined' && !!CSS.supports?.('-webkit-touch-callout', 'none');
   }
 
   /**
@@ -275,6 +349,41 @@ class ComposerState {
    */
   isFullScreen() {
     return this.position === ComposerState.Position.FULLSCREEN || app.screen() === 'phone';
+  }
+
+  /**
+   * Whether the composer is open over the whole screen, rather than docked,
+   * minimized or hidden.
+   */
+  coversScreen(): boolean {
+    return this.position === ComposerState.Position.FULLSCREEN || (this.position === ComposerState.Position.NORMAL && app.screen() === 'phone');
+  }
+
+  /**
+   * Whether the page behind the composer stays still, as on a phone or a short
+   * screen, where nothing of it shows.
+   */
+  locksPage(): boolean {
+    return this.coversScreen() && (app.screen() === 'phone' || this.isShortScreen());
+  }
+
+  /**
+   * Whether the composer covers a screen with too little of it visible for the
+   * usual spacing, as on a phone held sideways with its soft keyboard up.
+   */
+  isCompact(): boolean {
+    return this.coversScreen() && this.visibleHeight() < 250;
+  }
+
+  /**
+   * The height of the screen that a soft keyboard leaves visible. Browsers
+   * shrink only the visual viewport for it, not the window.
+   */
+  protected visibleHeight(): number {
+    const viewport = window.visualViewport;
+
+    // Zooming in shrinks the visual viewport too, but the composer should stay the size it was.
+    return viewport ? Math.round(viewport.height * viewport.scale) : $(window).height()!;
   }
 
   /**
@@ -431,12 +540,11 @@ class ComposerState {
    */
   computedHeight(): number | string {
     // If the composer is minimized, then we don't want to set a height; we'll
-    // let the CSS decide how high it is. If it's fullscreen, then we need to
-    // make it as high as the window.
+    // let the CSS decide how high it is.
     if (this.position === ComposerState.Position.MINIMIZED) {
       return '';
-    } else if (this.position === ComposerState.Position.FULLSCREEN) {
-      return $(window).height()!;
+    } else if (this.coversScreen()) {
+      return this.visibleHeight();
     }
 
     // Otherwise, if it's normal or hidden, then we use the intended height.

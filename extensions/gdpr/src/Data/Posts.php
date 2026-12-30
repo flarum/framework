@@ -17,7 +17,6 @@ use Flarum\Queue\AbstractJob;
 use Flarum\Search\Job\IndexJob;
 use Flarum\Search\SearchManager;
 use Illuminate\Contracts\Queue\Queue;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
 use Psr\Log\LoggerInterface;
@@ -39,7 +38,7 @@ class Posts extends Type
             ->where('type', 'comment')
             ->where('is_private', false) // We don't export posts marked as private, extensions which handle the private flag must export as neccessary
             ->whereVisibleTo($this->user)
-            ->eachById(function (Post $post) use (&$exportData) {
+            ->eachById(function (Post $post) use (&$exportData): void {
                 $exportData[] = ["posts/post-{$post->id}.json" => $this->encodeForExport($this->sanitize($post))];
             });
 
@@ -69,15 +68,9 @@ class Posts extends Type
         // when a post is deleted, so note which discussions to update.
         $discussionIds = (clone $posts)->distinct()->pluck('discussion_id')->all();
 
-        // Deleting by primary key keeps the delete from locking the rest of the
-        // notifications table, which has no index on its subject.
-        Notification::query()
+        Notification::deleteMatching(Notification::query()
             ->whereSubjectModel(Post::class)
-            ->whereIn('subject_id', (clone $posts)->select('id'))
-            ->select('id')
-            ->chunkById(1000, function (Collection $notifications) {
-                Notification::query()->whereKey($notifications->modelKeys())->delete();
-            });
+            ->whereIn('subject_id', (clone $posts)->select('id')));
 
         $posts->delete();
 
@@ -100,7 +93,7 @@ class Posts extends Type
         $posts = fn () => Post::query()->whereColumn('posts.discussion_id', 'discussions.id')->where('type', 'comment');
         $comments = fn () => $posts()->where('is_private', false)->whereNull('hidden_at');
         $lastComment = fn (string $column) => $comments()->latest()->latest('id')->limit(1)->select($column)->toBase();
-        $post = fn (string $column) => fn (Builder $query) => $query->select('id')->from('posts')->whereColumn('posts.id', "discussions.$column");
+        $post = fn (string $column): \Closure => fn (Builder $query) => $query->select('id')->from('posts')->whereColumn('posts.id', "discussions.$column");
 
         $discussions()->update([
             'comment_count' => $comments()->selectRaw('count(*)')->toBase(),
@@ -138,7 +131,7 @@ class Posts extends Type
 
             $this->updateSearchIndex(array_diff($discussionIds, $emptyIds));
 
-            if ($emptyIds) {
+            if ($emptyIds !== []) {
                 $this->push(resolve(Queue::class), new DeleteEmptyDiscussionsJob($emptyIds, $this->erasureRequest?->processed_by));
             }
         } catch (Throwable $e) {

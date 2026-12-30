@@ -53,15 +53,15 @@ class Rollback
     public function changes(): array
     {
         return array_values(array_map(
-            fn (array $entry) => Change::fromArray((array) $entry['change']),
-            array_filter($this->journal->entries(), fn (array $entry) => isset($entry['change']))
+            fn (array $entry): Change => Change::fromArray((array) $entry['change']),
+            array_filter($this->journal->entries(), fn (array $entry): bool => isset($entry['change']))
         ));
     }
 
     /** @return list<string> those packages for the run's record, newest first */
     public function describe(): array
     {
-        return array_map(fn (Change $change) => $change->describe($this->translator), array_reverse($this->changes()));
+        return array_map(fn (Change $change): string => $change->describe($this->translator), array_reverse($this->changes()));
     }
 
     /**
@@ -88,6 +88,13 @@ class Rollback
 
             $change = Change::fromArray((array) $entry['change']);
             $live = $this->path($this->vendorDir, $change->relativePath());
+
+            if ($this->wasAbsent($entry)) {
+                $change->op === Change::REMOVE || array_push($blocked, $live, dirname($live));
+
+                continue;
+            }
+
             $stash = $this->path($this->trashDir, (string) ($entry['trash'] ?? $change->trashName()));
             // An undo by an earlier version, cut off after it restored this one.
             $restored = $change->op === Change::REMOVE ? is_dir($live) : $this->movedAside($change);
@@ -112,7 +119,7 @@ class Rollback
             }
         }
 
-        $blocked = array_values(array_unique(array_filter($blocked, fn (string $path) => file_exists($path) && ! is_writable($path))));
+        $blocked = array_values(array_unique(array_filter($blocked, fn (string $path): bool => file_exists($path) && ! is_writable($path))));
 
         if ($blocked !== []) {
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.rollback.not_writable', ['paths' => implode("\n", array_slice($blocked, 0, 10))]), 'not_writable');
@@ -147,10 +154,10 @@ class Rollback
             $change = Change::fromArray((array) $entry['change']);
             $trash = (string) ($entry['trash'] ?? $change->trashName());
 
-            match ($change->op) {
-                Change::REPLACE => $this->restore($change, $trash),
-                Change::ADD => $this->uninstall($change),
-                Change::REMOVE => $this->restore($change, $trash),
+            match (true) {
+                $change->op === Change::ADD, $change->op === Change::REPLACE && $this->wasAbsent($entry) => $this->uninstall($change),
+                $change->op === Change::REMOVE && $this->wasAbsent($entry) => null,
+                $change->op === Change::REPLACE, $change->op === Change::REMOVE => $this->restore($change, $trash),
                 default => throw new RuntimeException("Unknown change \"{$change->op}\" in the journal for {$change->package}"),
             };
 
@@ -206,6 +213,17 @@ class Rollback
         }
 
         return $done;
+    }
+
+    /**
+     * Whether the package had no folder in vendor/ before this change. Its
+     * place in the trash can hold an earlier run's copy, which is not its own.
+     *
+     * @param array<string,mixed> $entry
+     */
+    protected function wasAbsent(array $entry): bool
+    {
+        return ($entry['absent'] ?? false) === true;
     }
 
     /** Put the stashed version back, discarding whatever is live. */
@@ -279,7 +297,7 @@ class Rollback
         return true;
     }
 
-    /** Take out a package this apply had added. */
+    /** Take out a package that had no folder before this apply. */
     protected function uninstall(Change $change): void
     {
         $live = $this->path($this->vendorDir, $change->relativePath());

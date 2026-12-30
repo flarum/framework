@@ -35,7 +35,7 @@ class SetPermissionController implements RequestHandlerInterface
 
         Permission::where('permission', $permission)->delete();
 
-        Permission::insert(array_map(function ($groupId) use ($permission) {
+        Permission::insert(array_map(function ($groupId) use ($permission): array {
             return [
                 'permission' => $permission,
                 'group_id' => $groupId

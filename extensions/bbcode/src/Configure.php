@@ -30,14 +30,33 @@ class Configure
         $config->BBCodes->addFromRepository('EMAIL');
         $config->BBCodes->addFromRepository('CODE');
         $config->BBCodes->addFromRepository('QUOTE', 'default', [
-            'authorStr' => '<xsl:value-of select="@author"/> <xsl:value-of select="$L_WROTE"/>'
+            'authorStr' => '<xsl:value-of select="@author"/> <xsl:value-of select="$L_WROTE"/><xsl:value-of select="@wrote"/>'
         ]);
+        $this->translateQuotePreview($config);
         $config->BBCodes->addFromRepository('LIST');
         $config->BBCodes->addFromRepository('DEL');
         $config->BBCodes->addFromRepository('COLOR');
         $config->BBCodes->addFromRepository('CENTER');
         $config->BBCodes->addFromRepository('SIZE');
         $config->BBCodes->addFromRepository('*');
+    }
+
+    /**
+     * $L_WROTE is only set when a post is rendered, so the composer preview gets it as an attribute.
+     */
+    protected function translateQuotePreview(Configurator $config): void
+    {
+        $config->tags->get('QUOTE')->filterChain
+            ->append([static::class, 'dummyFilter'])
+            ->setJS('function(tag) { tag.setAttribute("wrote", app.translator.trans("flarum-bbcode.forum.quote.wrote", {}, true)); }');
+    }
+
+    /**
+     * Used when only a JS filter is needed.
+     */
+    public static function dummyFilter(): bool
+    {
+        return true;
     }
 
     /**

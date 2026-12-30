@@ -20,10 +20,10 @@ class UserResourceFields
         return [
             Schema\Str::make('subscription')
                 ->description('Your subscription: follow (notified of replies), ignore (hidden from lists, no notifications) or null. Writable on update.')
-                ->writable(fn (Discussion $discussion, Context $context) => $context->updating())
+                ->writable(fn (Discussion $discussion, Context $context): bool => $context->updating())
                 ->nullable()
                 ->get(fn (Discussion $discussion) => $discussion->state?->subscription)
-                ->set(function (Discussion $discussion, ?string $subscription, Context $context) {
+                ->set(function (Discussion $discussion, ?string $subscription, Context $context): void {
                     $actor = $context->getActor();
 
                     if (! in_array($subscription, ['follow', 'ignore'])) {
@@ -32,7 +32,7 @@ class UserResourceFields
 
                     // Load the state only once the discussion is saved: an earlier callback,
                     // such as lastReadPostNumber's, may create the row first.
-                    $discussion->afterSave(function (Discussion $discussion) use ($actor, $subscription) {
+                    $discussion->afterSave(function (Discussion $discussion) use ($actor, $subscription): void {
                         $state = $discussion->stateFor($actor);
                         $state->subscription = $subscription;
                         $state->save();

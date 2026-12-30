@@ -109,6 +109,18 @@ export default class MessageStreamState<P extends MessageStreamParams = MessageS
       });
   }
 
+  /**
+   * Starts over from the newest messages. A refresh() of a conversation opened
+   * from a permalink returns to the permalinked message instead.
+   */
+  loadNewest(): Promise<void> {
+    const { near: _near, ...page } = this.params.page ?? {};
+
+    this.params = { ...this.params, page };
+
+    return this.refresh();
+  }
+
   /** As many messages as the forum gives in one answer. */
   static REFRESH_BATCH = 50;
 

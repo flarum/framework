@@ -9,12 +9,14 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
-use Flarum\ExtensionManager\Api\Controller\StartController;
 use Flarum\ExtensionManager\Apply\Applier;
 use Flarum\ExtensionManager\Apply\Journal;
 use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Config\Repositories;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
@@ -27,8 +29,10 @@ use Flarum\ExtensionManager\Work\SavedManifests;
 use Flarum\Foundation\Paths;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\Client;
+use Illuminate\Container\Container;
+use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
+use Psr\Log\NullLogger;
 use RuntimeException;
 
 /**
@@ -41,7 +45,7 @@ use RuntimeException;
  * finished "nothing to update" while vendor/ still had the old code, and the
  * update check read the same lock and agreed.
  */
-class FailedRunManifestsTest extends TestCase
+final class FailedRunManifestsTest extends TestCase
 {
     private string $dir;
     private string $work;
@@ -73,7 +77,7 @@ class FailedRunManifestsTest extends TestCase
     public function test_a_failed_download_puts_the_old_manifests_back(): void
     {
         // No archive for the package in the plan: the fetch fails.
-        $this->expectFailure(fn () => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
 
         $this->assertSame('OLD-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('OLD-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -81,7 +85,7 @@ class FailedRunManifestsTest extends TestCase
 
     public function test_a_failed_apply_puts_the_old_manifests_back(): void
     {
-        $this->expectFailure(fn () => $this->steps()->doItem('apply', 'not/in-the-plan', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('apply', 'not/in-the-plan', Run::start('r1', time())));
 
         $this->assertSame('OLD-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('OLD-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -123,7 +127,7 @@ class FailedRunManifestsTest extends TestCase
         $old = (string) file_get_contents($this->dir.'/composer.lock');
 
         // Composer "succeeds" and writes a new lock; then the plan cannot be written.
-        $steps = $this->steps(requested: ['acme/widget'], resolves: json_encode(['packages' => [['name' => 'acme/widget', 'version' => '2.0.0']]]));
+        $steps = $this->steps(requested: ['acme/widget'], resolves: json_encode(['packages' => [['name' => 'acme/widget', 'version' => '2.0.0', 'dist' => ['type' => 'zip', 'url' => 'https://example.test/widget.zip']]]]));
         // A directory where the file goes: the write fails as a full disk's would.
         mkdir($this->work.'/plan.json');
 
@@ -145,7 +149,7 @@ class FailedRunManifestsTest extends TestCase
      */
     public function test_a_failure_while_finishing_up_leaves_the_new_lock_in_place(): void
     {
-        $this->expectFailure(fn () => $this->steps()->doItem('finalise', 'register', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('finalise', 'register', Run::start('r1', time())));
 
         $this->assertSame('NEW-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('NEW-JSON', file_get_contents($this->dir.'/composer.json'));
@@ -238,7 +242,7 @@ class FailedRunManifestsTest extends TestCase
     {
         [$oldJson, $oldLock] = $this->manifestsAsJson();
 
-        $this->expectFailure(fn () => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
+        $this->expectFailure(fn (): ?string => $this->steps()->doItem('fetch', 'acme/widget', Run::start('r1', time())));
         $this->assertSame($oldJson, file_get_contents($this->dir.'/composer.json'));
 
         $this->repositories()->add('composer', 'https://repo.example.test');
@@ -312,6 +316,45 @@ class FailedRunManifestsTest extends TestCase
         $this->assertSame(['composer.lock', 'composer.json'], SavedManifests::afterFailedRun($this->failedIn('fetch'), $this->work, $this->dir));
         $this->assertSame('OLD-LOCK', file_get_contents($this->dir.'/composer.lock'));
         $this->assertSame('OLD-JSON', file_get_contents($this->dir.'/composer.json'));
+    }
+
+    /** A start that cannot create its run leaves the failed one the latest, so the next start considers it again. */
+    public function test_a_start_that_fails_does_not_make_the_next_one_put_the_old_manifests_over_later_edits(): void
+    {
+        SavedManifests::restore($this->work, $this->dir);
+        file_put_contents($this->dir.'/composer.json', 'BY-HAND-JSON');
+        file_put_contents($this->dir.'/composer.lock', 'BY-HAND-LOCK');
+        $run = $this->failedIn('plan');
+
+        $this->assertSame([], SavedManifests::afterFailedRun($run, $this->work, $this->dir));
+        $this->assertTrue(SavedManifests::wereRestored($this->work), 'Undo would be offered again.');
+
+        $this->assertSame([], SavedManifests::afterFailedRun($run, $this->work, $this->dir));
+        $this->assertSame('BY-HAND-JSON', file_get_contents($this->dir.'/composer.json'));
+        $this->assertSame('BY-HAND-LOCK', file_get_contents($this->dir.'/composer.lock'));
+    }
+
+    public function test_an_edit_kept_after_a_killed_run_is_kept_by_the_start_after_that_too(): void
+    {
+        $run = $this->failedIn('fetch', time() - 600);
+        touch($this->dir.'/composer.lock', time() - 700);
+        file_put_contents($this->dir.'/composer.json', 'BY-HAND-JSON');
+
+        $this->assertSame(['composer.lock'], SavedManifests::afterFailedRun($run, $this->work, $this->dir));
+        $this->assertSame([], SavedManifests::afterFailedRun($run, $this->work, $this->dir));
+        $this->assertSame('BY-HAND-JSON', file_get_contents($this->dir.'/composer.json'));
+        $this->assertSame('OLD-LOCK', file_get_contents($this->dir.'/composer.lock'));
+    }
+
+    /** Written since the kill, but back to what it was: nothing of the run is left in it. */
+    public function test_a_composer_json_already_back_as_it_was_counts_as_put_back(): void
+    {
+        $run = $this->failedIn('fetch', time() - 600);
+        touch($this->dir.'/composer.lock', time() - 700);
+        file_put_contents($this->dir.'/composer.json', 'OLD-JSON');
+
+        $this->assertSame(['composer.lock'], SavedManifests::afterFailedRun($run, $this->work, $this->dir));
+        $this->assertTrue(SavedManifests::wereRestored($this->work));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
@@ -432,19 +475,10 @@ class FailedRunManifestsTest extends TestCase
             }
         };
 
-        $reflection = new ReflectionClass(StartController::class);
-        $controller = $reflection->newInstanceWithoutConstructor();
+        $paths = new Paths(['base' => $base, 'public' => $base, 'storage' => $base.'/storage', 'vendor' => $base.'/vendor']);
+        $runner = new StepRunner($translator, $store, $steps, fn (): int => time());
 
-        foreach ([
-            'translator' => $translator,
-            'runs' => $store,
-            'runner' => new StepRunner($translator, $store, $steps, fn (): int => time()),
-            'paths' => new Paths(['base' => $base, 'public' => $base, 'storage' => $base.'/storage', 'vendor' => $base.'/vendor']),
-        ] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($controller, $value);
-        }
-
-        $reflection->getMethod('begin')->invoke($controller, ['acme/widget'], 'update', []);
+        (new RunStarter($translator, $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger()), new HostChecks(EnglishTranslator::make(), new Container(), [])))->start(['acme/widget']);
     }
 
     private function delete(string $path): void

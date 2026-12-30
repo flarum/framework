@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
  * running the endpoint against the real forum, where the verdict for an
  * extension that was installed and working came back "no".
  */
-class CompatibilityTest extends TestCase
+final class CompatibilityTest extends TestCase
 {
     private function p2(string $name, array $versions): array
     {
@@ -208,7 +208,7 @@ class CompatibilityTest extends TestCase
         $dir = sys_get_temp_dir().'/mw-compat-'.bin2hex(random_bytes(4));
         $calls = 0;
 
-        $packagist = new Packagist(EnglishTranslator::make(), new Cache($dir), FakeHttp::client(function () use (&$calls) {
+        $packagist = new Packagist(EnglishTranslator::make(), new Cache($dir), FakeHttp::client(function () use (&$calls): null {
             $calls++;
 
             return null;

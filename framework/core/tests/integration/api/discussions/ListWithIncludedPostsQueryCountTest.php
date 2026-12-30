@@ -71,7 +71,7 @@ class ListWithIncludedPostsQueryCountTest extends TestCase
         // (canEdit, canHide, ...) that read the post's discussion. The
         // discussion is the very model being listed, so it must be reused,
         // not fetched again one row at a time per post.
-        $singleFetches = array_filter($db->getQueryLog(), function (array $query) {
+        $singleFetches = array_filter($db->getQueryLog(), function (array $query): bool {
             $sql = str_replace(['`', '"', '[', ']'], '"', $query['query']);
 
             return str_contains($sql, 'from "discussions" where "discussions"."id" = ');
@@ -112,7 +112,7 @@ class ListWithIncludedPostsQueryCountTest extends TestCase
 
         $this->assertEquals(200, $response->getStatusCode());
 
-        $singleFetches = array_filter($db->getQueryLog(), function (array $query) {
+        $singleFetches = array_filter($db->getQueryLog(), function (array $query): bool {
             $sql = str_replace(['`', '"', '[', ']'], '"', $query['query']);
 
             return str_contains($sql, 'from "discussions" where "discussions"."id" = ');
@@ -137,7 +137,7 @@ class ListWithIncludedPostsQueryCountTest extends TestCase
 
         $body = json_decode($response->getBody()->getContents(), true);
 
-        $includedPosts = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'posts');
+        $includedPosts = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'posts');
 
         $this->assertCount(self::DISCUSSION_COUNT, $includedPosts);
 

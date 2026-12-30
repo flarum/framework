@@ -17,11 +17,14 @@ use Flarum\Api\Sort\SortColumn;
 use Flarum\Bus\Dispatcher;
 use Flarum\Discussion\Command\ReadDiscussion;
 use Flarum\Discussion\Discussion;
+use Flarum\Discussion\DiscussionMetadataUpdater;
+use Flarum\Discussion\Event\Deleting as DiscussionDeleting;
 use Flarum\Foundation\ErrorHandling\LogReporter;
 use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\NotificationScope;
 use Flarum\Post\CommentPost;
+use Flarum\Post\Event\Deleted;
 use Flarum\Post\Event\Deleting;
 use Flarum\Post\Event\Saving;
 use Flarum\Post\Post;
@@ -29,6 +32,7 @@ use Flarum\Post\PostRepository;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Tobyz\JsonApiServer\Exception\BadRequestException;
+use Tobyz\JsonApiServer\Exception\ConflictException;
 
 /**
  * @extends AbstractDatabaseResource<Post>
@@ -173,7 +177,7 @@ class PostResource extends AbstractDatabaseResource
             Schema\Integer::make('number')
                 ->description('Position of the post in its discussion, from 1. Numbers can have gaps.'),
             Schema\DateTime::make('createdAt')
-                ->writable(function (Post $post, Context $context) {
+                ->writable(function (Post $post, Context $context): bool {
                     return $context->creating()
                         && $context->getActor()->isAdmin();
                 })
@@ -185,8 +189,8 @@ class PostResource extends AbstractDatabaseResource
             Schema\Str::make('content')
                 ->description('For comments, the source in the forum\'s input format (Markdown or BBCode, as enabled), shown only to those who can edit the post. For event posts, the event data.')
                 ->requiredOnCreate()
-                ->rule('filled', fn (Context $context) => $context->updating())
-                ->writable(function (Post $post, Context $context) {
+                ->rule('filled', fn (Context $context): bool => $context->updating())
+                ->writable(function (Post $post, Context $context): bool {
                     return $context->creating() || (
                         $post instanceof CommentPost
                         && $context->updating()
@@ -194,11 +198,11 @@ class PostResource extends AbstractDatabaseResource
                     );
                 })
                 ->maxLength(63000) // 65535 is without the text formatter XML generated after parsing. So we use 63000 to try being safer.
-                ->visible(function (Post $post, Context $context) {
+                ->visible(function (Post $post, Context $context): bool {
                     return ! ($post instanceof CommentPost)
                         || $context->getActor()->can('edit', $post);
                 })
-                ->set(function (Post $post, string $value, Context $context) {
+                ->set(function (Post $post, string $value, Context $context): void {
                     if ($post instanceof CommentPost) {
                         if ($context->creating()) {
                             $post->setContentAttribute($value, $context->getActor());
@@ -219,7 +223,7 @@ class PostResource extends AbstractDatabaseResource
                 }),
             Schema\Str::make('contentHtml')
                 ->description('The comment rendered as HTML.')
-                ->visible(function (Post $post) {
+                ->visible(function (Post $post): bool {
                     return $post instanceof CommentPost;
                 })
                 ->get(function (CommentPost $post, Context $context) {
@@ -236,13 +240,13 @@ class PostResource extends AbstractDatabaseResource
                 }),
             Schema\Boolean::make('renderFailed')
                 ->description('Whether rendering the comment failed; contentHtml then holds an error message.')
-                ->visible(function (Post $post) {
+                ->visible(function (Post $post): bool {
                     return $post instanceof CommentPost;
                 }),
 
             Schema\Str::make('ipAddress')
                 ->description('The IP address the post was made from. Only visible to those allowed to view IP addresses.')
-                ->visible(function (Post $post, Context $context) {
+                ->visible(function (Post $post, Context $context): bool {
                     return $post instanceof CommentPost
                         && $context->getActor()->can('viewIps', $post);
                 }),
@@ -250,22 +254,22 @@ class PostResource extends AbstractDatabaseResource
                 ->description('How the post was made when not in the forum\'s own interface, such as `api`; null otherwise. Set by the server. Only visible to those allowed to view how posts were made.')
                 ->nullable()
                 ->property('created_via')
-                ->visible(fn (Post $post, Context $context) => $post instanceof CommentPost && $context->getActor()->can('viewPostSource')),
+                ->visible(fn (Post $post, Context $context): bool => $post instanceof CommentPost && $context->getActor()->can('viewPostSource')),
             Schema\Str::make('sourceName')
                 ->description('The name shown after "via" for the post\'s source, such as an application\'s name, or null to use the source\'s own label. Only visible to those allowed to view how posts were made.')
                 ->nullable()
                 ->property('created_via_name')
-                ->visible(fn (Post $post, Context $context) => $post instanceof CommentPost && $context->getActor()->can('viewPostSource')),
+                ->visible(fn (Post $post, Context $context): bool => $post instanceof CommentPost && $context->getActor()->can('viewPostSource')),
             Schema\DateTime::make('editedAt')
                 ->description('When the post was last edited, or null if it never was.'),
             Schema\Boolean::make('isHidden')
                 ->description('Whether the post is hidden (soft-deleted). Set to true to hide it, false to restore it.')
-                ->visible(fn (Post $post) => $post->hidden_at !== null)
-                ->writable(function (Post $post, Context $context) {
+                ->visible(fn (Post $post): bool => $post->hidden_at !== null)
+                ->writable(function (Post $post, Context $context): bool {
                     return $context->updating()
                         && $context->getActor()->can('hide', $post);
                 })
-                ->set(function (Post $post, bool $value, Context $context) {
+                ->set(function (Post $post, bool $value, Context $context): void {
                     if ($post instanceof CommentPost) {
                         if ($value) {
                             $post->hide($context->getActor());
@@ -275,14 +279,14 @@ class PostResource extends AbstractDatabaseResource
                     }
                 }),
             Schema\DateTime::make('hiddenAt')
-                ->visible(fn (Post $post) => $post->hidden_at !== null),
+                ->visible(fn (Post $post): bool => $post->hidden_at !== null),
 
             Schema\Boolean::make('canEdit')
-                ->get(fn (Post $post, Context $context) => $context->getActor()->can('edit', $post)),
+                ->get(fn (Post $post, Context $context): bool => $context->getActor()->can('edit', $post)),
             Schema\Boolean::make('canDelete')
-                ->get(fn (Post $post, Context $context) => $context->getActor()->can('delete', $post)),
+                ->get(fn (Post $post, Context $context): bool => $context->getActor()->can('delete', $post)),
             Schema\Boolean::make('canHide')
-                ->get(fn (Post $post, Context $context) => $context->getActor()->can('hide', $post)),
+                ->get(fn (Post $post, Context $context): bool => $context->getActor()->can('hide', $post)),
 
             Schema\Relationship\ToOne::make('user')
                 ->includable(),
@@ -344,11 +348,63 @@ class PostResource extends AbstractDatabaseResource
     }
 
     /** @param Post $model */
+    public function deleteAction(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        $discussion = $model->discussion;
+        $movedMessage = 'The post moved while the deletion was in progress.';
+
+        if ($discussion) {
+            $discussion->withDeletionLock(function (?Discussion $locked) use ($model, $context, $movedMessage): void {
+                $post = $model->newQuery()->lockForUpdate()->find($model->id);
+                if (! $post) {
+                    return;
+                }
+
+                if (! $locked || $post->discussion_id !== $locked->id) {
+                    throw new ConflictException($movedMessage);
+                }
+
+                $actor = $context->getActor();
+                $post->setRelation('discussion', $locked);
+                $actor->assertCan('delete', $post);
+                $actor->assertPermission($post->isVisibleTo($actor));
+
+                $model->setRawAttributes($post->getAttributes(), true);
+                $model->setRelations($post->getRelations());
+
+                parent::deleteAction($model, $context);
+            });
+        } elseif ($model->newQuery()->whereKey($model->id)->exists()) {
+            throw new ConflictException($movedMessage);
+        }
+    }
+
+    /** @param Post $model */
+    protected function dispatchDeleteEvents(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        foreach ($model->releaseEvents() as $event) {
+            if ($event instanceof Deleted) {
+                $event->actor ??= $context->getActor();
+                resolve(DiscussionMetadataUpdater::class)->updateAfterPostDeletion($event);
+            }
+
+            $model->raise($event);
+        }
+
+        $model->getConnection()->afterCommit(fn () => parent::dispatchDeleteEvents($model, $context));
+    }
+
+    /** @param Post $model */
     public function deleting(object $model, \Tobyz\JsonApiServer\Context $context): void
     {
-        $this->events->dispatch(
-            new Deleting($model, $context->getActor(), [])
-        );
+        $actor = $context->getActor();
+        $discussion = $model->discussion;
+
+        if ($discussion->posts()->where('posts.id', '!=', $model->id)->doesntExist()) {
+            $this->events->dispatch(new DiscussionDeleting($discussion, $actor));
+        }
+
+        $this->events->dispatch(new Deleting($model, $actor, []));
     }
 
     public function saving(object $model, \Tobyz\JsonApiServer\Context $context): ?object

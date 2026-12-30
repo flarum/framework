@@ -61,7 +61,7 @@ trait HasEagerLoading
      */
     public function eagerLoadWhenIncluded(array $includedToRelations): static
     {
-        return $this->eagerLoad(function (array $included) use ($includedToRelations) {
+        return $this->eagerLoad(function (array $included) use ($includedToRelations): array {
             $relations = [];
 
             foreach ($includedToRelations as $includedRelation => $includedRelations) {
@@ -127,7 +127,7 @@ trait HasEagerLoading
             }
         }
 
-        if (! empty($whereRelations)) {
+        if ($whereRelations !== []) {
             $models->loadMissing($this->scopeEagerLoads(
                 array_keys($whereRelations),
                 $context,
@@ -136,7 +136,7 @@ trait HasEagerLoading
             ));
         }
 
-        if (! empty($simpleRelations)) {
+        if ($simpleRelations !== []) {
             $models->loadMissing($this->scopeEagerLoads($simpleRelations, $context, $resource));
         }
 
@@ -185,7 +185,7 @@ trait HasEagerLoading
                 $callback = $callbacks[$path] ?? null;
                 $fields = $this->relationshipFields($owners, $segment, $context);
 
-                $scoped[$path] = function (Relation $query) use ($fields, $parents, $context, $callback) {
+                $scoped[$path] = function (Relation $query) use ($fields, $parents, $context, $callback): void {
                     $field = $this->fieldForRelation($query, $fields, $parents, $context);
 
                     // A relationship marked withoutRelatedScope() is read by
@@ -198,7 +198,7 @@ trait HasEagerLoading
                 };
 
                 $owners = array_merge(...array_map(
-                    fn (ToOne|ToMany $field) => RelatedResourceScope::resources($field, $context),
+                    fn (ToOne|ToMany $field): array => RelatedResourceScope::resources($field, $context),
                     array_values($fields)
                 ));
                 $parents = $fields;
@@ -214,7 +214,7 @@ trait HasEagerLoading
     private function relationshipField(AbstractDatabaseResource $resource, string $segment, Context $context): ToOne|ToMany|null
     {
         $field = collect($context->fields($resource))
-            ->first(fn ($field) => ($field instanceof ToOne || $field instanceof ToMany)
+            ->first(fn ($field): bool => ($field instanceof ToOne || $field instanceof ToMany)
                 && (($field->property ?? $field->name) === $segment || $field->name === $segment));
 
         return $field instanceof ToOne || $field instanceof ToMany ? $field : null;
@@ -243,7 +243,7 @@ trait HasEagerLoading
      */
     private function fieldForRelation(Relation $relation, array $fields, array $parents, FlarumContext $context): ToOne|ToMany|null
     {
-        if (! $parents) {
+        if ($parents === []) {
             return reset($fields) ?: null;
         }
 
@@ -286,14 +286,14 @@ trait HasEagerLoading
      */
     private function setInverseRelations(Collection $models, Context $context, AbstractDatabaseResource $resource, array $relations): void
     {
-        if ($models->isEmpty() || empty($relations)) {
+        if ($models->isEmpty() || $relations === []) {
             return;
         }
 
         /** @var array<string, ToOne|ToMany> $fields */
         $fields = array_filter(
             $context->fields($resource),
-            fn ($field) => $field instanceof ToOne || $field instanceof ToMany
+            fn ($field): bool => $field instanceof ToOne || $field instanceof ToMany
         );
 
         // Only the first segment of each loaded path is a relation of the
@@ -307,7 +307,7 @@ trait HasEagerLoading
             // A relationship field may expose the relation under a different
             // name than the Eloquent relation used in eager load paths.
             $field = collect($fields)->first(
-                fn (ToOne|ToMany $field) => ($field->property ?? $field->name) === $segment || $field->name === $segment
+                fn (ToOne|ToMany $field): bool => ($field->property ?? $field->name) === $segment || $field->name === $segment
             );
 
             foreach ($models as $model) {
@@ -350,12 +350,10 @@ trait HasEagerLoading
 
     protected function compileWhereEagerLoads(Context $context): array
     {
-        $relations = array_map(
-            callback: fn ($callable) => fn ($query) => $callable($query, $context),
+        return array_map(
+            callback: fn ($callable): Closure => fn ($query) => $callable($query, $context),
             array: $this->loadRelationWhere
         );
-
-        return $relations;
     }
 
     /**

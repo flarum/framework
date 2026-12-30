@@ -64,7 +64,7 @@ class MarkNotificationsReadTool extends Tool
     {
         $ids = array_map('strval', (array) ($arguments['ids'] ?? []));
 
-        if (! $ids) {
+        if ($ids === []) {
             // "Read all" is a plain controller (POST /api/notifications/read), not a
             // JSON:API endpoint; this is the command it runs, through the API client
             // so the write rule applies.
@@ -94,8 +94,8 @@ class MarkNotificationsReadTool extends Tool
             }
         }
 
-        if (! $marked) {
-            throw new ToolError(implode("\n", array_map(fn (array $failure) => "{$failure['id']}: {$failure['error']}", $failed)));
+        if ($marked === []) {
+            throw new ToolError(implode("\n", array_map(fn (array $failure): string => "{$failure['id']}: {$failure['error']}", $failed)));
         }
 
         return array_filter(['marked' => $marked, 'failed' => $failed]);

@@ -40,7 +40,7 @@ class Tags
         $primaryTags = $tags->where('attributes.isChild', false)->where('attributes.position', '!==', null)->sortBy('attributes.position');
         $secondaryTags = $tags->where('attributes.isChild', false)->where('attributes.position', '===', null)->sortBy('attributes.name');
 
-        $children = $primaryTags->mapWithKeys(function ($tag) use ($childTags) {
+        $children = $primaryTags->mapWithKeys(function ($tag) use ($childTags): array {
             $childIds = collect((array) Arr::get($tag, 'relationships.children.data'))->pluck('id');
 
             return [$tag['id'] => $childTags->whereIn('id', $childIds)->sortBy('position')];
@@ -50,7 +50,7 @@ class Tags
         $document->title = $this->translator->trans('flarum-tags.forum.all_tags.meta_title_text');
         $document->meta['description'] = $this->settings->get('forum_description')
             ?: $this->translator->trans('flarum-tags.forum.all_tags.meta_description_text');
-        $document->content = $this->view->make('tags::frontend.content.tags', compact('primaryTags', 'secondaryTags', 'children'));
+        $document->content = $this->view->make('tags::frontend.content.tags', ['primaryTags' => $primaryTags, 'secondaryTags' => $secondaryTags, 'children' => $children]);
         $document->canonicalUrl = $this->url->to('forum')->base().($defaultRoute === '/tags' ? '' : $request->getUri()->getPath());
         $document->payload['apiDocument'] = $apiDocument;
 

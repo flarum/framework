@@ -9,9 +9,11 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
-use Flarum\ExtensionManager\Api\Controller\StartController;
 use Flarum\ExtensionManager\Exception\RefusedException;
+use Flarum\ExtensionManager\Host\HostChecks;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StartLock;
 use Flarum\ExtensionManager\Run\StartLockUnwritable;
@@ -20,8 +22,10 @@ use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Tests\Unreached;
 use Flarum\Foundation\Paths;
+use Illuminate\Container\Container;
+use Illuminate\Events\Dispatcher;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
+use Psr\Log\NullLogger;
 
 /**
  * Two starts at once make one run, never two.
@@ -31,7 +35,7 @@ use ReflectionClass;
  * both runs went on to rewrite the manifests and vendor/, each with a journal
  * that knew nothing of the other's changes.
  */
-class StartLockTest extends TestCase
+final class StartLockTest extends TestCase
 {
     private string $dir;
 
@@ -170,7 +174,7 @@ class StartLockTest extends TestCase
 
         $this->assertCount(1, array_keys($outcomes, 'started', true), 'Outcomes: '.implode(', ', $outcomes));
         $this->assertCount(7, array_keys($outcomes, 'refused', true), 'Outcomes: '.implode(', ', $outcomes));
-        $this->assertCount(1, array_filter($runs, fn (string $f) => basename($f) !== 'history.json'));
+        $this->assertCount(1, array_filter($runs, fn (string $f): bool => basename($f) !== 'history.json'));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
@@ -210,7 +214,7 @@ class StartLockTest extends TestCase
         return self::beginIn($this->dir);
     }
 
-    /** StartController::begin(), built without a container. Also used by the race's child processes. */
+    /** Also used by the race's child processes. */
     public static function beginIn(string $dir): Run
     {
         $store = new RunStore(EnglishTranslator::make(), $dir.'/extension-manager/runs');
@@ -226,19 +230,10 @@ class StartLockTest extends TestCase
             }
         };
 
-        $reflection = new ReflectionClass(StartController::class);
-        $controller = $reflection->newInstanceWithoutConstructor();
+        $runner = new StepRunner(EnglishTranslator::make(), $store, $steps, fn (): int => time());
+        $paths = new Paths(['base' => $dir, 'public' => $dir, 'storage' => $dir, 'vendor' => $dir]);
 
-        foreach ([
-            'translator' => EnglishTranslator::make(),
-            'runs' => $store,
-            'runner' => new StepRunner(EnglishTranslator::make(), $store, $steps, fn (): int => time()),
-            'paths' => new Paths(['base' => $dir, 'public' => $dir, 'storage' => $dir, 'vendor' => $dir]),
-        ] as $prop => $value) {
-            $reflection->getProperty($prop)->setValue($controller, $value);
-        }
-
-        return $reflection->getMethod('begin')->invoke($controller, ['a/thing'], 'update', []);
+        return (new RunStarter(EnglishTranslator::make(), $store, $runner, $paths, new RunAnnouncer($store, new Dispatcher(), new NullLogger()), new HostChecks(EnglishTranslator::make(), new Container(), [])))->start(['a/thing']);
     }
 
     private function raceCommand(float $go): string

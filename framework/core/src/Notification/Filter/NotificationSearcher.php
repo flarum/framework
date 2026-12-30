@@ -69,7 +69,7 @@ class NotificationSearcher extends AbstractSearcher
         $areMoreResults = count($ids) > $criteria->limit;
         $ids = array_slice($ids, 0, $criteria->limit);
 
-        $results = $ids
+        $results = $ids !== []
             ? $this->notifications->withUnreadCount($candidates->clone())->whereIntegerInRaw('notifications.id', $ids)->get()
             : new Collection();
 
@@ -101,7 +101,7 @@ class NotificationSearcher extends AbstractSearcher
                 // The first condition is redundant, but lets the database start
                 // the index scan there rather than filter from the newest row.
                 $query->where('notifications.created_at', '<=', $last->created_at)
-                    ->where(function (Builder $query) use ($last) {
+                    ->where(function (Builder $query) use ($last): void {
                         $query->where('notifications.created_at', '<', $last->created_at)
                             ->orWhere('notifications.id', '<', $last->id);
                     });
@@ -117,7 +117,7 @@ class NotificationSearcher extends AbstractSearcher
                     ->whereSubjectVisibleTo($actor)
                     ->toBase()
                     ->pluck('id')
-                    ->map(fn ($id) => (int) $id)
+                    ->map(fn ($id): int => (int) $id)
                     ->all()
             );
 
@@ -169,7 +169,7 @@ class NotificationSearcher extends AbstractSearcher
         }
 
         $orders = array_map(
-            fn (array $order) => [$order['column'] ?? null, strtolower($order['direction'] ?? '')],
+            fn (array $order): array => [$order['column'] ?? null, strtolower($order['direction'] ?? '')],
             $base->orders ?? []
         );
 

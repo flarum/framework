@@ -92,7 +92,7 @@ class ModelHealthTest extends ConsoleTestCase
 
             if (str_contains($request->url(), '/models')) {
                 return Http::response(['data' => array_map(
-                    fn ($id, $retires) => ['id' => $id, 'display_name' => $id, 'deprecated_at' => $retires ? '2026-10-01T00:00:00Z' : null, 'retires_at' => $retires],
+                    fn ($id, $retires): array => ['id' => $id, 'display_name' => $id, 'deprecated_at' => $retires ? '2026-10-01T00:00:00Z' : null, 'retires_at' => $retires],
                     array_keys($this->offered),
                     $this->offered
                 ), 'has_more' => false]);
@@ -149,7 +149,7 @@ class ModelHealthTest extends ConsoleTestCase
     protected function calledModels(): array
     {
         return Http::recorded()
-            ->filter(fn ($pair) => str_ends_with($pair[0]->url(), '/messages'))
+            ->filter(fn ($pair): bool => str_ends_with($pair[0]->url(), '/messages'))
             ->map(fn ($pair) => $pair[0]->data()['model'])
             ->values()
             ->all();
@@ -224,7 +224,7 @@ class ModelHealthTest extends ConsoleTestCase
         $this->assertSame('missing', $this->issues()['claude/claude-x']['status']);
 
         $schedule = $this->app()->getContainer()->make(\Illuminate\Console\Scheduling\Schedule::class);
-        $this->assertNotEmpty(array_filter($schedule->events(), fn ($event) => str_contains((string) $event->command, 'ai:check-models')));
+        $this->assertNotEmpty(array_filter($schedule->events(), fn ($event): bool => str_contains((string) $event->command, 'ai:check-models')));
     }
 
     #[Test]
@@ -454,7 +454,7 @@ class ModelHealthTest extends ConsoleTestCase
         $stored = json_decode((string) $this->database()->table('settings')->where('key', 'flarum-ai.model_issues')->value('value'), true);
         $this->assertSame('failed', $stored['azure']['azure-x']['status'] ?? null);
         // And the admin is shown it straight away.
-        $this->assertSame(['azure/azure-x'], array_map(fn ($issue) => $issue['connection'].'/'.$issue['model'], $result['issues']));
+        $this->assertSame(['azure/azure-x'], array_map(fn (array $issue): string => $issue['connection'].'/'.$issue['model'], $result['issues']));
     }
 
     #[Test]

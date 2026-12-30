@@ -97,14 +97,15 @@ class ListTagsTool extends Tool
             'name' => Document::attribute($resource, 'name'),
             'slug' => $slug,
             'description' => is_string($description) && $description !== '' ? ApiResult::truncate($description) : null,
-            'url' => $context->url->to('forum')->route('tag', ['slug' => $slug]),
+            // A tag slug may contain URL syntax such as "#", which route() inserts as it is.
+            'url' => $context->url->to('forum')->route('tag', ['slug' => rawurlencode($slug)]),
             'isPrimary' => (bool) Document::attribute($resource, 'isPrimary'),
             'isHidden' => Document::attribute($resource, 'isHidden') ?: null,
             'position' => Document::attribute($resource, 'position'),
             'discussionCount' => (int) Document::attribute($resource, 'discussionCount'),
             'lastPostedAt' => Document::attribute($resource, 'lastPostedAt'),
             'canStartDiscussion' => (bool) Document::attribute($resource, 'canStartDiscussion'),
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 
     /**
@@ -113,7 +114,7 @@ class ListTagsTool extends Tool
      */
     protected function sorted(array $tags, string $key, bool $descending = false): array
     {
-        usort($tags, function (array $a, array $b) use ($key, $descending) {
+        usort($tags, function (array $a, array $b) use ($key, $descending): int {
             $order = ($a[$key] ?? PHP_INT_MAX) <=> ($b[$key] ?? PHP_INT_MAX);
 
             return $descending ? -$order : $order;

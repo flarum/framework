@@ -15,7 +15,6 @@ use Illuminate\Container\Container as IlluminateContainer;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application as LaravelApplication;
 use Illuminate\Events\EventServiceProvider;
-use Illuminate\Support\Arr;
 use Illuminate\Support\ServiceProvider;
 
 class Application extends IlluminateContainer implements LaravelApplication
@@ -27,7 +26,7 @@ class Application extends IlluminateContainer implements LaravelApplication
      *
      * @var string
      */
-    public const VERSION = '2.1.1-dev';
+    public const VERSION = '2.1.2-dev';
 
     protected bool $booted = false;
 
@@ -35,6 +34,9 @@ class Application extends IlluminateContainer implements LaravelApplication
 
     protected array $bootedCallbacks = [];
 
+    /**
+     * @var array<class-string<ServiceProvider>, ServiceProvider>
+     */
     protected array $serviceProviders = [];
 
     protected array $loadedProviders = [];
@@ -120,13 +122,15 @@ class Application extends IlluminateContainer implements LaravelApplication
         return $provider;
     }
 
+    /**
+     * Get the registered provider of exactly this class. A registered subclass
+     * doesn't count: see getProviders() for those.
+     */
     public function getProvider(string|ServiceProvider $provider): ?ServiceProvider
     {
         $name = is_string($provider) ? $provider : $provider::class;
 
-        return Arr::first($this->serviceProviders, function ($key, $value) use ($name) {
-            return $value instanceof $name;
-        });
+        return $this->serviceProviders[$name] ?? null;
     }
 
     /**
@@ -143,7 +147,10 @@ class Application extends IlluminateContainer implements LaravelApplication
     {
         $this['events']->dispatch($class = $provider::class, [$provider]);
 
-        $this->serviceProviders[] = $provider;
+        // One registered again by force goes to the end: boot() may already be
+        // past the old one's place, and would never boot the new one.
+        unset($this->serviceProviders[$class]);
+        $this->serviceProviders[$class] = $provider;
 
         $this->loadedProviders[$class] = true;
     }
@@ -164,7 +171,7 @@ class Application extends IlluminateContainer implements LaravelApplication
         // finished. This is useful when ordering the boot-up processes we run.
         $this->fireAppCallbacks($this->bootingCallbacks);
 
-        array_walk($this->serviceProviders, function ($p) {
+        array_walk($this->serviceProviders, function ($p): void {
             $this->bootProvider($p);
         });
 

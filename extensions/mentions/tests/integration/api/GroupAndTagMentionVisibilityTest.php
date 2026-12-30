@@ -11,6 +11,7 @@ namespace Flarum\Mentions\Tests\integration\api;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Extend;
 use Flarum\Group\Group;
 use Flarum\Group\Permission;
 use Flarum\Post\CommentPost;
@@ -20,6 +21,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Jobs\SyncJob;
 use Laminas\Diactoros\ServerRequest;
@@ -84,6 +86,29 @@ class GroupAndTagMentionVisibilityTest extends TestCase
                 ['post_id' => 101, 'mentions_tag_id' => 5],
             ],
         ]);
+    }
+
+    #[Test]
+    public function the_mentioning_posts_discussion_omits_tags_hidden_from_the_reader(): void
+    {
+        $this->extend(
+            (new Extend\ModelVisibility(Tag::class))
+                ->scope(function (User $actor, Builder $query): void {
+                    $query->where('tags.id', '!=', 1);
+                })
+        );
+
+        $response = $this->send(
+            $this->request('GET', '/api/discussions/2')
+                ->withQueryParams(['include' => 'firstPost.mentionedBy.discussion.tags'])
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $document = json_decode((string) $response->getBody(), true);
+        $included = collect($document['included']);
+        $this->assertSame('2', $included->where('type', 'posts')->firstWhere('id', '101')['relationships']['discussion']['data']['id']);
+        $this->assertSame([], $document['data']['relationships']['tags']['data']);
+        $this->assertTrue($included->where('type', 'tags')->isEmpty());
     }
 
     public static function endpointsRenderingTheMentioningPost(): array
@@ -172,7 +197,7 @@ class GroupAndTagMentionVisibilityTest extends TestCase
 
         $this->copyPost101();
 
-        $queries = $this->queriesDuring(fn () => $this->contentHtmlOfPost101('/api/posts', ['filter' => ['discussion' => 2]], 2));
+        $queries = $this->queriesDuring(fn (): string => $this->contentHtmlOfPost101('/api/posts', ['filter' => ['discussion' => 2]], 2));
 
         foreach (['groups', 'tags'] as $table) {
             $lookups = $this->visibilityLookups($queries, $table);
@@ -188,7 +213,7 @@ class GroupAndTagMentionVisibilityTest extends TestCase
 
         $this->copyPost101();
 
-        $queries = $this->queriesDuring(function () {
+        $queries = $this->queriesDuring(function (): void {
             foreach (CommentPost::query()->where('discussion_id', 2)->where('number', '>', 1)->get() as $post) {
                 $this->assertHiddenMentionsAreNotDescribed($post->formatContent());
             }
@@ -253,7 +278,7 @@ class GroupAndTagMentionVisibilityTest extends TestCase
     {
         $this->app();
 
-        $queries = $this->queriesDuring(function () {
+        $queries = $this->queriesDuring(function (): void {
             CommentPost::query()->findOrFail(101)->formatContent();
 
             $this->app()->getContainer()->make('events')->dispatch(new JobProcessing('sync', new SyncJob($this->app()->getContainer(), '{}', 'sync', 'default')));

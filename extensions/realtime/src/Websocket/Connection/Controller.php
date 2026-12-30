@@ -178,7 +178,7 @@ abstract class Controller implements HttpServerInterface
         // Allow for async IO in the controller action
         $response = \React\Promise\resolve($response);
 
-        $response->then(function ($response) use ($conn) {
+        $response->then(function ($response) use ($conn): void {
             if ($response instanceof Exception) {
                 $this->sendAndClose($conn, new JsonResponse(['error' => $response->getMessage(), 'trace' => $response->getTraceAsString()], 400));
 
@@ -193,7 +193,7 @@ abstract class Controller implements HttpServerInterface
 
     protected function contentLength(array $headers): int
     {
-        $value = (string) (collect($headers)->first(function ($values, $header) {
+        $value = (string) (collect($headers)->first(function ($values, $header): bool {
             return \strtolower($header) === 'content-length';
         })[0] ?? '0');
 

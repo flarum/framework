@@ -19,9 +19,11 @@ function whenIdle(callback: () => void): void {
  * Loaders run one at a time, each waiting for the next idle period, so that
  * prefetching never competes with rendering or user interaction. Failures are
  * swallowed: a prefetch is a best-effort optimisation, and the real `import()`
- * on navigation will surface any genuine load error.
+ * on navigation will surface any genuine load error. The loading indicator
+ * stays hidden too, unless the reader asks for a chunk while it loads.
  *
  * @see Application.prefetch
+ * @see IChunkRegistry.inBackground
  */
 export default function drainPrefetchQueue(prefetch: ItemList<() => Promise<unknown>>): void {
   const loaders = prefetch.toArray();
@@ -38,7 +40,7 @@ export default function drainPrefetchQueue(prefetch: ItemList<() => Promise<unkn
     // Best-effort: ignore errors, then queue the next loader for the following
     // idle period.
     Promise.resolve()
-      .then(loader)
+      .then(() => flarum.reg.inBackground(loader))
       .catch(() => {})
       .then(() => whenIdle(next));
   };

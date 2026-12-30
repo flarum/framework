@@ -131,7 +131,7 @@ class InstalledSite implements SiteInterface
         $app->register(ValidationServiceProvider::class);
         $app->register(ViewServiceProvider::class);
 
-        $app->booting(function () use ($app) {
+        $app->booting(function () use ($app): void {
             // Run all local-site extenders before booting service providers
             // (but after those from "real" extensions, which have been set up
             // in a service provider above).
@@ -191,20 +191,20 @@ class InstalledSite implements SiteInterface
         // Register Laravel's Log Context Repository for Laravel 12 compatibility.
         // This is used by the scheduler to pass context between processes.
         // Note: Using string instead of ::class because this class only exists in laravel/framework.
-        $container->singleton('Illuminate\Log\Context\Repository', function () {
+        $container->singleton('Illuminate\Log\Context\Repository', function (): \Flarum\Log\Context\Repository {
             return new \Flarum\Log\Context\Repository();
         });
     }
 
     protected function registerCache(Container $container): void
     {
-        $container->singleton('cache.store', function ($container) {
+        $container->singleton('cache.store', function ($container): CacheRepository {
             return new CacheRepository($container->make('cache.filestore'));
         });
         $container->alias('cache.store', Repository::class);
         $container->alias('cache.store', \Illuminate\Cache\Repository::class);
 
-        $container->singleton('cache.filestore', function () {
+        $container->singleton('cache.filestore', function (): FileStore {
             return new FileStore(new Filesystem, $this->paths->storage.'/cache');
         });
         $container->alias('cache.filestore', Store::class);

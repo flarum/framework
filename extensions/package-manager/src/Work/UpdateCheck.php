@@ -73,7 +73,7 @@ class UpdateCheck
         $data = is_file($composerJson) ? json_decode((string) file_get_contents($composerJson), true) : null;
         $names = array_keys((array) (is_array($data) ? ($data['require'] ?? []) : []));
 
-        return array_values(array_filter($names, fn ($name) => is_string($name) && str_contains($name, '/')));
+        return array_values(array_filter($names, fn (int|string $name): bool => is_string($name) && str_contains($name, '/')));
     }
 
     /**
@@ -137,7 +137,7 @@ class UpdateCheck
      */
     public function refresh(array $installed, ?callable $fetch = null, ?callable $notesFor = null, ?StabilityRule $rule = null, ?int $budget = null): array
     {
-        $fetch ??= fn (string $name) => $this->fromPackagist($name);
+        $fetch ??= fn (string $name): array|false|null => $this->fromPackagist($name);
         $this->deadline = $budget === null ? null : microtime(true) + $budget;
 
         /*
@@ -150,7 +150,7 @@ class UpdateCheck
          */
         $previous = array_filter(
             array_intersect_key((array) ($this->cached()['updates'] ?? []), $installed),
-            fn ($update) => self::coreRuns($installed['flarum/core'] ?? null, is_string($update['core'] ?? null) ? $update['core'] : null)
+            fn ($update): bool => self::coreRuns($installed['flarum/core'] ?? null, is_string($update['core'] ?? null) ? $update['core'] : null)
         );
 
         $result = [
@@ -298,7 +298,7 @@ class UpdateCheck
 
                 return $versions ?? $public;
             },
-            fn (string $name) => $protected->releaseNotesFor($name),
+            fn (string $name): array => $protected->releaseNotesFor($name),
             $rule,
             $budget,
         );
@@ -436,7 +436,7 @@ class UpdateCheck
     {
         $installedIsDev = self::tracksABranch($installed);
 
-        $candidates = array_values(array_filter($versions, function (string $v) use ($installedIsDev, $name, $rule, $core) {
+        $candidates = array_values(array_filter($versions, function (string $v) use ($installedIsDev, $name, $rule, $core): bool {
             return self::tracksABranch($v) === $installedIsDev && ($rule === null || $rule->allows($name, $v)) && $this->runsOn($name, $v, $core);
         }));
 
@@ -446,10 +446,10 @@ class UpdateCheck
 
         if ($rule !== null && $rule->prefersStable()) {
             $best = min(array_map(StabilityRule::rank(...), $candidates));
-            $candidates = array_values(array_filter($candidates, fn (string $v) => StabilityRule::rank($v) === $best));
+            $candidates = array_values(array_filter($candidates, fn (string $v): bool => StabilityRule::rank($v) === $best));
         }
 
-        usort($candidates, fn (string $a, string $b) => version_compare(
+        usort($candidates, fn (string $a, string $b): int => version_compare(
             $this->normalise($a),
             $this->normalise($b)
         ));

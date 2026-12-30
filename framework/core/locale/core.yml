@@ -186,6 +186,8 @@ core:
         needs_light_and_dark_text: Needs Light Mode and Dark Mode
         offer_label: Offer
         offer_scheme_label: "Offer {scheme}"
+      phone_header_logo_help: "The page's navigation moves to a row below the logo, which hides while scrolling down and comes back when scrolling up. When this is off, or a phone is held sideways, the navigation is in the header and the logo is in the menu. This is new and may still change."
+      phone_header_logo_label: Show the logo in the header on phones
       open_as_app_help: "Phones open the forum from their home screen in a window of its own, without the browser's toolbar, and show a splash screen while it loads: the app icon on the splash screen background, the same on iPhones, iPads and Android. It needs an app icon."
       open_as_app_label: Open as an app from the home screen
       sections:
@@ -198,6 +200,8 @@ core:
         logos:
           description: The images that identify your forum in the header, browser tabs, emails and home screens.
           label: Logos & Icons
+        theme_options:
+          label: Theme Options
       show_theme_selector_help: Guests can only switch from here. Members can also switch in their settings.
       show_theme_selector_label: Show color scheme selector in the header
       splash_screen_background_help: "Fills the screen around the app icon, the same on iPhones, iPads and Android. Leave it empty to use the colour behind the app icon."
@@ -740,6 +744,7 @@ core:
       incorrect_password_message: The password you entered is incorrect.
       submit_button: => core.ref.save_changes
       title: => core.ref.change_email
+      too_many_requests_message: => core.ref.too_many_attempts_message
 
     # These translations are used in the Change Password modal dialog.
     change_password:
@@ -932,6 +937,7 @@ core:
       newest_button: => core.ref.newest
       oldest_button: => core.ref.oldest
       relevance_button: => core.ref.relevance
+      toggle_dropdown_accessible_label: Change post list sorting
 
     # These translations are used in the posts search page.
     posts:
@@ -1568,6 +1574,7 @@ core:
     start_a_discussion: Start a Discussion
     title_az: Title (A–Z)
     title_za: Title (Z–A)
+    too_many_attempts_message: Too many attempts. Please wait a few minutes, then try again. # Referenced by flarum-gdpr.yml
     too_many_login_attempts_message: Too many failed attempts to log in. Please wait a few minutes, then try again.
     too_many_password_reset_requests_message: Too many password reset requests. Please wait a few minutes, then try again.
     top: Top

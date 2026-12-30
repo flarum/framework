@@ -41,7 +41,7 @@ class DatabaseSettingsRepository implements SettingsRepositoryInterface
         // processes write the same setting for the first time at once, such as
         // on a fresh deploy or in the requests following a cache clear.
         $this->database->table('settings')->upsert(
-            compact('key', 'value'),
+            ['key' => $key, 'value' => $value],
             ['key'],
             ['value']
         );

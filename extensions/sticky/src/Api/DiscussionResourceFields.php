@@ -34,8 +34,8 @@ class DiscussionResourceFields
     private WeakMap $pendingMentions;
 
     public function __construct(
-        private readonly ExtensionManager $extensions,
-        private readonly TranslatorInterface $translator
+        protected readonly ExtensionManager $extensions,
+        protected readonly TranslatorInterface $translator
     ) {
         $this->pendingMentions = new WeakMap();
     }
@@ -45,11 +45,11 @@ class DiscussionResourceFields
         return [
             Schema\Boolean::make('isSticky')
                 ->description('Whether the discussion is pinned to the top of discussion lists.')
-                ->writable(function (Discussion $discussion, Context $context) {
+                ->writable(function (Discussion $discussion, Context $context): bool {
                     return $context->updating()
                         && $context->getActor()->can('sticky', $discussion);
                 })
-                ->set(function (Discussion $discussion, bool $isSticky, Context $context) {
+                ->set(function (Discussion $discussion, bool $isSticky, Context $context): void {
                     $actor = $context->getActor();
 
                     if ($discussion->is_sticky === $isSticky) {
@@ -65,15 +65,15 @@ class DiscussionResourceFields
                     );
                 }),
             Schema\Boolean::make('canSticky')
-                ->get(fn (Discussion $discussion, Context $context) => $context->getActor()->can('sticky', $discussion)),
+                ->get(fn (Discussion $discussion, Context $context): bool => $context->getActor()->can('sticky', $discussion)),
             Schema\Str::make('firstPostExcerpt')
                 ->description('Plain-text start of the first post. Only on sticky discussions, when the forum shows excerpts.')
                 ->nullable()
-                ->visible(function (Discussion $discussion) {
+                ->visible(function (Discussion $discussion): bool {
                     return $discussion->is_sticky
                         && (bool) resolve(SettingsRepositoryInterface::class)->get('flarum-sticky.enable_display_excerpt');
                 })
-                ->get(function (Discussion $discussion, Context $context) {
+                ->get(function (Discussion $discussion, Context $context): \Closure {
                     // Batch the sticky rows' first posts through the
                     // relationship buffer: one query per page, non-sticky
                     // rows untouched. Pre-loading the relation at the
@@ -88,7 +88,7 @@ class DiscussionResourceFields
                     $mentions = $this->pendingMentions[$actor] ??= new ExcerptMentions($actor);
                     $mentions->add($discussion);
 
-                    return function () use ($discussion, $context, $actor, $mentions) {
+                    return function () use ($discussion, $context, $actor, $mentions): ?string {
                         // Rows added later start a new batch, so names don't
                         // stay cached for as long as the actor object lives.
                         if (($this->pendingMentions[$actor] ?? null) === $mentions) {
@@ -106,7 +106,7 @@ class DiscussionResourceFields
                             $resource = $context->api->getResource('discussions');
 
                             /** @var Schema\Relationship\ToOne|null $relationship */
-                            $relationship = collect($context->fields($resource))->first(fn ($field) => $field->name === 'firstPost');
+                            $relationship = collect($context->fields($resource))->first(fn ($field): bool => $field->name === 'firstPost');
 
                             EloquentBuffer::load($discussion, 'firstPost', $relationship, $context);
                         }
@@ -140,10 +140,15 @@ class DiscussionResourceFields
     protected function plainText(string $xml, ExcerptMentions $mentions): string
     {
         $dom = new DOMDocument();
-        $dom->loadXML($xml, LIBXML_COMPACT | LIBXML_PARSEHUGE);
+
+        // Imported or damaged posts aren't always valid. One must not fail the whole discussion list.
+        if (! $dom->loadXML($xml, LIBXML_COMPACT | LIBXML_PARSEHUGE | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return '';
+        }
+
         $xpath = new DOMXPath($dom);
 
-        foreach (iterator_to_array($xpath->query('//*[not(*)]')) as $node) {
+        foreach (iterator_to_array($xpath->query('/*//*[not(*)]')) as $node) {
             $name = $node->nodeName;
             $id = (int) $node->getAttribute('id');
 
@@ -164,14 +169,14 @@ class DiscussionResourceFields
         }
 
         // Last: without its markers, formatted text can look like a BBCode's source.
-        foreach (iterator_to_array($xpath->query('//s | //e')) as $node) {
+        foreach (iterator_to_array($xpath->query('/*//s | /*//e')) as $node) {
             $node->parentNode->removeChild($node);
         }
 
         return $dom->documentElement->textContent;
     }
 
-    private function displayName(?User $user): string
+    protected function displayName(?User $user): string
     {
         return $user->display_name ?? $this->translator->trans('core.lib.username.deleted_text');
     }
@@ -180,7 +185,7 @@ class DiscussionResourceFields
      * Without flarum/mentions there is no such text, and the rendered post
      * shows the mention's source as well.
      */
-    private function unavailableText(string $type, string $prefix = ''): ?string
+    protected function unavailableText(string $type, string $prefix = ''): ?string
     {
         return $this->extensions->isEnabled('flarum-mentions')
             ? $prefix.$this->translator->trans("flarum-mentions.forum.$type.deleted_text")

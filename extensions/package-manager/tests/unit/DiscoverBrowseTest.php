@@ -26,7 +26,7 @@ use PHPUnit\Framework\TestCase;
  * this refused an empty query and left the tab blank, which made a catalogue
  * behave like a command line and read, reasonably, as broken.
  */
-class DiscoverBrowseTest extends TestCase
+final class DiscoverBrowseTest extends TestCase
 {
     private string $dir;
 
@@ -41,20 +41,21 @@ class DiscoverBrowseTest extends TestCase
     }
 
     /**
+     * @param array<string,array{q?:string,tags?:list<string>,type?:string}> $categories
      * @return array{0: Packagist, 1: \ArrayObject<int,string>}
      *
      * An ArrayObject rather than an array, because a by-reference local would be
      * copied on return and the recorded URLs would always come back empty.
      */
-    private function packagist(string $body): array
+    private function packagist(string $body, array $categories = Packagist::CATEGORIES): array
     {
         $urls = new \ArrayObject();
 
-        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(function (string $url) use ($urls, $body) {
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(function (string $url) use ($urls, $body): string {
             $urls->append($url);
 
             return $body;
-        }), new AbandonedList());
+        }), new AbandonedList(), $categories);
 
         return [$p, $urls];
     }
@@ -79,6 +80,28 @@ class DiscoverBrowseTest extends TestCase
         $this->assertCount(12, $found['results']);
         $this->assertStringContainsString('type=flarum-extension', $urls[0] ?? '');
         $this->assertStringNotContainsString('&q=', $urls[0] ?? '', 'an empty q would narrow it to nothing');
+    }
+
+    public function test_a_replacement_catalogue_inherits_the_default_category_types(): void
+    {
+        $catalogue = new class extends Packagist {
+            public function __construct()
+            {
+            }
+        };
+
+        $this->assertSame('flarum-library', $catalogue->packageType('library'));
+        $this->assertSame('flarum-extension', $catalogue->packageType(''));
+    }
+
+    public function test_the_libraries_category_searches_for_flarum_libraries(): void
+    {
+        [$p, $urls] = $this->packagist($this->body(3));
+
+        $p->search('redis', 12, 2, 'library');
+
+        $this->assertStringContainsString('type=flarum-library', $urls[0] ?? '');
+        $this->assertStringContainsString('&page=2&q=redis', $urls[0] ?? '');
     }
 
     public function test_a_query_narrows_it(): void
@@ -123,6 +146,17 @@ class DiscoverBrowseTest extends TestCase
         // Themes are found by the word, alongside whatever was typed.
         $this->assertStringContainsString('q=dark%20theme', $urls[1] ?? '');
         $this->assertStringContainsString('&tags[]=locale&tags[]=language', urldecode($urls[2] ?? ''));
+    }
+
+    public function test_a_category_another_extension_added_narrows_it_too(): void
+    {
+        [$p, $urls] = $this->packagist($this->body(3), ['acme-chat' => ['q' => 'chat', 'tags' => ['realtime', 'messages'], 'type' => 'flarum-library']]);
+
+        $p->search('dark', 12, 1, 'acme-chat');
+
+        $this->assertStringContainsString('type=flarum-library', $urls[0] ?? '');
+        $this->assertStringContainsString('q=dark%20chat', $urls[0] ?? '');
+        $this->assertStringContainsString('&tags[]=realtime&tags[]=messages', urldecode($urls[0] ?? ''));
     }
 
     public function test_an_unknown_category_never_reaches_the_url(): void
@@ -218,7 +252,7 @@ class DiscoverBrowseTest extends TestCase
     {
         $urls = new \ArrayObject();
 
-        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(function (string $url) use ($urls, $pages) {
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(function (string $url) use ($urls, $pages): string|false {
             $urls->append($url);
             preg_match('/&page=(\d+)/', $url, $m);
 
@@ -235,7 +269,7 @@ class DiscoverBrowseTest extends TestCase
          * screen and mean opposite things: the first ends a search, the second
          * means try again in a minute.
          */
-        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn () => null), new AbandonedList());
+        $p = new Packagist(EnglishTranslator::make(), new Cache($this->dir), FakeHttp::client(fn (): null => null), new AbandonedList());
         $found = $p->search('');
 
         $this->assertSame([], $found['results']);

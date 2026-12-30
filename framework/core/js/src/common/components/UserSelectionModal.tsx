@@ -192,7 +192,7 @@ export default class UserSelectionModal<CustomAttrs extends IUserSelectionModalA
     this.loading = true;
 
     return app.store
-      .find<User[]>('users', { filter: { q: query } })
+      .find<User[]>('users', { filter: { q: query }, page: { total: 0 } })
       .then((results) => {
         this.results(Object.assign(Object.create(null), this.results(), { [query]: results }));
       })

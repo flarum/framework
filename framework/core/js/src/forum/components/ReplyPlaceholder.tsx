@@ -72,7 +72,9 @@ export default class ReplyPlaceholder<CustomAttrs extends IReplyPlaceholderAttrs
   }
 
   anchorPreview(preview: () => void) {
-    const anchorToBottom = $(window).scrollTop()! + $(window).height()! >= $(document).height()!;
+    // Behind a composer that covers it, the page has no preview to follow, and scrolling it with
+    // the soft keyboard up makes iOS move the composer off the screen.
+    const anchorToBottom = !app.composer.locksPage() && $(window).scrollTop()! + $(window).height()! >= $(document).height()!;
 
     preview();
 

@@ -141,7 +141,7 @@ class AvatarUploaderTest extends TestCase
     public function test_upload_generates_all_three_variants_for_large_source()
     {
         $putPaths = [];
-        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths) {
+        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths): void {
             $putPaths[] = $path;
         });
         $this->filesystem->shouldIgnoreMissing();
@@ -163,7 +163,7 @@ class AvatarUploaderTest extends TestCase
     public function test_upload_skips_variants_that_would_require_upscaling()
     {
         $putPaths = [];
-        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths) {
+        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths): void {
             $putPaths[] = $path;
         });
         $this->filesystem->shouldIgnoreMissing();
@@ -183,7 +183,7 @@ class AvatarUploaderTest extends TestCase
     public function test_upload_generates_two_variants_for_mid_size_source()
     {
         $putPaths = [];
-        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths) {
+        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths): void {
             $putPaths[] = $path;
         });
         $this->filesystem->shouldIgnoreMissing();
@@ -204,7 +204,7 @@ class AvatarUploaderTest extends TestCase
     public function test_upload_generates_base_variant_for_small_source()
     {
         $putPaths = [];
-        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths) {
+        $this->filesystem->shouldReceive('put')->andReturnUsing(function (string $path) use (&$putPaths): void {
             $putPaths[] = $path;
         });
         $this->filesystem->shouldIgnoreMissing();
@@ -355,7 +355,7 @@ class AvatarUploaderTest extends TestCase
         $this->filesystem->shouldNotReceive('delete');
 
         try {
-            $db->transaction(function () use ($uploader) {
+            $db->transaction(function () use ($uploader): never {
                 $uploader->deleteAllVariants('rollback.webp');
 
                 throw new RuntimeException('Force rollback');
@@ -366,7 +366,7 @@ class AvatarUploaderTest extends TestCase
 
         // Inside a committed transaction, deletion runs only after commit.
         $deletedDuringTx = false;
-        $this->filesystem->shouldReceive('exists')->with('commit.webp')->andReturnUsing(function () use (&$deletedDuringTx) {
+        $this->filesystem->shouldReceive('exists')->with('commit.webp')->andReturnUsing(function () use (&$deletedDuringTx): bool {
             $deletedDuringTx = true;
 
             return true;
@@ -375,7 +375,7 @@ class AvatarUploaderTest extends TestCase
         $this->filesystem->shouldReceive('exists')->with('commit@3x.webp')->andReturn(false);
         $this->filesystem->shouldReceive('delete')->with('commit.webp')->once()->andReturn(true);
 
-        $db->transaction(function () use ($uploader, &$deletedDuringTx) {
+        $db->transaction(function () use ($uploader, &$deletedDuringTx): void {
             $uploader->deleteAllVariants('commit.webp');
             $this->assertFalse($deletedDuringTx, 'Avatar files must not be deleted before the transaction commits.');
         });
@@ -391,7 +391,7 @@ class AvatarUploaderTest extends TestCase
         $logger = m::mock(LoggerInterface::class);
         $logger->shouldReceive('error')
             ->once()
-            ->withArgs(fn (string $message) => str_contains($message, 'refused.webp') && str_contains($message, 'the disk refused'));
+            ->withArgs(fn (string $message): bool => str_contains($message, 'refused.webp') && str_contains($message, 'the disk refused'));
 
         $this->filesystem->shouldReceive('exists')->with('refused.webp')->andReturn(true);
         $this->filesystem->shouldReceive('exists')->with('refused@2x.webp')->andReturn(false);
@@ -410,7 +410,7 @@ class AvatarUploaderTest extends TestCase
         $logger = m::mock(LoggerInterface::class);
         $logger->shouldReceive('error')
             ->once()
-            ->withArgs(fn (string $message, array $context) => str_contains($message, 'broken.webp')
+            ->withArgs(fn (string $message, array $context): bool => str_contains($message, 'broken.webp')
                 && str_contains($message, 'disk offline')
                 && ($context['exception'] ?? null) instanceof RuntimeException);
 

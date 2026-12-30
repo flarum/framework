@@ -87,17 +87,23 @@ abstract class AbstractImageValidator extends AbstractValidator
             $this->raise('mimes', [':values' => implode(', ', $allowedTypes)]);
         }
 
+        $contents = (string) $file->getStream();
+
         // Reject images whose pixel dimensions exceed the maximum resolution
         // *before* decoding them. Image libraries (e.g. GD) allocate a buffer
         // sized to width * height from the header, regardless of the compressed
         // byte size, so a tiny "decompression bomb" declaring huge dimensions
         // could otherwise exhaust the available memory during the decode below.
-        $resolution = ImageResolution::of((string) $file->getStream());
+        $resolution = ImageResolution::of($contents);
 
         if ($resolution === null) {
             $this->raise('image');
 
             return;
+        }
+
+        if (! $this->allowsContents($contents)) {
+            $this->raise('mimes', [':values' => implode(', ', $allowedTypes)]);
         }
 
         if ($resolution->pixels > $this->getMaxResolution()) {
@@ -106,6 +112,20 @@ abstract class AbstractImageValidator extends AbstractValidator
         }
 
         $this->assertDecodable($file);
+    }
+
+    /**
+     * ImageResolution only counts the frames of some types, and the media type of
+     * an upload is whatever the browser says.
+     */
+    public function allowsContents(string $contents): bool
+    {
+        $info = @getimagesizefromstring($contents);
+
+        return $info !== false && array_intersect(
+            MimeTypes::getDefault()->getExtensions(image_type_to_mime_type($info[2])),
+            $this->getAllowedTypes()
+        ) !== [];
     }
 
     protected function assertDecodable(UploadedFileInterface $file): void

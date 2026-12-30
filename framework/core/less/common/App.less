@@ -32,8 +32,12 @@
     top: 0 !important;
     margin: 0;
 
-    .App.affix &, .Composer & {
+    .App.affix & {
       position: fixed !important;
+    }
+    // The composer's own header, which moves with the visible part of the screen.
+    .App .Composer & {
+      position: absolute !important;
     }
 
     > .Button {
@@ -67,8 +71,11 @@
     inset-inline-end: 0;
     display: flex;
 
-    .App.affix &, .Composer & {
+    .App.affix & {
       position: fixed;
+    }
+    .App .Composer & {
+      position: absolute;
     }
 
     > .App-primaryControl {
@@ -135,6 +142,25 @@
       overflow: hidden;
       text-overflow: ellipsis;
       font-weight: normal;
+    }
+
+    // Safari on iOS 26+ colours the status bar from the full-width fixed element
+    // 4px below the top centre of the screen. Keep the narrower title clear of
+    // that point, so it finds .App-navigation; the text stays where it is.
+    // Modals fill the screen themselves, so theirs don't need it.
+    @supports (-webkit-touch-callout: none) {
+      :where(.App) & {
+        --title-control-inset: 5px;
+        top: var(--title-control-inset) !important;
+
+        > .Button {
+          height: calc(~"var(--header-height-phone) - var(--title-control-inset)");
+          padding-top: calc(~"13px - var(--title-control-inset)") !important;
+        }
+        &--text {
+          line-height: calc(~"var(--header-height-phone) - 2 * var(--title-control-inset)");
+        }
+      }
     }
   }
 
@@ -313,6 +339,11 @@
     font-weight: normal;
     margin: 0;
     text-align: center;
+  }
+  .Header-logo {
+    max-width: 100%;
+    // Not squashed where a theme sets its height.
+    object-fit: contain;
   }
   .Header-controls {
     margin-top: 10px;

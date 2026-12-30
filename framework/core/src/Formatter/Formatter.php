@@ -16,11 +16,13 @@ use Flarum\User\Guest;
 use Flarum\User\User;
 use Illuminate\Contracts\Cache\Repository;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Log\LoggerInterface;
 use s9e\TextFormatter\Configurator;
 use s9e\TextFormatter\Parser;
 use s9e\TextFormatter\Renderer;
 use s9e\TextFormatter\Unparser;
 use s9e\TextFormatter\Utils;
+use Throwable;
 
 class Formatter
 {
@@ -205,7 +207,10 @@ class Formatter
         $configurator->rendering->setEngine('PHP');
         $configurator->rendering->getEngine()->cacheDir = $this->cacheDir; // @phpstan-ignore-line
 
-        $configurator->enableJavaScript();
+        $configurator->javascript = new Preview\JavaScript($configurator);
+        $configurator->javascript->onUnsupportedTemplate = static function (string $tagName, Throwable $e): void {
+            resolve(LoggerInterface::class)->warning("The composer preview shows [$tagName] without its markup: ".$e->getMessage());
+        };
         $configurator->javascript->exports = ['preview'];
 
         $configurator->javascript->setMinifier('MatthiasMullieMinify')
@@ -359,7 +364,7 @@ class Formatter
             return;
         }
 
-        spl_autoload_register(function ($class) {
+        spl_autoload_register(function ($class): void {
             if (file_exists($file = $this->cacheDir.'/'.$class.'.php')) {
                 include $file;
             }
@@ -402,7 +407,7 @@ class Formatter
 
     protected function removeStoredDiscussionTitles(string $xml): string
     {
-        return Utils::replaceAttributes($xml, 'URL', function (array $attributes) {
+        return Utils::replaceAttributes($xml, 'URL', function (array $attributes): array {
             unset($attributes['discussiontitle']);
 
             return $attributes;
@@ -417,7 +422,7 @@ class Formatter
     {
         $ids = [];
 
-        Utils::replaceAttributes($xml, 'URL', function (array $attributes) use (&$ids) {
+        Utils::replaceAttributes($xml, 'URL', function (array $attributes) use (&$ids): array {
             $url = $attributes['url'] ?? '';
 
             if ($this->isInternalUrl($url) && ($discussion = $this->parseDiscussionUrl($url))) {
@@ -437,7 +442,7 @@ class Formatter
         $actor = $request?->getAttribute('actorReference')?->getActor() ?? new Guest;
         $titles = Discussion::whereVisibleTo($actor)->whereIn('id', array_unique($ids))->pluck('title', 'id');
 
-        return Utils::replaceAttributes($xml, 'URL', function (array $attributes) use ($titles) {
+        return Utils::replaceAttributes($xml, 'URL', function (array $attributes) use ($titles): array {
             $url = $attributes['url'] ?? '';
 
             if ($this->isInternalUrl($url) && ($discussion = $this->parseDiscussionUrl($url))) {

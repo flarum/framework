@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
  * would be a weaker test: it unwinds the stack and runs destructors, which a
  * host killing an overrunning request does not.
  */
-class CrashRecoveryTest extends TestCase
+final class CrashRecoveryTest extends TestCase
 {
     private string $root;
 
@@ -126,6 +126,32 @@ class CrashRecoveryTest extends TestCase
         $this->assertCount(1, $this->journal()->entries(), 'the resume recorded the same change twice');
 
         (new Rollback(EnglishTranslator::make(), $this->dir('vendor'), $this->dir('trash'), $this->journal()))->run();
+
+        $this->assertSame($before, $this->snapshot($this->dir('vendor')));
+    }
+
+    /**
+     * A metapackage Composer installed has no folder in vendor/, so there is no
+     * old copy: undoing its update takes out what the update put there.
+     */
+    #[DataProvider('killPoints')]
+    public function test_a_replaced_package_that_had_no_folder_is_rolled_back_to_none(string $killAt): void
+    {
+        $this->seedVendor(['acme/gadget' => 'gadget v1']);
+        $this->seedStaging(['acme/meta' => 'meta v2']);
+        $before = $this->snapshot($this->dir('vendor'));
+        $changes = [(new Change(Change::REPLACE, 'acme/meta', '1.0.0', '2.0.0'))->toArray()];
+
+        $this->assertNotSame(0, $this->runApply($changes, $killAt, mode: 'steps'), 'the harness was supposed to be killed');
+
+        if ($killAt !== 'journalled') {
+            $this->assertSame(0, $this->runApply($changes, 'never', mode: 'steps'), "the resume after a kill at '$killAt' failed");
+            $this->assertSame('meta v2', $this->read('vendor/acme/meta/file.txt'));
+        }
+
+        $rollback = new Rollback(EnglishTranslator::make(), $this->dir('vendor'), $this->dir('trash'), $this->journal());
+        $rollback->refuseUnlessPossible(false);
+        $rollback->run();
 
         $this->assertSame($before, $this->snapshot($this->dir('vendor')));
     }

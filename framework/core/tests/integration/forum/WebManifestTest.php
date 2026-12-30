@@ -211,7 +211,7 @@ class WebManifestTest extends TestCase
     public function the_manifest_stays_linked_when_an_extension_adds_its_own_tags(): void
     {
         $this->extend(
-            (new Extend\Frontend('forum'))->content(function (Document $document) {
+            (new Extend\Frontend('forum'))->content(function (Document $document): void {
                 $document->head[] = "<link rel='manifest' href='/webmanifest'>";
             })
         );
@@ -225,7 +225,7 @@ class WebManifestTest extends TestCase
     public function an_extension_that_changes_the_manifest_gets_it_linked_without_an_app_icon(): void
     {
         $this->extend(
-            (new Extend\Theme())->manifest(fn (array $manifest) => ['display' => 'standalone'] + $manifest)
+            (new Extend\Theme())->manifest(fn (array $manifest): array => ['display' => 'standalone'] + $manifest)
         );
 
         $this->assertStringContainsString('<link rel="manifest" href="http://localhost/manifest">', (string) $this->send($this->request('GET', '/'))->getBody());
@@ -235,7 +235,7 @@ class WebManifestTest extends TestCase
     public function an_extension_can_change_the_manifest(): void
     {
         $this->extend(
-            (new Extend\Theme())->manifest(fn (array $manifest) => ['display' => 'standalone'] + $manifest)
+            (new Extend\Theme())->manifest(fn (array $manifest): array => ['display' => 'standalone'] + $manifest)
         );
 
         $this->assertSame('standalone', $this->manifest()['display']);

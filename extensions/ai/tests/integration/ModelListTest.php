@@ -247,7 +247,7 @@ class ModelListTest extends TestCase
                 'inferenceProfileId' => 'eu.anthropic.claude-old-v1:0', 'inferenceProfileName' => 'EU Claude Old', 'status' => 'ACTIVE',
                 'models' => [['modelArn' => 'arn:aws:bedrock:eu-central-1::foundation-model/anthropic.claude-old-v1:0']],
             ]]]),
-        ], function () {}, function () {});
+        ], function (): void {}, function (): void {});
 
         $this->app()->getContainer()->instance(ModelLister::class, new ModelLister(function (CommandInterface $command, RequestInterface $request) use ($aws, &$requests) {
             $requests[] = [$command->getName(), $command->toArray(), $request->getHeaderLine('Authorization')];
@@ -274,7 +274,7 @@ class ModelListTest extends TestCase
 
     protected function bedrockLister(array &$requests): ModelLister
     {
-        return new ModelLister(function (CommandInterface $command, RequestInterface $request) use (&$requests) {
+        return new ModelLister(function (CommandInterface $command, RequestInterface $request) use (&$requests): Result {
             $requests[] = [$command->getName(), $request->getHeaderLine('X-Proxy-Token'), $request->getUri()->getHost()];
 
             return new Result($command->getName() === 'ListFoundationModels' ? ['modelSummaries' => []] : ['inferenceProfileSummaries' => []]);

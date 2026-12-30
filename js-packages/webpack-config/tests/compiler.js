@@ -18,8 +18,8 @@ const compile = (fixture, options = {}) => {
           use: {
             loader: path.resolve(__dirname, '../src/autoExportLoader.cjs'),
             options: {
-              ...options,
               composerPath: '../../composer.json',
+              ...options,
             },
           },
         },
@@ -50,8 +50,8 @@ const compile = (fixture, options = {}) => {
 export default compile;
 
 // Fixtures are written as Babel leaves them, as nothing here runs it.
-export const registered = async (fixture) => {
-  const { finalOutput } = await compile(fixture);
+export const registered = async (fixture, options) => {
+  const { finalOutput } = await compile(fixture, options);
   const added = [];
 
   new Function('flarum', finalOutput)({

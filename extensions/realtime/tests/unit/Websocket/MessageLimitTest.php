@@ -18,7 +18,7 @@ use Ratchet\RFC6455\Messaging\Frame;
 use Ratchet\RFC6455\Messaging\MessageInterface;
 use Ratchet\WebSocket\MessageComponentInterface;
 
-class MessageLimitTest extends TestCase
+final class MessageLimitTest extends TestCase
 {
     private const LIMIT = 1024;
 

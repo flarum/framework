@@ -72,7 +72,7 @@ class ModelCatalog
         $result = ['models' => $models, 'checkedAt' => CarbonImmutable::now('UTC')->toIso8601String()];
 
         $this->cache->put($cacheKey, [
-            'models' => array_map(fn (ProviderModel $model) => $model->jsonSerialize(), $models),
+            'models' => array_map(fn (ProviderModel $model): array => $model->jsonSerialize(), $models),
             'checkedAt' => $result['checkedAt'],
         ], self::CACHE_SECONDS);
 

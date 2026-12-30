@@ -15,7 +15,7 @@ use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ResourceRegistryTest extends TestCase
+final class ResourceRegistryTest extends TestCase
 {
     protected function registry(): ResourceRegistry
     {
@@ -23,7 +23,7 @@ class ResourceRegistryTest extends TestCase
         $container->instance(UrlGenerator::class, $this->createStub(UrlGenerator::class));
 
         $registry = new ResourceRegistry($container);
-        $registry->register(fn (UrlGenerator $url) => 'https://forum.example.com/mcp', ['mcp:read', 'mcp:write']);
+        $registry->register(fn (UrlGenerator $url): string => 'https://forum.example.com/mcp', ['mcp:read', 'mcp:write']);
 
         return $registry;
     }

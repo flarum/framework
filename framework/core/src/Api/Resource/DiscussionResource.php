@@ -133,7 +133,7 @@ class DiscussionResource extends AbstractDatabaseResource
             Endpoint\Endpoint::make('read')
                 ->route('POST', '/read')
                 ->authenticated()
-                ->action(function (Context $context) {
+                ->action(function (Context $context): void {
                     $this->bus->dispatch(
                         new ReadDiscussions(
                             $context->getActor(),
@@ -141,7 +141,7 @@ class DiscussionResource extends AbstractDatabaseResource
                         )
                     );
                 })
-                ->response(fn () => new EmptyResponse(204)),
+                ->response(fn (): EmptyResponse => new EmptyResponse(204)),
         ];
     }
 
@@ -150,12 +150,12 @@ class DiscussionResource extends AbstractDatabaseResource
         return [
             Schema\Str::make('title')
                 ->requiredOnCreate()
-                ->rule('filled', fn (Context $context) => $context->updating())
-                ->writable(function (Discussion $discussion, Context $context) {
+                ->rule('filled', fn (Context $context): bool => $context->updating())
+                ->writable(function (Discussion $discussion, Context $context): bool {
                     return $context->creating()
                         || $context->getActor()->can('rename', $discussion);
                 })
-                ->set(function (Discussion $discussion, string $value, Context $context) {
+                ->set(function (Discussion $discussion, string $value, Context $context): void {
                     // On update, route through `rename()` so that `Renamed`
                     // fires — the listener creates the `discussionRenamed`
                     // event post and dispatches notifications. The default
@@ -175,10 +175,10 @@ class DiscussionResource extends AbstractDatabaseResource
                 ->visible(false)
                 ->maxLength(63000)
                 // set nothing...
-                ->set(fn () => null),
+                ->set(fn (): null => null),
             Schema\Str::make('slug')
                 ->description('The slug used in the discussion\'s forum URL.')
-                ->get(function (Discussion $discussion) {
+                ->get(function (Discussion $discussion): string {
                     return $this->slugManager->forResource(Discussion::class)->toSlug($discussion);
                 }),
             Schema\Integer::make('commentCount')
@@ -191,29 +191,29 @@ class DiscussionResource extends AbstractDatabaseResource
             Schema\Integer::make('lastPostNumber')
                 ->description('Number of the latest post. Post numbers increase within a discussion and can have gaps.'),
             Schema\Boolean::make('canReply')
-                ->get(function (Discussion $discussion, Context $context) {
+                ->get(function (Discussion $discussion, Context $context): bool {
                     return $context->getActor()->can('reply', $discussion);
                 }),
             Schema\Boolean::make('canRename')
-                ->get(function (Discussion $discussion, Context $context) {
+                ->get(function (Discussion $discussion, Context $context): bool {
                     return $context->getActor()->can('rename', $discussion);
                 }),
             Schema\Boolean::make('canDelete')
-                ->get(function (Discussion $discussion, Context $context) {
+                ->get(function (Discussion $discussion, Context $context): bool {
                     return $context->getActor()->can('delete', $discussion);
                 }),
             Schema\Boolean::make('canHide')
-                ->get(function (Discussion $discussion, Context $context) {
+                ->get(function (Discussion $discussion, Context $context): bool {
                     return $context->getActor()->can('hide', $discussion);
                 }),
             Schema\Boolean::make('isHidden')
                 ->description('Whether the discussion is hidden (soft-deleted). Set to true to hide it, false to restore it.')
-                ->visible(fn (Discussion $discussion) => $discussion->hidden_at !== null)
-                ->writable(function (Discussion $discussion, Context $context) {
+                ->visible(fn (Discussion $discussion): bool => $discussion->hidden_at !== null)
+                ->writable(function (Discussion $discussion, Context $context): bool {
                     return $context->updating()
                         && $context->getActor()->can('hide', $discussion);
                 })
-                ->set(function (Discussion $discussion, bool $value, Context $context) {
+                ->set(function (Discussion $discussion, bool $value, Context $context): void {
                     if ($value) {
                         $discussion->hide($context->getActor());
                     } else {
@@ -221,25 +221,25 @@ class DiscussionResource extends AbstractDatabaseResource
                     }
                 }),
             Schema\DateTime::make('hiddenAt')
-                ->visible(fn (Discussion $discussion) => $discussion->hidden_at !== null),
+                ->visible(fn (Discussion $discussion): bool => $discussion->hidden_at !== null),
             Schema\DateTime::make('lastReadAt')
                 ->description('When you last read the discussion. Only present for signed-in users.')
-                ->visible(fn (Discussion $discussion) => $discussion->state !== null)
+                ->visible(fn (Discussion $discussion): bool => $discussion->state !== null)
                 ->get(function (Discussion $discussion) {
                     return $discussion->state->last_read_at;
                 }),
             Schema\Integer::make('lastReadPostNumber')
                 ->description('Number of the last post you have read. Set it to mark the discussion as read up to that post.')
-                ->visible(fn (Discussion $discussion) => $discussion->state !== null)
+                ->visible(fn (Discussion $discussion): bool => $discussion->state !== null)
                 ->get(function (Discussion $discussion) {
                     return $discussion->state?->last_read_post_number;
                 })
-                ->writable(function (Discussion $discussion, Context $context) {
+                ->writable(function (Discussion $discussion, Context $context): bool {
                     return $context->updating();
                 })
-                ->set(function (Discussion $discussion, int $value, Context $context) {
+                ->set(function (Discussion $discussion, int $value, Context $context): void {
                     if ($readNumber = Arr::get($context->body(), 'data.attributes.lastReadPostNumber')) {
-                        $discussion->afterSave(function (Discussion $discussion) use ($readNumber, $context) {
+                        $discussion->afterSave(function (Discussion $discussion) use ($readNumber, $context): void {
                             $this->bus->dispatch(
                                 new ReadDiscussion($discussion->id, $context->getActor(), $readNumber)
                             );
@@ -265,7 +265,7 @@ class DiscussionResource extends AbstractDatabaseResource
                 ->type('posts'),
             Schema\Relationship\ToMany::make('posts')
                 ->description('IDs of the posts you can see, linked only on a single discussion. Read the posts themselves through the posts type with filter[discussion].')
-                ->withLinkage(function (Context $context) {
+                ->withLinkage(function (Context $context): bool {
                     return $context->showing(self::class)
                         || $context->creating(self::class)
                         || $context->updating(self::class)
@@ -302,7 +302,7 @@ class DiscussionResource extends AbstractDatabaseResource
                 }),
             Schema\Relationship\ToOne::make('mostRelevantPost')
                 ->description('The post that best matches the search query. Only present when listing.')
-                ->visible(fn (Discussion $model, Context $context) => $context->listing())
+                ->visible(fn (Discussion $model, Context $context): bool => $context->listing())
                 ->includable()
                 ->inverse('discussion')
                 ->type('posts'),
@@ -357,7 +357,7 @@ class DiscussionResource extends AbstractDatabaseResource
     protected function saveModel(Model $model, \Tobyz\JsonApiServer\Context $context): void
     {
         if ($context->creating()) {
-            $model->newQuery()->getConnection()->transaction(function () use ($model, $context) {
+            $model->newQuery()->getConnection()->transaction(function () use ($model, $context): void {
                 $model->save();
 
                 /** @var JsonApi $api */
@@ -397,6 +397,29 @@ class DiscussionResource extends AbstractDatabaseResource
         }
 
         parent::saveModel($model, $context);
+    }
+
+    /** @param Discussion $model */
+    public function deleteAction(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        $model->withDeletionLock(function (?Discussion $current) use ($model, $context): void {
+            if ($current) {
+                $actor = $context->getActor();
+                $actor->assertCan('delete', $current);
+                $actor->assertPermission($current->newQuery()->whereKey($current->id)->whereVisibleTo($actor)->exists());
+
+                $model->setRawAttributes($current->getAttributes(), true);
+                $model->setRelations($current->getRelations());
+
+                parent::deleteAction($model, $context);
+            }
+        });
+    }
+
+    /** @param Discussion $model */
+    protected function dispatchDeleteEvents(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        $model->getConnection()->afterCommit(fn () => parent::dispatchDeleteEvents($model, $context));
     }
 
     /** @param Discussion $model */

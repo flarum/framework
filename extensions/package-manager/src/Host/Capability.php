@@ -241,10 +241,13 @@ class Capability
             ['key' => 'host.in_process_limits', 'params' => ['cold' => self::RESOLVE_COLD, 'warm' => self::RESOLVE_WARM]],
         ];
 
-        if (! $this->canSpawn()) {
+        $disabled = $this->php->disabledProcessFunctions();
+
+        if ($disabled !== []) {
+            $params = ['functions' => implode(', ', $disabled)];
             $lines[] = $ini !== null
-                ? ['key' => 'host.in_process_fix_ini', 'params' => ['ini' => $ini]]
-                : ['key' => 'host.in_process_fix'];
+                ? ['key' => 'host.in_process_fix_ini', 'params' => $params + ['ini' => $ini]]
+                : ['key' => 'host.in_process_fix', 'params' => $params];
             $lines[] = ['key' => 'host.ssh_differs'];
         } else {
             $lines[] = ['key' => 'host.in_process_no_php'];
@@ -280,8 +283,8 @@ class Capability
             return [];
         }
 
-        $tokens = array_column(array_filter($blockers, fn ($b) => $b['why'] === 'token'), 'url');
-        $git = array_column(array_filter($blockers, fn ($b) => $b['why'] === 'git'), 'url');
+        $tokens = array_column(array_filter($blockers, fn (array $b): bool => $b['why'] === 'token'), 'url');
+        $git = array_column(array_filter($blockers, fn (array $b): bool => $b['why'] === 'git'), 'url');
 
         return [[
             'id' => 'git',
@@ -297,13 +300,6 @@ class Capability
     }
 
     /**
-     * Is there a command-line PHP to run Composer with — and if not, exactly
-     * what is in the way.
-     *
-     * Three different faults that used to share one sentence: proc_open is
-     * disabled (the row above), proc_open works but no CLI PHP was found
-     * (open_basedir, or not installed), or one was found and fails to run.
-     *
      * @return list<array<string,mixed>>
      */
     protected function phpCheck(): array

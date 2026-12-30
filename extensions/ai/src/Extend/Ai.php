@@ -48,7 +48,7 @@ class Ai implements ExtenderInterface
     {
         Feature::assertValidKey($key);
 
-        $this->features[] = compact('key', 'label', 'description') + ['system' => false];
+        $this->features[] = ['key' => $key, 'label' => $label, 'description' => $description] + ['system' => false];
 
         return $this;
     }
@@ -67,14 +67,14 @@ class Ai implements ExtenderInterface
     {
         Feature::assertValidKey($key);
 
-        $this->features[] = compact('key', 'label', 'description') + ['system' => true];
+        $this->features[] = ['key' => $key, 'label' => $label, 'description' => $description] + ['system' => true];
 
         return $this;
     }
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend(FeatureRegistry::class, function (FeatureRegistry $registry) use ($extension) {
+        $container->extend(FeatureRegistry::class, function (FeatureRegistry $registry) use ($extension): FeatureRegistry {
             foreach ($this->features as $feature) {
                 $registry->add(new Feature($feature['key'], $feature['label'], $feature['description'], $extension?->getId(), $feature['system']));
             }

@@ -61,7 +61,7 @@ class NotificationRepository
             ->where('notifications.user_id', $user->id)
             ->whereIn('notifications.type', $user->getAlertableNotificationTypes())
             ->where('notifications.is_deleted', false)
-            ->whereNotExists(function (QueryBuilder $query) {
+            ->whereNotExists(function (QueryBuilder $query): void {
                 $query->selectRaw('1')
                     ->from('notifications as newer')
                     ->whereColumn('newer.user_id', 'notifications.user_id')
@@ -83,7 +83,7 @@ class NotificationRepository
     public function withUnreadCount(Builder $query): Builder
     {
         // Counts every row in the group, read or not, as query() always has.
-        return $query->selectSub(function (QueryBuilder $query) {
+        return $query->selectSub(function (QueryBuilder $query): void {
             $query->selectRaw('COUNT(read_at IS NULL)')
                 ->from('notifications as grouped')
                 ->whereColumn('grouped.user_id', 'notifications.user_id')

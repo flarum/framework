@@ -22,6 +22,7 @@ use Flarum\Foundation\MaintenanceMode;
 use Flarum\Foundation\Paths;
 use Flarum\Settings\DatabaseSettingsRepository;
 use Flarum\Settings\DefaultSettingsRepository;
+use Flarum\Settings\MemoryCacheSettingsRepository;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -151,7 +152,7 @@ class ExtensionManager
 
     public function getExtensionsById(array $ids): Collection
     {
-        return $this->getExtensions()->filter(function (Extension $extension) use ($ids) {
+        return $this->getExtensions()->filter(function (Extension $extension) use ($ids): bool {
             return in_array($extension->getId(), $ids);
         });
     }
@@ -180,7 +181,7 @@ class ExtensionManager
             }
         }
 
-        if (! empty($missingDependencies)) {
+        if ($missingDependencies !== []) {
             throw new Exception\MissingDependenciesException($extension, $missingDependencies);
         }
 
@@ -189,7 +190,7 @@ class ExtensionManager
         $enabledExtensions = $this->getEnabledExtensions();
         $enabledExtensions[$extension->getId()] = $extension;
         $enabledExtensions = $this->sortDependencies($enabledExtensions);
-        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled) => $enabled->getId(), $enabledExtensions);
+        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled): string => $enabled->getId(), $enabledExtensions);
 
         try {
             $this->migrate($extension);
@@ -225,7 +226,7 @@ class ExtensionManager
             }
         }
 
-        if (! empty($dependentExtensions)) {
+        if ($dependentExtensions !== []) {
             throw new Exception\DependentExtensionsException($extension, $dependentExtensions);
         }
 
@@ -233,7 +234,7 @@ class ExtensionManager
 
         unset($enabledExtensions[$k]);
         $enabledExtensions = $this->sortDependencies($enabledExtensions);
-        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled) => $enabled->getId(), $enabledExtensions);
+        $this->pendingEnabledExtensions = array_map(fn (Extension $enabled): string => $enabled->getId(), $enabledExtensions);
 
         try {
             $this->migrateConditional();
@@ -310,7 +311,11 @@ class ExtensionManager
             return $container->make(ConnectionInterface::class)->getSchemaBuilder();
         });
 
-        return $extension->migrate($this->migrator, $direction);
+        try {
+            return $extension->migrate($this->migrator, $direction);
+        } finally {
+            $this->flushSettingsCache();
+        }
     }
 
     /** @internal */
@@ -319,7 +324,7 @@ class ExtensionManager
         $defaults = clone $this->container->make('flarum.settings.default');
         $enabledIds = $this->getEnabled();
         $registered = $this->container->make('flarum.settings.default.extensions');
-        $defaults->forget($registered->filter(fn (array $source) => $source['declarative'] || ! in_array($source['extension'], $enabledIds))->keys()->all());
+        $defaults->forget($registered->filter(fn (array $source): bool => $source['declarative'] || ! in_array($source['extension'], $enabledIds))->keys()->all());
         $scope = clone $this->container;
         $schema = $this->container->make(ConnectionInterface::class)->getSchemaBuilder();
         $settings = new DefaultSettingsRepository(new DatabaseSettingsRepository($schema->getConnection()), $defaults);
@@ -339,10 +344,24 @@ class ExtensionManager
     /** @internal */
     public function migrateConditional(): void
     {
-        foreach ($this->getEnabledExtensions() as $extension) {
-            if ($extension->hasMigrations()) {
-                $this->migrator->run($extension->getPath().'/migrations', $extension, conditionalOnly: true);
+        try {
+            foreach ($this->getEnabledExtensions() as $extension) {
+                if ($extension->hasMigrations()) {
+                    $this->migrator->run($extension->getPath().'/migrations', $extension, conditionalOnly: true);
+                }
             }
+        } finally {
+            $this->flushSettingsCache();
+        }
+    }
+
+    /**
+     * Migrations write settings straight to the database, past the in-memory cache.
+     */
+    protected function flushSettingsCache(): void
+    {
+        if ($this->container->resolved(MemoryCacheSettingsRepository::class)) {
+            $this->container->make(MemoryCacheSettingsRepository::class)->flush();
         }
     }
 
@@ -391,7 +410,7 @@ class ExtensionManager
         if ($this->maintenance->inSafeMode()) {
             $safeModeExtensions = $this->maintenance->safeModeExtensions();
 
-            $extensions = array_filter($extensions, function (Extension $extension) use ($safeModeExtensions) {
+            $extensions = array_filter($extensions, function (Extension $extension) use ($safeModeExtensions): bool {
                 return in_array($extension->getId(), $safeModeExtensions, true);
             });
 
@@ -456,7 +475,7 @@ class ExtensionManager
      */
     protected function setEnabledExtensions(array $enabledExtensions): void
     {
-        $this->config->set('extensions_enabled', json_encode(array_map(function (Extension $extension) {
+        $this->config->set('extensions_enabled', json_encode(array_map(function (Extension $extension): string {
             return $extension->getId();
         }, $this->sortDependencies($enabledExtensions))));
     }
@@ -494,7 +513,7 @@ class ExtensionManager
      */
     public static function pluckTitles(array $extensions): array
     {
-        return array_map(function (Extension $extension) {
+        return array_map(function (Extension $extension): string {
             return $extension->getTitle();
         }, $extensions);
     }
@@ -562,7 +581,7 @@ class ExtensionManager
                 continue;
             }
 
-            $optionalDependencies = array_filter($extension->getOptionalDependencyIds(), function ($id) use ($extensionIdMapping) {
+            $optionalDependencies = array_filter($extension->getOptionalDependencyIds(), function ($id) use ($extensionIdMapping): bool {
                 return array_key_exists($id, $extensionIdMapping);
             });
             $extensionGraph[$extension->getId()] = array_merge($extension->getExtensionDependencyIds(), $optionalDependencies);
@@ -579,7 +598,7 @@ class ExtensionManager
             }
         }
 
-        while (! empty($pendingQueue)) {
+        while ($pendingQueue !== []) {
             $activeNode = array_shift($pendingQueue);
             $output[] = $activeNode;
 

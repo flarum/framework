@@ -70,7 +70,7 @@ class PruneClientsTest extends ConsoleTestCase
 
         $events = array_filter(
             $this->app()->getContainer()->make(Schedule::class)->events(),
-            fn ($event) => str_contains((string) $event->command, 'oauth:prune-clients')
+            fn ($event): bool => str_contains((string) $event->command, 'oauth:prune-clients')
         );
 
         $this->assertCount(1, $events);

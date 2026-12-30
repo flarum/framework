@@ -102,7 +102,7 @@ class DialogMessage extends AbstractModel implements Formattable
     {
         parent::boot();
 
-        static::creating(function (self $message) {
+        static::creating(function (self $message): void {
             $db = static::getConnectionResolver()->connection();
 
             $message->number = new Expression('('.
@@ -113,7 +113,7 @@ class DialogMessage extends AbstractModel implements Formattable
                 .')');
         });
 
-        static::deleted(function (self $message) {
+        static::deleted(function (self $message): void {
             if (self::$deletesNotifications) {
                 self::deleteNotificationsAbout([$message->id]);
             }
@@ -206,7 +206,7 @@ class DialogMessage extends AbstractModel implements Formattable
      */
     public static function deleteNotificationsAbout(array|QueryBuilder $ids): void
     {
-        $types = array_keys(array_filter(Notification::getSubjectModels(), fn (string $model) => is_a(self::class, $model, true)));
+        $types = array_keys(array_filter(Notification::getSubjectModels(), fn (string $model): bool => is_a(self::class, $model, true)));
         $types[] = MessageLikedBlueprint::getType();
 
         Notification::query()

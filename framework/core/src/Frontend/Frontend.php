@@ -29,14 +29,14 @@ class Frontend
 
     public function content(callable $callback, int $priority = 0): void
     {
-        $this->content[] = compact('callback', 'priority');
+        $this->content[] = ['callback' => $callback, 'priority' => $priority];
     }
 
     public function document(Request $request): Document
     {
         $forumApiDocument = $this->getForumDocument($request);
 
-        $document = $this->container->makeWith(Document::class, compact('forumApiDocument', 'request'));
+        $document = $this->container->makeWith(Document::class, ['forumApiDocument' => $forumApiDocument, 'request' => $request]);
 
         $this->populate($document, $request);
 
@@ -47,7 +47,7 @@ class Frontend
     {
         $content = $this->content;
 
-        usort($content, function ($a, $b) {
+        usort($content, function (array $a, array $b): int {
             return $b['priority'] <=> $a['priority'];
         });
 

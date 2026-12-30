@@ -12,8 +12,8 @@ namespace Flarum\Search;
 class SearchText
 {
     /**
-     * Each phrase is a condition of its own, so a long query can't be let to
-     * build an unbounded number of them. Those past the limit are words.
+     * Each phrase adds a condition to the query, so their number is limited.
+     * Those past the limit are searched for as if they weren't quoted.
      */
     public const MAX_PHRASES = 8;
 
@@ -51,7 +51,7 @@ class SearchText
         $phrases = [];
         $found = 0;
 
-        $outside = preg_replace_callback(static::PHRASE, function (array $match) use (&$phrases, &$found) {
+        $outside = preg_replace_callback(static::PHRASE, function (array $match) use (&$phrases, &$found): string {
             $phrase = $this->collapseSpaces($match[2] ?? $match[1] ?? '');
 
             if ($phrase === '') {
@@ -73,7 +73,7 @@ class SearchText
         // Punctuation between phrases isn't something to search for.
         $this->segments = $phrases ? array_values(array_filter(
             array_map($this->collapseSpaces(...), explode("\0", (string) $outside)),
-            fn (string $segment) => preg_match('/[\p{L}\p{N}]/u', $segment) === 1
+            fn (string $segment): bool => preg_match('/[\p{L}\p{N}]/u', $segment) === 1
         )) : [$text];
 
         $this->words = implode(' ', $this->segments);

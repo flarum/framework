@@ -68,7 +68,7 @@ class NotificationMailer
             $this->mailer->send(
                 $this->getEmailViews($blueprint),
                 $data,
-                function (Message $message) use ($blueprint, $user) {
+                function (Message $message) use ($blueprint, $user): void {
                     $message->to($user->email, $user->display_name)
                             ->subject($blueprint->getEmailSubject($this->translator));
                 }

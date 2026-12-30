@@ -85,6 +85,6 @@ class ListConversationsTool extends Tool
 
         $meta = isset($result->links()['next']) ? ['next' => ['offset' => $offset + count($conversations)]] : [];
 
-        return ApiResult::fit(['data' => $conversations] + ($meta ? ['meta' => $meta] : []), $offset);
+        return ApiResult::fit(['data' => $conversations] + ($meta !== [] ? ['meta' => $meta] : []), $offset);
     }
 }

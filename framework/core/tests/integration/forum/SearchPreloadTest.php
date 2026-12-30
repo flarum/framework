@@ -52,7 +52,7 @@ class SearchPreloadTest extends TestCase
 
         return array_values(array_filter(
             $payload['apiDocument']['data'] ?? [],
-            fn (array $resource) => $resource['type'] === $type
+            fn (array $resource): bool => $resource['type'] === $type
         ));
     }
 

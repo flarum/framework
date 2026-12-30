@@ -282,4 +282,39 @@ describe('the update log', () => {
     expect(observers.length).toBe(1);
     expect(observers[0].disconnected).toBe(true);
   });
+
+  it('has a name for the step other extensions take part in', () => {
+    root = document.createElement('div');
+    document.body.append(root);
+    const run = {
+      id: 'r1',
+      state: 'running',
+      phase: 'finalise',
+      items: ['code cache', 'other extensions', 'check the site again'],
+      index: 1,
+      log: [],
+      error: null,
+      errorStep: null,
+      packages: ['acme/widget'],
+      mode: 'update',
+      migrations: [],
+    };
+    const noop = () => {};
+    m.mount(root, {
+      view: () =>
+        m(RunPanel, {
+          run,
+          driver: null,
+          busy: false,
+          stale: false,
+          rollbackNote: null,
+          onprogress: noop,
+          ondone: noop,
+          onrollback: noop,
+          ondismiss: noop,
+        } as any),
+    });
+
+    expect(root.textContent).toContain('Letting other extensions finish');
+  });
 });

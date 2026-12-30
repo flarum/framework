@@ -143,7 +143,7 @@ class SendPermissionWithoutViewForumTest extends TestCase
         $this->withViewForum($viewForum);
 
         $body = $this->get('/api/dialog-messages', ['filter' => ['dialog' => '201']]);
-        $messages = array_column(array_map(fn ($m) => ['id' => $m['id']] + $m['attributes'], $body['data']), null, 'id');
+        $messages = array_column(array_map(fn (array $m) => ['id' => $m['id']] + $m['attributes'], $body['data']), null, 'id');
 
         $this->assertSame(
             ['canEdit' => false, 'canHide' => false, 'canLike' => false],
@@ -158,7 +158,7 @@ class SendPermissionWithoutViewForumTest extends TestCase
         $this->withViewForum($viewForum);
 
         $body = $this->get('/api/dialogs', ['include' => 'lastMessage']);
-        $lastMessage = array_values(array_filter($body['included'], fn (array $item) => $item['type'] === 'dialog-messages'))[0];
+        $lastMessage = array_values(array_filter($body['included'], fn (array $item): bool => $item['type'] === 'dialog-messages'))[0];
 
         $this->assertSame(
             ['canEdit' => false, 'canHide' => false],
@@ -201,7 +201,7 @@ class SendPermissionWithoutViewForumTest extends TestCase
         ]);
 
         $body = $this->get('/api/notifications', ['include' => 'subject.dialog.users']);
-        $dialog = array_values(array_filter($body['included'] ?? [], fn (array $item) => $item['type'] === 'dialogs'))[0] ?? null;
+        $dialog = array_values(array_filter($body['included'] ?? [], fn (array $item): bool => $item['type'] === 'dialogs'))[0] ?? null;
 
         $this->assertNotNull($dialog, json_encode($body));
         $this->assertEqualsCanonicalizing($viewForum ? ['3', '5'] : ['3'], array_column($dialog['relationships']['users']['data'], 'id'));

@@ -55,7 +55,7 @@ class Index extends Endpoint
     {
         parent::__construct($name);
 
-        $this->paginationResolver = fn () => null;
+        $this->paginationResolver = fn (): null => null;
     }
 
     public static function make(?string $name = null): static
@@ -108,7 +108,7 @@ class Index extends Endpoint
 
                 return $context;
             })
-            ->action(function (\Tobyz\JsonApiServer\Context $context) {
+            ->action(function (\Tobyz\JsonApiServer\Context $context): ?array {
                 if (str_contains($context->path(), '/')) {
                     return null;
                 }
@@ -203,7 +203,7 @@ class Index extends Endpoint
 
                 return compact('models', 'meta', 'pagination', 'total', 'more');
             })
-            ->beforeSerialization(function (Context $context, array $results) {
+            ->beforeSerialization(function (Context $context, array $results): void {
                 // @phpstan-ignore-next-line
                 $this->loadRelations(Collection::make($results['models']), $context, $this->getInclude($context));
             })
@@ -236,14 +236,20 @@ class Index extends Endpoint
                     $meta['page'] = array_merge($meta['page'] ?? [], $pagination->meta());
                     $links = array_merge($links, $pagination->links(count($data), $total));
 
-                    // Without a total, a last page that happens to be full would
-                    // otherwise link to a next one, which is empty.
-                    if ($total === null && ($results['more'] ?? null) === false) {
+                    // Without a total, the page being full only hints at another
+                    // one: a full last page would link to an empty next one, and
+                    // a page short of the limit (a filter that joins a row per
+                    // match, rows an after hook drops) would link to none.
+                    $more = $results['more'] ?? null;
+
+                    if ($total === null && $more === false) {
                         unset($links['next']);
+                    } elseif ($total === null && $more === true && ! isset($links['next']) && $pagination instanceof OffsetPagination) {
+                        $links += array_intersect_key($pagination->links($pagination->limit, null), ['next' => true]);
                     }
                 }
 
-                return json_api_response(compact('data', 'included', 'meta', 'links'));
+                return json_api_response(['data' => $data, 'included' => $included, 'meta' => $meta, 'links' => $links]);
             });
     }
 
@@ -331,7 +337,7 @@ class Index extends Endpoint
 
     final protected function applyFilters($query, Context $context, array $filters): void
     {
-        if (empty($filters)) {
+        if ($filters === []) {
             return;
         }
 
@@ -412,7 +418,7 @@ class Index extends Endpoint
 
         // page[total] only asks whether to count the list.
         $others = is_array($page)
-            ? array_filter(array_diff_key($page, ['limit' => 0, 'offset' => 0, 'number' => 0, 'total' => 0]), fn ($value) => $value !== null && $value !== '')
+            ? array_filter(array_diff_key($page, ['limit' => 0, 'offset' => 0, 'number' => 0, 'total' => 0]), fn ($value): bool => $value !== null && $value !== '')
             : [];
 
         if ($name = $this->pageAskedFor($context) ?? array_key_first($others)) {
@@ -512,7 +518,7 @@ class Index extends Endpoint
         $this->limit = $defaultLimit;
         $this->maxLimit = $maxLimit;
 
-        $this->paginationResolver = fn (Context $context) => new OffsetPagination(
+        $this->paginationResolver = fn (Context $context): OffsetPagination => new OffsetPagination(
             $context,
             $this->limit,
             $this->maxLimit,

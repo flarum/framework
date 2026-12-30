@@ -2,10 +2,10 @@ import { extend } from 'flarum/common/extend';
 import app from 'flarum/forum/app';
 import IndexPage from 'flarum/forum/components/IndexPage';
 import DiscussionListState from 'flarum/forum/states/DiscussionListState';
-import Button from 'flarum/common/components/Button';
 import ItemList from 'flarum/common/utils/ItemList';
 import extractText from 'flarum/common/utils/extractText';
 import type Mithril from 'mithril';
+import NewActivityButton from '../../components/NewActivityButton';
 import RealtimeState from '../../RealtimeState';
 import DiscussionListActivity from '../../states/DiscussionListActivity';
 
@@ -33,7 +33,13 @@ export default function (): void {
   extend(IndexPage.prototype, 'contentItems', function (this: any, items: ItemList<Mithril.Children>) {
     const websocketUpdates = activity.updates;
 
-    if (websocketUpdates.isEmpty()) return;
+    if (websocketUpdates.isEmpty()) {
+      // Holds the button's place: the items have no keys, so Mithril would
+      // rebuild the list below whenever the button comes or goes.
+      items.add('realtimeNewActivity', [], 95);
+
+      return;
+    }
 
     const releaseUpdates = (): void => {
       activity.release();
@@ -61,7 +67,7 @@ export default function (): void {
 
     items.add(
       'realtimeNewActivity',
-      Button.component(
+      NewActivityButton.component(
         {
           className: 'Button DiscussionList-update',
           'aria-live': 'polite',

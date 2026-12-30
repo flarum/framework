@@ -15,6 +15,7 @@ use Flarum\Tags\Tag;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -59,9 +60,24 @@ class ListWithIncludedTagsTest extends TestCase
         ]);
     }
 
-    #[Test]
-    public function including_tags_without_their_parents_still_loads_the_parents_together()
+    public static function parentAssignments(): array
     {
+        return [
+            'child only' => [false, 2],
+            'child and parent' => [true, 1],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('parentAssignments')]
+    public function including_tags_without_their_parents_still_loads_the_parents_together(bool $assignParents, int $visibilityQueries): void
+    {
+        if ($assignParents) {
+            $this->prepareDatabase([
+                'discussion_tag' => array_map(fn (int $i) => ['discussion_id' => $i, 'tag_id' => 100 + $i], range(1, 6)),
+            ]);
+        }
+
         $db = $this->database();
         $db->enableQueryLog();
 
@@ -76,7 +92,7 @@ class ListWithIncludedTagsTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
 
         $data = json_decode($response->getBody()->getContents(), true);
-        $children = array_filter($data['included'] ?? [], fn (array $record) => $record['type'] === 'tags' && $record['id'] > 200);
+        $children = array_filter($data['included'] ?? [], fn (array $record): bool => $record['type'] === 'tags' && $record['id'] > 200);
 
         // Answering this is what needs each child's parent.
         $this->assertCount(6, $children);
@@ -86,11 +102,23 @@ class ListWithIncludedTagsTest extends TestCase
 
         // One parent at a time, as a lazy `$tag->parent` fetches it, whatever
         // the driver's quoting or the table prefix.
-        $parentLookups = array_filter($log, fn (array $query) => preg_match(
+        $parentLookups = array_filter($log, fn (array $query): int|false => preg_match(
             '/^select \* from \w*tags where \w*tags\.id = \? limit 1$/',
             str_replace(['`', '"'], '', $query['query'])
         ));
 
         $this->assertCount(0, $parentLookups);
+
+        $grammar = $db->getQueryGrammar();
+        $table = $grammar->wrapTable('tags');
+        $pivot = $grammar->wrapTable('discussion_tag');
+
+        // The discussion list and its count also join the pivot in EXISTS subqueries.
+        $this->assertCount(1, array_filter($log, fn (array $query): bool => str_starts_with($query['query'], "select $table.*, $pivot.")));
+        $this->assertCount(1, array_filter($log, fn (array $query): bool => str_starts_with($query['query'], "select * from $table where ")));
+
+        // Parent linkage only needs another visibility check for unassigned parents.
+        $visibility = 'select '.$grammar->wrap('tags.id')." from $table where ";
+        $this->assertCount($visibilityQueries, array_filter($log, fn (array $query): bool => str_starts_with($query['query'], $visibility)));
     }
 }

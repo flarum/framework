@@ -468,3 +468,62 @@ describe('Application follows the system colour scheme', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 });
+
+describe('Application#route puts parameters in the path', () => {
+  const slugs = ['c#', 'why?', '100%', '50%25', 'a/b', 'c++', 'a&b', 'me@x:y', 'a:b:c', '标签', '100%标签', 'café', 'plain-slug_1'];
+
+  let prefix: string;
+  let basePath: unknown;
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    prefix = m.route.prefix;
+    m.route.prefix = '';
+    basePath = app.forum.attribute('basePath');
+    app.forum.pushAttributes({ basePath: '' });
+    app.routes.thing = { path: '/thing/:slug', component: null as any };
+    app.routes.nested = { path: '/thing/:slug/:near', component: null as any };
+    root = document.body.appendChild(document.createElement('div'));
+  });
+
+  afterEach(() => {
+    m.mount(root, null);
+    root.remove();
+    m.route.prefix = prefix;
+    app.forum.pushAttributes({ basePath });
+    delete app.routes.thing;
+    delete app.routes.nested;
+    window.history.replaceState(null, '', '/');
+  });
+
+  it.each([
+    ['c#', '/thing/c%23'],
+    ['why?', '/thing/why%3F'],
+    ['100%', '/thing/100%25'],
+    ['a/b', '/thing/a%2Fb'],
+    ['a:b:c', '/thing/a%3Ab%3Ac'],
+  ])('encodes %s', (slug, url) => {
+    expect(app.route('thing', { slug })).toBe(url);
+  });
+
+  it.each(['plain-slug_1', '标签', "a&b@c+d,e;f=g$h!i'j(k)*l~m.n"])('leaves %s as it is', (slug) => {
+    expect(app.route('thing', { slug })).toBe('/thing/' + slug);
+  });
+
+  it('encodes each parameter on its own, and leaves the rest to the query string', () => {
+    expect(app.route('nested', { slug: 'c#', near: 5, q: 'a#b' })).toBe('/thing/c%23/5?q=a%23b');
+  });
+
+  it.each(slugs)('leads the router back to %s, at the same URL', async (slug) => {
+    const Page = { view: () => null };
+    const url = app.route('thing', { slug });
+
+    m.route(root, '/', { '/': Page, '/thing/:slug': Page });
+    m.route.set(url);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(m.route.param('slug')).toBe(slug);
+    // Links compare their href with this to tell whether they are active.
+    expect(m.route.get()).toBe(url);
+  });
+});

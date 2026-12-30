@@ -58,7 +58,7 @@ class ResponseFactoryTest extends TestCase
         $response = $this->factory()->make(
             'github',
             'gh-user-existing',
-            fn ($reg) => null,
+            fn ($reg): null => null,
             '/d/42-some-discussion'
         );
 
@@ -74,7 +74,7 @@ class ResponseFactoryTest extends TestCase
         $response = $this->factory()->make(
             'github',
             'gh-user-existing',
-            fn ($reg) => null
+            fn ($reg): null => null
         );
 
         $this->assertEquals('/', $response->getHeaderLine('Location'));
@@ -88,7 +88,7 @@ class ResponseFactoryTest extends TestCase
         $response = $this->factory()->make(
             'github',
             'gh-user-existing',
-            fn ($reg) => null,
+            fn ($reg): null => null,
             '/settings'
         );
 
@@ -105,7 +105,7 @@ class ResponseFactoryTest extends TestCase
         $response = $this->factory()->make(
             'google',
             'google-new-identifier',
-            function ($registration) {
+            function ($registration): void {
                 $registration->provideTrustedEmail('normal@machine.local');
             },
             '/settings'
@@ -141,7 +141,7 @@ class ResponseFactoryTest extends TestCase
         $response = $factory->make(
             'google',
             'google-new-identifier',
-            function ($registration) {
+            function ($registration): void {
                 $registration->provideTrustedEmail('normal@machine.local');
             },
             '/settings'
@@ -162,7 +162,7 @@ class ResponseFactoryTest extends TestCase
             }
         };
 
-        $response = $factory->make('github', 'gh-user-existing', fn ($reg) => null, '/');
+        $response = $factory->make('github', 'gh-user-existing', fn ($reg): null => null, '/');
 
         $this->assertStringContainsString('remember=', $response->getHeaderLine('Set-Cookie'));
     }
@@ -177,7 +177,7 @@ class ResponseFactoryTest extends TestCase
         $response = $this->factory()->make(
             'discord',
             'discord-brand-new',
-            function ($registration) {
+            function ($registration): void {
                 $registration->provideTrustedEmail('newuser@example.com');
                 $registration->suggestUsername('newuser');
             },
@@ -198,7 +198,7 @@ class ResponseFactoryTest extends TestCase
         $this->factory()->make(
             'discord',
             'discord-brand-new-2',
-            function ($registration) {
+            function ($registration): void {
                 $registration->provideTrustedEmail('another@example.com');
             },
             '/'
@@ -207,7 +207,7 @@ class ResponseFactoryTest extends TestCase
         $location = $this->factory()->make(
             'discord',
             'discord-brand-new-2',
-            function ($registration) {
+            function ($registration): void {
                 $registration->provideTrustedEmail('another@example.com');
             },
             '/'
@@ -229,7 +229,7 @@ class ResponseFactoryTest extends TestCase
         $response = $this->factory()->make(
             'discord',
             'discord-brand-new-3',
-            fn ($reg) => null,
+            fn ($reg): null => null,
             '/page?foo=bar'
         );
 
@@ -244,7 +244,7 @@ class ResponseFactoryTest extends TestCase
         $response = $this->factory()->make(
             'discord',
             'discord-suggestions',
-            function ($registration) {
+            function ($registration): void {
                 $registration->provideTrustedEmail('frank@example.com');
                 $registration->suggestUsername('frank99');
             },

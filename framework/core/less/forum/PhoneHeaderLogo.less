@@ -1,0 +1,161 @@
+// The logo in the phone header, with the page's .App-titleControl in a row
+// below it. A file of its own, so that it stays when a theme replaces App.less.
+:root {
+  --title-row-height-phone: 40px;
+}
+
+.App--phoneHeaderLogo {
+  .App-phoneLogo {
+    display: none;
+  }
+
+  // App.less looks for a dark mode logo anywhere on the page, but an extension
+  // can change one of the two.
+  [data-theme^='dark'] & :is(.App-phoneLogo, .Header-title):not(:has(.Header-logo--dark-mode)) .Header-logo {
+    display: block;
+  }
+}
+
+@media @phone {
+  // A phone held sideways has no height to spare for the row: it keeps the
+  // title in the bar, and the logo in the menu.
+  @media (orientation: portrait), (min-height: 480px) {
+    @supports selector(:has(*)) {
+      .App--phoneHeaderLogo {
+        padding-top: calc(~"var(--header-height-phone) + var(--title-row-offset, 0px)");
+
+        // Only the page's own .App-titleControl moves to the row: those in a
+        // modal or the composer stay in the bar they are in.
+        &:has(:where(#content) .App-titleControl) {
+          --title-row-offset: var(--title-row-height-phone);
+        }
+
+        .App-content:where(& *) {
+          min-height: calc(~"100vh - var(--header-height-phone) - var(--title-row-offset, 0px) - var(--app-bottom-padding)");
+        }
+
+        .App-phoneLogo {
+          --phone-logo-inset: 0px;
+          position: absolute;
+          z-index: calc(~"var(--zindex-header) + 1");
+          top: var(--phone-logo-inset);
+          // The menu and back buttons with a gap beside them, so a tap meant for
+          // one doesn't land on the logo, and as much opposite to stay centred.
+          inset-inline: 88px;
+          height: calc(~"var(--header-height-phone) - 2 * var(--phone-logo-inset)");
+          display: flex;
+          justify-content: center;
+          color: var(--header-color);
+          font-size: 16px;
+          // Only the logo is the link, not the space around it.
+          pointer-events: none;
+
+          // Clear of the point Safari colours the status bar from, as
+          // .App-titleControl is (App.less).
+          @supports (-webkit-touch-callout: none) {
+            --phone-logo-inset: 5px;
+          }
+
+          > * {
+            pointer-events: auto;
+          }
+          > a {
+            display: flex;
+            align-items: center;
+            min-width: 0;
+            color: inherit;
+            text-decoration: none;
+
+            // A title has to be cut short, with whatever an extension adds to it.
+            &:not(:has(img, picture, svg)) {
+              display: block;
+              line-height: calc(~"var(--header-height-phone) - 2 * var(--phone-logo-inset)");
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+          }
+          .Header-logo {
+            min-width: 0;
+            max-width: 100%;
+            max-height: 30px;
+          }
+        }
+        &.affix .App-phoneLogo {
+          position: fixed;
+        }
+        // Two controls after it, or an extension's third before it, take more
+        // room than that.
+        &:has(:where(#content) .App-primaryControl ~ .App-primaryControl) .App-phoneLogo,
+        &:has(:where(#content) .App-primaryControl:not(.Dropdown) > .Button ~ .Button) .App-phoneLogo {
+          inset-inline: 110px;
+        }
+        &:has(.App-backControl > :not(.Navigation-pin) ~ :not(.Navigation-pin) ~ :not(.Navigation-pin)) .App-phoneLogo {
+          inset-inline: 128px;
+        }
+
+        // Not the whole .Header-title, which extensions add to.
+        #home-link {
+          display: none;
+        }
+        .Header-title:not(:has(> :not(#home-link))) {
+          padding-block: 0;
+        }
+
+        &:has(:where(#content) .App-titleControl):not(.titleRowHidden) .App-navigation {
+          box-shadow: none;
+        }
+
+        :where(#content) .App-titleControl {
+          top: var(--header-height-phone) !important;
+          inset-inline: 0;
+          width: auto;
+          height: var(--title-row-height-phone);
+          margin: 0;
+          background: var(--header-bg);
+          // Not a transform, which would hold the dropdown menu, fixed to the
+          // bottom of the screen, inside the row.
+          transition: top 0.2s, opacity 0.2s, box-shadow 0.2s;
+
+          &:not(.open) {
+            z-index: calc(~"var(--zindex-header) - 1");
+          }
+          > .Button {
+            height: var(--title-row-height-phone);
+            padding-block: 0 !important;
+            font-size: 14px;
+          }
+
+          @media (prefers-reduced-motion: reduce) {
+            transition: none;
+          }
+        }
+        .App-titleControl--text:where(#content *) {
+          line-height: var(--title-row-height-phone);
+        }
+        &.scrolled :where(#content) .App-titleControl {
+          box-shadow: 0 2px 6px var(--shadow-color);
+        }
+
+        // Mirrored in phoneHeaderHeight.ts.
+        &.titleRowHidden :where(#content) .App-titleControl:not(.open):not(:has(:focus-visible)) {
+          top: calc(~"var(--header-height-phone) - var(--title-row-height-phone)") !important;
+          box-shadow: none;
+          opacity: 0;
+          pointer-events: none;
+        }
+        // The parent of several primary controls is positioned at the end of the
+        // header, above it. In one, the row can't slide under the header and only
+        // fades, and until it is fixed it would be only as wide as the controls.
+        &.titleRowHidden :where(#content) :has(> .App-primaryControl ~ .App-primaryControl) .App-titleControl {
+          top: var(--header-height-phone) !important;
+        }
+        &:not(.affix) :where(#content) :has(> .App-primaryControl ~ .App-primaryControl) .App-titleControl {
+          inset-inline: auto 0;
+          width: 100vw;
+          max-width: none;
+        }
+      }
+    }
+  }
+}

@@ -83,7 +83,7 @@ class NumberingTest extends TestCase
 
         $outside = $db->transactionLevel();
         $queries = $levels = [];
-        $db->listen(function (QueryExecuted $query) use ($db, &$queries, &$levels) {
+        $db->listen(function (QueryExecuted $query) use ($db, &$queries, &$levels): void {
             $queries[] = strtolower($query->sql);
             $levels[] = $db->transactionLevel();
         });
@@ -101,7 +101,7 @@ class NumberingTest extends TestCase
         $this->assertEquals(201, $response->getStatusCode(), $body);
         $this->assertEquals(5, json_decode($body, true)['data']['attributes']['number']);
 
-        $insert = array_key_first(array_filter($queries, fn (string $sql) => (bool) preg_match('/^insert into ["`]\w*posts["`]/', $sql)));
+        $insert = array_key_first(array_filter($queries, fn (string $sql): bool => (bool) preg_match('/^insert into ["`]\w*posts["`]/', $sql)));
 
         $this->assertNotNull($insert);
         $this->assertMatchesRegularExpression('/from ["`]\w*discussions["`] .*for update/', $queries[$insert - 1]);
@@ -119,7 +119,7 @@ class NumberingTest extends TestCase
         $outside = $db->transactionLevel();
         $levels = [];
 
-        $db->listen(function (QueryExecuted $query) use ($db, &$levels) {
+        $db->listen(function (QueryExecuted $query) use ($db, &$levels): void {
             if (preg_match('/^update ["`]\w*users["`] set .*comment_count/i', $query->sql)) {
                 $levels[] = $db->transactionLevel();
             }

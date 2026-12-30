@@ -25,7 +25,7 @@ use PHPUnit\Framework\TestCase;
  * before a migrate stopped partway, and an undo that stopped partway can be
  * finished. flarum/framework#5357.
  */
-class MigrationLedgerUndoTest extends TestCase
+final class MigrationLedgerUndoTest extends TestCase
 {
     private string $dir;
     private ConnectionInterface $db;
@@ -40,11 +40,11 @@ class MigrationLedgerUndoTest extends TestCase
         $capsule = new Capsule();
         $capsule->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
         $this->db = $capsule->getConnection();
-        $this->db->getSchemaBuilder()->create('settings', function ($table) {
+        $this->db->getSchemaBuilder()->create('settings', function ($table): void {
             $table->string('key')->primary();
             $table->text('value')->nullable();
         });
-        $this->db->getSchemaBuilder()->create('migrations', function ($table) {
+        $this->db->getSchemaBuilder()->create('migrations', function ($table): void {
             $table->increments('id');
             $table->string('migration');
             $table->string('extension')->nullable();
@@ -255,7 +255,7 @@ PHP);
     private function plan(string ...$packages): void
     {
         file_put_contents($this->dir.'/work/plan.json', json_encode([
-            'changes' => array_map(fn ($p) => ['op' => 'replace', 'package' => $p, 'from' => '1.0.0', 'to' => '1.1.0'], $packages),
+            'changes' => array_map(fn ($p): array => ['op' => 'replace', 'package' => $p, 'from' => '1.0.0', 'to' => '1.1.0'], $packages),
         ]));
     }
 

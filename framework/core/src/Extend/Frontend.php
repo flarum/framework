@@ -101,7 +101,7 @@ class Frontend implements ExtenderInterface
      */
     public function route(string $path, string $name, callable|string|null $content = null): self
     {
-        $this->routes[] = compact('path', 'name', 'content');
+        $this->routes[] = ['path' => $path, 'name' => $name, 'content' => $content];
 
         return $this;
     }
@@ -133,7 +133,7 @@ class Frontend implements ExtenderInterface
      */
     public function content(callable|string|null $callback, int $priority = 0): self
     {
-        $this->content[] = compact('callback', 'priority');
+        $this->content[] = ['callback' => $callback, 'priority' => $priority];
 
         return $this;
     }
@@ -225,35 +225,35 @@ class Frontend implements ExtenderInterface
 
     private function registerAssets(Container $container, string $moduleName): void
     {
-        if (empty($this->css) && empty($this->js) && empty($this->jsDirectory)) {
+        if ($this->css === [] && empty($this->js) && $this->jsDirectory === []) {
             return;
         }
 
         $abstract = 'flarum.assets.'.$this->frontend;
 
-        $container->resolving($abstract, function (Assets $assets) use ($moduleName) {
+        $container->resolving($abstract, function (Assets $assets) use ($moduleName): void {
             if ($this->js) {
-                $assets->js(function (SourceCollector $sources) use ($moduleName) {
-                    $sources->addString(function () {
+                $assets->js(function (SourceCollector $sources) use ($moduleName): void {
+                    $sources->addString(function (): string {
                         return 'var module={};';
                     });
                     $sources->addFile($this->js);
-                    $sources->addString(function () use ($moduleName) {
+                    $sources->addString(function () use ($moduleName): string {
                         return "flarum.extensions['$moduleName']=module.exports;";
                     });
                 });
             }
 
             if ($this->css) {
-                $assets->css(function (SourceCollector $sources) use ($moduleName) {
+                $assets->css(function (SourceCollector $sources) use ($moduleName): void {
                     foreach ($this->css as $path) {
                         $sources->addFile($path, $moduleName);
                     }
                 });
             }
 
-            if (! empty($this->jsDirectory)) {
-                $assets->jsDirectory(function (SourceCollector $sources) use ($moduleName) {
+            if ($this->jsDirectory !== []) {
+                $assets->jsDirectory(function (SourceCollector $sources) use ($moduleName): void {
                     foreach ($this->jsDirectory as $path) {
                         $sources->addDirectory($path, $moduleName);
                     }
@@ -271,7 +271,7 @@ class Frontend implements ExtenderInterface
 
             $events->listen(
                 [Enabled::class, Disabled::class, ClearingCache::class],
-                function () use ($container, $abstract) {
+                function () use ($container, $abstract): void {
                     $recompile = new RecompileFrontendAssets(
                         $container->make($abstract),
                         $container->make(LocaleManager::class),
@@ -286,13 +286,13 @@ class Frontend implements ExtenderInterface
 
     private function registerRoutes(Container $container): void
     {
-        if (empty($this->routes) && empty($this->removedRoutes)) {
+        if ($this->routes === [] && $this->removedRoutes === []) {
             return;
         }
 
         $container->resolving(
             "flarum.{$this->frontend}.routes",
-            function (RouteCollection $collection, Container $container) {
+            function (RouteCollection $collection, Container $container): void {
                 /** @var RouteHandlerFactory $factory */
                 $factory = $container->make(RouteHandlerFactory::class);
 
@@ -313,13 +313,13 @@ class Frontend implements ExtenderInterface
 
     private function registerContent(Container $container): void
     {
-        if (empty($this->content)) {
+        if ($this->content === []) {
             return;
         }
 
         $container->resolving(
             "flarum.frontend.$this->frontend",
-            function (ActualFrontend $frontend, Container $container) {
+            function (ActualFrontend $frontend, Container $container): void {
                 foreach ($this->content as $content) {
                     $frontend->content(ContainerUtil::wrapCallback($content['callback'], $container), $content['priority']);
                 }
@@ -329,14 +329,14 @@ class Frontend implements ExtenderInterface
 
     private function registerPreloads(Container $container): void
     {
-        if (empty($this->preloadArrs)) {
+        if ($this->preloadArrs === []) {
             return;
         }
 
         $container->resolving(
             "flarum.frontend.$this->frontend",
-            function (ActualFrontend $frontend, Container $container) {
-                $frontend->content(function (Document $document) use ($container) {
+            function (ActualFrontend $frontend, Container $container): void {
+                $frontend->content(function (Document $document) use ($container): void {
                     foreach ($this->preloadArrs as $preloadArr) {
                         $preloads = is_callable($preloadArr) ? ContainerUtil::wrapCallback($preloadArr, $container)($document) : $preloadArr;
                         $document->preloads = array_merge($document->preloads, $preloads);
@@ -362,14 +362,14 @@ class Frontend implements ExtenderInterface
 
     private function registerDocumentAttributes(Container $container): void
     {
-        if (empty($this->extraDocumentAttributes)) {
+        if ($this->extraDocumentAttributes === []) {
             return;
         }
 
         $container->resolving(
             "flarum.frontend.$this->frontend",
-            function (ActualFrontend $frontend) {
-                $frontend->content(function (Document $document) {
+            function (ActualFrontend $frontend): void {
+                $frontend->content(function (Document $document): void {
                     foreach ($this->extraDocumentAttributes as $attributes) {
                         foreach ($attributes as $key => $value) {
                             // Classes accumulate; the document holds them as a

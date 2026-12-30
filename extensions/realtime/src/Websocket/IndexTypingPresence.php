@@ -166,7 +166,7 @@ class IndexTypingPresence
      */
     public function touchTags(int $userId, array $claimedTagIds): void
     {
-        if (! $this->enabled() || ! class_exists(\Flarum\Tags\Tag::class) || empty($claimedTagIds)) {
+        if (! $this->enabled() || ! class_exists(\Flarum\Tags\Tag::class) || $claimedTagIds === []) {
             return;
         }
 
@@ -207,7 +207,7 @@ class IndexTypingPresence
         return \Flarum\Tags\Tag::whereVisibleTo($actor)
             ->whereIn('id', array_map('intval', $claimedTagIds))
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 
@@ -226,7 +226,7 @@ class IndexTypingPresence
      */
     protected function composeChannels(array $tagIds): array
     {
-        if (! $tagIds) {
+        if ($tagIds === []) {
             return [];
         }
 
@@ -250,7 +250,7 @@ class IndexTypingPresence
      */
     protected function broadcastTagTyping(string $channelName, array $tagIds, bool $typing): void
     {
-        if (! $tagIds) {
+        if ($tagIds === []) {
             return;
         }
 
@@ -365,7 +365,7 @@ class IndexTypingPresence
             return [];
         }
 
-        $needed = $tags->flatMap(fn (\Flarum\Tags\Tag $tag) => $this->permissionsToSee($tag))->unique();
+        $needed = $tags->flatMap(fn (\Flarum\Tags\Tag $tag): array => $this->permissionsToSee($tag))->unique();
         $channels = [];
 
         foreach ($restricted as $tag) {
@@ -420,7 +420,7 @@ class IndexTypingPresence
     protected function permissionsToSee(\Flarum\Tags\Tag $tag): array
     {
         return array_map(
-            fn (\Flarum\Tags\Tag $tag) => $tag->is_restricted ? "tag$tag->id.viewForum" : 'viewForum',
+            fn (\Flarum\Tags\Tag $tag): string => $tag->is_restricted ? "tag$tag->id.viewForum" : 'viewForum',
             array_filter([$tag, $tag->parent])
         );
     }
@@ -449,7 +449,7 @@ class IndexTypingPresence
             ->table('discussion_tag')
             ->where('discussion_id', $discussionId)
             ->pluck('tag_id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 

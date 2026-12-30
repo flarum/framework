@@ -35,7 +35,7 @@ class AddAssetsRevisionHeaderTest extends TestCase
         $order = [];
 
         $revision = m::mock(AssetsRevision::class);
-        $revision->shouldReceive('token')->once()->andReturnUsing(function () use (&$order) {
+        $revision->shouldReceive('token')->once()->andReturnUsing(function () use (&$order): string {
             $order[] = 'token';
 
             return 'abc123';
@@ -46,7 +46,7 @@ class AddAssetsRevisionHeaderTest extends TestCase
             [m::mock(Container::class), $revision]
         )->shouldAllowMockingProtectedMethods();
 
-        $middleware->shouldReceive('recompileDirtyAssets')->once()->andReturnUsing(function () use (&$order) {
+        $middleware->shouldReceive('recompileDirtyAssets')->once()->andReturnUsing(function () use (&$order): void {
             $order[] = 'rebuild';
         });
 

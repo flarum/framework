@@ -26,7 +26,7 @@ use Psr\Log\NullLogger;
  * Stop while a step holds the lock, Continuation's choice of runs, and what
  * the status command reports for a swap that is running, stuck or finished.
  */
-class StopContinuationStatusTest extends TestCase
+final class StopContinuationStatusTest extends TestCase
 {
     private string $storage;
 
@@ -381,6 +381,6 @@ class StopContinuationStatusTest extends TestCase
             }
         };
 
-        return [new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->runs()), $steps, fn () => time(), $this->storage.'/extension-manager/locks'), $steps];
+        return [new StepRunner(EnglishTranslator::make(), new RunStore(EnglishTranslator::make(), $this->runs()), $steps, fn (): int => time(), $this->storage.'/extension-manager/locks'), $steps];
     }
 }

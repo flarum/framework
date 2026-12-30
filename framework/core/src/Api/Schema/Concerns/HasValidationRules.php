@@ -11,6 +11,7 @@ namespace Flarum\Api\Schema\Concerns;
 
 use Flarum\Api\Context;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 
 trait HasValidationRules
 {
@@ -35,7 +36,7 @@ trait HasValidationRules
             $rules = explode('|', $rules);
         }
 
-        $rules = array_map(function ($rule) use ($condition) {
+        $rules = array_map(function ($rule) use ($condition): array {
             return compact('rule', 'condition');
         }, $rules);
 
@@ -60,7 +61,7 @@ trait HasValidationRules
 
     public function rule(string|callable $rule, bool|callable $condition = true): static
     {
-        $this->rules[] = compact('rule', 'condition');
+        $this->rules[] = ['rule' => $rule, 'condition' => $condition];
 
         return $this;
     }
@@ -73,16 +74,27 @@ trait HasValidationRules
     public function getValidationRules(Context $context): array
     {
         $rules = array_map(
-            fn ($rule) => $this->evaluate($context, $rule['rule']),
+            fn (array $rule) => $this->evaluate($context, $rule['rule']),
             array_filter(
                 $this->rules,
-                fn ($rule) => $this->evaluate($context, $rule['condition'])
+                fn (array $rule) => $this->evaluate($context, $rule['condition'])
             )
         );
 
         return [
             $this->name => $rules
         ];
+    }
+
+    /**
+     * @return array<Unique|string>
+     */
+    public function getUniqueRules(Context $context): array
+    {
+        return array_values(array_filter(
+            $this->getValidationRules($context)[$this->name],
+            fn (mixed $rule): bool => $rule instanceof Unique || (is_string($rule) && str_starts_with($rule, 'unique:'))
+        ));
     }
 
     public function getValidationMessages(Context $context): array
@@ -102,12 +114,12 @@ trait HasValidationRules
 
     public function requiredOnCreate(): static
     {
-        return $this->required(fn (Context $context) => $context->creating());
+        return $this->required(fn (Context $context): bool => $context->creating());
     }
 
     public function requiredOnUpdate(): static
     {
-        return $this->required(fn (Context $context) => $context->updating());
+        return $this->required(fn (Context $context): bool => $context->updating());
     }
 
     public function requiredWith(array $fields, bool|callable $condition): static
@@ -122,22 +134,22 @@ trait HasValidationRules
 
     public function requiredOnCreateWith(array $fields): static
     {
-        return $this->requiredWith($fields, fn (Context $context) => $context->creating());
+        return $this->requiredWith($fields, fn (Context $context): bool => $context->creating());
     }
 
     public function requiredOnUpdateWith(array $fields): static
     {
-        return $this->requiredWith($fields, fn (Context $context) => $context->updating());
+        return $this->requiredWith($fields, fn (Context $context): bool => $context->updating());
     }
 
     public function requiredOnCreateWithout(array $fields): static
     {
-        return $this->requiredWithout($fields, fn (Context $context) => $context->creating());
+        return $this->requiredWithout($fields, fn (Context $context): bool => $context->creating());
     }
 
     public function requiredOnUpdateWithout(array $fields): static
     {
-        return $this->requiredWithout($fields, fn (Context $context) => $context->updating());
+        return $this->requiredWithout($fields, fn (Context $context): bool => $context->updating());
     }
 
     public function unique(string $table, string $column, bool $ignorable = false, bool|callable $condition = true): static

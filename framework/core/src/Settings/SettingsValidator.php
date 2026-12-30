@@ -23,6 +23,11 @@ use Illuminate\Validation\Validator;
 class SettingsValidator extends AbstractValidator
 {
     /**
+     * Far longer lengths fail every request: the dates they give are out of the database's range.
+     */
+    protected const MAX_SESSION_YEARS = 100;
+
+    /**
      * These rules apply to all attributes, alongside MaxSettingLength.
      */
     protected array $globalRules = [];
@@ -33,7 +38,18 @@ class SettingsValidator extends AbstractValidator
         EmailLogo::HEIGHT_KEY => ['integer', 'between:'.EmailLogo::MIN_DISPLAY_HEIGHT.','.EmailLogo::MAX_DISPLAY_HEIGHT],
         'search_min_length' => ['required', 'integer', 'min:1'],
         'app_start_page' => ['nullable'],
+        'session.lifetime' => ['integer', 'between:1,'.self::MAX_SESSION_YEARS * 365 * 24 * 60],
+        'database-queue.retries' => ['integer', 'min:1'],
+        'database-queue.memory' => ['integer', 'min:32'],
+        'database-queue.timeout' => ['integer', 'min:1'],
+        'database-queue.rest' => ['integer', 'min:0'],
+        'database-queue.backoff' => ['integer', 'min:0'],
     ];
+
+    /**
+     * For `session.tokens.<type>`: extensions can add token types.
+     */
+    protected array $tokenLifetimeRules = ['integer', 'between:0,'.self::MAX_SESSION_YEARS * 365 * 24 * 60 * 60];
 
     public function __construct(Factory $validator, TranslatorInterface $translator, protected Container $container)
     {
@@ -42,16 +58,18 @@ class SettingsValidator extends AbstractValidator
 
     protected function makeValidator(array $attributes): Validator
     {
-        $rules = array_map(fn () => [...$this->globalRules, new MaxSettingLength($this->translator)], $attributes);
+        $rules = array_map(fn (): array => [...$this->globalRules, new MaxSettingLength($this->translator)], $attributes);
 
         // Apply attribute specific rules.
         foreach ($rules as $key => $value) {
-            $rules[$key] = array_merge($value, $this->rules[$key] ?? []);
+            $specific = str_starts_with($key, 'session.tokens.') ? $this->tokenLifetimeRules : [];
+
+            $rules[$key] = array_merge($value, $this->rules[$key] ?? $specific);
         }
 
         // Built only when it's saved: it looks at the forum's routes.
         if (array_key_exists('app_start_page', $rules)) {
-            $rules['app_start_page'][] = function (string $attribute, mixed $value, Closure $fail) {
+            $rules['app_start_page'][] = function (string $attribute, mixed $value, Closure $fail): void {
                 if (! is_string($value) || ! $this->container->make(WebManifest::class)->isStartPage($value)) {
                     $fail('validation.in')->translate();
                 }
@@ -75,7 +93,7 @@ class SettingsValidator extends AbstractValidator
             $callable($this, $validator);
         }
 
-        if ($dottedRules) {
+        if ($dottedRules !== []) {
             // Not `appendRules()`: its `array_merge_recursive()` renumbers numeric setting keys.
             $merged = $validator->getRulesWithoutPlaceholders();
 

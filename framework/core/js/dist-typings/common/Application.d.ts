@@ -407,5 +407,12 @@ export default class Application {
      * Construct a URL to the route with the given name.
      */
     route(name: string, params?: Record<string, unknown>): string;
+    /**
+     * Encode what a parameter can't hold in the path of a route. Characters that
+     * are legal there, and non-ASCII ones, which `m.route.get()` has decoded, stay
+     * as they are: links compare their `href` with the current route.
+     * Colons stay encoded because Mithril treats them as template syntax.
+     */
+    protected encodeRouteParam(value: unknown): string;
     handleErrorOnce(extension: null | string, errorId: string, userTitle: string, consoleTitle: string, error: any): void;
 }

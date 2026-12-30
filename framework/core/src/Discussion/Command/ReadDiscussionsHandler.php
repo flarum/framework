@@ -46,7 +46,7 @@ class ReadDiscussionsHandler
         // discussion, which is precisely the set the unfiltered list would
         // mark read anyway. Either way it is the whole forum, recorded as the
         // one timestamp on the user rather than a row per discussion.
-        if (empty($filters) || array_keys($filters) === ['unread']) {
+        if ($filters === [] || array_keys($filters) === ['unread']) {
             $actor->markAllAsRead();
             $actor->save();
 
@@ -92,7 +92,7 @@ class ReadDiscussionsHandler
 
             /** @var \Illuminate\Database\Eloquent\Collection<int, Discussion> $discussions */
             $discussions = $results->getResults();
-            $page = $discussions->mapWithKeys(fn (Discussion $discussion) => [$discussion->id => $discussion->last_post_number])->all();
+            $page = $discussions->mapWithKeys(fn (Discussion $discussion): array => [$discussion->id => $discussion->last_post_number])->all();
             ksort($page);
 
             // A custom search driver may not honour the unread filter. Do not
@@ -124,7 +124,7 @@ class ReadDiscussionsHandler
                 ];
             }
 
-            if (! empty($records)) {
+            if ($records !== []) {
                 // A discussion the actor has already read part of has a row
                 // here, and extensions keep their own columns on it (a
                 // subscription, say), so only the read columns are written.

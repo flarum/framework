@@ -1,6 +1,7 @@
 import app from 'flarum/forum/app';
 import type Discussion from 'flarum/common/models/Discussion';
 import type Model from 'flarum/common/Model';
+import type { ApiPayload } from 'flarum/common/Store';
 import type Post from 'flarum/common/models/Post';
 import type { DeckRealtimeEvent } from './DeckColumnType';
 
@@ -32,21 +33,19 @@ export const membershipEvents = new Set<string>([TAGGED, DISCUSSION_HIDDEN, DISC
 
 /**
  * Events about a post. Realtime sends these as the post's *discussion*, with
- * the post itself appended last to `included`.
+ * the post itself first in `included`. Others, such as the discussion's first
+ * and last posts, can follow it.
  */
 export const POST_EVENTS = [POSTED, REVISED, LIKED, POST_HIDDEN, POST_RESTORED];
 
-/** The post an event is about: for post events, the one appended last to `included`. */
-export function subjectPost(name: string, payload: any): Post | null {
-  if (!POST_EVENTS.includes(name)) return null;
+export function subjectPostId(payload: ApiPayload): string | null {
+  return payload.included?.find((item) => item.type === 'posts')?.id ?? null;
+}
 
-  const included: any[] = payload?.included ?? [];
+export function subjectPost(name: string, payload: ApiPayload): Post | null {
+  const id = POST_EVENTS.includes(name) ? subjectPostId(payload) : null;
 
-  for (let i = included.length - 1; i >= 0; i--) {
-    if (included[i]?.type === 'posts') return app.store.getById<Post>('posts', String(included[i].id)) ?? null;
-  }
-
-  return null;
+  return (id && app.store.getById<Post>('posts', id)) || null;
 }
 
 /** A to-one relationship's id straight from the model's data, without needing the related model loaded. */

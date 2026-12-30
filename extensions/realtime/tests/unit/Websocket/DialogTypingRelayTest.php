@@ -26,7 +26,7 @@ use stdClass;
  * and a member hiding their online status is named only on the channel that
  * holders of `user.viewLastSeenAt` may join. See Message::relayDialogTyping().
  */
-class DialogTypingRelayTest extends TestCase
+final class DialogTypingRelayTest extends TestCase
 {
     private const CHANNEL = 'private-privateMessageTyping=9';
     private const IDENTIFIED = 'private-privateMessageTypingIdentified=9';
@@ -75,7 +75,7 @@ class DialogTypingRelayTest extends TestCase
             ->onlyMethods(['hasConnection', 'broadcastToEveryoneExcept', 'socketIds', 'getName'])
             ->getMock();
 
-        $channel->method('hasConnection')->willReturnCallback(fn (ConnectionInterface $c) => $c === $sender);
+        $channel->method('hasConnection')->willReturnCallback(fn (ConnectionInterface $c): bool => $c === $sender);
         $channel->method('socketIds')->willReturn([]);
         $channel->method('getName')->willReturn($name);
 
@@ -98,7 +98,7 @@ class DialogTypingRelayTest extends TestCase
     {
         $identity = $this->createStub(TypingIdentity::class);
         $identity->method('for')->willReturn(
-            $displayName === null ? null : compact('displayName', 'discloseOnline')
+            $displayName === null ? null : ['displayName' => $displayName, 'discloseOnline' => $discloseOnline]
         );
 
         $this->container->instance(TypingIdentity::class, $identity);
@@ -122,7 +122,7 @@ class DialogTypingRelayTest extends TestCase
 
         $channel->expects($this->once())
             ->method('broadcastToEveryoneExcept')
-            ->with($this->callback(fn (stdClass $p) => $p->data === ['userId' => 7] && $p->channel === self::CHANNEL), '1.1');
+            ->with($this->callback(fn (stdClass $p): bool => $p->data === ['userId' => 7] && $p->channel === self::CHANNEL), '1.1');
 
         (new Message($this->typingPayload(), $sender, $this->manager([self::CHANNEL => $channel], 7)))->respond();
     }
@@ -151,7 +151,7 @@ class DialogTypingRelayTest extends TestCase
         $channel->expects($this->never())->method('broadcastToEveryoneExcept');
         $identified->expects($this->once())
             ->method('broadcastToEveryoneExcept')
-            ->with($this->callback(fn (stdClass $p) => $p->data === ['userId' => 7] && $p->channel === self::IDENTIFIED), '1.1');
+            ->with($this->callback(fn (stdClass $p): bool => $p->data === ['userId' => 7] && $p->channel === self::IDENTIFIED), '1.1');
 
         (new Message($this->typingPayload(), $sender, $this->manager([self::CHANNEL => $channel, self::IDENTIFIED => $identified], 7)))->respond();
     }
@@ -165,7 +165,7 @@ class DialogTypingRelayTest extends TestCase
 
         $channel->expects($this->once())
             ->method('broadcastToEveryoneExcept')
-            ->with($this->callback(fn (stdClass $p) => $p->data === ['userId' => 7]));
+            ->with($this->callback(fn (stdClass $p): bool => $p->data === ['userId' => 7]));
 
         (new Message($this->typingPayload(['userId' => 999, 'displayName' => 'Admin']), $sender, $this->manager([self::CHANNEL => $channel], 7)))->respond();
     }

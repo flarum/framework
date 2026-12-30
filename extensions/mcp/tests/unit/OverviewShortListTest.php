@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
-class OverviewShortListTest extends TestCase
+final class OverviewShortListTest extends TestCase
 {
     /**
      * @param list<string> $titles
@@ -23,7 +23,7 @@ class OverviewShortListTest extends TestCase
     {
         $builder = (new ReflectionClass(OverviewBuilder::class))->newInstanceWithoutConstructor();
 
-        return (fn () => $this->shortList($titles, $room))->call($builder);
+        return (fn (): string => $this->shortList($titles, $room))->call($builder);
     }
 
     #[Test]

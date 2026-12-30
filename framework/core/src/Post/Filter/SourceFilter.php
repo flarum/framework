@@ -38,8 +38,8 @@ class SourceFilter implements FilterInterface
 
         // Keys are lowercase; lowering the input keeps matching the same on every database.
         $sources = array_values(array_filter(
-            array_map(fn (string $source) => strtolower(trim($source)), $this->asStringArray($value)),
-            fn (string $source) => $source !== ''
+            array_map(fn (string $source): string => strtolower(trim($source)), $this->asStringArray($value)),
+            fn (string $source): bool => $source !== ''
         ));
 
         if (! $negate) {
@@ -49,7 +49,7 @@ class SourceFilter implements FilterInterface
         }
 
         // NOT IN never matches NULL, which is every post made in the forum itself.
-        $state->getQuery()->where(function (Builder $query) use ($sources) {
+        $state->getQuery()->where(function (Builder $query) use ($sources): void {
             $query->whereNull('posts.created_via')->orWhereNotIn('posts.created_via', $sources);
         });
     }

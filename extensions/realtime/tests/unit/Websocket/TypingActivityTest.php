@@ -22,7 +22,7 @@ use Ratchet\ConnectionInterface;
  * they could see anyway. Access checks are stubbed here; their queries are the
  * same visibility scopes used everywhere else.
  */
-class TypingActivityTest extends TestCase
+final class TypingActivityTest extends TestCase
 {
     private const TYPIST = 7;
 
@@ -67,7 +67,7 @@ class TypingActivityTest extends TestCase
     private function activity(bool $subscribed, bool $discloseOnline, array $canSee = [], array $seesHidden = [], array $tags = []): TypingActivity
     {
         $channel = $this->createStub(Channel::class);
-        $channel->method('connections')->willReturnCallback(fn () => $this->connections);
+        $channel->method('connections')->willReturnCallback(fn (): array => $this->connections);
 
         $manager = $this->createStub(Manager::class);
         $manager->method('find')->willReturn($subscribed ? $channel : null);

@@ -29,7 +29,7 @@ use Ratchet\RFC6455\Messaging\MessageInterface;
  * (see MessageTest). This guards against a regression that re-routes non-pusher:
  * frames around the authorization gate.
  */
-class FactoryRoutingTest extends TestCase
+final class FactoryRoutingTest extends TestCase
 {
     private Container $container;
 
@@ -89,7 +89,7 @@ class FactoryRoutingTest extends TestCase
             ->getMock();
 
         $channel->method('hasConnection')
-            ->willReturnCallback(fn (ConnectionInterface $c) => $senderSubscribed && $c === $sender);
+            ->willReturnCallback(fn (ConnectionInterface $c): bool => $senderSubscribed && $c === $sender);
 
         $manager = $this->createStub(Manager::class);
         $manager->method('find')

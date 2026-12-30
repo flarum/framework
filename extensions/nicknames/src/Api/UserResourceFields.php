@@ -43,7 +43,7 @@ class UserResourceFields
             Schema\Str::make('nickname')
                 ->description('Write-only: the name to show instead of the username; null resets it.')
                 ->visible(false)
-                ->writable(function (User $user, Context $context) {
+                ->writable(function (User $user, Context $context): bool {
                     return $context->getActor()->can('editNickname', $user);
                 })
                 ->nullable()
@@ -61,11 +61,11 @@ class UserResourceFields
                     'nickname.regex' => $this->translator->trans('flarum-nicknames.api.invalid_nickname_message'),
                     'nickname.not_regex' => $this->translator->trans('flarum-nicknames.api.invalid_nickname_message'),
                 ])
-                ->set(function (User $user, ?string $nickname) {
+                ->set(function (User $user, ?string $nickname): void {
                     $user->nickname = $user->username === $nickname ? null : $nickname;
                 }),
             Schema\Boolean::make('canEditNickname')
-                ->get(fn (User $user, Context $context) => $context->getActor()->can('editNickname', $user)),
+                ->get(fn (User $user, Context $context): bool => $context->getActor()->can('editNickname', $user)),
         ];
     }
 
@@ -83,7 +83,7 @@ class UserResourceFields
         }
 
         // Override the set() callback for custom model assignment logic
-        $field = $field->set(function (User $user, string $value) {
+        $field = $field->set(function (User $user, string $value): void {
             if ($user->exists) {
                 $user->rename($value);
             } else {

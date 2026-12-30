@@ -33,7 +33,7 @@ use ReflectionNamedType;
  * Scalars and callables may have defaults — a timeout or a clock is a genuine
  * option. A collaborator is not.
  */
-class NoOptionalCollaboratorsTest extends TestCase
+final class NoOptionalCollaboratorsTest extends TestCase
 {
     public function test_no_constructor_takes_an_optional_object(): void
     {
@@ -44,7 +44,8 @@ class NoOptionalCollaboratorsTest extends TestCase
             $constructor = $reflection->getConstructor();
 
             // An exception is not a service, and its previous one is optional by nature.
-            if ($constructor === null || $reflection->isSubclassOf(\Throwable::class)) {
+            // Nor is an event: it carries what is known, and who did it may not be.
+            if ($constructor === null || $reflection->isSubclassOf(\Throwable::class) || str_contains($class, '\\Event\\')) {
                 continue;
             }
 

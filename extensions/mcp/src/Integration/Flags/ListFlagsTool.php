@@ -112,7 +112,7 @@ class ListFlagsTool extends Tool
                 'detail' => $flag->reason_detail ?: null,
                 'by' => $flag->user?->username,
                 'createdAt' => $flag->created_at?->format(DateTimeInterface::RFC3339),
-            ], fn ($value) => $value !== null);
+            ], fn ($value): bool => $value !== null);
         }
 
         return ['data' => array_slice(array_values($posts), 0, $limit)];
@@ -138,7 +138,7 @@ class ListFlagsTool extends Tool
             'url' => $url,
             'awaitingApproval' => $post->is_approved === false ? true : null,
             'flags' => [],
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 
     protected function excerpt(CommentPost $post, McpContext $context): string

@@ -37,7 +37,7 @@ class CheckStreamingController implements RequestHandlerInterface
     {
         RequestUtil::getActor($request)->assertAdmin();
 
-        return $this->events->response(function (Closure $send) {
+        return $this->events->response(function (Closure $send): void {
             $send('start');
 
             for ($tick = 1; $tick <= self::TICKS; $tick++) {

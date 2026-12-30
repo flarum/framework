@@ -10,7 +10,7 @@
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         $emojioneToTwemojiMap = [
             '1f468-2764-1f468' => '1f468-200d-2764-fe0f-200d-1f468',
             '1f469-2764-1f469' => '1f469-200d-2764-fe0f-200d-1f469',
@@ -46,7 +46,7 @@ return [
             '1f93c-1f3ff' => '1f93c',
         ];
 
-        $fromCodePoint = function ($code) {
+        $fromCodePoint = function ($code): string {
             $num = intval($code, 16);
 
             if ($num <= 0x7F) {
@@ -80,7 +80,7 @@ return [
         foreach ($posts as $post) {
             $content = preg_replace_callback(
                 '/<EMOJI seq="(.+?)">.+?<\/EMOJI>/',
-                function ($m) use ($convertEmojioneToTwemoji, $fromCodePoint) {
+                function ($m) use ($convertEmojioneToTwemoji, $fromCodePoint): string {
                     $code = $convertEmojioneToTwemoji($m[1]);
                     $codepoints = explode('-', $code);
 
@@ -95,7 +95,7 @@ return [
         }
     },
 
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // not implemented
     }
 ];

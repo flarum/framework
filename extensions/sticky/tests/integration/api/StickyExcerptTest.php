@@ -20,6 +20,7 @@ use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class StickyExcerptTest extends TestCase
 {
@@ -68,7 +69,7 @@ class StickyExcerptTest extends TestCase
         $table = preg_quote($db->getTablePrefix().'posts', '/');
         $postsQueries = array_values(array_filter(
             array_column($db->getQueryLog(), 'query'),
-            fn (string $sql) => (bool) preg_match('/^select [^(]*? from '.$table.'\b/', str_replace(['`', '"'], '', $sql))
+            fn (string $sql): bool => (bool) preg_match('/^select [^(]*? from '.$table.'\b/', str_replace(['`', '"'], '', $sql))
         ));
         $db->flushQueryLog();
 
@@ -80,7 +81,7 @@ class StickyExcerptTest extends TestCase
     {
         [$body] = $this->listDiscussions();
 
-        $includedPosts = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'posts');
+        $includedPosts = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'posts');
 
         // Serializing an included post renders its full HTML through the
         // formatter and runs its visibility policies — for a plain-text
@@ -169,6 +170,35 @@ class StickyExcerptTest extends TestCase
     }
 
     #[Test]
+    #[TestWith(['Imported text, never parsed & saved as it was'])]
+    #[TestWith(['<r><p>Cut off <B><s>**</s>half'])]
+    #[TestWith([' '])]
+    public function a_first_post_that_cannot_be_read_has_an_empty_excerpt(string $content): void
+    {
+        $this->assertSame('', $this->excerptFor($content));
+    }
+
+    #[Test]
+    #[TestWith(['<s>These rules no longer apply</s>', 'These rules no longer apply'])]
+    #[TestWith(['<USERMENTION id="1">@admin</USERMENTION>', '@admin'])]
+    public function a_first_post_imported_without_the_usual_root_element_keeps_its_text(string $content, string $excerpt): void
+    {
+        $this->assertSame($excerpt, $this->excerptFor($content));
+    }
+
+    #[Test]
+    public function a_first_post_that_cannot_be_read_leaves_other_excerpts_alone(): void
+    {
+        $this->database()->table('discussions')->where('id', 2)->update(['is_sticky' => true]);
+        $this->database()->table('posts')->where('id', 2)->update(['content' => 'Imported <USERMENTION id="2"> & never parsed']);
+
+        $this->assertSame(
+            'Hi @admin',
+            $this->excerptFor('<r><p>Hi <USERMENTION displayname="Karl" id="1">@"Karl"#1</USERMENTION></p></r>')
+        );
+    }
+
+    #[Test]
     public function the_excerpt_costs_one_constrained_posts_query(): void
     {
         [, $postsQueries] = $this->listDiscussions();
@@ -214,7 +244,7 @@ class StickyExcerptTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
         $body = json_decode($response->getBody()->getContents(), true);
 
-        $includedPosts = array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'posts');
+        $includedPosts = array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'posts');
         $this->assertCount(3, $includedPosts, 'All three first posts must be included when explicitly requested.');
 
         foreach ($body['data'] as $discussion) {
@@ -242,7 +272,7 @@ class StickyExcerptTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
 
         $body = json_decode($response->getBody()->getContents(), true);
-        $discussions = array_values(array_filter($body['included'] ?? [], fn (array $r) => $r['type'] === 'discussions'));
+        $discussions = array_values(array_filter($body['included'] ?? [], fn (array $r): bool => $r['type'] === 'discussions'));
 
         $this->assertNotEmpty($discussions);
         $this->assertSame('Welcome to the forum everyone', $discussions[0]['attributes']['firstPostExcerpt'] ?? null);

@@ -22,7 +22,7 @@ use PHPUnit\Framework\TestCase;
  * been tagged, so Packagist's release file lists nothing and every search said
  * "could not check". Their branches are in the ~dev file. Real shapes below.
  */
-class UntaggedPackageTest extends TestCase
+final class UntaggedPackageTest extends TestCase
 {
     private string $dir;
 

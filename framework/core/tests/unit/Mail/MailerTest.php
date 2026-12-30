@@ -74,7 +74,7 @@ class MailerTest extends TestCase
     {
         $this->logger->shouldNotReceive('error');
 
-        $this->makeMailer()->send(['html' => 'view.html', 'text' => 'view.text'], [], function () {});
+        $this->makeMailer()->send(['html' => 'view.html', 'text' => 'view.text'], [], function (): void {});
     }
 
     #[Test]
@@ -88,7 +88,7 @@ class MailerTest extends TestCase
             ->once()
             ->with(
                 'Failed to send email.',
-                m::on(function (array $context) use ($exception) {
+                m::on(function (array $context) use ($exception): bool {
                     return $context['recipient_email'] === 'user@example.com'
                         && $context['recipient_name'] === 'Jane Doe'
                         && $context['reason'] === $exception->getMessage()
@@ -101,7 +101,7 @@ class MailerTest extends TestCase
         $this->makeMailer($exception)->send(
             ['html' => 'view.html', 'text' => 'view.text'],
             ['userEmail' => 'user@example.com', 'username' => 'Jane Doe'],
-            function () {}
+            function (): void {}
         );
     }
 
@@ -117,7 +117,7 @@ class MailerTest extends TestCase
         $dispatcher->shouldReceive('until')->andReturn(null);
         $dispatcher->shouldReceive('dispatch')
             ->once()
-            ->with(m::on(function (EmailSendFailed $event) use ($user) {
+            ->with(m::on(function (EmailSendFailed $event) use ($user): bool {
                 return $event->recipient === $user
                     && $event->recipientEmail === 'user@example.com';
             }));
@@ -140,7 +140,7 @@ class MailerTest extends TestCase
         $mailer->send(
             ['html' => 'view.html', 'text' => 'view.text'],
             ['userEmail' => 'user@example.com', 'username' => 'Jane Doe'],
-            function () {}
+            function (): void {}
         );
     }
 
@@ -155,7 +155,7 @@ class MailerTest extends TestCase
             ->once()
             ->with(
                 'Failed to send email.',
-                m::on(function (array $context) {
+                m::on(function (array $context): bool {
                     return $context['recipient_email'] === null
                         && $context['recipient_name'] === null;
                 })
@@ -163,7 +163,7 @@ class MailerTest extends TestCase
 
         $this->expectException(RuntimeException::class);
 
-        $this->makeMailer($exception)->send(['html' => 'view.html', 'text' => 'view.text'], [], function () {});
+        $this->makeMailer($exception)->send(['html' => 'view.html', 'text' => 'view.text'], [], function (): void {});
     }
 
     #[Test]
@@ -175,7 +175,7 @@ class MailerTest extends TestCase
         $this->logger->shouldReceive('error')->once();
 
         try {
-            $this->makeMailer($exception)->send(['html' => 'view.html', 'text' => 'view.text'], ['userEmail' => 'x@x.com'], function () {});
+            $this->makeMailer($exception)->send(['html' => 'view.html', 'text' => 'view.text'], ['userEmail' => 'x@x.com'], function (): void {});
             $this->fail('Expected exception was not thrown');
         } catch (RuntimeException $caught) {
             $this->assertSame($exception, $caught, 'The exact original exception instance must be re-thrown');
@@ -229,7 +229,7 @@ class MailerTest extends TestCase
         $dispatcher->shouldReceive('until')->andReturn(null);
         $dispatcher->shouldReceive('dispatch')
             ->once()
-            ->with(m::on(fn (EmailSendFailed $event) => $event->recipient === $user));
+            ->with(m::on(fn (EmailSendFailed $event): bool => $event->recipient === $user));
 
         $mailer = m::mock(Mailer::class, [
             'flarum',
@@ -246,6 +246,6 @@ class MailerTest extends TestCase
 
         $this->expectException(RuntimeException::class);
 
-        $mailer->send(['html' => 'view.html', 'text' => 'view.text'], $data, function () {});
+        $mailer->send(['html' => 'view.html', 'text' => 'view.text'], $data, function (): void {});
     }
 }

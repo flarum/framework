@@ -115,7 +115,7 @@ final class ImageUpload
 
     private function discard(array $paths): void
     {
-        if (! $paths) {
+        if ($paths === []) {
             return;
         }
 

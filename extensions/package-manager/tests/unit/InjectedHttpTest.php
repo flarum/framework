@@ -29,7 +29,7 @@ use PHPUnit\Framework\TestCase;
  * an answer that is an error, or no answer at all, reads as "could not
  * check", never as an empty list.
  */
-class InjectedHttpTest extends TestCase
+final class InjectedHttpTest extends TestCase
 {
     private string $dir;
 
@@ -57,7 +57,7 @@ class InjectedHttpTest extends TestCase
 
     private function p2(string $name, string ...$versions): string
     {
-        return (string) json_encode(['packages' => [$name => array_map(fn ($v) => ['version' => $v], $versions)]]);
+        return (string) json_encode(['packages' => [$name => array_map(fn ($v): array => ['version' => $v], $versions)]]);
     }
 
     public function test_the_update_check_asks_packagist_through_the_client(): void

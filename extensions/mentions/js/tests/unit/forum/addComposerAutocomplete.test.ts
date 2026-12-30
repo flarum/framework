@@ -1,6 +1,7 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from 'flarum/forum/app';
 import TextEditor from 'flarum/common/components/TextEditor';
+import type EditorDriverInterface from 'flarum/common/utils/EditorDriverInterface';
 import User from 'flarum/common/models/User';
 import { jest } from '@jest/globals';
 import m from 'mithril';
@@ -15,6 +16,7 @@ const AFTER_THROTTLE = 300;
 
 let root: HTMLElement;
 let textarea: HTMLTextAreaElement;
+let composerState: { editor: EditorDriverInterface | null; coversScreen?: () => boolean };
 let resolveSearch: (users: User[]) => void;
 let search: jest.SpiedFunction<UserMention['search']>;
 
@@ -54,7 +56,11 @@ function adrian() {
   return new User({ type: 'users', id: '7', attributes: { username: 'adrian', displayName: 'adrian' } }, app.store);
 }
 
+// jsdom has no visual viewport.
+const viewport = new EventTarget();
+
 beforeAll(() => {
+  Object.defineProperty(window, 'visualViewport', { value: viewport });
   bootstrapForum();
   app.boot();
   (app as any).mentionFormats = new MentionFormats();
@@ -74,9 +80,11 @@ beforeEach(async () => {
   root = document.createElement('div');
   document.body.append(root);
 
+  composerState = { editor: null };
+
   const built = new Promise<void>((resolve) => {
     m.mount(root, {
-      view: () => m(TextEditor, { composer: { editor: null }, value: '', onchange: () => {}, onsubmit: () => {}, onTextEditorBuilt: resolve }),
+      view: () => m(TextEditor, { composer: composerState, value: '', onchange: () => {}, onsubmit: () => {}, onTextEditorBuilt: resolve }),
     });
   });
 
@@ -255,4 +263,111 @@ test('reopens the dropdown once the dismissed mention changes', async () => {
   await wait(0);
 
   expect(dropdownText()).toContain('adrian');
+});
+
+describe('a composer that covers the screen', () => {
+  // jsdom has no layout: the header ends 4px above an editor of 300px, and the list is 200px tall.
+  let tops: Record<string, number>;
+  let composer: HTMLElement;
+  let style: HTMLElement;
+  let layout: Array<{ mockRestore: () => void }>;
+
+  beforeEach(() => {
+    tops = { 'Composer-content': 186, editor: 190 };
+    style = document.createElement('style');
+    style.textContent = '.MentionsDropdown { height: 200px; }';
+    document.head.append(style);
+
+    composer = document.createElement('div');
+    composer.className = 'Composer';
+    composer.innerHTML = '<div class="Composer-content"></div>';
+    root.replaceWith(composer);
+    composer.firstElementChild!.append(root);
+    root.className = 'editor';
+    root.style.position = 'relative';
+    root.style.height = '300px';
+    composerState.coversScreen = () => true;
+
+    layout = [
+      jest.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(root),
+      jest.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList),
+      jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return { top: tops[this.classList[0]] ?? 0, left: 0 } as DOMRect;
+      }),
+    ];
+  });
+
+  afterEach(() => {
+    layout.forEach((mock) => mock.mockRestore());
+    style.remove();
+    composer.replaceWith(root);
+  });
+
+  test.each([
+    ['below the caret, scrolling, when there is more room there', 120, 135, '165px'],
+    ['above the caret, scrolling, when there is more room there', 180, -4, '169px'],
+  ])('puts the suggestions %s', async (_, caret, top, maxHeight) => {
+    jest.spyOn(composerState.editor!, 'getCaretCoordinates').mockReturnValue({ top: caret, left: 0 });
+
+    type('Hi @ad');
+    resolveSearch([adrian()]);
+    await wait(0);
+
+    const dropdown = root.querySelector<HTMLElement>('.MentionsDropdown')!;
+    expect(dropdown.style.top).toBe(`${top}px`);
+    expect(dropdown.style.maxHeight).toBe(maxHeight);
+  });
+
+  test('starts the suggestions at the top of the content, over its header, when there is too little room beside the caret', async () => {
+    tops['ComposerBody-header'] = 186;
+    composer.firstElementChild!.insertAdjacentHTML('afterbegin', '<ul class="ComposerBody-header" style="height: 44px"></ul>');
+    root.style.height = '60px';
+    jest.spyOn(composerState.editor!, 'getCaretCoordinates').mockReturnValue({ top: 20, left: 0 });
+
+    type('Hi @ad');
+    resolveSearch([adrian()]);
+    await wait(0);
+
+    const dropdown = root.querySelector<HTMLElement>('.MentionsDropdown')!;
+    expect(dropdown.style.top).toBe('-4px');
+    expect(dropdown.style.maxHeight).toBe('90px');
+  });
+
+  test('puts the suggestions below the line the text has wrapped onto', async () => {
+    jest.spyOn(composerState.editor!, 'getCaretCoordinates').mockImplementation((position) => ({ top: position === 6 ? 41 : 20, left: 0 }));
+
+    type('Hi @ad');
+    resolveSearch([adrian()]);
+    await wait(0);
+
+    expect(root.querySelector<HTMLElement>('.MentionsDropdown')!.style.top).toBe('56px');
+  });
+
+  test('places the open suggestions again when a soft keyboard resizes the editor', async () => {
+    jest.spyOn(composerState.editor!, 'getCaretCoordinates').mockReturnValue({ top: 20, left: 0 });
+    type('Hi @ad');
+    resolveSearch([adrian()]);
+    await wait(0);
+
+    const dropdown = root.querySelector<HTMLElement>('.MentionsDropdown')!;
+    expect(dropdown.style.maxHeight).toBe('');
+
+    root.style.height = '180px';
+    viewport.dispatchEvent(new Event('resize'));
+    await new Promise(requestAnimationFrame);
+
+    expect(dropdown.style.maxHeight).toBe('145px');
+  });
+});
+
+test('keeps the scroll position when an arrow key is released', async () => {
+  type('Hi @ad');
+  resolveSearch([adrian()]);
+  await wait(0);
+  const dropdown = root.querySelector<HTMLElement>('.MentionsDropdown')!;
+  textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, which: 40 } as KeyboardEventInit));
+  dropdown.scrollTop = 60;
+  textarea.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowDown' }));
+
+  expect(dropdown.scrollTop).toBe(60);
 });

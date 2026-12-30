@@ -18,12 +18,12 @@ use Laravel\Ai\Responses\TextResponse;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class ContentFilterTest extends TestCase
+final class ContentFilterTest extends TestCase
 {
     protected function response(FinishReason ...$reasons): TextResponse
     {
         return (new TextResponse('Reply', new TextUsage(), new Meta('aws', 'model')))->withSteps(collect(array_map(
-            fn (FinishReason $reason) => new Step('Reply', [], [], $reason, new TextUsage(), new Meta('aws', 'model'), '', []),
+            fn (FinishReason $reason): Step => new Step('Reply', [], [], $reason, new TextUsage(), new Meta('aws', 'model'), '', []),
             $reasons
         )));
     }

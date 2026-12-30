@@ -89,7 +89,7 @@ on:
         description: PHP extensions to install.
         type: string
         required: false
-        default: 'curl, dom, gd, json, mbstring, openssl, pdo_mysql, tokenizer, zip'
+        default: 'curl, dom, gd, imagick, json, mbstring, openssl, pdo_mysql, tokenizer, zip'
 
       db_versions:
         description: >-
@@ -351,6 +351,12 @@ jobs:
           extensions: ${{ inputs.php_extensions }}${{ matrix.redis_client == 'phpredis' && ', redis' || '' }}
           tools: phpunit, composer:v2
           ini-values: ${{ inputs.php_ini_values }}
+
+      # setup-php only logs an extension it cannot install, and PHPUnit then skips the tests that
+      # need it. This fails instead.
+      - name: Report ImageMagick version
+        if: contains(inputs.php_extensions, 'imagick') && !contains(inputs.php_extensions, ':imagick')
+        run: php -r 'echo Imagick::getVersion()["versionString"], "\n";'
 
       # SQLite is compiled into PHP rather than run as a service, so its version comes from
       # the runner image and cannot be pinned like the other drivers. Record it, and fail if

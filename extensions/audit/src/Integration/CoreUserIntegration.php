@@ -46,6 +46,7 @@ class CoreUserIntegration
         'user.login_failed',
         'user.password_changed',
         'user.password_change_requested',
+        'user.password_confirmation_failed',
         'user.provider_connected',
         'user.username_changed',
     ];
@@ -66,6 +67,7 @@ class CoreUserIntegration
         $events->listen(Event\LoggedOut::class, [$this, 'loggedOut']);
         $events->listen(Event\LoginFailed::class, [$this, 'loginFailed']);
         $events->listen(Event\PasswordChanged::class, [$this, 'passwordChanged']);
+        $events->listen(Event\PasswordConfirmationFailed::class, [$this, 'passwordConfirmationFailed']);
         $events->listen(Event\Registered::class, [$this, 'registered']);
         $events->listen(Event\Renamed::class, [$this, 'renamed']);
 
@@ -219,6 +221,11 @@ class CoreUserIntegration
     public function passwordChanged(Event\PasswordChanged $event): void
     {
         $this->log($event->user, 'password_changed');
+    }
+
+    public function passwordConfirmationFailed(Event\PasswordConfirmationFailed $event): void
+    {
+        $this->log($event->user, 'password_confirmation_failed');
     }
 
     public function registered(Event\Registered $event): void

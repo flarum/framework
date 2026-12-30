@@ -1,21 +1,20 @@
 import app from 'flarum/admin/app';
-import apiUrl from '../apiUrl';
 import type { CompatPayload, CorePayload, CoreRow, Preflight, Verdict } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import Alert from 'flarum/common/components/Alert';
 import Button from 'flarum/common/components/Button';
+import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
+import keyedItems from '../keyedItems';
 
 interface CoreAttrs extends ComponentAttrs {
   starting: boolean;
   /** When the page's update check last ran; a new one means this panel asks again. */
   checkedAt: number | null;
   /*
-   * NOT `onupdate`. That is one of Mithril's component lifecycle hooks, so an
-   * attr by that name is called by Mithril on every redraw — with a vnode, not a
-   * package list. A core update would have started every time the page repainted.
-   * `oninit`, `oncreate`, `onbeforeupdate`, `onupdate`, `onbeforeremove` and
-   * `onremove` are all spoken for; a callback attr must avoid the whole set.
+   * Not `onupdate`: an attr named after a Mithril lifecycle hook is called by
+   * Mithril, here on every redraw.
    */
   onbegin: (packages: string[]) => void;
   onnightly: () => void;
@@ -25,20 +24,11 @@ interface CoreAttrs extends ComponentAttrs {
 const BATCH = 12;
 
 /**
- * Flarum itself.
+ * Flarum itself: which version, and what updating it would do to each extension,
+ * by name, before anything is pressed.
  *
- * Updating core is the one operation whose blast radius is the whole forum,
- * so the question "what would this do to my extensions" is answered before
- * anything is pressed, per extension, by name. Composer's answer to the same
- * question is a refusal at the end of a long wait, written in package
- * constraints, from which somebody has to work out which of their thirty
- * extensions is the problem.
- *
- * The pre-flight arrives in two parts and this is not an optimisation. The
- * cheap half — does the version you ALREADY have declare support — is in
- * composer.lock and is instant for any number of extensions. The rest costs one
- * HTTP call each: 58 of them took 28 seconds in a single request when this was
- * first built, which is the very failure the extension exists to prevent.
+ * The pre-flight arrives in two parts. What composer.lock can answer is instant;
+ * the rest costs an HTTP call per extension, so it is asked for in batches.
  */
 export default class CorePanel extends Component<CoreAttrs> {
   protected loading = true;
@@ -55,11 +45,7 @@ export default class CorePanel extends Component<CoreAttrs> {
     this.load();
   }
 
-  /*
-   * Asks again after every check. This panel loads once, so "Check now" found
-   * Flarum 2.0.1 in the line above while this box still said no newer Flarum had
-   * been published, until a reload (ClaudiusH, 2026-10-14).
-   */
+  // Asks again after every check, or this panel and the line above it could disagree.
   onupdate() {
     if (this.attrs.checkedAt === this.seenCheck) return;
     this.seenCheck = this.attrs.checkedAt;
@@ -67,62 +53,66 @@ export default class CorePanel extends Component<CoreAttrs> {
   }
 
   view() {
-    if (this.loading)
-      return <div className="ExtensionManager-core">{app.translator.trans('flarum-extension-manager.admin.updater.core.loading')}</div>;
+    if (this.loading) return <LoadingIndicator />;
 
+    return <div className="ExtensionManager-core">{keyedItems(this.items())}</div>;
+  }
+
+  items(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add('head', this.head(), 50);
+
+    if (this.failed) {
+      items.add(
+        'failed',
+        <Alert type="error" dismissible={false}>
+          {app.translator.trans('flarum-extension-manager.admin.updater.core.failed')}
+        </Alert>,
+        40
+      );
+    } else if (!this.newest) {
+      items.add('current', <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.current')}</p>, 40);
+    }
+
+    if (this.newest) {
+      items.add('summary', this.summary(), 30);
+      items.add('extensions', this.rows(), 20);
+    }
+
+    items.add('nightly', this.nightly(), 10);
+
+    return items;
+  }
+
+  head() {
     return (
-      <div className="ExtensionManager-core">
-        <div className="ExtensionManager-coreHead">
-          <div>
-            <div className="ExtensionManager-coreTitle">{app.translator.trans('flarum-extension-manager.admin.updater.flarum')}</div>
-            <div className="ExtensionManager-corenow">
-              {app.translator.trans('flarum-extension-manager.admin.updater.core.running', { version: this.current })}
-            </div>
-          </div>
-          {this.newest ? (
-            <Button className="Button Button--primary" disabled={this.attrs.starting || !this.ready()} onclick={() => this.confirmUpdate()}>
-              {app.translator.trans('flarum-extension-manager.admin.updater.core.update_to', { version: this.newest.to })}
-            </Button>
+      <div className="ExtensionManager-coreHead">
+        <div>
+          <h3>{app.translator.trans('flarum-extension-manager.admin.updater.flarum')}</h3>
+          {this.current ? (
+            <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.running', { version: this.current })}</p>
           ) : null}
         </div>
-
-        {this.failed ? (
-          <Alert type="error" dismissible={false} className="ExtensionManager-alert">
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.failed')}
-          </Alert>
-        ) : null}
-
-        {!this.newest ? (
-          <div className="ExtensionManager-coreNote">{app.translator.trans('flarum-extension-manager.admin.updater.core.current')}</div>
-        ) : (
-          /*
-           * .filter(Boolean), because a `null` child counts as an unkeyed
-           * vnode and Mithril refuses a children list that mixes keyed and
-           * unkeyed. Both of these return null in ordinary situations —
-           * summary() before the pre-flight arrives, rows() when nothing is
-           * blocked — so the unfiltered array threw during view exactly when a
-           * newer Flarum existed, which is the only time anyone opens this
-           * panel. Nothing here is keyed now, which is the durable half of the
-           * fix.
-           */
-          [this.summary(), this.rows()].filter(Boolean)
-        )}
-
-        {/*
-         * The nightly build: Flarum and its bundled extensions moved to the
-         * development branch together, for testing what the next release
-         * will be. The server works out which packages and which branch;
-         * undo returns the forum to the release it was on.
-         */}
-        <div className="ExtensionManager-coreNightly">
-          <div>
-            <b>{app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.title')}</b>{' '}
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.help')}
-          </div>
-          <Button className="Button" disabled={this.attrs.starting} onclick={() => this.confirmNightly()}>
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.button')}
+        {this.newest ? (
+          <Button className="Button Button--primary" disabled={this.attrs.starting || !this.ready()} onclick={() => this.confirmUpdate()}>
+            {app.translator.trans('flarum-extension-manager.admin.updater.core.update_to', { version: this.newest.to })}
           </Button>
+        ) : null}
+      </div>
+    );
+  }
+
+  nightly() {
+    return (
+      <div className="ExtensionManager-coreNightly">
+        <div className="helpText">
+          <strong>{app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.title')}</strong>{' '}
+          {app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.help')}
         </div>
+        <Button className="Button" disabled={this.attrs.starting} onclick={() => this.confirmNightly()}>
+          {app.translator.trans('flarum-extension-manager.admin.updater.core.nightly.button')}
+        </Button>
       </div>
     );
   }
@@ -130,13 +120,8 @@ export default class CorePanel extends Component<CoreAttrs> {
   /**
    * Whether the pre-flight has answered, and nothing it found blocks the update.
    *
-   * Not just "nothing is blocked". Until the check comes back nothing is
-   * blocked because nothing has been checked, so the button was live from the
-   * moment the panel drew, and pressing it then sent core alone: no extension
-   * that needed to move with it, and no warning about the ones that could not.
-   * A pre-flight that failed to load counts as not answered. A batch of
-   * extensions that could not be checked does not: those rows say so, and an
-   * unknown is not a refusal.
+   * A pre-flight that failed to load counts as not answered. Extensions that
+   * could not be checked don't block: their rows say so.
    */
   ready(): boolean {
     const p = this.preflight;
@@ -144,11 +129,6 @@ export default class CorePanel extends Component<CoreAttrs> {
     return !!p && !this.failed && !this.checking && (p.pending || []).length === 0 && this.blocked() === 0;
   }
 
-  /**
-   * Asked, like the nightly build. Updating Flarum is the change whose blast
-   * radius is the whole forum, and it was the one button here that started
-   * on a single press.
-   */
   confirmUpdate() {
     const newest = this.newest;
     if (!newest) return;
@@ -165,7 +145,7 @@ export default class CorePanel extends Component<CoreAttrs> {
         }),
         details:
           packages.length > 1 ? (
-            <ul className="ExtensionManager-confirm-list">
+            <ul>
               {packages.slice(1).map((name) => (
                 <li key={name}>
                   <code>{name}</code>
@@ -194,9 +174,7 @@ export default class CorePanel extends Component<CoreAttrs> {
     // Says why the button is not ready yet. A failed check has its own alert above.
     if (!p)
       return this.failed ? null : (
-        <div className="ExtensionManager-coreChecking">
-          {app.translator.trans('flarum-extension-manager.admin.updater.core.preflight', { version: this.newest?.to })}
-        </div>
+        <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.preflight', { version: this.newest?.to })}</p>
       );
 
     const blocked = this.blocked();
@@ -206,22 +184,12 @@ export default class CorePanel extends Component<CoreAttrs> {
 
     return (
       <div className="ExtensionManager-coreSummary">
-        {/*
-         * The blocking case is stated as a consequence, not as a count. "3
-         * extensions" is a number; "these three have no release that works with
-         * Flarum 2.1, so the upgrade would be refused" is something somebody can
-         * act on — and it is why the button above is disabled.
-         */}
         {blocked > 0 ? (
           <Alert type="error" dismissible={false}>
             {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked', { count: blocked, version: p.target })}
           </Alert>
         ) : null}
-        {/*
-         * In place of "every extension works": their require says yes, and
-         * irmmr/flarum-ext-rtl's frozen copy of LessCompiler still took a forum
-         * down on Flarum 2.0.2 (ClaudiusH, 2026-10-18). A warning, not a block.
-         */}
+        {/* A replaced core class can break the forum whatever its extension's requirement says. A warning, not a block. */}
         {overrides.length ? (
           <Alert type="warning" dismissible={false} className="ExtensionManager-coreOverrides">
             {app.translator.trans('flarum-extension-manager.admin.updater.core.overrides', { count: overrides.length, version: p.target })}
@@ -243,11 +211,11 @@ export default class CorePanel extends Component<CoreAttrs> {
           </Alert>
         ) : null}
 
-        {updating > 0 ? <div>{app.translator.trans('flarum-extension-manager.admin.updater.core.updating_too', { count: updating })}</div> : null}
+        {updating > 0 ? (
+          <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.updating_too', { count: updating })}</p>
+        ) : null}
         {pending > 0 ? (
-          <div className="ExtensionManager-coreChecking">
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.checking', { count: pending })}
-          </div>
+          <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.checking', { count: pending })}</p>
         ) : null}
       </div>
     );
@@ -256,8 +224,7 @@ export default class CorePanel extends Component<CoreAttrs> {
   rows() {
     const rows: CoreRow[] = this.preflight?.verdicts || [];
 
-    // Only the ones that are not simply fine. A wall of "ready" is not an answer
-    // to "what stops me", and there are fifty-eight of them on this forum.
+    // Everything that is ready needs no attention, and can be most of the forum.
     const interesting = rows.filter((r) => r.state !== 'ready');
 
     if (interesting.length === 0) return null;
@@ -266,7 +233,7 @@ export default class CorePanel extends Component<CoreAttrs> {
       <ul className="ExtensionManager-coreRows">
         {interesting.map((r) => (
           <li key={r.package} className={'ExtensionManager-coreRow is-' + r.state}>
-            <span className="ExtensionManager-corePkg">{r.package}</span>
+            <code>{r.package}</code>
             <span className="ExtensionManager-coreState">
               {r.state === 'blocked'
                 ? app.translator.trans('flarum-extension-manager.admin.updater.core.row_blocked', { requires: r.requires || '?' })
@@ -285,10 +252,8 @@ export default class CorePanel extends Component<CoreAttrs> {
   }
 
   /**
-   * Core AND every extension that needs to move, resolved together in one
-   * request. Updating core alone would leave Composer refusing, because the
-   * extensions still on disk pin the old version — and updating them one at a
-   * time afterwards means a forum that is broken in between.
+   * Core and every extension that has to move with it, resolved together:
+   * Composer would refuse core alone while the extensions still require the old one.
    */
   packagesToUpdate(): string[] {
     const rows: CoreRow[] = this.preflight?.verdicts || [];
@@ -298,7 +263,7 @@ export default class CorePanel extends Component<CoreAttrs> {
 
   load() {
     app
-      .request<CorePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/core' })
+      .request<CorePayload>({ method: 'GET', url: app.forum.attribute('apiUrl') + '/extension-manager/core' })
       .then((data) => {
         this.failed = false;
         this.current = data.current;
@@ -322,7 +287,7 @@ export default class CorePanel extends Component<CoreAttrs> {
     app
       .request<CorePayload>({
         method: 'GET',
-        url: apiUrl() + '/extension-manager/core?target=' + encodeURIComponent(target),
+        url: app.forum.attribute('apiUrl') + '/extension-manager/core?target=' + encodeURIComponent(target),
       })
       .then((data) => {
         this.preflight = data.preflight;
@@ -352,7 +317,7 @@ export default class CorePanel extends Component<CoreAttrs> {
     app
       .request<CompatPayload>({
         method: 'POST',
-        url: apiUrl() + '/extension-manager/discover/compat',
+        url: app.forum.attribute('apiUrl') + '/extension-manager/discover/compat',
         body: { packages: batch, core: target },
       })
       .then((data) => {
@@ -362,11 +327,7 @@ export default class CorePanel extends Component<CoreAttrs> {
         this.resolve(rest, target);
       })
       .catch(() => {
-        /*
-         * The rows already answered stay. Failing to reach Packagist for one
-         * batch is not a reason to throw away the fifty extensions the lock
-         * already cleared — those answers cost nothing and are still true.
-         */
+        // The rows already answered stay: they are still true.
         this.checking = false;
         if (this.preflight) this.preflight.pending = [];
         m.redraw();

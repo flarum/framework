@@ -30,7 +30,7 @@ use RuntimeException;
  * tree while reporting success; replacing the link leaves their forum running a
  * downloaded copy while they carry on editing a directory nothing reads.
  */
-class SymlinkSafetyTest extends TestCase
+final class SymlinkSafetyTest extends TestCase
 {
     private string $dir;
 

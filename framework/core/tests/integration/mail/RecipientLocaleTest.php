@@ -65,7 +65,7 @@ class RecipientLocaleTest extends TestCase
 
     private function captureMails(): void
     {
-        $this->container()->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) {
+        $this->container()->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event): void {
             $this->mails[] = ['locale' => $this->locale(), 'text' => $event->message->getTextBody()];
 
             if ($this->failToSend) {
@@ -166,7 +166,7 @@ class LocalePrefixedUrls implements ExtenderInterface
 {
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend(UrlGenerator::class, fn (UrlGenerator $url) => new class($url, $container) extends UrlGenerator {
+        $container->extend(UrlGenerator::class, fn (UrlGenerator $url): object => new class($url, $container) extends UrlGenerator {
             public function __construct(private UrlGenerator $url, private Container $container)
             {
             }

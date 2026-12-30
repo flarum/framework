@@ -75,22 +75,22 @@ class User implements ExtenderInterface
      */
     public function registerPreference(string $key, ?callable $transformer = null, mixed $default = null): self
     {
-        $this->preferences[$key] = compact('transformer', 'default');
+        $this->preferences[$key] = ['transformer' => $transformer, 'default' => $default];
 
         return $this;
     }
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->extend('flarum.user.display_name.supported_drivers', function ($existingDrivers) {
+        $container->extend('flarum.user.display_name.supported_drivers', function ($existingDrivers): array {
             return array_merge($existingDrivers, $this->displayNameDrivers);
         });
 
-        $container->extend('flarum.user.avatar.supported_drivers', function ($existingDrivers) {
+        $container->extend('flarum.user.avatar.supported_drivers', function ($existingDrivers): array {
             return array_merge($existingDrivers, $this->avatarDrivers);
         });
 
-        $container->extend('flarum.user.group_processors', function ($existingRelations) {
+        $container->extend('flarum.user.group_processors', function ($existingRelations): array {
             return array_merge($existingRelations, $this->groupProcessors);
         });
 

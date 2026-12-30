@@ -38,8 +38,8 @@ class History
         $requested = (array) json_decode((string) @file_get_contents($runDir.'/requested.json'), true);
         $migrations = (array) json_decode((string) @file_get_contents($runDir.'/migrations.json'), true);
 
-        $entries = array_values(array_filter($this->all(), fn ($e) => ($e['id'] ?? null) !== $run->id));
-        $previous = array_values(array_filter($this->all(), fn ($e) => ($e['id'] ?? null) === $run->id))[0] ?? [];
+        $entries = array_values(array_filter($this->all(), fn ($e): bool => ($e['id'] ?? null) !== $run->id));
+        $previous = array_values(array_filter($this->all(), fn ($e): bool => ($e['id'] ?? null) === $run->id))[0] ?? [];
 
         array_unshift($entries, [
             'id' => $run->id,

@@ -241,7 +241,7 @@ class IconImageUploader
             return;
         }
 
-        $model->afterSave(function (AbstractModel $model) use ($previousPath) {
+        $model->afterSave(function (AbstractModel $model) use ($previousPath): void {
             // The callback outlives a failed save; revert() then restores
             // the previous path, which must not be deleted on a later save.
             if ($model->getAttribute('icon_image_path') !== $previousPath) {
@@ -287,8 +287,8 @@ class IconImageUploader
         $sampleWidth = $sample->width();
         $sampleHeight = $sample->height();
 
-        $isOpaque = fn (int $x, int $y) => ! $sample->pickColor($x, $y)->isClear();
-        $rowIsEmpty = function (int $y) use ($isOpaque, $sampleWidth) {
+        $isOpaque = fn (int $x, int $y): bool => ! $sample->pickColor($x, $y)->isClear();
+        $rowIsEmpty = function (int $y) use ($isOpaque, $sampleWidth): bool {
             for ($x = 0; $x < $sampleWidth; $x++) {
                 if ($isOpaque($x, $y)) {
                     return false;
@@ -297,7 +297,7 @@ class IconImageUploader
 
             return true;
         };
-        $columnIsEmpty = function (int $x, int $top, int $bottom) use ($isOpaque) {
+        $columnIsEmpty = function (int $x, int $top, int $bottom) use ($isOpaque): bool {
             for ($y = $top; $y <= $bottom; $y++) {
                 if ($isOpaque($x, $y)) {
                     return false;

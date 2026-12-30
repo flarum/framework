@@ -76,7 +76,7 @@ class ShowNotificationTest extends TestCase
         $included = collect($body['included'] ?? []);
 
         // fromUser (from_user_id=1) should be included
-        $this->assertTrue($included->contains(fn ($item) => $item['type'] === 'users' && $item['id'] === '1'));
+        $this->assertTrue($included->contains(fn ($item): bool => $item['type'] === 'users' && $item['id'] === '1'));
     }
 
     #[Test]

@@ -1,4 +1,5 @@
 import Component from '../Component';
+import encodeRouteColons from '../utils/encodeRouteColons';
 import extract from '../utils/extract';
 
 /**
@@ -25,7 +26,8 @@ export default class Link extends Component {
     // we will not add a new entry to the browser history.
     // This allows us to still refresh the Page component
     // without adding endless history entries.
-    if (attrs.href === m.route.get()) {
+    const currentRoute = m.route.get();
+    if (attrs.href === currentRoute || (currentRoute && !attrs.params && encodeRouteColons(attrs.href) === encodeRouteColons(currentRoute))) {
       if (!('replace' in options)) options.replace = true;
     }
 

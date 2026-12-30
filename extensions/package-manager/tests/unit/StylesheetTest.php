@@ -9,23 +9,20 @@
 
 namespace Flarum\ExtensionManager\Tests\Unit;
 
+use Flarum\Foundation\Application;
 use Less_Parser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 
 /**
- * The stylesheets compile with the compiler Flarum actually uses.
- *
- * less.php and less.js do not agree, and the disagreement is not academic.
- * `minmax(min(100%, 280px), 1fr)` builds happily under node and throws
- * "incompatible types" under less.php — LESS has a `min()` of its own and will
- * not compare a percentage with a pixel length. Flarum compiles every
- * extension's LESS into ONE bundle, so a stylesheet that will not build takes
- * the whole forum's CSS with it and the site serves an unstyled 500.
- *
- * That happened. The build was green, node said fine, and the site was down.
+ * The stylesheets compile the way Flarum compiles them: with less.php, after
+ * core's, whose variables and mixins they use. Every extension's LESS goes into
+ * one bundle, so one that doesn't compile takes the whole admin's CSS with it,
+ * and less.js accepts things less.php doesn't: `minmax(min(100%, 280px), 1fr)`
+ * is an "incompatible types" error here.
  */
-class StylesheetTest extends TestCase
+final class StylesheetTest extends TestCase
 {
     #[DataProvider('stylesheets')]
     public function test_it_compiles_under_less_php(string $file): void
@@ -37,13 +34,19 @@ class StylesheetTest extends TestCase
         $parser = new Less_Parser(['compress' => false]);
 
         try {
+            $parser->parse('@import "'.self::coreLess().'/common/variables"; @import "'.self::coreLess().'/common/mixins";');
             $parser->parseFile(dirname(__DIR__, 2).'/less/'.$file);
             $css = $parser->getCss();
         } catch (\Throwable $e) {
             $this->fail("less/$file does not compile under less.php: ".$e->getMessage());
         }
 
-        $this->assertNotSame('', trim($css), "less/$file compiled to nothing.");
+        $this->assertStringContainsString('.ExtensionManager-', $css, "less/$file compiled to nothing.");
+    }
+
+    protected static function coreLess(): string
+    {
+        return dirname((string) (new ReflectionClass(Application::class))->getFileName(), 3).'/less';
     }
 
     public static function stylesheets(): array

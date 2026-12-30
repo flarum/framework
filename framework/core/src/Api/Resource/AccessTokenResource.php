@@ -80,18 +80,18 @@ class AccessTokenResource extends AbstractDatabaseResource
     {
         return [
             Schema\Str::make('token')
-                ->visible(function (#[\SensitiveParameter] AccessToken $token, Context $context) {
+                ->visible(function (#[\SensitiveParameter] AccessToken $token, Context $context): bool {
                     return $context->getActor()->id === $token->user_id && ! in_array('token', $token->getHidden(), true);
                 }),
             Schema\Integer::make('userId'),
             Schema\DateTime::make('createdAt'),
             Schema\DateTime::make('lastActivityAt'),
             Schema\Boolean::make('isCurrent')
-                ->get(function (#[\SensitiveParameter] AccessToken $token, Context $context) {
+                ->get(function (#[\SensitiveParameter] AccessToken $token, Context $context): bool {
                     return RequestUtil::getAccessToken($context->request)?->id === $token->id;
                 }),
             Schema\Boolean::make('isSessionToken')
-                ->get(function (#[\SensitiveParameter] AccessToken $token) {
+                ->get(function (#[\SensitiveParameter] AccessToken $token): bool {
                     return in_array($token->type, [SessionAccessToken::$type, RememberAccessToken::$type], true);
                 }),
             Schema\Str::make('title')
@@ -101,7 +101,7 @@ class AccessTokenResource extends AbstractDatabaseResource
             Schema\Str::make('lastIpAddress'),
             Schema\Str::make('device')
                 ->nullable()
-                ->get(fn (#[\SensitiveParameter] AccessToken $token) => $this->describeDevice($token->last_user_agent)),
+                ->get(fn (#[\SensitiveParameter] AccessToken $token): ?string => $this->describeDevice($token->last_user_agent)),
         ];
     }
 
@@ -127,7 +127,7 @@ class AccessTokenResource extends AbstractDatabaseResource
         }
 
         if ($browser && $os) {
-            return $this->translator->trans('core.forum.security.browser_on_operating_system', compact('browser', 'os'));
+            return $this->translator->trans('core.forum.security.browser_on_operating_system', ['browser' => $browser, 'os' => $os]);
         }
 
         return $browser ?: $os ?: $userAgent;

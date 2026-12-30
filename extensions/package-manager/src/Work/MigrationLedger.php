@@ -63,7 +63,7 @@ class MigrationLedger
         if (! is_file($path)) {
             $this->write($path, (string) json_encode([
                 'migrations' => $this->current($db),
-                // From the table, not the settings repository: see ComposerSteps::recordedVersion().
+                // From the table, not the settings repository: see CoreBridge::recordedVersion().
                 'version' => $db->table('settings')->where('key', 'version')->value('value'),
             ]));
         }
@@ -76,11 +76,11 @@ class MigrationLedger
     public function after(ConnectionInterface $db, ExtensionManager $extensions, string $vendorPath, ?array $scope = null): array
     {
         $before = $this->beforeState();
-        $seen = array_flip(array_map(fn ($m) => $m['extension'].'|'.$m['migration'], $before['migrations']));
-        $recorded = array_flip(array_map(fn ($m) => $m['extension'].'|'.$m['migration'], $this->ran()));
+        $seen = array_flip(array_map(fn ($m): string => $m['extension'].'|'.$m['migration'], $before['migrations']));
+        $recorded = array_flip(array_map(fn ($m): string => $m['extension'].'|'.$m['migration'], $this->ran()));
         $added = array_values(array_filter(
             $this->current($db),
-            fn ($m) => ! isset($seen[$m['extension'].'|'.$m['migration']])
+            fn (array $m): bool => ! isset($seen[$m['extension'].'|'.$m['migration']])
                 && ($scope === null || isset($scope[$m['extension'] ?? '']) || isset($recorded[$m['extension'].'|'.$m['migration']]))
         ));
         foreach ($added as $m) {
@@ -184,7 +184,7 @@ class MigrationLedger
             } catch (Throwable $e) {
                 throw new RuntimeException(
                     $this->translator->trans('flarum-extension-manager.api.migrations.undo_stopped', ['migration' => $m['migration'], 'error' => $e->getMessage()]).' '
-                    .($done ? $this->translator->trans('flarum-extension-manager.api.migrations.already_reversed', ['list' => implode(', ', $done)]) : $this->translator->trans('flarum-extension-manager.api.migrations.none_reversed'))
+                    .($done !== [] ? $this->translator->trans('flarum-extension-manager.api.migrations.already_reversed', ['list' => implode(', ', $done)]) : $this->translator->trans('flarum-extension-manager.api.migrations.none_reversed'))
                 );
             }
 
@@ -319,7 +319,7 @@ class MigrationLedger
     protected function current(ConnectionInterface $db): array
     {
         return $db->table('migrations')->orderBy('id')->get(['migration', 'extension'])
-            ->map(fn ($row) => ['migration' => (string) $row->migration, 'extension' => $row->extension !== null ? (string) $row->extension : null])
+            ->map(fn ($row): array => ['migration' => (string) $row->migration, 'extension' => $row->extension !== null ? (string) $row->extension : null])
             ->values()->all();
     }
 }
