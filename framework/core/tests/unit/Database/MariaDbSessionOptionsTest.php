@@ -11,7 +11,6 @@ namespace Flarum\Tests\unit\Database;
 
 use Flarum\Database\MariaDbSessionOptions;
 use Flarum\Testing\unit\TestCase;
-use PDO;
 use PHPUnit\Framework\Attributes\Test;
 
 class MariaDbSessionOptionsTest extends TestCase
@@ -31,7 +30,7 @@ class MariaDbSessionOptionsTest extends TestCase
         $config = [
             'driver' => 'mariadb',
             'options' => [
-                PDO::MYSQL_ATTR_INIT_COMMAND => 'SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci',
+                \PDO::MYSQL_ATTR_INIT_COMMAND => 'SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci',
             ],
         ];
 
@@ -39,9 +38,9 @@ class MariaDbSessionOptionsTest extends TestCase
 
         $this->assertStringContainsString(
             'innodb_snapshot_isolation = OFF',
-            (string) $config['options'][PDO::MYSQL_ATTR_INIT_COMMAND]
+            (string) $config['options'][\PDO::MYSQL_ATTR_INIT_COMMAND]
         );
-        $this->assertStringContainsString('SET NAMES utf8mb4', $config['options'][PDO::MYSQL_ATTR_INIT_COMMAND]);
+        $this->assertStringContainsString('SET NAMES utf8mb4', $config['options'][\PDO::MYSQL_ATTR_INIT_COMMAND]);
     }
 
     #[Test]
@@ -50,7 +49,7 @@ class MariaDbSessionOptionsTest extends TestCase
         $config = [
             'driver' => 'mariadb',
             'options' => [
-                PDO::MYSQL_ATTR_INIT_COMMAND => MariaDbSessionOptions::INIT_COMMAND,
+                \PDO::MYSQL_ATTR_INIT_COMMAND => MariaDbSessionOptions::INIT_COMMAND,
             ],
         ];
 
@@ -58,7 +57,7 @@ class MariaDbSessionOptionsTest extends TestCase
 
         $this->assertSame(
             MariaDbSessionOptions::INIT_COMMAND,
-            $config['options'][PDO::MYSQL_ATTR_INIT_COMMAND]
+            $config['options'][\PDO::MYSQL_ATTR_INIT_COMMAND]
         );
     }
 

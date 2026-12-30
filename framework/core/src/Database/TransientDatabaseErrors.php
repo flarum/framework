@@ -10,7 +10,6 @@
 namespace Flarum\Database;
 
 use Illuminate\Database\ConcurrencyErrorDetector;
-use Throwable;
 
 /**
  * Transient database errors that may succeed on a fresh transaction attempt.
@@ -22,7 +21,7 @@ class TransientDatabaseErrors
      */
     public const TRANSACTION_ATTEMPTS = 3;
 
-    public static function causedBy(Throwable $throwable): bool
+    public static function causedBy(\Throwable $throwable): bool
     {
         return (new ConcurrencyErrorDetector)->causedByConcurrencyError($throwable);
     }

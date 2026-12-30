@@ -9,7 +9,6 @@
 
 namespace Flarum\Messages\Api\Resource;
 
-use Exception;
 use Flarum\Api\Context;
 use Flarum\Api\Endpoint;
 use Flarum\Api\Resource;
@@ -38,7 +37,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Tobyz\JsonApiServer\Context as OriginalContext;
 use Tobyz\JsonApiServer\Exception\BadRequestException;
-use WeakMap;
 
 /**
  * @extends Resource\AbstractDatabaseResource<DialogMessage>
@@ -48,20 +46,20 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
     /**
      * Who each new message is to, from validating it to saving it.
      *
-     * @var WeakMap<DialogMessage, int[]>|null
+     * @var \WeakMap<DialogMessage, int[]>|null
      */
-    protected ?WeakMap $recipients = null;
+    protected ?\WeakMap $recipients = null;
 
-    /** @var WeakMap<DialogMessage, int[]>|null */
-    protected ?WeakMap $recipientGroups = null;
+    /** @var \WeakMap<DialogMessage, int[]>|null */
+    protected ?\WeakMap $recipientGroups = null;
 
     /**
      * Who could see the message, before deleting it may take its conversation,
      * and the conversation's members, with it.
      *
-     * @var WeakMap<DialogMessage, int[]>|null
+     * @var \WeakMap<DialogMessage, int[]>|null
      */
-    protected ?WeakMap $deletedFrom = null;
+    protected ?\WeakMap $deletedFrom = null;
 
     public function __construct(
         protected Translator $translator,
@@ -248,7 +246,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                     try {
                         $rendered = $post->formatContent($context->request);
                         $post->setAttribute('renderFailed', false);
-                    } catch (Exception $e) {
+                    } catch (\Exception $e) {
                         $rendered = $this->translator->trans('core.lib.error.render_failed_message');
                         $this->log->report($e);
                         $post->setAttribute('renderFailed', true);
@@ -399,9 +397,9 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
 
             // Written with the message, in create(): a message that fails to
             // save must not leave a conversation with nothing in it behind.
-            $this->recipients ??= new WeakMap();
+            $this->recipients ??= new \WeakMap();
             $this->recipients[$model] = $users;
-            $this->recipientGroups ??= new WeakMap();
+            $this->recipientGroups ??= new \WeakMap();
             $this->recipientGroups[$model] = $groups;
         } elseif ($model->dialog && DialogAudience::users($model->dialog)->where('users.id', '!=', $actor->id)->doesntExist()) {
             // The other member has left; there is no one to send to.
@@ -551,7 +549,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
      */
     public function deleting(object $model, OriginalContext $context): void
     {
-        $this->deletedFrom ??= new WeakMap();
+        $this->deletedFrom ??= new \WeakMap();
         $this->deletedFrom[$model] = $model->dialog
             ? DialogAudience::users($model->dialog)->pluck('users.id')->map(fn ($id): int => (int) $id)->all()
             : [];

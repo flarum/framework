@@ -10,8 +10,8 @@
 namespace Flarum\Post;
 
 use Flarum\Database\AbstractModel;
-use Flarum\Database\TransientDatabaseErrors;
 use Flarum\Database\ScopeVisibilityTrait;
+use Flarum\Database\TransientDatabaseErrors;
 use Flarum\Discussion\Discussion;
 use Flarum\Foundation\EventGeneratorTrait;
 use Flarum\Notification\Notification;

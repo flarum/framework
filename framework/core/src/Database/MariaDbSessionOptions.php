@@ -9,7 +9,6 @@
 
 namespace Flarum\Database;
 
-use PDO;
 
 /**
  * MariaDB 11.6.2+ enables innodb_snapshot_isolation by default. Under REPEATABLE
@@ -53,7 +52,7 @@ class MariaDbSessionOptions
      */
     protected static function usesPdoInitCommand(array $options): bool
     {
-        return array_key_exists(PDO::MYSQL_ATTR_INIT_COMMAND, $options)
+        return array_key_exists(\PDO::MYSQL_ATTR_INIT_COMMAND, $options)
             || array_key_exists(self::PDO_INIT_KEY, $options);
     }
 
@@ -62,8 +61,8 @@ class MariaDbSessionOptions
      */
     protected static function appendInitCommand(array &$options): void
     {
-        $key = array_key_exists(PDO::MYSQL_ATTR_INIT_COMMAND, $options)
-            ? PDO::MYSQL_ATTR_INIT_COMMAND
+        $key = array_key_exists(\PDO::MYSQL_ATTR_INIT_COMMAND, $options)
+            ? \PDO::MYSQL_ATTR_INIT_COMMAND
             : self::PDO_INIT_KEY;
 
         $existing = (string) ($options[$key] ?? '');
