@@ -4,6 +4,7 @@ import ItemList from '../../common/utils/ItemList';
 import ComposerButton from './ComposerButton';
 import listItems from '../../common/helpers/listItems';
 import classList from '../../common/utils/classList';
+import focusInPlace from '../../common/utils/focusInPlace';
 import ComposerState from '../states/ComposerState';
 
 /**
@@ -261,9 +262,12 @@ export default class Composer extends Component {
    * Draw focus to the first focusable content element (the text editor).
    */
   focus() {
-    this.$(this.attrs.state.body.componentClass.focusOnSelector?.() || '.Composer-content :input:enabled:visible, .TextEditor-editor')
-      .first()
-      .focus();
+    const field = this.$(
+      this.attrs.state.body.componentClass.focusOnSelector?.() || '.Composer-content :input:enabled:visible, .TextEditor-editor'
+    ).first()[0];
+
+    if (field && this.state.editorInView()) focusInPlace(field);
+    else field?.focus();
   }
 
   /**

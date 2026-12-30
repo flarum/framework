@@ -143,6 +143,7 @@ export default class TextEditor extends Component {
         this.onsubmit();
         m.redraw();
       },
+      preventScroll: () => !!this.attrs.composer.editorInView?.(),
     };
   }
 

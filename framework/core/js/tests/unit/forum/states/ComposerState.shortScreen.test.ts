@@ -185,3 +185,33 @@ describe('a screen changing shape', () => {
     expect(state.position).toBe(ComposerState.Position.FULLSCREEN);
   });
 });
+
+describe('focusing the editor', () => {
+  const { NORMAL, FULLSCREEN, MINIMIZED } = ComposerState.Position;
+
+  test.each([
+    [NORMAL, 'phone', 402, 714, true],
+    [FULLSCREEN, 'tablet', 820, 1106, true],
+    [NORMAL, 'tablet', 820, 1106, false],
+    [MINIMIZED, 'phone', 402, 714, false],
+    // Held sideways, a phone may be wide enough for the tablet layout or not.
+    [NORMAL, 'phone', 750, 402, false],
+    [FULLSCREEN, 'tablet', 844, 390, false],
+  ])('%s on a %s at %ix%i needs no scrolling: %s', (position, layout, width, height, inView) => {
+    screen(layout as string, width as number, height as number);
+
+    expect(composer(position as string).editorInView()).toBe(inView);
+  });
+
+  test.each([
+    ['a small phone whose keyboard leaves little room', 230, 1],
+    ['a zoomed page', 357, 2],
+  ])('may need scrolling on %s', (_name, height, scale) => {
+    screen('phone', 375, 550);
+    Object.defineProperty(window, 'visualViewport', { value: { height, scale, offsetTop: 0 }, configurable: true });
+
+    expect(composer(NORMAL).editorInView()).toBe(false);
+
+    delete (window as any).visualViewport;
+  });
+});

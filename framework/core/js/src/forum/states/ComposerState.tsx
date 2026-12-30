@@ -8,6 +8,11 @@ import type EditorDriverInterface from '../../common/utils/EditorDriverInterface
 import type ComposerBody from '../components/ComposerBody';
 import type Discussion from '../../common/models/Discussion';
 
+/**
+ * The height, in pixels, up to which a window has little room for the composer.
+ */
+const SHORT_SCREEN_HEIGHT = 500;
+
 class ComposerState {
   static Position = {
     HIDDEN: 'hidden',
@@ -368,6 +373,22 @@ class ComposerState {
   }
 
   /**
+   * Whether the composer's fields are in view as it opens, so that focusing one
+   * needs no scrolling. A docked composer may have to move above the soft
+   * keyboard, a small phone or one held sideways may not have room for the
+   * editor, and a zoomed page may show another part of the composer.
+   *
+   * With the soft keyboard up, iOS scrolls the page to center the focused field
+   * even if it's in view, and at the page's end that pushes a composer that
+   * covers the screen partly off it.
+   */
+  editorInView(): boolean {
+    const zoomed = (window.visualViewport?.scale ?? 1) > 1;
+
+    return this.coversScreen() && window.innerHeight > SHORT_SCREEN_HEIGHT && !this.isCompact() && !zoomed;
+  }
+
+  /**
    * Whether the composer covers a screen with too little of it visible for the
    * usual spacing, as on a phone held sideways with its soft keyboard up.
    */
@@ -395,7 +416,7 @@ class ComposerState {
   }
 
   protected measureShortScreen(): boolean {
-    return app.screen() !== 'phone' && window.innerHeight <= 500;
+    return app.screen() !== 'phone' && window.innerHeight <= SHORT_SCREEN_HEIGHT;
   }
 
   /**
