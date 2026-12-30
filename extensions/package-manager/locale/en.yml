@@ -181,6 +181,11 @@ flarum-extension-manager:
         blocked: >-
           {count, plural, one {# package has} other {# packages have}} no release that works with Flarum {version}, so
           the upgrade would be refused. They are listed below.
+        # One that can move, but only once composer.json lets it.
+        blocked_pinned: >-
+          composer.json requires {count, plural, one {# package} other {# packages}} at an exact version that does not work with
+          Flarum {version}, so the upgrade would be refused. Change {count, plural, one {that requirement} other {those requirements}} in
+          composer.json, or run php flarum extension-manager:update flarum/core --repin on the command line.
         clear: "Every installed extension has a release that works with Flarum {version}."
         updating_too: >-
           {count, plural, one {# extension} other {# extensions}} will be updated at the same time, because their current
@@ -194,6 +199,7 @@ flarum-extension-manager:
         row_overrides: "replaces {classes}"
         row_blocked: "no release for this Flarum — asks for {requires}"
         row_refused: "no release for this Flarum — it refuses {versions}"
+        row_pinned: "pinned to {pin} — this Flarum refuses {versions}"
         row_updating: "will update to {version}"
         row_unknown: could not be checked
         nightly:

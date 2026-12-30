@@ -144,6 +144,66 @@ describe('the core Update button', () => {
 
     expect(out.find('.ExtensionManager-coreHead .Button--primary')[0].disabled).toBe(true);
   });
+
+  /** The panel after the server's pre-flight has answered with one extension the newer Flarum refuses. */
+  const refusing = async (row: object, onbegin: (p: string[]) => void = () => {}) => {
+    const out = mq(CorePanel, { starting: false, checkedAt: 1, onbegin, onnightly: () => {} });
+    const verdict: any = { package: 'flarum/tags', installed: 'v2.1.1', requires: '^2.1.1', to: null, refused: '<2.1.2', pinned: null, ...row };
+
+    calls[0].resolve({ current: '2.1.1', newest: { from: 'v2.1.1', to: 'v2.1.2' }, preflight: null });
+    await flush();
+    calls[1].resolve({
+      preflight: {
+        target: 'v2.1.2',
+        verdicts: [verdict],
+        pending: [],
+        blocked: verdict.state === 'blocked' ? 1 : 0,
+        updating: verdict.state === 'needs-update' ? 1 : 0,
+      },
+    });
+    await flush();
+    out.redraw();
+
+    // The update check has answered for it, so no cached answer is asked for.
+    expect(calls).toHaveLength(2);
+
+    return out;
+  };
+  const updateButton = (out: any) => out.find('.ExtensionManager-coreHead .Button--primary')[0];
+
+  test('is disabled when a refused extension has no release for the newer Flarum', async () => {
+    const out = await refusing({ state: 'blocked' });
+
+    out.should.contain('1 package has no release that works with Flarum v2.1.2');
+    out.should.contain('no release for this Flarum — it refuses <2.1.2');
+    expect(out.find('.ExtensionManager-coreState bdi')[0].textContent).toBe('<2.1.2');
+    out.should.not.have('.Alert--success');
+    expect(updateButton(out).disabled).toBe(true);
+  });
+
+  test('says so when an exact version in composer.json is what stops it', async () => {
+    const out = await refusing({ state: 'blocked', to: 'v2.1.2', pinned: 'v2.1.1' });
+
+    out.should.contain('composer.json requires 1 package at an exact version');
+    out.should.contain('pinned to v2.1.1 — this Flarum refuses <2.1.2');
+    out.should.not.contain('has no release');
+    out.should.not.have('.Alert--success');
+    expect(updateButton(out).disabled).toBe(true);
+  });
+
+  test('lists a refused extension that could not be checked, and does not say all is well', async () => {
+    const begun: string[][] = [];
+    const out = await refusing({ state: 'unknown' }, (p) => begun.push(p));
+
+    out.should.contain('could not be checked');
+    out.should.not.have('.Alert--success');
+
+    updateButton(out).click();
+    expect(text(modals[0].message)).toContain('1 extension listed below is updated with it');
+    modals[0].onanswer(true);
+    await flush();
+    expect(begun).toEqual([['flarum/core', 'flarum/tags']]);
+  });
 });
 
 describe('the run panel', () => {

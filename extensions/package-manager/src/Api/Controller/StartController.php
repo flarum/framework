@@ -158,7 +158,8 @@ class StartController implements RequestHandlerInterface
             $this->refuseReplaced($packages);
         }
 
-        if ($mode === 'update' && in_array('flarum/core', $packages, true)) {
+        // Not for the nightly build: what the newest release refuses says nothing about the branch.
+        if ($mode === 'update' && $nightly === null && in_array('flarum/core', $packages, true)) {
             $packages = array_values(array_unique([...$packages, ...$this->updates->refusedByNewerCore($this->paths->base.'/composer.lock')]));
         }
 

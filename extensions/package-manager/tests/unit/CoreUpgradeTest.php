@@ -55,35 +55,66 @@ final class CoreUpgradeTest extends TestCase
     /** Tags 2.1.1 says it runs on 2.1.2, and Flarum 2.1.2 says it doesn't run with Tags 2.1.1. */
     public function test_an_extension_the_new_core_refuses_moves_with_it(): void
     {
-        $core = new CoreUpgrade();
-        $r = $core->preflight([
+        $r = (new CoreUpgrade())->preflight([
             $this->ext('flarum/tags', 'v2.1.1', '^2.1.1'),
             $this->ext('flarum/flags', 'v2.1.1', '^2.1.1'),
-        ], '2.1.2', ['flarum/tags' => '<2.1.2']);
+        ], '2.1.2', ['flarum/tags' => '<2.1.2'], ['flarum/tags' => 'v2.1.2']);
 
-        $this->assertSame(['flarum/tags'], $r['pending']);
-
-        $after = $core->merge($r['verdicts'], ['flarum/tags' => ['compatible' => true, 'version' => 'v2.1.2', 'stability' => 'stable']]);
-        $states = array_column($after['verdicts'], 'state', 'package');
-        $this->assertSame(['flarum/tags' => 'needs-update', 'flarum/flags' => 'ready'], $states);
+        $this->assertSame([], $r['pending'], 'the update check has answered already');
+        $this->assertSame([1, 0], [$r['updating'], $r['blocked']]);
+        $this->assertSame(['flarum/tags' => 'needs-update', 'flarum/flags' => 'ready'], array_column($r['verdicts'], 'state', 'package'));
+        $this->assertSame('v2.1.2', $r['verdicts'][0]['to']);
     }
 
-    public function test_it_blocks_when_the_newest_release_is_refused_too(): void
+    public function test_a_refused_extension_without_a_release_that_goes_with_the_new_core_blocks_it(): void
+    {
+        $r = (new CoreUpgrade())->preflight(
+            [$this->ext('acme/none', '2.1.1', '^2.0'), $this->ext('acme/not-asked', '2.1.1', '^2.0')],
+            '2.1.2',
+            ['acme/none' => '<2.1.3', 'acme/not-asked' => '<2.1.3'],
+            ['acme/none' => null],
+            ['acme/none' => '2.1.1'],
+        );
+
+        $this->assertSame([], $r['pending']);
+        $this->assertSame(['acme/none' => 'blocked', 'acme/not-asked' => 'unknown'], array_column($r['verdicts'], 'state', 'package'));
+        $this->assertSame(['<2.1.3', '<2.1.3'], array_column($r['verdicts'], 'refused'));
+        $this->assertNull($r['verdicts'][0]['pinned'], 'raising the pin would not help');
+    }
+
+    public function test_a_refused_extension_held_at_an_exact_version_blocks_the_new_core(): void
     {
         $core = new CoreUpgrade();
-        $r = $core->preflight([$this->ext('acme/pwa', '2.0.4', '^2.0')], '2.1.2', ['acme/pwa' => '<2.1.0']);
-        $after = $core->merge($r['verdicts'], ['acme/pwa' => ['compatible' => true, 'version' => '2.0.4', 'stability' => 'stable']]);
+        $lock = [$this->ext('flarum/tags', 'v2.1.1', '^2.1.1')];
 
-        $this->assertSame(1, $after['blocked']);
-        $this->assertSame('<2.1.0', $after['verdicts'][0]['refused']);
+        foreach ([['flarum/tags' => 'v2.1.2'], []] as $along) {
+            $r = $core->preflight($lock, '2.1.2', ['flarum/tags' => '<2.1.2'], $along, ['flarum/tags' => 'v2.1.1']);
+
+            $this->assertSame(1, $r['blocked']);
+            $this->assertSame('v2.1.1', $r['verdicts'][0]['pinned']);
+        }
     }
 
-    public function test_a_core_refuses_by_version_and_never_a_branch(): void
+    /** It moves with core like an extension does, so the screen has to name it. */
+    public function test_a_library_has_a_row_only_when_the_new_core_refuses_it(): void
+    {
+        $lock = [['name' => 'acme/library', 'version' => '1.0.0', 'type' => 'library']];
+
+        $this->assertSame([], (new CoreUpgrade())->preflight($lock, '2.1.2')['verdicts']);
+        $this->assertSame(
+            ['acme/library' => 'unknown'],
+            array_column((new CoreUpgrade())->preflight($lock, '2.1.2', ['acme/library' => '<2'])['verdicts'], 'state', 'package')
+        );
+    }
+
+    public function test_a_core_refuses_by_version_and_never_a_named_branch(): void
     {
         $this->assertTrue(CoreUpgrade::refuses('<2.1.2', 'v2.1.1'));
         $this->assertFalse(CoreUpgrade::refuses('<2.1.2', 'v2.1.2'));
         $this->assertFalse(CoreUpgrade::refuses('<2.1.2', 'v2.1.2-beta.1'), "as Composer reads it: a prerelease isn't below its release");
         $this->assertFalse(CoreUpgrade::refuses('<2.1.2', 'dev-main'));
+        $this->assertFalse(CoreUpgrade::refuses('<2.1.2', '2.x-dev'));
+        $this->assertTrue(CoreUpgrade::refuses('<2.1.2', '2.0.x-dev'), 'a numbered branch is compared');
         $this->assertFalse(CoreUpgrade::refuses(null, 'v2.1.1'));
         $this->assertFalse(CoreUpgrade::refuses('not a version', 'v2.1.1'));
     }

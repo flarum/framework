@@ -164,6 +164,7 @@ class UpdateCheck
             'tracking' => [],
             'unreachable' => [],
         ];
+        $asked = [];
 
         foreach ($installed as $name => $version) {
             /*
@@ -196,6 +197,7 @@ class UpdateCheck
             }
 
             unset($result['updates'][$name]);
+            $asked[$name] = $versions;
 
             if ($versions === null) {
                 /*
@@ -213,7 +215,7 @@ class UpdateCheck
                     $result['updates'][$name]['core'] = $this->coreRequires[$name][$newest];
                 }
 
-                // Kept for refusedByNewerCore(): what has to move together with Flarum.
+                // Which installed packages have to move with it: see along().
                 if ($name === 'flarum/core' && isset($this->coreConflicts[$newest])) {
                     $result['updates'][$name]['conflict'] = $this->coreConflicts[$newest];
                 }
@@ -229,6 +231,11 @@ class UpdateCheck
                 }
             }
 
+            // After every answer, because Flarum's own can come before or after the others.
+            if (isset($result['updates']['flarum/core']['conflict'])) {
+                $result['updates']['flarum/core']['along'] = $this->along($result['updates']['flarum/core'], $previous['flarum/core'] ?? [], $installed, $asked, $rule);
+            }
+
             /*
              * Saved as it goes. "Check now" runs inside a web request, and a
              * PHP or gateway timeout part of the way through used to lose
@@ -241,6 +248,39 @@ class UpdateCheck
         $this->save($result);
 
         return $result;
+    }
+
+    /**
+     * For each installed package the newer Flarum refuses, the newest release
+     * that runs on it and isn't refused as well. Null when there is none, and
+     * no entry when the package could not be asked about.
+     *
+     * @param array<string,mixed> $core Flarum's own update
+     * @param array<string,mixed> $previous the same from the last check
+     * @param array<string,string> $installed
+     * @param array<string,list<string>|null> $asked the releases of each package asked about so far
+     * @return array<string,string|null>
+     */
+    protected function along(array $core, array $previous, array $installed, array $asked, ?StabilityRule $rule): array
+    {
+        $known = ($previous['to'] ?? null) === $core['to'] ? (array) ($previous['along'] ?? []) : [];
+        $along = [];
+
+        foreach ($core['conflict'] as $name => $refused) {
+            if (! CoreUpgrade::refuses($refused, $installed[$name] ?? '')) {
+                continue;
+            }
+
+            if (isset($asked[$name])) {
+                $accepted = array_filter($asked[$name], fn (string $version): bool => ! CoreUpgrade::refuses($refused, $version));
+                $along[$name] = $this->newestComparable(array_values($accepted), $installed[$name], $name, $rule, $core['to']);
+            } elseif (isset($known[$name])) {
+                // A release stays published. That there was none can have changed since, so null isn't kept.
+                $along[$name] = $known[$name];
+            }
+        }
+
+        return $along;
     }
 
     protected function outOfTime(): bool
@@ -376,16 +416,17 @@ class UpdateCheck
      * run it: either way Update cannot deliver it, and `update --all` refused
      * the whole run over the first.
      *
+     * Of what a newer Flarum refuses, only what is still installed at a
+     * refused version is left.
+     *
      * @return array<string,mixed>
      */
     public function current(string $lockPath): array
     {
         $cached = $this->cached();
         $lock = (array) json_decode((string) @file_get_contents($lockPath), true);
-        $now = $this->interesting(
-            array_merge((array) ($lock['packages'] ?? []), (array) ($lock['packages-dev'] ?? [])),
-            self::directRequires(dirname($lockPath).'/composer.json')
-        );
+        $packages = array_merge((array) ($lock['packages'] ?? []), (array) ($lock['packages-dev'] ?? []));
+        $now = $this->interesting($packages, self::directRequires(dirname($lockPath).'/composer.json'));
         $rule = StabilityRule::fromComposerJson(dirname($lockPath).'/composer.json');
 
         $updates = [];
@@ -404,6 +445,22 @@ class UpdateCheck
             } elseif ($this->isNewer((string) ($update['to'] ?? ''), $installed)) {
                 $updates[$name] = ['from' => $installed] + $update;
             }
+        }
+
+        if (isset($updates['flarum/core']['conflict'])) {
+            $installed = array_column($packages, 'version', 'name');
+            $refused = array_filter(
+                (array) $updates['flarum/core']['conflict'],
+                fn (string $versions, string $name): bool => CoreUpgrade::refuses($versions, (string) ($installed[$name] ?? '')),
+                ARRAY_FILTER_USE_BOTH
+            );
+
+            $updates['flarum/core']['conflict'] = $refused;
+            $updates['flarum/core']['along'] = array_filter(
+                array_intersect_key((array) ($updates['flarum/core']['along'] ?? []), $refused),
+                fn (?string $to, string $name): bool => $to === null || $rule->allows($name, $to),
+                ARRAY_FILTER_USE_BOTH
+            );
         }
 
         return ['updates' => $updates] + $cached;
@@ -467,35 +524,15 @@ class UpdateCheck
     }
 
     /**
-     * The installed packages which the newer Flarum lists under `conflict`.
-     *
-     * They have to be named in the same run. Composer moves only what it is
-     * asked to move, so it refuses core while one of them stays; and their own
-     * update is not offered first, because it needs the newer core. Flarum
-     * 2.1.2 and flarum/tags 2.1.1 each waited for the other.
+     * The installed packages which the newer Flarum refuses. They have to be
+     * named in the same run, because Composer moves only what it is asked to
+     * move and refuses Flarum while one of them stays.
      *
      * @return list<string>
      */
     public function refusedByNewerCore(string $lockPath): array
     {
-        $conflicts = (array) ($this->current($lockPath)['updates']['flarum/core']['conflict'] ?? []);
-
-        if ($conflicts === []) {
-            return [];
-        }
-
-        $lock = (array) json_decode((string) @file_get_contents($lockPath), true);
-        $refused = [];
-
-        foreach (array_merge((array) ($lock['packages'] ?? []), (array) ($lock['packages-dev'] ?? [])) as $package) {
-            $name = (string) ($package['name'] ?? '');
-
-            if (CoreUpgrade::refuses($conflicts[$name] ?? null, (string) ($package['version'] ?? ''))) {
-                $refused[] = $name;
-            }
-        }
-
-        return $refused;
+        return array_keys((array) ($this->current($lockPath)['updates']['flarum/core']['conflict'] ?? []));
     }
 
     protected function runsOn(string $name, string $version, ?string $core): bool

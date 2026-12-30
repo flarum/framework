@@ -203,21 +203,49 @@ final class UpdateCommandTest extends TestCase
     }
 
     /** Named alone, core would be refused by Composer: it conflicts with the Tags that stays. */
-    public function test_updating_core_takes_along_what_it_conflicts_with(): void
+    #[TestWith([['packages' => ['flarum/core']]])]
+    #[TestWith([['--all' => true]])]
+    public function test_updating_core_takes_along_what_it_conflicts_with(array $input): void
     {
-        $this->site(require: ['flarum/core' => '^2.1', 'flarum/tags' => '^2.1', 'flarum/flags' => '^2.1'], installed: ['flarum/core' => 'v2.1.1', 'flarum/tags' => 'v2.1.1', 'flarum/flags' => 'v2.1.1']);
-        file_put_contents($this->dir.'/extension-manager/updates.json', json_encode(['checkedAt' => time(), 'updates' => [
-            'flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2', 'conflict' => ['flarum/tags' => '<2.1.2']],
-        ]]));
+        $this->siteBeforeANewerCore(['flarum/core' => '^2.1', 'flarum/tags' => '^2.1', 'flarum/flags' => '^2.1']);
+        $this->writeCheck($this->newerCore());
 
-        foreach ([['packages' => ['flarum/core']], ['--all' => true]] as $input) {
-            $tester = $this->runCommand($input, ['plan' => ['work out the change']]);
+        $tester = $this->runCommand($input, ['plan' => ['work out the change']]);
 
-            $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
-            $this->assertStringContainsString('Updating flarum/core, flarum/tags', $tester->getDisplay());
-            $asked = json_decode((string) file_get_contents($this->dir.'/extension-manager/runs/'.$this->store()->latest()->id.'/requested.json'), true);
-            $this->assertSame(['flarum/core', 'flarum/tags'], $asked['packages']);
-        }
+        $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        $this->assertStringContainsString('Updating flarum/core, flarum/tags', $tester->getDisplay());
+        $this->assertSame(['flarum/core', 'flarum/tags'], $this->latestWork()->requested());
+    }
+
+    /** What the newer core refuses is only known once the check has been made again. */
+    public function test_repin_with_a_check_that_predates_the_newer_core_still_takes_along_what_it_refuses(): void
+    {
+        $this->siteBeforeANewerCore(['flarum/core' => 'v2.1.1', 'flarum/tags' => '^2.1', 'flarum/flags' => '^2.1']);
+
+        $tester = $this->runCommand(['packages' => ['flarum/core'], '--repin' => true], recheck: fn () => $this->writeCheck($this->newerCore()));
+
+        $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        $this->assertSame(['flarum/core', 'flarum/tags'], $this->latestWork()->requested());
+        $this->assertSame(['flarum/core' => 'v2.1.2'], $this->latestWork()->repin());
+    }
+
+    public function test_a_pinned_package_the_newer_core_refuses_is_raised_together_with_it(): void
+    {
+        $this->siteBeforeANewerCore(['flarum/core' => '^2.1', 'flarum/tags' => 'v2.1.1', 'flarum/flags' => 'v2.1.1']);
+        $this->writeCheck($this->newerCore());
+
+        $refused = $this->runCommand(['packages' => ['flarum/core']]);
+
+        $this->assertSame(1, $refused->getStatusCode());
+        $this->assertStringContainsString('flarum/tags is pinned at v2.1.1 and would have to be raised to v2.1.2', $this->oneLine($refused));
+        $this->assertStringNotContainsString('flarum/flags', $refused->getDisplay());
+        $this->assertNull($this->store()->latest(), 'Nothing may be started.');
+
+        $raised = $this->runCommand(['packages' => ['flarum/core'], '--repin' => true]);
+
+        $this->assertSame(0, $raised->getStatusCode(), $raised->getDisplay());
+        $this->assertSame(['flarum/core', 'flarum/tags'], $this->latestWork()->requested());
+        $this->assertSame(['flarum/tags' => 'v2.1.2'], $this->latestWork()->repin());
     }
 
     /**
@@ -690,6 +718,23 @@ final class UpdateCommandTest extends TestCase
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
+    /** @param array<string,string> $require */
+    private function siteBeforeANewerCore(array $require): void
+    {
+        $this->site($require, ['flarum/core' => 'v2.1.1', 'flarum/tags' => 'v2.1.1', 'flarum/flags' => 'v2.1.1']);
+    }
+
+    /** @return array<string,array<string,mixed>> what the check finds once a Flarum that refuses the installed Tags is out */
+    private function newerCore(): array
+    {
+        return ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2', 'conflict' => ['flarum/tags' => '<2.1.2'], 'along' => ['flarum/tags' => 'v2.1.2']]];
+    }
+
+    private function latestWork(): WorkDir
+    {
+        return new WorkDir(EnglishTranslator::make(), $this->dir, $this->store()->latest()?->id ?? '');
+    }
+
     /**
      * @param array<string,string> $require    what composer.json pins or ranges
      * @param array<string,string> $installed  what composer.lock says is there
@@ -710,7 +755,7 @@ final class UpdateCommandTest extends TestCase
         $this->writeCheck($updates);
     }
 
-    /** @param array<string,array{from:string,to:string}> $updates */
+    /** @param array<string,array<string,mixed>> $updates */
     private function writeCheck(array $updates): void
     {
         file_put_contents($this->dir.'/extension-manager/updates.json', json_encode([

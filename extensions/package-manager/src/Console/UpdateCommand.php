@@ -145,14 +145,8 @@ class UpdateCommand extends AbstractCommand
             }
         }
 
-        if (in_array('flarum/core', $named, true)) {
-            $along = array_values(array_diff($this->updates->refusedByNewerCore($this->paths->base.'/composer.lock'), $named));
-
-            if ($along !== []) {
-                $this->info('The newer Flarum does not work with the installed version of '.implode(', ', $along).', so that is updated with it.');
-                $named = [...$named, ...$along];
-            }
-        }
+        $asked = $named;
+        $named = $this->withRefused($asked);
 
         if ($named === []) {
             $this->error('Name at least one package as vendor/name, or pass --all.');
@@ -213,17 +207,23 @@ class UpdateCommand extends AbstractCommand
             $this->info('The last check knows of nothing newer for '
                 .implode(', ', array_keys(array_diff_key($repinner->pinned($named), $pins))).', so checking again first.');
             $this->recheck();
+            // It can have found a newer Flarum, which refuses other packages.
+            $named = $this->withRefused($asked);
             $pins = $repinner->pins($named);
+        }
 
-            if (($stuck = array_diff_key($repinner->pinned($named), $pins)) !== []) {
-                foreach ($stuck as $package => $constraint) {
-                    $this->error("$package is pinned at $constraint and no newer version was found, so an update cannot move it.");
-                }
+        if (($along = array_diff($named, $asked)) !== []) {
+            $this->info('The newer Flarum does not work with the installed version of '.implode(', ', $along).', so that has to move with it.');
+        }
 
-                $this->error('Nothing was started.');
-
-                return 1;
+        if (($stuck = array_diff_key($repinner->pinned($named), $pins)) !== []) {
+            foreach ($stuck as $package => $constraint) {
+                $this->error("$package is pinned at $constraint and no newer version was found that works here, so an update cannot move it.");
             }
+
+            $this->error('Nothing was started.');
+
+            return 1;
         }
 
         $repin = [];
@@ -263,6 +263,19 @@ class UpdateCommand extends AbstractCommand
         $this->info('Updating '.implode(', ', $named));
 
         return $this->pump($run);
+    }
+
+    /**
+     * Flarum is named together with the installed packages the newer one refuses.
+     *
+     * @param list<string> $packages
+     * @return list<string>
+     */
+    protected function withRefused(array $packages): array
+    {
+        return in_array('flarum/core', $packages, true)
+            ? array_values(array_unique([...$packages, ...$this->updates->refusedByNewerCore($this->paths->base.'/composer.lock')]))
+            : $packages;
     }
 
     /**

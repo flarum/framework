@@ -174,6 +174,8 @@ export interface CoreRow {
   to: string | null;
   /** The versions of it that the newer Flarum refuses, when the installed one is among them. */
   refused?: string;
+  /** The exact version composer.json holds a refused one at, when that is what stops it. */
+  pinned?: string | null;
 }
 
 export interface CoreOverride {

@@ -61,6 +61,13 @@ class Repin
     public function pins(array $packages): array
     {
         $available = $this->cachedUpdates();
+        $newerCore = $this->newerCore($packages);
+
+        // These move together with Flarum, so to the release that goes with the newer one.
+        foreach (array_keys($newerCore['conflict'] ?? []) as $package) {
+            $available[$package] = ['to' => $newerCore['along'][$package] ?? null];
+        }
+
         $rule = StabilityRule::fromComposerJson($this->composerJsonPath);
         $core = $this->installedCore();
         $out = [];
@@ -109,15 +116,23 @@ class Repin
     public function pinned(array $packages): array
     {
         $require = (array) ($this->readJson($this->composerJsonPath)['require'] ?? []);
+        $refused = $this->newerCore($packages)['conflict'] ?? [];
         $out = [];
 
         foreach ($packages as $package) {
             $constraint = $require[$package] ?? null;
 
             // An exact version, and nothing with a range operator anywhere in it.
-            if (is_string($constraint) && preg_match('/^v?\d+\.\d+\.\d+/', $constraint) && ! preg_match('/[\^~*|]|\s-\s/', $constraint)) {
-                $out[$package] = $constraint;
+            if (! is_string($constraint) || ! preg_match('/^v?\d+\.\d+\.\d+/', $constraint) || preg_match('/[\^~*|]|\s-\s/', $constraint)) {
+                continue;
             }
+
+            // Raised by hand already, to a release the newer Flarum accepts: updating moves it there.
+            if (isset($refused[$package]) && ! CoreUpgrade::refuses($refused[$package], $constraint)) {
+                continue;
+            }
+
+            $out[$package] = $constraint;
         }
 
         return $out;
@@ -138,6 +153,19 @@ class Repin
     protected function cachedUpdates(): array
     {
         return (array) ($this->updates->cached()['updates'] ?? []);
+    }
+
+    /**
+     * Flarum's own update, when it is among these packages.
+     *
+     * @param list<string> $packages
+     * @return array<string,mixed>
+     */
+    protected function newerCore(array $packages): array
+    {
+        return in_array('flarum/core', $packages, true)
+            ? (array) ($this->updates->current(dirname($this->composerJsonPath).'/composer.lock')['updates']['flarum/core'] ?? [])
+            : [];
     }
 
     protected function installedCore(): ?string

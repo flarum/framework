@@ -14,6 +14,7 @@ use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Testing\FakeHttp;
 use Flarum\ExtensionManager\Work\PrivateIndex;
 use Flarum\ExtensionManager\Work\UpdateCheck;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -634,6 +635,70 @@ final class UpdateCheckTest extends TestCase
         $this->assertSame([], $check->refusedByNewerCore($after.'/composer.lock'));
     }
 
+    /** Flarum's own answer can come before or after the others'. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_the_check_works_out_which_release_goes_with_a_newer_core(bool $coreFirst): void
+    {
+        $extensions = ['flarum/tags' => 'v2.1.1', 'acme/refused' => '2.1.1', 'acme/later' => '1.0.0', 'acme/beta' => '1.0.0', 'acme/away' => '1.0.0', 'acme/fine' => '1.0.0'];
+        $core = ['flarum/core' => 'v2.1.1'];
+
+        $http = $this->packagist($this->refusingCore(['flarum/tags' => '<2.1.2', 'acme/refused' => '<2.1.3', 'acme/later' => '<1.1', 'acme/beta' => '<1.1', 'acme/away' => '<1.1', 'acme/fine' => '<1.0']) + [
+            'flarum/tags' => [
+                ['version' => 'v2.1.2', 'require' => ['flarum/core' => '^2.1.2']],
+                ['version' => 'v2.1.1', 'require' => ['flarum/core' => '^2.1.1']],
+            ],
+            // A release newer than the installed one, which the newer Flarum refuses too.
+            'acme/refused' => [['version' => '2.1.2', 'require' => ['flarum/core' => '^2.1']], ['version' => '2.1.1']],
+            // The newest needs a Flarum after that one.
+            'acme/later' => [['version' => '1.2.0', 'require' => ['flarum/core' => '^2.2']], ['version' => '1.1.0', 'require' => ['flarum/core' => '^2.1']], ['version' => '1.0.0']],
+            // The only one that fits isn't stable, and the forum is.
+            'acme/beta' => [['version' => '1.1.0-beta.1', 'require' => ['flarum/core' => '^2.1']], ['version' => '1.0.0']],
+            'acme/fine' => [['version' => '1.0.0', 'require' => ['flarum/core' => '^2.1']]],
+        ]);
+
+        $base = $this->site(['require' => $core + $extensions], $coreFirst ? $core + $extensions : $extensions + $core);
+        $along = ((array) (new UpdateCheck($this->cache, $http))->refreshSite(EnglishTranslator::make(), $base))['updates']['flarum/core']['along'];
+
+        ksort($along);
+        $this->assertSame(['acme/beta' => null, 'acme/later' => '1.1.0', 'acme/refused' => null, 'flarum/tags' => 'v2.1.2'], $along);
+    }
+
+    /** A release that was found stays published; that there was none can have changed. */
+    public function test_a_package_that_cannot_be_asked_keeps_the_release_that_goes_with_the_same_core(): void
+    {
+        $installed = ['flarum/core' => 'v2.1.1', 'flarum/tags' => 'v2.1.1', 'acme/none' => '1.0.0'];
+        $core = $this->refusingCore(['flarum/tags' => '<2.1.2', 'acme/none' => '<1.1']);
+        $along = fn (array $packages): array => (new UpdateCheck($this->cache, $this->packagist($packages)))->refresh($installed)['updates']['flarum/core']['along'];
+
+        $this->assertSame(['flarum/tags' => 'v2.1.2', 'acme/none' => null], $along($core + ['flarum/tags' => [['version' => 'v2.1.2']], 'acme/none' => [['version' => '1.0.0']]]));
+        $this->assertSame(['flarum/tags' => 'v2.1.2'], $along($core));
+
+        $core['flarum/core'][0]['version'] = 'v2.1.3';
+        $this->assertSame([], $along($core));
+    }
+
+    public function test_what_goes_with_a_newer_core_is_held_against_what_is_installed_now(): void
+    {
+        $save = function (array $core): UpdateCheck {
+            file_put_contents($this->cache, json_encode(['checkedAt' => time(), 'updates' => ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2'] + $core]]));
+
+            return new UpdateCheck($this->cache, new \GuzzleHttp\Client());
+        };
+        $lock = $this->site(['minimum-stability' => 'stable'], ['flarum/core' => 'v2.1.1', 'flarum/tags' => 'v2.1.1', 'acme/moved' => '1.1.0', 'acme/beta' => '1.0.0']).'/composer.lock';
+        $conflict = ['flarum/tags' => '<2.1.2', 'acme/moved' => '<1.1', 'acme/beta' => '<1.1', 'acme/gone' => '<1.1'];
+
+        $core = $save(['conflict' => $conflict, 'along' => ['flarum/tags' => 'v2.1.2', 'acme/moved' => '1.1.0', 'acme/beta' => '1.1.0-beta.1', 'acme/gone' => null]])->current($lock)['updates']['flarum/core'];
+
+        $this->assertSame(['flarum/tags' => '<2.1.2', 'acme/beta' => '<1.1'], $core['conflict']);
+        $this->assertSame(['flarum/tags' => 'v2.1.2'], $core['along'], 'not a beta on a stable forum');
+
+        // Saved by a version that did not work it out.
+        $this->assertSame([], $save(['conflict' => $conflict])->current($lock)['updates']['flarum/core']['along']);
+        $this->assertSame(['from' => 'v2.1.1', 'to' => 'v2.1.2'], $save([])->current($lock)['updates']['flarum/core']);
+        $this->assertSame([], $save([])->refusedByNewerCore($lock));
+    }
+
     /** A check saved before the rule, or before minimum-stability was raised, stops offering it. */
     public function test_a_saved_release_candidate_is_no_longer_offered_to_a_stable_forum(): void
     {
@@ -797,6 +862,17 @@ final class UpdateCheckTest extends TestCase
         $base = $this->site($composerJson, []);
 
         return StabilityRule::fromComposerJson($base.'/composer.json');
+    }
+
+    /**
+     * Packagist's answer for a Flarum 2.1.2 that refuses these.
+     *
+     * @param array<string,string> $conflict
+     * @return array<string,list<array<string,mixed>>>
+     */
+    private function refusingCore(array $conflict): array
+    {
+        return ['flarum/core' => [['version' => 'v2.1.2', 'conflict' => $conflict], ['version' => 'v2.1.1', 'conflict' => '__unset']]];
     }
 
     /** @param array<string,list<array<string,mixed>>> $packages minified p2 entries per package */

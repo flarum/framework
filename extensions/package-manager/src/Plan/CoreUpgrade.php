@@ -49,26 +49,48 @@ class CoreUpgrade
      * @param list<array<string,mixed>> $lockPackages composer.lock's packages
      * @param string $target the core version being considered, e.g. 2.1.0
      * @param array<string,string> $conflict what that core lists under `conflict`: package => refused versions
+     * @param array<string,string|null> $along the release of each refused package that goes with that core, null for
+     *        none; see UpdateCheck::along()
+     * @param array<string,string> $pinned the refused packages composer.json holds at an exact version: package => version
      * @return array{target:string, verdicts:list<array<string,mixed>>, pending:list<string>, blocked:int, updating:int}
      */
-    public function preflight(array $lockPackages, string $target, array $conflict = []): array
+    public function preflight(array $lockPackages, string $target, array $conflict = [], array $along = [], array $pinned = []): array
     {
         $compat = new Compatibility($target);
         $verdicts = [];
         $ask = [];
 
         foreach ($lockPackages as $package) {
+            $name = (string) ($package['name'] ?? '');
+            $installed = (string) ($package['version'] ?? '');
+            $constraint = $package['require']['flarum/core'] ?? null;
+
+            // Whatever its own requirement says, and a library as well: all of these have to move with that core.
+            if (self::refuses($conflict[$name] ?? null, $installed)) {
+                $none = array_key_exists($name, $along) && $along[$name] === null;
+                $pin = $none ? null : ($pinned[$name] ?? null);
+
+                $verdicts[$name] = [
+                    'package' => $name,
+                    'installed' => $installed,
+                    'state' => match (true) {
+                        $none, $pin !== null => self::BLOCKED,
+                        isset($along[$name]) => self::NEEDS_UPDATE,
+                        default => self::UNKNOWN,
+                    },
+                    'requires' => is_string($constraint) ? $constraint : null,
+                    'to' => $along[$name] ?? null,
+                    'refused' => $conflict[$name],
+                    'pinned' => $pin,
+                ];
+                continue;
+            }
+
             if (($package['type'] ?? '') !== 'flarum-extension') {
                 continue;
             }
 
-            $name = (string) ($package['name'] ?? '');
-            $installed = (string) ($package['version'] ?? '');
-            $constraint = $package['require']['flarum/core'] ?? null;
-            $refused = self::refuses($conflict[$name] ?? null, $installed);
-
-            // Both have to agree: the extension can accept a core that refuses it.
-            if (! $refused && is_string($constraint) && $compat->admitsCore($constraint)) {
+            if (is_string($constraint) && $compat->admitsCore($constraint)) {
                 $verdicts[$name] = [
                     'package' => $name,
                     'installed' => $installed,
@@ -91,7 +113,7 @@ class CoreUpgrade
                 'state' => self::UNKNOWN,
                 'requires' => is_string($constraint) ? $constraint : null,
                 'to' => null,
-            ] + ($refused ? ['refused' => $conflict[$name]] : []);
+            ];
         }
 
         $rows = $this->worstFirst(array_values($verdicts));
@@ -105,7 +127,11 @@ class CoreUpgrade
         ];
     }
 
-    /** Whether a core's `conflict` names this installed version. A branch has no version to compare. */
+    /**
+     * Whether a core's `conflict` names this version. A named branch such as
+     * dev-main has none to compare; a numbered one such as 2.x-dev is
+     * compared, as Composer does.
+     */
     public static function refuses(?string $versions, string $installed): bool
     {
         if ($versions === null || $installed === '' || str_starts_with($installed, 'dev-')) {
@@ -135,10 +161,7 @@ class CoreUpgrade
                 continue;
             }
 
-            if (($verdict['compatible'] ?? null) === true && self::refuses($row['refused'] ?? null, (string) ($verdict['version'] ?? ''))) {
-                // Its newest release is one the core refuses as well.
-                $rows[$i]['state'] = self::BLOCKED;
-            } elseif (($verdict['compatible'] ?? null) === true) {
+            if (($verdict['compatible'] ?? null) === true) {
                 $rows[$i]['state'] = self::NEEDS_UPDATE;
                 $rows[$i]['to'] = $verdict['version'] ?? null;
                 $rows[$i]['stability'] = $verdict['stability'] ?? null;

@@ -178,15 +178,21 @@ export default class CorePanel extends Component<CoreAttrs> {
       );
 
     const blocked = this.blocked();
+    const pinned = p.verdicts.filter((r) => r.pinned).length;
     const updating = p.updating || 0;
     const pending = (p.pending || []).length;
     const overrides = p.overrides || [];
 
     return (
       <div className="ExtensionManager-coreSummary">
-        {blocked > 0 ? (
+        {blocked > pinned ? (
           <Alert type="error" dismissible={false}>
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked', { count: blocked, version: p.target })}
+            {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked', { count: blocked - pinned, version: p.target })}
+          </Alert>
+        ) : null}
+        {pinned > 0 ? (
+          <Alert type="error" dismissible={false}>
+            {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked_pinned', { count: pinned, version: p.target })}
           </Alert>
         ) : null}
         {/* A replaced core class can break the forum whatever its extension's requirement says. A warning, not a block. */}
@@ -205,7 +211,7 @@ export default class CorePanel extends Component<CoreAttrs> {
             </ul>
           </Alert>
         ) : null}
-        {blocked > 0 || overrides.length ? null : pending === 0 ? (
+        {blocked > 0 || overrides.length || p.verdicts.some(this.refusedUnchecked) ? null : pending === 0 ? (
           <Alert type="success" dismissible={false}>
             {app.translator.trans('flarum-extension-manager.admin.updater.core.clear', { version: p.target })}
           </Alert>
@@ -234,19 +240,31 @@ export default class CorePanel extends Component<CoreAttrs> {
         {interesting.map((r) => (
           <li key={r.package} className={'ExtensionManager-coreRow is-' + r.state}>
             <code>{r.package}</code>
-            <span className="ExtensionManager-coreState">
-              {r.state === 'blocked'
-                ? r.refused
-                  ? app.translator.trans('flarum-extension-manager.admin.updater.core.row_refused', { versions: r.refused })
-                  : app.translator.trans('flarum-extension-manager.admin.updater.core.row_blocked', { requires: r.requires || '?' })
-                : r.state === 'needs-update'
-                  ? app.translator.trans('flarum-extension-manager.admin.updater.core.row_updating', { version: r.to || '?' })
-                  : app.translator.trans('flarum-extension-manager.admin.updater.core.row_unknown')}
-            </span>
+            <span className="ExtensionManager-coreState">{this.rowState(r)}</span>
           </li>
         ))}
       </ul>
     );
+  }
+
+  /** Versions are isolated: in a right-to-left sentence, `<2.1.2` would read `2.1.2>`. */
+  rowState(r: CoreRow): Mithril.Children {
+    if (r.state === 'needs-update') {
+      return app.translator.trans('flarum-extension-manager.admin.updater.core.row_updating', { version: <bdi>{r.to || '?'}</bdi> });
+    }
+
+    if (r.state !== 'blocked') return app.translator.trans('flarum-extension-manager.admin.updater.core.row_unknown');
+
+    if (r.pinned) {
+      return app.translator.trans('flarum-extension-manager.admin.updater.core.row_pinned', {
+        pin: <bdi>{r.pinned}</bdi>,
+        versions: <bdi>{r.refused}</bdi>,
+      });
+    }
+
+    return r.refused
+      ? app.translator.trans('flarum-extension-manager.admin.updater.core.row_refused', { versions: <bdi>{r.refused}</bdi> })
+      : app.translator.trans('flarum-extension-manager.admin.updater.core.row_blocked', { requires: <bdi>{r.requires || '?'}</bdi> });
   }
 
   blocked(): number {
@@ -260,7 +278,12 @@ export default class CorePanel extends Component<CoreAttrs> {
   packagesToUpdate(): string[] {
     const rows: CoreRow[] = this.preflight?.verdicts || [];
 
-    return ['flarum/core', ...rows.filter((r) => r.state === 'needs-update').map((r) => r.package)];
+    return ['flarum/core', ...rows.filter((r) => r.state === 'needs-update' || this.refusedUnchecked(r)).map((r) => r.package)];
+  }
+
+  /** One the newer Flarum refuses is updated with it, even when its releases could not be checked. */
+  refusedUnchecked(r: CoreRow): boolean {
+    return r.state === 'unknown' && !!r.refused;
   }
 
   load() {
@@ -346,11 +369,7 @@ export default class CorePanel extends Component<CoreAttrs> {
       const v = verdicts[r.package];
       if (!v) return;
 
-      if (r.refused && v.version && v.version.replace(/^v/, '') === r.installed.replace(/^v/, '')) {
-        // The newer Flarum refuses the installed release, and there is none after it.
-        r.state = 'blocked';
-      } else if (v.compatible === true) {
-        r.refused = undefined;
+      if (v.compatible === true) {
         r.state = 'needs-update';
         r.to = v.version;
       } else if (v.compatible === false) {

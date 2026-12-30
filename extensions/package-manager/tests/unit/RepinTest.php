@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Api\Controller\StartController;
+use Flarum\ExtensionManager\Plan\Repin;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\PinnedRequirements;
 use Flarum\ExtensionManager\Work\UpdateCheck;
@@ -121,6 +122,32 @@ final class RepinTest extends TestCase
         );
 
         $this->assertSame(['a/fits' => '1.1.0'], $out);
+    }
+
+    /** Its own update is held against the installed core, which can't run the release that goes with the newer one. */
+    public function test_a_package_the_newer_core_refuses_is_raised_only_together_with_core(): void
+    {
+        file_put_contents($this->dir.'/composer.lock', json_encode(['packages' => array_map(
+            fn (string $name): array => ['name' => $name, 'version' => 'v2.1.0', 'type' => 'flarum-extension'],
+            ['flarum/core', 'flarum/tags', 'acme/none', 'acme/by-hand']
+        )]));
+        $pins = ['flarum/tags' => 'v2.1.0', 'acme/none' => 'v2.1.0', 'acme/by-hand' => 'v2.1.2'];
+        $updates = [
+            'flarum/core' => [
+                'from' => 'v2.1.0', 'to' => 'v2.1.2',
+                'conflict' => ['flarum/tags' => '<2.1.2', 'acme/none' => '<2.1.2', 'acme/by-hand' => '<2.1.2'],
+                'along' => ['flarum/tags' => 'v2.1.2', 'acme/none' => null, 'acme/by-hand' => 'v2.1.3'],
+            ],
+            'flarum/tags' => ['from' => 'v2.1.0', 'to' => 'v2.1.1'],
+            // Newer, and refused by that core as well.
+            'acme/none' => ['from' => 'v2.1.0', 'to' => 'v2.1.1'],
+        ];
+
+        $this->assertSame(['flarum/tags' => 'v2.1.2'], $this->repinFor(['flarum/core', ...array_keys($pins)], ['repin' => true], $pins, $updates));
+        $this->assertSame(['flarum/tags' => 'v2.1.1'], $this->repinFor(['flarum/tags'], ['repin' => true], $pins, $updates));
+
+        $repin = new Repin($this->dir.'/composer.json', new UpdateCheck($this->dir.'/extension-manager/updates.json', new \GuzzleHttp\Client()));
+        $this->assertSame(['flarum/tags', 'acme/none'], array_keys($repin->pinned(['flarum/core', ...array_keys($pins)])), 'one raised by hand is no longer in the way');
     }
 
     public function test_nothing_is_raised_unless_it_was_asked_for(): void

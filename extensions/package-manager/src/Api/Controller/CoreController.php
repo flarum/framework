@@ -12,6 +12,7 @@ namespace Flarum\ExtensionManager\Api\Controller;
 use Flarum\ExtensionManager\Exception\RefusedException;
 use Flarum\ExtensionManager\Plan\CoreOverrides;
 use Flarum\ExtensionManager\Plan\CoreUpgrade;
+use Flarum\ExtensionManager\Plan\Repin;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\Foundation\Application;
 use Flarum\Foundation\Paths;
@@ -49,7 +50,7 @@ class CoreController implements RequestHandlerInterface
         $target = trim((string) ($request->getQueryParams()['target'] ?? ''));
 
         $lock = (array) json_decode((string) @file_get_contents($this->paths->base.'/composer.lock'), true);
-        $packages = array_values((array) ($lock['packages'] ?? []));
+        $packages = [...array_values((array) ($lock['packages'] ?? [])), ...array_values((array) ($lock['packages-dev'] ?? []))];
 
         if ($packages === []) {
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.core.no_lock'), 'missing_lock_file', 500);
@@ -80,8 +81,10 @@ class CoreController implements RequestHandlerInterface
          */
         $newest = $this->newestCore();
         // Known only for the release the last check found, which is the one the screen asks about.
-        $conflict = ltrim((string) ($newest['to'] ?? ''), 'v') === ltrim($target, 'v') ? (array) ($newest['conflict'] ?? []) : [];
-        $preflight = (new CoreUpgrade())->preflight($packages, $target, $conflict);
+        $core = ltrim((string) ($newest['to'] ?? ''), 'v') === ltrim($target, 'v') ? $newest : [];
+        $conflict = (array) ($core['conflict'] ?? []);
+        $pinned = (new Repin($this->paths->base.'/composer.json', $this->updates))->pinned(['flarum/core', ...array_keys($conflict)]);
+        $preflight = (new CoreUpgrade())->preflight($packages, $target, $conflict, (array) ($core['along'] ?? []), $pinned);
 
         // Extensions that replace part of Flarum: their `require` can say yes and still be wrong.
         $preflight['overrides'] = (new CoreOverrides())->find($packages, $this->paths->vendor);
