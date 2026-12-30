@@ -20,7 +20,7 @@
         }
     ],
     "require": {
-        "flarum/core": "^2.1.1",
+        "flarum/core": "^2.1.2",
         "illuminate/http": "^13.49",
         "illuminate/json-schema": "^13.49",
         "laravel/ai": "^1.6",
@@ -89,7 +89,7 @@
         "test:setup": "Sets up a database for use with integration tests. Execute this only once."
     },
     "require-dev": {
-        "flarum/testing": "^2.1.1",
+        "flarum/testing": "^2.1.2",
         "aws/aws-sdk-php": "^3.383.1"
     },
     "repositories": [

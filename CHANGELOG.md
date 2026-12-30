@@ -1,5 +1,59 @@
 # Changelog
 
+## [v2.1.2](https://github.com/flarum/framework/compare/v2.1.1...v2.1.2)
+
+### Added
+
+- (core) let admins show the forum's logo in the phone header, off by default, on a new Theme Options tab in Appearance by @imorland [#6063] [#6106]
+- (core, audit) log wrong password confirmations by @imorland [#6128]
+- (core, extension-manager) find Flarum libraries in Extension Manager, and list the installed ones in System Info by @imorland [#6107]
+
+### Fixed
+
+- (core) keep the reader's place after using a modal's field on iOS by @imorland [#6084]
+- (core) read settings added by extension migrations in the same process by @imorland [#6086]
+- (core) filter users by group with a subquery, so groups of more than 65,535 members work by @imorland [#6088]
+- (core) render the composer preview without XSLT, which browsers are removing (after updating, run `php flarum cache:clear`, or the forum may not load in browsers without it) by @imorland [#6095] [#6135]
+- (core) don't show the loading alert for scripts loaded in the background by @imorland [#6100]
+- (core) show a theme's SVG logo that has no size by @imorland [#6102]
+- (core) encode colons in route parameters by @imorland [#6111]
+- (core) dispatch discussion deletion events when the last post is deleted by @imorland [#6112]
+- (core) answer with a validation error when a unique value is taken while saving by @imorland [#6118]
+- (core) show an error when an email address was taken before it was confirmed by @imorland [#6119]
+- (core) keep the horizontal side nav aligned in right-to-left layouts by @imorland [#6132]
+- (core) require `vlucas/phpdotenv`, which Illuminate's `schedule:finish` needs by @imorland [#6137]
+- (core) don't follow logout return URLs that contain user info by @imorland, reported by Inanna Malick [#6141]
+- (core, flags, gdpr) use the submitted values that were validated by @imorland, reported by Dappzx [#6140]
+- (core, gdpr) limit password confirmation attempts by @imorland [#6122]
+- (core, messages) label the posts and messages pages' sort buttons for screen readers by @imorland [#6085]
+- (audit) line up log entries in right-to-left languages and on phones by @imorland [#6131]
+- (embed) keep menus on screen and hide the drawer button in the phone layout by @imorland [#6126]
+- (embed, mentions) open post links in a new tab, and leave the custom header and footer out of embeds by @imorland [#6120]
+- (extension-manager) don't report successful Composer runs as failures on PHP built with `--enable-sigchild` by @imorland [#6115]
+- (gdpr) show an open erasure request's status on the settings page by @imorland [#6087]
+- (gdpr) avoid deadlocks when accounts are erased in parallel by @imorland [#6092]
+- (gdpr) dispatch the user deletion events when a user is erased by deletion by @imorland [#6136]
+- (likes) limit the likers included in the discussion list by @imorland [#6093]
+- (mentions) keep the character before a tag mention by @imorland [#6101]
+- (mentions, nicknames) make the down migrations roll back on every database, so both extensions can be purged by @imorland [#6097]
+- (realtime) refuse malformed channel authorization requests instead of failing by @imorland [#6064]
+- (realtime) keep notification toasts clear of the header, and use the duration setting by @imorland [#6127]
+- (tags) list each post once when filtering posts by several tags by @imorland [#6094]
+- (tags) respect tag visibility in discussion API responses by @imorland [#6116]
+- (tags) keep a discussion's tags when editing them by @imorland [#6124]
+- (testing) create `storage/cache` for the test site by @imorland [#6121]
+- (webpack-config) register an extension's webpack runtime as its bundle starts by @imorland [#6104]
+
+### Changed
+
+- (deps) require Illuminate 13.49 and Carbon 3.17 by @imorland [#6103]
+
+### Performance
+
+- (core) list notifications quickly when many are about the same subject by @imorland [#6134]
+- (core, nicknames) find a user search's page without reading full rows by @imorland [#6130]
+- (core, tags, mentions, messages) stop counting lists that show no total by @imorland [#6089]
+
 ## [v2.1.1](https://github.com/flarum/framework/compare/v2.1.0...v2.1.1)
 
 ### Added
