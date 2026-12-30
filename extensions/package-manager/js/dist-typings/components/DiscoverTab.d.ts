@@ -2,10 +2,12 @@ import type { Found, Verdict } from '../types';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
-interface Category {
-    /** '' for everything; the rest are ids the server knows (Packagist::CATEGORIES, or another extension's). */
+export interface Category {
+    /** The empty id searches all extensions. Other ids match registered server categories. */
     id: string;
     label: Mithril.Children;
+    hint?: Mithril.Children;
+    empty?: Mithril.Children;
 }
 export interface DiscoverTabAttrs extends ComponentAttrs {
     starting: boolean;
@@ -22,7 +24,6 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     protected compact: Intl.NumberFormat | null;
     oninit(vnode: Mithril.Vnode<DiscoverTabAttrs, this>): void;
     protected query: string;
-    /** '' is everything; the rest are ids the server knows (Packagist::CATEGORIES, or another extension's). */
     protected category: string;
     protected searching: boolean;
     protected searched: boolean;
@@ -58,6 +59,7 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     submitted(e: Event): void;
     categoryItems(): ItemList<Category>;
     categories(): JSX.Element;
+    selectedCategory(): Category | undefined;
     hint(): JSX.Element;
     empty(): JSX.Element;
     moreButton(): JSX.Element;
@@ -105,4 +107,3 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     showMore(): void;
     checkCompat(names: string[], mine: number): void;
 }
-export {};

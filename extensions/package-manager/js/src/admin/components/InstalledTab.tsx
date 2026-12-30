@@ -3,6 +3,7 @@ import Component, { type ComponentAttrs } from 'flarum/common/Component';
 import Button from 'flarum/common/components/Button';
 import Icon from 'flarum/common/components/Icon';
 import Link from 'flarum/common/components/Link';
+import Placeholder from 'flarum/common/components/Placeholder';
 import humanTime from 'flarum/common/helpers/humanTime';
 import classList from 'flarum/common/utils/classList';
 import ItemList from 'flarum/common/utils/ItemList';
@@ -14,7 +15,15 @@ import CorePanel from './CorePanel';
 
 type CheckAge = 'fresh' | 'recent' | 'overdue';
 
+export interface InstalledFilter {
+  label: Mithril.Children;
+  matches: (entry: Installed) => boolean;
+  empty?: Mithril.Children;
+}
+
 export interface InstalledTabAttrs extends ComponentAttrs {
+  activeFilter: string;
+  onfilter: (filter: string) => void;
   installed: Installed[];
   updates: Updates;
   checking: boolean;
@@ -35,8 +44,9 @@ export default class InstalledTab extends Component<InstalledTabAttrs> {
     items.add('check', this.checkLine(), 40);
     items.add('core', this.core(), 30);
 
-    if (this.updatable().length) items.add('updateAll', this.updateAll(), 20);
+    if (this.updatable(this.filtered()).length) items.add('updateAll', this.updateAll(), 20);
 
+    items.add('filter', this.libraryFilter(), 15);
     items.add('extensions', this.grid(), 10);
 
     return items;
@@ -53,9 +63,8 @@ export default class InstalledTab extends Component<InstalledTabAttrs> {
     );
   }
 
-  /** The extensions "Update all" would update. */
-  updatable(): Installed[] {
-    return this.attrs.installed.filter((e) => cardOffers(e).update);
+  updatable(packages = this.attrs.installed): Installed[] {
+    return packages.filter((entry) => cardOffers(entry).update);
   }
 
   coreHasUpdate(): boolean {
@@ -119,7 +128,7 @@ export default class InstalledTab extends Component<InstalledTabAttrs> {
 
   /** All in one run: two new versions can be impossible to install side by side, and only resolving them together finds out. */
   updateAll() {
-    const updatable = this.updatable();
+    const updatable = this.updatable(this.filtered());
     const names = updatable.map((e) => e.package);
 
     // Pinned ones need their requirement changed, which is asked for first.
@@ -177,12 +186,65 @@ export default class InstalledTab extends Component<InstalledTabAttrs> {
       .then((confirmed) => confirmed && this.attrs.onstart([e.package], 'remove'));
   }
 
+  filterItems(): ItemList<InstalledFilter> {
+    const items = new ItemList<InstalledFilter>();
+
+    items.add('libraries', {
+      label: app.translator.trans('flarum-extension-manager.admin.sections.discover.tabs.libraries'),
+      matches: (entry) => entry.library === true,
+      empty: app.translator.trans('flarum-extension-manager.admin.extensions.no_libraries'),
+    });
+
+    return items;
+  }
+
+  libraryFilter() {
+    return (
+      <div className="ExtensionManager-chips ExtensionManager-installedFilter">
+        {this.filterItems()
+          .toArray(true)
+          .map((filter) => (
+            <Button
+              key={filter.itemName}
+              className="Button Button--rounded Button--compact"
+              aria-pressed={this.attrs.activeFilter === filter.itemName ? 'true' : 'false'}
+              onclick={() => this.toggleFilter(filter.itemName)}
+            >
+              {filter.label}
+            </Button>
+          ))}
+      </div>
+    );
+  }
+
+  toggleFilter(filter: string): void {
+    this.attrs.onfilter(this.attrs.activeFilter === filter ? '' : filter);
+  }
+
+  activeFilter(): InstalledFilter | undefined {
+    return this.filterItems()
+      .toArray(true)
+      .find((item) => item.itemName === this.attrs.activeFilter);
+  }
+
+  filtered(): Installed[] {
+    const filter = this.activeFilter();
+
+    return filter ? this.attrs.installed.filter(filter.matches) : this.attrs.installed;
+  }
+
   sorted(): Installed[] {
-    return sortForGrid(this.attrs.installed);
+    return sortForGrid(this.filtered());
   }
 
   grid() {
-    return <div className="ExtensionManager-grid">{this.sorted().map((e) => this.card(e))}</div>;
+    const packages = this.sorted();
+
+    if (this.attrs.activeFilter && !packages.length) {
+      return <Placeholder text={this.activeFilter()?.empty ?? app.translator.trans('flarum-extension-manager.admin.extensions.no_packages')} />;
+    }
+
+    return <div className="ExtensionManager-grid">{packages.map((e) => this.card(e))}</div>;
   }
 
   card(e: Installed) {

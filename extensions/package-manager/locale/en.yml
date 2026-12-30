@@ -22,7 +22,7 @@ flarum-extension-manager:
     sections:
       discover:
         title: Find extensions
-        search: Search Packagist for a Flarum extension
+        search: Search Packagist
         search_button: Search
         hint: >-
           Flarum extensions published on Packagist, most widely used first. Abandoned ones only appear when you search.
@@ -30,19 +30,22 @@ flarum-extension-manager:
         # 2.0.0 and one on 2.1.0 get different answers, and saying which version
         # was used is what makes the badge checkable.
         against: "Checked against the Flarum {version} this forum runs."
-        no_match: "Nothing on Packagist matches “{query}”."
+        no_match: "No packages in this category match “{query}”."
         empty_results: >-
           Packagist returned nothing. That is unusual — it may be having a moment.
+        empty_libraries: No Flarum libraries are available to browse. Try searching by package name.
+        library_hint: Follow the package documentation for setup. Use Composer to remove a library.
         server_error: >-
           The search could not be run. Packagist may be unreachable from this server.
         show_more: Show more
         open_packagist: "{name} on Packagist"
         tabs:
           label: Show
-          all: All
+          all: All extensions
           themes: Themes
           languages: Languages
           widgets: Widgets
+          libraries: Libraries
         extension:
           downloads: "{count, plural, one {{formattedCount} download} other {{formattedCount} downloads}}"
           badges:
@@ -96,9 +99,9 @@ flarum-extension-manager:
       # sounds like maintenance, and this is maintenance.
       update: Update
       update_one: "Update {name}"
-      repin_confirm_title: "Update {count, plural, one {this extension} other {these # extensions}}?"
+      repin_confirm_title: "Update {count, plural, one {this package} other {these # packages}}?"
       repin_confirm: >-
-        {count, plural, one {The extension listed below is} other {The # extensions listed below are}} required at an exact version,
+        {count, plural, one {The package listed below is} other {The # packages listed below are}} required at an exact version,
         so composer.json will be changed to require the new {count, plural, one {version} other {versions}} before anything is downloaded.
         A rollback puts the requirement back too.
       remove: Remove
@@ -120,6 +123,8 @@ flarum-extension-manager:
       disabled: disabled
       version_unknown: version unknown
       library: Composer package
+      no_libraries: No libraries are installed directly.
+      no_packages: No installed packages match this filter.
       library_why: A library this forum requires in its own composer.json. It has no settings page, and the Extension Manager never offers to remove it.
       path_install: local checkout
       path_install_why: >-
@@ -134,9 +139,9 @@ flarum-extension-manager:
       # check knows the first and cannot know the second, and a badge that
       # overstates itself is one people stop reading.
       up_to_date: Everything checkable is up to date.
-      some_newer: "{count, plural, one {# extension has} other {# extensions have}} a newer version."
+      some_newer: "{count, plural, one {# package has} other {# packages have}} a newer version."
       core_newer: Flarum itself has a newer version.
-      some_newer_and_core: "{count, plural, one {# extension has} other {# extensions have}} a newer version. So does Flarum itself."
+      some_newer_and_core: "{count, plural, one {# package has} other {# packages have}} a newer version. So does Flarum itself."
       # {summary} is one of the four lines above; {when} is a time such as "2 hours ago".
       check_line: >-
         <b>{summary}</b> Checked {when}.{uncheckable, plural, =0 {} other { # could not be checked — no repository this forum knows about lists them.}}{tracking, plural, =0 {} other { # track a branch, so there is no version to compare.}}
@@ -174,7 +179,7 @@ flarum-extension-manager:
         # number; "the upgrade would be refused" is the thing somebody needs to
         # know, and it is why the button is disabled.
         blocked: >-
-          {count, plural, one {# extension has} other {# extensions have}} no release that works with Flarum {version}, so
+          {count, plural, one {# package has} other {# packages have}} no release that works with Flarum {version}, so
           the upgrade would be refused. They are listed below.
         clear: "Every installed extension has a release that works with Flarum {version}."
         updating_too: >-
@@ -461,11 +466,7 @@ flarum-extension-manager:
       done: "{count, plural, =0 {Nothing needed removing.} one {Removed # item, freeing {size}.} other {Removed # items, freeing {size}.}}"
       failed: The Extension Manager could not read its rollback copies.
 
-    # The host tab's PHP diagnosis. Three faults, three fixes: proc_open
-    # disabled, no command-line PHP found (usually open_basedir), or one found
-    # that fails to run. And always the reminder that the PHP somebody tests
-    # over SSH is configured separately from the website's. The server sends
-    # these keys, relative to admin.
+    # The server sends these keys relative to admin.
     host:
       title: This host
       # Read out for each row's status icon.
@@ -488,8 +489,8 @@ flarum-extension-manager:
         seconds the first time, about {warm} once the cache is warm), and
         private Git repositories need a GitHub token or a Composer repository,
         because git cannot run here.
-      in_process_fix_ini: "To run Composer in its own process instead, ask your host to remove proc_open from disable_functions. The setting comes from {ini}, or from the PHP settings of this site in your hosting panel."
-      in_process_fix: To run Composer in its own process instead, ask your host to remove proc_open from disable_functions for this site.
+      in_process_fix_ini: "To run Composer in its own process instead, ask your host to remove {functions} from disable_functions. The setting comes from {ini}, or from the PHP settings of this site in your hosting panel."
+      in_process_fix: To run Composer in its own process instead, ask your host to remove {functions} from disable_functions for this site.
       in_process_no_php: >-
         No command-line PHP was found to start a separate process with (the PHP
         row below says why). Fixing that moves Composer back into its own
@@ -523,7 +524,7 @@ flarum-extension-manager:
       git_needed_token: "Add a GitHub token under Sources so Composer reads these through GitHub's API instead: {urls}"
       git_needed_git: "These can only be read with git. Serve their packages from a Composer repository (Packagist, Private Packagist or Satis) instead, or remove the source: {urls}"
       ssh_differs: >-
-        If proc_open and PHP work when you test them over SSH, that is expected:
+        If these checks pass over SSH, that is expected:
         the PHP you use over SSH is a different program, configured separately
         from the PHP that runs your website. What matters here is the website's.
       php_found: "Command-line PHP: {path} {version}"
@@ -600,7 +601,7 @@ flarum-extension-manager:
       abandoned_no_replacement: "{package} is abandoned, and no replacement is named."
       abandoned_replaced: "{package} is abandoned; use {replacement} instead."
       advice_memory: "Ask your host to raise memory_limit for this site (256 MB is plenty), or update fewer extensions at once."
-      advice_time: "Composer keeps what it downloads, so pressing Update again later often gets further. If it keeps stopping, ask your host to raise max_execution_time for this site (120 seconds is plenty), or to allow proc_open so Composer can run in its own process."
+      advice_time: "Composer keeps what it downloads, so pressing Update again later often gets further. If it keeps stopping, ask your host to raise max_execution_time for this site (120 seconds is plenty), or to enable the process functions listed under This host."
       after_update_cut_off: "{command} was started, but the update was interrupted before its result was known. It isn't started again."
       after_update_failed: "{command} failed. The update is still in place."
       after_update_none: "No other extension has anything left to run."

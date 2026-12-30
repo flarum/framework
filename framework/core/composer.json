@@ -96,6 +96,7 @@
         "symfony/translation-contracts": "^2.5.3 || ^3.3",
         "symfony/webhook": "^7.4.27",
         "symfony/yaml": "^7.4.23",
+        "vlucas/phpdotenv": "^5.6.1",
         "wikimedia/less.php": "^5.4"
     },
     "require-dev": {
@@ -103,7 +104,7 @@
         "symfony/var-dumper": "^7.4"
     },
     "conflict": {
-        "flarum/tags": "<2.1.0-beta.5",
+        "flarum/tags": "<2.1.2",
         "fof/pwa": "<2.1.0"
     },
     "autoload": {

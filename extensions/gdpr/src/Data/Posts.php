@@ -17,7 +17,6 @@ use Flarum\Queue\AbstractJob;
 use Flarum\Search\Job\IndexJob;
 use Flarum\Search\SearchManager;
 use Illuminate\Contracts\Queue\Queue;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
 use Psr\Log\LoggerInterface;
@@ -69,15 +68,9 @@ class Posts extends Type
         // when a post is deleted, so note which discussions to update.
         $discussionIds = (clone $posts)->distinct()->pluck('discussion_id')->all();
 
-        // Deleting by primary key keeps the delete from locking the rest of the
-        // notifications table, which has no index on its subject.
-        Notification::query()
+        Notification::deleteMatching(Notification::query()
             ->whereSubjectModel(Post::class)
-            ->whereIn('subject_id', (clone $posts)->select('id'))
-            ->select('id')
-            ->chunkById(1000, function (Collection $notifications): void {
-                Notification::query()->whereKey($notifications->modelKeys())->delete();
-            });
+            ->whereIn('subject_id', (clone $posts)->select('id')));
 
         $posts->delete();
 

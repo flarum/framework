@@ -23,6 +23,12 @@ return [
                 resolve(Flarum\Forum\Content\Discussion::class)($document, $request);
 
                 resolve(Flarum\Frontend\Content\Assets::class)->forFrontend('embed')($document, $request);
+
+                // The layout prints these; an embed shows only the discussion.
+                $forum = $document->getForumApiDocument();
+                $forum['data']['attributes']['headerHtml'] = null;
+                $forum['data']['attributes']['footerHtml'] = null;
+                $document->setForumApiDocument($forum);
             }
         ),
 

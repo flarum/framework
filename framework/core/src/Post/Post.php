@@ -110,7 +110,7 @@ class Post extends AbstractModel
         static::deleted(function (self $post): void {
             $post->raise(new Deleted($post));
 
-            Notification::whereSubject($post)->delete();
+            Notification::deleteMatching(Notification::whereSubject($post));
         });
 
         static::addGlobalScope(new RegisteredTypesScope);

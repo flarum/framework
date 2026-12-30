@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Api\Controller;
 
+use Composer\InstalledVersions;
 use Flarum\Extension\ExtensionManager;
 use Flarum\ExtensionManager\Discover\Packagist;
 use Flarum\Http\RequestUtil;
@@ -54,7 +55,9 @@ class DiscoverController implements RequestHandlerInterface
          * Packagist isn't injected: building it can fetch the abandoned list, which
          * only an admin's request may cause.
          */
-        $found = resolve(Packagist::class)->search($query, 12, $page, (string) ($params['category'] ?? ''));
+        $category = (string) ($params['category'] ?? '');
+        $packagist = resolve(Packagist::class);
+        $found = $packagist->search($query, 12, $page, $category);
 
         /*
          * Marked rather than filtered out. Somebody searching for an
@@ -66,6 +69,15 @@ class DiscoverController implements RequestHandlerInterface
 
         foreach ($this->extensions->getExtensions() as $extension) {
             $installed[$extension->name] = true;
+        }
+
+        if ($packagist->packageType($category) !== 'flarum-extension') {
+            foreach (InstalledVersions::getInstalledPackages() as $package) {
+                if (InstalledVersions::isInstalled($package, includeDevRequirements: false)
+                    && InstalledVersions::getVersion($package) !== null) {
+                    $installed[$package] = true;
+                }
+            }
         }
 
         foreach ($found['results'] as $i => $row) {

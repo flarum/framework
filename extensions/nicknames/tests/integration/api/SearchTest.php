@@ -64,14 +64,41 @@ class SearchTest extends TestCase
         $this->assertSame(['doeful', 'jd123'], $this->search('doe'));
     }
 
+    #[Test]
+    public function matches_on_the_listing_itself_and_selects_only_ids(): void
+    {
+        $db = $this->database();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+
+        $this->assertSame(['doeful', 'jd123'], $this->search('doe', ['page' => ['total' => 0]]));
+
+        $db->disableQueryLog();
+
+        $matching = array_values(array_filter(
+            array_map(strtolower(...), array_column($db->getQueryLog(), 'query')),
+            fn (string $sql) => str_contains($sql, 'like')
+        ));
+
+        $this->assertCount(1, $matching);
+        $this->assertStringNotContainsString('*', $matching[0]);
+        $this->assertStringNotContainsString(' in (select ', $matching[0]);
+    }
+
+    #[Test]
+    public function other_filters_still_apply_to_both_names(): void
+    {
+        $this->assertSame([], $this->search('doe', ['filter' => ['email' => 'bob@machine.local']]));
+    }
+
     /**
      * @return string[]
      */
-    private function search(string $q): array
+    private function search(string $q, array $params = []): array
     {
         $response = $this->send(
             $this->request('GET', '/api/users', ['authenticatedAs' => 1])
-                ->withQueryParams(['filter' => ['q' => $q]])
+                ->withQueryParams(array_replace_recursive(['filter' => ['q' => $q]], $params))
         );
 
         $body = (string) $response->getBody();

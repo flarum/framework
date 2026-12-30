@@ -351,9 +351,9 @@ class Document implements Renderable
         // <link rel="stylesheet">), so anything that must be in effect *before*
         // first paint — preconnect hints, and anything pushed to $preHead by
         // content callbacks (e.g. the inline data-theme script) — precedes it.
-        // Everything else — extension head content, JS preloads, meta tags,
-        // polyfills — comes after so it doesn't delay paint and so user
-        // overrides like custom <style> blocks correctly win the cascade.
+        // Everything else — extension head content, JS preloads, meta tags —
+        // comes after so it doesn't delay paint and so user overrides like
+        // custom <style> blocks correctly win the cascade.
         $head = $this->makePreconnects();
         $head = array_merge($head, array_values($this->preHead));
 
@@ -380,21 +380,7 @@ class Document implements Renderable
             return '<meta name="'.e($name).'" content="'.e($content).'">';
         }, $this->meta, array_keys($this->meta)));
 
-        $head[] = $this->makeXsltStandIn();
-
         return implode("\n", array_merge($head, array_values($this->head)));
-    }
-
-    /**
-     * JavaScript compiled before 2.1.2 creates an XSLTProcessor as it loads, and stays in use after an
-     * update until the cache is cleared. In browsers without XSLT that would stop the forum from
-     * booting, so they get one that previews plain text.
-     *
-     * @todo Remove in 2.2.
-     */
-    private function makeXsltStandIn(): string
-    {
-        return '<script>try{new XSLTProcessor}catch(e){window.XSLTProcessor=class{importStylesheet(){}setParameter(){}transformToFragment(x,d){const f=d.createDocumentFragment();f.append(x.documentElement.textContent);return f}}}</script>';
     }
 
     protected function makeJs(): string

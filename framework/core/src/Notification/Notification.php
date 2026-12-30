@@ -14,6 +14,7 @@ use Flarum\Database\AbstractModel;
 use Flarum\Notification\Blueprint\BlueprintInterface;
 use Flarum\User\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Arr;
@@ -73,6 +74,15 @@ class Notification extends AbstractModel
     public function read(): void
     {
         $this->read_at = Carbon::now();
+    }
+
+    /** @param Builder<self> $query */
+    public static function deleteMatching(Builder $query): void
+    {
+        // Deleting by primary key keeps subject scans from locking unrelated notifications.
+        $query->select('id')->chunkById(1000, function (Collection $notifications): void {
+            static::query()->whereKey($notifications->modelKeys())->delete();
+        });
     }
 
     /**

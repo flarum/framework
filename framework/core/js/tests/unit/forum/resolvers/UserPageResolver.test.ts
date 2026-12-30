@@ -74,13 +74,17 @@ describe('UserPageResolver', () => {
     expect(window.history.state).toEqual({ scroll: 1 });
   });
 
-  test('follows a rename of the user shown', () => {
-    const fay = pushUser('10', 'fay', '10-fay');
+  test.each([
+    ['/u/10-fay', '10-fay'],
+    ['/u/10-fay:name', '10-fay:name'],
+    ['/u/10-fay%3aname', '10-fay:name'],
+  ])('follows a rename of the user shown at %s', (address, slug) => {
+    const fay = pushUser('10', 'fay', slug);
 
-    resolved(fay, '10-fay');
+    resolved(fay, slug);
     fay.pushAttributes({ slug: '10-faye' });
 
-    expect(render('/u/10-fay', '10-fay')).toBe('/u/10-faye');
+    expect(render(address, slug)).toBe('/u/10-faye');
   });
 
   test('corrects the address of other user routes', () => {

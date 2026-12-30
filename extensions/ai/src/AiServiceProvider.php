@@ -19,10 +19,10 @@ use Laravel\Ai\AiManager as BaseAiManager;
 use Laravel\Ai\AiServiceProvider as LaravelAiServiceProvider;
 
 /**
- * The Laravel AI SDK's own provider, without the parts that need
- * laravel/framework: its config file, which reads env(), and the publishing
- * and make:* commands it registers whenever it runs in a console, including
- * queue workers.
+ * The Laravel AI SDK's own provider, without its config file, which would take
+ * providers' keys and URLs from the server's environment, and without the
+ * publishing and make:* commands, which need laravel/framework and which it
+ * registers whenever it runs in a console, including queue workers.
  *
  * Its conversation store isn't bound. Its tables need a Flarum migration,
  * which comes with conversation support.

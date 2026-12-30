@@ -23,6 +23,7 @@ trait UsesTmpDir
             '/public',
             '/public/assets',
             '/storage',
+            '/storage/cache',
             '/storage/formatter',
             '/storage/locale',
             '/storage/sessions',
