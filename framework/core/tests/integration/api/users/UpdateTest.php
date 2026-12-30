@@ -823,25 +823,31 @@ class UpdateTest extends TestCase
         $this->assertEquals(200, $response->getStatusCode());
     }
 
-    #[Test]
-    public function admins_cant_demote_self()
+    public static function dataWithoutTheAdminGroup(): array
     {
-        $this->giveNormalUsersEditPerms();
+        return [
+            'no groups' => [['relationships' => ['groups' => ['data' => []]]]],
+            'null' => [['relationships' => ['groups' => ['data' => null]]]],
+            'the group only in a dotted key' => [[
+                'relationships.groups.data' => [['type' => 'groups', 'id' => '1']],
+                'relationships' => ['groups' => ['data' => []]],
+            ]],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('dataWithoutTheAdminGroup')]
+    public function admins_cant_demote_self(array $data)
+    {
         $response = $this->send(
             $this->request('PATCH', '/api/users/1', [
                 'authenticatedAs' => 1,
-                'json' => [
-                    'data' => [
-                        'relationships' => [
-                            'groups' => [
-                                'data' => []
-                            ]
-                        ],
-                    ]
-                ],
+                'json' => ['data' => $data],
             ])
         );
+
         $this->assertEquals(403, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertTrue(User::findOrFail(1)->isAdmin());
     }
 
     #[Test]
