@@ -80,6 +80,7 @@ class ComposerSteps implements Steps
         protected array $repin = [],
         /** @var (\Closure(): AbandonedList)|null */
         protected ?\Closure $abandonedList = null,
+        protected ?string $core = null,
     ) {
     }
 
@@ -506,6 +507,7 @@ class ComposerSteps implements Steps
             $this->requested,
             $this->mode,
             $this->abandonedList,
+            $this->core,
         );
     }
 

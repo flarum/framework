@@ -180,7 +180,7 @@ export default class CorePanel extends Component<CoreAttrs> {
     const blocked = this.blocked();
     const updating = p.updating || 0;
     const pending = (p.pending || []).length;
-    const overrides = p.overrides || [];
+    const warnings = this.warningItems(p);
 
     return (
       <div className="ExtensionManager-coreSummary">
@@ -189,23 +189,8 @@ export default class CorePanel extends Component<CoreAttrs> {
             {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked', { count: blocked, version: p.target })}
           </Alert>
         ) : null}
-        {/* A replaced core class can break the forum whatever its extension's requirement says. A warning, not a block. */}
-        {overrides.length ? (
-          <Alert type="warning" dismissible={false} className="ExtensionManager-coreOverrides">
-            {app.translator.trans('flarum-extension-manager.admin.updater.core.overrides', { count: overrides.length, version: p.target })}
-            <ul>
-              {overrides.map((o) => (
-                <li>
-                  <b>{o.package}</b>{' '}
-                  {app.translator.trans('flarum-extension-manager.admin.updater.core.row_overrides', {
-                    classes: <code>{o.classes.join(', ')}</code>,
-                  })}
-                </li>
-              ))}
-            </ul>
-          </Alert>
-        ) : null}
-        {blocked > 0 || overrides.length ? null : pending === 0 ? (
+        {keyedItems(warnings)}
+        {blocked > 0 || !warnings.isEmpty() ? null : pending === 0 ? (
           <Alert type="success" dismissible={false}>
             {app.translator.trans('flarum-extension-manager.admin.updater.core.clear', { version: p.target })}
           </Alert>
@@ -218,6 +203,60 @@ export default class CorePanel extends Component<CoreAttrs> {
           <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.checking', { count: pending })}</p>
         ) : null}
       </div>
+    );
+  }
+
+  /** What may stop or break the update without blocking it. With any of these, the pre-flight is no all-clear. */
+  warningItems(p: Preflight): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+    const heldBack = p.heldBack || [];
+    const overrides = p.overrides || [];
+
+    // Only Composer knows whether the newer Flarum refuses the older version.
+    if (heldBack.length) {
+      items.add(
+        'heldBack',
+        this.packagesWarning(
+          app.translator.trans('flarum-extension-manager.admin.updater.core.held_back', { count: heldBack.length, version: p.target }),
+          heldBack.map((h) => ({
+            package: h.package,
+            note: app.translator.trans('flarum-extension-manager.admin.updater.core.row_held_back', { constraint: <code>{h.constraint}</code> }),
+          }))
+        ),
+        20
+      );
+    }
+
+    // A replaced core class can break the forum whatever its extension's requirement says.
+    if (overrides.length) {
+      items.add(
+        'overrides',
+        this.packagesWarning(
+          app.translator.trans('flarum-extension-manager.admin.updater.core.overrides', { count: overrides.length, version: p.target }),
+          overrides.map((o) => ({
+            package: o.package,
+            note: app.translator.trans('flarum-extension-manager.admin.updater.core.row_overrides', { classes: <code>{o.classes.join(', ')}</code> }),
+          }))
+        ),
+        10
+      );
+    }
+
+    return items;
+  }
+
+  packagesWarning(intro: Mithril.Children, packages: { package: string; note: Mithril.Children }[]) {
+    return (
+      <Alert type="warning" dismissible={false} className="ExtensionManager-coreWarning">
+        {intro}
+        <ul>
+          {packages.map((p) => (
+            <li>
+              <b>{p.package}</b> {p.note}
+            </li>
+          ))}
+        </ul>
+      </Alert>
     );
   }
 

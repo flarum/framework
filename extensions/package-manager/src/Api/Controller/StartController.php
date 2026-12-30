@@ -166,7 +166,11 @@ class StartController implements RequestHandlerInterface
             throw new RefusedException($this->translator->trans('flarum-extension-manager.api.start.not_enough_memory'), 'not_enough_memory');
         }
 
-        $run = $this->starter->start($packages, $nightly !== null ? 'update' : $mode, $nightly ?? $this->repinFor($packages, $body, $mode), $actor);
+        $core = $nightly === null && $mode === 'update' && in_array('flarum/core', $packages, true)
+            ? $this->updates->newerCore($this->paths->base.'/composer.lock')
+            : null;
+
+        $run = $this->starter->start($packages, $nightly !== null ? 'update' : $mode, $nightly ?? $this->repinFor($packages, $body, $mode), $actor, $core['to'] ?? null);
 
         // A worker if there is one; the page keeps polling either way.
         $queued = $this->drivers->nudge($run->id);

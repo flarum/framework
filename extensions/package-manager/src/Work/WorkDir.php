@@ -101,8 +101,9 @@ class WorkDir
     /**
      * @param array<string,string> $repin package => the exact version its
      *        requirement should be raised to, for packages the site has pinned
+     * @param ?string $core see core()
      */
-    public function remember(array $packages, string $mode = 'update', array $repin = []): void
+    public function remember(array $packages, string $mode = 'update', array $repin = [], ?string $core = null): void
     {
         $path = $this->root().'/requested.json';
         $json = (string) json_encode([
@@ -116,6 +117,7 @@ class WorkDir
              * refreshed since.
              */
             'repin' => $repin,
+            'core' => $core,
         ]);
 
         if (@file_put_contents($path, $json) !== strlen($json)) {
@@ -170,6 +172,14 @@ class WorkDir
         }
 
         return $out;
+    }
+
+    /** The Flarum version the admin was offered, which the run has to reach or fail; null when it may stop short. */
+    public function core(): ?string
+    {
+        $core = $this->manifest()['core'] ?? null;
+
+        return is_string($core) && $core !== '' ? $core : null;
     }
 
     /** @return array<string,mixed> */

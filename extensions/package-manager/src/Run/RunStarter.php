@@ -47,9 +47,10 @@ class RunStarter
      * @param list<string> $packages
      * @param string $mode 'install', 'update' or 'remove'
      * @param array<string,string> $repin package => the version its requirement is raised to
+     * @param ?string $core the version Flarum itself has to reach, or the run fails
      * @throws RefusedException saying what is in the way
      */
-    public function start(array $packages, string $mode = 'update', array $repin = [], ?User $actor = null): Run
+    public function start(array $packages, string $mode = 'update', array $repin = [], ?User $actor = null, ?string $core = null): Run
     {
         // Without a name, Composer would update everything.
         if ($packages === [] || array_filter($packages, self::isPackageName(...)) !== $packages) {
@@ -60,10 +61,10 @@ class RunStarter
             throw new RefusedException($refusal, 'host_check_refused');
         }
 
-        $run = $this->locked(function () use ($packages, $mode, $repin, $actor): Run {
+        $run = $this->locked(function () use ($packages, $mode, $repin, $actor, $core): Run {
             $this->refuseUnlessClear();
 
-            return $this->create($packages, $mode, $repin, $actor);
+            return $this->create($packages, $mode, $repin, $actor, $core);
         });
 
         $this->announcer->announceEnded();
@@ -186,12 +187,12 @@ class RunStarter
      * @param list<string> $packages
      * @param array<string,string> $repin
      */
-    protected function create(array $packages, string $mode, array $repin, ?User $actor): Run
+    protected function create(array $packages, string $mode, array $repin, ?User $actor, ?string $core): Run
     {
         $id = 'r'.date('Ymd-His').'-'.bin2hex(random_bytes(3));
 
         $work = $this->workDir($id)->create();
-        $work->remember($packages, $mode, $repin);
+        $work->remember($packages, $mode, $repin, $core);
         (new RunActors($work->root()))->record(RunActors::STARTED, $actor?->id);
 
         return $this->runner->begin($id);

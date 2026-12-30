@@ -11,8 +11,11 @@ namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
+use Flarum\ExtensionManager\Work\ComposerSteps;
 use Flarum\ExtensionManager\Work\ComposerStepsFactory;
+use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Config;
 use Flarum\Foundation\Paths;
 use PHPUnit\Framework\TestCase;
@@ -57,6 +60,14 @@ final class NothingMovedTest extends TestCase
         $this->assertContains('caches', $this->finaliseItems());
     }
 
+    /** A worker that picks the run up later has only the work directory to go by. */
+    public function test_a_later_worker_gets_the_flarum_version_the_run_was_started_for(): void
+    {
+        (new WorkDir(EnglishTranslator::make(), $this->dir.'/storage', 'r1'))->remember(['flarum/core'], core: 'v2.1.2');
+
+        $this->assertSame('v2.1.2', (new \ReflectionProperty(ComposerSteps::class, 'core'))->getValue($this->steps()));
+    }
+
     /** @param list<array<string,string>> $changes */
     private function plan(array $changes): void
     {
@@ -66,12 +77,17 @@ final class NothingMovedTest extends TestCase
     /** @return list<string> */
     private function finaliseItems(): array
     {
+        return $this->steps()->itemsFor('finalise', Run::start('r1', time()));
+    }
+
+    private function steps(): Steps
+    {
         $paths = new Paths([
             'base' => $this->dir, 'public' => $this->dir.'/public',
             'storage' => $this->dir.'/storage', 'vendor' => $this->dir.'/vendor',
         ]);
 
         return (new ComposerStepsFactory(EnglishTranslator::make(), $paths, new Config(['url' => 'https://example.test']), new \GuzzleHttp\Client(), fn (): AbandonedList => new \Flarum\ExtensionManager\Discover\AbandonedList()))
-            ->for('r1')->itemsFor('finalise', Run::start('r1', time()));
+            ->for('r1');
     }
 }

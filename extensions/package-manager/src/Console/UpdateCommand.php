@@ -190,10 +190,21 @@ class UpdateCommand extends AbstractCommand
             return 1;
         }
 
+        // The run is held to the version the check names. --all takes the saved check as it is.
+        $checked = ! $all && in_array('flarum/core', $named, true) && ! $this->coreTracksABranch()
+            && ($this->updates->isStale() || $this->newerCore() === null);
+
+        if ($checked) {
+            $this->info('Checking for the newest Flarum first.');
+            $this->recheck();
+        }
+
         $repinner = new Repin($this->paths->base.'/composer.json', $this->updates);
         $pins = $repinner->pins($named);
 
-        if (array_diff_key($repinner->pinned($named), $pins) !== []) {
+        $stuck = array_diff_key($repinner->pinned($named), $pins);
+
+        if ($stuck !== [] && ! $checked) {
             /*
              * A pin with no newer version in the stored check. Straight
              * after a release the check still predates it, so --repin had
@@ -202,19 +213,20 @@ class UpdateCommand extends AbstractCommand
              * again before deciding; refuse if there is still nothing newer.
              */
             $this->info('The last check knows of nothing newer for '
-                .implode(', ', array_keys(array_diff_key($repinner->pinned($named), $pins))).', so checking again first.');
+                .implode(', ', array_keys($stuck)).', so checking again first.');
             $this->recheck();
             $pins = $repinner->pins($named);
+            $stuck = array_diff_key($repinner->pinned($named), $pins);
+        }
 
-            if (($stuck = array_diff_key($repinner->pinned($named), $pins)) !== []) {
-                foreach ($stuck as $package => $constraint) {
-                    $this->error("$package is pinned at $constraint and no newer version was found, so an update cannot move it.");
-                }
-
-                $this->error('Nothing was started.');
-
-                return 1;
+        if ($stuck !== []) {
+            foreach ($stuck as $package => $constraint) {
+                $this->error("$package is pinned at $constraint and no newer version was found, so an update cannot move it.");
             }
+
+            $this->error('Nothing was started.');
+
+            return 1;
         }
 
         $repin = [];
@@ -245,7 +257,9 @@ class UpdateCommand extends AbstractCommand
             }
         }
 
-        $run = $this->start($named, $repin);
+        // One extension that refuses the newer Flarum must not keep --all from updating the others.
+        $core = ! $all && in_array('flarum/core', $named, true) ? $this->newerCore() : null;
+        $run = $this->start($named, $repin, $core['to'] ?? null);
 
         if ($run === null) {
             return 1;
@@ -260,10 +274,10 @@ class UpdateCommand extends AbstractCommand
      * @param list<string> $packages
      * @param array<string,string> $repin
      */
-    protected function start(array $packages, array $repin): ?Run
+    protected function start(array $packages, array $repin, ?string $core = null): ?Run
     {
         try {
-            return $this->starter->start($packages, 'update', $repin);
+            return $this->starter->start($packages, 'update', $repin, core: $core);
         } catch (RefusedException $e) {
             $this->error($e->getMessage());
 
@@ -421,6 +435,12 @@ class UpdateCommand extends AbstractCommand
             }
         }
 
+        if ($run->state === Run::DONE && ($behind = $this->flarumStayedBehind($run)) !== null) {
+            $this->error($behind);
+
+            return 1;
+        }
+
         if ($run->state === Run::DONE && $this->movedNothing($run)) {
             /*
              * Green, and nothing changed. Whatever the reason — a dependency
@@ -536,6 +556,33 @@ class UpdateCommand extends AbstractCommand
         $this->info('Moving '.count($targets).' Flarum package(s) to '.reset($targets).': '.implode(', ', array_keys($targets)));
 
         return $this->pump($run);
+    }
+
+    /** @return array{from:string, to:string}|null */
+    protected function newerCore(): ?array
+    {
+        return $this->updates->newerCore($this->paths->base.'/composer.lock');
+    }
+
+    protected function coreTracksABranch(): bool
+    {
+        $lock = (array) json_decode((string) @file_get_contents($this->paths->base.'/composer.lock'), true);
+
+        return UpdateCheck::tracksABranch(array_column((array) ($lock['packages'] ?? []), 'version', 'name')['flarum/core'] ?? '');
+    }
+
+    protected function flarumStayedBehind(Run $run): ?string
+    {
+        $core = in_array('flarum/core', $this->runs->asked($run->id)['packages'], true) ? $this->newerCore() : null;
+        $held = (new WorkDir($this->translator, $this->paths->storage, $run->id))->core();
+
+        // A release found while the run was on its way isn't one it failed to reach.
+        if ($core === null || ($held !== null && $held !== $core['to'])) {
+            return null;
+        }
+
+        return "Flarum is on {$core['from']}, not {$core['to']}. "
+            .($held === null ? 'Run `php flarum extension-manager:update flarum/core` to see what holds it back.' : 'See the log above for why.');
     }
 
     /** An update whose plan was worked out and came to nothing. */

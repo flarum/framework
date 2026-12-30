@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Work;
 
+use Composer\Semver\Semver;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Plan\Change;
 use Flarum\ExtensionManager\Plan\LockDiff;
@@ -45,6 +46,8 @@ class Resolver
         protected string $mode,
         /** @var (\Closure(): AbandonedList)|null */
         protected ?\Closure $abandonedList = null,
+        /** The version Flarum has to reach, or null to take what Composer finds */
+        protected ?string $core = null,
     ) {
     }
 
@@ -66,7 +69,13 @@ class Resolver
         $after = $this->readJson($this->installPath.'/composer.lock');
 
         if ($result['code'] !== 0 && ! $this->removed($before, $after)) {
-            throw new RuntimeException($this->failure($result['output']));
+            throw new RuntimeException($this->failure($result['output'], $before));
+        }
+
+        $outOfReach = $this->coreOutOfReach();
+
+        if ($outOfReach !== null && $this->coreIn($before) === $this->coreIn($after)) {
+            throw new RuntimeException($this->failure($outOfReach, $before));
         }
 
         $diff = new LockDiff();
@@ -89,7 +98,9 @@ class Resolver
             'manifests' => SavedManifests::hashes($this->installPath),
         ]);
 
-        return $changes === [] ? $this->nothingChanged() : $this->describe($changes, $raised, $abandoned);
+        $note = $changes === [] ? $this->nothingChanged() : $this->describe($changes, $raised, $abandoned);
+
+        return $outOfReach === null ? $note : $note.'. '.$outOfReach;
     }
 
     protected function refuseIfGitIsNeeded(): void
@@ -113,8 +124,41 @@ class Resolver
             'remove' => ['remove', ...$this->requested, '--no-install', '--no-scripts', '--no-update-with-dependencies'],
             // Not `--with-all-dependencies`, which also moves the site's own
             // requirements: updating one extension moved 25 unrelated packages.
-            default => ['update', ...$this->requested, ...static::bundled($this->requested), '--with-dependencies', '--no-install'],
+            default => ['update', ...$this->requested, ...static::bundled($this->requested), '--with-dependencies', '--no-install', ...$this->coreVersion()],
         };
+    }
+
+    /**
+     * Without it, Composer leaves a Flarum that something holds back where it is
+     * and exits 0. With it, Composer refuses and names what is in the way.
+     * Exact, because `>=` lets a site that allows pre-releases jump to one instead.
+     *
+     * @return list<string>
+     */
+    protected function coreVersion(): array
+    {
+        return $this->core === null || $this->coreOutOfReach() !== null ? [] : ["--with=flarum/core:$this->core"];
+    }
+
+    /**
+     * Why composer.json rules out the version Flarum has to reach, or null. Composer
+     * refuses a `--with` outside it, and a forum on `~2.1.0` still gets its patches.
+     */
+    protected function coreOutOfReach(): ?string
+    {
+        $constraint = $this->readJson($this->installPath.'/composer.json')['require']['flarum/core'] ?? null;
+
+        if ($this->core === null || ! is_string($constraint) || Semver::satisfies($this->core, $constraint)) {
+            return null;
+        }
+
+        return $this->translator->trans('flarum-extension-manager.api.composer.core_out_of_reach', ['constraint' => $constraint, 'version' => $this->core]);
+    }
+
+    /** @param array<string,mixed> $lock */
+    protected function coreIn(array $lock): string
+    {
+        return array_column((array) ($lock['packages'] ?? []), 'version', 'name')['flarum/core'] ?? '?';
     }
 
     /**
@@ -186,13 +230,17 @@ class Resolver
         ));
     }
 
-    /** With Composer's own words: they say which constraint could not be satisfied. */
-    protected function failure(string $output): string
+    /**
+     * With Composer's own words: they say which constraint could not be satisfied.
+     *
+     * @param array<string,mixed> $before the lock the resolve started from
+     */
+    protected function failure(string $output, array $before): string
     {
         $blocked = static::blockedAsAbandoned($output);
 
         $why = $blocked === []
-            ? $this->translator->trans('flarum-extension-manager.api.composer.resolve_failed')
+            ? $this->unresolved($before)
             : $this->translator->trans('flarum-extension-manager.api.composer.abandoned_blocked', [
                 'count' => count($blocked),
                 'packages' => implode(', ', $blocked),
@@ -202,6 +250,19 @@ class Resolver
 
         // The error box doesn't wrap, so Composer's lines keep their exact text; this one is ours.
         return wordwrap($why, 80)."\n".$output;
+    }
+
+    /** @param array<string,mixed> $before */
+    protected function unresolved(array $before): string
+    {
+        if ($this->core === null) {
+            return $this->translator->trans('flarum-extension-manager.api.composer.resolve_failed');
+        }
+
+        return $this->translator->trans('flarum-extension-manager.api.composer.core_held_back', [
+            'installed' => $this->coreIn($before),
+            'version' => $this->core,
+        ]);
     }
 
     /**
