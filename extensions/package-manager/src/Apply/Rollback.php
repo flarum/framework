@@ -61,7 +61,7 @@ class Rollback
     /** @return list<string> those packages for the run's record, newest first */
     public function describe(): array
     {
-        return array_map(fn (Change $change): string => $change->describe($this->translator), array_reverse($this->changes()));
+        return array_map(fn (Change $change): string => $change->reversed()->describe($this->translator), array_reverse($this->changes()));
     }
 
     /**
@@ -161,7 +161,7 @@ class Rollback
                 default => throw new RuntimeException("Unknown change \"{$change->op}\" in the journal for {$change->package}"),
             };
 
-            $undone[] = $change->describe($this->translator);
+            $undone[] = $change->reversed()->describe($this->translator);
         }
 
         foreach ($this->restoreManifests() as $line) {

@@ -90,7 +90,8 @@ class ComposerStepsFactory implements StepsFactory
             $this->paths->storage,
             $this->siteUrl(),
             $workDir->repin(),
-            $this->abandonedList
+            $this->abandonedList,
+            $workDir->core()
         );
     }
 }

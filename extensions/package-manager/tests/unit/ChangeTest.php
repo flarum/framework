@@ -136,4 +136,19 @@ final class ChangeTest extends TestCase
 
         $this->assertSame('flarum/core 2.x-dev (aaaaaaa → bbbbbbb)', $change->describe(EnglishTranslator::make()));
     }
+
+    #[DataProvider('reversals')]
+    public function test_a_change_can_be_described_as_undone(Change $change, string $undone): void
+    {
+        $this->assertSame($undone, $change->reversed()->describe(EnglishTranslator::make()));
+    }
+
+    /** @return iterable<string,array{Change, string}> */
+    public static function reversals(): iterable
+    {
+        yield 'an update' => [new Change(Change::REPLACE, 'a/b', '1.0.0', '2.0.0'), 'a/b 2.0.0 → 1.0.0'];
+        yield 'a branch that moved' => [new Change(Change::REPLACE, 'a/b', '2.x-dev', '2.x-dev', 'aaaaaaaaa', 'bbbbbbbbb'), 'a/b 2.x-dev (bbbbbbb → aaaaaaa)'];
+        yield 'an install' => [new Change(Change::ADD, 'a/b', null, '1.0.0'), 'a/b 1.0.0 (removed)'];
+        yield 'a removal' => [new Change(Change::REMOVE, 'a/b', '1.0.0'), 'a/b 1.0.0 (new)'];
+    }
 }

@@ -65,6 +65,30 @@ class UpdatesTest extends TestCase
         ], $this->updates());
     }
 
+    #[Test]
+    public function an_update_of_flarum_says_what_composer_json_holds_back_and_has_to_reach_the_version_offered(): void
+    {
+        $base = $this->paths()->base;
+        $this->write($base.'/composer.json', ['require' => ['flarum/core' => '^2.0', 'flarum/tags' => '2.1.1']]);
+        $this->write($base.'/composer.lock', ['packages' => [
+            ['name' => 'flarum/core', 'type' => 'library', 'version' => 'v2.1.1'],
+            ['name' => 'flarum/tags', 'type' => 'flarum-extension', 'version' => 'v2.1.1', 'require' => ['flarum/core' => '^2.1.1']],
+        ]]);
+        $this->write($this->paths()->storage.'/extension-manager/updates.json', [
+            'checkedAt' => time(),
+            'updates' => ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2']],
+        ]);
+        $runs = $this->app()->getContainer()->make(RunStore::class);
+        $this->written[] = $runs->dir();
+
+        $preflight = $this->send($this->request('GET', '/api/extension-manager/core', ['authenticatedAs' => 1])->withQueryParams(['target' => 'v2.1.2']));
+        $start = $this->send($this->request('POST', '/api/extension-manager/update', ['authenticatedAs' => 1, 'json' => ['packages' => ['flarum/core']]]));
+
+        $this->assertSame([['package' => 'flarum/tags', 'constraint' => '2.1.1']], json_decode((string) $preflight->getBody(), true)['preflight']['heldBack']);
+        $this->assertSame(200, $start->getStatusCode(), (string) $start->getBody());
+        $this->assertSame('v2.1.2', json_decode((string) file_get_contents($runs->dir().'/'.$runs->latest()->id.'/requested.json'), true)['core']);
+    }
+
     /** The dashboard is where an admin lands after an update was put back with the Extension Manager closed. */
     #[Test]
     public function it_finishes_an_undo_that_still_has_its_database_changes_to_take_back(): void

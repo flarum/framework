@@ -146,6 +146,34 @@ describe('the core Update button', () => {
   });
 });
 
+describe('the core pre-flight', () => {
+  test('warns, instead of saying all is well, when composer.json keeps a bundled extension back', async () => {
+    const out = mq(CorePanel, { starting: false, checkedAt: 1, onbegin: () => {}, onnightly: () => {} });
+
+    calls[0].resolve({ current: '2.1.1', newest: { from: 'v2.1.1', to: 'v2.1.2' }, preflight: null });
+    await flush();
+    calls[1].resolve({
+      preflight: {
+        target: 'v2.1.2',
+        verdicts: [],
+        pending: [],
+        blocked: 0,
+        updating: 0,
+        heldBack: [{ package: 'flarum/tags', constraint: '2.1.1' }],
+      },
+    });
+    await flush();
+    out.redraw();
+
+    expect(out.find('.Alert--success')).toHaveLength(0);
+    expect(out.find('.Alert--warning')).toHaveLength(1);
+    out.should.contain('flarum/tags');
+    out.should.contain('2.1.1');
+    // Only Composer knows whether the newer Flarum refuses it.
+    expect(out.find('.ExtensionManager-coreHead .Button--primary')[0].disabled).toBe(false);
+  });
+});
+
 describe('the run panel', () => {
   test('asks before undoing a failed run, and says how many database changes go back', () => {
     const out = mq(RunPanel, {

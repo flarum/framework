@@ -192,6 +192,10 @@ flarum-extension-manager:
           If the update breaks the site it is put back. Check with the {count, plural, one {author} other {authors}} first,
           or remove {count, plural, one {it} other {them}} for the update; disabling is not enough, because Composer still loads the copy.
         row_overrides: "replaces {classes}"
+        held_back: >-
+          The site's composer.json keeps {count, plural, one {this package} other {these packages}} older than Flarum {version}, which can stop Flarum
+          itself from being updated. Change {count, plural, one {that requirement} other {those requirements}} first.
+        row_held_back: "is required at {constraint}"
         row_blocked: "no release for this Flarum — asks for {requires}"
         row_updating: "will update to {version}"
         row_unknown: could not be checked
@@ -620,6 +624,8 @@ flarum-extension-manager:
       core_db_failed: "Flarum's files were updated but its database could not be: {error}"
       core_db_failed_undone: "Flarum's files were updated but its database could not be ({error}), so the update was undone before the site could be left showing \"Update Flarum\"."
       core_db_unchanged: "the database still records Flarum {version} after migrating."
+      core_held_back: "Flarum is still on {installed}. Composer could not update it to {version}:"
+      core_out_of_reach: "The site's composer.json requires flarum/core at {constraint}, which does not allow {version}."
       core_moved: "Flarum moved from {from} to {to}, so its database was brought up to date straight away"
       core_same_version: "Flarum still records {version}, the version of its new code, so its database is brought up to date with the other migrations"
       downloaded: "Downloaded {package}"

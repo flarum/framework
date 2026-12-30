@@ -9,7 +9,11 @@
 
 namespace Flarum\ExtensionManager\Plan;
 
+use Composer\Semver\Constraint\Constraint;
+use Composer\Semver\Intervals;
+use Composer\Semver\VersionParser;
 use Flarum\ExtensionManager\Discover\Compatibility;
+use Flarum\ExtensionManager\Work\UpdateCheck;
 
 /**
  * What updating Flarum itself would do to the extensions already installed.
@@ -99,6 +103,43 @@ class CoreUpgrade
             'blocked' => count(array_filter($rows, fn (array $r): bool => $r['state'] === self::BLOCKED)),
             'updating' => count(array_filter($rows, fn (array $r): bool => $r['state'] === self::NEEDS_UPDATE)),
         ];
+    }
+
+    /**
+     * Flarum and its bundled extensions are released together, so a requirement
+     * that allows nothing as new as the target keeps that one behind. Whether
+     * the new Flarum then refuses it is for Composer to say.
+     *
+     * @param list<array<string,mixed>> $lockPackages composer.lock's packages
+     * @param array<string,mixed> $require composer.json's
+     * @return list<array{package:string, constraint:string}>
+     */
+    public function heldBack(array $lockPackages, array $require, string $target): array
+    {
+        $parser = new VersionParser();
+        $held = [];
+
+        foreach ($lockPackages as $package) {
+            $name = (string) ($package['name'] ?? '');
+            $constraint = $require[$name] ?? null;
+            $bundled = str_starts_with($name, 'flarum/') && ($package['type'] ?? '') === 'flarum-extension';
+
+            if ((! $bundled && $name !== 'flarum/core') || ! is_string($constraint) || UpdateCheck::tracksABranch($constraint)) {
+                continue;
+            }
+
+            try {
+                $allowed = Intervals::haveIntersections($parser->parseConstraints($constraint), new Constraint('>=', $parser->normalize($target)));
+            } catch (\UnexpectedValueException) {
+                continue;
+            }
+
+            if (! $allowed) {
+                $held[] = ['package' => $name, 'constraint' => $constraint];
+            }
+        }
+
+        return $held;
     }
 
     /**

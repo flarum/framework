@@ -88,6 +88,14 @@ final class RollbackManifestTest extends TestCase
         $this->assertFileExists($this->dir.'/install/vendor/acme/widget/old.php');
     }
 
+    public function test_what_was_undone_reads_from_the_version_it_left_to_the_one_it_went_back_to(): void
+    {
+        $this->applyOne();
+
+        $this->assertSame(['acme/widget 2.0.0 → 1.0.0'], $this->rollback()->describe());
+        $this->assertSame(['acme/widget 2.0.0 → 1.0.0'], $this->rollback()->run());
+    }
+
     public function test_composer_json_goes_back_too_when_an_install_changed_it(): void
     {
         // `composer require` edits composer.json as well as the lock, so an

@@ -121,6 +121,17 @@ class Change
         };
     }
 
+    public function reversed(): self
+    {
+        $op = match ($this->op) {
+            self::ADD => self::REMOVE,
+            self::REMOVE => self::ADD,
+            default => $this->op,
+        };
+
+        return new self($op, $this->package, $this->to, $this->from, $this->toRef, $this->fromRef);
+    }
+
     /** @return array<string,mixed> */
     public function toArray(): array
     {

@@ -385,19 +385,25 @@ class UpdateCheck
             $installed = $now[$name] ?? null;
 
             if ($installed === null
+                // A check saved before it moved to a branch still names a release.
+                || self::tracksABranch($installed)
                 || ! $rule->allows($name, (string) ($update['to'] ?? ''))
                 || ! self::coreRuns($now['flarum/core'] ?? null, is_string($update['core'] ?? null) ? $update['core'] : null)) {
                 continue;
             }
 
-            if (self::tracksABranch($installed)) {
-                $updates[$name] = $update;
-            } elseif ($this->isNewer((string) ($update['to'] ?? ''), $installed)) {
+            if ($this->isNewer((string) ($update['to'] ?? ''), $installed)) {
                 $updates[$name] = ['from' => $installed] + $update;
             }
         }
 
         return ['updates' => $updates] + $cached;
+    }
+
+    /** @return array{from:string, to:string}|null the newer release of Flarum itself, as current() has it */
+    public function newerCore(string $lockPath): ?array
+    {
+        return $this->current($lockPath)['updates']['flarum/core'] ?? null;
     }
 
     public function isStale(): bool

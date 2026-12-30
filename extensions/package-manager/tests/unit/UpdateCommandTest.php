@@ -351,6 +351,92 @@ final class UpdateCommandTest extends TestCase
         $this->assertStringNotContainsString('Done.', $tester->getDisplay());
     }
 
+    public function test_flarum_is_held_to_the_version_the_check_found(): void
+    {
+        $this->site(
+            require: ['flarum/core' => '^2.0'],
+            installed: ['flarum/core' => 'v2.1.1'],
+            updates: ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2']]
+        );
+
+        $this->runCommand(['packages' => ['flarum/core']]);
+
+        $this->assertSame('v2.1.2', $this->latestWork()->core());
+    }
+
+    public function test_a_check_that_knows_no_newer_flarum_is_made_again_first(): void
+    {
+        $this->site(require: ['flarum/core' => '^2.0'], installed: ['flarum/core' => 'v2.1.1']);
+
+        $this->runCommand(['packages' => ['flarum/core']], recheck: function (): void {
+            $this->writeCheck(['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2']]);
+        });
+
+        $this->assertSame('v2.1.2', $this->latestWork()->core());
+    }
+
+    /** One extension that refuses the newer Flarum must not keep `--all` from updating the others. */
+    public function test_all_updates_the_rest_but_says_when_flarum_stayed_behind(): void
+    {
+        $this->site(
+            require: ['flarum/core' => '^2.0', 'a/thing' => '^1.0'],
+            installed: ['flarum/core' => 'v2.1.1', 'a/thing' => '1.0.0'],
+            updates: ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2'], 'a/thing' => ['from' => '1.0.0', 'to' => '1.1.0']]
+        );
+
+        $tester = $this->runCommand(['--all' => true], ['plan' => ['work out the change']], planChanges: [['op' => 'replace', 'package' => 'a/thing', 'from' => '1.0.0', 'to' => '1.1.0']]);
+
+        $this->assertNull($this->latestWork()->core());
+        $this->assertSame(Run::DONE, $this->store()->latest()?->state);
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('Flarum is on v2.1.1, not v2.1.2', $tester->getDisplay());
+        $this->assertStringNotContainsString('Done.', $tester->getDisplay());
+    }
+
+    public function test_an_update_that_reaches_the_version_is_done_whatever_came_out_meanwhile(): void
+    {
+        $this->site(
+            require: ['flarum/core' => '^2.0'],
+            installed: ['flarum/core' => 'v2.1.2'],
+            updates: ['flarum/core' => ['from' => 'v2.1.2', 'to' => 'v2.1.3']]
+        );
+        $this->store()->save(Run::start('r20261230-120000-abcdef', time()));
+        (new WorkDir(EnglishTranslator::make(), $this->dir, 'r20261230-120000-abcdef'))->create()->remember(['flarum/core'], core: 'v2.1.2');
+
+        $tester = $this->runCommand(['--resume' => true]);
+
+        $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        $this->assertStringContainsString('Done.', $tester->getDisplay());
+    }
+
+    public function test_a_pinned_flarum_with_nothing_newer_is_checked_once(): void
+    {
+        $this->site(require: ['flarum/core' => '2.1.2'], installed: ['flarum/core' => 'v2.1.2']);
+        $checks = 0;
+
+        $tester = $this->runCommand(['packages' => ['flarum/core']], recheck: function () use (&$checks): void {
+            $checks++;
+        });
+
+        $this->assertSame(1, $checks);
+        $this->assertStringContainsString('no newer version was found', $tester->getDisplay());
+    }
+
+    /** The check still names the release after a forum has moved to the nightly build, which is not behind it. */
+    public function test_a_flarum_that_follows_a_branch_is_not_held_to_a_release(): void
+    {
+        $this->site(
+            require: ['flarum/core' => '2.x-dev'],
+            installed: ['flarum/core' => '2.x-dev'],
+            updates: ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2']]
+        );
+
+        $tester = $this->runCommand(['packages' => ['flarum/core']]);
+
+        $this->assertNull($this->latestWork()->core());
+        $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+    }
+
     // ── what it does ─────────────────────────────────────────────────────────
 
     /**
@@ -744,6 +830,11 @@ final class UpdateCommandTest extends TestCase
         }
 
         return new HostChecks(EnglishTranslator::make(), $container, array_combine(array_keys($this->checks), array_keys($this->checks)));
+    }
+
+    private function latestWork(): WorkDir
+    {
+        return new WorkDir(EnglishTranslator::make(), $this->dir, $this->store()->latest()->id ?? '');
     }
 
     private function store(): RunStore

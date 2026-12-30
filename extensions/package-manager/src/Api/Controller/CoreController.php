@@ -78,7 +78,11 @@ class CoreController implements RequestHandlerInterface
          *
          * Doing it here took 28 seconds against this dev forum's 58 extensions.
          */
-        $preflight = (new CoreUpgrade())->preflight($packages, $target);
+        $upgrade = new CoreUpgrade();
+        $preflight = $upgrade->preflight($packages, $target);
+
+        $json = (array) json_decode((string) @file_get_contents($this->paths->base.'/composer.json'), true);
+        $preflight['heldBack'] = $upgrade->heldBack($packages, (array) ($json['require'] ?? []), $target);
 
         // Extensions that replace part of Flarum: their `require` can say yes and still be wrong.
         $preflight['overrides'] = (new CoreOverrides())->find($packages, $this->paths->vendor);
@@ -107,8 +111,6 @@ class CoreController implements RequestHandlerInterface
          * so the panel read "This forum runs Flarum 2.0.0" above "Update
          * Flarum to v2.0.0" until the next check (ClaudiusH, 2026-10-09).
          */
-        $updates = $this->updates->current($this->paths->base.'/composer.lock')['updates'] ?? [];
-
-        return $updates['flarum/core'] ?? null;
+        return $this->updates->newerCore($this->paths->base.'/composer.lock');
     }
 }

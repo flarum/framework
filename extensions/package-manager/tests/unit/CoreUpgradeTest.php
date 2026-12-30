@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Plan\CoreUpgrade;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -180,5 +181,44 @@ final class CoreUpgradeTest extends TestCase
         $r = (new CoreUpgrade())->preflight([$this->ext('acme/a', '1.0.0', '^2.0')], '2.0.0-rc.8');
 
         $this->assertSame('ready', $r['verdicts'][0]['state']);
+    }
+
+    #[DataProvider('requirements')]
+    public function test_it_names_the_bundled_extensions_composer_json_holds_at_an_older_version(string $constraint, bool $held): void
+    {
+        $packages = [$this->ext('flarum/tags', 'v2.1.1', '^2.1.1')];
+
+        $this->assertSame(
+            $held ? [['package' => 'flarum/tags', 'constraint' => $constraint]] : [],
+            (new CoreUpgrade())->heldBack($packages, ['flarum/tags' => $constraint], 'v2.1.2')
+        );
+    }
+
+    /** @return iterable<string,array{string, bool}> */
+    public static function requirements(): iterable
+    {
+        yield 'an exact version' => ['2.1.1', true];
+        yield 'an exact version with a v' => ['v2.1.1', true];
+        yield 'a range that ends before it' => ['>=2.1 <2.1.2', true];
+        yield 'its release candidate' => ['2.1.2-RC1', true];
+        yield 'any version' => ['*', false];
+        yield 'a range that allows it' => ['^2.1.1', false];
+        yield 'the same version' => ['2.1.2', false];
+        yield 'a later release of that one extension' => ['2.1.2.1', false];
+        yield 'the development branch' => ['2.x-dev', false];
+        yield 'another branch' => ['dev-fix as 2.1.1', false];
+        yield 'not a constraint' => ['nonsense!', false];
+    }
+
+    public function test_only_flarum_and_its_bundled_extensions_are_expected_to_move_with_it(): void
+    {
+        $core = ['name' => 'flarum/core', 'version' => 'v2.1.1', 'type' => 'library'];
+        $library = ['name' => 'flarum/json-api-server', 'version' => '0.1.6', 'type' => 'library'];
+
+        $this->assertSame([['package' => 'flarum/core', 'constraint' => '2.1.1']], (new CoreUpgrade())->heldBack(
+            [$core, $library, $this->ext('acme/widget', '1.0.0', '^2.0')],
+            ['flarum/core' => '2.1.1', 'flarum/json-api-server' => '0.1.6', 'acme/widget' => '1.0.0'],
+            'v2.1.2'
+        ));
     }
 }

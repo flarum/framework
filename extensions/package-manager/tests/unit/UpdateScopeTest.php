@@ -68,6 +68,45 @@ final class UpdateScopeTest extends TestCase
         $this->assertSame(['update', 'flarum/core', 'a/one', 'flarum/*', '--with-dependencies', '--no-install'], $this->composer->ran);
     }
 
+    /** Composer exits 0 without moving a Flarum that something holds back. Asked for that version by name, it refuses and says why. */
+    public function test_an_update_of_flarum_asks_for_the_version_that_was_offered(): void
+    {
+        $this->plan(['require' => ['flarum/core' => '^2.0']], ['flarum/core'], 'v2.1.2');
+
+        $this->assertSame(['update', 'flarum/core', 'flarum/*', '--with-dependencies', '--no-install', '--with=flarum/core:v2.1.2'], $this->composer->ran);
+    }
+
+    public function test_a_flarum_that_cannot_reach_that_version_stops_the_run_and_says_why(): void
+    {
+        $why = 'flarum/core v2.1.2 conflicts with flarum/tags v2.1.1.';
+
+        try {
+            $this->plan(['require' => ['flarum/core' => '^2.0', 'flarum/tags' => '2.1.1']], ['flarum/core'], 'v2.1.2', ['code' => 2, 'output' => $why]);
+            $this->fail('The run went on without updating Flarum.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Flarum is still on v2.1.1', $e->getMessage());
+            $this->assertStringContainsString('v2.1.2', $e->getMessage());
+            $this->assertStringContainsString($why, $e->getMessage());
+        }
+    }
+
+    /** Composer refuses a `--with` outside the requirement, which would keep 2.1.3 from this forum once 2.2.0 is out. */
+    public function test_a_forum_kept_on_one_minor_version_still_gets_its_patches(): void
+    {
+        $note = $this->plan(['require' => ['flarum/core' => '~2.1.0']], ['flarum/core'], 'v2.2.0', moveCoreTo: 'v2.1.3');
+
+        $this->assertNotContains('--with=flarum/core:v2.2.0', $this->composer->ran);
+        $this->assertStringContainsString('v2.1.1 → v2.1.3', $note);
+        $this->assertStringContainsString('requires flarum/core at ~2.1.0, which does not allow v2.2.0', $note);
+    }
+
+    public function test_a_flarum_its_own_requirement_keeps_in_place_stops_the_run(): void
+    {
+        $this->expectExceptionMessage('requires flarum/core at 2.1.1, which does not allow v2.1.2');
+
+        $this->plan(['require' => ['flarum/core' => '2.1.1']], ['flarum/core'], 'v2.1.2');
+    }
+
     /**
      * A forum gets a fix to how Flarum is updated only by updating this
      * extension first, so a release can't require the Flarum it ships with.
@@ -151,14 +190,16 @@ final class UpdateScopeTest extends TestCase
         return (new PinnedRequirements(EnglishTranslator::make(), $this->dir.'/composer.json', $requested))->whyNothingMoved();
     }
 
-    /** The plan phase of an update Composer finds nothing to do for. */
-    private function plan(array $composerJson, array $requested): string
+    /** The plan phase of an update that changes nothing, or that Composer refuses with $answer. */
+    private function plan(array $composerJson, array $requested, ?string $core = null, array $answer = ['code' => 0, 'output' => ''], ?string $moveCoreTo = null): string
     {
         file_put_contents($this->dir.'/composer.json', json_encode($composerJson));
-        file_put_contents($this->dir.'/composer.lock', '{"packages":[]}');
+        file_put_contents($this->dir.'/composer.lock', '{"packages":[{"name":"flarum/core","version":"v2.1.1"}]}');
         $translator = EnglishTranslator::make();
         $journal = new Journal($translator, $this->dir.'/journal.jsonl');
         $this->composer = new RecordingComposer($translator, $this->dir, __FILE__, $this->dir.'/home');
+        $this->composer->answer = $answer;
+        $this->composer->moveCoreTo = $moveCoreTo;
 
         return (string) (new ComposerSteps(
             $translator,
@@ -170,15 +211,21 @@ final class UpdateScopeTest extends TestCase
             $journal,
             new \GuzzleHttp\Client(),
             $requested,
+            core: $core,
         ))->doItem('plan', 'work out what changes', Run::start('r1', time()));
     }
 }
 
-/** Succeeds without changing the lock, and keeps what it was asked. */
+/** Gives its answer, moves nothing but Flarum itself, and keeps what it was asked. */
 class RecordingComposer extends ComposerRunner
 {
     /** @var list<string> */
     public array $ran = [];
+
+    /** @var array{code:int, output:string} */
+    public array $answer;
+
+    public ?string $moveCoreTo = null;
 
     public function inProcess(): bool
     {
@@ -189,6 +236,12 @@ class RecordingComposer extends ComposerRunner
     {
         $this->ran = $args;
 
-        return ['code' => 0, 'output' => ''];
+        if ($this->moveCoreTo !== null) {
+            file_put_contents($this->installPath.'/composer.lock', json_encode(['packages' => [
+                ['name' => 'flarum/core', 'version' => $this->moveCoreTo, 'dist' => ['type' => 'zip', 'url' => 'https://example.test/core.zip']],
+            ]]));
+        }
+
+        return $this->answer;
     }
 }
