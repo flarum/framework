@@ -193,6 +193,7 @@ flarum-extension-manager:
           or remove {count, plural, one {it} other {them}} for the update; disabling is not enough, because Composer still loads the copy.
         row_overrides: "replaces {classes}"
         row_blocked: "no release for this Flarum — asks for {requires}"
+        row_refused: "no release for this Flarum — it refuses {versions}"
         row_updating: "will update to {version}"
         row_unknown: could not be checked
         nightly:

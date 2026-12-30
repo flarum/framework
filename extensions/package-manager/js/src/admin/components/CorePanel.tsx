@@ -236,7 +236,9 @@ export default class CorePanel extends Component<CoreAttrs> {
             <code>{r.package}</code>
             <span className="ExtensionManager-coreState">
               {r.state === 'blocked'
-                ? app.translator.trans('flarum-extension-manager.admin.updater.core.row_blocked', { requires: r.requires || '?' })
+                ? r.refused
+                  ? app.translator.trans('flarum-extension-manager.admin.updater.core.row_refused', { versions: r.refused })
+                  : app.translator.trans('flarum-extension-manager.admin.updater.core.row_blocked', { requires: r.requires || '?' })
                 : r.state === 'needs-update'
                   ? app.translator.trans('flarum-extension-manager.admin.updater.core.row_updating', { version: r.to || '?' })
                   : app.translator.trans('flarum-extension-manager.admin.updater.core.row_unknown')}
@@ -344,7 +346,11 @@ export default class CorePanel extends Component<CoreAttrs> {
       const v = verdicts[r.package];
       if (!v) return;
 
-      if (v.compatible === true) {
+      if (r.refused && v.version && v.version.replace(/^v/, '') === r.installed.replace(/^v/, '')) {
+        // The newer Flarum refuses the installed release, and there is none after it.
+        r.state = 'blocked';
+      } else if (v.compatible === true) {
+        r.refused = undefined;
         r.state = 'needs-update';
         r.to = v.version;
       } else if (v.compatible === false) {

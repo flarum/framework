@@ -158,6 +158,10 @@ class StartController implements RequestHandlerInterface
             $this->refuseReplaced($packages);
         }
 
+        if ($mode === 'update' && in_array('flarum/core', $packages, true)) {
+            $packages = array_values(array_unique([...$packages, ...$this->updates->refusedByNewerCore($this->paths->base.'/composer.lock')]));
+        }
+
         if ($mode === 'remove' && ($refusal = $this->cannotRemove($packages)) !== null) {
             throw new RefusedException($refusal, 'cannot_remove_package');
         }

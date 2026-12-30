@@ -78,14 +78,17 @@ class CoreController implements RequestHandlerInterface
          *
          * Doing it here took 28 seconds against this dev forum's 58 extensions.
          */
-        $preflight = (new CoreUpgrade())->preflight($packages, $target);
+        $newest = $this->newestCore();
+        // Known only for the release the last check found, which is the one the screen asks about.
+        $conflict = ltrim((string) ($newest['to'] ?? ''), 'v') === ltrim($target, 'v') ? (array) ($newest['conflict'] ?? []) : [];
+        $preflight = (new CoreUpgrade())->preflight($packages, $target, $conflict);
 
         // Extensions that replace part of Flarum: their `require` can say yes and still be wrong.
         $preflight['overrides'] = (new CoreOverrides())->find($packages, $this->paths->vendor);
 
         return new JsonResponse([
             'current' => $current,
-            'newest' => $this->newestCore(),
+            'newest' => $newest,
             'preflight' => $preflight,
         ]);
     }

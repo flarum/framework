@@ -202,6 +202,24 @@ final class UpdateCommandTest extends TestCase
         $this->assertSame($old, file_get_contents($this->dir.'/composer.lock'));
     }
 
+    /** Named alone, core would be refused by Composer: it conflicts with the Tags that stays. */
+    public function test_updating_core_takes_along_what_it_conflicts_with(): void
+    {
+        $this->site(require: ['flarum/core' => '^2.1', 'flarum/tags' => '^2.1', 'flarum/flags' => '^2.1'], installed: ['flarum/core' => 'v2.1.1', 'flarum/tags' => 'v2.1.1', 'flarum/flags' => 'v2.1.1']);
+        file_put_contents($this->dir.'/extension-manager/updates.json', json_encode(['checkedAt' => time(), 'updates' => [
+            'flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2', 'conflict' => ['flarum/tags' => '<2.1.2']],
+        ]]));
+
+        foreach ([['packages' => ['flarum/core']], ['--all' => true]] as $input) {
+            $tester = $this->runCommand($input, ['plan' => ['work out the change']]);
+
+            $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+            $this->assertStringContainsString('Updating flarum/core, flarum/tags', $tester->getDisplay());
+            $asked = json_decode((string) file_get_contents($this->dir.'/extension-manager/runs/'.$this->store()->latest()->id.'/requested.json'), true);
+            $this->assertSame(['flarum/core', 'flarum/tags'], $asked['packages']);
+        }
+    }
+
     /**
      * A failure the run caught has put the manifests back already. A
      * composer.json edited after that (a repository added, which leaves the

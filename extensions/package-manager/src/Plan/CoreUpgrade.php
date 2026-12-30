@@ -9,6 +9,7 @@
 
 namespace Flarum\ExtensionManager\Plan;
 
+use Composer\Semver\Semver;
 use Flarum\ExtensionManager\Discover\Compatibility;
 
 /**
@@ -47,9 +48,10 @@ class CoreUpgrade
     /**
      * @param list<array<string,mixed>> $lockPackages composer.lock's packages
      * @param string $target the core version being considered, e.g. 2.1.0
+     * @param array<string,string> $conflict what that core lists under `conflict`: package => refused versions
      * @return array{target:string, verdicts:list<array<string,mixed>>, pending:list<string>, blocked:int, updating:int}
      */
-    public function preflight(array $lockPackages, string $target): array
+    public function preflight(array $lockPackages, string $target, array $conflict = []): array
     {
         $compat = new Compatibility($target);
         $verdicts = [];
@@ -63,8 +65,10 @@ class CoreUpgrade
             $name = (string) ($package['name'] ?? '');
             $installed = (string) ($package['version'] ?? '');
             $constraint = $package['require']['flarum/core'] ?? null;
+            $refused = self::refuses($conflict[$name] ?? null, $installed);
 
-            if (is_string($constraint) && $compat->admitsCore($constraint)) {
+            // Both have to agree: the extension can accept a core that refuses it.
+            if (! $refused && is_string($constraint) && $compat->admitsCore($constraint)) {
                 $verdicts[$name] = [
                     'package' => $name,
                     'installed' => $installed,
@@ -87,7 +91,7 @@ class CoreUpgrade
                 'state' => self::UNKNOWN,
                 'requires' => is_string($constraint) ? $constraint : null,
                 'to' => null,
-            ];
+            ] + ($refused ? ['refused' => $conflict[$name]] : []);
         }
 
         $rows = $this->worstFirst(array_values($verdicts));
@@ -99,6 +103,20 @@ class CoreUpgrade
             'blocked' => count(array_filter($rows, fn (array $r): bool => $r['state'] === self::BLOCKED)),
             'updating' => count(array_filter($rows, fn (array $r): bool => $r['state'] === self::NEEDS_UPDATE)),
         ];
+    }
+
+    /** Whether a core's `conflict` names this installed version. A branch has no version to compare. */
+    public static function refuses(?string $versions, string $installed): bool
+    {
+        if ($versions === null || $installed === '' || str_starts_with($installed, 'dev-')) {
+            return false;
+        }
+
+        try {
+            return Semver::satisfies($installed, $versions);
+        } catch (\UnexpectedValueException) {
+            return false;
+        }
     }
 
     /**
@@ -117,7 +135,10 @@ class CoreUpgrade
                 continue;
             }
 
-            if (($verdict['compatible'] ?? null) === true) {
+            if (($verdict['compatible'] ?? null) === true && self::refuses($row['refused'] ?? null, (string) ($verdict['version'] ?? ''))) {
+                // Its newest release is one the core refuses as well.
+                $rows[$i]['state'] = self::BLOCKED;
+            } elseif (($verdict['compatible'] ?? null) === true) {
                 $rows[$i]['state'] = self::NEEDS_UPDATE;
                 $rows[$i]['to'] = $verdict['version'] ?? null;
                 $rows[$i]['stability'] = $verdict['stability'] ?? null;

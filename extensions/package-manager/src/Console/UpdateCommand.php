@@ -145,6 +145,15 @@ class UpdateCommand extends AbstractCommand
             }
         }
 
+        if (in_array('flarum/core', $named, true)) {
+            $along = array_values(array_diff($this->updates->refusedByNewerCore($this->paths->base.'/composer.lock'), $named));
+
+            if ($along !== []) {
+                $this->info('The newer Flarum does not work with the installed version of '.implode(', ', $along).', so that is updated with it.');
+                $named = [...$named, ...$along];
+            }
+        }
+
         if ($named === []) {
             $this->error('Name at least one package as vendor/name, or pass --all.');
 

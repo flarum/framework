@@ -596,6 +596,44 @@ final class UpdateCheckTest extends TestCase
         $this->assertSame(['1.2.0' => '^2.2', '1.1.0' => '^2.2', '0.8.0' => '0.8.0'], $core);
     }
 
+    public function test_p2_carries_what_each_version_conflicts_with(): void
+    {
+        [, , , $conflicts] = UpdateCheck::readP2([
+            ['version' => 'v2.1.2', 'conflict' => ['flarum/tags' => '<2.1.2', 'fof/pwa' => '<2.1.0']],
+            ['version' => 'v2.1.1', 'conflict' => ['flarum/tags' => '<2.1.0-beta.5']],
+            ['version' => 'v2.1.0'],
+            ['version' => 'v2.0.2', 'conflict' => '__unset'],
+        ]);
+
+        $this->assertSame(['flarum/tags' => '<2.1.2', 'fof/pwa' => '<2.1.0'], $conflicts['v2.1.2']);
+        $this->assertSame(['flarum/tags' => '<2.1.0-beta.5'], $conflicts['v2.1.0']);
+        $this->assertArrayNotHasKey('v2.0.2', $conflicts);
+    }
+
+    /** Flarum 2.1.2 refused flarum/tags 2.1.1, whose own update needed Flarum 2.1.2. */
+    public function test_the_check_keeps_what_has_to_move_with_a_newer_core(): void
+    {
+        $http = $this->packagist(['flarum/core' => [
+            ['version' => 'v2.1.2', 'conflict' => ['flarum/tags' => '<2.1.2', 'fof/pwa' => '<2.1.0', 'acme/absent' => '*']],
+            ['version' => 'v2.1.1', 'conflict' => '__unset'],
+        ], 'flarum/tags' => [
+            ['version' => 'v2.1.2', 'require' => ['flarum/core' => '^2.1.2']],
+            ['version' => 'v2.1.1', 'require' => ['flarum/core' => '^2.1.1']],
+        ], 'fof/pwa' => [['version' => '2.1.5', 'require' => ['flarum/core' => '^2.1']]]]);
+        $installed = ['flarum/core' => 'v2.1.1', 'flarum/tags' => 'v2.1.1', 'fof/pwa' => '2.1.5'];
+        $base = $this->site(['require' => array_fill_keys(array_keys($installed), '^2.0')], $installed);
+
+        $check = new UpdateCheck($this->cache, $http);
+        $found = $check->refresh($installed)['updates'];
+
+        $this->assertArrayNotHasKey('flarum/tags', $found, 'not offered by itself: it needs the newer core');
+        $this->assertSame(['flarum/tags'], $check->refusedByNewerCore($base.'/composer.lock'));
+
+        // Moved: nothing is left to take along.
+        $after = $this->site(['require' => ['flarum/core' => '^2.0']], ['flarum/core' => 'v2.1.2', 'flarum/tags' => 'v2.1.2']);
+        $this->assertSame([], $check->refusedByNewerCore($after.'/composer.lock'));
+    }
+
     /** A check saved before the rule, or before minimum-stability was raised, stops offering it. */
     public function test_a_saved_release_candidate_is_no_longer_offered_to_a_stable_forum(): void
     {

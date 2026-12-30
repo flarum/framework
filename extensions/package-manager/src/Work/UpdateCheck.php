@@ -14,6 +14,7 @@ use Flarum\ExtensionManager\Config\JsonFile;
 use Flarum\ExtensionManager\Config\Repositories;
 use Flarum\ExtensionManager\Config\StabilityRule;
 use Flarum\ExtensionManager\Discover\Compatibility;
+use Flarum\ExtensionManager\Plan\CoreUpgrade;
 use Flarum\Locale\TranslatorInterface;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
@@ -51,6 +52,9 @@ class UpdateCheck
 
     /** @var array<string,array<string,string>> package => version => its flarum/core constraint */
     protected array $coreRequires = [];
+
+    /** @var array<string,array<string,string>> flarum/core version => package => the versions of it which that core refuses */
+    protected array $coreConflicts = [];
 
     /** When the check in progress has to stop asking, if it has a budget. */
     protected ?float $deadline = null;
@@ -207,6 +211,11 @@ class UpdateCheck
                 // Kept so a saved check can be held against the core installed when it is read.
                 if (isset($this->coreRequires[$name][$newest])) {
                     $result['updates'][$name]['core'] = $this->coreRequires[$name][$newest];
+                }
+
+                // Kept for refusedByNewerCore(): what has to move together with Flarum.
+                if ($name === 'flarum/core' && isset($this->coreConflicts[$newest])) {
+                    $result['updates'][$name]['conflict'] = $this->coreConflicts[$newest];
                 }
 
                 // "What does this update give me?" (ClaudiusH, 2026-10-09). A
@@ -457,6 +466,38 @@ class UpdateCheck
         return end($candidates) ?: null;
     }
 
+    /**
+     * The installed packages which the newer Flarum lists under `conflict`.
+     *
+     * They have to be named in the same run. Composer moves only what it is
+     * asked to move, so it refuses core while one of them stays; and their own
+     * update is not offered first, because it needs the newer core. Flarum
+     * 2.1.2 and flarum/tags 2.1.1 each waited for the other.
+     *
+     * @return list<string>
+     */
+    public function refusedByNewerCore(string $lockPath): array
+    {
+        $conflicts = (array) ($this->current($lockPath)['updates']['flarum/core']['conflict'] ?? []);
+
+        if ($conflicts === []) {
+            return [];
+        }
+
+        $lock = (array) json_decode((string) @file_get_contents($lockPath), true);
+        $refused = [];
+
+        foreach (array_merge((array) ($lock['packages'] ?? []), (array) ($lock['packages-dev'] ?? [])) as $package) {
+            $name = (string) ($package['name'] ?? '');
+
+            if (CoreUpgrade::refuses($conflicts[$name] ?? null, (string) ($package['version'] ?? ''))) {
+                $refused[] = $name;
+            }
+        }
+
+        return $refused;
+    }
+
     protected function runsOn(string $name, string $version, ?string $core): bool
     {
         return self::coreRuns($core, $this->coreRequires[$name][$version] ?? null);
@@ -534,9 +575,13 @@ class UpdateCheck
             return false;
         }
 
-        [$list, $notes, $core] = self::readP2($versions);
+        [$list, $notes, $core, $conflicts] = self::readP2($versions);
         $this->releaseNotes[$name] = $notes;
         $this->coreRequires[$name] = $core;
+
+        if ($name === 'flarum/core') {
+            $this->coreConflicts = $conflicts;
+        }
 
         return $list;
     }
@@ -554,14 +599,15 @@ class UpdateCheck
      * name Packagist read from the repository.
      *
      * @param list<array<string,mixed>> $entries
-     * @return array{0: list<string>, 1: array<string,string>, 2: array<string,string>} versions,
-     *         release links, and each version's flarum/core constraint
+     * @return array{0: list<string>, 1: array<string,string>, 2: array<string,string>, 3: array<string,array<string,string>>} versions,
+     *         release links, each version's flarum/core constraint, and what each version conflicts with
      */
     public static function readP2(array $entries): array
     {
         $versions = [];
         $notes = [];
         $core = [];
+        $conflicts = [];
         $current = [];
 
         foreach ($entries as $entry) {
@@ -588,6 +634,10 @@ class UpdateCheck
                 $core[$version] = $needs === 'self.version' ? $version : $needs;
             }
 
+            if (($refuses = array_filter((array) ($current['conflict'] ?? []), is_string(...))) !== []) {
+                $conflicts[$version] = str_replace('self.version', $version, $refuses);
+            }
+
             $url = self::releaseUrl((string) ($current['source']['url'] ?? ''), $version);
 
             if ($url !== null) {
@@ -595,7 +645,7 @@ class UpdateCheck
             }
         }
 
-        return [$versions, $notes, $core];
+        return [$versions, $notes, $core, $conflicts];
     }
 
     /**

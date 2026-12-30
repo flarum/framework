@@ -52,6 +52,42 @@ final class CoreUpgradeTest extends TestCase
         $this->assertSame(['ready', 'ready'], array_column($r['verdicts'], 'state'));
     }
 
+    /** Tags 2.1.1 says it runs on 2.1.2, and Flarum 2.1.2 says it doesn't run with Tags 2.1.1. */
+    public function test_an_extension_the_new_core_refuses_moves_with_it(): void
+    {
+        $core = new CoreUpgrade();
+        $r = $core->preflight([
+            $this->ext('flarum/tags', 'v2.1.1', '^2.1.1'),
+            $this->ext('flarum/flags', 'v2.1.1', '^2.1.1'),
+        ], '2.1.2', ['flarum/tags' => '<2.1.2']);
+
+        $this->assertSame(['flarum/tags'], $r['pending']);
+
+        $after = $core->merge($r['verdicts'], ['flarum/tags' => ['compatible' => true, 'version' => 'v2.1.2', 'stability' => 'stable']]);
+        $states = array_column($after['verdicts'], 'state', 'package');
+        $this->assertSame(['flarum/tags' => 'needs-update', 'flarum/flags' => 'ready'], $states);
+    }
+
+    public function test_it_blocks_when_the_newest_release_is_refused_too(): void
+    {
+        $core = new CoreUpgrade();
+        $r = $core->preflight([$this->ext('acme/pwa', '2.0.4', '^2.0')], '2.1.2', ['acme/pwa' => '<2.1.0']);
+        $after = $core->merge($r['verdicts'], ['acme/pwa' => ['compatible' => true, 'version' => '2.0.4', 'stability' => 'stable']]);
+
+        $this->assertSame(1, $after['blocked']);
+        $this->assertSame('<2.1.0', $after['verdicts'][0]['refused']);
+    }
+
+    public function test_a_core_refuses_by_version_and_never_a_branch(): void
+    {
+        $this->assertTrue(CoreUpgrade::refuses('<2.1.2', 'v2.1.1'));
+        $this->assertFalse(CoreUpgrade::refuses('<2.1.2', 'v2.1.2'));
+        $this->assertFalse(CoreUpgrade::refuses('<2.1.2', 'v2.1.2-beta.1'), "as Composer reads it: a prerelease isn't below its release");
+        $this->assertFalse(CoreUpgrade::refuses('<2.1.2', 'dev-main'));
+        $this->assertFalse(CoreUpgrade::refuses(null, 'v2.1.1'));
+        $this->assertFalse(CoreUpgrade::refuses('not a version', 'v2.1.1'));
+    }
+
     public function test_extensions_that_do_not_fit_are_handed_back_to_be_asked_about(): void
     {
         $r = (new CoreUpgrade())->preflight([

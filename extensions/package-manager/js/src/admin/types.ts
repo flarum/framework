@@ -172,6 +172,8 @@ export interface CoreRow {
   state: CoreRowState;
   requires: string | null;
   to: string | null;
+  /** The versions of it that the newer Flarum refuses, when the installed one is among them. */
+  refused?: string;
 }
 
 export interface CoreOverride {
