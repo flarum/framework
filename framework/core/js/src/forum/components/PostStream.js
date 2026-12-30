@@ -829,7 +829,8 @@ export default class PostStream extends Component {
 
     const $item = this.$settlingTargetItem();
 
-    return !!$item?.length && top >= $(document).height() - $(window).height() - 1 && top < this.targetScrollTop($item) - 1;
+    // Not $(window).height(), which stays the same when a phone's browser hides its toolbar.
+    return !!$item?.length && top >= $(document).height() - window.innerHeight - 1 && top < this.targetScrollTop($item) - 1;
   }
 
   /**
