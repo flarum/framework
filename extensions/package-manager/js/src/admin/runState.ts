@@ -169,7 +169,8 @@ export function isExactPin(constraint: string | null | undefined): boolean {
   if (!constraint) return false;
   if (/[\^~*|]|\s-\s/.test(constraint)) return false;
 
-  return /^(==?\s*)?v?\d+\.\d+\.\d+/.test(constraint);
+  // One version, as Composer reads it: not a wildcard (`2.x`), nor a branch (`2.x-dev`).
+  return /^(==?\s*)?v?\d+(\.\d+)*(?![\w.-]*(x|dev)\b)/.test(constraint);
 }
 
 /**

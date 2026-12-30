@@ -235,13 +235,15 @@ final class UpdateCommandTest extends TestCase
      *
      * @param array<string,mixed>|null $saved the saved check, null for none
      */
-    #[TestWith([['checkedAt' => 1700000000, 'updates' => []], 'knows of nothing newer for flarum/core'])]
-    #[TestWith([null, 'knows of nothing newer for flarum/core'])]
-    #[TestWith([['checkedAt' => 1700000000, 'updates' => ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2']]], 'is no longer fresh'])]
-    public function test_updating_core_checks_again_when_the_saved_check_does_not_know_the_newer_one(?array $saved, string $says): void
+    #[TestWith([['updates' => []]])]
+    #[TestWith([null])]
+    #[TestWith([['checkedAt' => 1700000000, 'updates' => ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2', 'conflict' => []]]]])]
+    // Saved by a version of the Extension Manager that didn't keep `conflict`.
+    #[TestWith([['updates' => ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2']]]])]
+    public function test_updating_core_checks_again_when_the_saved_check_does_not_know_the_newer_one(?array $saved): void
     {
         $this->siteBeforeANewerCore(['flarum/core' => '^2.1', 'flarum/tags' => '^2.1', 'flarum/flags' => '^2.1']);
-        $saved === null ? unlink($this->dir.'/extension-manager/updates.json') : file_put_contents($this->dir.'/extension-manager/updates.json', json_encode($saved));
+        $saved === null ? unlink($this->dir.'/extension-manager/updates.json') : file_put_contents($this->dir.'/extension-manager/updates.json', json_encode($saved + ['checkedAt' => time()]));
         $rechecked = 0;
 
         $tester = $this->runCommand(['packages' => ['flarum/core']], recheck: function () use (&$rechecked): void {
@@ -250,7 +252,7 @@ final class UpdateCommandTest extends TestCase
         });
 
         $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
-        $this->assertStringContainsString("The last check $says, so checking again first.", $this->oneLine($tester));
+        $this->assertStringContainsString('The last check may be out of date, so checking again first.', $this->oneLine($tester));
         $this->assertSame(1, $rechecked);
         $this->assertSame(['flarum/core', 'flarum/tags'], $this->latestWork()->requested());
     }
@@ -268,53 +270,79 @@ final class UpdateCommandTest extends TestCase
         $this->assertSame(['flarum/core'], $this->latestWork()->requested());
     }
 
-    public function test_a_requirement_that_only_a_person_can_change_is_named(): void
+    /**
+     * The newest Flarum isn't the only one: with a range, Composer can find an
+     * older one that is still newer than the installed one.
+     */
+    #[TestWith(['>=2.1.0 <2.1.2', 'v2.1.2', 'which leaves out v2.1.2. That has to be changed by hand.'])]
+    #[TestWith(['^2.1', null, 'There is no release of flarum/tags yet that works with the newer Flarum.'])]
+    public function test_a_ranged_core_is_started_whatever_keeps_it_from_the_newest_release(string $tags, ?string $along, string $reason): void
     {
-        $this->siteBeforeANewerCore(['flarum/core' => '^2.1', 'flarum/tags' => '>=2.1.0 <2.1.2', 'flarum/flags' => '^2.1']);
+        $this->siteBeforeANewerCore(['flarum/core' => '^2.1', 'flarum/tags' => $tags, 'flarum/flags' => '^2.1']);
+        $rechecked = 0;
+        $check = function () use (&$rechecked, $along): void {
+            $rechecked++;
+            $this->writeCheck($this->newerCore($along));
+        };
+        $check();
+
+        $tester = $this->runCommand(['packages' => ['flarum/core']], recheck: $check);
+
+        $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        $this->assertSame(2, $rechecked, 'asked again: composer.json or the releases can have changed since');
+        $this->assertStringContainsString($reason, $this->oneLine($tester));
+        $this->assertSame(['flarum/core', 'flarum/tags'], $this->latestWork()->requested());
+        $this->assertSame([], $this->latestWork()->repin());
+    }
+
+    /** Raising its pin would only make Composer refuse, and without that it can't move at all. */
+    public function test_a_pinned_core_that_cannot_move_is_refused_with_the_reason(): void
+    {
+        $this->siteBeforeANewerCore(['flarum/core' => 'v2.1.1', 'flarum/tags' => '>=2.1.0 <2.1.2', 'flarum/flags' => '^2.1']);
         $this->writeCheck($this->newerCore());
 
-        $tester = $this->runCommand(['packages' => ['flarum/core'], '--repin' => true]);
+        $tester = $this->runCommand(['packages' => ['flarum/core'], '--repin' => true], recheck: fn (): null => null);
 
         $this->assertSame(1, $tester->getStatusCode());
         $this->assertStringContainsString('composer.json requires flarum/tags at >=2.1.0 <2.1.2, which leaves out v2.1.2.', $this->oneLine($tester));
-        $this->assertStringContainsString('has to be changed by hand', $this->oneLine($tester));
         $this->assertNull($this->store()->latest(), 'Nothing may be started.');
     }
 
-    /** Asked again first: a release can have appeared since the last check. */
-    public function test_a_package_without_a_release_for_the_newer_core_is_named(): void
+    /**
+     * A nightly --all goes on updating the rest while something keeps Flarum
+     * where it is. A pin on a package it was never asked for is one more such thing.
+     */
+    #[TestWith(['^2.1', 'v2.1.1', [], 'Pass --repin to raise it.'])]
+    #[TestWith(['^2.1', '~2.1.0 <2.1.2', [], 'That has to be changed by hand.'])]
+    #[TestWith(['v2.1.1', '~2.1.0 <2.1.2', ['--repin' => true], 'That has to be changed by hand.'])]
+    public function test_all_leaves_out_flarum_when_it_cannot_move(string $core, string $tags, array $options, string $says): void
     {
-        $this->siteBeforeANewerCore(['flarum/core' => '^2.1', 'flarum/tags' => 'v2.1.1', 'flarum/flags' => '^2.1']);
-        $none = array_replace_recursive($this->newerCore(), ['flarum/core' => ['along' => ['flarum/tags' => null]]]);
-        $this->writeCheck($none);
-        $rechecked = 0;
-
-        $tester = $this->runCommand(['packages' => ['flarum/core']], recheck: function () use (&$rechecked): void {
-            $rechecked++;
-        });
-
-        $this->assertSame([1, 1], [$rechecked, $tester->getStatusCode()]);
-        $this->assertStringContainsString('There is no release of flarum/tags yet that works with the newer Flarum.', $this->oneLine($tester));
-        $this->assertStringNotContainsString('pinned', $tester->getDisplay());
-        $this->assertNull($this->store()->latest(), 'Nothing may be started.');
-    }
-
-    /** A nightly --all goes on updating the rest while something keeps Flarum where it is. */
-    public function test_all_leaves_out_flarum_when_it_cannot_move(): void
-    {
-        $this->siteBeforeANewerCore(['flarum/core' => 'v2.1.1', 'flarum/tags' => '~2.1.0 <2.1.2', 'flarum/flags' => '^2.1']);
+        $this->siteBeforeANewerCore(['flarum/core' => $core, 'flarum/tags' => $tags, 'flarum/flags' => '^2.1']);
         $this->writeCheck($this->newerCore() + ['flarum/flags' => ['from' => 'v2.1.1', 'to' => 'v2.1.2']]);
 
-        $tester = $this->runCommand(['--all' => true, '--repin' => true]);
+        $tester = $this->runCommand(['--all' => true] + $options, recheck: fn (): null => null);
 
         $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
-        $this->assertStringContainsString('has to be changed by hand', $this->oneLine($tester));
+        $this->assertStringContainsString($says, $this->oneLine($tester));
         $this->assertSame(['flarum/flags'], $this->latestWork()->requested());
         $this->assertSame([], $this->latestWork()->repin());
     }
 
+    public function test_all_keeps_flarum_when_the_check_knows_an_older_release_it_can_move_to(): void
+    {
+        $this->siteBeforeANewerCore(['flarum/core' => '^2.1', 'flarum/tags' => 'v2.1.1', 'flarum/flags' => '^2.1']);
+        $this->writeCheck(array_replace_recursive($this->newerCore(), ['flarum/core' => ['older' => 'v2.1.1.1']]));
+
+        $tester = $this->runCommand(['--all' => true], recheck: fn (): null => null);
+
+        $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        $this->assertSame(['flarum/core', 'flarum/tags'], $this->latestWork()->requested());
+    }
+
     /** A worker killed after Composer wrote the new lock leaves one that says core and Tags have moved. */
-    public function test_what_moves_with_core_is_read_from_the_lock_a_cut_off_run_gets_back(): void
+    #[TestWith([['packages' => ['flarum/core']]])]
+    #[TestWith([['--all' => true]])]
+    public function test_what_moves_with_core_is_read_from_the_lock_a_cut_off_run_gets_back(array $input): void
     {
         $this->siteBeforeANewerCore(['flarum/core' => '^2.1', 'flarum/tags' => '^2.1', 'flarum/flags' => '^2.1']);
         $this->writeCheck($this->newerCore());
@@ -324,7 +352,7 @@ final class UpdateCommandTest extends TestCase
         touch($this->dir.'/composer.lock', time() - 60);
         $this->store()->save(Run::start('r-failed', time() - 120)->enteredPhase('apply', time() - 30)->failed('the worker stopped', 'queue worker', time() - 30, 'failed'));
 
-        $tester = $this->runCommand(['packages' => ['flarum/core']]);
+        $tester = $this->runCommand($input);
 
         $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
         $this->assertSame(['flarum/core', 'flarum/tags'], $this->latestWork()->requested());
@@ -826,9 +854,9 @@ final class UpdateCommandTest extends TestCase
     }
 
     /** @return array<string,array<string,mixed>> what the check finds once a Flarum that refuses the installed Tags is out */
-    private function newerCore(): array
+    private function newerCore(?string $along = 'v2.1.2'): array
     {
-        return ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2', 'conflict' => ['flarum/tags' => '<2.1.2'], 'along' => ['flarum/tags' => 'v2.1.2']]];
+        return ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2', 'conflict' => ['flarum/tags' => '<2.1.2'], 'along' => ['flarum/tags' => $along]]];
     }
 
     private function latestWork(): WorkDir

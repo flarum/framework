@@ -56,9 +56,11 @@ class FlarumUpdateTest extends TestCase
     #[TestWith(['=2.1.1', 'require', true])]
     #[TestWith(['>=2.1.0 <2.1.2', 'require', false])]
     #[TestWith(['v2.1.1', 'require-dev', false])]
-    public function the_preflight_names_the_requirement_that_holds_a_refused_extension(string $requirement, string $section, bool $repin): void
+    // Could not be asked about, so there is nothing to raise it to.
+    #[TestWith(['v2.1.1', 'require', false, []])]
+    public function the_preflight_names_the_requirement_that_holds_a_refused_extension(string $requirement, string $section, bool $repin, array $along = ['flarum/tags' => 'v2.1.2']): void
     {
-        $this->forum([]);
+        $this->forum([], along: $along);
         $this->write($this->paths()->base.'/composer.json', [$section => ['flarum/tags' => $requirement]]);
 
         $preflight = $this->preflight('v2.1.2');
@@ -108,8 +110,11 @@ class FlarumUpdateTest extends TestCase
         $this->assertSame(['flarum/core' => '2.x-dev', 'flarum/flags' => '2.x-dev'], $work->repin());
     }
 
-    /** @param array<string,string> $require */
-    protected function forum(array $require, string $refused = 'flarum/tags'): void
+    /**
+     * @param array<string,string> $require
+     * @param array<string,string> $along
+     */
+    protected function forum(array $require, string $refused = 'flarum/tags', array $along = ['flarum/tags' => 'v2.1.2']): void
     {
         $base = $this->paths()->base;
 
@@ -120,7 +125,7 @@ class FlarumUpdateTest extends TestCase
             ['library', 'flarum-extension', 'flarum-extension']
         )]);
         $this->write($this->paths()->storage.'/extension-manager/updates.json', ['checkedAt' => time(), 'updates' => [
-            'flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2', 'conflict' => [$refused => '<2.1.2'], 'along' => [$refused => 'v2.1.2']],
+            'flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2', 'conflict' => [$refused => '<2.1.2'], 'along' => $along],
         ]]);
     }
 

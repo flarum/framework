@@ -155,6 +155,7 @@ final class RepinTest extends TestCase
     #[TestWith(['v2.1.1', 'v2.1.2'])]
     #[TestWith(['=2.1.1', '2.1.2'])]
     #[TestWith(['=v2.1.1', 'v2.1.2'])]
+    #[TestWith(['=2.1', '2.1.2'])]
     #[TestWith(['v2.1.1', null, 'require-dev'])]
     #[TestWith(['>=2.1.0 <2.1.2', null])]
     #[TestWith(['~2.1.0 !=2.1.2', null, 'require-dev'])]

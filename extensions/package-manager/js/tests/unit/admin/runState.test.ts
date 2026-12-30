@@ -189,14 +189,14 @@ describe('grid ordering', () => {
 
 describe('a requirement that admits exactly one version', () => {
   it('recognises an exact pin', () => {
-    for (const c of ['3.5.1', 'v0.3.1', '1.0.0', '2.14.3', '=3.5.1', '== v3.5.1']) {
+    for (const c of ['3.5.1', 'v0.3.1', '1.0.0', '2.14.3', '=3.5.1', '== v3.5.1', '=3.5', '2.0.0-beta.4']) {
       expect(isExactPin(c)).toBe(true);
     }
   });
 
   /* A range genuinely can be already-newest; rewriting it changes a decision. */
   it('leaves a range alone', () => {
-    for (const c of ['^3.5', '~3.5.1', '*', '>=3.0 <4.0', '^2.0.0-beta.4', 'dev-main']) {
+    for (const c of ['^3.5', '~3.5.1', '*', '>=3.0 <4.0', '^2.0.0-beta.4', 'dev-main', '3.x', '3.5.x-dev', '12.x-dev']) {
       expect(isExactPin(c)).toBe(false);
     }
   });

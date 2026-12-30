@@ -172,6 +172,8 @@ flarum-extension-manager:
           If the site does not work afterwards, everything is put back.
         # Shown until the pre-flight answers; the Update button waits for it.
         preflight: "Checking which of your extensions work with Flarum {version}…"
+        # In its place when the last check was made by a version that did not keep that.
+        check_first: "Check for updates again first, with the button above. The last check does not say which of your extensions Flarum {version} works with."
         failed: >-
           The Extension Manager could not work out what upgrading Flarum would involve. Nothing
           has changed.
@@ -183,7 +185,7 @@ flarum-extension-manager:
           the upgrade would be refused. They are listed below.
         # These can move, but only once composer.json lets them.
         blocked_held: >-
-          What composer.json requires of {count, plural, one {# package} other {# packages}} leaves out the release that works with
+          What composer.json requires of {count, plural, one {# package} other {# packages}} allows no version that works with
           Flarum {version}, so the upgrade would be refused. Change {count, plural, one {that requirement} other {those requirements}} in composer.json.
         # Follows blocked_held where the command can do that. {command} is set as code.
         held_repin: "Or run {command} on the command line, which does that and updates Flarum."

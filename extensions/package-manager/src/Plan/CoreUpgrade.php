@@ -39,7 +39,7 @@ class CoreUpgrade
     /** A newer release of this extension declares support; it comes along. */
     public const NEEDS_UPDATE = 'needs-update';
 
-    /** Nothing published declares support. This is what would stop the upgrade. */
+    /** No release works with it, or composer.json leaves out the one that does. This is what would stop the upgrade. */
     public const BLOCKED = 'blocked';
 
     /** Not on Packagist, or installed from a local path. Unknowable from here. */

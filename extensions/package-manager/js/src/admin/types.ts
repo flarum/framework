@@ -196,7 +196,8 @@ export interface Preflight {
 
 export interface CorePayload {
   current: string;
-  newest: { from: string; to: string } | null;
+  /** Without `conflict`, the check was saved by a version that didn't keep what that Flarum refuses. */
+  newest: { from: string; to: string; conflict?: object } | null;
   preflight: Preflight | null;
 }
 

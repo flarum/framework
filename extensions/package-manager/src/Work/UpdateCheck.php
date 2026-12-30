@@ -215,9 +215,10 @@ class UpdateCheck
                     $result['updates'][$name]['core'] = $this->coreRequires[$name][$newest];
                 }
 
-                // Which installed packages have to move with it: see along().
-                if ($name === 'flarum/core' && isset($this->coreConflicts[$newest])) {
-                    $result['updates'][$name]['conflict'] = $this->coreConflicts[$newest];
+                // Which installed packages have to move with it, see along(). Empty as well: isStale() goes by it.
+                if ($name === 'flarum/core') {
+                    $result['updates'][$name]['conflict'] = $this->coreConflicts[$newest] ?? [];
+                    $result['updates'][$name]['older'] = $this->olderCore($versions, $newest, $installed, $rule);
                 }
 
                 // "What does this update give me?" (ClaudiusH, 2026-10-09). A
@@ -269,11 +270,7 @@ class UpdateCheck
         $known = ($previous['to'] ?? null) === $core['to'] ? (array) ($previous['along'] ?? []) : [];
         $along = [];
 
-        foreach ($core['conflict'] as $name => $refused) {
-            if (! CoreUpgrade::refuses($refused, $installed[$name] ?? '')) {
-                continue;
-            }
-
+        foreach (self::refusedBy($core['conflict'], $installed) as $name => $refused) {
             if (isset($asked[$name])) {
                 $accepted = array_values(array_filter($asked[$name], fn (string $version): bool => ! CoreUpgrade::refuses($refused, $version)));
                 $admitted = array_values(array_filter($accepted, fn (string $version): bool => $rule === null || $rule->admits($name, $version)));
@@ -286,6 +283,36 @@ class UpdateCheck
         }
 
         return $along;
+    }
+
+    /**
+     * The newest Flarum between the installed one and the newest that refuses
+     * nothing installed: where a forum can go while something keeps it from
+     * the newest.
+     *
+     * @param list<string> $versions
+     * @param array<string,string> $installed
+     */
+    protected function olderCore(array $versions, string $newest, array $installed, ?StabilityRule $rule): ?string
+    {
+        $fits = array_filter($versions, fn (string $version): bool => $version !== $newest
+            && $this->isNewer($version, $installed['flarum/core'])
+            && ($rule === null || $rule->admits('flarum/core', $version))
+            && self::refusedBy($this->coreConflicts[$version] ?? [], $installed) === []);
+
+        return $this->newestComparable(array_values($fits), $installed['flarum/core'], 'flarum/core', $rule);
+    }
+
+    /**
+     * What a core's `conflict` says about these versions, without the packages it doesn't refuse.
+     *
+     * @param array<string,string> $conflict
+     * @param array<string,string> $installed
+     * @return array<string,string>
+     */
+    protected static function refusedBy(array $conflict, array $installed): array
+    {
+        return array_filter($conflict, fn (string $versions, string $name): bool => CoreUpgrade::refuses($versions, (string) ($installed[$name] ?? '')), ARRAY_FILTER_USE_BOTH);
     }
 
     protected function outOfTime(): bool
@@ -453,12 +480,11 @@ class UpdateCheck
         }
 
         if (isset($updates['flarum/core']['conflict'])) {
-            $installed = array_column($packages, 'version', 'name');
-            $refused = array_filter(
-                (array) $updates['flarum/core']['conflict'],
-                fn (string $versions, string $name): bool => CoreUpgrade::refuses($versions, (string) ($installed[$name] ?? '')),
-                ARRAY_FILTER_USE_BOTH
-            );
+            $refused = self::refusedBy((array) $updates['flarum/core']['conflict'], array_column($packages, 'version', 'name'));
+
+            if (! $this->isNewer((string) ($updates['flarum/core']['older'] ?? ''), $now['flarum/core'])) {
+                $updates['flarum/core']['older'] = null;
+            }
 
             $updates['flarum/core']['conflict'] = $refused;
             $updates['flarum/core']['along'] = array_filter(
@@ -471,11 +497,14 @@ class UpdateCheck
         return ['updates' => $updates] + $cached;
     }
 
+    /** Old, or saved by a version that didn't keep what a newer Flarum refuses. */
     public function isStale(): bool
     {
-        $at = $this->cached()['checkedAt'] ?? null;
+        $cached = $this->cached();
+        $at = $cached['checkedAt'] ?? null;
+        $core = $cached['updates']['flarum/core'] ?? null;
 
-        return $at === null || (time() - (int) $at) > $this->freshFor;
+        return $at === null || (time() - (int) $at) > $this->freshFor || ($core !== null && ! isset($core['conflict']));
     }
 
     /** A branch install: `dev-main`, `1.x-dev`. */

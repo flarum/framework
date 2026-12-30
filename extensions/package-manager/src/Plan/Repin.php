@@ -9,6 +9,8 @@
 
 namespace Flarum\ExtensionManager\Plan;
 
+use Composer\Semver\Constraint\Constraint;
+use Composer\Semver\VersionParser;
 use Flarum\ExtensionManager\Config\StabilityRule;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 
@@ -106,7 +108,8 @@ class Repin
 
     /**
      * Which of these composer.json holds at an exact version, whether or not
-     * the check knows of anything newer.
+     * the check knows of anything newer. With Flarum among them, one the newer
+     * Flarum refuses is only listed when its pin is in the way: see held().
      *
      * A pinned package with no target is one an update CANNOT move: Composer
      * answers "Nothing to modify in lock file" and the run goes green. The
@@ -134,10 +137,16 @@ class Repin
         return $out;
     }
 
-    /** An exact version (`1.2.3`, `v1.2.3`, `=1.2.3`), and nothing with a range operator anywhere in it. */
+    /** One version, as Composer reads it (`1.2.3`, `v1.2.3`, `=1.2`), and no branch. */
     public static function isExact(string $constraint): bool
     {
-        return preg_match('/^(==?\s*)?v?\d+\.\d+\.\d+/', $constraint) === 1 && ! preg_match('/[\^~*|]|\s-\s/', $constraint);
+        try {
+            $parsed = (new VersionParser())->parseConstraints($constraint);
+        } catch (\UnexpectedValueException) {
+            return false;
+        }
+
+        return $parsed instanceof Constraint && $parsed->getOperator() === Constraint::STR_OP_EQ && ! UpdateCheck::tracksABranch($parsed->getVersion());
     }
 
     /**

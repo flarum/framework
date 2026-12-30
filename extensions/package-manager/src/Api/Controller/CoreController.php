@@ -87,7 +87,7 @@ class CoreController implements RequestHandlerInterface
         $preflight = (new CoreUpgrade())->preflight($packages, $target, (array) ($core['conflict'] ?? []), (array) ($core['along'] ?? []), $held);
 
         // Whether --repin on the command line gets past everything composer.json holds back.
-        $preflight['repin'] = $held !== [] && array_diff_key($held, $repin->pinned(['flarum/core', ...array_keys($held)])) === [];
+        $preflight['repin'] = $held !== [] && array_diff_key($held, $repin->pins(['flarum/core', ...array_keys($held)])) === [];
 
         // Extensions that replace part of Flarum: their `require` can say yes and still be wrong.
         $preflight['overrides'] = (new CoreOverrides())->find($packages, $this->paths->vendor);

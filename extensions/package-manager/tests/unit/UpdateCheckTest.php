@@ -680,6 +680,44 @@ final class UpdateCheckTest extends TestCase
         $this->assertSame([], $along($core));
     }
 
+    /** Where a forum can go while something keeps it from the newest. */
+    #[TestWith(['^2.1', '2.1.0', 'v2.1.2'])]
+    #[TestWith(['~2.1.0 <2.1.2', '2.1.0', 'v2.1.1'])]
+    #[TestWith(['v2.1.0', '2.1.0', null])]
+    #[TestWith(['^2.1', '2.0.0', 'v2.1.1'])]
+    public function test_the_check_keeps_the_newest_older_core_that_refuses_nothing_installed(string $requirement, string $tags, ?string $older): void
+    {
+        $http = $this->packagist(['flarum/core' => [
+            ['version' => 'v2.2.0', 'conflict' => ['flarum/tags' => '<2.2']],
+            ['version' => 'v2.2.0-beta.1'],
+            ['version' => 'v2.1.2', 'conflict' => ['flarum/tags' => '<2.1']],
+            ['version' => 'v2.1.1', 'conflict' => '__unset'],
+            ['version' => 'v2.1.0'],
+        ]]);
+        $base = $this->site(['require' => ['flarum/core' => $requirement]], ['flarum/core' => 'v2.1.0', 'flarum/tags' => $tags]);
+        $check = new UpdateCheck($this->cache, $http);
+        $check->refreshSite(EnglishTranslator::make(), $base);
+
+        $core = $check->current($base.'/composer.lock')['updates']['flarum/core'];
+        $this->assertSame(['v2.2.0', $older], [$core['to'], $core['older']]);
+
+        // Reached since the check.
+        $this->site(['require' => ['flarum/core' => '^2.1']], ['flarum/core' => 'v2.1.2', 'flarum/tags' => $tags]);
+        $this->assertNull($check->current($base.'/composer.lock')['updates']['flarum/core']['older']);
+    }
+
+    /** Without `conflict`, nobody looked: a version of the Extension Manager that didn't keep it saved the check. */
+    public function test_a_core_that_refuses_nothing_is_not_one_nobody_looked_at(): void
+    {
+        $check = new UpdateCheck($this->cache, $this->packagist(['flarum/core' => [['version' => 'v2.1.2'], ['version' => 'v2.1.1']]]));
+
+        $this->assertSame([], $check->refresh(['flarum/core' => 'v2.1.1'])['updates']['flarum/core']['conflict']);
+        $this->assertFalse($check->isStale());
+
+        file_put_contents($this->cache, json_encode(['checkedAt' => time(), 'updates' => ['flarum/core' => ['from' => 'v2.1.1', 'to' => 'v2.1.2']]]));
+        $this->assertTrue($check->isStale());
+    }
+
     public function test_what_goes_with_a_newer_core_is_held_against_what_is_installed_now(): void
     {
         $save = function (array $core): UpdateCheck {

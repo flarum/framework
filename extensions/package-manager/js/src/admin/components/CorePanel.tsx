@@ -35,7 +35,7 @@ const REPIN_COMMAND = 'php flarum extension-manager:update flarum/core --repin';
 export default class CorePanel extends Component<CoreAttrs> {
   protected loading = true;
   protected current: string | null = null;
-  protected newest: { from: string; to: string } | null = null;
+  protected newest: CorePayload['newest'] = null;
   protected preflight: Preflight | null = null;
   protected checking = false;
   protected failed = false;
@@ -176,7 +176,11 @@ export default class CorePanel extends Component<CoreAttrs> {
     // Says why the button is not ready yet. A failed check has its own alert above.
     if (!p)
       return this.failed ? null : (
-        <p className="helpText">{app.translator.trans('flarum-extension-manager.admin.updater.core.preflight', { version: this.newest?.to })}</p>
+        <p className="helpText">
+          {app.translator.trans('flarum-extension-manager.admin.updater.core.' + (this.newest?.conflict ? 'preflight' : 'check_first'), {
+            version: this.newest?.to,
+          })}
+        </p>
       );
 
     const blocked = this.blocked();
@@ -195,7 +199,7 @@ export default class CorePanel extends Component<CoreAttrs> {
         {held > 0 ? (
           <Alert type="error" dismissible={false}>
             {app.translator.trans('flarum-extension-manager.admin.updater.core.blocked_held', { count: held, version: p.target })}{' '}
-            {p.repin && blocked === held
+            {p.repin && p.verdicts.every((r) => r.state === 'ready' || (r.refused && r.to))
               ? app.translator.trans('flarum-extension-manager.admin.updater.core.held_repin', { command: this.repinCommand() })
               : null}
           </Alert>
@@ -313,7 +317,7 @@ export default class CorePanel extends Component<CoreAttrs> {
         m.redraw();
 
         // Only worth a pre-flight when there is something to fly to.
-        if (this.newest) this.runPreflight(this.newest.to);
+        if (this.newest?.conflict) this.runPreflight(this.newest.to);
       })
       .catch(() => {
         this.loading = false;

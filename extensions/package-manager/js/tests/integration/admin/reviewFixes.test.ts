@@ -99,7 +99,7 @@ describe('the core Update button', () => {
     const begun: string[][] = [];
     const out = mq(CorePanel, { starting: false, checkedAt: 1, onbegin: (p: string[]) => begun.push(p), onnightly: () => {} });
 
-    calls[0].resolve({ current: '2.0.0', newest: { from: '2.0.0', to: '2.1.0' }, preflight: null });
+    calls[0].resolve({ current: '2.0.0', newest: { from: '2.0.0', to: '2.1.0', conflict: {} }, preflight: null });
     await flush();
     out.redraw();
 
@@ -137,7 +137,7 @@ describe('the core Update button', () => {
   test('stays disabled when the pre-flight fails to load', async () => {
     const out = mq(CorePanel, { starting: false, checkedAt: 1, onbegin: () => {}, onnightly: () => {} });
 
-    calls[0].resolve({ current: '2.0.0', newest: { from: '2.0.0', to: '2.1.0' }, preflight: null });
+    calls[0].resolve({ current: '2.0.0', newest: { from: '2.0.0', to: '2.1.0', conflict: {} }, preflight: null });
     await flush();
     calls[1].reject({ status: 500 });
     await flush();
@@ -147,16 +147,21 @@ describe('the core Update button', () => {
   });
 
   /** The panel after the server's pre-flight has answered with one extension the newer Flarum refuses. */
-  const refusing = async (row: Pick<CoreRow, 'state'> & Partial<CoreRow>, onbegin: (p: string[]) => void = () => {}, repin = false) => {
+  const refusing = async (
+    row: Pick<CoreRow, 'state'> & Partial<CoreRow>,
+    onbegin: (p: string[]) => void = () => {},
+    repin = false,
+    others: CoreRow[] = []
+  ) => {
     const out = mq(CorePanel, { starting: false, checkedAt: 1, onbegin, onnightly: () => {} });
     const verdict: CoreRow = { package: 'flarum/tags', installed: 'v2.1.1', requires: '^2.1.1', to: null, refused: '<2.1.2', held: null, ...row };
 
-    calls[0].resolve({ current: '2.1.1', newest: { from: 'v2.1.1', to: 'v2.1.2' }, preflight: null });
+    calls[0].resolve({ current: '2.1.1', newest: { from: 'v2.1.1', to: 'v2.1.2', conflict: { 'flarum/tags': '<2.1.2' } }, preflight: null });
     await flush();
     calls[1].resolve({
       preflight: {
         target: 'v2.1.2',
-        verdicts: [verdict],
+        verdicts: [verdict, ...others],
         pending: [],
         blocked: verdict.state === 'blocked' ? 1 : 0,
         updating: verdict.state === 'needs-update' ? 1 : 0,
@@ -186,7 +191,7 @@ describe('the core Update button', () => {
   test('names what composer.json requires when that stops it, and the command only where it can raise that', async () => {
     const out = await refusing({ state: 'blocked', to: 'v2.1.2', held: '>=2.1.0 <2.1.2' });
 
-    out.should.contain('What composer.json requires of 1 package leaves out the release that works with Flarum v2.1.2');
+    out.should.contain('What composer.json requires of 1 package allows no version that works with Flarum v2.1.2');
     out.should.contain('composer.json requires >=2.1.0 <2.1.2 — this Flarum refuses <2.1.2');
     out.should.not.contain('has no release');
     out.should.not.contain('--repin');
@@ -199,6 +204,24 @@ describe('the core Update button', () => {
     // One element for each word, which the stylesheet keeps in one piece.
     expect(pinned.find('.ExtensionManager-command')[0].textContent).toBe('php flarum extension-manager:update flarum/core --repin');
     expect(pinned.find('.ExtensionManager-command span').map((e: Element) => e.textContent)).toContain('--repin');
+
+    // The button would name this one, too. The command doesn't.
+    calls = [];
+    const other: CoreRow = { package: 'acme/one', installed: '1.0.0', state: 'needs-update', requires: '~2.1.1', to: '1.1.0' };
+    (await refusing({ state: 'blocked', to: 'v2.1.2', held: 'v2.1.1' }, () => {}, true, [other])).should.not.contain('--repin');
+  });
+
+  test('asks for a new check when the last one did not keep what the newer Flarum refuses', async () => {
+    const out = mq(CorePanel, { starting: false, checkedAt: 1, onbegin: () => {}, onnightly: () => {} });
+
+    calls[0].resolve({ current: '2.1.1', newest: { from: 'v2.1.1', to: 'v2.1.2' }, preflight: null });
+    await flush();
+    out.redraw();
+
+    out.should.contain('Check for updates again first');
+    out.should.not.have('.Alert--success');
+    expect(updateButton(out).disabled).toBe(true);
+    expect(calls).toHaveLength(1);
   });
 
   test('lists a refused extension that could not be checked, and does not say all is well', async () => {
