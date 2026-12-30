@@ -79,11 +79,17 @@ export default class TextEditor extends Component {
   oncreate(vnode) {
     super.oncreate(vnode);
 
-    this._load().then(() => {
-      // The composer can be closed, or the page left, while the editor loads,
-      // and then there's nothing on the page to build it into.
-      if (this.element?.isConnected) this.onbuild();
-    });
+    this._load().then(
+      () => {
+        // The composer can be closed, or the page left, while the editor loads,
+        // and then there's nothing on the page to build it into.
+        if (this.element?.isConnected) this.onbuild();
+      },
+      (error) => {
+        this.attrs.composer.releaseKeyboard?.();
+        throw error;
+      }
+    );
 
     // The composer resizes the editor first, on the same event.
     this.onviewportresize = () => requestAnimationFrame(() => this.repositionDropdowns());

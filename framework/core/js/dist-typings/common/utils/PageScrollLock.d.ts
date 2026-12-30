@@ -12,6 +12,7 @@ declare class PageScrollLock {
         touchmove: (e: TouchEvent) => void;
         focusin: () => void;
         focusout: () => void;
+        use: (e: Event) => void;
         scroll: () => void;
     };
     protected drag: {
@@ -23,6 +24,7 @@ declare class PageScrollLock {
     protected readerScrollTop: number;
     protected readerPage: PageState | undefined;
     protected keyboardScrollTop: number | undefined;
+    protected fieldInUse: boolean;
     protected restoreTimeout: ReturnType<typeof setTimeout> | undefined;
     lock(holder: unknown): void;
     unlock(holder: unknown): void;
@@ -35,6 +37,10 @@ declare class PageScrollLock {
      * Keeps the reader's place when content is added or removed above it.
      */
     shift(by: number): void;
+    /**
+     * Makes where the page is now the reader's place, after taking them there.
+     */
+    rememberPlace(): void;
     protected hideOverflow(): void;
     protected restoreOverflow(): void;
     /**
@@ -50,8 +56,10 @@ declare class PageScrollLock {
     protected onTouchMove(e: TouchEvent): void;
     protected onFocusIn(): void;
     protected onFocusOut(): void;
+    protected onUse(e: Event): void;
     protected onScroll(): void;
-    protected rememberPlace(): void;
+    protected keyboardOpen(): boolean;
+    protected focusedField(): Element | undefined;
     protected restoreScroll(): void;
     protected canScroll(element: Element, x: number, y: number): boolean;
     protected supports(property: string, value: string): boolean;

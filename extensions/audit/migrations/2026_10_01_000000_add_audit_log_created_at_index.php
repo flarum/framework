@@ -21,7 +21,7 @@ use Illuminate\Database\Schema\Builder;
  * `audit:clear`, which deletes by `created_at`, gets a range scan out of it too.
  */
 return [
-    'up' => function (Builder $schema) {
+    'up' => function (Builder $schema): void {
         // Checked by column rather than by name. A forum that hit the slow page
         // may already have added this index by hand, or carried one in on the
         // `kilowhat_audit_log` table the create migration renames in place, and
@@ -33,11 +33,11 @@ return [
             return;
         }
 
-        $schema->table('audit_log', function (Blueprint $table) {
+        $schema->table('audit_log', function (Blueprint $table): void {
             $table->index(['created_at']);
         });
     },
-    'down' => function (Builder $schema) {
+    'down' => function (Builder $schema): void {
         // Both sides derive the same conventional name from the column, so this
         // drops exactly what `up()` created. That is also why it is guarded on
         // the name rather than the column: an index the forum already had is
@@ -50,7 +50,7 @@ return [
             return;
         }
 
-        $schema->table('audit_log', function (Blueprint $table) {
+        $schema->table('audit_log', function (Blueprint $table): void {
             $table->dropIndex(['created_at']);
         });
     },

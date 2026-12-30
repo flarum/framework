@@ -30,7 +30,7 @@ export default class GlobalMessagesSearchSource implements GlobalSearchSource {
     return app.store
       .find<DialogMessage[]>('dialog-messages', {
         filter: { q: query },
-        page: { limit },
+        page: { limit, total: 0 },
         // The conversation's members, to say who it is with.
         include: 'user,dialog.users',
       })

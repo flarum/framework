@@ -1,169 +1,108 @@
 import app from 'flarum/admin/app';
-import apiUrl from '../apiUrl';
-import type { StatePayload, Updates } from '../types';
+import AlertWidget from 'flarum/admin/components/AlertWidget';
 import Component, { type ComponentAttrs } from 'flarum/common/Component';
-import Button from 'flarum/common/components/Button';
-import LinkButton from 'flarum/common/components/LinkButton';
+import Link from 'flarum/common/components/Link';
+import humanTime from 'flarum/common/helpers/humanTime';
+import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
+import alertControls from '../alertControls';
+import type { PendingUpdate, PendingUpdatesPayload } from '../types';
 
-interface Pending {
-  package: string;
-  name: string;
-  from: string | null;
-  to: string | null;
-}
+/** A forum far behind needs the page, not every name in an alert. */
+const NAMED = 4;
 
 /**
- * Tells an admin, on the page they already land on, that something is out of
- * date — without overstating what that means.
+ * Tells an admin, on the dashboard, what has a newer version.
  *
- * The wording matters more than the banner. "3 updates available" is a claim
- * this cannot back: the cheap Packagist check knows a newer version EXISTS, not
- * that it will install alongside everything else on the forum. So it says a
- * newer version exists and offers to go and find out properly, which is a
- * sentence that stays true.
- *
- * It also carries its own age. A badge with no timestamp is indistinguishable
- * from a stale one, and a stale badge is how people learn to ignore badges.
+ * The wording is careful: the check knows a newer version exists, not that it
+ * will install beside everything else on the forum.
  */
 export default class UpdateBanner extends Component {
-  loading = true;
-  count = 0;
-  /**
-   * WHICH packages, not just how many.
-   *
-   * The banner used to say "1 package has a newer version" and stop there, so
-   * the only way to find out which one was to open the page and read a grid of
-   * every extension on the forum looking for a tag. A notification that does
-   * not name its subject makes the reader do the work it exists to save.
-   */
-  pending: Pending[] = [];
-  checkedAt: number | null = null;
-  stale = false;
-  uncheckable = 0;
-  dismissed = false;
+  protected updates: PendingUpdatesPayload | null = null;
+  protected dismissed = false;
 
   oninit(vnode: Mithril.Vnode<ComponentAttrs, this>) {
     super.oninit(vnode);
 
     app
-      .request<StatePayload>({
+      .request<PendingUpdatesPayload>({
         method: 'GET',
-        url: apiUrl() + '/extension-manager/state',
-        // A dashboard is not the place to report that a background check could
-        // not run. The Extension Manager page says so properly.
+        url: app.forum.attribute('apiUrl') + '/extension-manager/updates',
+        // The dashboard is for other things too: no alert, rather than an error about this one.
         errorHandler: () => {},
       })
       .then((data) => {
-        const updates: Partial<Updates> = data.updates || {};
-        const available = updates.available || {};
-
-        /*
-         * The display name lives on `installed`, which this response already
-         * carries — the update map is keyed by composer package, and
-         * "huseyinfiliz/discussion-ban" is not what the extension is called on
-         * the Extensions page. Fall back to the package when the two cannot be
-         * matched, which is better than saying nothing.
-         */
-        const installed = data.installed || [];
-
-        this.pending = Object.keys(available).map((pkg) => ({
-          package: pkg,
-          name: installed.find((i) => i.package === pkg)?.name || pkg,
-          from: available[pkg]?.from ?? null,
-          to: available[pkg]?.to ?? null,
-        }));
-
-        this.count = this.pending.length;
-        this.checkedAt = updates.checkedAt ?? null;
-        this.stale = !!updates.stale;
-        this.uncheckable = (updates.uncheckable || []).length;
-        this.dismissed = this.wasDismissed(Object.keys(updates.available || {}));
-        this.loading = false;
+        this.updates = data;
+        this.dismissed = this.wasDismissed();
         m.redraw();
       })
-      .catch(() => {
-        this.loading = false;
-        m.redraw();
-      });
+      .catch(() => {});
   }
 
   view() {
-    if (this.loading || this.count === 0 || this.dismissed) return null;
+    const updates = this.updates;
+
+    if (!updates?.available.length || this.dismissed) return null;
 
     return (
-      <div className="ExtensionManager-banner">
-        <div>
-          <div className="ExtensionManager-banner-title">
-            {app.translator.trans('flarum-extension-manager.admin.updater.banner.title', { count: this.count })}
-          </div>
-
-          {this.names()}
-
-          <div className="ExtensionManager-banner-body">
-            {app.translator.trans('flarum-extension-manager.admin.updater.banner.details', {
-              checked: this.checkedAt ? 'yes' : 'no',
-              when: this.checkedAt ? this.ago(this.checkedAt) : '',
-              uncheckable: this.uncheckable,
-            })}
-          </div>
-        </div>
-        <div className="ExtensionManager-banner-actions">
-          <LinkButton className="Button Button--primary" href={app.route('extension', { id: 'flarum-extension-manager', tab: 'installed' })}>
-            {app.translator.trans('flarum-extension-manager.admin.updater.banner.open')}
-          </LinkButton>
-          <Button className="Button Button--link" onclick={() => this.dismiss()}>
-            {app.translator.trans('flarum-extension-manager.admin.updater.banner.dismiss')}
-          </Button>
-        </div>
-      </div>
+      <AlertWidget
+        className="ExtensionManager-updates"
+        alert={{
+          type: 'info',
+          icon: 'fas fa-circle-up',
+          title: app.translator.trans('flarum-extension-manager.admin.updater.banner.title', { count: updates.available.length }),
+          controls: alertControls(this.controlItems()),
+          ondismiss: () => this.dismiss(),
+        }}
+      >
+        {this.names(updates.available)}
+        {app.translator.trans('flarum-extension-manager.admin.updater.banner.details', {
+          checked: updates.checkedAt ? 'yes' : 'no',
+          when: updates.checkedAt ? humanTime(new Date(updates.checkedAt * 1000)) : '',
+          uncheckable: updates.uncheckable,
+        })}
+      </AlertWidget>
     );
   }
 
-  /**
-   * The extensions themselves, with the versions involved.
-   *
-   * Capped, and honest about the cap. A forum with thirty out-of-date
-   * packages would otherwise turn a banner into a wall, and the reader who has
-   * thirty does not need them enumerated — they need to open the page.
-   */
-  names() {
-    const shown = this.pending.slice(0, 4);
-    const rest = this.pending.length - shown.length;
+  controlItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add(
+      'open',
+      <Link className="Button Button--link" href={app.route('extension', { id: 'flarum-extension-manager', tab: 'installed' })}>
+        {app.translator.trans('flarum-extension-manager.admin.updater.banner.open')}
+      </Link>
+    );
+
+    return items;
+  }
+
+  names(available: PendingUpdate[]) {
+    const rest = available.length - NAMED;
 
     return (
-      <ul className="ExtensionManager-banner-list">
-        {shown.map((p) => (
-          <li key={p.package}>
-            <span className="ExtensionManager-banner-name">{p.name}</span>
-            {p.from && p.to ? (
-              <bdi className="ExtensionManager-banner-vers">
-                {p.from} → {p.to}
-              </bdi>
-            ) : null}
+      <ul className="ExtensionManager-updates-list">
+        {available.slice(0, NAMED).map((update) => (
+          <li>
+            <strong>{update.name}</strong> {update.from && update.to ? <bdi>{`${update.from} → ${update.to}`}</bdi> : null}
           </li>
         ))}
-        {rest > 0 ? (
-          <li className="ExtensionManager-banner-more">
-            {app.translator.trans('flarum-extension-manager.admin.updater.banner.more', { count: rest })}
-          </li>
-        ) : null}
+        {rest > 0 ? <li>{app.translator.trans('flarum-extension-manager.admin.updater.banner.more', { count: rest })}</li> : null}
       </ul>
     );
   }
 
-  /**
-   * Dismissal is remembered against WHICH packages were out of date, not as a
-   * flag. Dismissing "3 updates" and then never hearing about a fourth is how a
-   * notification quietly stops working.
-   */
-  protected key(packages: string[]): string {
+  /** Remembered against these packages, so the next one to fall behind is still announced. */
+  protected key(): string {
+    const packages = (this.updates?.available || []).map((update) => update.package);
+
     return 'extension-manager.dismissed.' + packages.sort().join(',');
   }
 
-  protected wasDismissed(packages: string[]): boolean {
+  protected wasDismissed(): boolean {
     try {
-      return localStorage.getItem(this.key(packages)) === '1';
+      return localStorage.getItem(this.key()) === '1';
     } catch {
       return false;
     }
@@ -172,29 +111,10 @@ export default class UpdateBanner extends Component {
   protected dismiss() {
     this.dismissed = true;
 
-    app
-      .request<StatePayload>({ method: 'GET', url: apiUrl() + '/extension-manager/state', errorHandler: () => {} })
-      .then((data) => {
-        try {
-          localStorage.setItem(this.key(Object.keys(data.updates?.available || {})), '1');
-        } catch {
-          // Private browsing. It reappears next load, which is the safe way round.
-        }
-      })
-      .catch(() => {});
-
-    m.redraw();
-  }
-
-  protected ago(unix: number): string {
-    const mins = Math.max(1, Math.round((Date.now() / 1000 - unix) / 60));
-
-    if (mins < 60) return app.translator.trans('flarum-extension-manager.admin.updater.ago.minutes', { count: mins }, true);
-
-    const hours = Math.round(mins / 60);
-
-    return hours < 48
-      ? app.translator.trans('flarum-extension-manager.admin.updater.ago.hours', { count: hours }, true)
-      : app.translator.trans('flarum-extension-manager.admin.updater.ago.days', { count: Math.round(hours / 24) }, true);
+    try {
+      localStorage.setItem(this.key(), '1');
+    } catch {
+      // Storage is blocked: it comes back on the next visit.
+    }
   }
 }

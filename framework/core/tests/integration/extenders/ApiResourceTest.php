@@ -734,7 +734,7 @@ class ApiResourceTest extends TestCase
             (new Extend\ApiResource(DiscussionResource::class))
                 ->sorts(fn (): array => [SortColumn::make('owner')->column('user_id')]),
             (new Extend\SearchDriver(DatabaseSearchDriver::class))
-                ->addMutator(DiscussionSearcher::class, function (DatabaseSearchState $state, SearchCriteria $searched) use (&$criteria) {
+                ->addMutator(DiscussionSearcher::class, function (DatabaseSearchState $state, SearchCriteria $searched) use (&$criteria): void {
                     $criteria = $searched;
                 })
         );
@@ -905,7 +905,7 @@ class ApiResourceTest extends TestCase
             (new Extend\ApiResource(UserResource::class))
                 ->endpoint(Index::class, function (Index $endpoint) use (&$users) {
                     return $endpoint
-                        ->eagerLoadWhere('firstLevelRelation', function ($query, $request) {})
+                        ->eagerLoadWhere('firstLevelRelation', function ($query, $request): void {})
                         ->after(function ($context, $data) use (&$users) {
                             $users = $data;
 
@@ -937,7 +937,7 @@ class ApiResourceTest extends TestCase
                 ->endpoint(Index::class, function (Index $endpoint) use (&$users) {
                     return $endpoint
                         ->eagerLoad('firstLevelRelation')
-                        ->eagerLoadWhere('firstLevelRelation.secondLevelRelation', function ($query, $request) {})
+                        ->eagerLoadWhere('firstLevelRelation.secondLevelRelation', function ($query, $request): void {})
                         ->after(function ($context, $data) use (&$users) {
                             $users = $data;
 

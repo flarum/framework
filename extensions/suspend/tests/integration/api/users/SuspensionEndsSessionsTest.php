@@ -158,7 +158,7 @@ class SuspensionEndsSessionsTest extends TestCase
         $dispatched = [];
         $this->app()->getContainer()->make(Dispatcher::class)->listen(
             SessionsTerminated::class,
-            function (SessionsTerminated $event) use (&$dispatched) {
+            function (SessionsTerminated $event) use (&$dispatched): void {
                 $dispatched[] = [$event->user->id, AccessToken::query()->where('user_id', 2)->pluck('type')->all()];
             }
         );

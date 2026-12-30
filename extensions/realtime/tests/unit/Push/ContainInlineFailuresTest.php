@@ -28,7 +28,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Pusher\ApiErrorException;
 
-class ContainInlineFailuresTest extends TestCase
+final class ContainInlineFailuresTest extends TestCase
 {
     /** @var string[] */
     private array $logged = [];
@@ -62,7 +62,7 @@ class ContainInlineFailuresTest extends TestCase
         $job = new BroadcastAssetsRevisionJob();
         $job->setJob($this->createStub($queueJob));
 
-        $this->middleware->handle($job, function () use ($failure) {
+        $this->middleware->handle($job, function () use ($failure): void {
             $this->runs++;
 
             if ($failure) {

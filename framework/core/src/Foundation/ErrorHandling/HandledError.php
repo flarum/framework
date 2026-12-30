@@ -69,6 +69,6 @@ class HandledError
 
     public function hasDetails(): bool
     {
-        return ! empty($this->details);
+        return $this->details !== [];
     }
 }

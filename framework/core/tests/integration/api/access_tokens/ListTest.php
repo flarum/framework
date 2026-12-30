@@ -237,7 +237,7 @@ class ListTest extends TestCase
     public function user_can_view_access_tokens(int $authenticatedAs, array $canViewIds)
     {
         $response = $this->send(
-            $request = $this->request('GET', '/api/access-tokens', compact('authenticatedAs'))
+            $request = $this->request('GET', '/api/access-tokens', ['authenticatedAs' => $authenticatedAs])
         );
 
         $data = Arr::get(json_decode($contents = $response->getBody()->getContents(), true), 'data');
@@ -263,7 +263,7 @@ class ListTest extends TestCase
 
         $response = $this->send(
             $this
-                ->request('GET', '/api/access-tokens', compact('authenticatedAs'))
+                ->request('GET', '/api/access-tokens', ['authenticatedAs' => $authenticatedAs])
                 ->withQueryParams($filters ?? [])
         );
 
@@ -283,7 +283,7 @@ class ListTest extends TestCase
     public function user_needs_permissions_to_use_user_filter(int $authenticatedAs, int $userId, array $canViewIds)
     {
         $response = $this->send(
-            $request = $this->request('GET', '/api/access-tokens', compact('authenticatedAs'))
+            $request = $this->request('GET', '/api/access-tokens', ['authenticatedAs' => $authenticatedAs])
                 ->withQueryParams([
                     'filter' => ['user' => $userId]
                 ])

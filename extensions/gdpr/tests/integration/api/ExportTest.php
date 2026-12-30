@@ -286,7 +286,7 @@ class ExportTest extends TestCase
     {
         $sent = new \ArrayObject();
 
-        $this->app()->getContainer()->make('events')->listen(MessageSending::class, function (MessageSending $event) use ($sent, $failFor) {
+        $this->app()->getContainer()->make('events')->listen(MessageSending::class, function (MessageSending $event) use ($sent, $failFor): void {
             if ($event->message->getTo()[0]->getAddress() === $failFor) {
                 throw new RuntimeException('Mailbox unavailable.');
             }

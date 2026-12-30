@@ -21,6 +21,7 @@ use Illuminate\Validation\Rules\ProhibitedUnless;
 use Illuminate\Validation\Rules\RequiredIf;
 use Illuminate\Validation\Rules\RequiredUnless;
 use Illuminate\Validation\Rules\StringRule;
+use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationRuleParser;
 use Stringable;
 
@@ -79,7 +80,7 @@ trait HasValidationRules
 
     public function rule(string|callable $rule, bool|callable $condition = true): static
     {
-        $this->rules[] = compact('rule', 'condition');
+        $this->rules[] = ['rule' => $rule, 'condition' => $condition];
 
         return $this;
     }
@@ -158,6 +159,17 @@ trait HasValidationRules
         return [
             $this->name => $rules
         ];
+    }
+
+    /**
+     * @return array<Unique|string>
+     */
+    public function getUniqueRules(Context $context): array
+    {
+        return array_values(array_filter(
+            $this->getValidationRules($context)[$this->name],
+            fn (mixed $rule): bool => $rule instanceof Unique || (is_string($rule) && str_starts_with($rule, 'unique:'))
+        ));
     }
 
     public function getValidationMessages(Context $context): array

@@ -100,7 +100,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
         m.redraw();
 
         try {
-          dialog = await app.store.find<Dialog>('dialogs', dialogId, this.dialogRequestParams());
+          dialog = await app.store.find<Dialog>('dialogs', encodeURIComponent(dialogId), this.dialogRequestParams());
         } catch {
           // Gone, or not theirs; the request's own alert says which. Back to the list.
           this.loadingDialog = false;
@@ -318,7 +318,7 @@ export default class MessagesPage<CustomAttrs extends IMessagesPageAttrs = IMess
       <Dropdown
         buttonClassName="Button"
         label={sortOptions[app.dialogs.getParams()?.sort || 0] || Object.values(sortOptions)[0]}
-        accessibleToggleLabel={app.translator.trans('core.forum.index_sort.toggle_dropdown_accessible_label')}
+        accessibleToggleLabel={app.translator.trans('flarum-messages.forum.index_sort.toggle_dropdown_accessible_label')}
       >
         {Object.keys(sortOptions).map((value) => {
           const label = sortOptions[value];

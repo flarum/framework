@@ -2,6 +2,8 @@ import app from 'flarum/forum/app';
 import type User from 'flarum/common/models/User';
 import type Group from 'flarum/common/models/Group';
 import recipientUnavailable from './recipientUnavailable';
+import loadMessageComposer from './loadMessageComposer';
+import openMessageComposer from './openMessageComposer';
 
 export interface ComposeLink {
   usernames: string[];
@@ -180,28 +182,15 @@ export default async function openComposeLink(link: ComposeLink): Promise<void> 
 
   if (stale()) return;
 
-  await import('flarum/forum/components/ComposerBody');
-  await import('../components/MessageComposer');
+  // Before the last look at whether to open it, as downloading takes a while.
+  await loadMessageComposer();
 
   if (stale()) return;
 
-  const attrs = {
-    user: app.session.user,
-    recipients: users,
-    recipientGroups: groups,
-    originalContent: link.content,
-    onsubmit: () => {
-      // The new conversation joins the list without taking it off screen.
-      app.dialogs.hasItems() ? app.dialogs.revalidate() : app.dialogs.refresh();
-    },
-  };
-
-  await app.composer.load(() => import('../components/MessageComposer'), attrs);
+  const opened = await openMessageComposer({ recipients: users, recipientGroups: groups, originalContent: link.content });
 
   // Turned down: a draft written meanwhile was kept.
-  if (app.composer.body.attrs !== attrs) return;
-
-  app.composer.show();
+  if (!opened) return;
 
   const names = [...skipped.names];
 

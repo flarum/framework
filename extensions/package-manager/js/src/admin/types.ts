@@ -27,8 +27,10 @@ export interface Run extends RunLike {
   /** The database changes undoing this run would reverse. */
   migrations: string[];
   abandoned?: AbandonedPackage[];
-  /** False once Flarum itself has changed since the run: Undo is not offered. */
+  /** False when there is nothing to undo, or it can't be undone any more: Undo is not offered. */
   undoable?: boolean;
+  /** Why it can't be undone any more, already translated. */
+  undoRefused?: string | null;
 }
 
 export interface AbandonedPackage {
@@ -41,6 +43,21 @@ export interface UpdateHint {
   to: string;
   /** Where the release notes live, when there are any. */
   notes?: string;
+}
+
+/** An out-of-date package, as the dashboard's alert names it. */
+export interface PendingUpdate {
+  package: string;
+  name: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface PendingUpdatesPayload {
+  available: PendingUpdate[];
+  checkedAt: number | null;
+  /** How many packages no repository could answer for. */
+  uncheckable: number;
 }
 
 export interface Updates {

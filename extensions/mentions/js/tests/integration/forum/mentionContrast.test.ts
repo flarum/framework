@@ -9,6 +9,7 @@ import Component from 'flarum/common/Component';
 import ItemList from 'flarum/common/utils/ItemList';
 import { jest } from '@jest/globals';
 import addMentionContrast from '../../../src/forum/addMentionContrast';
+import pushPost from './pushPost';
 
 const tag = (color: string) => `<p><a class="TagMention TagMention--colored" style="--color:${color}">Tag</a></p>`;
 const group = (color: string) => `<p><span class="GroupMention GroupMention--colored" style="--color:${color}">@Mods</span></p>`;
@@ -47,15 +48,7 @@ const classes = () => Array.from(root.querySelectorAll('.TagMention, .GroupMenti
 
 describe('contrast of coloured mentions', () => {
   test('in a post, and again once its content changes', () => {
-    const post = app.store.pushPayload<any>({
-      data: {
-        type: 'posts',
-        id: '1',
-        attributes: { contentType: 'comment', number: 1, contentHtml: tag('#ffffff') + group('#000000'), createdAt: '2024-01-01T00:00:00Z' },
-        relationships: { discussion: { data: { type: 'discussions', id: '1' } } },
-      },
-      included: [{ type: 'discussions', id: '1', attributes: { title: 'Mentions', slug: '1-mentions' } }],
-    });
+    const post = pushPost(tag('#ffffff') + group('#000000'));
 
     m.mount(root, { view: () => m(CommentPost as any, { post }) });
     expect(classes()).toEqual(['text-contrast--dark', 'text-contrast--light']);

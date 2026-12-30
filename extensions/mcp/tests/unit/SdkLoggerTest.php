@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Stringable;
 
-class SdkLoggerTest extends TestCase
+final class SdkLoggerTest extends TestCase
 {
     #[Test]
     public function only_warnings_and_worse_get_through_outside_debug_mode(): void

@@ -201,10 +201,40 @@ export default abstract class Modal<ModalAttrs extends IInternalModalAttrs = IIn
   }
 
   /**
-   * Hides the modal.
+   * Hides the modal. Does nothing if it is already dismissed.
    */
   hide(): void {
-    this.attrs.animateHide();
+    if (this.isDismissed()) return;
+
+    const key = this.managedKey();
+
+    // `animateHide()` hides the topmost modal, which is another one if it was stacked on this one.
+    if (key !== null && this.attrs.state.modal?.key !== key) {
+      this.attrs.state.remove(key);
+    } else {
+      this.attrs.animateHide();
+    }
+  }
+
+  /**
+   * Whether the modal is closed or fading out, so nothing it shows would be seen.
+   */
+  protected isDismissed(): boolean {
+    const key = this.managedKey();
+
+    if (key === null) return false;
+
+    // A closed modal stays in the document until the next redraw, so the state is what tells.
+    return this.element.classList.contains('out') || !this.attrs.state.modalList.some((modal) => modal.key === key);
+  }
+
+  /**
+   * The key the `ModalManager` shows the modal under, or `null` if it isn't drawn in one.
+   */
+  protected managedKey(): number | null {
+    const key = this.element?.closest('.ModalManager')?.getAttribute('data-modal-key');
+
+    return key ? Number(key) : null;
   }
 
   /**

@@ -1,4 +1,5 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import { jest } from '@jest/globals';
 import Composer from '../../../../src/forum/components/Composer';
 import ReplyComposer from '../../../../src/forum/components/ReplyComposer';
 import EditPostComposer from '../../../../src/forum/components/EditPostComposer';
@@ -47,5 +48,20 @@ describe('Composer focus', () => {
     composer.focus();
 
     expect(document.activeElement).toBe(root.querySelector('.TextEditor-editor'));
+  });
+
+  test.each([true, false])('lets go of the soft keyboard once it has slid in (focus: %s)', async (focus) => {
+    const { composer } = mount(ReplyComposer);
+    const releaseKeyboard = jest.fn();
+    composer.state = { releaseKeyboard };
+    composer.animateHeightChange = () => Promise.resolve();
+    composer.updateTop = () => {};
+    composer.focus = jest.fn(() => expect(releaseKeyboard).not.toHaveBeenCalled());
+
+    composer.show(focus);
+    await Promise.resolve();
+
+    expect(composer.focus).toHaveBeenCalledTimes(focus ? 1 : 0);
+    expect(releaseKeyboard).toHaveBeenCalledTimes(1);
   });
 });

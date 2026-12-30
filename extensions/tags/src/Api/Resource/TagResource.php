@@ -17,6 +17,7 @@ use Flarum\Foundation\IconImage\IconImageApi;
 use Flarum\Foundation\ValidationException;
 use Flarum\Http\SlugManager;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\Tags\Api\VisibleTags;
 use Flarum\Tags\Event\Creating;
 use Flarum\Tags\Event\Deleting;
 use Flarum\Tags\Event\Saving;
@@ -89,7 +90,7 @@ class TagResource extends AbstractDatabaseResource
                 ->eagerLoadWhenIncluded($this->relationsTheIncludesRead())
                 // Listing finds tags with the tag searcher, not scope(), which
                 // is where the actor's state is loaded: load it here instead.
-                ->eagerLoadWhere('state', function (Builder|Relation $query, FlarumContext $context) {
+                ->eagerLoadWhere('state', function (Builder|Relation $query, FlarumContext $context): void {
                     $query->where('user_id', $context->getActor()->id);
                 }),
             ...IconImageApi::endpoints(),
@@ -132,8 +133,8 @@ class TagResource extends AbstractDatabaseResource
                     return $this->slugManager->forResource($tag::class)->toSlug($tag);
                 }),
             Schema\Str::make('storedSlug')
-                ->get(fn (Tag $tag) => $tag->slug)
-                ->visible(fn (Tag $tag, FlarumContext $context): bool => $context->getActor()->can('edit', $tag)),
+                ->description('The slug as it was entered, whatever the slug driver. Mentions of the tag are written with it.')
+                ->get(fn (Tag $tag) => $tag->slug),
             Schema\Str::make('color')
                 ->description('Hex color code, or null.')
                 ->writable()
@@ -192,6 +193,9 @@ class TagResource extends AbstractDatabaseResource
                 ->description('The parent primary tag of a child tag. Set only when the tag is created as a primary tag; afterwards it changes with the tag order.')
                 ->type('tags')
                 ->includable()
+                // TagPolicy checks the parent even when only the child is visible.
+                ->withoutRelatedScope()
+                ->get(VisibleTags::get(...))
                 // Moving a tag also needs positions recalculated, which only the
                 // tag order does. The flag is read from the nested array: a dotted
                 // Arr::get() would match a literal top-level key first.

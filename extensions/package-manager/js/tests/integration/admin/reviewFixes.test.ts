@@ -1,5 +1,6 @@
 import bootstrapAdmin from '@flarum/jest-config/src/bootstrap/admin';
 import { app } from 'flarum/admin';
+import m from 'mithril';
 import mq from 'mithril-query';
 import flatten from 'flat';
 import jsYaml from 'js-yaml';
@@ -11,7 +12,9 @@ import RunPanel from '../../../src/admin/components/RunPanel';
 import DiscoverTab from '../../../src/admin/components/DiscoverTab';
 import HistoryTab from '../../../src/admin/components/HistoryTab';
 import ExtensionManagerPage from '../../../src/admin/components/ExtensionManagerPage';
+import InstalledTab from '../../../src/admin/components/InstalledTab';
 import { alertOnce } from '../../../src/admin/errors';
+import { reloadAfter } from '../../../src/admin/runState';
 
 /*
  * The fixes from flarum/framework#5357's frontend findings, each driven the
@@ -29,6 +32,10 @@ let dismissed: any[] = [];
 const text = (v: any): string => (Array.isArray(v) ? v.flat(Infinity).join('') : String(v));
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
+
+const waitFor = async (condition: () => unknown) => {
+  for (let i = 0; i < 200 && !condition(); i++) await new Promise((r) => setTimeout(r, 5));
+};
 
 beforeAll(() => {
   bootstrapAdmin();
@@ -158,6 +165,29 @@ describe('the run panel', () => {
     expect(calls.filter((c) => c.opts.url.endsWith('/rollback'))).toHaveLength(0);
     expect(modals).toHaveLength(1);
     expect(text(modals[0].message)).toContain('2 changes');
+  });
+
+  test('says why an update can no longer be undone, in place of the button', () => {
+    const panel = (over: object) =>
+      mq(RunPanel, {
+        run: run({ state: 'done', undoable: true, undoRefused: null, ...over }),
+        driver: null,
+        busy: false,
+        stale: false,
+        rollbackNote: null,
+        onprogress: () => {},
+        ondone: () => {},
+        onrollback: () => {},
+        ondismiss: () => {},
+      });
+
+    const undoable = panel({});
+    undoable.should.contain('Undo this update');
+    undoable.should.not.have('.ExtensionManager-runNotice');
+
+    const refused = panel({ undoable: false, undoRefused: 'Composer has been here' });
+    refused.should.not.contain('Undo this update');
+    expect(refused.find('.ExtensionManager-runNotice')[0].textContent).toContain('Composer has been here');
   });
 
   test('puts a failure in an alert region and progress in one polite status region', () => {
@@ -337,6 +367,7 @@ describe('Discover', () => {
     };
     const ok = { compatible: true, version: '1.0.0', requires: '^2.0', stability: 'stable', replaced: false, replacedBy: null };
     const found = { name: 'acme/a', abandoned: 'acme/b', installed: false };
+    const actions = (t: any): any[] => t.cardActionItems(found, t.verdicts['acme/a']).toArray();
     const label = (vnode: any) => text(vnode?.children?.map((c: any) => c.children ?? c));
 
     test('offers the replacement the search named until the verdict arrives, then only what the verdict names', () => {
@@ -345,24 +376,24 @@ describe('Discover', () => {
       // A cycle: the server followed the chain and found nothing usable.
       const t = tab({ 'acme/a': { ...ok, replaced: true, replacedBy: null }, 'acme/b': ok });
       expect(t.replacement(found, t.verdicts['acme/a'])).toBeNull();
-      expect(t.action(found, t.verdicts['acme/a'])).toBeNull();
+      expect(actions(t)).toHaveLength(0);
     });
 
     test('does not offer a replacement that is itself replaced', () => {
       const t = tab({ 'acme/a': { ...ok, replaced: true, replacedBy: 'acme/b' }, 'acme/b': { ...ok, replaced: true } });
 
-      expect(t.action(found, t.verdicts['acme/a'])).toBeNull();
+      expect(actions(t)).toHaveLength(0);
 
       t.verdicts['acme/b'] = ok;
-      expect(label(t.action(found, t.verdicts['acme/a']))).toContain('Install acme/b');
+      expect(label(actions(t)[0])).toContain('Install acme/b');
     });
 
     test('says "installed as" only for a repository that moved', () => {
       const abandoned = tab({ 'acme/a': { ...ok, replaced: true, replacedBy: 'acme/b' } }, ['acme/b']);
       const moved = tab({ 'acme/a': { ...ok, replaced: true, replacedBy: 'acme/b', moved: true } }, ['acme/b']);
 
-      expect(label(abandoned.action(found, abandoned.verdicts['acme/a']))).toBe('acme/b is installed');
-      expect(label(moved.action(found, moved.verdicts['acme/a']))).toBe('installed as acme/b');
+      expect(label(actions(abandoned)[0])).toBe('acme/b is installed');
+      expect(label(actions(moved)[0])).toBe('installed as acme/b');
     });
   });
 
@@ -372,7 +403,7 @@ describe('Discover', () => {
     expect(out.find('input[type="search"]')[0].getAttribute('aria-label')).toBe(
       app.translator.trans('flarum-extension-manager.admin.sections.discover.search', {}, true)
     );
-    expect(out.find('[role="radio"]').map((b: HTMLElement) => b.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
+    expect(out.find('[role="radio"]').map((b: HTMLElement) => b.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1']);
   });
 });
 
@@ -397,16 +428,80 @@ describe('History', () => {
     expect(undone).toEqual([1]);
   });
 
-  test('updating all asks about every extension it updates, not only the pinned ones', async () => {
+  test('says why the dismissed latest update can no longer be undone, on its entry only', () => {
     const page: any = new (ExtensionManagerPage as any)();
+    page.run = run({ state: 'done', undoable: false, undoRefused: 'Composer has been here' });
+
+    page.dismissed = false;
+    expect(page.undoRefusedInHistory()).toBeNull();
+
+    page.dismissed = true;
+    const out = mq(HistoryTab, {
+      history: [
+        { id: 'r1', at: 1, state: 'done', mode: 'update' },
+        { id: 'r0', at: 0, state: 'done', mode: 'update' },
+      ],
+      installed: [],
+      undoable: page.undoableFromHistory(),
+      undoRefused: page.undoRefusedInHistory(),
+      onundo: () => {},
+    });
+
+    out.should.not.have('.ExtensionManager-historyUndo');
+    expect(out.find('.ExtensionManager-historyItem').map((item: HTMLElement) => item.textContent?.includes('Composer has been here'))).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  test('the Installed library filter exposes its state and limits bulk updates to visible packages', () => {
+    const started: string[][] = [];
+    let activeFilter = '';
+    const out = mq({
+      view: () => m(InstalledTab, {
+        installed: [
+          { id: 'acme-polls', package: 'acme/polls', name: 'Polls', version: '1.0.0', update: { to: '1.1.0' } },
+          { id: 'acme/library', package: 'acme/library', name: 'Library', version: '1.0.0', library: true, update: { to: '1.1.0' } },
+        ],
+        activeFilter,
+        onfilter: (filter) => { activeFilter = filter; },
+        updates: { available: {}, checkedAt: null, stale: false, uncheckable: [], tracking: [] },
+        checking: false,
+        starting: false,
+        oncheck: () => {},
+        onstart: (packages) => { started.push(packages); },
+      }),
+    });
+    const filter = '.ExtensionManager-installedFilter button';
+
+    expect(out.find(filter)[0].getAttribute('aria-pressed')).toBe('false');
+    expect(out.find('.ExtensionManager-grid .ExtensionManager-card')).toHaveLength(2);
+    out.click(filter);
+    expect(out.find(filter)[0].getAttribute('aria-pressed')).toBe('true');
+    expect(out.find('.ExtensionManager-grid .ExtensionManager-card')).toHaveLength(1);
+    out.click('.ExtensionManager-updateAll button');
+    expect(started).toEqual([['acme/library']]);
+    out.click(filter);
+    expect(out.find(filter)[0].getAttribute('aria-pressed')).toBe('false');
+    expect(out.find('.ExtensionManager-grid .ExtensionManager-card')).toHaveLength(2);
+  });
+
+  test('the Installed library filter explains when there are no direct libraries', () => {
+    const out = mq(InstalledTab, { installed: [], activeFilter: 'libraries', updates: {} });
+
+    out.should.contain('No libraries are installed directly.');
+  });
+
+  test('updating all asks about every extension it updates, not only the pinned ones', async () => {
+    const tab: any = new (InstalledTab as any)();
     const started: any[] = [];
-    page.start = (...args: any[]) => started.push(args);
+    tab.attrs = { onstart: (...args: any[]) => started.push(args) };
     const pinned = { package: 'acme/polls', name: 'Polls', constraint: '1.0.0', update: { to: '1.1.0' } };
 
-    page.confirmRepin([pinned], ['acme/polls', 'acme/likes', 'acme/tags']);
+    tab.confirmRepin([pinned], ['acme/polls', 'acme/likes', 'acme/tags']);
 
-    expect(text(modals[0].title)).toBe('Update these 3 extensions?');
-    expect(text(modals[0].message)).toContain('The extension listed below is required at an exact version');
+    expect(text(modals[0].title)).toBe('Update these 3 packages?');
+    expect(text(modals[0].message)).toContain('The package listed below is required at an exact version');
 
     modals[0].onanswer(true);
     await flush();
@@ -431,6 +526,42 @@ describe('History', () => {
 });
 
 describe('the page', () => {
+  test.each([false, true])('checks refreshed inventory before navigating after an install (library: %s)', async (library) => {
+    const page = new ExtensionManagerPage();
+    const decisions: Array<{ reload: boolean; open: string | null }> = [];
+    Object.assign(page, {
+      reloadIfSelf: (finished: any) => {
+        decisions.push(reloadAfter(finished, 'flarum/extension-manager', (name) =>
+          page.installed.some((entry) => entry.package === name && !entry.library)
+        ));
+      },
+    });
+    const finished = run({ state: 'done', mode: 'install', packages: ['acme/new'] });
+
+    page.runEnded(finished);
+    expect(decisions).toEqual([]);
+    calls.shift()!.resolve({ host: {}, installed: [{ package: 'acme/new', library }], run: finished });
+    await flush();
+
+    expect(decisions).toEqual([{ reload: true, open: library ? null : 'acme/new' }]);
+  });
+
+  test('refreshes the admin without guessing a route if the installed inventory cannot be loaded', async () => {
+    const page = new ExtensionManagerPage();
+    const decisions: Array<{ reload: boolean; open: string | null }> = [];
+    Object.assign(page, {
+      reloadIfSelf: (finished: any) => {
+        decisions.push(reloadAfter(finished, 'flarum/extension-manager', () => false));
+      },
+    });
+
+    page.runEnded(run({ state: 'done', mode: 'install', packages: ['acme/new'] }));
+    calls.shift()!.reject({ status: 500 });
+    await flush();
+
+    expect(decisions).toEqual([{ reload: true, open: null }]);
+  });
+
   test('a /state reply that left before Update was pressed does not take the new run away', async () => {
     const page: any = new (ExtensionManagerPage as any)();
 
@@ -438,6 +569,8 @@ describe('the page', () => {
     const late = calls.shift()!;
 
     page.start(['acme/one']);
+    // The run panel is loaded first.
+    await waitFor(() => calls.length);
     calls.shift()!.resolve({ run: run({ id: 'new', state: 'pending' }), driver: 'browser' });
     await flush();
 

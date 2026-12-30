@@ -16,13 +16,19 @@ return [
         ->route(
             '/embed/{id:\d+(?:-[^/]*)?}[/{near:[^/]*}]',
             'embed.discussion',
-            function (Document $document, Request $request) {
+            function (Document $document, Request $request): void {
                 // Add the discussion content to the document so that the
                 // payload will be included on the page and the JS app will be
                 // able to render the discussion immediately.
                 resolve(Flarum\Forum\Content\Discussion::class)($document, $request);
 
                 resolve(Flarum\Frontend\Content\Assets::class)->forFrontend('embed')($document, $request);
+
+                // The layout prints these; an embed shows only the discussion.
+                $forum = $document->getForumApiDocument();
+                $forum['data']['attributes']['headerHtml'] = null;
+                $forum['data']['attributes']['footerHtml'] = null;
+                $document->setForumApiDocument($forum);
             }
         ),
 

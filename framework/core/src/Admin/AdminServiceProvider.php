@@ -76,7 +76,7 @@ class AdminServiceProvider extends AbstractServiceProvider
         });
 
         $this->container->bind('flarum.admin.frame_ancestors', function (Container $container): FrameAncestorsHeader {
-            return new HttpMiddleware\FrameAncestorsHeader(
+            return new FrameAncestorsHeader(
                 $container->make('flarum.config'),
                 $container->make('flarum.admin.frame_ancestors_routes')
             );
@@ -87,7 +87,7 @@ class AdminServiceProvider extends AbstractServiceProvider
             // never reach it; send the same no-store header from the formatter.
             $viewFormatter = $container->make(ViewFormatter::class, ['cacheControl' => 'max-age=0, no-store']);
 
-            return new HttpMiddleware\HandleErrors(
+            return new HandleErrors(
                 $container->make(Registry::class),
                 $container['flarum.config']->inDebugMode() ? $container->make(WhoopsFormatter::class, ['viewFormatter' => $viewFormatter]) : $viewFormatter,
                 $container->tagged(Reporter::class)
@@ -95,7 +95,7 @@ class AdminServiceProvider extends AbstractServiceProvider
         });
 
         $this->container->bind('flarum.admin.route_resolver', function (Container $container): ResolveRoute {
-            return new HttpMiddleware\ResolveRoute($container->make('flarum.admin.routes'));
+            return new ResolveRoute($container->make('flarum.admin.routes'));
         });
 
         $this->container->singleton('flarum.admin.handler', function (Container $container): MiddlewarePipe {
@@ -114,15 +114,15 @@ class AdminServiceProvider extends AbstractServiceProvider
             /** @var \Flarum\Frontend\Assets $assets */
             $assets = $container->make('flarum.assets.factory')('admin');
 
-            $assets->js(function (SourceCollector $sources) {
+            $assets->js(function (SourceCollector $sources): void {
                 $sources->addFile(__DIR__.'/../../js/dist/admin.js');
             });
 
-            $assets->jsDirectory(function (SourceCollector $sources) {
+            $assets->jsDirectory(function (SourceCollector $sources): void {
                 $sources->addDirectory(__DIR__.'/../../js/dist/admin', 'core');
             });
 
-            $assets->css(function (SourceCollector $sources) {
+            $assets->css(function (SourceCollector $sources): void {
                 $sources->addFile(__DIR__.'/../../less/admin.less');
             });
 
@@ -132,7 +132,7 @@ class AdminServiceProvider extends AbstractServiceProvider
             return $assets;
         });
 
-        $this->container->afterResolving(AssetManager::class, function (AssetManager $assets) {
+        $this->container->afterResolving(AssetManager::class, function (AssetManager $assets): void {
             $assets->register('admin', 'flarum.assets.admin');
         });
 
@@ -152,7 +152,7 @@ class AdminServiceProvider extends AbstractServiceProvider
 
         $events->listen(
             [Enabled::class, Disabled::class, ClearingCache::class],
-            function () use ($container) {
+            function () use ($container): void {
                 $recompile = new RecompileFrontendAssets(
                     $container->make('flarum.assets.admin'),
                     $container->make(LocaleManager::class),
@@ -165,7 +165,7 @@ class AdminServiceProvider extends AbstractServiceProvider
 
         $events->listen(
             [Saved::class, Saving::class],
-            function (Saved|Saving $event) use ($container) {
+            function (Saved|Saving $event) use ($container): void {
                 /** @var WhenSavingSettings $listener */
                 $listener = $container->make(WhenSavingSettings::class);
 

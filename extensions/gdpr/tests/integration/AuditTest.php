@@ -10,17 +10,22 @@
 namespace Flarum\Gdpr\Tests\integration;
 
 use Carbon\Carbon;
+use Flarum\Audit\AuditLogger;
 use Flarum\Audit\Testing\BuildsAuditRequests;
 use Flarum\Audit\Testing\InteractsWithAuditLog;
 use Flarum\Gdpr\Console\ProcessEraseRequests;
+use Flarum\Gdpr\Events\Erased;
+use Flarum\Gdpr\Jobs\ErasureJob;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Group\Group;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Filesystem\Factory;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
 
 class AuditTest extends TestCase
 {
@@ -116,6 +121,7 @@ class AuditTest extends TestCase
             'user_id' => 4,
             'processed_by' => 3,
         ], 3);
+        $this->assertLogExists('user.deleted', ['user_id' => 4], 3);
     }
 
     #[Test]
@@ -131,6 +137,11 @@ class AuditTest extends TestCase
             'user_id' => 5,
             'processed_by' => 3,
         ], 3);
+
+        // These would keep the username and email that were just erased.
+        $this->assertLogDoesntExist('user.username_changed');
+        $this->assertLogDoesntExist('user.email_changed');
+        $this->assertLogDoesntExist('user.deleted');
     }
 
     #[Test]
@@ -158,12 +169,17 @@ class AuditTest extends TestCase
             'user_id' => 7,
             'processed_by' => 7,
         ], 7);
+        $this->assertLogExists('user.deleted', ['user_id' => 7], 7);
     }
 
     #[Test]
     public function system_processed_erasure_is_logged_with_no_actor()
     {
         $this->setting('flarum-gdpr.default-erasure', ErasureRequest::MODE_DELETION);
+
+        $this->app();
+        // Left behind by an earlier job in the same worker.
+        AuditLogger::$actor = User::findOrFail(3);
 
         // Drive the scheduled task that auto-processes long-confirmed requests with no admin.
         $this->app()->getContainer()->call([new ProcessEraseRequests(), 'handle']);
@@ -176,6 +192,30 @@ class AuditTest extends TestCase
             'user_id' => 6,
             'processed_by' => null,
         ], null, 0, null);
+        $this->assertLogExists('user.deleted', ['user_id' => 6], null, 0, null);
+    }
+
+    #[Test]
+    public function deletion_is_logged_with_the_processor_as_actor_when_an_erased_listener_fails()
+    {
+        // An earlier listener that throws keeps the event from GDPR's own.
+        $events = $this->app()->getContainer()->make(Dispatcher::class);
+        $events->forget(Erased::class);
+        $events->listen(Erased::class, fn () => throw new RuntimeException('Broken listener.'));
+
+        // Left behind by an earlier job in the same worker.
+        AuditLogger::$actor = User::findOrFail(2);
+
+        $request = ErasureRequest::query()->findOrFail(1);
+        $request->status = ErasureRequest::STATUS_PROCESSING;
+        $request->processed_mode = ErasureRequest::MODE_DELETION;
+        $request->processed_by = 3;
+        $request->save();
+
+        $this->app()->getContainer()->call([new ErasureJob($request), 'handle']);
+
+        $this->assertNull(User::find(4));
+        $this->assertLogExists('user.deleted', ['user_id' => 4], 3, 0, null);
     }
 
     #[Test]

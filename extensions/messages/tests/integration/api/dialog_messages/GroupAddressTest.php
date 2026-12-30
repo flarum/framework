@@ -254,7 +254,7 @@ class GroupAddressTest extends TestCase
         $generator = new PayloadGenerator($this->app()->getContainer()->make(Client::class), $registry);
         $jobs = [];
         $queue = $this->createMock(Queue::class);
-        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs) { $jobs[] = $job; });
+        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs): void { $jobs[] = $job; });
         (new SendDialogMessageJob('created', $message))($queue);
         foreach ($jobs as $job) {
             $job->handle($generator, $pusher);
@@ -470,7 +470,7 @@ class GroupAddressTest extends TestCase
         $container = $this->app()->getContainer();
         $jobs = [];
         $queue = $this->createStub(Queue::class);
-        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs) { $jobs[] = $job; });
+        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs): void { $jobs[] = $job; });
         $container->instance(Queue::class, $queue);
         $this->dialogId($this->start());
         $notifications = array_shift($jobs);
@@ -507,7 +507,7 @@ class GroupAddressTest extends TestCase
         $realQueue = $container->make(Queue::class);
         $jobs = [];
         $queue = $this->createStub(Queue::class);
-        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs) { $jobs[] = $job; });
+        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs): void { $jobs[] = $job; });
         $container->instance(Queue::class, $queue);
         $id = $this->dialogId($this->start());
         $this->assertSame(201, $this->reply($id, 1)->getStatusCode());
@@ -563,12 +563,12 @@ class GroupAddressTest extends TestCase
         }
         $jobs = [];
         $queue = $this->createStub(Queue::class);
-        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs) { $jobs[] = $job; });
+        $queue->method('push')->willReturnCallback(function ($job) use (&$jobs): void { $jobs[] = $job; });
         $container = $this->app()->getContainer();
         $container->instance(Queue::class, $queue);
         $id = $this->dialogId($this->start());
         $maxBindings = 0;
-        $container->make('events')->listen(\Illuminate\Database\Events\QueryExecuted::class, function ($query) use (&$maxBindings) {
+        $container->make('events')->listen(\Illuminate\Database\Events\QueryExecuted::class, function ($query) use (&$maxBindings): void {
             $maxBindings = max($maxBindings, count($query->bindings));
         });
         $jobs[0]->handle($container->make(NotificationSyncer::class));

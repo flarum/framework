@@ -38,6 +38,13 @@ class UserMetadataUpdater
 
     public function whenPostWasDeleted(PostDeleted $event): void
     {
+        $discussion = $event->post->discussion;
+
+        if ($event->discussionMetadataUpdated && $discussion && ! $discussion->exists && $discussion->user_id === $event->post->user_id) {
+            // The discussion deletion already refreshed this author's count.
+            return;
+        }
+
         $this->updateCommentsCount($event->post->user);
     }
 

@@ -12,7 +12,6 @@ namespace Flarum\User;
 use Flarum\Group\Group;
 use Flarum\User\Event\Saving;
 use Flarum\User\Exception\PermissionDeniedException;
-use Illuminate\Support\Arr;
 
 class SelfDemotionGuard
 {
@@ -34,20 +33,24 @@ class SelfDemotionGuard
             return;
         }
 
-        $groups = Arr::get($event->data, 'relationships.groups.data');
+        // Not Arr::get(): a key with dots in it would win over the groups that
+        // are saved.
+        $relationship = $event->data['relationships']['groups'] ?? null;
 
-        // If there is no group data (not even an empty array), this means
-        // groups were not changed (and thus not removed) - we're fine!
-        if (! isset($groups)) {
+        // Without it, the groups were not changed (and thus not removed) - we're fine!
+        if (! isset($relationship)) {
             return;
         }
+
+        // Null data is saved as no groups.
+        $groups = $relationship['data'] ?? [];
 
         $adminGroups = array_filter($groups, function (array $group): bool {
             return $group['id'] == Group::ADMINISTRATOR_ID;
         });
 
         // As long as the user is still part of the admin group, all is good
-        if ($adminGroups) {
+        if ($adminGroups !== []) {
             return;
         }
 

@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
  * The rule that decides whether to undo somebody's update, and the sentence
  * that tells them why.
  */
-class AutoRollbackTest extends TestCase
+final class AutoRollbackTest extends TestCase
 {
     private string $dir;
 

@@ -118,7 +118,7 @@ class AbandonedExtensionsFetcher
             // Scheduled trigger: only notify about those not yet notified.
             $toNotify = $manual ? array_keys($filtered) : $pending;
 
-            if ($toNotify) {
+            if ($toNotify !== []) {
                 try {
                     $this->notifyAdmins($toNotify, $filtered);
                 } catch (Throwable $e) {
@@ -128,7 +128,7 @@ class AbandonedExtensionsFetcher
                 }
             }
 
-            if ($pending) {
+            if ($pending !== []) {
                 $this->settings->set(self::PENDING_NOTIFICATION_KEY, json_encode([]));
             }
         }
@@ -227,7 +227,7 @@ class AbandonedExtensionsFetcher
 
     protected function notifyAdmins(array $newPackages, array $map): void
     {
-        $admins = User::whereHas('groups', function ($q) {
+        $admins = User::whereHas('groups', function ($q): void {
             $q->where('id', Group::ADMINISTRATOR_ID);
         })->get();
 
@@ -244,8 +244,8 @@ class AbandonedExtensionsFetcher
                     $replacement = $map[$package]['replacement'] ?? null;
 
                     return $replacement
-                        ? $this->translator->trans('core.email.abandoned_extensions.line_with_replacement', compact('package', 'replacement'))
-                        : $this->translator->trans('core.email.abandoned_extensions.line_no_replacement', compact('package'));
+                        ? $this->translator->trans('core.email.abandoned_extensions.line_with_replacement', ['package' => $package, 'replacement' => $replacement])
+                        : $this->translator->trans('core.email.abandoned_extensions.line_no_replacement', ['package' => $package]);
                 }, $newPackages);
 
                 $subject = $this->translator->trans('core.email.abandoned_extensions.subject');

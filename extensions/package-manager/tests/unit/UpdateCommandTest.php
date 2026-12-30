@@ -10,17 +10,30 @@
 namespace Flarum\ExtensionManager\Tests\Unit;
 
 use Flarum\ExtensionManager\Console\UpdateCommand;
+use Flarum\ExtensionManager\Host\Capability;
+use Flarum\ExtensionManager\Host\HostCheck;
+use Flarum\ExtensionManager\Host\HostCheckResult;
+use Flarum\ExtensionManager\Host\HostChecks;
+use Flarum\ExtensionManager\Host\PhpBinary;
 use Flarum\ExtensionManager\Host\StorageDir;
 use Flarum\ExtensionManager\Run\Run;
+use Flarum\ExtensionManager\Run\RunAnnouncer;
+use Flarum\ExtensionManager\Run\RunStarter;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StartLock;
 use Flarum\ExtensionManager\Run\StepRunner;
 use Flarum\ExtensionManager\Run\Steps;
 use Flarum\ExtensionManager\Testing\EnglishTranslator;
 use Flarum\ExtensionManager\Work\SavedManifests;
+use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\ExtensionManager\Work\WorkDir;
 use Flarum\Foundation\Paths;
+use Illuminate\Container\Container;
+use Illuminate\Events\Dispatcher;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -38,9 +51,12 @@ use Symfony\Component\Console\Tester\CommandTester;
  * Each of those has actually happened. The ones that did it silently are the
  * reason this command exists at all.
  */
-class UpdateCommandTest extends TestCase
+final class UpdateCommandTest extends TestCase
 {
     private string $dir;
+
+    /** @var array<string,HostCheck> */
+    private array $checks = [];
 
     protected function setUp(): void
     {
@@ -72,6 +88,23 @@ class UpdateCommandTest extends TestCase
         $this->assertSame(1, $tester->getStatusCode());
         $this->assertStringContainsString('b/absent is not installed', $tester->getDisplay());
         $this->assertNull($this->store()->latest(), 'Nothing may be started.');
+    }
+
+    public function test_it_refuses_when_another_extensions_check_does(): void
+    {
+        $this->site(require: ['a/thing' => '^1.0'], installed: ['a/thing' => '1.0.0'], updates: ['a/thing' => ['from' => '1.0.0', 'to' => '1.1.0']]);
+        $this->checks = ['managed' => new class implements HostCheck {
+            public function check(): HostCheckResult
+            {
+                return HostCheckResult::refuse('Managed', 'Acme Hosting updates this forum.');
+            }
+        }];
+
+        $tester = $this->runCommand(['packages' => ['a/thing']]);
+
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('Acme Hosting updates this forum.', $tester->getDisplay());
+        $this->assertNull($this->store()->latest());
     }
 
     public function test_it_refuses_a_name_that_is_not_a_package(): void
@@ -120,7 +153,7 @@ class UpdateCommandTest extends TestCase
         }
 
         $this->assertSame(1, $tester->getStatusCode());
-        $this->assertStringContainsString('Another update is starting right now', $tester->getDisplay());
+        $this->assertStringContainsString('An update is already in progress', $tester->getDisplay());
         $this->assertNull($this->store()->latest(), 'Nothing may be started.');
     }
 
@@ -394,17 +427,42 @@ class UpdateCommandTest extends TestCase
      * must not carry on: Finishing up goes to a fresh process (1.24.0 to
      * 1.25.0 failed at "register" with "TranslatorInterface, string given").
      */
-    public function test_a_run_that_replaces_the_updater_itself_finishes_in_a_fresh_process(): void
+    #[TestWith([OutputInterface::VERBOSITY_NORMAL])]
+    #[TestWith([OutputInterface::VERBOSITY_QUIET])]
+    public function test_a_run_that_replaces_the_updater_itself_finishes_in_a_fresh_process(int $verbosity): void
     {
         $this->site(require: ['flarum/extension-manager' => '^1.0'], installed: ['flarum/extension-manager' => '1.0.0']);
 
-        $tester = $this->runCommand(['packages' => ['flarum/extension-manager']], [
-            'apply' => ['flarum/extension-manager'],
-            'finalise' => ['register', 'caches'],
-        ]);
+        file_put_contents($this->dir.'/flarum', <<<'PHP'
+            <?php
+            echo implode(' ', array_slice($argv, 1));
+            if ((int) getenv('SHELL_VERBOSITY') >= 0) {
+                fwrite(STDERR, '<error>resume failed</error>');
+            }
+            exit(7);
+            PHP);
+
+        $env = $_ENV;
+        $_ENV['SHELL_VERBOSITY'] = $verbosity === OutputInterface::VERBOSITY_QUIET ? '-1' : '0';
+
+        try {
+            $tester = $this->runCommand(['packages' => ['flarum/extension-manager'], '--timeout' => '120'], [
+                'apply' => ['flarum/extension-manager'],
+                'finalise' => ['register', 'caches'],
+            ], options: ['verbosity' => $verbosity, 'capture_stderr_separately' => true]);
+        } finally {
+            $_ENV = $env;
+        }
 
         $run = $this->store()->latest();
-        $this->assertStringContainsString("HANDED OVER {$run?->id} at finalise", $tester->getDisplay());
+        $this->assertSame(7, $tester->getStatusCode());
+        if ($verbosity === OutputInterface::VERBOSITY_NORMAL) {
+            $this->assertStringContainsString('extension-manager:update --resume --timeout=120', $tester->getDisplay());
+        } else {
+            $this->assertSame('', $tester->getDisplay());
+        }
+        $this->assertSame('<error>resume failed</error>', $tester->getErrorOutput());
+        $this->assertSame('finalise', $run?->phase);
         $this->assertStringNotContainsString('finalise register', $tester->getDisplay(), 'Nothing in Finishing up ran with the old code.');
         $this->assertSame(Run::RUNNING, $run?->state);
     }
@@ -415,7 +473,7 @@ class UpdateCommandTest extends TestCase
 
         $tester = $this->runCommand(['packages' => ['a/thing']], ['apply' => ['a/thing'], 'finalise' => ['register']]);
 
-        $this->assertStringNotContainsString('HANDED OVER', $tester->getDisplay());
+        $this->assertSame(0, $tester->getStatusCode());
         $this->assertSame(Run::DONE, $this->store()->latest()?->state);
     }
 
@@ -475,6 +533,45 @@ class UpdateCommandTest extends TestCase
         $this->assertSame(1, $tester->getStatusCode());
         $this->assertStringContainsString('Failed at apply → move a/thing', $tester->getDisplay());
         $this->assertStringContainsString('the disk filled up', $tester->getDisplay());
+    }
+
+    /** A failure that moved files can be undone, and the command says where. */
+    public function test_a_failed_run_with_something_to_undo_says_to_undo_it(): void
+    {
+        $this->site(require: ['a/thing' => '^1.0'], installed: ['a/thing' => '1.0.0']);
+
+        $tester = $this->runCommand(['packages' => ['a/thing']], ['apply' => ['move a/thing']], failOn: 'apply:move a/thing', leave: ['composer.lock.before' => 'OLD-LOCK', 'journal.jsonl' => '']);
+
+        $id = $this->store()->latest()?->id;
+        $this->assertStringContainsString("Roll $id back from the Extension Manager screen", $this->oneLine($tester));
+    }
+
+    /**
+     * One that stopped while planning and put both manifests back has nothing
+     * to undo (RunStore::undoable()), so it must not suggest it.
+     */
+    public function test_a_failed_run_with_nothing_to_undo_says_nothing_was_changed(): void
+    {
+        $this->site(require: ['a/thing' => '^1.0'], installed: ['a/thing' => '1.0.0']);
+        $lock = (string) file_get_contents($this->dir.'/composer.lock');
+        $json = (string) file_get_contents($this->dir.'/composer.json');
+
+        $tester = $this->runCommand(['packages' => ['a/thing']], ['plan' => ['work out what changes']], failOn: 'plan:work out what changes', leave: [
+            'composer.lock.before' => $lock,
+            'composer.json.before' => $json,
+            SavedManifests::RESTORED => (string) json_encode(['composer.lock' => sha1($lock), 'composer.json' => sha1($json)]),
+        ]);
+
+        $display = $this->oneLine($tester);
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('Nothing was changed, so there is nothing to undo. Fix the cause above, then run this again.', $display);
+        $this->assertStringNotContainsString('Roll ', $display);
+        $this->assertStringNotContainsString('rolled back', $display);
+    }
+
+    private function oneLine(CommandTester $tester): string
+    {
+        return (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
     }
 
     /**
@@ -608,39 +705,45 @@ class UpdateCommandTest extends TestCase
      * @param array<string,list<string>> $plan what each phase consists of
      * @param (callable():void)|null $recheck stands in for asking Packagist again
      * @param list<array<string,mixed>>|null $planChanges written as the run's plan.json
+     * @param array<string,string> $leave files the failing step leaves in the run's work directory
+     * @param array<string,mixed> $options
      */
-    private function runCommand(array $input, array $plan = [], ?string $failOn = null, ?callable $recheck = null, ?array $planChanges = null): CommandTester
+    private function runCommand(array $input, array $plan = [], ?string $failOn = null, ?callable $recheck = null, ?array $planChanges = null, array $leave = [], array $options = []): CommandTester
     {
         $store = $this->store();
 
-        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir), fn (): int => time()), $recheck ?? fn (): never => throw new \LogicException('No re-check expected.')) extends UpdateCommand {
+        $command = new class(new Paths(['base' => $this->dir, 'public' => $this->dir, 'storage' => $this->dir, 'vendor' => $this->dir]), $store, new StepRunner(EnglishTranslator::make(), $store, $this->steps($plan, $failOn, $planChanges, $this->dir, $leave), fn (): int => time()), $recheck ?? fn (): never => throw new \LogicException('No re-check expected.'), $this->hostChecks()) extends UpdateCommand {
             /** @var callable():void */
             private $recheckWith;
 
-            public function __construct(Paths $paths, RunStore $runs, StepRunner $runner, callable $recheck)
+            public function __construct(Paths $paths, RunStore $runs, StepRunner $runner, callable $recheck, HostChecks $checks)
             {
                 $this->recheckWith = $recheck;
-                parent::__construct(EnglishTranslator::make(), $paths, $runs, $runner, new \GuzzleHttp\Client());
+                $starter = new RunStarter(EnglishTranslator::make(), $runs, $runner, $paths, new RunAnnouncer($runs, new Dispatcher(), new NullLogger()), $checks);
+                parent::__construct(EnglishTranslator::make(), $paths, $runs, $runner, $starter, $http = new \GuzzleHttp\Client(), new UpdateCheck($paths->storage.'/extension-manager/updates.json', $http), new Capability(EnglishTranslator::make(), $paths->base, new PhpBinary(EnglishTranslator::make())));
             }
 
             protected function recheck(): void
             {
                 ($this->recheckWith)();
             }
-
-            // A real hand-over starts `php flarum`; here it only says it would.
-            protected function handOver(Run $run): int
-            {
-                $this->output->writeln("HANDED OVER {$run->id} at {$run->phase}");
-
-                return 0;
-            }
         };
 
         $tester = new CommandTester($command);
-        $tester->execute($input);
+        $tester->execute($input, $options);
 
         return $tester;
+    }
+
+    private function hostChecks(): HostChecks
+    {
+        $container = new Container();
+
+        foreach ($this->checks as $id => $check) {
+            $container->instance($id, $check);
+        }
+
+        return new HostChecks(EnglishTranslator::make(), $container, array_combine(array_keys($this->checks), array_keys($this->checks)));
     }
 
     private function store(): RunStore
@@ -648,12 +751,18 @@ class UpdateCommandTest extends TestCase
         return new RunStore(EnglishTranslator::make(), $this->dir.'/extension-manager/runs');
     }
 
-    /** @param array<string,list<string>> $plan */
-    private function steps(array $plan, ?string $failOn, ?array $planChanges, string $dir): Steps
+    /**
+     * @param array<string,list<string>> $plan
+     * @param array<string,string> $leave
+     */
+    private function steps(array $plan, ?string $failOn, ?array $planChanges, string $dir, array $leave = []): Steps
     {
-        return new class($plan, $failOn, $planChanges, $dir) implements Steps {
-            /** @param array<string,list<string>> $plan */
-            public function __construct(private array $plan, private ?string $failOn, private ?array $planChanges, private string $dir)
+        return new class($plan, $failOn, $planChanges, $dir, $leave) implements Steps {
+            /**
+             * @param array<string,list<string>> $plan
+             * @param array<string,string> $leave
+             */
+            public function __construct(private array $plan, private ?string $failOn, private ?array $planChanges, private string $dir, private array $leave)
             {
             }
 
@@ -665,6 +774,10 @@ class UpdateCommandTest extends TestCase
             public function doItem(string $phase, string $item, Run $run): ?string
             {
                 if ($this->failOn === "$phase:$item") {
+                    foreach ($this->leave as $file => $content) {
+                        file_put_contents((new WorkDir(EnglishTranslator::make(), $this->dir, $run->id))->root().'/'.$file, $content);
+                    }
+
                     throw new \RuntimeException('the disk filled up');
                 }
 

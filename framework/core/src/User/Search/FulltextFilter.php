@@ -12,7 +12,6 @@ namespace Flarum\User\Search;
 use Flarum\Search\AbstractFulltextFilter;
 use Flarum\Search\Database\DatabaseSearchState;
 use Flarum\Search\SearchState;
-use Flarum\User\UserRepository;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -20,11 +19,6 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class FulltextFilter extends AbstractFulltextFilter
 {
-    public function __construct(
-        protected UserRepository $users
-    ) {
-    }
-
     /**
      * Matches the text anywhere in a username, so part of a name finds them,
      * with usernames that start with it first.
@@ -33,10 +27,9 @@ class FulltextFilter extends AbstractFulltextFilter
     {
         $value = addcslashes($value, '\\%_');
 
-        $state->getQuery()
-            ->whereIn('id', $this->users->query()->select('id')->whereLike('username', "%$value%"));
+        $state->getQuery()->whereLike('users.username', "%$value%");
 
-        $state->setDefaultSort(function (Builder $query) use ($value) {
+        $state->setDefaultSort(function (Builder $query) use ($value): void {
             $startsWith = $query->getQuery()->newQuery()->whereLike('users.username', "$value%");
 
             $query

@@ -5,7 +5,7 @@ export interface INotificationToastAttrs extends ComponentAttrs {
     state: NotificationToastState;
 }
 /**
- * Renders the stack of realtime notification toasts in the top-right corner.
+ * Renders the stack of realtime notification toasts below the header.
  * Each toast wraps the standard NotificationType component (same as the dropdown),
  * with the related discussion title shown as context above it.
  */

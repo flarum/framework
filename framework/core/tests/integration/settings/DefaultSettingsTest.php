@@ -57,4 +57,11 @@ class DefaultSettingsTest extends TestCase
         $this->assertTrue($this->defaults()->has('fontawesome_source'));
         $this->assertSame('local', $this->defaults()->get('fontawesome_source'));
     }
+
+    #[Test]
+    public function phone_header_logo_is_off_until_chosen(): void
+    {
+        $this->assertTrue($this->defaults()->has('phone_header_logo'));
+        $this->assertFalse($this->defaults()->get('phone_header_logo'));
+    }
 }

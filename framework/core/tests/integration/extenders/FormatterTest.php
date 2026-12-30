@@ -36,7 +36,7 @@ class FormatterTest extends TestCase
     #[Test]
     public function custom_formatter_config_works_if_added_with_closure()
     {
-        $this->extend((new Extend\Formatter)->configure(function ($config) {
+        $this->extend((new Extend\Formatter)->configure(function ($config): void {
             $config->BBCodes->addFromRepository('B');
         }));
 

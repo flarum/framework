@@ -52,7 +52,7 @@ class SessionConfig
 
         $lifetime = $this->settings->get("session.tokens.$type");
 
-        if (! is_numeric($lifetime) || $lifetime < 0) {
+        if (! is_numeric($lifetime) || $lifetime < 0 || ($lifetime > 0 && (int) $lifetime === 0)) {
             return null;
         }
 
@@ -72,7 +72,7 @@ class SessionConfig
 
         $lifetime = $this->settings->get('session.lifetime');
 
-        if (! is_numeric($lifetime) || $lifetime <= 0) {
+        if (! is_numeric($lifetime) || (int) $lifetime <= 0) {
             return self::DEFAULT_LIFETIME;
         }
 

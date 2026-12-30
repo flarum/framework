@@ -11,6 +11,7 @@ import type User from 'flarum/common/models/User';
 import extendRealtime from './extendRealtime';
 import addMessageSearch from './addMessageSearch';
 import composingMessageTo from './utils/composingMessageTo';
+import openMessageComposer from './utils/openMessageComposer';
 import addMessageLikes from './addMessageLikes';
 import addMessageFlags from './addMessageFlags';
 import addPrivacySettings from './addPrivacySettings';
@@ -41,7 +42,7 @@ app.initializers.add('flarum-messages', () => {
         <LinkButton
           href={app.route('messages')}
           icon="far fa-envelope"
-          active={app.current.data.routeName && ['messages', 'dialog'].includes(app.current.data.routeName)}
+          active={app.current.data.routeName && ['messages', 'dialog', 'dialog.message'].includes(app.current.data.routeName)}
         >
           {app.translator.trans('flarum-messages.forum.index.messages_link')}
         </LinkButton>,
@@ -74,16 +75,7 @@ app.initializers.add('flarum-messages', () => {
         <Button
           icon="fas fa-envelope"
           disabled={!available}
-          onclick={() => {
-            import('flarum/forum/components/ComposerBody').then(() => {
-              app.composer
-                .load(() => import('./components/MessageComposer'), {
-                  user: app.session.user,
-                  recipients: [user],
-                })
-                .then(() => app.composer.show());
-            });
-          }}
+          onclick={() => openMessageComposer({ recipients: [user] })}
           helperText={
             available
               ? null

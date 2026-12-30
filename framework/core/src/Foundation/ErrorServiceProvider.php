@@ -72,8 +72,8 @@ class ErrorServiceProvider extends AbstractServiceProvider
             ];
         });
 
-        $this->container->singleton(Handling\Registry::class, function (): Registry {
-            return new Handling\Registry(
+        $this->container->singleton(Registry::class, function (): Registry {
+            return new Registry(
                 $this->container->make('flarum.error.statuses'),
                 $this->container->make('flarum.error.classes'),
                 $this->container->make('flarum.error.handlers')

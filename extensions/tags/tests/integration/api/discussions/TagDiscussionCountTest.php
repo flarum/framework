@@ -11,6 +11,7 @@ namespace Flarum\Tags\Tests\integration\api\discussions;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Discussion\Event\Deleted;
 use Flarum\Discussion\Event\Hidden;
 use Flarum\Post\Post;
 use Flarum\Tags\Tag;
@@ -126,6 +127,37 @@ class TagDiscussionCountTest extends TestCase
     }
 
     #[Test]
+    public function post_deletion_events_with_stale_discussions_count_the_removal_once(): void
+    {
+        $this->prepareDatabase([
+            Post::class => [
+                ['id' => 4, 'number' => 2, 'discussion_id' => 3, 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Reply</p></t>'],
+            ],
+        ]);
+
+        $events = $this->app()->getContainer()->make(Dispatcher::class);
+        Discussion::findOrFail(1)->tags()->attach(2);
+        Tag::query()->whereKey(2)->increment('discussion_count');
+
+        $deletions = [];
+        $events->listen(Deleted::class, function (Deleted $event) use (&$deletions): void {
+            $deletions[] = $event->discussion->id;
+        });
+
+        $first = Post::with('discussion')->findOrFail(3);
+        $reply = Post::with('discussion')->findOrFail(4);
+        $first->delete();
+        $reply->delete();
+
+        foreach ([...$first->releaseEvents(), ...$reply->releaseEvents()] as $event) {
+            $events->dispatch($event);
+        }
+
+        $this->assertEquals([3], $deletions);
+        $this->assertDiscussionCounts([1 => 1, 2 => 1]);
+    }
+
+    #[Test]
     public function deleting_a_hidden_discussion_does_not_change_tag_counts()
     {
         $this->deleteAndDispatch(Discussion::class, 2);
@@ -158,7 +190,7 @@ class TagDiscussionCountTest extends TestCase
             ],
         ];
 
-        if ($attributes) {
+        if ($attributes !== []) {
             $data['attributes'] = $attributes;
         }
 
@@ -183,7 +215,7 @@ class TagDiscussionCountTest extends TestCase
         $outside = $db->transactionLevel();
         $levels = [];
 
-        $db->listen(function (QueryExecuted $query) use ($db, &$levels) {
+        $db->listen(function (QueryExecuted $query) use ($db, &$levels): void {
             if (preg_match('/^update ["`]\w*tags["`]/i', $query->sql)) {
                 $levels[] = $db->transactionLevel();
             }

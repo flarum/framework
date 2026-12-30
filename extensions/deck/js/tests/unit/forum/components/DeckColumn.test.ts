@@ -1,8 +1,12 @@
 import app from 'flarum/forum/app';
 import { jest } from '@jest/globals';
+import DiscussionList from 'flarum/forum/components/DiscussionList';
+import type Discussion from 'flarum/common/models/Discussion';
+import type Mithril from 'mithril';
 import DeckColumn from '../../../../src/forum/components/DeckColumn';
 import DeckState from '../../../../src/forum/states/DeckState';
-import { boot, column, loadDeckTranslations, registerTestTypes, setLayout, sourceOf } from '../helpers';
+import { DeckDiscussionListState } from '../../../../src/forum/states/deckListStates';
+import { boot, column, discussionData, loadDeckTranslations, registerTestTypes, setLayout, sourceOf } from '../helpers';
 
 beforeAll(() => {
   boot();
@@ -50,13 +54,12 @@ const order = (deck: DeckState) => deck.columns().map((column) => column.config.
 describe('keeping the reader’s place when something is inserted', () => {
   const ROW = 50;
 
-  /** A column scrolled to `scrollTop`, where every row is 50px high; returns where it ends up. */
-  function scrollAfter(before: string[], after: string[], scrollTop: number): number {
+  /** jsdom has no layout, so rows are placed by their order. */
+  function scrollAfter(view: () => Mithril.Children, change: () => void, scrollTop: number): number {
     const deck = deckOf(['a', 0]);
     const state = deck.columns()[0];
-    let rows = before;
 
-    state.source.view = () => rows.map((id) => m('li', { 'key': id, 'data-id': id }));
+    state.source.view = view;
     render(deck, 'a');
 
     const body = root.querySelector<HTMLElement>('.DeckColumn-body')!;
@@ -71,7 +74,7 @@ describe('keeping the reader’s place when something is inserted', () => {
     });
 
     body.scrollTop = scrollTop;
-    rows = after;
+    change();
     (state as any).insertedAtTop = true;
     m.redraw.sync();
 
@@ -79,13 +82,45 @@ describe('keeping the reader’s place when something is inserted', () => {
   }
 
   it.each([
-    ['above the row being read', ['new', '1', '2', '3'], 60, 110],
-    ['below it, under the pinned ones', ['1', '2', 'new', '3'], 10, 10],
-    ['on both sides of it', ['new', '1', '2', 'other', '3'], 60, 110],
-    ['above it, when the row itself goes to the top', ['2', 'new', '1', '3'], 60, 110],
-    ['while at the very top', ['new', '1', '2', '3'], 0, 0],
+    ['above the row being read', ['new', '1', '2', '3', '4'], 60, 110],
+    ['below it, under the pinned ones', ['1', '2', 'new', '3', '4'], 10, 10],
+    ['on both sides of it', ['new', '1', '2', 'other', '3', '4'], 60, 110],
+    ['above it, when the row itself goes to the top', ['2', 'new', '1', '3', '4'], 60, 110],
+    ['above it, when it goes to the top with one further down', ['2', '4', '1', '3'], 60, 110],
+    ['above it, as a pinned one above it drops below it', ['4', '2', '1', '3'], 60, 60],
+    ['above it, while the one above it is removed', ['2', '4', '3'], 60, 10],
+    ['while at the very top', ['new', '1', '2', '3', '4'], 0, 0],
   ])('%s', (_, after, from, to) => {
-    expect(scrollAfter(['1', '2', '3'], after, from)).toBe(to);
+    let rows = ['1', '2', '3', '4'];
+
+    expect(
+      scrollAfter(
+        () => rows.map((id) => m('li', { key: id, 'data-id': id })),
+        () => (rows = after),
+        from
+      )
+    ).toBe(to);
+  });
+
+  // Through core's own list, whose first activity starts a page of its own.
+  it.each([
+    ['is replied to further down', '4', 60, 110],
+    ['is the one being read', '2', 60, 60],
+    ['is new', '5', 60, 110],
+  ])('when the discussion that goes to the top %s', (_, id, from, to) => {
+    const discussions = ['1', '2', '3', '4', '5'].map((id) =>
+      app.store.pushObject<Discussion>(discussionData(id, { commentCount: 1, lastPostNumber: 1 }) as any)!
+    );
+    const list = new DeckDiscussionListState({});
+    (list as any).pages = [{ number: 1, items: discussions.slice(0, 4) }];
+
+    expect(
+      scrollAfter(
+        () => m(DiscussionList, { state: list }),
+        () => list.moveToTop(discussions[Number(id) - 1]),
+        from
+      )
+    ).toBe(to);
   });
 });
 
@@ -185,11 +220,11 @@ describe('the column menu', () => {
               ? 'fixed'
               : 'absolute'
             : typeof target[property] === 'function'
-            ? target[property].bind(target)
-            : target[property],
+              ? target[property].bind(target)
+              : target[property],
       });
     });
-    toggle.getBoundingClientRect = () => ({ top, bottom: top + 36, left: 900, right: 936 } as DOMRect);
+    toggle.getBoundingClientRect = () => ({ top, bottom: top + 36, left: 900, right: 936 }) as DOMRect;
     Object.defineProperty(menu, 'scrollHeight', { value: 400 });
     Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
 
@@ -301,7 +336,7 @@ describe('resizing a column', () => {
 
     // Three columns of 280 stretched to fill a 1200px row: 400 each.
     const section = root.querySelector<HTMLElement>('.DeckColumn')!;
-    section.getBoundingClientRect = () => ({ width: 400 } as DOMRect);
+    section.getBoundingClientRect = () => ({ width: 400 }) as DOMRect;
     Object.defineProperty(root, 'clientWidth', { value: 1200, configurable: true });
 
     const pointer = (type: string, clientX: number) =>

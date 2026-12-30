@@ -13,8 +13,34 @@ export default abstract class FormModal<ModalAttrs extends IFormModalAttrs = IFo
   ModalAttrs,
   CustomState
 > {
+  /**
+   * Whether `loading` was set by a submit.
+   */
+  protected submitSetLoading: boolean = false;
+
   wrapper(children: Mithril.Children): Mithril.Children {
-    return <form onsubmit={this.onsubmit.bind(this)}>{children}</form>;
+    if (!this.loading) this.submitSetLoading = false;
+
+    return <form onsubmit={this.submitOnce.bind(this)}>{children}</form>;
+  }
+
+  /**
+   * A second submit can land before the redraw that makes the button ignore it.
+   *
+   * Modals also set `loading` while they fetch what they show, which doesn't stop a submit.
+   */
+  protected submitOnce(e: SubmitEvent): void {
+    if (this.loading && this.submitSetLoading) {
+      e.preventDefault();
+      return;
+    }
+
+    const wasLoading = this.loading;
+    const result = this.onsubmit(e);
+
+    this.submitSetLoading = this.loading && !wasLoading;
+
+    return result;
   }
 
   /**
@@ -36,8 +62,14 @@ export default abstract class FormModal<ModalAttrs extends IFormModalAttrs = IFo
   /**
    * Shows an alert describing an error returned from the API, and gives focus to
    * the first relevant field involved in the error.
+   *
+   * @return `false` if the modal is dismissed: as a request's `errorHandler`, that
+   * leaves the error to the default handler, which shows it on the page. An
+   * override should return what `super.onerror()` does.
    */
-  onerror(error: RequestError): void {
+  onerror(error: RequestError): void | false | Promise<void | false> {
+    if (this.isDismissed()) return false;
+
     this.alertAttrs = error.alert;
 
     // Fields disabled while loading can't take focus, so they are drawn enabled

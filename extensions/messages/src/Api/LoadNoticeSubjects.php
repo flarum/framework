@@ -49,8 +49,8 @@ class LoadNoticeSubjects
         }
 
         // Serialising a user reads their groups for those who may edit them.
-        $users = $userIds ? User::whereVisibleTo($actor)->with('groups')->whereIn('id', array_unique($userIds))->get()->keyBy('id') : new Collection();
-        $groups = $groupIds ? Group::whereVisibleTo($actor)->whereIn('id', array_unique($groupIds))->get()->keyBy('id') : new Collection();
+        $users = $userIds !== [] ? User::whereVisibleTo($actor)->with('groups')->whereIn('id', array_unique($userIds))->get()->keyBy('id') : new Collection();
+        $groups = $groupIds !== [] ? Group::whereVisibleTo($actor)->whereIn('id', array_unique($groupIds))->get()->keyBy('id') : new Collection();
 
         foreach ($messages as $message) {
             $message->setRelation('eventUsers', new Collection($users->only(self::idsIn($message, 'users'))->values()->all()));

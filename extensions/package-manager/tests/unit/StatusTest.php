@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * What a person or script checks before touching vendor/: a `composer install`
  * run by hand mid-update overwrote the autoloader under it (2026-12-02).
  */
-class StatusTest extends TestCase
+final class StatusTest extends TestCase
 {
     private string $storage;
 

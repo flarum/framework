@@ -1,18 +1,6 @@
 /**
- * The decisions the run screen makes, as functions with no DOM and no network.
- *
- * Every one of these was a bug in production, and none of them was testable
- * where it lived.
- *
- * They were expressions buried inside a Mithril component — `!!this.run &&
- * !this.dismissed` deciding whether to replace the entire page, a `catch` block
- * deciding whether a failed poll meant "stalled" or "keep watching", a ternary
- * deciding whether a card shows the button that starts an update. A decision
- * that can only be reached by rendering a component and driving a browser is a
- * decision nobody tests, and all four shipped broken.
- *
- * Pulled out here they are ordinary functions. The components stay thin enough
- * that what is left in them is markup.
+ * The decisions the run screen makes, kept out of its components so that they
+ * can be tested without a DOM or a network.
  */
 
 export type RunState = 'pending' | 'running' | 'done' | 'failed' | 'rolled-back';
@@ -33,7 +21,8 @@ export interface RunLike {
  */
 export function reloadAfter(
   run: (RunLike & { packages?: string[]; mode?: string; abandoned?: unknown[] }) | null,
-  self: string
+  self: string,
+  isExtension: (name: string) => boolean
 ): { reload: boolean; open: string | null } {
   const packages = run?.packages || [];
   const reloads = packages.some((p) => p === self || p === 'flarum/core');
@@ -41,7 +30,7 @@ export function reloadAfter(
 
   if (!run || !['done', 'rolled-back'].includes(run.state || '') || (!reloads && !installed)) return { reload: false, open: null };
 
-  return { reload: true, open: (run.abandoned || []).length ? null : installed };
+  return { reload: true, open: installed && isExtension(installed) && !(run.abandoned || []).length ? installed : null };
 }
 
 /** States in which work is still being done. */
@@ -76,10 +65,8 @@ export function showingRun(run: RunLike | null | undefined, dismissed: boolean):
  * a row of Update buttons beside a running update invites a second one, and the
  * honest answer to the second press is a refusal.
  *
- * Hiding it because a run finished is not the same thing, and that is the bug
- * this function exists to have a name for: `showingRun()` was used for both, so
- * one completed update left the page showing nothing but a log, on every load,
- * with no way to reach the Update buttons at all.
+ * A finished run must not hide it: the panel stays until dismissed, and the
+ * Update buttons would be out of reach until then.
  */
 export function hidesPage(run: RunLike | null | undefined, dismissed: boolean): boolean {
   return showingRun(run, dismissed) && runIsLive(run);
@@ -102,16 +89,9 @@ export function dismissalApplies(run: RunLike | null | undefined, storedId: stri
 /**
  * Whether the run panel should start its polling loop now.
  *
- * Asked on EVERY redraw, not only when the panel is created — and that
- * difference is the frozen progress panel.
- *
- * A finished run keeps its panel on screen, and the loop stops for good once it
- * sees that run is over. Pressing Update then hands the NEW run to the SAME
- * component: Mithril updates it in place, `oncreate` never fires again, and
- * nothing ever polled. The screen sat on "Working out what changes" with one
- * line of log while the worker finished the whole update behind it — the
- * second and every later update on a forum, never the first, which is why it
- * "used to work".
+ * Asked on every redraw, not only when the panel is created: a finished run
+ * keeps its panel, and the next run is handed to that same component, whose
+ * `oncreate` doesn't run again.
  */
 export function shouldPoll(run: RunLike | null | undefined, polling: boolean): boolean {
   return !polling && runIsLive(run);
@@ -219,10 +199,7 @@ export function cardOffers(card: CardLike) {
      * Not for a library: nothing says whether the forum's config relies on it
      * (fof/redis is wired in config.php), so removing one could take the site down.
      *
-     * Not beside an update either: Update and Remove together wrapped the
-     * card's foot onto a second line, and with a newer version waiting the
-     * update is the action that matters. Remove comes back once it is current
-     * (ClaudiusH, 2026-10-10).
+     * Not beside an update either: both buttons don't fit the card's foot on one line.
      */
     remove: !card.library && !card.enabled && !card.pathInstall && !hasUpdate,
   };
@@ -272,7 +249,7 @@ export function canStop(run: RunLike | null | undefined): boolean {
 }
 
 /**
- * Whether the panel still shows "Stopping…": only for the run the Stop was
+ * Whether the Stop button still shows it is waiting: only for the run the Stop was
  * pressed on, and only while that run can still be stopped. A stop the run
  * no longer honours, or the next run, must get a working Stop button again.
  */

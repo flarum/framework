@@ -13,6 +13,7 @@ use Flarum\Tags\Tag;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -104,5 +105,33 @@ class CreateTest extends TestCase
         $this->assertEquals('Follow Flarum development!', $tag->description);
         $this->assertEquals('#123456', $tag->color);
         $this->assertNull($tag->icon);
+    }
+
+    #[Test]
+    public function a_slug_taken_after_validation_is_a_validation_error()
+    {
+        $this->app();
+        $raced = false;
+
+        $this->database()->listen(function (QueryExecuted $query) use (&$raced): void {
+            if (! $raced && str_starts_with($query->sql, 'select count(*)') && in_array('raced', $query->bindings, true)) {
+                $raced = true;
+                $query->connection->table('tags')->insert(['name' => 'First', 'slug' => 'raced']);
+            }
+        });
+
+        $response = $this->send(
+            $this->request('POST', '/api/tags', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'tags', 'attributes' => ['name' => 'Second', 'slug' => 'raced']]],
+            ])
+        );
+
+        $body = (string) $response->getBody();
+
+        $this->assertTrue($raced);
+        $this->assertEquals(422, $response->getStatusCode(), $body);
+        $this->assertEquals('/data/attributes/slug', json_decode($body, true)['errors'][0]['source']['pointer']);
+        $this->assertEquals(1, Tag::where('slug', 'raced')->count());
     }
 }

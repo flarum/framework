@@ -107,7 +107,7 @@ class ReadPositionTest extends TestCase
     {
         // Another tab reads to 104 after this request loaded the row at 101,
         // and before it writes 103.
-        $this->app()->getContainer()->make(Dispatcher::class)->listen(UserDataSaving::class, function () {
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(UserDataSaving::class, function (): void {
             $this->database()->table('dialog_user')->where('dialog_id', 101)->where('user_id', 3)->update(['last_read_message_id' => 104]);
         });
 

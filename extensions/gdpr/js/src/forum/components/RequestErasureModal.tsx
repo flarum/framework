@@ -5,6 +5,7 @@ import Button from 'flarum/common/components/Button';
 import extractText from 'flarum/common/utils/extractText';
 import ItemList from 'flarum/common/utils/ItemList';
 import Stream from 'flarum/common/utils/Stream';
+import type RequestError from 'flarum/common/utils/RequestError';
 import type Mithril from 'mithril';
 import type User from 'flarum/common/models/User';
 import type ErasureRequest from '../../common/models/ErasureRequest';
@@ -42,22 +43,13 @@ export default class RequestErasureModal extends FormModal {
   fields() {
     const items = new ItemList<Mithril.Children>();
 
-    const currRequest = (this.user?.erasureRequest() || null) as ErasureRequest | null;
-    const status = currRequest?.status();
-    const isOpenRequest =
-      currRequest &&
-      (status === 'awaiting_user_confirmation' ||
-        status === 'user_confirmed' ||
-        status === 'processing' ||
-        (status === 'manual' && !currRequest.processedAt()));
+    const currRequest = this.user?.erasureRequest() || null;
 
-    if (isOpenRequest) {
-      const statusKey = status === 'manual' ? 'processing' : status;
-
+    if (currRequest && currRequest.isOpen()) {
       items.add(
         'status',
         <div className="Form-group">
-          <p className="helpText">{app.translator.trans(`flarum-gdpr.forum.request_erasure.status.${statusKey}`)}</p>
+          <p className="helpText">{app.translator.trans(`flarum-gdpr.forum.request_erasure.status.${currRequest.statusForUser()}`)}</p>
         </div>
       );
 
@@ -94,6 +86,8 @@ export default class RequestErasureModal extends FormModal {
           <div className="Form-group">
             <input
               type="password"
+              name="password"
+              autocomplete="current-password"
               className="FormControl"
               bidi={this.password}
               placeholder={extractText(app.translator.trans('flarum-gdpr.forum.request_erasure.password_label'))}
@@ -160,7 +154,8 @@ export default class RequestErasureModal extends FormModal {
         // The response is empty, so the store still has the request as open.
         request.pushData({ attributes: { status: 'cancelled' } });
         this.loading = false;
-        app.modal.close();
+        m.redraw();
+        this.hide();
       })
       .catch(() => {
         this.loading = false;
@@ -179,10 +174,11 @@ export default class RequestErasureModal extends FormModal {
     e.preventDefault();
 
     this.loading = true;
+    this.alertAttrs = null;
 
     app.store
       .createRecord<ErasureRequest>('user-erasure-requests')
-      .save(this.data(), { meta: { password: this.password() } })
+      .save(this.data(), { errorHandler: this.onerror.bind(this), meta: { password: this.password() } })
       .then((erasureRequest) => {
         if (this.user) {
           this.user.pushData({ relationships: { erasureRequest } });
@@ -194,5 +190,13 @@ export default class RequestErasureModal extends FormModal {
         this.loading = false;
         m.redraw();
       });
+  }
+
+  onerror(error: RequestError) {
+    if (error.status === 429 && error.alert) {
+      error.alert.content = app.translator.trans('flarum-gdpr.forum.request_erasure.too_many_requests_message');
+    }
+
+    return super.onerror(error);
   }
 }

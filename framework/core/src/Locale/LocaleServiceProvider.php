@@ -82,7 +82,7 @@ class LocaleServiceProvider extends AbstractServiceProvider
         // they compare it on their next request and rebuild then.
         $events->listen(
             [Enabled::class, Disabled::class, ClearingCache::class],
-            function () use ($container) {
+            function () use ($container): void {
                 $container->make(SettingsRepositoryInterface::class)
                     ->set(LocaleManager::REVISION_STAMP_KEY, (string) microtime(true));
             }

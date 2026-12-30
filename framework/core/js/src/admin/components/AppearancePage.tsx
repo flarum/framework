@@ -13,6 +13,7 @@ import type { GeneralIndexItem } from '../states/GeneralSearchIndex';
 import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import ThemeMode, { ColorScheme, type ColorSchemeData } from '../../common/components/ThemeMode';
 import Switch from '../../common/components/Switch';
+import Icon from '../../common/components/Icon';
 import AppIconPreview from './AppIconPreview';
 import FaviconPreview from './FaviconPreview';
 import SplashScreenPreview from './SplashScreenPreview';
@@ -35,6 +36,12 @@ export default class AppearancePage extends AdminPage {
 
   settingsTabs(): SettingsTabConfig[] {
     return [
+      {
+        id: 'theme-options',
+        icon: 'fas fa-sliders-h',
+        label: app.translator.trans('core.admin.appearance.sections.theme_options.label'),
+        items: ['theme-options'],
+      },
       {
         id: 'colors',
         icon: 'fas fa-palette',
@@ -69,6 +76,13 @@ export default class AppearancePage extends AdminPage {
   contentItems(): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
+    const themeOptions = this.itemSections(this.themeOptionItems(), [
+      {
+        id: 'appearance-theme-options',
+        items: ['phone-header-logo'],
+      },
+    ]);
+
     const colors = this.itemSections(this.colorItems(), [
       {
         id: 'appearance-colors',
@@ -101,10 +115,19 @@ export default class AppearancePage extends AdminPage {
       if (content.length) items.add(key, content, priority);
     };
 
+    add('theme-options', themeOptions, ['ungrouped', 'appearance-theme-options'], 110);
     add('colors', colors, ['ungrouped', 'appearance-colors'], 100);
     add('color-schemes', colors, ['appearance-color-schemes'], 95);
     add('branding', branding, ['ungrouped', 'appearance-logos'], 90);
     add('custom-code', branding, ['appearance-custom-code'], 80);
+
+    return items;
+  }
+
+  themeOptionItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    items.add('phone-header-logo', this.phoneHeaderLogo(), 100);
 
     return items;
   }
@@ -303,6 +326,34 @@ export default class AppearancePage extends AdminPage {
     const themeImages = this.themeImages();
 
     return name in themeImages ? { lockedBy: themeImages[name] } : {};
+  }
+
+  phoneHeaderLogo(): Mithril.Children {
+    const label = app.translator.trans('core.admin.appearance.phone_header_logo_label');
+    const forced = app.data.themePhoneHeaderLogo as { show: boolean; owner: string | null } | null | undefined;
+
+    if (!forced) {
+      return this.buildSettingComponent({
+        type: 'switch',
+        setting: 'phone_header_logo',
+        label,
+        help: app.translator.trans('core.admin.appearance.phone_header_logo_help'),
+      });
+    }
+
+    return (
+      <div className="Form-group">
+        <Switch state={forced.show} disabled={true} onchange={() => {}}>
+          {label}
+        </Switch>
+        <p className="helpText">
+          <Icon name="fas fa-lock" />{' '}
+          {forced.owner
+            ? app.translator.trans('core.admin.upload_image.set_by_extension_text', { extension: forced.owner })
+            : app.translator.trans('core.admin.upload_image.set_in_code_text')}
+        </p>
+      </div>
+    );
   }
 
   /**
@@ -524,6 +575,14 @@ export default class AppearancePage extends AdminPage {
 
     const index = (tab: string, label: string, items: GeneralIndexItem[]) =>
       app.generalIndex.for('core-appearance').add('settings', indexOnTab('appearance', tab, label, items));
+
+    index('theme-options', app.translator.trans('core.admin.appearance.sections.theme_options.label', {}, true), [
+      {
+        id: 'phone_header_logo',
+        label: app.translator.trans('core.admin.appearance.phone_header_logo_label', {}, true),
+        help: app.translator.trans('core.admin.appearance.phone_header_logo_help', {}, true),
+      },
+    ]);
 
     index('colors', app.translator.trans('core.admin.appearance.colors_heading', {}, true), [
       {

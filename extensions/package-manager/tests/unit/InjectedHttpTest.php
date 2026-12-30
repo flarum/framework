@@ -29,7 +29,7 @@ use PHPUnit\Framework\TestCase;
  * an answer that is an error, or no answer at all, reads as "could not
  * check", never as an empty list.
  */
-class InjectedHttpTest extends TestCase
+final class InjectedHttpTest extends TestCase
 {
     private string $dir;
 

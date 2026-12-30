@@ -58,7 +58,8 @@ class ModelObserver
             foreach ($this->search->indexers($model::class) as $indexerClass) {
                 $queue = property_exists($indexerClass, 'queue') ? $indexerClass::$queue : null;
 
-                $this->queue->pushOn($queue, new IndexJob($indexerClass, [$model], $operation));
+                $job = new IndexJob($indexerClass, [$model], $operation);
+                $model->getConnection()->afterCommit(fn () => $this->queue->pushOn($queue, $job));
             }
         }
     }

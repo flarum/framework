@@ -33,6 +33,7 @@ use Flarum\User\Event\RegisteringFromProvider;
 use Flarum\User\Event\Saving;
 use Flarum\User\Exception\NotAuthenticatedException;
 use Flarum\User\Exception\PermissionDeniedException;
+use Flarum\User\PasswordConfirmation;
 use Flarum\User\RegistrationToken;
 use Flarum\User\User;
 use GuzzleHttp\Client;
@@ -43,7 +44,6 @@ use GuzzleHttp\Psr7\Utils;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Unique;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -65,6 +65,7 @@ class UserResource extends AbstractDatabaseResource
         protected AvatarValidator $imageValidator,
         protected Dispatcher $bus,
         protected LocaleManager $locales,
+        protected PasswordConfirmation $passwordConfirmation,
     ) {
     }
 
@@ -142,9 +143,7 @@ class UserResource extends AbstractDatabaseResource
                     // their own email address.
 
                     if (isset($body['data']['attributes']['email']) && $actor->id === $user->id) {
-                        $password = (string) Arr::get($body, 'meta.password');
-
-                        if (! $actor->checkPassword($password)) {
+                        if (! $this->passwordConfirmation->check($actor, Arr::get($body, 'meta.password'))) {
                             throw new NotAuthenticatedException;
                         }
                     }
@@ -542,6 +541,20 @@ class UserResource extends AbstractDatabaseResource
     }
 
     /** @param User $model */
+    public function create(object $model, \Tobyz\JsonApiServer\Context $context): object
+    {
+        try {
+            return parent::create($model, $context);
+        } catch (Throwable $e) {
+            if (! $model->exists) {
+                $this->deleteUnusedAvatar($model);
+            }
+
+            throw $e;
+        }
+    }
+
+    /** @param User $model */
     public function saved(object $model, \Tobyz\JsonApiServer\Context $context): ?object
     {
         if (($token = $context->getParam('token')) instanceof RegistrationToken) {
@@ -607,16 +620,24 @@ class UserResource extends AbstractDatabaseResource
             'email' => $this->validationError('email', $user->email, $context, onlyUnique: true),
         ]);
 
-        if (! $errors) {
+        if ($errors === []) {
             return;
         }
 
-        // The provider's avatar is already stored, and nothing else would remove it.
+        $this->deleteUnusedAvatar($user);
+
+        throw new ValidationException($errors);
+    }
+
+    /**
+     * A provider's avatar is stored before the user is, and nothing else would
+     * remove it when they can't be.
+     */
+    private function deleteUnusedAvatar(User $user): void
+    {
         if ($avatarPath = $user->getAttributes()['avatar_url'] ?? null) {
             $this->avatarUploader->deleteAllVariants($avatarPath);
         }
-
-        throw new ValidationException($errors);
     }
 
     /**
@@ -627,11 +648,7 @@ class UserResource extends AbstractDatabaseResource
     {
         /** @var Schema\Str $field */
         $field = $context->fields($this)[$name];
-        $rules = $field->getValidationRules($context)[$name];
-
-        if ($onlyUnique) {
-            $rules = array_filter($rules, fn ($rule): bool => $rule instanceof Unique || (is_string($rule) && str_starts_with($rule, 'unique:')));
-        }
+        $rules = $onlyUnique ? $field->getUniqueRules($context) : $field->getValidationRules($context)[$name];
 
         $validator = $this->validationFactory()->make(
             [$name => $value],
@@ -764,7 +781,11 @@ class UserResource extends AbstractDatabaseResource
     {
         $contents = $this->retrieveAvatarFromUrl($url);
 
-        if ($contents === null || ! $this->withinMaxResolution($contents)) {
+        if (
+            $contents === null
+            || ! $this->withinMaxResolution($contents)
+            || ! $this->imageValidator->allowsContents($contents)
+        ) {
             return null;
         }
 

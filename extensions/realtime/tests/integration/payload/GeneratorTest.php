@@ -184,6 +184,30 @@ class GeneratorTest extends TestCase
     }
 
     /**
+     * How a client (Deck) tells which post the payload is about: the
+     * discussion includes its first and last posts too.
+     */
+    #[Test]
+    public function the_post_a_payload_is_about_comes_before_the_discussions_other_posts(): void
+    {
+        $this->prepareDatabase([
+            Discussion::class => [
+                ['id' => 2, 'title' => 'Three posts', 'created_at' => Carbon::now(), 'last_posted_at' => Carbon::now(), 'user_id' => 1, 'first_post_id' => 11, 'last_post_id' => 13, 'comment_count' => 3],
+            ],
+            Post::class => array_map(fn (int $number): array => [
+                'id' => 10 + $number, 'number' => $number, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>Post</p></t>',
+            ], [1, 2, 3]),
+        ]);
+
+        $payload = $this->generator()(Post::find(12), User::find(2));
+
+        $posts = collect($payload['included'] ?? [])->where('type', 'posts')->pluck('id');
+
+        $this->assertSame('12', $posts->first());
+        $this->assertEqualsCanonicalizing(['11', '12', '13'], $posts->all());
+    }
+
+    /**
      * The discussion alone would still say "something new was posted here",
      * about a reply the recipient isn't allowed to know exists.
      */
@@ -214,8 +238,6 @@ class GeneratorTest extends TestCase
 
         $payload = $this->generator()(Post::find(2), User::find(3));
 
-        // Found by identity: the post's own included records follow it, so
-        // its position in the list is not fixed.
         $post = collect($payload['included'] ?? [])
             ->first(fn ($item): bool => $item['type'] === 'posts' && $item['id'] === '2');
 

@@ -44,6 +44,7 @@ class TagMentionsTest extends TestCase
                 ['id' => 7, 'number' => 5, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 2021, 'type' => 'comment', 'content' => '<r><TAGMENTION id="999" slug="support" tagname="Support">#deleted_relation</TAGMENTION></r>'],
                 ['id' => 8, 'number' => 6, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 4, 'type' => 'comment', 'content' => '<r><TAGMENTION id="2020" slug="i_am_a_deleted_tag" tagname="i_am_a_deleted_tag">#i_am_a_deleted_tag</TAGMENTION></r>'],
                 ['id' => 10, 'number' => 11, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 4, 'type' => 'comment', 'content' => '<r><TAGMENTION id="5" slug="laravel">#laravel</TAGMENTION></r>'],
+                ['id' => 11, 'number' => 12, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 4, 'type' => 'comment', 'content' => "<r><p>About<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\"> #flarum</TAGMENTION></p>\n<p><TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">\n#flarum</TAGMENTION> and <TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">(#flarum</TAGMENTION>)</p>\n<p>a<br/>\n<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">\n#flarum</TAGMENTION> <TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">&#127881;#flarum</TAGMENTION> <TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">##flarum</TAGMENTION> Tom<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">&amp;#flarum</TAGMENTION> a<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">&lt;#flarum</TAGMENTION> 中文<TAGMENTION id=\"2\" slug=\"flarum\" tagname=\"Flarum\">。#flarum</TAGMENTION></p></r>"],
             ],
             Tag::class => [
                 ['id' => 1, 'name' => 'Test', 'slug' => 'test', 'is_restricted' => 0],
@@ -58,6 +59,8 @@ class TagMentionsTest extends TestCase
                 ['id' => 10, 'name' => 'हिन्दी', 'slug' => 'हिन्दी', 'is_restricted' => 0],
                 ['id' => 11, 'name' => 'ශ්‍රී ලංකා', 'slug' => "ශ්\u{200D}රී-ලංකා", 'is_restricted' => 0],
                 ['id' => 12, 'name' => 'বাংলা', 'slug' => 'বাংলা', 'is_restricted' => 0],
+                ['id' => 13, 'name' => 'P999', 'slug' => 'p999', 'is_restricted' => 0],
+                ['id' => 14, 'name' => '3000', 'slug' => '3000', 'is_restricted' => 0],
             ],
             'post_mentions_tag' => [
                 ['post_id' => 4, 'mentions_tag_id' => 1],
@@ -65,6 +68,7 @@ class TagMentionsTest extends TestCase
                 ['post_id' => 6, 'mentions_tag_id' => 3],
                 ['post_id' => 10, 'mentions_tag_id' => 4],
                 ['post_id' => 10, 'mentions_tag_id' => 5],
+                ['post_id' => 11, 'mentions_tag_id' => 2],
             ],
             'group_permission' => [
                 ['group_id' => Group::MEMBER_ID, 'permission' => 'postWithoutThrottle'],
@@ -526,5 +530,128 @@ class TagMentionsTest extends TestCase
         $this->assertEquals('#laravel', $response['data']['attributes']['content']);
         $this->assertStringContainsString('TagMention', $response['data']['attributes']['contentHtml']);
         $this->assertNotNull(CommentPost::find($response['data']['id'])->mentionsTags->find(5));
+    }
+
+    #[Test]
+    public function a_tag_mention_links_to_the_slug_the_tags_driver_gives_and_keeps_the_stored_one_as_its_text()
+    {
+        $this->setting('slug_driver_'.Tag::class, 'id_with_slug');
+
+        $attributes = $this->replyWith('#flarum');
+
+        $this->assertStringContainsString('href="http://localhost/t/2-flarum"', $attributes['contentHtml']);
+        $this->assertEquals('#flarum', $attributes['content']);
+    }
+
+    #[Test]
+    public function a_tag_mentions_link_encodes_the_slug()
+    {
+        // Slugs with these characters can't be typed as a mention, but a
+        // mentioned tag can be given one later.
+        $this->app();
+        Tag::query()->whereKey(1)->update(['slug' => 'c#?100%']);
+
+        $response = $this->send(
+            $this->request('GET', '/api/posts/4', ['authenticatedAs' => 1])
+        );
+
+        $contents = (string) $response->getBody();
+
+        $this->assertEquals(200, $response->getStatusCode(), $contents);
+        $this->assertStringContainsString(
+            'href="http://localhost/t/c%23%3F100%25"',
+            json_decode($contents, true)['data']['attributes']['contentHtml']
+        );
+    }
+
+    #[Test]
+    #[DataProvider('textAroundTagMentions')]
+    public function a_tag_mention_keeps_the_text_before_it(string $content, string $expectedHtml)
+    {
+        $attributes = $this->replyWith($content);
+
+        $this->assertSame($expectedHtml, $this->bracketTagMentions($attributes['contentHtml']));
+        $this->assertSame($content, $attributes['content']);
+    }
+
+    #[Test]
+    public function a_tag_mention_parsed_with_the_character_before_it_renders_that_character()
+    {
+        $response = $this->send($this->request('GET', '/api/posts/11', ['authenticatedAs' => 1]));
+
+        $html = json_decode((string) $response->getBody(), true)['data']['attributes']['contentHtml'];
+
+        $this->assertSame(
+            "<p>About [Flarum]</p>\n<p>\n[Flarum] and ([Flarum])</p>\n<p>a<br>\n<br>\n[Flarum] \u{1F389}[Flarum] #[Flarum] Tom&amp;[Flarum] a&lt;[Flarum] 中文。[Flarum]</p>",
+            $this->bracketTagMentions($html)
+        );
+    }
+
+    public static function textAroundTagMentions(): array
+    {
+        return [
+            'after a space' => ['About #flarum', 'About [Flarum]'],
+            'start of the post' => ['#flarum rocks', '[Flarum] rocks'],
+            'two in a row' => ['#test #flarum', '[Test] [Flarum]'],
+            'in parentheses' => ['See (#flarum)', 'See ([Flarum])'],
+            'after a comma' => ['Hi,#flarum', 'Hi,[Flarum]'],
+            'in single quotes' => ["Say '#flarum'", "Say '[Flarum]'"],
+            'after a line break' => ["Line one\n#flarum", "Line one<br>\n[Flarum]"],
+            'in straight double quotes' => ['Say "#flarum"', 'Say "#flarum"'],
+            'ending a post mention that does not resolve' => ['Hey @"Ghost"#p999 there', 'Hey @"Ghost"#p999 there'],
+            'ending a post mention in curly quotes that does not resolve' => ['Hey @“Ghost”#p999 there', 'Hey @“Ghost”#p999 there'],
+            'ending a user mention that does not resolve' => ['Hey @"Ghost"#3000 there', 'Hey @"Ghost"#3000 there'],
+            'in curly double quotes' => ['Say “#flarum”', 'Say “#flarum”'],
+            'in a word' => ['日本語#flarum', '日本語#flarum'],
+            'in Swedish quotes' => ['Se ”#flarum”', 'Se ”[Flarum]”'],
+        ];
+    }
+
+    #[Test]
+    public function tag_mentions_work_within_markdown()
+    {
+        $this->extension('flarum-markdown');
+
+        $attributes = $this->replyWith('**#flarum** `#flarum` \\#flarum [#flarum](http://example.org)');
+
+        $this->assertSame(
+            '<p><strong>[Flarum]</strong> <code>#flarum</code> #flarum <a href="http://example.org" rel="ugc nofollow">#flarum</a></p>',
+            $this->bracketTagMentions($attributes['contentHtml'])
+        );
+    }
+
+    /**
+     * Writes each tag mention as [Name], so the text around it can be compared.
+     */
+    private function bracketTagMentions(string $html): string
+    {
+        return preg_replace('/<a [^>]*class="TagMention[^"]*"[^>]*><span class="TagMention-text">(.*?)<\/span><\/a>/s', '[$1]', $html);
+    }
+
+    /**
+     * @return array<string, mixed> The attributes of the new post.
+     */
+    private function replyWith(string $content): array
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/posts', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'data' => [
+                        'type' => 'posts',
+                        'attributes' => ['content' => $content],
+                        'relationships' => [
+                            'discussion' => ['data' => ['type' => 'discussions', 'id' => 2]],
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $contents = (string) $response->getBody();
+
+        $this->assertEquals(201, $response->getStatusCode(), $contents);
+
+        return json_decode($contents, true)['data']['attributes'];
     }
 }

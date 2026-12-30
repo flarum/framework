@@ -28,7 +28,7 @@ use Psr\Http\Message\RequestInterface;
  * now declares it REPLACES the old name. The result was FoF SEO under the wrong
  * id, refusing to enable. The shapes below are Packagist's real ones, minified.
  */
-class ReplacedPackageTest extends TestCase
+final class ReplacedPackageTest extends TestCase
 {
     private string $dir;
 

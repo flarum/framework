@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Flarum\Api\Context;
 use Flarum\Api\Endpoint;
 use Flarum\Api\Resource\AbstractResource;
+use Flarum\Database\UsesReadCommitted;
 use Flarum\Foundation\ValidationException;
 use Flarum\Gdpr\ErasureModes;
 use Flarum\Gdpr\Jobs\ErasureJob;
@@ -26,6 +27,8 @@ use Throwable;
 
 class UserResourceDeleteEndpoint
 {
+    use UsesReadCommitted;
+
     public function __construct(
         protected ErasureModes $modes,
         protected Queue $queue,
@@ -70,6 +73,9 @@ class UserResourceDeleteEndpoint
         }
 
         try {
+            // InnoDB otherwise locks the gap when there is no erasure request for this user.
+            $this->useReadCommitted($this->db);
+
             $erasureRequest = $this->db->transaction(function () use ($user, $actor, $mode): ErasureRequest {
                 /** @var ErasureRequest|null $existing */
                 $existing = ErasureRequest::query()

@@ -15,6 +15,7 @@ export default class AppearancePage extends AdminPage {
     settingsTabs(): SettingsTabConfig[];
     pageItems(): ItemList<Mithril.Children>;
     contentItems(): ItemList<Mithril.Children>;
+    themeOptionItems(): ItemList<Mithril.Children>;
     brandingItems(): ItemList<Mithril.Children>;
     /**
      * The images a theme sets with the Theme extender, with the title of the
@@ -24,6 +25,7 @@ export default class AppearancePage extends AdminPage {
     themeImage(name: string): {
         lockedBy?: string | null;
     };
+    phoneHeaderLogo(): Mithril.Children;
     /**
      * The pages the installed app can open to: the forum's home page, or one of
      * the pages it can be set to.

@@ -10,7 +10,6 @@
 namespace Flarum\Frontend;
 
 use Closure;
-use Flarum\Formatter\XsltPolyfill;
 use Flarum\Foundation\Config;
 use Flarum\Frontend\Compiler\VersionerInterface;
 use Flarum\Frontend\Driver\TitleDriverInterface;
@@ -352,9 +351,9 @@ class Document implements Renderable
         // <link rel="stylesheet">), so anything that must be in effect *before*
         // first paint — preconnect hints, and anything pushed to $preHead by
         // content callbacks (e.g. the inline data-theme script) — precedes it.
-        // Everything else — extension head content, JS preloads, meta tags,
-        // polyfills — comes after so it doesn't delay paint and so user
-        // overrides like custom <style> blocks correctly win the cascade.
+        // Everything else — extension head content, JS preloads, meta tags —
+        // comes after so it doesn't delay paint and so user overrides like
+        // custom <style> blocks correctly win the cascade.
         $head = $this->makePreconnects();
         $head = array_merge($head, array_values($this->preHead));
 
@@ -381,45 +380,7 @@ class Document implements Renderable
             return '<meta name="'.e($name).'" content="'.e($content).'">';
         }, $this->meta, array_keys($this->meta)));
 
-        if ($polyfill = $this->makeXsltPolyfillLoader()) {
-            $head[] = $polyfill;
-        }
-
         return implode("\n", array_merge($head, array_values($this->head)));
-    }
-
-    /**
-     * Emit a tiny inline detector that synchronously document.write()s a
-     * <script> tag for the polyfill (see XsltPolyfill::url()) if the browser has no
-     * working XSLTProcessor. Because document.write of a script tag during
-     * HTML parsing inserts it inline, the parser blocks until the polyfill
-     * loads and executes — this guarantees window.XSLTProcessor is in
-     * place before forum.js runs (s9e calls `new XSLTProcessor` at
-     * top-level module load).
-     *
-     * Browsers with native XSLT pay the cost of the detector only (~200
-     * bytes); only affected browsers fetch the polyfill itself.
-     */
-    private function makeXsltPolyfillLoader(): ?string
-    {
-        $url = XsltPolyfill::url($this->config);
-        if ($url === null) {
-            return null;
-        }
-
-        // JSON-encode the URL with HTML-safe flags so it can't break out of
-        // the JS string context, even if the forum URL contained
-        // quotes / angle brackets / ampersands. The JSON-encoded value is
-        // already a JS string literal (with surrounding quotes), so it can
-        // be concatenated into the document.write() argument directly.
-        $jsUrl = json_encode($url, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-
-        // The closing </script> for the written-out tag is split across the
-        // string literal so the *outer* <script> doesn't close early when
-        // the HTML parser scans for </script>.
-        return <<<HTML
-<script>(function(){try{if(typeof XSLTProcessor!=="undefined"&&new XSLTProcessor())return;}catch(e){}document.write('<script src='+$jsUrl+'><\/script>');})();</script>
-HTML;
     }
 
     protected function makeJs(): string

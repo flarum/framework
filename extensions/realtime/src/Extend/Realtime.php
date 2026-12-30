@@ -58,11 +58,11 @@ class Realtime implements ExtenderInterface
 
     public function extend(Container $container, ?Extension $extension = null): void
     {
-        $container->afterResolving(Settings::class, function (Settings $settings) {
+        $container->afterResolving(Settings::class, function (Settings $settings): void {
             $settings->use($this->configuration);
         });
 
-        $container->afterResolving(PresenceChannelAuthorizer::class, function (PresenceChannelAuthorizer $authorizer) {
+        $container->afterResolving(PresenceChannelAuthorizer::class, function (PresenceChannelAuthorizer $authorizer): void {
             foreach ($this->presenceChannelGuards as $channel => $callbacks) {
                 foreach ($callbacks as $callback) {
                     $authorizer->add($channel, $callback);
@@ -70,7 +70,7 @@ class Realtime implements ExtenderInterface
             }
         });
 
-        $container->afterResolving(RealtimeRegistry::class, function (RealtimeRegistry $registry) {
+        $container->afterResolving(RealtimeRegistry::class, function (RealtimeRegistry $registry): void {
             foreach ($this->modelEvents as $entry) {
                 $registry->addModelEvent($entry['events'], $entry['getModel'], $entry['getActor'], $entry['eventName']);
             }

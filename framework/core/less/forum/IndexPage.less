@@ -9,6 +9,13 @@
       .Button--block();
     }
   }
+
+  // The sidebar is as tall as the discussion list and comes before it, so
+  // browsers would hold on to it, and not to the row being read, when
+  // something is added above.
+  .IndexPage .Page-sidebar {
+    overflow-anchor: none;
+  }
 }
 
 // ------------------------------------

@@ -78,6 +78,6 @@ export default class Tag extends Model {
   }
 
   isPrimaryParent() {
-    return computed<boolean, this>('position', 'parent', (position, parent) => position !== null && parent === false).call(this);
+    return computed<boolean, this>('position', 'isChild', (position, isChild) => position !== null && !isChild).call(this);
   }
 }

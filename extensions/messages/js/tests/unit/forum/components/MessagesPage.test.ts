@@ -102,6 +102,14 @@ describe('opening the messages page', () => {
     expect((app.history.push as jest.Mock).mock.calls[0][0]).toBe('messages');
   });
 
+  it('asks for the conversation in the address by its encoded id', async () => {
+    const find = jest.spyOn(app.store, 'find').mockResolvedValue(dialog as any);
+
+    await opened('desktop', { id: '1/a?b#c' });
+
+    expect(find).toHaveBeenCalledWith('dialogs', '1%2Fa%3Fb%23c', expect.anything());
+  });
+
   it('opens on the permalinked message', async () => {
     dialog.pushData({ relationships: { users: { data: [] } } } as any);
 

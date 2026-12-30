@@ -69,7 +69,7 @@ class EmailMentionVisibilityTest extends TestCase
             Post::class => [
                 ['id' => 100, 'number' => 1, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => '<t>first</t>'],
                 ['id' => 110, 'number' => 1, 'discussion_id' => 3, 'created_at' => Carbon::now(), 'user_id' => 4, 'type' => 'comment', 'content' => '<t>secret</t>'],
-                // As parsed, a tag mention holds the character before it.
+                // As parsed before 2.1.2, a tag mention holds the character before it.
                 ['id' => 101, 'number' => 2, 'discussion_id' => 2, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => '<r><GROUPMENTION groupname="Ninjas" id="10">@"Ninjas"#g10</GROUPMENTION> <GROUPMENTION groupname="Helpers" id="11">@"Helpers"#g11</GROUPMENTION><TAGMENTION id="1" slug="general" tagname="General"> #general</TAGMENTION><TAGMENTION id="4" slug="staff-room" tagname="Staff Room"> #staff-room</TAGMENTION><TAGMENTION id="99" slug="gone" tagname="Gone"> #gone</TAGMENTION> <POSTMENTION displayname="admin" id="100" number="1" discussionid="2">@"admin"#p100</POSTMENTION> <POSTMENTION displayname="secretauthor" id="110" number="1" discussionid="3">@"secretauthor"#p110</POSTMENTION></r>'],
             ],
             'discussion_tag' => [
@@ -216,7 +216,7 @@ class EmailMentionVisibilityTest extends TestCase
         $container = $this->app()->getContainer();
         $email = null;
 
-        $container->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$email) {
+        $container->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$email): void {
             $email = $event->message;
         });
 

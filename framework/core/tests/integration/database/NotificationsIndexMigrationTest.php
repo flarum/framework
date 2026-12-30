@@ -73,7 +73,7 @@ class NotificationsIndexMigrationTest extends TestCase
         $this->app();
 
         // Give the index the name it had in 2.0. Dropped and created again, as MariaDB 10.3 can't rename an index.
-        $this->schema()->table('notifications', function (Blueprint $table) {
+        $this->schema()->table('notifications', function (Blueprint $table): void {
             $table->dropIndex(self::COLUMNS);
             $table->index(self::COLUMNS, self::OLD_NAME);
         });

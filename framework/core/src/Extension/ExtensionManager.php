@@ -22,6 +22,7 @@ use Flarum\Foundation\MaintenanceMode;
 use Flarum\Foundation\Paths;
 use Flarum\Settings\DatabaseSettingsRepository;
 use Flarum\Settings\DefaultSettingsRepository;
+use Flarum\Settings\MemoryCacheSettingsRepository;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -180,7 +181,7 @@ class ExtensionManager
             }
         }
 
-        if (! empty($missingDependencies)) {
+        if ($missingDependencies !== []) {
             throw new Exception\MissingDependenciesException($extension, $missingDependencies);
         }
 
@@ -225,7 +226,7 @@ class ExtensionManager
             }
         }
 
-        if (! empty($dependentExtensions)) {
+        if ($dependentExtensions !== []) {
             throw new Exception\DependentExtensionsException($extension, $dependentExtensions);
         }
 
@@ -310,7 +311,11 @@ class ExtensionManager
             return $container->make(ConnectionInterface::class)->getSchemaBuilder();
         });
 
-        return $extension->migrate($this->migrator, $direction);
+        try {
+            return $extension->migrate($this->migrator, $direction);
+        } finally {
+            $this->flushSettingsCache();
+        }
     }
 
     /** @internal */
@@ -339,10 +344,24 @@ class ExtensionManager
     /** @internal */
     public function migrateConditional(): void
     {
-        foreach ($this->getEnabledExtensions() as $extension) {
-            if ($extension->hasMigrations()) {
-                $this->migrator->run($extension->getPath().'/migrations', $extension, conditionalOnly: true);
+        try {
+            foreach ($this->getEnabledExtensions() as $extension) {
+                if ($extension->hasMigrations()) {
+                    $this->migrator->run($extension->getPath().'/migrations', $extension, conditionalOnly: true);
+                }
             }
+        } finally {
+            $this->flushSettingsCache();
+        }
+    }
+
+    /**
+     * Migrations write settings straight to the database, past the in-memory cache.
+     */
+    protected function flushSettingsCache(): void
+    {
+        if ($this->container->resolved(MemoryCacheSettingsRepository::class)) {
+            $this->container->make(MemoryCacheSettingsRepository::class)->flush();
         }
     }
 
@@ -579,7 +598,7 @@ class ExtensionManager
             }
         }
 
-        while (! empty($pendingQueue)) {
+        while ($pendingQueue !== []) {
             $activeNode = array_shift($pendingQueue);
             $output[] = $activeNode;
 

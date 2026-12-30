@@ -29,5 +29,5 @@ export default class ChangeEmailModal<CustomAttrs extends IFormModalAttrs = IFor
     requestAttributes(): {
         email: string;
     };
-    onerror(error: RequestError): void;
+    onerror(error: RequestError): false | void | Promise<false | void>;
 }

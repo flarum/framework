@@ -105,7 +105,7 @@ class NewRecipients
 
         $this->assertWithinGroupLimit(count($groups));
 
-        if ($groups) {
+        if ($groups !== []) {
             $actor->assertCan(RecipientGroups::PERMISSION);
 
             if (count($this->groups->addressable($actor, $groups)) !== count($groups)) {

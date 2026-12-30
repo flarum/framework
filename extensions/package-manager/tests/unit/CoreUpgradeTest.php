@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * written in terms of packages and version constraints, from which somebody then
  * has to work out which of their thirty extensions is the problem.
  */
-class CoreUpgradeTest extends TestCase
+final class CoreUpgradeTest extends TestCase
 {
     private function ext(string $name, string $version, ?string $requires): array
     {

@@ -61,14 +61,20 @@ class NotificationRepository
             ->where('notifications.user_id', $user->id)
             ->whereIn('notifications.type', $user->getAlertableNotificationTypes())
             ->where('notifications.is_deleted', false)
-            ->whereNotExists(function (QueryBuilder $query) {
-                $query->selectRaw('1')
-                    ->from('notifications as newer')
-                    ->whereColumn('newer.user_id', 'notifications.user_id')
-                    ->whereColumn('newer.type', 'notifications.type')
-                    ->whereColumn('newer.subject_id', 'notifications.subject_id')
-                    ->where('newer.is_deleted', false)
-                    ->whereColumn('newer.id', '>', 'notifications.id');
+            ->where('notifications.id', '=', function (QueryBuilder $query): void {
+                // MySQL only takes the first row from the index, rather than sort the
+                // whole group for every row, when ordered by all of the index's columns.
+                $query->select('newest.id')
+                    ->from('notifications as newest')
+                    ->whereColumn('newest.user_id', 'notifications.user_id')
+                    ->whereColumn('newest.type', 'notifications.type')
+                    ->whereColumn('newest.subject_id', 'notifications.subject_id')
+                    ->where('newest.is_deleted', false)
+                    ->orderByDesc('newest.user_id')
+                    ->orderByDesc('newest.type')
+                    ->orderByDesc('newest.subject_id')
+                    ->orderByDesc('newest.id')
+                    ->limit(1);
             })
             ->latest('notifications.created_at');
     }
@@ -83,7 +89,7 @@ class NotificationRepository
     public function withUnreadCount(Builder $query): Builder
     {
         // Counts every row in the group, read or not, as query() always has.
-        return $query->selectSub(function (QueryBuilder $query) {
+        return $query->selectSub(function (QueryBuilder $query): void {
             $query->selectRaw('COUNT(read_at IS NULL)')
                 ->from('notifications as grouped')
                 ->whereColumn('grouped.user_id', 'notifications.user_id')

@@ -17,11 +17,14 @@ use Flarum\Api\Sort\SortColumn;
 use Flarum\Bus\Dispatcher;
 use Flarum\Discussion\Command\ReadDiscussion;
 use Flarum\Discussion\Discussion;
+use Flarum\Discussion\DiscussionMetadataUpdater;
+use Flarum\Discussion\Event\Deleting as DiscussionDeleting;
 use Flarum\Foundation\ErrorHandling\LogReporter;
 use Flarum\Http\RequestUtil;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\NotificationScope;
 use Flarum\Post\CommentPost;
+use Flarum\Post\Event\Deleted;
 use Flarum\Post\Event\Deleting;
 use Flarum\Post\Event\Saving;
 use Flarum\Post\Post;
@@ -29,6 +32,7 @@ use Flarum\Post\PostRepository;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Tobyz\JsonApiServer\Exception\BadRequestException;
+use Tobyz\JsonApiServer\Exception\ConflictException;
 
 /**
  * @extends AbstractDatabaseResource<Post>
@@ -198,7 +202,7 @@ class PostResource extends AbstractDatabaseResource
                     return ! ($post instanceof CommentPost)
                         || $context->getActor()->can('edit', $post);
                 })
-                ->set(function (Post $post, string $value, Context $context) {
+                ->set(function (Post $post, string $value, Context $context): void {
                     if ($post instanceof CommentPost) {
                         if ($context->creating()) {
                             $post->setContentAttribute($value, $context->getActor());
@@ -265,7 +269,7 @@ class PostResource extends AbstractDatabaseResource
                     return $context->updating()
                         && $context->getActor()->can('hide', $post);
                 })
-                ->set(function (Post $post, bool $value, Context $context) {
+                ->set(function (Post $post, bool $value, Context $context): void {
                     if ($post instanceof CommentPost) {
                         if ($value) {
                             $post->hide($context->getActor());
@@ -344,11 +348,63 @@ class PostResource extends AbstractDatabaseResource
     }
 
     /** @param Post $model */
+    public function deleteAction(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        $discussion = $model->discussion;
+        $movedMessage = 'The post moved while the deletion was in progress.';
+
+        if ($discussion) {
+            $discussion->withDeletionLock(function (?Discussion $locked) use ($model, $context, $movedMessage): void {
+                $post = $model->newQuery()->lockForUpdate()->find($model->id);
+                if (! $post) {
+                    return;
+                }
+
+                if (! $locked || $post->discussion_id !== $locked->id) {
+                    throw new ConflictException($movedMessage);
+                }
+
+                $actor = $context->getActor();
+                $post->setRelation('discussion', $locked);
+                $actor->assertCan('delete', $post);
+                $actor->assertPermission($post->isVisibleTo($actor));
+
+                $model->setRawAttributes($post->getAttributes(), true);
+                $model->setRelations($post->getRelations());
+
+                parent::deleteAction($model, $context);
+            });
+        } elseif ($model->newQuery()->whereKey($model->id)->exists()) {
+            throw new ConflictException($movedMessage);
+        }
+    }
+
+    /** @param Post $model */
+    protected function dispatchDeleteEvents(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        foreach ($model->releaseEvents() as $event) {
+            if ($event instanceof Deleted) {
+                $event->actor ??= $context->getActor();
+                resolve(DiscussionMetadataUpdater::class)->updateAfterPostDeletion($event);
+            }
+
+            $model->raise($event);
+        }
+
+        $model->getConnection()->afterCommit(fn () => parent::dispatchDeleteEvents($model, $context));
+    }
+
+    /** @param Post $model */
     public function deleting(object $model, \Tobyz\JsonApiServer\Context $context): void
     {
-        $this->events->dispatch(
-            new Deleting($model, $context->getActor(), [])
-        );
+        $actor = $context->getActor();
+        $discussion = $model->discussion;
+
+        if ($discussion->posts()->where('posts.id', '!=', $model->id)->doesntExist()) {
+            $this->events->dispatch(new DiscussionDeleting($discussion, $actor));
+        }
+
+        $this->events->dispatch(new Deleting($model, $actor, []));
     }
 
     public function saving(object $model, \Tobyz\JsonApiServer\Context $context): ?object

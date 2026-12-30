@@ -1,5 +1,6 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import mq from 'mithril-query';
+import { jest } from '@jest/globals';
 import ReplyPlaceholder from '../../../../src/forum/components/ReplyPlaceholder';
 import app from '../../../../src/forum/app';
 
@@ -28,5 +29,73 @@ describe('ReplyPlaceholder', () => {
 
   test('has no heading while it is only a placeholder', () => {
     expect(mq(ReplyPlaceholder, { discussion: {} as any, composingReply: () => false })).not.toHaveElement('.PostUser-name');
+  });
+});
+
+describe('the page behind the composer, as the preview grows', () => {
+  const placeholder = Object.create(ReplyPlaceholder.prototype) as ReplyPlaceholder;
+  let scrollTop: number;
+  let documentHeight: number;
+  let visibleHeight: number;
+
+  beforeEach(() => {
+    documentHeight = 2000;
+    visibleHeight = 600;
+
+    // jsdom has no layout.
+    jest.spyOn($.fn as any, 'height').mockImplementation(function (this: any) {
+      return this[0] === window ? 600 : documentHeight;
+    });
+    jest.spyOn($.fn as any, 'scrollTop').mockImplementation(function (this: any, value?: number) {
+      if (value === undefined) return scrollTop;
+      scrollTop = Math.min(value, documentHeight - visibleHeight);
+      return this;
+    });
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  const grow = jest.fn(() => {
+    documentHeight += 40;
+  });
+
+  test('stays at its bottom', () => {
+    jest.spyOn(app.composer, 'locksPage').mockReturnValue(false);
+    scrollTop = 1400;
+
+    placeholder.anchorPreview(grow);
+
+    expect(scrollTop).toBe(1440);
+  });
+
+  // iOS lets the page scroll further with its soft keyboard up, which is what keeps a docked composer above it.
+  test('stays at its bottom with a soft keyboard up', () => {
+    jest.spyOn(app.composer, 'locksPage').mockReturnValue(false);
+    visibleHeight = 300;
+    scrollTop = 1700;
+
+    placeholder.anchorPreview(grow);
+
+    expect(scrollTop).toBe(1740);
+  });
+
+  test('stays where it is when it was not at the bottom', () => {
+    jest.spyOn(app.composer, 'locksPage').mockReturnValue(false);
+    scrollTop = 900;
+
+    placeholder.anchorPreview(grow);
+
+    expect(scrollTop).toBe(900);
+  });
+
+  test('stays where it is while the composer locks it', () => {
+    jest.spyOn(app.composer, 'locksPage').mockReturnValue(true);
+    scrollTop = 1400;
+    grow.mockClear();
+
+    placeholder.anchorPreview(grow);
+
+    expect(grow).toHaveBeenCalledTimes(1);
+    expect(scrollTop).toBe(1400);
   });
 });
