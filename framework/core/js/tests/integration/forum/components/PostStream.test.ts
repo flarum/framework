@@ -627,8 +627,22 @@ describe('PostStream jump position', () => {
 
   const emitted = () => onPositionChange.mock.calls.map((call) => call[0]);
 
-  beforeEach(() => {
+  // Mithril keeps at most one redraw queued, for the next animation frame, and
+  // goToNumber() leaves one behind. Asking for a redraw joins the queued one, so
+  // once the probe has updated, none is left to run during the next test.
+  async function finishQueuedRedraws() {
+    const probe = document.createElement('div');
+
+    await new Promise<void>((resolve) => {
+      m.mount(probe, { view: () => m('div', { onupdate: () => resolve() }) });
+      m.redraw();
+    });
+    m.mount(probe, null);
+  }
+
+  beforeEach(async () => {
     if (!app.session) app.boot();
+    await finishQueuedRedraws();
   });
 
   afterEach(() => {
