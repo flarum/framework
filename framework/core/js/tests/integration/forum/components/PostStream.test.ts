@@ -805,6 +805,15 @@ describe('PostStream jump position', () => {
     expect(scrubberHeight('after')).toBeCloseTo(0);
   });
 
+  it('keeps showing the target when the browser briefly reports its position beyond the end of the page', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+
+    // As Safari on iOS does. Post 60 is at 1900; a fraction less leaves post 59 first in the viewport.
+    handleScroll(instance, pageEnd(), 1899.9, pageEnd());
+
+    expect(readouts()).toEqual(['60', '60']);
+  });
+
   it('follows the page once the target is scrolled out of view while the jump settles', async () => {
     const instance = await jumpWithEarlyRedraws(60, 60);
 
