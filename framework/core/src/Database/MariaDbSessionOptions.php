@@ -9,7 +9,6 @@
 
 namespace Flarum\Database;
 
-
 /**
  * MariaDB 11.6.2+ enables innodb_snapshot_isolation by default. Under REPEATABLE
  * READ, a plain read in a transaction can make later foreign-key inserts fail
