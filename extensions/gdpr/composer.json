@@ -96,8 +96,8 @@
         "test:setup": "Sets up a database for use with integration tests. Execute this only once."
     },
     "require-dev": {
-        "flarum/testing": "^2.1.1",
-        "flarum/phpstan": "^2.1.1",
+        "flarum/testing": "^2.1.2",
+        "flarum/phpstan": "^2.1.2",
         "flarum/audit": "*",
         "flarum/tags": "*"
     }

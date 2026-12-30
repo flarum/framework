@@ -15,6 +15,7 @@ use Flarum\Search\SearchCriteria;
 use Flarum\Search\SearcherInterface;
 use Flarum\Search\SearchResults;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
 abstract class AbstractSearcher implements SearcherInterface
@@ -43,13 +44,21 @@ abstract class AbstractSearcher implements SearcherInterface
         // Execute the search query and retrieve the results. We get one more
         // results than the user asked for, so that we can say if there are more
         // results. If there are, we will get rid of that extra result.
-        $results = $query->get();
+        $results = $this->getResults($query, $criteria);
 
         if ($areMoreResults = ($criteria->limit > 0 && $results->count() > $criteria->limit)) {
             $results->pop();
         }
 
         return new SearchResults($results, $areMoreResults, $this->getTotalResults($query->clone()));
+    }
+
+    /**
+     * @param Builder<covariant \Illuminate\Database\Eloquent\Model> $query
+     */
+    protected function getResults(Builder $query, SearchCriteria $criteria): Collection
+    {
+        return $query->get();
     }
 
     protected function prepareQuery(SearchCriteria $criteria, Builder $query, int $offset, ?int $limit): Builder

@@ -52,9 +52,10 @@ class ThemeImages
     protected const VERSION = 1;
 
     /**
-     * Raise one of these to draw only that image again.
+     * Raise one of these to draw only that image again. The one for "svg_logo"
+     * is for either logo when its file is an SVG.
      */
-    protected const VERSIONS = ['logo' => 2, 'email_logo' => 2];
+    protected const VERSIONS = ['logo' => 2, 'email_logo' => 2, 'svg_logo' => 3];
 
     /**
      * How long, in seconds, the files an image no longer uses are kept.
@@ -335,7 +336,7 @@ class ThemeImages
         switch ($image) {
             case 'logo':
             case 'logo_dark_mode':
-                $files['image'] = $this->isSvg($options['file']) ? [$data, 'svg'] : $this->logo($data);
+                $files['image'] = $this->isSvg($options['file']) ? $this->svgLogo($data) : $this->logo($data);
 
                 if ($image === 'logo' && ! $this->isSvg($options['file'])) {
                     [$files['email'], $emailSize] = $this->encodeEmail($data);
@@ -430,6 +431,16 @@ class ThemeImages
     }
 
     /**
+     * @return array{0: string, 1: string} contents and extension
+     */
+    protected function svgLogo(string $data): array
+    {
+        $size = $this->container->make('flarum.forum.logo');
+
+        return [$this->container->make(SvgSize::class)->fill($data, $size['height']), 'svg'];
+    }
+
+    /**
      * @return array{0: array{0: string, 1: string}, 1: string} the file, and its size as "WIDTHxHEIGHT"
      */
     protected function encodeEmail(string $data): array
@@ -450,12 +461,14 @@ class ThemeImages
     {
         $files = array_filter([$options['file'], $options['svg'] ?? null, $options['landscape'] ?? null]);
 
+        $isLogo = in_array($image, ['logo', 'logo_dark_mode'], true);
+
         return md5(json_encode([
-            self::VERSIONS[$image] ?? self::VERSION,
+            self::VERSIONS[$isLogo && $this->isSvg($options['file']) ? 'svg_logo' : $image] ?? self::VERSION,
             $image,
             array_map(fn (string $file): ?string => $this->contents($file), $files),
             $image === 'app_icon' ? $this->background($options) : null,
-            in_array($image, ['logo', 'logo_dark_mode'], true) ? $this->container->make('flarum.forum.logo') : null,
+            $isLogo ? $this->container->make('flarum.forum.logo') : null,
         ]));
     }
 

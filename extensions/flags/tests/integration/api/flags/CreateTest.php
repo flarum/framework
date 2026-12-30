@@ -132,6 +132,36 @@ class CreateTest extends TestCase
         ];
     }
 
+    #[Test]
+    public function a_dotted_key_does_not_stand_in_for_the_post(): void
+    {
+        $this->prepareDatabase([
+            Post::class => [
+                ['id' => 3, 'discussion_id' => 1, 'user_id' => 1, 'number' => 3, 'type' => 'comment', 'content' => '<t><p>Text</p></t>', 'created_at' => Carbon::now()],
+            ],
+            Flag::class => [
+                ['id' => 1, 'post_id' => 1, 'user_id' => 2, 'type' => 'user', 'reason' => 'spam', 'created_at' => Carbon::now()],
+                ['id' => 2, 'post_id' => 3, 'user_id' => 2, 'type' => 'user', 'reason' => 'spam', 'created_at' => Carbon::now()],
+            ],
+        ]);
+
+        $response = $this->send($this->request('POST', '/api/flags', [
+            'authenticatedAs' => 2,
+            'json' => [
+                'data.relationships.post.data.id' => '3',
+                'data' => [
+                    'type' => 'flags',
+                    'attributes' => ['reason' => 'offensive'],
+                    'relationships' => ['post' => ['data' => ['type' => 'posts', 'id' => '1']]],
+                ],
+            ],
+        ]));
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals([1 => 1, 2 => 3], Flag::query()->orderBy('id')->pluck('post_id', 'id')->all());
+        $this->assertEquals('offensive', Flag::query()->findOrFail(1)->reason);
+    }
+
     private function flagPost(mixed $data): ResponseInterface
     {
         return $this->send($this->request('POST', '/api/flags', [

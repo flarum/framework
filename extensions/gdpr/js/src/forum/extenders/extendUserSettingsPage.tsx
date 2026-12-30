@@ -4,7 +4,7 @@ import ItemList from 'flarum/common/utils/ItemList';
 import FieldSet from 'flarum/common/components/FieldSet';
 import type Mithril from 'mithril';
 import Button from 'flarum/common/components/Button';
-import RequestErasureModal from '../components/RequestErasureModal';
+import ErasureRequestSettings from '../components/ErasureRequestSettings';
 import RequestDataExportModal from '../../common/components/RequestDataExportModal';
 
 export default function extendUserSettingsPage() {
@@ -27,16 +27,7 @@ export default function extendUserSettingsPage() {
   override('flarum/forum/components/SettingsPage', 'dataItems', function (): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
 
-    items.add(
-      'gdprErasure',
-      <div className="Form-group gdprErasure-container">
-        <p className="helpText">{app.translator.trans('flarum-gdpr.forum.settings.request_erasure_help')}</p>
-        <Button className="Button Button-gdprErasure" icon="fas fa-user-minus" onclick={() => app.modal.show(RequestErasureModal as any)}>
-          {app.translator.trans('flarum-gdpr.forum.settings.request_erasure_button')}
-        </Button>
-      </div>,
-      50
-    );
+    items.add('gdprErasure', <ErasureRequestSettings user={this.user!} />, 50);
 
     items.add(
       'gdprExport',

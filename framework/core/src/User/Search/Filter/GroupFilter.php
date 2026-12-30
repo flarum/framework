@@ -9,8 +9,8 @@
 
 namespace Flarum\User\Search\Filter;
 
-use Flarum\Database\IntegerKey;
 use Flarum\Group\Group;
+use Flarum\Group\ResolvesGroupIdentifiers;
 use Flarum\Search\Database\DatabaseSearchState;
 use Flarum\Search\Filter\DescribesFilter;
 use Flarum\Search\Filter\FilterInterface;
@@ -18,12 +18,14 @@ use Flarum\Search\SearchState;
 use Flarum\Search\ValidateFilterTrait;
 use Flarum\User\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * @implements FilterInterface<DatabaseSearchState>
  */
 class GroupFilter implements FilterInterface, DescribesFilter
 {
+    use ResolvesGroupIdentifiers;
     use ValidateFilterTrait;
 
     public function getFilterKey(): string
@@ -43,32 +45,23 @@ class GroupFilter implements FilterInterface, DescribesFilter
 
     protected function constrain(Builder $query, User $actor, string|array $rawQuery, bool $negate): void
     {
-        $groupIdentifiers = $this->asStringArray($rawQuery);
+        $groupIds = $this->groupIds($actor, $this->asStringArray($rawQuery));
 
-        $ids = [];
-        $names = [];
-        foreach ($groupIdentifiers as $identifier) {
-            if (is_numeric(trim($identifier))) {
-                $ids[] = trim($identifier);
-            } else {
-                $names[] = $identifier;
+        // Every user is a member, though none is listed in group_user.
+        if (in_array(Group::MEMBER_ID, $groupIds, true)) {
+            if ($negate) {
+                $query->whereRaw('0 = 1');
             }
+
+            return;
         }
 
-        $ids = IntegerKey::filter(new Group, $ids);
+        $members = fn (QueryBuilder $members) => $members->selectRaw('1')
+            ->from('group_user')
+            ->whereColumn('group_user.user_id', 'users.id')
+            ->whereIn('group_user.group_id', $groupIds);
 
-        $groupQuery = Group::whereVisibleTo($actor)
-            ->join('group_user', 'groups.id', 'group_user.group_id')
-            ->where(function (Builder $query) use ($ids, $names): void {
-                $query->whereIn('groups.id', $ids)
-                    ->orWhereIn($query->raw('lower(name_singular)'), $names)
-                    ->orWhereIn($query->raw('lower(name_plural)'), $names);
-            });
-
-        $userIds = $groupQuery
-            ->pluck('group_user.user_id')
-            ->all();
-
-        $query->whereIn('id', $userIds, 'and', $negate);
+        // NOT EXISTS rather than NOT IN: PostgreSQL plans only the former as an anti-join.
+        $query->whereExists($members, 'and', $negate);
     }
 }

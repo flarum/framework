@@ -30,7 +30,7 @@ export default class GlobalDiscussionsSearchSource implements GlobalSearchSource
 
     const params = {
       filter: { q: query },
-      page: { limit },
+      page: { limit, total: 0 },
       include: 'mostRelevantPost,user,firstPost,tags',
     };
 

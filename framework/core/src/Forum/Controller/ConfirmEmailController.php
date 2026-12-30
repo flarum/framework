@@ -15,6 +15,7 @@ use Flarum\Http\UrlGenerator;
 use Flarum\User\Command\ConfirmEmail;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 use Laminas\Diactoros\Response\RedirectResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -33,11 +34,18 @@ class ConfirmEmailController implements RequestHandlerInterface
     {
         $token = Arr::get($request->getQueryParams(), 'token');
 
-        $user = $this->bus->dispatch(
-            new ConfirmEmail($token)
-        );
-
         $session = $request->getAttribute('session');
+
+        try {
+            $user = $this->bus->dispatch(
+                new ConfirmEmail($token)
+            );
+        } catch (ValidationException $e) {
+            $session->put('errors', $e->validator->errors());
+
+            return new RedirectResponse($this->url->to('forum')->route('confirmEmail', ['token' => $token]));
+        }
+
         $token = SessionAccessToken::generate($user->id);
         $this->authenticator->logIn($session, $token);
 

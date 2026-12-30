@@ -268,4 +268,30 @@ class CreateTest extends TestCase
 
         $this->assertEquals(201, $response->getStatusCode());
     }
+
+    #[Test]
+    public function a_dotted_key_does_not_stand_in_for_the_content()
+    {
+        $response = $this->send(
+            $this->request('POST', '/api/discussions', [
+                'authenticatedAs' => 1,
+                'json' => [
+                    'data.attributes.content' => 'other content - too-obscure',
+                    'data' => [
+                        'type' => 'discussions',
+                        'attributes' => [
+                            'title' => 'test - too-obscure',
+                            'content' => 'predetermined content for automated testing - too-obscure',
+                        ],
+                    ],
+                ],
+            ])
+        );
+
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals(
+            'predetermined content for automated testing - too-obscure',
+            Discussion::query()->firstOrFail()->firstPost->content
+        );
+    }
 }

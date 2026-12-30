@@ -238,10 +238,10 @@ class DiscussionResource extends AbstractDatabaseResource
                     return $context->updating();
                 })
                 ->set(function (Discussion $discussion, int $value, Context $context): void {
-                    if ($readNumber = Arr::get($context->body(), 'data.attributes.lastReadPostNumber')) {
-                        $discussion->afterSave(function (Discussion $discussion) use ($readNumber, $context): void {
+                    if ($value) {
+                        $discussion->afterSave(function (Discussion $discussion) use ($value, $context): void {
                             $this->bus->dispatch(
-                                new ReadDiscussion($discussion->id, $context->getActor(), $readNumber)
+                                new ReadDiscussion($discussion->id, $context->getActor(), $value)
                             );
                         });
                     }
@@ -360,6 +360,10 @@ class DiscussionResource extends AbstractDatabaseResource
             $model->newQuery()->getConnection()->transaction(function () use ($model, $context): void {
                 $model->save();
 
+                // Not Arr::get(): a key with dots in it would win over the
+                // content that was validated.
+                $content = $context->body()['data']['attributes']['content'] ?? null;
+
                 /** @var JsonApi $api */
                 $api = $context->api;
 
@@ -372,7 +376,7 @@ class DiscussionResource extends AbstractDatabaseResource
                     ->process([
                         'data' => [
                             'attributes' => [
-                                'content' => Arr::get($context->body(), 'data.attributes.content'),
+                                'content' => $content,
                             ],
                             'relationships' => [
                                 'discussion' => [
@@ -397,6 +401,29 @@ class DiscussionResource extends AbstractDatabaseResource
         }
 
         parent::saveModel($model, $context);
+    }
+
+    /** @param Discussion $model */
+    public function deleteAction(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        $model->withDeletionLock(function (?Discussion $current) use ($model, $context): void {
+            if ($current) {
+                $actor = $context->getActor();
+                $actor->assertCan('delete', $current);
+                $actor->assertPermission($current->newQuery()->whereKey($current->id)->whereVisibleTo($actor)->exists());
+
+                $model->setRawAttributes($current->getAttributes(), true);
+                $model->setRelations($current->getRelations());
+
+                parent::deleteAction($model, $context);
+            }
+        });
+    }
+
+    /** @param Discussion $model */
+    protected function dispatchDeleteEvents(object $model, \Tobyz\JsonApiServer\Context $context): void
+    {
+        $model->getConnection()->afterCommit(fn () => parent::dispatchDeleteEvents($model, $context));
     }
 
     /** @param Discussion $model */

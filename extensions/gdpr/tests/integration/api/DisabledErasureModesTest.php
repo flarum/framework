@@ -79,6 +79,33 @@ class DisabledErasureModesTest extends TestCase
     }
 
     #[Test]
+    public function a_request_is_processed_with_the_mode_and_comment_that_were_validated()
+    {
+        $this->allow(true, false);
+        $this->config('queue', ['driver' => 'database']);
+
+        $response = $this->send($this->request('PATCH', '/api/user-erasure-requests/1', [
+            'authenticatedAs' => 1,
+            'json' => [
+                'data.attributes.processedMode' => ErasureRequest::MODE_DELETION,
+                'data.attributes.processorComment' => 'Another comment',
+                'data' => [
+                    'attributes' => [
+                        'processedMode' => ErasureRequest::MODE_ANONYMIZATION,
+                        'processorComment' => 'A comment',
+                    ],
+                ],
+            ],
+        ]));
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+
+        $request = ErasureRequest::findOrFail(1);
+        $this->assertEquals(ErasureRequest::MODE_ANONYMIZATION, $request->processed_mode);
+        $this->assertEquals('A comment', $request->processor_comment);
+    }
+
+    #[Test]
     public function a_queued_erasure_fails_if_its_mode_was_disabled_meanwhile()
     {
         $this->allow(true, false);

@@ -1,3 +1,4 @@
+import encodeRouteColons from '../../common/utils/encodeRouteColons';
 import app from '../app';
 import isForumRoute from './isForumRoute';
 
@@ -66,14 +67,15 @@ export default function routeInternalLinks() {
     // path with the base path taken off matches no route at all and Mithril
     // quietly falls back to the default one — sending every internal link on a
     // forum installed in a subdirectory to the index instead.
-    const route = path + url.search + url.hash;
+    const route = encodeRouteColons(path + url.search + url.hash);
 
     // A link to the exact page we are on, anchor and all, has nowhere to go.
     // Letting the browser handle it keeps same-page anchor jumps working.
     if (url.href === window.location.href) return;
 
+    const { pathname, search, hash } = window.location;
     e.preventDefault();
 
-    m.route.set(route);
+    m.route.set(route, undefined, { replace: route === encodeRouteColons(pathname + search + hash) });
   });
 }

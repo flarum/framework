@@ -25,6 +25,7 @@ use Flarum\Gdpr\Notifications\ErasureRequestCancelledBlueprint;
 use Flarum\Notification\NotificationSyncer;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\Exception\PermissionDeniedException;
+use Flarum\User\PasswordConfirmation;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Database\ConnectionInterface;
@@ -47,6 +48,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
         protected Queue $queue,
         protected Dispatcher $events,
         protected ConnectionInterface $db,
+        protected PasswordConfirmation $passwordConfirmation,
     ) {
     }
 
@@ -101,7 +103,7 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
                     // If they signed up using a third party oauth provider, they won't have a password
                     // so we can't check it. We'll just assume they're authenticated.
-                    if ($actor->loginProviders()->count() === 0 && ! $actor->checkPassword(Arr::get($context->body(), 'meta.password', ''))) {
+                    if ($actor->loginProviders()->count() === 0 && ! $this->passwordConfirmation->check($actor, Arr::get($context->body(), 'meta.password'))) {
                         throw new ValidationException(['password' => 'Incorrect password']);
                     }
 
@@ -274,13 +276,17 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
     public function update(object $model, OriginalContext $context): object
     {
+        // Not Arr::get(): a key with dots in it would win over the attributes
+        // that were validated.
+        $data = $context->body()['data']['attributes'] ?? [];
+
         $attributes = array_merge($model->getDirty(), [
             'status' => ErasureRequest::STATUS_PROCESSING,
             'processed_by' => $context->getActor()->id,
             'processed_at' => null,
             // From the request only: the model may still have a previous moderator's.
-            'processed_mode' => Arr::get($context->body(), 'data.attributes.processedMode'),
-            'processor_comment' => Arr::get($context->body(), 'data.attributes.processorComment'),
+            'processed_mode' => $data['processedMode'] ?? null,
+            'processor_comment' => $data['processorComment'] ?? null,
             'mode_chosen' => true,
             'processing_started_at' => Carbon::now(),
             'requeue_attempts' => 0,

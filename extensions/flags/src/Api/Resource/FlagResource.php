@@ -26,7 +26,6 @@ use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\Exception\PermissionDeniedException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Expression;
-use Illuminate\Support\Arr;
 use Tobyz\JsonApiServer\Context;
 
 /**
@@ -82,8 +81,12 @@ class FlagResource extends AbstractDatabaseResource
         if ($context->creating(self::class)) {
             Flag::unguard();
 
+            // Not Arr::get(): a key with dots in it would win over the
+            // relationship the flag is saved with.
+            $postId = (int) ($context->body()['data']['relationships']['post']['data']['id'] ?? null);
+
             return Flag::query()->firstOrNew([
-                'post_id' => (int) Arr::get($context->body(), 'data.relationships.post.data.id'),
+                'post_id' => $postId,
                 'user_id' => $context->getActor()->id
             ], [
                 'type' => 'user',

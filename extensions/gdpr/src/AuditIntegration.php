@@ -11,6 +11,7 @@ namespace Flarum\Gdpr;
 
 use Flarum\Audit\AuditLogger;
 use Flarum\Gdpr\Events\Erased;
+use Flarum\Gdpr\Events\Erasing;
 use Flarum\Gdpr\Events\ErasureCancelled;
 use Flarum\Gdpr\Events\ErasureConfirmed;
 use Flarum\Gdpr\Events\ErasureRequested;
@@ -55,6 +56,7 @@ class AuditIntegration
         $events->listen(ErasureRequested::class, [$this, 'erasureRequested']);
         $events->listen(ErasureConfirmed::class, [$this, 'erasureConfirmed']);
         $events->listen(ErasureCancelled::class, [$this, 'erasureCancelled']);
+        $events->listen(Erasing::class, [$this, 'erasing']);
         $events->listen(Erased::class, [$this, 'erased']);
         $events->listen(Exported::class, [$this, 'exported']);
     }
@@ -84,6 +86,14 @@ class AuditIntegration
         AuditLogger::log('user.gdpr_erasure_cancelled', [
             'user_id' => $event->request->user_id,
         ]);
+    }
+
+    /**
+     * For what the deletion events log, whether or not Erased reaches this class.
+     */
+    public function erasing(Erasing $event): void
+    {
+        AuditLogger::$actor = $event->user->processedBy;
     }
 
     public function erased(Erased $event): void

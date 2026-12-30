@@ -15,6 +15,7 @@ use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class ListDiscussionsTest extends TestCase
@@ -27,38 +28,61 @@ class ListDiscussionsTest extends TestCase
 
         $this->extension('flarum-likes');
 
-        $this->prepareDatabase([
-            Discussion::class => [
-                [
-                    'id' => 100,
-                    'title' => __CLASS__,
-                    'created_at' => Carbon::now(),
-                    'last_posted_at' => Carbon::now(),
+        $users = [$this->normalUser()];
+        $discussions = [];
+        $posts = [];
+        $likes = [];
+        $now = Carbon::now();
+
+        // Distinct likers on each post expose per-post and per-liker queries to the N+1 detector.
+        foreach (range(1, 8) as $discussionId) {
+            $firstPostId = 2 * $discussionId - 1;
+            $lastPostId = $firstPostId + 1;
+
+            $discussions[] = [
+                'id' => $discussionId,
+                'title' => "Discussion $discussionId",
+                'created_at' => $now,
+                'last_posted_at' => $now,
+                'user_id' => 1,
+                'first_post_id' => $firstPostId,
+                'last_post_id' => $lastPostId,
+                'last_post_number' => 2,
+                'comment_count' => 2,
+            ];
+
+            foreach ([$firstPostId, $lastPostId] as $index => $postId) {
+                $posts[] = [
+                    'id' => $postId,
+                    'discussion_id' => $discussionId,
+                    'number' => $index + 1,
+                    'created_at' => $now,
                     'user_id' => 1,
-                    'first_post_id' => 101,
-                    'last_post_id' => 102,
-                    'comment_count' => 2,
-                ],
-            ],
-            Post::class => [
-                ['id' => 101, 'discussion_id' => 100, 'number' => 1, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>first</p></t>'],
-                ['id' => 102, 'discussion_id' => 100, 'number' => 2, 'created_at' => Carbon::now(), 'user_id' => 1, 'type' => 'comment', 'content' => '<t><p>last</p></t>'],
-            ],
-            User::class => [
-                $this->normalUser(),
-                ['id' => 102, 'username' => 'liker', 'email' => 'liker@machine.local', 'is_email_confirmed' => 1],
-            ],
-            'post_likes' => [
-                ['user_id' => 102, 'post_id' => 101, 'created_at' => Carbon::now()],
-                ['user_id' => 102, 'post_id' => 102, 'created_at' => Carbon::now()],
-            ],
+                    'type' => 'comment',
+                    'content' => '<t><p>Post</p></t>',
+                ];
+
+                foreach (range(10 * $postId, 10 * $postId + 4) as $userId) {
+                    $users[] = ['id' => $userId, 'username' => "liker$userId", 'email' => "liker$userId@machine.local", 'is_email_confirmed' => 1];
+                    $likes[] = ['user_id' => $userId, 'post_id' => $postId, 'created_at' => $now];
+                }
+
+                $likes[] = ['user_id' => 2, 'post_id' => $postId, 'created_at' => $now->copy()->addMinute()];
+            }
+        }
+
+        $this->prepareDatabase([
+            Discussion::class => $discussions,
+            Post::class => $posts,
+            User::class => $users,
+            'post_likes' => $likes,
         ]);
     }
 
     private function listDiscussions(array $queryParams = [])
     {
         return $this->send(
-            $this->request('GET', '/api/discussions', ['authenticatedAs' => 1])
+            $this->request('GET', '/api/discussions', ['authenticatedAs' => 2])
                 ->withQueryParams($queryParams)
         );
     }
@@ -82,23 +106,63 @@ class ListDiscussionsTest extends TestCase
     }
 
     #[Test]
-    public function index_still_allows_explicitly_including_post_likes()
+    public function index_loads_only_the_like_counts_when_posts_are_included_without_likes(): void
     {
-        // Dropping the default include must not remove the ability to request it.
-        $response = $this->listDiscussions([
-            'include' => 'firstPost,firstPost.likes,lastPost,lastPost.likes',
-        ]);
+        $this->app();
+        $database = $this->database();
+        $database->enableQueryLog();
 
-        $this->assertEquals(200, $response->getStatusCode());
+        try {
+            $response = $this->listDiscussions(['include' => 'firstPost,lastPost']);
+            $likerQueries = collect($database->getQueryLog())->pluck('query')->filter(
+                fn (string $sql): bool => str_contains($sql, 'post_likes') && ! str_contains(strtolower($sql), 'count(')
+            );
+        } finally {
+            $database->disableQueryLog();
+        }
 
-        $body = (string) $response->getBody();
-        $decoded = json_decode($body, true);
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $document = json_decode((string) $response->getBody(), true);
+        $posts = collect($document['included'])->where('type', 'posts');
+        $this->assertCount(16, $posts);
+        $this->assertEmpty($likerQueries, $likerQueries->implode("\n"));
 
-        $this->assertContains('posts', $this->includedTypes($body));
+        foreach ($posts as $post) {
+            $this->assertSame(6, $post['attributes']['likesCount']);
+            $this->assertArrayNotHasKey('likes', $post['relationships']);
+        }
+    }
 
-        // The requested firstPost should carry its likes relationship.
-        $firstPost = collect($decoded['included'])->firstWhere(fn ($r): bool => $r['type'] === 'posts' && $r['id'] === '101');
-        $this->assertNotNull($firstPost);
-        $this->assertArrayHasKey('likes', $firstPost['relationships']);
+    public static function postIncludes(): array
+    {
+        return [
+            'first post' => ['firstPost.likes', 8],
+            'last post' => ['lastPost.likes', 8],
+            'first and last posts' => ['firstPost.likes,lastPost.likes', 16],
+            'likers and their groups' => ['firstPost.likes.groups,lastPost.likes.groups', 16],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('postIncludes')]
+    public function index_limits_explicitly_included_post_likes(string $include, int $postCount): void
+    {
+        $response = $this->listDiscussions(['include' => $include]);
+
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+        $document = json_decode((string) $response->getBody(), true);
+        $posts = collect($document['included'])->where('type', 'posts');
+
+        $this->assertCount($postCount, $posts);
+
+        foreach ($posts as $post) {
+            $this->assertSame(6, $post['attributes']['likesCount']);
+            $firstLikerId = 10 * (int) $post['id'];
+
+            $this->assertSame(
+                ['2', (string) $firstLikerId, (string) ($firstLikerId + 1), (string) ($firstLikerId + 2)],
+                array_column($post['relationships']['likes']['data'], 'id'),
+            );
+        }
     }
 }

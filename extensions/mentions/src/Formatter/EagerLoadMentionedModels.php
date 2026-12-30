@@ -88,12 +88,20 @@ class EagerLoadMentionedModels
 
     protected function eagerLoadTagMentions(string $text, ?User $actor): Collection
     {
-        preg_match_all(ConfigureMentions::TAG_MENTION_WITH_SLUG_REGEX, $text, $matches);
+        preg_match_all(ConfigureMentions::TAG_MENTION_WITH_SLUG_REGEX, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+
+        $slugs = [];
+
+        foreach ($matches as $match) {
+            if (! ConfigureMentions::isAfterQuote($text, $match[0][1], $match['slug'][0])) {
+                $slugs[] = $match['slug'][0];
+            }
+        }
 
         // flarum/tags is optional, so its repository is only resolved when tags are enabled.
         return $this->container->make(TagRepository::class)
             ->queryVisibleTo($actor)
-            ->whereIn('slug', $matches['slug'])
+            ->whereIn('slug', $slugs)
             ->get();
     }
 }

@@ -11,6 +11,7 @@ namespace Flarum\Tests\integration\api\discussions;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Discussion\UserState;
 use Flarum\Notification\Notification;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -168,5 +169,22 @@ class UpdateTest extends TestCase
         $this->assertEquals(422, $response->getStatusCode(), (string) $response->getBody());
         $this->assertEquals('Original title', Discussion::find(1)->title);
         $this->assertFalse(Post::query()->where('type', 'discussionRenamed')->exists());
+    }
+
+    #[Test]
+    public function a_dotted_key_does_not_stand_in_for_the_number_read_up_to(): void
+    {
+        $response = $this->send(
+            $this->request('PATCH', '/api/discussions/1', [
+                'authenticatedAs' => 2,
+                'json' => [
+                    'data.attributes.lastReadPostNumber' => 50,
+                    'data' => ['attributes' => ['lastReadPostNumber' => 1]],
+                ],
+            ])
+        );
+
+        $this->assertEquals(200, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertEquals([1], UserState::query()->where('discussion_id', 1)->where('user_id', 2)->pluck('last_read_post_number')->all());
     }
 }

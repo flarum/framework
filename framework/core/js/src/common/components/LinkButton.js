@@ -1,6 +1,7 @@
 import Button from './Button';
 import Link from './Link';
 import classList from '../utils/classList';
+import encodeRouteColons from '../utils/encodeRouteColons';
 
 /**
  * The `LinkButton` component defines a `Button` which links to a route.
@@ -41,6 +42,11 @@ export default class LinkButton extends Button {
    * @return {boolean}
    */
   static isActive(attrs) {
-    return typeof attrs.active !== 'undefined' ? attrs.active : m.route.get()?.split('?')[0] === attrs.href?.split('?')[0];
+    if (typeof attrs.active !== 'undefined') return attrs.active;
+
+    // Older links may have literal colons in their path parameters.
+    const path = (url) => (url == null ? undefined : encodeRouteColons(url.split('?', 1)[0]));
+
+    return path(m.route.get()) === path(attrs.href);
   }
 }

@@ -9,6 +9,7 @@
 
 namespace Flarum\Foundation\Console;
 
+use Composer\InstalledVersions;
 use Flarum\Console\AbstractCommand;
 use Flarum\Database\DatabaseRequirements;
 use Flarum\Extension\ExtensionManager;
@@ -37,7 +38,7 @@ class InfoCommand extends AbstractCommand
     {
         $this
             ->setName('info')
-            ->setDescription("Gather information about Flarum's core and installed extensions");
+            ->setDescription("Gather information about Flarum's core and installed extensions and libraries");
     }
 
     protected function fire(): int
@@ -87,6 +88,7 @@ class InfoCommand extends AbstractCommand
         $this->output->writeln("<info>Loaded extensions:</info> $phpExtensions");
 
         $this->getExtensionTable()->render();
+        $this->renderLibraries();
 
         $this->output->writeln('<info>Base URL:</info> '.$this->config->url());
         $this->output->writeln('<info>Installation path:</info> '.getcwd());
@@ -117,6 +119,27 @@ class InfoCommand extends AbstractCommand
         }
 
         return Command::SUCCESS;
+    }
+
+    protected function renderLibraries(): void
+    {
+        $libraries = array_unique(InstalledVersions::getInstalledPackagesByType('flarum-library'));
+        sort($libraries, SORT_STRING);
+
+        $rows = [];
+        foreach ($libraries as $package) {
+            if (InstalledVersions::isInstalled($package, includeDevRequirements: false)) {
+                $rows[] = [$package, InstalledVersions::getPrettyVersion($package)];
+            }
+        }
+
+        if ($rows !== []) {
+            (new Table($this->output))
+                ->setHeaders([['Flarum Libraries'], ['Package', 'Version']])
+                ->setStyle((new TableStyle)->setCellHeaderFormat('<info>%s</info>'))
+                ->setRows($rows)
+                ->render();
+        }
     }
 
     private function getExtensionTable(): Table

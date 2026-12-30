@@ -1,5 +1,6 @@
 import app from '../../forum/app';
 import DefaultResolver from '../../common/resolvers/DefaultResolver';
+import encodeRouteColons from '../../common/utils/encodeRouteColons';
 import UserPage, { IUserPageAttrs } from '../components/UserPage';
 
 import type User from '../../common/models/User';
@@ -38,7 +39,7 @@ export default class UserPageResolver<
     // new route later: leave an address that is no longer this route's own.
     const address = new URL(app.route(this.routeName, { username: slug }), window.location.href);
 
-    if (address.pathname !== window.location.pathname) return;
+    if (encodeRouteColons(address.pathname) !== encodeRouteColons(window.location.pathname)) return;
 
     window.history.replaceState(
       window.history.state,

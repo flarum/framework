@@ -40,14 +40,14 @@ describe('the Messages search category', () => {
 });
 
 describe('GlobalMessagesSearchSource', () => {
-  it("asks for the member's messages that match, with who each conversation is with", async () => {
+  it("asks for the member's messages that match, with who each conversation is with, without counting them", async () => {
     const find = jest.spyOn(app.store, 'find').mockResolvedValue([] as never);
 
     await new GlobalMessagesSearchSource().search('Pineapple', 5);
 
     expect(find).toHaveBeenCalledWith('dialog-messages', {
       filter: { q: 'pineapple' },
-      page: { limit: 5 },
+      page: { limit: 5, total: 0 },
       include: 'user,dialog.users',
     });
   });

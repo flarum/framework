@@ -21,7 +21,8 @@ export interface RunLike {
  */
 export function reloadAfter(
   run: (RunLike & { packages?: string[]; mode?: string; abandoned?: unknown[] }) | null,
-  self: string
+  self: string,
+  isExtension: (name: string) => boolean
 ): { reload: boolean; open: string | null } {
   const packages = run?.packages || [];
   const reloads = packages.some((p) => p === self || p === 'flarum/core');
@@ -29,7 +30,7 @@ export function reloadAfter(
 
   if (!run || !['done', 'rolled-back'].includes(run.state || '') || (!reloads && !installed)) return { reload: false, open: null };
 
-  return { reload: true, open: (run.abandoned || []).length ? null : installed };
+  return { reload: true, open: installed && isExtension(installed) && !(run.abandoned || []).length ? installed : null };
 }
 
 /** States in which work is still being done. */

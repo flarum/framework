@@ -52,4 +52,16 @@ class MemoryCacheSettingsRepositoryTest extends TestCase
 
         $this->assertEquals('value', $this->repository->get('key'));
     }
+
+    public function test_it_should_read_the_inner_repository_again_after_a_flush()
+    {
+        $this->baseRepository->shouldReceive('all')->twice()->andReturn(['key' => 'old'], ['key' => 'new', 'added' => 'value']);
+
+        $this->assertEquals('old', $this->repository->get('key'));
+
+        $this->repository->flush();
+
+        $this->assertEquals('new', $this->repository->get('key'));
+        $this->assertEquals('value', $this->repository->get('added'));
+    }
 }

@@ -18,6 +18,8 @@ export default function addPostMentionPreviews() {
       'click',
       '.UserMention:not(.UserMention--deleted), .PostMention:not(.PostMention--deleted), .TagMention:not(.TagMention--deleted)',
       function (e) {
+        if (this.target && this.target !== '_self') return;
+
         m.route.set(this.getAttribute('href'));
         e.preventDefault();
       }

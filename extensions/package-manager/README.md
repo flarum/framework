@@ -18,6 +18,15 @@ request instead (see below). **Extension Manager → This host** says which.
 If admin access is given to untrustworthy users, they can install malicious
 extensions. Please be careful.
 
+The **Libraries** category in **Find extensions** searches Packagist for packages
+with the Composer type `flarum-library`. To offer installation, the library's
+release must declare a `flarum/core` requirement compatible with the forum.
+Use **Installed → Libraries** to see or update directly required Composer
+libraries. Follow the library's own documentation for configuration and removal.
+
+The core dashboard's **Tools → System Info** dialog and `php flarum info` list
+installed packages of type `flarum-library`.
+
 This extension is optional and can be removed for those who prefer to manage
 installs and updates through the command line.
 
@@ -272,7 +281,9 @@ listen for `Event\RunRolledBack` for that. The other events in
 stopped.
 
 **`category()`** tells the server what a category in **Find extensions** adds to
-the search. Add its tab in JavaScript, with the same id:
+the search. Use a build newer than Extension Manager 2.1.1 to pass the `type:` argument.
+Pass `type: 'flarum-library'` for a library category. Add its tab in JavaScript
+with the same id. The category can supply its own `hint` and `empty` messages:
 
 ```js
 extend('ext:flarum/extension-manager/admin/components/DiscoverTab', 'categoryItems', (items) => {

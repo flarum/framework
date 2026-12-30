@@ -1,6 +1,6 @@
 {!! $forum['headerHtml'] !!}
 
-<div id="app" class="App">
+<div id="app" @class(['App', 'App--phoneHeaderLogo' => $forum['phoneHeaderLogo'] ?? false])>
 
     <a href="#content" class="sr-only sr-only-focusable-custom">@lang('core.views.layout.skip_to_content')</a>
 
@@ -12,16 +12,7 @@
             <div id="header-navigation" class="Header-navigation"></div>
             <div class="container">
                 <div class="Header-title">
-                    <a href="{{ $forum['baseUrl'] }}" id="home-link">
-                        @if ($forum['logoUrl'])
-                            <img src="{{ $forum['logoUrl'] }}" alt="{{ $forum['title'] }}" class="Header-logo" loading="eager" fetchpriority="high" decoding="async">
-                            @if($forum['logoDarkModeUrl'])
-                                <img src="{{ $forum['logoDarkModeUrl'] }}" alt="{{ $forum['title'] }}" class="Header-logo Header-logo--dark-mode" loading="eager" fetchpriority="high" decoding="async">
-                            @endif
-                        @else
-                            {{ $forum['title'] }}
-                        @endif
-                    </a>
+                    @include('flarum.forum::frontend.logo', ['id' => 'home-link'])
                 </div>
                 <div id="header-primary" class="Header-primary"></div>
                 <div id="header-secondary" class="Header-secondary"></div>
@@ -29,6 +20,13 @@
         </header>
 
     </div>
+
+    {{-- After the header: extensions expect its logo to be the first on the page. --}}
+    @if ($forum['phoneHeaderLogo'] ?? false)
+        <div class="App-phoneLogo">
+            @include('flarum.forum::frontend.logo')
+        </div>
+    @endif
 
     <main class="App-content">
         <div id="notices"></div>

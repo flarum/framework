@@ -1,4 +1,5 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import { jest } from '@jest/globals';
 import app from 'flarum/forum/app';
 import User from 'flarum/common/models/User';
 import UserMention from '../../../../src/forum/mentionables/UserMention';
@@ -35,4 +36,16 @@ describe.each([true, false])('UserMention with legacy username format allowed: %
 
     expect(mention.replacement(user)).toBe(`@"${cleanDisplayName}"#42`);
   });
+});
+
+// The autocomplete shows a handful of names and no total, and counting every
+// matching user costs more than finding them on a large forum.
+test('searches for users without counting every match', async () => {
+  const find = jest.spyOn(app.store, 'find').mockResolvedValue([] as never);
+
+  await new UserMention(new AtMentionFormat()).search('ali');
+
+  expect(find).toHaveBeenCalledWith('users', { filter: { q: 'ali' }, page: { limit: 5, total: 0 } });
+
+  find.mockRestore();
 });

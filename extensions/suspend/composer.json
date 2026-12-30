@@ -95,6 +95,6 @@
     },
     "require-dev": {
         "flarum/audit": "*",
-        "flarum/testing": "^2.1.1"
+        "flarum/testing": "^2.1.2"
     }
 }

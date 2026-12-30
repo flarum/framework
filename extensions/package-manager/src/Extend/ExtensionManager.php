@@ -34,7 +34,7 @@ class ExtensionManager implements ExtenderInterface
     /** @var list<string> */
     protected array $commands = [];
 
-    /** @var array<string,array{q?:string,tags?:list<string>}> */
+    /** @var array<string,array{q?:string,tags?:list<string>,type?:string}> */
     protected array $categories = [];
 
     /**
@@ -74,10 +74,11 @@ class ExtensionManager implements ExtenderInterface
      *
      * @param string $query words to search for
      * @param list<string> $tags packages with any of these Composer keywords
+     * @param string|null $type the Composer package type to search
      */
-    public function category(string $id, string $query = '', array $tags = []): self
+    public function category(string $id, string $query = '', array $tags = [], ?string $type = null): self
     {
-        $this->categories[$id] = array_filter(['q' => $query, 'tags' => $tags]);
+        $this->categories[$id] = array_filter(['q' => $query, 'tags' => $tags, 'type' => $type]);
 
         return $this;
     }
