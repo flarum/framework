@@ -646,6 +646,10 @@ class Manager
         /** @phpstan-ignore-next-line */
         unset($this->users[$channel][$connection->socketId]);
 
+        if ($this->users[$channel] === []) {
+            unset($this->users[$channel]);
+        }
+
         $deletableSocketKey = array_search(
             /** @phpstan-ignore-next-line */
             $connection->socketId,

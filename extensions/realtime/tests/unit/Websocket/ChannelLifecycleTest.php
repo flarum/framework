@@ -331,4 +331,31 @@ final class ChannelLifecycleTest extends TestCase
 
         $this->assertSame([str_repeat('a', 200)], array_keys($this->channels($manager)));
     }
+
+    /**
+     * A presence channel can be scoped to an object, so there can be any number.
+     */
+    #[Test]
+    public function the_member_list_of_a_presence_channel_goes_with_its_last_member(): void
+    {
+        $manager = Container::getInstance()->get(Manager::class);
+        $members = fn (): array => (fn (): array => $this->users)->call($manager);
+        $connections = [];
+
+        foreach ([1, 2] as $userId) {
+            $connections[$userId] = $this->connection("$userId.1");
+            $data = json_encode(['user_id' => (string) $userId, 'user_info' => ['displayName' => 'a']]);
+
+            $manager->subscribeToChannel($connections[$userId], 'presence-acme=1', (object) [
+                'auth' => $this->validAuth("$userId.1", "presence-acme=1:$data"),
+                'channel_data' => $data,
+            ]);
+        }
+
+        $manager->unsubscribeFromChannel($connections[1], 'presence-acme=1', new stdClass());
+        $this->assertSame(['2.1'], array_keys($members()['presence-acme=1']));
+
+        $manager->unsubscribeFromAllChannels($connections[2]);
+        $this->assertSame([], $members());
+    }
 }
