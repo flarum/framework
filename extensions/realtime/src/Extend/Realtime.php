@@ -59,12 +59,12 @@ class Realtime implements ExtenderInterface
     protected array $presenceChannelGuards = [];
 
     /**
-     * @var array<int, array{subject: string, authorize: callable|string|array, scoped: bool}>
+     * @var array<int, array{subject: string, authorize: callable|string|array, scoped: bool, clientEvents: bool}>
      */
     protected array $privateChannels = [];
 
     /**
-     * @var array<int, array{subject: string, authorize: callable|string|array, scoped: bool}>
+     * @var array<int, array{subject: string, authorize: callable|string|array, scoped: bool, clientEvents: bool}>
      */
     protected array $presenceChannels = [];
 
@@ -79,11 +79,11 @@ class Realtime implements ExtenderInterface
 
         $container->afterResolving(ChannelRegistry::class, function (ChannelRegistry $registry) use ($container): void {
             foreach ($this->privateChannels as $channel) {
-                $registry->addPrivate($channel['subject'], $this->wrapChannelCallback($channel['authorize'], $container), $channel['scoped']);
+                $registry->addPrivate($channel['subject'], $this->wrapChannelCallback($channel['authorize'], $container), $channel['scoped'], $channel['clientEvents']);
             }
 
             foreach ($this->presenceChannels as $channel) {
-                $registry->addPresence($channel['subject'], $this->wrapChannelCallback($channel['authorize'], $container), $channel['scoped']);
+                $registry->addPresence($channel['subject'], $this->wrapChannelCallback($channel['authorize'], $container), $channel['scoped'], $channel['clientEvents']);
             }
         });
 
@@ -409,8 +409,8 @@ class Realtime implements ExtenderInterface
      *    the column's range, so check it with `IntegerKey::fits()` before a query.
      *  - The check isn't repeated while the socket stays open. A member whose session
      *    ends is dropped, but one who only loses the permission isn't.
-     *  - Subscribers can send each other `client-` events, which are relayed as they
-     *    are. Don't trust who such an event says it is from.
+     *  - Pass `clientEvents: true` to let subscribers send each other `client-` events.
+     *    They are relayed as they are: don't trust who one says it is from.
      *
      * Example (in an extension's extend.php):
      *
@@ -432,12 +432,13 @@ class Realtime implements ExtenderInterface
      *                         subject registered twice refuses everyone.
      * @param callable(User $actor, ?int $id): bool|class-string|array{class-string, string} $authorize
      * @param bool $scoped  Whether the channel name carries `={id}`.
+     * @param bool $clientEvents  Whether subscribers may send `client-` events to each other.
      */
-    public function privateChannel(string $subject, callable|string|array $authorize, bool $scoped = true): self
+    public function privateChannel(string $subject, callable|string|array $authorize, bool $scoped = true, bool $clientEvents = false): self
     {
         $this->assertChannelSubject($subject);
 
-        $this->privateChannels[] = ['subject' => $subject, 'authorize' => $authorize, 'scoped' => $scoped];
+        $this->privateChannels[] = ['subject' => $subject, 'authorize' => $authorize, 'scoped' => $scoped, 'clientEvents' => $clientEvents];
 
         return $this;
     }
@@ -470,12 +471,13 @@ class Realtime implements ExtenderInterface
      * @param string $subject  See {@link privateChannel()}.
      * @param callable(User $actor, ?int $id): (array<string, mixed>|false|null)|class-string|array{class-string, string} $authorize
      * @param bool $scoped  Whether the channel name carries `={id}`.
+     * @param bool $clientEvents  Whether subscribers may send `client-` events to each other.
      */
-    public function presenceChannel(string $subject, callable|string|array $authorize, bool $scoped = true): self
+    public function presenceChannel(string $subject, callable|string|array $authorize, bool $scoped = true, bool $clientEvents = false): self
     {
         $this->assertChannelSubject($subject);
 
-        $this->presenceChannels[] = ['subject' => $subject, 'authorize' => $authorize, 'scoped' => $scoped];
+        $this->presenceChannels[] = ['subject' => $subject, 'authorize' => $authorize, 'scoped' => $scoped, 'clientEvents' => $clientEvents];
 
         return $this;
     }

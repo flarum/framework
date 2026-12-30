@@ -11,6 +11,7 @@ namespace Flarum\Realtime\Websocket\Message;
 
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogAudience;
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Channel\Channel;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\IndexTypingPresence;
@@ -70,7 +71,9 @@ class Message
      *   - the event name must be prefixed `client-`;
      *   - the target must be a private/presence channel (never a public one);
      *   - the channel must already exist and the sending connection must be
-     *     subscribed to it.
+     *     subscribed to it;
+     *   - the channel must be registered to relay client events. Realtime's identified
+     *     channels aren't: they carry server-authenticated identities.
      *
      * Without this, any connection holding the public app key could inject forged
      * events (e.g. spoofed notifications) into another user's private channel
@@ -93,14 +96,11 @@ class Message
             return false;
         }
 
-        // These channels carry server-authenticated identities, never client payloads.
-        if (preg_match('/^private-(typing|privateMessageTyping)Identified=\d+$/', $channelName)) {
-            return false;
-        }
-
         $channel = $this->manager->find($channelName);
 
-        return $channel !== null && $channel->hasConnection($this->connection);
+        return $channel !== null
+            && $channel->hasConnection($this->connection)
+            && resolve(ChannelRegistry::class)->relaysClientEvents($channelName);
     }
 
     /**

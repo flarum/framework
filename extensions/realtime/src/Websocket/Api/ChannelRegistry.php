@@ -33,7 +33,7 @@ class ChannelRegistry
     public const SUBJECT_PATTERN = '(?!encrypted-)[a-zA-Z][a-zA-Z0-9-]*';
 
     /**
-     * @var array<string, array<string, array{scoped: bool, authorize: callable}>>
+     * @var array<string, array<string, array{scoped: bool, clientEvents: bool, authorize: callable}>>
      */
     protected array $channels = [self::PRIVATE => [], self::PRESENCE => []];
 
@@ -53,17 +53,17 @@ class ChannelRegistry
     /**
      * @param callable(User $actor, ?int $id): bool $authorize
      */
-    public function addPrivate(string $subject, callable $authorize, bool $scoped = true): void
+    public function addPrivate(string $subject, callable $authorize, bool $scoped = true, bool $clientEvents = false): void
     {
-        $this->add(self::PRIVATE, $subject, $authorize, $scoped);
+        $this->add(self::PRIVATE, $subject, $authorize, $scoped, $clientEvents);
     }
 
     /**
      * @param callable(User $actor, ?int $id): (array<string, mixed>|false|null) $authorize
      */
-    public function addPresence(string $subject, callable $authorize, bool $scoped = true): void
+    public function addPresence(string $subject, callable $authorize, bool $scoped = true, bool $clientEvents = false): void
     {
-        $this->add(self::PRESENCE, $subject, $authorize, $scoped);
+        $this->add(self::PRESENCE, $subject, $authorize, $scoped, $clientEvents);
     }
 
     /**
@@ -111,12 +111,23 @@ class ChannelRegistry
         return is_array($data) && $data !== [] ? $data : null;
     }
 
-    protected function add(string $type, string $subject, callable $authorize, bool $scoped): void
+    /**
+     * Whether subscribers may send each other `client-` events on a channel. The
+     * websocket server doesn't know a channel registered since it was started, and
+     * refuses them there.
+     */
+    public function relaysClientEvents(string $channelName): bool
+    {
+        return preg_match('~^(private|presence)-('.self::SUBJECT_PATTERN.')(=[0-9]+)?\z~', $channelName, $m) === 1
+            && ($this->channels[$m[1]][$m[2]]['clientEvents'] ?? false);
+    }
+
+    protected function add(string $type, string $subject, callable $authorize, bool $scoped, bool $clientEvents): void
     {
         if (isset($this->channels[$type][$subject])) {
             $this->conflicted[$type][$subject] = true;
         }
 
-        $this->channels[$type][$subject] = ['scoped' => $scoped, 'authorize' => $authorize];
+        $this->channels[$type][$subject] = ['scoped' => $scoped, 'clientEvents' => $clientEvents, 'authorize' => $authorize];
     }
 }

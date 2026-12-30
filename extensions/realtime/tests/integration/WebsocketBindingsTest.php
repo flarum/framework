@@ -10,6 +10,7 @@
 namespace Flarum\Realtime\Tests\integration;
 
 use Flarum\Realtime\Push\RealtimeRegistry;
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Api\PresenceChannelAuthorizer;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\IndexTypingPresence;
@@ -45,6 +46,7 @@ class WebsocketBindingsTest extends TestCase
         return [
             'channel manager' => [Manager::class],
             'index typing presence' => [IndexTypingPresence::class],
+            'channel registry' => [ChannelRegistry::class],
             'presence channel authorizer' => [PresenceChannelAuthorizer::class],
             'typing identity cache' => [TypingIdentity::class],
             'realtime registry' => [RealtimeRegistry::class],
@@ -62,5 +64,28 @@ class WebsocketBindingsTest extends TestCase
             $container->make($class),
             "$class must be bound as a singleton, or its state is discarded between resolutions."
         );
+    }
+
+    /**
+     * The identified channels carry identities the server vouches for, so nothing a
+     * client sends may reach them.
+     */
+    #[Test]
+    public function client_events_are_relayed_only_on_channels_registered_for_them(): void
+    {
+        $registry = $this->app()->getContainer()->make(ChannelRegistry::class);
+
+        foreach (['private-user=1', 'private-typing=1', 'private-privateMessageTyping=1', 'presence-online'] as $name) {
+            $this->assertTrue($registry->relaysClientEvents($name), $name);
+        }
+
+        foreach ([
+            'private-typingIdentified=1',
+            'private-privateMessageTypingIdentified=1',
+            'private-typing-activity',
+            'private-index-typing-tag=1',
+        ] as $name) {
+            $this->assertFalse($registry->relaysClientEvents($name), $name);
+        }
     }
 }

@@ -298,6 +298,23 @@ final class RealtimeExtenderTest extends TestCase
     }
 
     #[Test]
+    public function client_events_are_opt_in(): void
+    {
+        $this->runExtender(
+            (new RealtimeExtender())
+                ->privateChannel('acme', fn (): bool => true)
+                ->presenceChannel('acme', fn (): array => ['ok' => true])
+                ->privateChannel('acme-chat', fn (): bool => true, clientEvents: true)
+                ->presenceChannel('acme-chat', fn (): array => ['ok' => true], clientEvents: true)
+        );
+
+        $this->assertFalse($this->channels->relaysClientEvents('private-acme=1'));
+        $this->assertFalse($this->channels->relaysClientEvents('presence-acme=1'));
+        $this->assertTrue($this->channels->relaysClientEvents('private-acme-chat=1'));
+        $this->assertTrue($this->channels->relaysClientEvents('presence-acme-chat=1'));
+    }
+
+    #[Test]
     public function a_malformed_callback_fails_its_own_channel_only(): void
     {
         $this->runExtender(

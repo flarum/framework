@@ -10,6 +10,7 @@
 namespace Flarum\Realtime\Tests\unit\Websocket;
 
 use Flarum\Foundation\Config;
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\Message\Message;
 use Flarum\Realtime\Websocket\Settings;
@@ -17,6 +18,7 @@ use GuzzleHttp\Psr7\Uri;
 use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Ratchet\ConnectionInterface;
 use stdClass;
 
@@ -59,6 +61,10 @@ final class ClientEventRateTest extends TestCase
         $container->instance(Settings::class, $settings);
         $container->instance(Manager::class, $this->manager);
         Container::setInstance($container);
+
+        $registry = new ChannelRegistry(new NullLogger());
+        $registry->addPrivate('probe', fn (): bool => true, clientEvents: true);
+        $container->instance(ChannelRegistry::class, $registry);
 
         $this->listener = $this->subscribed('9.9');
     }

@@ -47,14 +47,14 @@ return [
 
     // Channels are scoped to one object (`={id}`) unless marked `scoped: false`.
     (new RealtimeExtender())
-        ->privateChannel('user', [Websocket\Api\DefaultChannels::class, 'user'])
-        ->privateChannel('typing', [Websocket\Api\DefaultChannels::class, 'typing'])
+        ->privateChannel('user', [Websocket\Api\DefaultChannels::class, 'user'], clientEvents: true)
+        ->privateChannel('typing', [Websocket\Api\DefaultChannels::class, 'typing'], clientEvents: true)
         ->privateChannel('typingIdentified', [Websocket\Api\DefaultChannels::class, 'typingIdentified'])
-        ->privateChannel('privateMessageTyping', [Websocket\Api\DefaultChannels::class, 'privateMessageTyping'])
+        ->privateChannel('privateMessageTyping', [Websocket\Api\DefaultChannels::class, 'privateMessageTyping'], clientEvents: true)
         ->privateChannel('privateMessageTypingIdentified', [Websocket\Api\DefaultChannels::class, 'privateMessageTypingIdentified'])
         ->privateChannel('index-typing-tag', [Websocket\Api\DefaultChannels::class, 'indexTypingTag'])
         ->privateChannel('typing-activity', [Websocket\Api\DefaultChannels::class, 'typingActivity'], scoped: false)
-        ->presenceChannel('online', [Websocket\Api\DefaultChannels::class, 'online'], scoped: false),
+        ->presenceChannel('online', [Websocket\Api\DefaultChannels::class, 'online'], scoped: false, clientEvents: true),
 
     (new Extend\ApiResource(Resource\ForumResource::class))
         ->fields(Websocket\Api\ForumAttributes::class),

@@ -9,6 +9,7 @@
 
 namespace Flarum\Realtime\Tests\unit\Websocket;
 
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Channel\Channel;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\IndexTypingPresence;
@@ -17,6 +18,7 @@ use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Ratchet\ConnectionInterface;
 use Ratchet\RFC6455\Messaging\Frame;
 use Ratchet\RFC6455\Messaging\Message;
@@ -38,6 +40,11 @@ final class FactoryRoutingTest extends TestCase
         parent::setUp();
         $this->container = new Container();
         Container::setInstance($this->container);
+
+        $registry = new ChannelRegistry(new NullLogger());
+        $registry->addPrivate('user', fn (): bool => true, clientEvents: true);
+        $registry->addPrivate('typing', fn (): bool => true, clientEvents: true);
+        $this->container->instance(ChannelRegistry::class, $registry);
     }
 
     protected function tearDown(): void

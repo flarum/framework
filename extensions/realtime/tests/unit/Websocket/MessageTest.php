@@ -9,6 +9,7 @@
 
 namespace Flarum\Realtime\Tests\unit\Websocket;
 
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Channel\Channel;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\IndexTypingPresence;
@@ -16,6 +17,7 @@ use Flarum\Realtime\Websocket\Message\Message;
 use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Ratchet\ConnectionInterface;
 use stdClass;
 
@@ -31,6 +33,13 @@ final class MessageTest extends TestCase
         // the global container. Give it a clean one per test.
         $this->container = new Container();
         Container::setInstance($this->container);
+
+        $registry = new ChannelRegistry(new NullLogger());
+        $registry->addPrivate('user', fn (): bool => true, clientEvents: true);
+        $registry->addPrivate('typing', fn (): bool => true, clientEvents: true);
+        $registry->addPrivate('acme-quiet', fn (): bool => true);
+        $registry->addPresence('foo', fn (): array => ['ok' => true], scoped: false, clientEvents: true);
+        $this->container->instance(ChannelRegistry::class, $registry);
     }
 
     protected function tearDown(): void
@@ -154,6 +163,20 @@ final class MessageTest extends TestCase
         $payload = $this->payload('client-something', 'public-foo');
 
         (new Message($payload, $sender, $manager))->respond();
+    }
+
+    #[Test]
+    public function drops_client_event_on_a_channel_not_registered_for_them(): void
+    {
+        $sender = $this->connection('1.1');
+
+        foreach (['private-acme-quiet=1', 'private-unknown=1', 'private-user:1'] as $name) {
+            [$manager, $channel] = $this->managerWithChannel($name, true, $sender);
+
+            $channel->expects($this->never())->method('broadcastToEveryoneExcept');
+
+            (new Message($this->payload('client-something', $name), $sender, $manager))->respond();
+        }
     }
 
     #[Test]
