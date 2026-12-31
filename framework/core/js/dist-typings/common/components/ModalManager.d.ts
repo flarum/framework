@@ -1,4 +1,5 @@
 import Component from '../Component';
+import { type FocusableElement } from 'tabbable';
 import { FocusTrap } from '../utils/focusTrap';
 import type ModalManagerState from '../states/ModalManagerState';
 import type Mithril from 'mithril';
@@ -26,6 +27,12 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
     onbeforeremove(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void;
     onremove(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void;
     onupdate(vnode: Mithril.VnodeDOM<IModalManagerAttrs, this>): void;
+    /**
+     * A dialog can still be sliding in from below the screen, where the browser would
+     * scroll it to the control and leave a tall one scrolled down. The trap's own
+     * `preventScroll` also applies when Tab wraps around, which does need to scroll.
+     */
+    protected focusInitially(dialog: HTMLElement, autofocus: HTMLElement | null): FocusableElement;
     /**
      * Get current active dialog
      */

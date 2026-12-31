@@ -31,6 +31,11 @@ export interface EditorDriverParams {
      * No arguments should be passed.
      */
     onsubmit: Function;
+    /**
+     * Whether focusing the editor should leave the page where it is, because the
+     * editor is in view already. Checked each time the editor is focused.
+     */
+    preventScroll?: () => boolean;
 }
 export default interface EditorDriverInterface {
     /**

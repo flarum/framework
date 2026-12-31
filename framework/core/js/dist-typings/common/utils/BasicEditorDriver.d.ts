@@ -3,6 +3,7 @@ import type EditorDriverInterface from './EditorDriverInterface';
 import { type EditorDriverParams } from './EditorDriverInterface';
 export default class BasicEditorDriver implements EditorDriverInterface {
     el: HTMLTextAreaElement;
+    protected preventScroll: () => boolean;
     constructor(dom: HTMLElement, params: EditorDriverParams);
     protected build(dom: HTMLElement, params: EditorDriverParams): void;
     protected keyHandlers(params: EditorDriverParams): ItemList<(e: KeyboardEvent) => void>;

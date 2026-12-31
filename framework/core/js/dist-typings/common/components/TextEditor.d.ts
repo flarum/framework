@@ -46,15 +46,10 @@ export default class TextEditor extends Component<import("../Component").Compone
     onbuild(): void;
     onupdate(vnode: any): void;
     _load(): Promise<void>;
-    buildEditorParams(): {
-        classNames: string[];
-        disabled: any;
-        placeholder: any;
-        value: string | undefined;
-        oninput: (value: string) => void;
-        inputListeners: never[];
-        onsubmit: () => void;
-    };
+    /**
+     * @returns {import('../utils/EditorDriverInterface').EditorDriverParams}
+     */
+    buildEditorParams(): import("../utils/EditorDriverInterface").EditorDriverParams;
     buildEditor(dom: any): BasicEditorDriver;
     /**
      * Show a dropdown beside the text it's about, such as what it completes.

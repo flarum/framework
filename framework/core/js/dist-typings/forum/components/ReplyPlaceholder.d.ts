@@ -13,6 +13,15 @@ export interface IReplyPlaceholderAttrs extends ComponentAttrs {
  * when clicked, opens the reply composer.
  */
 export default class ReplyPlaceholder<CustomAttrs extends IReplyPlaceholderAttrs = IReplyPlaceholderAttrs> extends Component<CustomAttrs> {
+    protected placeholder?: HTMLElement;
+    /** The least height of the preview, in pixels. */
+    protected previewMinHeight?: number;
     view(): JSX.Element;
+    /**
+     * Give the preview the room the placeholder takes, while that's still on the
+     * page. If the page gets shorter just as the soft keyboard opens, iOS scrolls
+     * past its new end and draws the composer partly off the screen.
+     */
+    protected keepPlaceholderHeight(): void;
     anchorPreview(preview: () => void): void;
 }

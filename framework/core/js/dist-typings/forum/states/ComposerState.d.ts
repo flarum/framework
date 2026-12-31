@@ -167,6 +167,15 @@ declare class ComposerState {
      */
     locksPage(): boolean;
     /**
+     * Whether to focus the composer's fields without letting the browser scroll
+     * to them (see `focusInPlace()`). Only iOS needs that, and only where the
+     * fields are sure to be in view: a docked composer may have to move above the
+     * soft keyboard, a small phone or one held sideways may not have room for the
+     * editor, a zoomed page may show another part of the composer, and a page in
+     * a frame can't tell which part of it is on the screen.
+     */
+    focusesInPlace(): boolean;
+    /**
      * Whether the composer covers a screen with too little of it visible for the
      * usual spacing, as on a phone held sideways with its soft keyboard up.
      */
