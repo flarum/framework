@@ -13,6 +13,7 @@ import type { GeneralIndexItem } from '../states/GeneralSearchIndex';
 import type { SettingsTabConfig } from '../utils/AdminRegistry';
 import ThemeMode, { ColorScheme, type ColorSchemeData } from '../../common/components/ThemeMode';
 import Switch from '../../common/components/Switch';
+import FormGroup from '../../common/components/FormGroup';
 import Icon from '../../common/components/Icon';
 import AppIconPreview from './AppIconPreview';
 import FaviconPreview from './FaviconPreview';
@@ -249,12 +250,7 @@ export default class AppearancePage extends AdminPage {
     items.add(
       'splash-screen',
       <div className="AppearancePage-splashScreen">
-        {this.buildSettingComponent({
-          type: 'switch',
-          setting: 'open_as_app',
-          label: app.translator.trans('core.admin.appearance.open_as_app_label'),
-          help: app.translator.trans('core.admin.appearance.open_as_app_help'),
-        })}
+        {this.openAsApp()}
         {this.buildSettingComponent({
           type: 'select',
           setting: 'app_start_page',
@@ -329,30 +325,56 @@ export default class AppearancePage extends AdminPage {
   }
 
   phoneHeaderLogo(): Mithril.Children {
-    const label = app.translator.trans('core.admin.appearance.phone_header_logo_label');
     const forced = app.data.themePhoneHeaderLogo as { show: boolean; owner: string | null } | null | undefined;
 
+    return this.themeSwitch(
+      'phone_header_logo',
+      app.translator.trans('core.admin.appearance.phone_header_logo_label'),
+      app.translator.trans('core.admin.appearance.phone_header_logo_help'),
+      forced && { state: forced.show, owner: forced.owner }
+    );
+  }
+
+  openAsApp(): Mithril.Children {
+    const forced = app.data.themeOpenAsApp as { open: boolean; owner: string | null } | null | undefined;
+
+    return this.themeSwitch(
+      'open_as_app',
+      app.translator.trans('core.admin.appearance.open_as_app_label'),
+      app.translator.trans('core.admin.appearance.open_as_app_help'),
+      forced && { state: forced.open, owner: forced.owner }
+    );
+  }
+
+  /**
+   * A switch that is locked while an extension decides it with the Theme extender.
+   */
+  themeSwitch(
+    setting: string,
+    label: Mithril.Children,
+    help: Mithril.Children,
+    forced: { state: boolean; owner: string | null } | null | undefined
+  ): Mithril.Children {
     if (!forced) {
-      return this.buildSettingComponent({
-        type: 'switch',
-        setting: 'phone_header_logo',
-        label,
-        help: app.translator.trans('core.admin.appearance.phone_header_logo_help'),
-      });
+      return this.buildSettingComponent({ type: 'switch', setting, label, help });
     }
 
     return (
-      <div className="Form-group">
-        <Switch state={forced.show} disabled={true} onchange={() => {}}>
-          {label}
-        </Switch>
-        <p className="helpText">
-          <Icon name="fas fa-lock" />{' '}
-          {forced.owner
-            ? app.translator.trans('core.admin.upload_image.set_by_extension_text', { extension: forced.owner })
-            : app.translator.trans('core.admin.upload_image.set_in_code_text')}
-        </p>
-      </div>
+      <FormGroup
+        type="switch"
+        label={label}
+        state={forced.state}
+        disabled={true}
+        help={[
+          <p>{help}</p>,
+          <p>
+            <Icon name="fas fa-lock" />{' '}
+            {forced.owner
+              ? app.translator.trans('core.admin.upload_image.set_by_extension_text', { extension: forced.owner })
+              : app.translator.trans('core.admin.upload_image.set_in_code_text')}
+          </p>,
+        ]}
+      />
     );
   }
 

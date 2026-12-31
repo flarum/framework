@@ -59,13 +59,17 @@ class SplashScreen
 
     protected Cloud $assets;
 
+    protected OpenAsApp $openAsApp;
+
     public function __construct(
         protected SettingsRepositoryInterface $settings,
         protected Branding $branding,
         protected IconSet $icons,
         protected UrlGenerator $url,
-        Factory $filesystemFactory
+        Factory $filesystemFactory,
+        ?OpenAsApp $openAsApp = null
     ) {
+        $this->openAsApp = $openAsApp ?? resolve(OpenAsApp::class);
         $this->assets = $filesystemFactory->disk('flarum-assets');
     }
 
@@ -164,7 +168,7 @@ class SplashScreen
      */
     protected function source(): ?array
     {
-        if (! $this->settings->get('open_as_app')) {
+        if (! $this->openAsApp->enabled()) {
             return null;
         }
 

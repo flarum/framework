@@ -172,18 +172,12 @@ describe('AppearancePage', () => {
     const label = 'Show the logo in the header on phones';
     const group = (page: any): any => Array.from(page.rootEl.querySelectorAll('.Form-group')).find((g: any) => g.textContent.includes(label));
 
-    afterEach(() => delete (app.data as any).themePhoneHeaderLogo);
-
     test('is first on the default Theme options tab', () => {
       const page = mq(AppearancePage);
       expect(page.rootEl.querySelector('input')).toBe(group(page).querySelector('input'));
       expect(page).not.toHaveElement('.AppearancePage-colors-input');
       expect(group(mq(AppearancePage, { tab: 'colors' }))).toBeUndefined();
       expect(group(mq(AppearancePage, { tab: 'logos' }))).toBeUndefined();
-    });
-
-    test('is for the admin to choose', () => {
-      expect(group(mq(AppearancePage)).querySelector('input').disabled).toBe(false);
     });
 
     // A saved choice would keep a new default from reaching the forum.
@@ -208,14 +202,31 @@ describe('AppearancePage', () => {
 
       delete (app.data.settings as any).phone_header_logo;
     });
+  });
 
-    test.each([true, false])('is locked when an extension sets it to %s', (show) => {
-      (app.data as any).themePhoneHeaderLogo = { show, owner: 'Acme Theme' };
-      const input = group(mq(AppearancePage)).querySelector('input');
+  describe.each([
+    ['phone header logo', 'theme-options', 'Show the logo in the header on phones', 'themePhoneHeaderLogo', 'show'],
+    ['opening as an app', 'logos', 'Open as an app from the home screen', 'themeOpenAsApp', 'open'],
+  ])('%s, which an extension can decide', (_name, tab, label, payload, key) => {
+    const group = (): any =>
+      Array.from(mq(AppearancePage, { tab }).rootEl.querySelectorAll('.Form-group')).find((g: any) => g.textContent.includes(label));
+
+    afterEach(() => delete (app.data as any)[payload]);
+
+    test('is for the admin to choose', () => {
+      expect(group().querySelector('input').disabled).toBe(false);
+    });
+
+    test.each([true, false])('is locked when an extension sets it to %s', (state) => {
+      const help = group().querySelector('.helpText').textContent;
+      (app.data as any)[payload] = { [key]: state, owner: 'Acme Theme' };
+      const locked = group();
+      const input = locked.querySelector('input');
 
       expect(input.disabled).toBe(true);
-      expect(input.checked).toBe(show);
-      expect(group(mq(AppearancePage)).textContent).toContain('Set by Acme Theme');
+      expect(input.checked).toBe(state);
+      expect(locked.textContent).toContain(help);
+      expect(locked.textContent).toContain('Set by Acme Theme');
     });
   });
 
