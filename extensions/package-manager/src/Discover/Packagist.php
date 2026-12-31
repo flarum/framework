@@ -48,6 +48,9 @@ class Packagist
         'library' => ['type' => 'flarum-library'],
     ];
 
+    /** The same on every forum, so that nothing sent out says which one is asking. */
+    public const USER_AGENT = 'the Extension Manager (Flarum extension updater)';
+
     /** Far more than anybody browses before searching instead. */
     public const LAST_PAGE = 20;
 
@@ -134,21 +137,17 @@ class Packagist
                 continue;
             }
 
-            $abandoned = $this->abandoned->has($name) ? $this->abandoned->flag($name) : ($row['abandoned'] ?? false);
-
-            if ($browsing && $abandoned) {
-                continue;
-            }
-
             $results[] = [
                 'name' => $name,
                 'description' => (string) ($row['description'] ?? ''),
                 'downloads' => (int) ($row['downloads'] ?? 0),
                 'favers' => (int) ($row['favers'] ?? 0),
                 'repository' => (string) ($row['repository'] ?? ''),
-                'abandoned' => $abandoned,
+                'abandoned' => $row['abandoned'] ?? false,
             ];
         }
+
+        $results = $this->flagAbandoned($results, $browsing);
 
         // Packagist hands back the URL of the next page when there is one.
         $more = ! empty($data['next']) && $page < self::LAST_PAGE;
@@ -165,6 +164,29 @@ class Packagist
             'more' => $more,
             'page' => $page,
         ];
+    }
+
+    /**
+     * Applies Flarum's list of abandoned extensions, and leaves abandoned ones out of browsing.
+     *
+     * @param list<array<string,mixed>> $results
+     * @return list<array<string,mixed>>
+     */
+    protected function flagAbandoned(array $results, bool $browsing): array
+    {
+        $flagged = [];
+
+        foreach ($results as $row) {
+            if ($this->abandoned->has($row['name'])) {
+                $row['abandoned'] = $this->abandoned->flag($row['name']);
+            }
+
+            if (! $browsing || ! $row['abandoned']) {
+                $flagged[] = $row;
+            }
+        }
+
+        return $flagged;
     }
 
     /**
@@ -393,7 +415,7 @@ class Packagist
             $response = $this->http->request('GET', $url, [
                 'timeout' => 15,
                 'http_errors' => false,
-                'headers' => ['User-Agent' => 'the Extension Manager (Flarum extension updater)'],
+                'headers' => ['User-Agent' => self::USER_AGENT],
             ]);
         } catch (GuzzleException) {
             return null;

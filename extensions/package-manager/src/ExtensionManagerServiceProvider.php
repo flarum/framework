@@ -12,6 +12,8 @@ namespace Flarum\ExtensionManager;
 use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\ExtensionManager\Discover\AbandonedList;
 use Flarum\ExtensionManager\Discover\Cache;
+use Flarum\ExtensionManager\Discover\Catalogue;
+use Flarum\ExtensionManager\Discover\FlarumOrg;
 use Flarum\ExtensionManager\Discover\Packagist;
 use Flarum\ExtensionManager\Host\AfterResponse;
 use Flarum\ExtensionManager\Host\Capability;
@@ -27,6 +29,7 @@ use Flarum\ExtensionManager\Run\StepsFactory;
 use Flarum\ExtensionManager\Work\ComposerStepsFactory;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\Foundation\AbstractServiceProvider;
+use Flarum\Foundation\Application;
 use Flarum\Foundation\Config;
 use Flarum\Foundation\Event\ApplicationBooted;
 use Flarum\Foundation\Paths;
@@ -63,8 +66,8 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
         }
 
         /*
-         * One HTTP client for everything this extension asks of Packagist,
-         * GitHub, protected repositories and the site itself, given only to
+         * One HTTP client for everything this extension asks of flarum.org,
+         * Packagist, GitHub, protected repositories and the site itself, given only to
          * its own classes: Flarum binds no client of its own, and this must
          * not become one for every other extension.
          */
@@ -102,12 +105,19 @@ class ExtensionManagerServiceProvider extends AbstractServiceProvider
             $container->make('flarum-extension-manager.http'),
         ));
 
+        $this->container->bind(FlarumOrg::class, fn ($container): FlarumOrg => new FlarumOrg(
+            new Cache(StorageDir::of($container->make(Paths::class)->storage).'/flarum-org', 300),
+            $container->make('flarum-extension-manager.http'),
+            (int) Application::VERSION,
+        ));
+
         // Fetches the abandoned list when it is out of date.
-        $this->container->bind(Packagist::class, fn ($container): Packagist => new Packagist(
+        $this->container->bind(Packagist::class, fn ($container): Packagist => new Catalogue(
             $container->make(TranslatorInterface::class),
             new Cache(StorageDir::of($container->make(Paths::class)->storage).'/packagist'),
             $container->make('flarum-extension-manager.http'),
             AbandonedList::fromCore($container->make(AbandonedExtensionsFetcher::class)),
+            $container->make(FlarumOrg::class),
             $container->make('flarum-extension-manager.categories'),
         ));
 
