@@ -26,6 +26,14 @@ export default class AppearancePage extends AdminPage {
         lockedBy?: string | null;
     };
     phoneHeaderLogo(): Mithril.Children;
+    openAsApp(): Mithril.Children;
+    /**
+     * A switch that is locked while an extension decides it with the Theme extender.
+     */
+    themeSwitch(setting: string, label: Mithril.Children, help: Mithril.Children, forced: {
+        state: boolean;
+        owner: string | null;
+    } | null | undefined): Mithril.Children;
     /**
      * The pages the installed app can open to: the forum's home page, or one of
      * the pages it can be set to.
