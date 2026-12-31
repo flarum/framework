@@ -1,5 +1,6 @@
 import Component from '../Component';
 
+import { tabbable, type FocusableElement } from 'tabbable';
 import { createFocusTrap, FocusTrap } from '../utils/focusTrap';
 
 import pageScrollLock from '../utils/PageScrollLock';
@@ -172,7 +173,7 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
 
           this.focusTrap = createFocusTrap(dialog, {
             allowOutsideClick: true,
-            ...(autofocus && { initialFocus: autofocus }),
+            initialFocus: () => this.focusInitially(dialog, autofocus),
           });
           this.focusTrap!.activate?.();
 
@@ -201,6 +202,35 @@ export default class ModalManager extends Component<IModalManagerAttrs> {
         // We can expect errors to occur here due to the nature of mithril rendering
       }
     });
+  }
+
+  /**
+   * A dialog can still be sliding in from below the screen, where the browser would
+   * scroll it to the control and leave a tall one scrolled down. The trap's own
+   * `preventScroll` also applies when Tab wraps around, which does need to scroll.
+   */
+  protected focusInitially(dialog: HTMLElement, autofocus: HTMLElement | null): FocusableElement {
+    const focused = document.activeElement as HTMLElement;
+    if (!autofocus && dialog.contains(focused)) return focused;
+
+    const control = autofocus ?? tabbable(dialog)[0];
+
+    control.focus({ preventScroll: true });
+    if (control instanceof HTMLInputElement) control.select();
+
+    // jsdom has neither `getAnimations()` nor `scrollIntoView()`.
+    const slide = Promise.all((dialog.getAnimations?.() ?? []).map(({ finished }) => finished));
+
+    slide.then(
+      () => {
+        if (document.activeElement === control) control.scrollIntoView?.({ block: 'nearest' });
+      },
+      () => {
+        // Closed before it was in place.
+      }
+    );
+
+    return control;
   }
 
   /**
