@@ -1,5 +1,6 @@
 import app from 'flarum/forum/app';
-import { extend } from 'flarum/common/extend';
+import { extend, override } from 'flarum/common/extend';
+import PostStreamState from 'flarum/forum/states/PostStreamState';
 
 /**
  * Remove the first post from a rendered PostStream vdom. Used when the
@@ -21,6 +22,18 @@ export function scrollParentToReply(offsetTop: number): void {
   if ('parentIFrame' in window && app.composer.isFullScreen()) {
     window.parentIFrame.scrollToOffset(0, offsetTop);
   }
+}
+
+/**
+ * The index the loaded window should start at after loading the next page
+ * of posts in an embed. A frame sized to its content by iframe-resizer
+ * doesn't scroll itself, so the stream can't keep the reader's place when
+ * it unloads the posts two pages back, and scrolling back up never loads
+ * them again. Keep every loaded post while the parent frame resizes us;
+ * a frame that scrolls on its own keeps the usual unloading.
+ */
+export function startAfterLoadingNext(visibleStart: number, original: () => number): number {
+  return 'parentIFrame' in window ? visibleStart : original();
 }
 
 export default function extendPostStream(): void {
@@ -48,5 +61,9 @@ export default function extendPostStream(): void {
         scrollParentToReply($reply.offset().top);
       }
     }
+  });
+
+  override(PostStreamState.prototype, 'startAfterLoadingNext', function (this: PostStreamState, original: () => number) {
+    return startAfterLoadingNext(this.visibleStart, original);
   });
 }
