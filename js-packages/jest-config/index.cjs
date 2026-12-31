@@ -39,7 +39,7 @@ module.exports = (options = {}) => {
   const { moduleNameMapper, ...overrides } = options;
 
   return {
-    testEnvironment: 'jsdom',
+    testEnvironment: path.resolve(__dirname, 'environment.cjs'),
     extensionsToTreatAsEsm: ['.ts', '.tsx'],
     // Everything is transformed by babel-jest, which understands Flarum's
     // Mithril-flavoured JSX (pragma `m`). We force `@babel/preset-env` to emit

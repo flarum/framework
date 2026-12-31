@@ -54,7 +54,7 @@ describe('the page behind a modal', () => {
 
   test.each(['iOS', 'other browsers'])('is neither moved nor taken out of the flow in %s', async (browser) => {
     (window as any).CSS = { supports: (property: string) => browser === 'iOS' && property === '-webkit-touch-callout' };
-    const scrollY = jest.replaceProperty(window, 'scrollY', 5000);
+    const scrollY = jest.spyOn(window, 'scrollY', 'get').mockReturnValue(5000);
     const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
     await open();
@@ -65,7 +65,7 @@ describe('the page behind a modal', () => {
     await redraw();
     expect(scrollTo).not.toHaveBeenCalled();
     scrollTo.mockRestore();
-    scrollY.restore();
+    scrollY.mockRestore();
   });
 
   test('stays locked until the last of several stacked modals closes', async () => {

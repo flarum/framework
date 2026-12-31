@@ -244,8 +244,7 @@ describe('the column menu', () => {
   it('opens upwards when there is more room above', () => {
     const { menu } = openMenu({ top: 600 });
 
-    // jsdom drops `top: auto`; browsers keep it.
-    expect(menu.style.top).not.toContain('px');
+    expect(menu.style.top).toBe('auto');
     expect(menu.style.bottom).toBe('172px');
     expect(menu.style.maxHeight).toBe('588px');
   });

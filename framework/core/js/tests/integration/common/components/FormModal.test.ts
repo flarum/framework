@@ -59,7 +59,7 @@ describe('FormModal onerror', () => {
       const input = document.createElement('input');
       input.name = name;
       input.value = 'hello';
-      input.addEventListener('select', () => selected.push(name));
+      jest.spyOn(input, 'select').mockImplementation(() => void selected.push(name));
       form.appendChild(input);
     }
 

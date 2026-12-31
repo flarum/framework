@@ -74,17 +74,12 @@ describe('logging in again', () => {
   test('reloads the page when the token cannot be fetched, rather than open a form that would fail', async () => {
     jest.spyOn(app, 'request').mockImplementation((() => Promise.reject(new Error('offline'))) as any);
     const show = jest.spyOn(app.modal, 'show').mockImplementation((() => {}) as any);
-    const reload = jest.fn();
-    const location = window.location;
-    Object.defineProperty(window, 'location', { configurable: true, value: { ...location, reload } });
+    // `location.reload` can't be mocked, but jsdom logs an error for each navigation it's asked for.
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-    try {
-      await logInAgain();
-    } finally {
-      Object.defineProperty(window, 'location', { configurable: true, value: location });
-    }
+    await logInAgain();
 
     expect(show).not.toHaveBeenCalled();
-    expect(reload).toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Not implemented: navigation'));
   });
 });

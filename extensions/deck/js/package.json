@@ -8,10 +8,10 @@
         "sortablejs": "^1.14.0"
     },
     "devDependencies": {
-        "@flarum/jest-config": "^2.2.0",
+        "@flarum/jest-config": "^2.3.0",
         "@flarum/prettier-config": "^1.0.0",
         "@types/sortablejs": "^1.15.9",
-        "flarum-tsconfig": "^2.0.0",
+        "flarum-tsconfig": "^2.0.1",
         "flarum-webpack-config": "^3.1.4",
         "prettier": "^3.9.10",
         "typescript": "^5.9.3",

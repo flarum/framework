@@ -223,8 +223,7 @@ describe('phoneHeaderHeight', () => {
     row.classList.remove('open');
     expect(phoneHeaderHeight()).toBe(46);
 
-    // jsdom counts only an autofocus element as :focus-visible.
-    row.innerHTML = '<button autofocus></button>';
+    row.innerHTML = '<button></button>';
     row.querySelector('button')!.focus();
     expect(phoneHeaderHeight()).toBe(86);
   });

@@ -6,11 +6,6 @@ import Group from '../../../../src/common/models/Group';
  * in the glyph's place, so that every icon renderer shows it unchanged.
  */
 describe('withIconImage', () => {
-  beforeAll(() => {
-    // jsdom has no CSS.supports(); the result is cached on first use.
-    (globalThis as any).CSS = { supports: () => true };
-  });
-
   const imageClass = (classes: string) => classes.split(' ').find((name) => /^IconImage--\d+$/.test(name))!;
 
   const declaration = (className: string) => {

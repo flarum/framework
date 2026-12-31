@@ -54,7 +54,7 @@ beforeEach(async () => {
   });
 
   dropdown = document.createElement('ul');
-  dropdown.style.cssText = 'height: 200px; width: 100px; display: none';
+  dropdown.style.cssText = 'height: 200px; width: 100px; padding: 0; display: none';
   root.querySelector('.TextEditor-editorContainer')!.append(dropdown);
 
   jest.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(root);
