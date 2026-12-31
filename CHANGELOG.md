@@ -1,5 +1,18 @@
 # Changelog
 
+## [v2.1.3](https://github.com/flarum/framework/compare/v2.1.2...v2.1.3)
+
+### Added
+
+- (core) let extensions decide whether the forum opens as an app, with `openAsApp()` on the `Theme` extender by @imorland [#6153]
+- (extension-manager) find extensions on flarum.org, with their names and icons by @imorland [#6152]
+
+### Fixed
+
+- (extension-manager) update the bundled extensions together with Flarum (if Flarum 2.1.0 or 2.1.1 won't update, update the Extension Manager first, then Flarum) by @imorland [#6144]
+- (extension-manager) say what holds Flarum back instead of finishing without updating it by @imorland [#6145]
+- (mentions) let extensions have a link quoted as its address, with `data-bare-url` by @imorland [#6151]
+
 ## [v2.1.2](https://github.com/flarum/framework/compare/v2.1.1...v2.1.2)
 
 ### Added

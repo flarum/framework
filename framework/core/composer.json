@@ -100,7 +100,7 @@
         "wikimedia/less.php": "^5.4"
     },
     "require-dev": {
-        "flarum/testing": "^2.1.2",
+        "flarum/testing": "^2.1.3",
         "symfony/var-dumper": "^7.4"
     },
     "conflict": {
