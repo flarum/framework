@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: "🔒 Security Vulnerability"
+    url: https://github.com/flarum/framework/security/advisories/new
+    about: Please report vulnerabilities in Flarum or its bundled extensions privately here, never in a public issue.
   - name: "🚀 Feature Request"
     url: https://discuss.flarum.org/t/proposals
     about: |
