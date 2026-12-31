@@ -23,7 +23,7 @@
         "web-haptics": "^0.0.6"
     },
     "devDependencies": {
-        "@flarum/jest-config": "^3.0.0",
+        "@flarum/jest-config": "^2.3.0",
         "@flarum/prettier-config": "^1.0.0",
         "@types/dom-close-watcher": "^1.0.0",
         "@types/jquery": "^3.5.10",

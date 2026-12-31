@@ -7,7 +7,7 @@
         "iframe-resizer": "^4.4.5"
     },
     "devDependencies": {
-        "@flarum/jest-config": "^3.0.0",
+        "@flarum/jest-config": "^2.3.0",
         "@flarum/prettier-config": "^1.0.0",
         "flarum-tsconfig": "^2.0.1",
         "flarum-webpack-config": "^3.1.4",

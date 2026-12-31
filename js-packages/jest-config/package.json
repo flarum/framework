@@ -1,6 +1,6 @@
 {
   "name": "@flarum/jest-config",
-  "version": "3.0.0",
+  "version": "2.3.0",
   "description": "Jest config for Flarum.",
   "main": "index.cjs",
   "author": "Flarum Team",

@@ -42,9 +42,9 @@ module.exports = require('@flarum/jest-config')({
 
 Jest's workers restart once they use more than 512 MB between test files, as `--experimental-vm-modules` never frees the modules a test file loaded. Pass `workerIdleMemoryLimit` to change that. Setting it also means Jest always uses workers: pass `--runInBand` to debug tests in a single process.
 
-## Upgrading from 2.x
+## Upgrading to 2.3
 
-Version 3 runs tests in a current jsdom, which needs Node 22.22.2, 24.15 or 26 (or later releases of those). Some tests may need changes:
+Version 2.3 runs tests in a current jsdom, which needs Node 22.22.2, 24.15 or 26 (or later releases of those). Some tests may need changes:
 
 - `jest-environment-jsdom` is no longer installed. Remove `testEnvironment: 'jsdom'` and `@jest-environment jsdom` overrides: the preset sets its own environment.
 - Pass a custom user agent as `testEnvironmentOptions: { resources: { userAgent: '…' } }`, not `{ userAgent: '…' }`.

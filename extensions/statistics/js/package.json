@@ -7,7 +7,7 @@
         "frappe-charts": "^1.6.2"
     },
     "devDependencies": {
-        "@flarum/jest-config": "^3.0.0",
+        "@flarum/jest-config": "^2.3.0",
         "@flarum/prettier-config": "^1.0.0",
         "@types/mithril": "^2.0.8",
         "flarum-tsconfig": "^2.0.1",
