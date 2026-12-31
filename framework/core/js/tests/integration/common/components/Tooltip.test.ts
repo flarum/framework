@@ -395,6 +395,20 @@ describe('Tooltip', () => {
     expect(bsTooltip(button).options.container).toBe('body');
   });
 
+  it('only ever inserts cleaned HTML when the text changes while it is shown', () => {
+    const attrs: Partial<TooltipAttrs> = { text: '<b>one</b>', html: true, tooltipVisible: true };
+    mount(attrs);
+
+    const observer = new MutationObserver(() => {});
+    observer.observe($('.tooltip-inner')[0], { childList: true });
+
+    attrs.text = '<b data-extra="1">two</b>';
+    m.redraw.sync();
+
+    const inserted = observer.takeRecords().flatMap((record) => Array.from(record.addedNodes));
+    expect(inserted.map((node) => (node as Element).outerHTML)).toEqual(['<b>two</b>']);
+  });
+
   it('shows new text when the text and an option change in the same redraw', () => {
     const attrs: Partial<TooltipAttrs> = { text: 'Hello', tooltipVisible: true };
     mount(attrs);
