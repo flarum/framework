@@ -26,6 +26,7 @@ class Theme implements ExtenderInterface
     private array $images = [];
     private array $manifestModifiers = [];
     private bool|string|Closure|null $phoneHeaderLogo = null;
+    protected bool|string|Closure|null $openAsApp = null;
 
     /**
      * This can be used to override `LESS` files that are imported within the code.
@@ -271,7 +272,8 @@ class Theme implements ExtenderInterface
      *
      * It's only shown with an app icon, set by an admin or with appIcon(), as
      * the forum only opens as an app with one. Admins can still turn the
-     * splash screen off on the Appearance page.
+     * splash screen off on the Appearance page, unless an extension decides
+     * that with openAsApp().
      *
      * @param string|callable $file Absolute path of a PNG, JPEG, WebP or GIF file.
      * @param string|callable|null $landscape Absolute path of a PNG, JPEG, WebP or GIF file.
@@ -318,6 +320,28 @@ class Theme implements ExtenderInterface
     public function phoneHeaderLogo(bool|callable|string $show = true): self
     {
         $this->phoneHeaderLogo = is_callable($show) ? Closure::fromCallable($show) : $show;
+
+        return $this;
+    }
+
+    /**
+     * Sets whether phones open the forum from their home screen as an app, in a
+     * window of its own with a splash screen, or in the browser. Admins see it
+     * on the Appearance page but can't change it.
+     *
+     * It needs an app icon, set by an admin or with appIcon().
+     *
+     * A callable chooses on each request, with its parameters resolved from the
+     * container, or returns null to make no choice. The last extension to make
+     * one wins, and the choice is the admin's when none does. It can be called
+     * several times in a request, so it should be cheap, and should choose the
+     * same for every visitor: browsers fetch the manifest without cookies.
+     *
+     * @param bool|callable|class-string $open
+     */
+    public function openAsApp(bool|callable|string $open = true): self
+    {
+        $this->openAsApp = is_callable($open) ? Closure::fromCallable($open) : $open;
 
         return $this;
     }
@@ -376,6 +400,12 @@ class Theme implements ExtenderInterface
         if ($this->phoneHeaderLogo !== null) {
             $container->extend('flarum.theme.phone_header_logo', function (array $choices) use ($owner): array {
                 return [...$choices, ['show' => $this->phoneHeaderLogo, 'owner' => $owner]];
+            });
+        }
+
+        if ($this->openAsApp !== null) {
+            $container->extend('flarum.theme.open_as_app', function (array $choices) use ($owner): array {
+                return [...$choices, ['open' => $this->openAsApp, 'owner' => $owner]];
             });
         }
 

@@ -16,19 +16,23 @@ use Illuminate\Contracts\Container\Container;
 /**
  * The forum's web app manifest, which Android and Chrome read for the name and
  * icons of a shortcut added to the home screen. It opens the forum as an app,
- * in a window of its own with a splash screen, unless an admin turns that off,
- * and then in the browser.
+ * in a window of its own with a splash screen, unless an admin or an extension
+ * turns that off, and then in the browser.
  */
 class WebManifest
 {
+    protected OpenAsApp $openAsApp;
+
     public function __construct(
         protected SettingsRepositoryInterface $settings,
         protected Branding $branding,
         protected UrlGenerator $url,
         protected Container $container,
         protected ShortName $shortName,
-        protected SplashScreen $splashScreen
+        protected SplashScreen $splashScreen,
+        ?OpenAsApp $openAsApp = null
     ) {
+        $this->openAsApp = $openAsApp ?? resolve(OpenAsApp::class);
     }
 
     /**
@@ -42,7 +46,7 @@ class WebManifest
 
     public function opensAsApp(): bool
     {
-        return (bool) $this->settings->get('open_as_app');
+        return $this->openAsApp->enabled();
     }
 
     public function build(): array

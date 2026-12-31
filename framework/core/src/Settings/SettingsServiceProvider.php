@@ -9,6 +9,7 @@
 
 namespace Flarum\Settings;
 
+use Flarum\Forum\Branding\OpenAsApp;
 use Flarum\Forum\Branding\PhoneHeaderLogo;
 use Flarum\Foundation\AbstractServiceProvider;
 use Flarum\Mail\EmailLogo;
@@ -55,7 +56,7 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'mail_format' => 'multipart',
             EmailLogo::HEIGHT_KEY => (string) EmailLogo::DISPLAY_HEIGHT,
             'app_icon_background' => '#ffffff',
-            'open_as_app' => true,
+            OpenAsApp::SETTING => true,
             'app_start_page' => '',
             'mail_suppress_bounced' => false,
             // @todo: when this becomes true, take PhoneTitleRow out of its own

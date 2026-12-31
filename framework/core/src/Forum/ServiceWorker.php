@@ -9,6 +9,7 @@
 
 namespace Flarum\Forum;
 
+use Flarum\Forum\Branding\OpenAsApp;
 use Flarum\Http\UrlGenerator;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\Container\Container;
@@ -17,18 +18,22 @@ use Psr\Log\LoggerInterface;
 
 class ServiceWorker
 {
+    protected OpenAsApp $openAsApp;
+
     public function __construct(
         protected Container $container,
         protected Factory $view,
         protected UrlGenerator $url,
         protected LoggerInterface $logger,
-        protected SettingsRepositoryInterface $settings
+        protected SettingsRepositoryInterface $settings,
+        ?OpenAsApp $openAsApp = null
     ) {
+        $this->openAsApp = $openAsApp ?? resolve(OpenAsApp::class);
     }
 
     public function enabled(): bool
     {
-        return (bool) $this->settings->get('open_as_app') || $this->container->make('flarum.forum.service_worker') !== [];
+        return $this->openAsApp->enabled() || $this->container->make('flarum.forum.service_worker') !== [];
     }
 
     public function script(): string

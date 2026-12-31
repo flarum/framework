@@ -9,18 +9,9 @@
 
 namespace Flarum\Forum\Branding;
 
-use Flarum\Settings\SettingsRepositoryInterface;
-use Illuminate\Contracts\Container\Container;
-
-class PhoneHeaderLogo
+class PhoneHeaderLogo extends ThemeSwitch
 {
     public const SETTING = 'phone_header_logo';
-
-    public function __construct(
-        protected Container $container,
-        protected SettingsRepositoryInterface $settings
-    ) {
-    }
 
     public function shown(): bool
     {
@@ -28,23 +19,10 @@ class PhoneHeaderLogo
     }
 
     /**
-     * What the last extension to make a choice with the Theme extender chose,
-     * or null while it is the admin's.
-     *
      * @return array{show: bool, owner: string|null}|null
      */
     public function forced(): ?array
     {
-        foreach (array_reverse($this->container->make('flarum.theme.phone_header_logo')) as ['show' => $show, 'owner' => $owner]) {
-            if (! is_bool($show)) {
-                $show = $this->container->call($show);
-            }
-
-            if ($show !== null) {
-                return ['show' => (bool) $show, 'owner' => $owner];
-            }
-        }
-
-        return null;
+        return $this->lastChoice('flarum.theme.phone_header_logo', 'show');
     }
 }
