@@ -1,5 +1,10 @@
 const BLOCK_SPOILER = 'details.spoiler';
 const INLINE_SPOILER = 'span.spoiler, span[data-spoiler]';
+// Links whose content stands in for the address the writer pasted, which is
+// their href: core's discussion labels (Formatter::getDiscussionLinkTemplate())
+// and any link an extension gives the `data-bare-url` attribute. The attribute
+// is public API, documented in flarum/docs (extend/formatting.md).
+const BARE_URL_LINK = 'a.UrlLink--discussion[href], a[data-bare-url][href]';
 const INLINE_SPOILER_IN_LINK = 'a span.spoiler, a span[data-spoiler]';
 
 // Text in a spoiler is escaped where it is, as text, before any Markdown is
@@ -179,14 +184,28 @@ export function selectedRange(body) {
   return inside.collapsed ? null : inside;
 }
 
+// A selection of all the text of a bare URL's link that starts and ends inside
+// it has no link in its fragment.
+function aroundBareUrl(range, body) {
+  const link = $(range.commonAncestorContainer).closest(BARE_URL_LINK, body)[0];
+
+  if (!link || range.toString().trim() !== link.textContent.trim()) return range;
+
+  const whole = range.cloneRange();
+  whole.selectNode(link);
+
+  return whole;
+}
+
 /**
  * Finds the selected text in the provided composer body.
  */
 export default function selectedText(body) {
-  const range = selectedRange(body);
+  const selected = selectedRange(body);
 
-  if (!range) return '';
+  if (!selected) return '';
 
+  const range = aroundBareUrl(selected, body[0]);
   const parent = range.commonAncestorContainer;
   const clone = $('<div>').append(range.cloneContents());
 
@@ -240,11 +259,7 @@ export default function selectedText(body) {
     else if (around || container.closest(BLOCK_SPOILER)) text.data = escapeBlock(text.data);
   }
 
-  // A link to a discussion on this forum is shown as a label (a favicon,
-  // a title or "#38941", and the post number) standing in for the address the writer
-  // pasted, which is the link's href. Quote that address rather than the
-  // pieces of the label. Keep in step with Formatter::getDiscussionLinkTemplate().
-  clone.find('a.UrlLink--discussion').replaceWith(function () {
+  clone.find(BARE_URL_LINK).replaceWith(function () {
     // A text node, so that the address is not parsed as HTML.
     return document.createTextNode(this.getAttribute('href'));
   });
