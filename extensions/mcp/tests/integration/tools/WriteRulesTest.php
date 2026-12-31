@@ -42,11 +42,12 @@ class WriteRulesTest extends McpTestCase
     public static function refusedWrites(): array
     {
         return [
+            'username' => ['username', ['username' => 'renamed'], []],
             'password' => ['password', ['password' => 'a-brand-new-password'], []],
             'email' => ['email', ['email' => 'attacker@example.com'], []],
             'isEmailConfirmed' => ['isEmailConfirmed', ['isEmailConfirmed' => true], []],
             'groups' => ['groups', [], ['groups' => ['1']]],
-            'password with an allowed field' => ['password', ['username' => 'renamed', 'password' => 'a-brand-new-password'], []],
+            'password with an allowed field' => ['password', ['suspendedUntil' => '2050-01-01T00:00:00+00:00', 'password' => 'a-brand-new-password'], []],
         ];
     }
 
@@ -82,14 +83,13 @@ class WriteRulesTest extends McpTestCase
         $attributes = array_column($users['attributes'], 'writable', 'name');
         $relationships = array_column($users['relationships'], 'writable', 'name');
 
-        foreach (['email', 'isEmailConfirmed'] as $name) {
+        foreach (['username', 'email', 'isEmailConfirmed'] as $name) {
             $this->assertSame(['create' => false, 'update' => false], $attributes[$name], $name);
         }
 
         // Write-only, so never described; nor offered as writable.
         $this->assertFalse($attributes['password']['update'] ?? false);
         $this->assertSame(['create' => false, 'update' => false], $relationships['groups']);
-        $this->assertTrue($attributes['username']['update']);
         $this->assertTrue($attributes['suspendedUntil']['update']);
     }
 
@@ -101,12 +101,10 @@ class WriteRulesTest extends McpTestCase
         $this->toolOutput($this->callTool('update_resource', [
             'type' => 'users',
             'id' => '2',
-            'attributes' => ['username' => 'renamed', 'suspendedUntil' => $until->toIso8601String()],
+            'attributes' => ['suspendedUntil' => $until->toIso8601String()],
         ], $this->bearer($this->developerToken(1))));
 
-        $user = User::query()->findOrFail(2);
-        $this->assertSame('renamed', $user->username);
-        $this->assertNotNull($user->suspended_until);
+        $this->assertNotNull(User::query()->findOrFail(2)->suspended_until);
     }
 
     #[Test]
@@ -138,7 +136,7 @@ class WriteRulesTest extends McpTestCase
     protected function snapshot(): string
     {
         return json_encode([
-            $this->database()->table('users')->whereIn('id', [2, 3])->orderBy('id')->get(['id', 'username', 'email', 'password', 'is_email_confirmed']),
+            $this->database()->table('users')->whereIn('id', [2, 3])->orderBy('id')->get(['id', 'username', 'email', 'password', 'is_email_confirmed', 'suspended_until']),
             $this->database()->table('group_user')->orderBy('user_id')->orderBy('group_id')->get(),
         ], JSON_THROW_ON_ERROR);
     }

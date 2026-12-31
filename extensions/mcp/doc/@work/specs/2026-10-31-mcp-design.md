@@ -327,7 +327,7 @@ Exposure rules:
   - Third parties opt in through `Extend\Mcp::allowWrites()`.
 - Some fields are never writable through the generic tools, whatever the actor's own
   gates allow: `Extend\Mcp::denyWriteFields(type, attributes, relationships)`. Core
-  denies the credentials and privileges of `users`: `password`, `email`,
+  denies the credentials and privileges of `users`: `username`, `password`, `email`,
   `isEmailConfirmed` and the `groups` relationship. A create or update naming one is
   refused with a `ToolError` before it reaches the API, and `describe_api` reports
   the field as not writable. Other user fields (a nickname, a suspension) stay
