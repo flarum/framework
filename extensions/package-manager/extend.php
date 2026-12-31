@@ -108,7 +108,7 @@ return [
         ->post('/extension-manager/trash', 'extension-manager.trash.act', Controller\TrashController::class)
         /*
          * Discovery is two endpoints, and the split is deliberate. `discover`
-         * is one call to Packagist's search. `compat` is one call PER PACKAGE to
+         * is one search on flarum.org or Packagist. `compat` is one call PER PACKAGE to
          * work out whether each result fits the Flarum actually installed —
          * doing both in one request would mean a dozen round trips before
          * anything appeared on a screen somebody is typing into.

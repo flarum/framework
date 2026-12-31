@@ -11,6 +11,7 @@ namespace Flarum\ExtensionManager\Api\Controller;
 
 use Composer\InstalledVersions;
 use Flarum\Extension\ExtensionManager;
+use Flarum\ExtensionManager\Discover\Catalogue;
 use Flarum\ExtensionManager\Discover\Packagist;
 use Flarum\Http\RequestUtil;
 use Laminas\Diactoros\Response\JsonResponse;
@@ -19,14 +20,10 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * Search Packagist for extensions.
+ * Search flarum.org, or Packagist, for extensions.
  *
- * One HTTP call (plus one when Flarum's abandoned list has to be fetched first,
- * and one for each page skipped because everything on it is abandoned), and no compatibility work. Whether each result fits this Flarum is a
- * separate question costing a request per package, and doing it here
- * would make somebody wait a dozen round trips before seeing anything — on a
- * screen they are typing into, on a host that may cut the request at thirty
- * seconds. The verdicts come from /discover/compat and the cards fill in.
+ * Whether each result fits this Flarum costs a request per package, so
+ * /discover/compat answers that separately.
  */
 class DiscoverController implements RequestHandlerInterface
 {
@@ -44,11 +41,7 @@ class DiscoverController implements RequestHandlerInterface
         $page = max(1, min(Packagist::LAST_PAGE, (int) ($params['page'] ?? 1)));
 
         /*
-         * No query means BROWSE, not "return nothing". The first version
-         * refused an empty query and left the tab blank until somebody guessed a
-         * search term — a catalogue behaving like a command line. Packagist
-         * answers this by popularity, which is the right default ordering for
-         * somebody who does not yet know what they are looking for.
+         * No query means browse, most popular first.
          *
          * The page number is clamped: it reaches an outbound URL.
          *
@@ -57,7 +50,9 @@ class DiscoverController implements RequestHandlerInterface
          */
         $category = (string) ($params['category'] ?? '');
         $packagist = resolve(Packagist::class);
-        $found = $packagist->search($query, 12, $page, $category);
+        $found = $packagist instanceof Catalogue
+            ? $packagist->searchFrom(is_string($params['source'] ?? null) ? $params['source'] : '', $query, 12, $page, $category)
+            : $packagist->search($query, 12, $page, $category);
 
         /*
          * Marked rather than filtered out. Somebody searching for an

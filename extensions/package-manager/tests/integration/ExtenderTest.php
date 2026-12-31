@@ -10,6 +10,7 @@
 namespace Flarum\ExtensionManager\Tests\integration;
 
 use Composer\InstalledVersions;
+use Flarum\Extension\AbandonedExtensionsFetcher;
 use Flarum\ExtensionManager\Api\Controller\CoreController;
 use Flarum\ExtensionManager\Console\AfterUpdateCommand;
 use Flarum\ExtensionManager\Discover\Packagist;
@@ -19,6 +20,7 @@ use Flarum\ExtensionManager\Host\HostCheckResult;
 use Flarum\ExtensionManager\Run\Run;
 use Flarum\ExtensionManager\Run\RunStore;
 use Flarum\ExtensionManager\Run\StepsFactory;
+use Flarum\ExtensionManager\Testing\FakeHttp;
 use Flarum\ExtensionManager\Work\UpdateCheck;
 use Flarum\Foundation\Paths;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -211,6 +213,29 @@ class ExtenderTest extends TestCase
         $found = $this->json($this->send($this->request('GET', '/api/extension-manager/discover', ['authenticatedAs' => 1])));
 
         $this->assertSame(['acme/only'], array_column($found['results'], 'name'));
+    }
+
+    #[Test]
+    public function show_more_reaches_the_source_of_the_first_page(): void
+    {
+        $asked = [];
+        $container = $this->app()->getContainer();
+        $container->instance(AbandonedExtensionsFetcher::class, $this->createStub(AbandonedExtensionsFetcher::class));
+        $container->instance('flarum-extension-manager.http', FakeHttp::client(function (string $url) use (&$asked): string {
+            $asked[] = parse_url($url, PHP_URL_HOST);
+
+            return (string) json_encode(['results' => [['name' => 'acme/foo']], 'data' => [['package' => 'acme/foo']], 'meta' => []]);
+        }));
+
+        foreach (['flarum.org', 'packagist', ['x']] as $source) {
+            $response = $this->send(
+                $this->request('GET', '/api/extension-manager/discover', ['authenticatedAs' => 1])->withQueryParams(['q' => 'foo', 'page' => '2', 'source' => $source])
+            );
+
+            $this->assertSame(200, $response->getStatusCode());
+        }
+
+        $this->assertSame(['flarum.org', 'packagist.org', 'packagist.org'], $asked);
     }
 
     /** @param array<string,mixed> $body */

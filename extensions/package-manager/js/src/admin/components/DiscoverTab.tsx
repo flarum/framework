@@ -9,9 +9,12 @@ import Icon from 'flarum/common/components/Icon';
 import Input from 'flarum/common/components/Input';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import Placeholder from 'flarum/common/components/Placeholder';
+import Tooltip from 'flarum/common/components/Tooltip';
+import humanTime from 'flarum/common/helpers/humanTime';
 import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
 import keyedItems from '../keyedItems';
+import FoundIcon from './FoundIcon';
 
 export interface Category {
   /** The empty id searches all extensions. Other ids match registered server categories. */
@@ -36,7 +39,7 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
   /** One formatter for every card's download count; the locale does not change while the page is open. */
   protected compact: Intl.NumberFormat | null = null;
 
-  // With no query, Packagist lists what most forums run: a catalogue before anything is typed.
+  // With no query, the server lists what most forums run: a catalogue before anything is typed.
   oninit(vnode: Mithril.Vnode<DiscoverTabAttrs, this>) {
     super.oninit(vnode);
     this.search();
@@ -55,17 +58,19 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
   protected installedNames: string[] = [];
   protected checking = false;
   protected error: string | null = null;
+  /** Why "Show more" brought nothing, shown next to it. */
+  protected moreError: string | null = null;
   protected core: string | null = null;
   protected seq = 0;
   /** The query whose results are on screen, so a keystroke can tell if anything changed. */
   protected lastSearched: string | null = null;
   /**
-   * The query and category the results on screen belong to, which "Show more"
+   * The query, category and source the results on screen belong to, which "Show more"
    * pages through. Not the search box: what is typed there may not have been
    * searched yet, and its second page appended under the first page of
    * something else.
    */
-  protected shown = { query: '', category: '' };
+  protected shown = { query: '', category: '', source: '' };
   /** The pending debounce, so a new keystroke replaces it rather than adding to it. */
   protected typing: ReturnType<typeof setTimeout> | null = null;
 
@@ -222,6 +227,11 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
   moreButton() {
     return (
       <div className="ExtensionManager-more">
+        {this.moreError ? (
+          <p className="helpText" role="alert">
+            {this.moreError}
+          </p>
+        ) : null}
         <Button className="Button" loading={this.loadingMore} onclick={() => this.showMore()}>
           {app.translator.trans('flarum-extension-manager.admin.sections.discover.show_more')}
         </Button>
@@ -304,29 +314,52 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
   }
 
   cardTop(r: Found) {
-    const [vendor, short] = r.name.split('/');
+    const title = r.title || r.name.split('/')[1] || r.name;
 
     return (
       <div className="ExtensionManager-cardTop">
-        <div className="ExtensionIcon ExtensionManager-icon">{(short || vendor || '?').charAt(0).toUpperCase()}</div>
+        <FoundIcon icon={r.icon} title={title} />
         <div className="ExtensionManager-cardId">
-          <a
-            className="ExtensionManager-name"
-            href={'https://packagist.org/packages/' + r.name}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={app.translator.trans('flarum-extension-manager.admin.sections.discover.open_packagist', { name: r.name }, true)}
-          >
-            {short}
-          </a>
+          {this.externalLink(
+            r.url || 'https://packagist.org/packages/' + r.name,
+            title,
+            'ExtensionManager-name',
+            app.translator.trans(
+              'flarum-extension-manager.admin.sections.discover.' + (r.url ? 'open_flarum_org' : 'open_packagist'),
+              { name: title },
+              true
+            )
+          )}
           <div className="ExtensionManager-pkg">{r.name}</div>
         </div>
       </div>
     );
   }
 
+  protected externalLink(href: string, label: Mithril.Children, className?: string, title?: string) {
+    return (
+      <a className={className} href={href} target="_blank" rel="noopener noreferrer" title={title}>
+        {label}
+      </a>
+    );
+  }
+
   cardMetaItems(r: Found, v?: Verdict): ItemList<Mithril.Children> {
     const items = new ItemList<Mithril.Children>();
+
+    if (r.author) {
+      const { name, url, verified } = r.author;
+
+      items.add(
+        'author',
+        <span>
+          {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.by', {
+            author: [url ? this.externalLink(url, name) : name, verified ? this.trustedMark() : null],
+          })}
+        </span>,
+        40
+      );
+    }
 
     items.add(
       'downloads',
@@ -336,10 +369,39 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
           count: r.downloads,
           formattedCount: this.short(r.downloads),
         })}
-      </span>
+      </span>,
+      30
     );
 
+    if (r.releasedAt) {
+      items.add(
+        'released',
+        <span>
+          {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.released', { time: humanTime(new Date(r.releasedAt)) })}
+        </span>,
+        20
+      );
+    }
+
+    if (r.supportUrl) {
+      items.add(
+        'discussion',
+        this.externalLink(r.supportUrl, app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.discussion')),
+        10
+      );
+    }
+
     return items;
+  }
+
+  trustedMark(): Mithril.Children {
+    return (
+      <Tooltip text={app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.trusted_developer', {}, true)}>
+        <span className="ExtensionManager-trusted" role="img" tabindex="0">
+          <Icon name="fas fa-circle-check" />
+        </span>
+      </Tooltip>
+    );
   }
 
   cardFoot(r: Found, v?: Verdict) {
@@ -552,11 +614,11 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
 
     // Set when the search starts, so typing the same query back doesn't ask again.
     this.lastSearched = q;
-    this.shown = { query: q, category: this.category };
+    const category = this.category;
 
-    this.page = 1;
     // A "Show more" still on its way is dropped with the old results, so nothing else would end it.
     this.loadingMore = false;
+    this.moreError = null;
     this.searching = true;
     this.searched = true;
     this.error = null;
@@ -576,6 +638,7 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
         this.results = data.results || [];
         this.installedNames = data.installedNames || this.installedNames;
         this.more = !!data.more;
+        this.shown = { query: q, category, source: data.source || '' };
         this.error = data.error || null;
         m.redraw();
 
@@ -599,6 +662,7 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
   showMore() {
     const mine = this.seq;
     this.loadingMore = true;
+    this.moreError = null;
     m.redraw();
 
     app
@@ -611,13 +675,23 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
           '&q=' +
           encodeURIComponent(this.shown.query) +
           '&category=' +
-          encodeURIComponent(this.shown.category),
+          encodeURIComponent(this.shown.category) +
+          '&source=' +
+          encodeURIComponent(this.shown.source),
       })
       .then((data) => {
         if (mine !== this.seq) return;
 
-        this.page = data.page ?? this.page + 1;
         this.loadingMore = false;
+
+        // The button stays, to ask for the same page again.
+        if (data.error) {
+          this.moreError = data.error;
+          m.redraw();
+          return;
+        }
+
+        this.page = data.page ?? this.page + 1;
         this.more = !!data.more;
 
         const fresh: Found[] = data.results || [];
@@ -632,8 +706,8 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
       })
       .catch(() => {
         if (mine !== this.seq) return;
+        // The request showed its own alert. The button stays, to try again.
         this.loadingMore = false;
-        this.more = false;
         m.redraw();
       });
   }

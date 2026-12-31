@@ -22,22 +22,23 @@ flarum-extension-manager:
     sections:
       discover:
         title: Find extensions
-        search: Search Packagist
+        search: Search extensions
         search_button: Search
         hint: >-
-          Flarum extensions published on Packagist, most widely used first. Abandoned ones only appear when you search.
+          Published Flarum extensions, most widely used first. Abandoned ones only appear when you search.
         # Against the version this forum RUNS, not against "Flarum 2". A forum on
         # 2.0.0 and one on 2.1.0 get different answers, and saying which version
         # was used is what makes the badge checkable.
         against: "Checked against the Flarum {version} this forum runs."
         no_match: "No packages in this category match “{query}”."
         empty_results: >-
-          Packagist returned nothing. That is unusual — it may be having a moment.
+          Nothing was returned. That is unusual — Packagist may be having a moment.
         empty_libraries: No Flarum libraries are available to browse. Try searching by package name.
         library_hint: Follow the package documentation for setup. Use Composer to remove a library.
         server_error: >-
           The search could not be run. Packagist may be unreachable from this server.
         show_more: Show more
+        open_flarum_org: "{name} on flarum.org"
         open_packagist: "{name} on Packagist"
         tabs:
           label: Show
@@ -47,6 +48,10 @@ flarum-extension-manager:
           widgets: Widgets
           libraries: Libraries
         extension:
+          by: "by {author}"
+          trusted_developer: Trusted developer
+          discussion: Discussion
+          released: "Updated {time}"
           downloads: "{count, plural, one {{formattedCount} download} other {{formattedCount} downloads}}"
           badges:
             abandoned: abandoned
@@ -715,6 +720,7 @@ flarum-extension-manager:
     core:
       no_lock: "The Extension Manager could not read composer.lock, so it cannot work out what an upgrade would involve."
     discover:
+      next_page_unavailable: "The next page could not be loaded. Try again in a moment, or search again."
       unexpected: "Packagist returned something unexpected."
       unreachable: "Packagist could not be reached."
     fetch:

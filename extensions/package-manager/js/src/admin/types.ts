@@ -218,15 +218,33 @@ export interface CompatPayload {
   minimumStability?: string;
 }
 
+/** An extension's icon from flarum.org: an image's address, or a Font Awesome icon's classes. */
+export interface FoundIcon {
+  name: string | null;
+  image: string | null;
+  color: string | null;
+  backgroundColor: string | null;
+}
+
 export interface Found {
   name: string;
   description: string;
   downloads: number;
-  favers: number;
-  repository: string;
   /** The replacement's name when one is named, by its author or Flarum's list, or true. */
   abandoned: boolean | string;
   installed: boolean;
+
+  /** Only from Packagist. */
+  favers?: number;
+  repository?: string;
+
+  /** Only from flarum.org. */
+  title?: string | null;
+  url?: string | null;
+  supportUrl?: string | null;
+  releasedAt?: string | null;
+  author?: { name: string; url: string | null; verified: boolean } | null;
+  icon?: FoundIcon | null;
 }
 
 export interface DiscoverPayload {
@@ -235,6 +253,8 @@ export interface DiscoverPayload {
   more?: boolean;
   /** The page the results are from, which can be later than the one asked for. */
   page?: number;
+  /** Where the results are from, sent back for the next page. */
+  source?: string;
   error?: string | null;
 }
 

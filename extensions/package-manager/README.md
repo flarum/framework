@@ -37,7 +37,7 @@ resolve — which matters, because two extensions can each have an update and
 still be uninstallable side by side. Asking about them together is the only way
 to find that out before anything moves.
 
-**Installs new ones.** Search Packagist from the admin page, and every result
+**Installs new ones.** Search for extensions from the admin page, and every result
 says whether it has a release that works with **the Flarum you are actually
 running** — before you press anything, rather than as a constraint error at the
 end of a long wait.
@@ -291,7 +291,14 @@ extend('ext:flarum/extension-manager/admin/components/DiscoverTab', 'categoryIte
 });
 ```
 
-The Packagist search (`Discover\Packagist`), the check for newer versions
+The categories another extension adds are searched on Packagist. Everything but
+those and libraries is searched on flarum.org first, which also has the names,
+icons and authors (with a mark for trusted developers), and on Packagist when
+flarum.org cannot be reached or finds nothing. Neither is told which forum is asking. The admin's browser loads the
+icons from flarum.org.
+
+The search (`Discover\Packagist`; extend `Discover\Catalogue`
+and its `searchFrom()` to keep flarum.org), the check for newer versions
 (`Work\UpdateCheck`) and the report on the host (`Host\Capability`) come from the
 container, so a subclass can take their place with `$this->container->bind()` in a
 service provider. List `flarum/extension-manager` under `optional-dependencies` in

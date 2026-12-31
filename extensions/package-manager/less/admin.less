@@ -238,10 +238,20 @@
   --size: 38px;
   flex-shrink: 0;
   font-weight: bold;
+  // An icon is its publisher's choice, and must not cover what is around it.
+  contain: paint;
 
   &--fallback {
     background-color: var(--primary-color);
     color: var(--button-primary-color);
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: contain;
   }
 }
 
@@ -280,7 +290,21 @@
   color: var(--muted-color);
 }
 
+.ExtensionManager-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  overflow-wrap: anywhere;
+}
+
+.ExtensionManager-trusted {
+  margin-inline-start: 4px;
+  color: var(--primary-color);
+}
+
 .ExtensionManager-desc {
+  // Stretched to its row, it shows the lines it clamps.
+  align-self: start;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
