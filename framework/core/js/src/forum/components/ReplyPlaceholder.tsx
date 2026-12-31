@@ -7,6 +7,7 @@ import listItems from '../../common/helpers/listItems';
 import Avatar from '../../common/components/Avatar';
 import type Discussion from '../../common/models/Discussion';
 import type Model from '../../common/Model';
+import type Mithril from 'mithril';
 
 export interface IReplyPlaceholderAttrs extends ComponentAttrs {
   discussion: Discussion | Model;
@@ -21,6 +22,11 @@ export interface IReplyPlaceholderAttrs extends ComponentAttrs {
  * when clicked, opens the reply composer.
  */
 export default class ReplyPlaceholder<CustomAttrs extends IReplyPlaceholderAttrs = IReplyPlaceholderAttrs> extends Component<CustomAttrs> {
+  protected placeholder?: HTMLElement;
+
+  /** The least height of the preview, in pixels. */
+  protected previewMinHeight?: number;
+
   view() {
     const composingReply = this.attrs.composingReply
       ? this.attrs.composingReply()
@@ -29,8 +35,10 @@ export default class ReplyPlaceholder<CustomAttrs extends IReplyPlaceholderAttrs
     if (composingReply) {
       const Heading = this.attrs.headingLevel === 3 ? 'h3' : 'h2';
 
+      this.keepPlaceholderHeight();
+
       return (
-        <article className="Post CommentPost editing" aria-busy="true">
+        <article className="Post CommentPost editing" aria-busy="true" style={{ minHeight: this.previewMinHeight && `${this.previewMinHeight}px` }}>
           <div className="Post-container">
             <div className="Post-side">
               <Avatar user={app.session.user} className="Post-avatar" />
@@ -58,7 +66,12 @@ export default class ReplyPlaceholder<CustomAttrs extends IReplyPlaceholderAttrs
       });
 
     return (
-      <button type="button" className="Post ReplyPlaceholder" onclick={reply}>
+      <button
+        type="button"
+        className="Post ReplyPlaceholder"
+        onclick={reply}
+        oncreate={(vnode: Mithril.VnodeDOM) => (this.placeholder = vnode.dom as HTMLElement)}
+      >
         <div className="Post-container">
           <div className="Post-side">
             <Avatar user={app.session.user} className="Post-avatar" />
@@ -69,6 +82,18 @@ export default class ReplyPlaceholder<CustomAttrs extends IReplyPlaceholderAttrs
         </div>
       </button>
     );
+  }
+
+  /**
+   * Give the preview the room the placeholder takes, while that's still on the
+   * page. If the page gets shorter just as the soft keyboard opens, iOS scrolls
+   * past its new end and draws the composer partly off the screen.
+   */
+  protected keepPlaceholderHeight() {
+    if (!this.placeholder?.isConnected) return;
+
+    // Beside a docked composer the preview shows, and needs no spare room.
+    this.previewMinHeight = app.composer.locksPage() ? $(this.placeholder).outerHeight(true) : undefined;
   }
 
   anchorPreview(preview: () => void) {

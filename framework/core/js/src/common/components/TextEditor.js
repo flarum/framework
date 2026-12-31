@@ -131,6 +131,9 @@ export default class TextEditor extends Component {
     });
   }
 
+  /**
+   * @returns {import('../utils/EditorDriverInterface').EditorDriverParams}
+   */
   buildEditorParams() {
     return {
       classNames: ['FormControl', 'Composer-flexible', 'TextEditor-editor'],
