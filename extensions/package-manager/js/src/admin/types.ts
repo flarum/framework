@@ -243,7 +243,7 @@ export interface Found {
   url?: string | null;
   supportUrl?: string | null;
   releasedAt?: string | null;
-  author?: { name: string; url: string | null } | null;
+  author?: { name: string; url: string | null; verified: boolean } | null;
   icon?: FoundIcon | null;
 }
 

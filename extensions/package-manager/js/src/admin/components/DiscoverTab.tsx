@@ -9,6 +9,7 @@ import Icon from 'flarum/common/components/Icon';
 import Input from 'flarum/common/components/Input';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import Placeholder from 'flarum/common/components/Placeholder';
+import Tooltip from 'flarum/common/components/Tooltip';
 import humanTime from 'flarum/common/helpers/humanTime';
 import ItemList from 'flarum/common/utils/ItemList';
 import type Mithril from 'mithril';
@@ -347,13 +348,13 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     const items = new ItemList<Mithril.Children>();
 
     if (r.author) {
-      const { name, url } = r.author;
+      const { name, url, verified } = r.author;
 
       items.add(
         'author',
         <span>
           {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.by', {
-            author: url ? this.externalLink(url, name) : name,
+            author: [url ? this.externalLink(url, name) : name, verified ? this.trustedMark() : null],
           })}
         </span>,
         40
@@ -391,6 +392,16 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     }
 
     return items;
+  }
+
+  trustedMark(): Mithril.Children {
+    return (
+      <Tooltip text={app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.trusted_developer', {}, true)}>
+        <span className="ExtensionManager-trusted" role="img" tabindex="0">
+          <Icon name="fas fa-circle-check" />
+        </span>
+      </Tooltip>
+    );
   }
 
   cardFoot(r: Found, v?: Verdict) {

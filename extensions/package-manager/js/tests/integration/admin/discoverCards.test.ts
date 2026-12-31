@@ -19,7 +19,7 @@ const upload: Found = {
   url: 'https://flarum.org/extensions/fof/upload',
   supportUrl: 'https://discuss.flarum.org/d/4154',
   releasedAt: '2026-12-21T07:33:32Z',
-  author: { name: 'Friends of Flarum', url: 'https://flarum.org/extensions/fof' },
+  author: { name: 'Friends of Flarum', url: 'https://flarum.org/extensions/fof', verified: true },
   icon: { name: 'fas fa-file-arrow-up', image: null, color: '#ffffff', backgroundColor: '#e74c3c' },
 };
 const fromPackagist: Found = { name: 'acme/widget', description: 'A widget.', downloads: 5, abandoned: false, installed: false };
@@ -67,6 +67,27 @@ describe('a card in Find extensions', () => {
     expect(out.first('.ExtensionManager-meta').textContent).toContain('by Friends of Flarum');
     expect(out.first('.ExtensionManager-meta').textContent).toContain('Updated');
     expect(hrefs).toEqual([upload.url, upload.author!.url, upload.supportUrl]);
+  });
+
+  test('marks a trusted developer, outside the link with their name', async () => {
+    const other = { ...upload, name: 'acme/foo', author: { name: 'Acme', url: 'https://flarum.org/extensions/acme', verified: false } };
+    const out = await tab({ results: [upload, other], source: 'flarum.org' });
+
+    expect(out.find('.ExtensionManager-trusted')).toHaveLength(1);
+    expect(out.first('.ExtensionManager-trusted').getAttribute('aria-label')).toBe('Trusted developer');
+    expect(out.first('.ExtensionManager-trusted').closest('a')).toBeNull();
+    expect(out.first('.ExtensionManager-card').contains(out.first('.ExtensionManager-trusted'))).toBe(true);
+  });
+
+  test('keeps the mark next to the name where a language puts "by" after it', async () => {
+    const key = 'flarum-extension-manager.admin.sections.discover.extension.by';
+    const english = app.translator.translations[key] as string;
+
+    app.translator.addTranslations({ [key]: '{author} tarafından' });
+    const out = await tab({ results: [upload], source: 'flarum.org' });
+    app.translator.addTranslations({ [key]: english });
+
+    expect(out.first('.ExtensionManager-trusted').nextSibling!.textContent).toContain('tarafından');
   });
 
   test('does without it for a result from Packagist', async () => {

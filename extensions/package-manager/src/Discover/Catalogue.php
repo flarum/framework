@@ -85,7 +85,8 @@ class Catalogue extends Packagist
     {
         $name = strtolower(trim($query));
 
-        return $results !== [] && (! RunStarter::isPackageName($name) || str_contains(implode(' ', array_column($results, 'name')), $name));
+        return $results !== [] && (! RunStarter::isPackageName($name)
+            || array_filter(array_column($results, 'name'), fn (string $found) => str_starts_with($found, $name)) !== []);
     }
 
     /** Not when an extension gave the category another meaning. */

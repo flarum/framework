@@ -143,7 +143,11 @@ class FlarumOrg
             'url' => $this->address($row['url'] ?? null, 'flarum.org'),
             'supportUrl' => $this->address($row['support_url'] ?? null, 'discuss.flarum.org'),
             'releasedAt' => $this->date($row['released_at'] ?? null),
-            'author' => $authorName === '' ? null : ['name' => $authorName, 'url' => $this->address($author['url'] ?? null, 'flarum.org')],
+            'author' => $authorName === '' ? null : [
+                'name' => $authorName,
+                'url' => $this->address($author['url'] ?? null, 'flarum.org'),
+                'verified' => ($author['verified'] ?? null) === true,
+            ],
             'icon' => is_array($row['icon'] ?? null) ? $this->icon($row['icon']) : null,
         ];
     }

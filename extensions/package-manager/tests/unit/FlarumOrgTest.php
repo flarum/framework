@@ -94,7 +94,7 @@ final class FlarumOrgTest extends TestCase
         $found = $this->catalogue($this->answer([
             'package' => 'fof/upload', 'name' => 'FoF Upload', 'description' => 'Uploads.', 'url' => 'https://flarum.org/extensions/fof/upload',
             'downloads' => 261061, 'released_at' => '2026-12-21T07:33:32Z', 'abandoned' => false, 'replacement_package' => null,
-            'author' => ['name' => 'Friends of Flarum', 'url' => 'https://flarum.org/extensions/fof'], 'support_url' => 'https://discuss.flarum.org/d/4154',
+            'author' => ['name' => 'Friends of Flarum', 'url' => 'https://flarum.org/extensions/fof', 'verified' => true], 'support_url' => 'https://discuss.flarum.org/d/4154',
             'icon' => ['type' => 'font-awesome', 'class' => 'fas fa-file-arrow-up', 'color' => '#ffffff', 'background_color' => '#e74c3c'],
         ]))->searchFrom('', 'upload');
 
@@ -102,7 +102,7 @@ final class FlarumOrgTest extends TestCase
             'results' => [[
                 'name' => 'fof/upload', 'title' => 'FoF Upload', 'description' => 'Uploads.', 'downloads' => 261061, 'abandoned' => false,
                 'url' => 'https://flarum.org/extensions/fof/upload', 'supportUrl' => 'https://discuss.flarum.org/d/4154',
-                'releasedAt' => '2026-12-21T07:33:32Z', 'author' => ['name' => 'Friends of Flarum', 'url' => 'https://flarum.org/extensions/fof'],
+                'releasedAt' => '2026-12-21T07:33:32Z', 'author' => ['name' => 'Friends of Flarum', 'url' => 'https://flarum.org/extensions/fof', 'verified' => true],
                 'icon' => ['name' => 'fas fa-file-arrow-up', 'image' => null, 'color' => '#ffffff', 'backgroundColor' => '#e74c3c'],
             ]],
             'total' => 40, 'error' => null, 'more' => true, 'page' => 1, 'source' => 'flarum.org',
@@ -205,6 +205,7 @@ final class FlarumOrgTest extends TestCase
         $catalogue = $this->catalogue($this->answer(['package' => 'acme/foo-bar']));
 
         $this->assertSame('packagist', $catalogue->searchFrom('', 'Acme/New')['source']);
+        $this->assertSame('packagist', $catalogue->searchFrom('', 'me/foo')['source'], "another vendor's name that contains it");
         $this->assertSame('flarum.org', $catalogue->searchFrom('', 'acme/foo-bar')['source']);
         $this->assertSame('flarum.org', $catalogue->searchFrom('', 'acme/fo')['source'], 'a name still being typed');
         $this->assertSame('flarum.org', $catalogue->searchFrom('', 'acme')['source']);
@@ -287,6 +288,15 @@ final class FlarumOrgTest extends TestCase
         }
     }
 
+    public function test_only_a_plain_true_marks_an_author_as_trusted(): void
+    {
+        $this->assertTrue($this->first(['author' => ['name' => 'A', 'verified' => true]])['author']['verified']);
+
+        foreach ([[], ['verified' => false], ['verified' => null], ['verified' => 1], ['verified' => 'true']] as $not) {
+            $this->assertFalse($this->first(['author' => ['name' => 'A'] + $not])['author']['verified']);
+        }
+    }
+
     public function test_addresses_colours_and_classes_of_another_shape_are_dropped(): void
     {
         foreach (['javascript:alert(1)', 'http://flarum.org/x.png', 'https://flarum.org.evil.test/x.png', 'https://flarum.org@evil.test/x.png', '//flarum.org/x', ['x'], 5] as $bad) {
@@ -294,7 +304,7 @@ final class FlarumOrgTest extends TestCase
 
             $this->assertNull($row['url']);
             $this->assertNull($row['supportUrl']);
-            $this->assertSame(['name' => 'A', 'url' => null], $row['author']);
+            $this->assertSame(['name' => 'A', 'url' => null, 'verified' => false], $row['author']);
             $this->assertNull($row['icon']);
         }
 

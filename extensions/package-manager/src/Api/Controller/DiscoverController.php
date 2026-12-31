@@ -22,11 +22,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * Search flarum.org, or Packagist, for extensions.
  *
- * No compatibility work. Whether each result fits this Flarum is a
- * separate question costing a request per package, and doing it here
- * would make somebody wait a dozen round trips before seeing anything — on a
- * screen they are typing into, on a host that may cut the request at thirty
- * seconds. The verdicts come from /discover/compat and the cards fill in.
+ * Whether each result fits this Flarum costs a request per package, so
+ * /discover/compat answers that separately.
  */
 class DiscoverController implements RequestHandlerInterface
 {
