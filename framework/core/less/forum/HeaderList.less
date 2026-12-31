@@ -137,10 +137,8 @@
       padding: 0;
       opacity: 0;
 
-      // A touch screen has no hover, and Safari on iOS spends the first tap on
-      // an item revealing what hover would: the item only opens on the second.
-      // `any-hover: none` would stop matching once a mouse is connected, while
-      // taps would still behave this way.
+      // iOS Safari spends the first tap on revealing what hover would.
+      // Not `any-hover`: that stops matching once a mouse is connected.
       @media (hover: none) {
         opacity: 1;
       }
@@ -149,7 +147,7 @@
       .add-keyboard-focus-ring-offset(4px);
 
       // Needs more specificity to fix hover/focus styles not applying in dropdown
-      [data-colored-header=true] .HeaderListItem & {
+      [data-colored-header=true] .HeaderList & {
         color: var(--control-color);
 
         &:hover,
