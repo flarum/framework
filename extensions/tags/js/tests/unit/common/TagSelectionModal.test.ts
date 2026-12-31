@@ -1,4 +1,5 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import mockLayout from '@flarum/jest-config/src/mockLayout';
 import { jest } from '@jest/globals';
 import app from 'flarum/forum/app';
 import ModalManager from 'flarum/common/components/ModalManager';
@@ -12,6 +13,9 @@ const mountedRoots: HTMLElement[] = [];
 beforeAll(() => {
   bootstrapForum();
   app.boot();
+
+  // The modal's focus trap needs something visible to Tab to.
+  mockLayout();
 
   app.store.models.tags = Tag;
   app.store.pushPayload({

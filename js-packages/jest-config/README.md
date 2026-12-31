@@ -38,6 +38,18 @@ module.exports = require('@flarum/jest-config')({
 });
 ```
 
+## Visible elements
+
+jsdom lays nothing out, so a modal's focus trap finds no visible controls and keeps focus on the dialog: Tab does nothing. If a test needs focus to move inside a modal, call `mockLayout`. Elements with `display: none` stay hidden:
+
+```js
+import mockLayout from '@flarum/jest-config/src/mockLayout';
+
+beforeAll(() => mockLayout());
+```
+
+Flarum's own focus tests need `focus-trap` 7.8 and `tabbable` 6.4 or later, which this package installs.
+
 ## Memory
 
 Jest's workers restart once they use more than 512 MB between test files, as `--experimental-vm-modules` never frees the modules a test file loaded. Pass `workerIdleMemoryLimit` to change that. Setting it also means Jest always uses workers: pass `--runInBand` to debug tests in a single process.
