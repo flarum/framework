@@ -481,7 +481,6 @@ export default class Tooltip extends Component<TooltipAttrs> {
     const isShown = tooltip.$tip && tooltip.$tip.hasClass('in');
 
     if (isShown && realText) {
-      tooltip.$tip.find('.tooltip-inner')[this.attrs.html ? 'html' : 'text'](realText);
       tooltip.show();
     } else if (isShown) {
       // Hide without fading: a fading hide detaches the tip when it ends,
