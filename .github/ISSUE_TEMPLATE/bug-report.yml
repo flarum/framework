@@ -7,11 +7,12 @@ body:
       value: |
         Thanks for taking the time to fill out this bug report!
 
-        **Before you start:** active development is on the **2.x** line. **1.8.x** is in
-        maintenance only mode until it reaches end of life on **31 December 2026** — only
-        critical security and critical bug fixes are considered for it, so other 1.x reports
-        are likely to be closed without a fix. If you can, please check whether the problem
-        still happens on 2.x and report it against that.
+        **Found a security vulnerability?** Please don't report it here. [Report it privately](https://github.com/flarum/framework/security/advisories/new) instead.
+
+        **Before you start:** bugs are fixed on the **2.x** line only. **1.x** no longer gets
+        bug fixes, and reaches end of life after **31 December 2026**, so bug reports about it
+        will be closed. If the problem still happens on 2.x, please report it against that.
+        See [Supported Versions](https://flarum.org/supported-versions).
   - type: textarea
     id: current_behavior
     attributes:
