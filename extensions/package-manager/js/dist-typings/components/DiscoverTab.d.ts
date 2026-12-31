@@ -36,12 +36,14 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     protected installedNames: string[];
     protected checking: boolean;
     protected error: string | null;
+    /** Why "Show more" brought nothing, shown next to it. */
+    protected moreError: string | null;
     protected core: string | null;
     protected seq: number;
     /** The query whose results are on screen, so a keystroke can tell if anything changed. */
     protected lastSearched: string | null;
     /**
-     * The query and category the results on screen belong to, which "Show more"
+     * The query, category and source the results on screen belong to, which "Show more"
      * pages through. Not the search box: what is typed there may not have been
      * searched yet, and its second page appended under the first page of
      * something else.
@@ -49,6 +51,7 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     protected shown: {
         query: string;
         category: string;
+        source: string;
     };
     /** The pending debounce, so a new keystroke replaces it rather than adding to it. */
     protected typing: ReturnType<typeof setTimeout> | null;
@@ -76,7 +79,9 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     card(r: Found): JSX.Element;
     cardItems(r: Found, v?: Verdict): ItemList<Mithril.Children>;
     cardTop(r: Found): JSX.Element;
+    protected externalLink(href: string, label: Mithril.Children, className?: string, title?: string): JSX.Element;
     cardMetaItems(r: Found, v?: Verdict): ItemList<Mithril.Children>;
+    trustedMark(): Mithril.Children;
     cardFoot(r: Found, v?: Verdict): JSX.Element;
     cardTagItems(r: Found, v?: Verdict): ItemList<Mithril.Children>;
     replacedTag(r: Found, v?: Verdict): Mithril.Children;
