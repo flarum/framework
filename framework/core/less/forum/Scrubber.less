@@ -11,7 +11,9 @@
   // visibly left of the two icons pointing at it.
   margin: 8px 0 8px 8px;
   height: 300px;
-  min-height: 50px; // JavaScript sets a max-height
+  // JavaScript sets a max-height. On a shorter track the unread label would
+  // print over the date beside the handle.
+  min-height: 100px;
   position: relative;
   cursor: pointer;
   .user-select(none);
