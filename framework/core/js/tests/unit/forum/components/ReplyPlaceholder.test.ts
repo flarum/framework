@@ -1,4 +1,5 @@
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import m from 'mithril';
 import mq from 'mithril-query';
 import { jest } from '@jest/globals';
 import ReplyPlaceholder from '../../../../src/forum/components/ReplyPlaceholder';
@@ -29,6 +30,58 @@ describe('ReplyPlaceholder', () => {
 
   test('has no heading while it is only a placeholder', () => {
     expect(mq(ReplyPlaceholder, { discussion: {} as any, composingReply: () => false })).not.toHaveElement('.PostUser-name');
+  });
+});
+
+describe('the room the preview takes', () => {
+  let composing: boolean;
+  let root: HTMLElement;
+
+  const preview = () => root.querySelector<HTMLElement>('.editing')!;
+
+  const setComposing = (value: boolean) => {
+    composing = value;
+    m.redraw.sync();
+  };
+
+  beforeEach(() => {
+    // jsdom has no layout.
+    jest.spyOn($.fn as any, 'outerHeight').mockImplementation(function (this: any, margins: any) {
+      return this[0].isConnected && this[0].matches('.ReplyPlaceholder') && margins ? 117 : 0;
+    });
+
+    composing = false;
+    root = document.body.appendChild(document.createElement('div'));
+    m.mount(root, { view: () => m(ReplyPlaceholder as any, { discussion: {}, composingReply: () => composing }) });
+  });
+
+  afterEach(() => {
+    m.mount(root, null);
+    root.remove();
+    jest.restoreAllMocks();
+  });
+
+  // Otherwise iOS can draw the composer partly off the screen.
+  test('is at least what the placeholder took, behind a composer that covers it', () => {
+    jest.spyOn(app.composer, 'locksPage').mockReturnValue(true);
+
+    setComposing(true);
+    expect(preview().style.minHeight).toBe('117px');
+
+    // The placeholder is gone by now.
+    m.redraw.sync();
+    expect(preview().style.minHeight).toBe('117px');
+  });
+
+  test('is only what it needs beside a docked composer', () => {
+    const locksPage = jest.spyOn(app.composer, 'locksPage').mockReturnValue(true);
+    setComposing(true);
+    setComposing(false);
+
+    locksPage.mockReturnValue(false);
+    setComposing(true);
+
+    expect(preview().style.minHeight).toBe('');
   });
 });
 

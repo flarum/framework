@@ -1,4 +1,5 @@
 import getCaretCoordinates from 'textarea-caret';
+import focusInPlace from './focusInPlace';
 import insertText from './insertText';
 import ItemList from './ItemList';
 import type EditorDriverInterface from './EditorDriverInterface';
@@ -7,8 +8,11 @@ import { type EditorDriverParams } from './EditorDriverInterface';
 export default class BasicEditorDriver implements EditorDriverInterface {
   el: HTMLTextAreaElement;
 
+  protected preventScroll: () => boolean;
+
   constructor(dom: HTMLElement, params: EditorDriverParams) {
     this.el = document.createElement('textarea');
+    this.preventScroll = params.preventScroll ?? (() => false);
 
     this.build(dom, params);
   }
@@ -116,7 +120,8 @@ export default class BasicEditorDriver implements EditorDriverInterface {
    * Focus on the editor.
    */
   focus() {
-    this.el.focus();
+    if (this.preventScroll()) focusInPlace(this.el);
+    else this.el.focus();
   }
 
   /**

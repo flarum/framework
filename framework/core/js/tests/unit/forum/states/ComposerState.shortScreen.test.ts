@@ -185,3 +185,59 @@ describe('a screen changing shape', () => {
     expect(state.position).toBe(ComposerState.Position.FULLSCREEN);
   });
 });
+
+describe('focusing the editor', () => {
+  const { NORMAL, FULLSCREEN, MINIMIZED } = ComposerState.Position;
+
+  const iOS = (is: boolean) => {
+    (globalThis as any).CSS = { supports: (property: string) => is && property === '-webkit-touch-callout' };
+  };
+
+  beforeEach(() => iOS(true));
+  afterEach(() => delete (globalThis as any).CSS);
+
+  test.each([
+    [NORMAL, 'phone', 402, 714, true],
+    [FULLSCREEN, 'tablet', 820, 1106, true],
+    [NORMAL, 'tablet', 820, 1106, false],
+    [MINIMIZED, 'phone', 402, 714, false],
+    // Held sideways, a phone may be wide enough for the tablet layout or not.
+    [NORMAL, 'phone', 750, 402, false],
+    [FULLSCREEN, 'tablet', 844, 390, false],
+  ])('%s on a %s at %ix%i leaves the page in place: %s', (position, layout, width, height, inPlace) => {
+    screen(layout as string, width as number, height as number);
+
+    expect(composer(position as string).focusesInPlace()).toBe(inPlace);
+  });
+
+  test.each([
+    ['a small phone whose keyboard leaves little room', 230, 1],
+    ['a zoomed page', 357, 2],
+  ])('may need scrolling on %s', (_name, height, scale) => {
+    screen('phone', 375, 550);
+    Object.defineProperty(window, 'visualViewport', { value: { height, scale, offsetTop: 0 }, configurable: true });
+
+    expect(composer(NORMAL).focusesInPlace()).toBe(false);
+
+    delete (window as any).visualViewport;
+  });
+
+  test.each([
+    [NORMAL, 'phone', 402, 714],
+    [FULLSCREEN, 'desktop-hd', 1440, 900],
+  ])('is left to the browser outside iOS (%s on a %s)', (position, layout, width, height) => {
+    iOS(false);
+    screen(layout, width, height);
+
+    expect(composer(position).focusesInPlace()).toBe(false);
+  });
+
+  test('is left to the browser in a frame, whose size says nothing about what is on the screen', () => {
+    screen('phone', 402, 714);
+    const parent = jest.spyOn(window, 'parent', 'get').mockReturnValue({} as Window);
+
+    expect(composer(NORMAL).focusesInPlace()).toBe(false);
+
+    parent.mockRestore();
+  });
+});
