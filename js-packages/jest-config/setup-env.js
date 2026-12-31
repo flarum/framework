@@ -7,19 +7,10 @@ import './test-matchers';
 
 import relativeTime from 'dayjs/plugin/relativeTime';
 import localizedFormat from 'dayjs/plugin/localizedFormat';
-import jsdom from 'jsdom';
 
 dayjs.extend(relativeTime);
 dayjs.extend(localizedFormat);
 
-const dom = new jsdom.JSDOM('', {
-  pretendToBeVisual: false,
-});
-
-// Fill in the globals Mithril.js needs to operate. Also, the first two are often
-// useful to have just in tests.
-global.window = dom.window;
-global.document = dom.window.document;
 global.requestAnimationFrame = (callback) => callback();
 
 // Some other needed pollyfills.
@@ -68,8 +59,4 @@ document.body.innerHTML = `
 
 beforeEach(() => {
   flarum.reg.clear();
-});
-
-afterAll(() => {
-  dom.window.close();
 });

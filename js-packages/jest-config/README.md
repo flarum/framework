@@ -42,6 +42,21 @@ module.exports = require('@flarum/jest-config')({
 
 Jest's workers restart once they use more than 512 MB between test files, as `--experimental-vm-modules` never frees the modules a test file loaded. Pass `workerIdleMemoryLimit` to change that. Setting it also means Jest always uses workers: pass `--runInBand` to debug tests in a single process.
 
+## Upgrading from 2.x
+
+Version 3 runs tests in a current jsdom, which needs Node 22.22.2, 24.15 or 26 (or later releases of those). Some tests may need changes:
+
+- `jest-environment-jsdom` is no longer installed. Remove `testEnvironment: 'jsdom'` and `@jest-environment jsdom` overrides: the preset sets its own environment.
+- Pass a custom user agent as `testEnvironmentOptions: { resources: { userAgent: '…' } }`, not `{ userAgent: '…' }`.
+- `window.location` can't be replaced or its methods mocked any more. To check for a navigation, spy on `console.error`: `Not implemented: navigation to another Document` is logged, twice for each navigation.
+- `window.scrollY` is a getter: mock it with `jest.spyOn(window, 'scrollY', 'get')`.
+- `select()` fires its `select` event asynchronously, as browsers do.
+- jsdom applies more of the browser's default styles, such as a list's padding, and may write CSS values differently (`80%` as `80% auto`).
+
+If `check-typings` reports that a `NodeListOf` has no `[Symbol.iterator]()`, update `flarum-tsconfig` to 2.0.1.
+
+npm and pnpm also install `@types/jsdom`, whose current versions need TypeScript 5.3. Yarn 1 only warns that it's missing, which is harmless.
+
 ## Troubleshooting
 
 ### `symbol.charCodeAt is not a function` when a test imports Flarum's source

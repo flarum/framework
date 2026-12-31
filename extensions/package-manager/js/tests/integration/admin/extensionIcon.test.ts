@@ -22,7 +22,7 @@ describe('the icon on an installed extension’s card', () => {
     const el = icon({ icon: { backgroundColor: '#123456', backgroundImage: "url('data:image/svg+xml;base64,AAAA')", backgroundSize: '80%' } });
 
     expect(el.style.backgroundImage).toContain('data:image/svg+xml;base64,AAAA');
-    expect(el.style.backgroundSize).toBe('80%');
+    expect(el.style.backgroundSize).toMatch(/^80%( auto)?$/);
     expect(el.textContent).toBe('');
   });
 
