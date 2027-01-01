@@ -108,12 +108,12 @@ describe('EditUserModal', () => {
 
     async function openAndLoad(loaded: object) {
       const type = 'users';
-      const user = app.store.pushPayload<User>({ data: { type, id: String(++id), attributes } } as any);
+      const user = app.store.pushPayload<User>({ data: { type, id: String(++id), attributes } });
       let respond = () => {};
 
       jest.spyOn(app.store, 'find').mockReturnValue(
         new Promise((resolve) => {
-          respond = () => resolve(app.store.pushPayload({ data: { type, id: user.id(), attributes, ...loaded } } as any));
+          respond = () => resolve(app.store.pushPayload({ data: { type, id: user.id(), attributes, ...loaded } }));
         }) as any
       );
 
@@ -134,7 +134,7 @@ describe('EditUserModal', () => {
     }
 
     beforeAll(() => {
-      app.store.pushPayload({ data: [{ type: 'groups', id: '4', attributes: { nameSingular: 'Mod', namePlural: 'Mods' } }] } as any);
+      app.store.pushPayload({ data: [{ type: 'groups', id: '4', attributes: { nameSingular: 'Mod', namePlural: 'Mods' } }] });
     });
 
     it('waits for them and keeps them when saving', async () => {
@@ -161,6 +161,11 @@ describe('EditUserModal', () => {
       const { manager, save } = await openAndLoad({});
 
       manager.should.have('input[name=username]');
+      manager.should.not.have('.EditUserModal-groups');
+
+      app.store.pushPayload({ data: { type: 'users', id: String(id), relationships: groups } });
+      manager.redraw();
+
       manager.should.not.have('.EditUserModal-groups');
       manager.trigger('form', 'submit', {});
 

@@ -26,6 +26,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
   protected password!: Stream<string>;
   protected groups: Record<string, Stream<boolean>> = {};
   protected availableGroups: Group[] = [];
+  protected groupsKnown: boolean = false;
   protected loadingUser: boolean = false;
   protected shown: boolean = false;
 
@@ -49,6 +50,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
     this.password = Stream(user.password() || '');
 
     const userGroups = user.groups() || [];
+    this.groupsKnown = !!user.groups();
 
     this.availableGroups = sortGroups(app.store.all<Group>('groups').filter((group) => ![Group.GUEST_ID, Group.MEMBER_ID].includes(group.id()!)));
 
@@ -57,7 +59,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
     });
   }
 
-  // A user can be in the store without their groups. Saving would then remove them from every group.
+  // A user can be in the store without their groups, which could then not be shown or edited.
   protected loadUser(): Promise<void> {
     this.loadingUser = true;
 
@@ -66,6 +68,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
         this.setFields();
         this.loadingUser = false;
         m.redraw.sync();
+        // Focusing a field while the dialog is still sliding in scrolls it out of place.
         if (this.shown && !this.isDismissed()) this.onready();
       },
       () => this.hide()
@@ -73,7 +76,6 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
   }
 
   onready(): void {
-    // Focusing a field while the dialog is still sliding in scrolls it out of place.
     this.shown = true;
     super.onready();
   }
@@ -301,7 +303,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
   }
 
   protected canEditGroups(): boolean {
-    return !!this.attrs.user.canEditGroups() && !!this.attrs.user.groups();
+    return !!this.attrs.user.canEditGroups() && this.groupsKnown;
   }
 
   nonAdminEditingAdmin(): boolean {

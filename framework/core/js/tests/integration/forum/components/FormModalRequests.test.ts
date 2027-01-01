@@ -88,6 +88,7 @@ describe('Form modals that send a request', () => {
   }
 
   const pageAlerts = () => root.querySelector('.AlertManager')!.textContent;
+  const clickClose = () => root.querySelector<HTMLElement>('.Modal:not(.out) .Modal-close button')!.click();
 
   describe('EditUserModal, for a user who came without their groups', () => {
     let id = 50;
@@ -107,19 +108,18 @@ describe('Form modals that send a request', () => {
     }
 
     it('closes and shows the error on the page when they cannot be loaded', async () => {
-      const { modal } = open();
-      const hide = jest.spyOn(modal, 'hide');
+      open();
 
       rejectRequest(refusal(500));
       await settle();
 
-      expect(hide).toHaveBeenCalledTimes(1);
-      expect(root.querySelector('.Modal input')).toBeNull();
+      expect(root.querySelector('.Modal:not(.out)')).toBeNull();
       expect(pageAlerts()).not.toBe('');
     });
 
     it('stays closed when they arrive after it was closed', async () => {
       const { edited, modal } = open();
+      modal.onready();
       const onready = jest.spyOn(modal, 'onready');
 
       app.modal.close();
@@ -149,7 +149,6 @@ describe('Form modals that send a request', () => {
       expect(document.activeElement).toBe(root.querySelector('input[name=username]'));
     });
   });
-  const clickClose = () => root.querySelector<HTMLElement>('.Modal:not(.out) .Modal-close button')!.click();
 
   const changeEmail = (modal: any) => modal.email('grace@machine.local');
 
