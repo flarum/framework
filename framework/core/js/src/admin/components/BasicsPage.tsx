@@ -145,6 +145,7 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
         .request<{ advisories: SecurityAdvisory[] }>({
           method: 'POST',
           url: app.forum.attribute('apiUrl') + '/extensions/advisories/sync',
+          errorHandler: () => {},
         })
         .then(({ advisories }) => {
           app.data.securityAdvisories = advisories;
@@ -339,7 +340,9 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
                 <Button className="Button" onclick={syncAdvisories} loading={advisoriesSyncing} disabled={advisoriesSyncing}>
                   {app.translator.trans('core.admin.basics.security_advisories_sync_button')}
                 </Button>
-                {advisoriesSyncMessage && <span className="helpText BasicsPage-advisoriesSyncMessage">{advisoriesSyncMessage}</span>}
+                <span className="helpText BasicsPage-advisoriesSyncMessage" aria-live="polite">
+                  {advisoriesSyncMessage}
+                </span>
               </div>
               <br />
               {this.buildSettingComponent({

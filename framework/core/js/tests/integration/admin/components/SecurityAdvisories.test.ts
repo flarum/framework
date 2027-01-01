@@ -78,7 +78,24 @@ describe('security advisories', () => {
     page.redraw();
 
     expect(app.data.securityAdvisories.map(({ id }) => id)).toEqual(['c']);
-    expect(page).toHaveElement('.BasicsPage-advisoriesSyncMessage');
+    expect(page.first('.BasicsPage-advisoriesSyncMessage').textContent).not.toBe('');
+    app.request = original;
+  });
+
+  test('a failed check says so once, and keeps what was found before', async () => {
+    const original = app.request;
+    app.request = jest.fn(async () => {
+      throw new Error();
+    }) as any;
+
+    const page = mq(BasicsPage, { tab: 'extensions' } as any);
+    (page.find('.Form-row .Button').at(-1) as HTMLElement).click();
+    await new Promise((resolve) => setTimeout(resolve));
+    page.redraw();
+
+    expect(page.first('.BasicsPage-advisoriesSyncMessage').textContent).toMatch(/Failed|sync_error/);
+    expect((app.request as jest.Mock).mock.calls[0][0]).toHaveProperty('errorHandler');
+    expect(app.data.securityAdvisories).toHaveLength(2);
     app.request = original;
   });
 });

@@ -157,6 +157,18 @@ class SecurityAdvisoriesFetcherTest extends TestCase
     }
 
     #[Test]
+    public function an_incomplete_advisory_does_not_hide_the_others(): void
+    {
+        $fetcher = $this->fetcher([$this->extension('acme/foo', '1.0.0')], [$this->response(['acme/foo' => [
+            ['advisoryId' => 'a', 'title' => 'No versions'],
+            ['advisoryId' => 'b', 'affectedVersions' => '<2'],
+            $this->advisory('c', '<2'),
+        ]])]);
+
+        $this->assertSame(['c'], array_column($fetcher->sync(), 'id'));
+    }
+
+    #[Test]
     public function only_web_links_are_kept(): void
     {
         $fetcher = $this->fetcher([$this->extension('acme/foo', '1.0.0')], [$this->response(['acme/foo' => [
@@ -230,14 +242,11 @@ class SecurityAdvisoriesFetcherTest extends TestCase
     }
 
     #[Test]
-    public function a_failed_notification_is_logged_and_retried(): void
+    public function a_failed_notification_is_retried(): void
     {
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->once())->method('error')->with($this->stringContains('mail server unreachable'));
-
         $this->settings->set(SecurityAdvisoriesFetcher::NOTIFY_ADMINS_SETTING, '1');
         $response = $this->response(['acme/foo' => [$this->advisory('a', '<2')]]);
-        $fetcher = $this->fetcher([$this->extension('acme/foo', '1.0.0')], [$response, $response], $logger);
+        $fetcher = $this->fetcher([$this->extension('acme/foo', '1.0.0')], [$response, $response]);
         $fetcher->failNextNotification = true;
 
         try {

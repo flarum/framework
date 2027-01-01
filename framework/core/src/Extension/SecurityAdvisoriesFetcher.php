@@ -70,13 +70,7 @@ class SecurityAdvisoriesFetcher
             $new = array_values(array_filter($advisories, fn (array $advisory): bool => ! in_array($advisory['id'], $notified, true)));
 
             if ($new !== []) {
-                try {
-                    $this->notifyAdmins($new);
-                } catch (Throwable $e) {
-                    $this->logger->error('Could not notify admins about security advisories, so they will be notified on the next sync: '.$e->getMessage());
-
-                    throw $e;
-                }
+                $this->notifyAdmins($new);
             }
 
             $this->settings->set(self::NOTIFIED_KEY, json_encode(array_column($advisories, 'id')));
@@ -178,6 +172,10 @@ class SecurityAdvisoriesFetcher
 
         foreach ($data['advisories'] as $package => $entries) {
             foreach ($entries as $entry) {
+                if (! isset($entry['advisoryId'], $entry['title'], $entry['affectedVersions'])) {
+                    continue;
+                }
+
                 $link = $entry['link'] ?? null;
 
                 $advisories[] = [
@@ -211,12 +209,15 @@ class SecurityAdvisoriesFetcher
             $advisories
         );
 
+        $notified = false;
+        $failure = null;
+
         try {
             foreach ($admins as $admin) {
                 $locale = $admin->getPreference('locale') ?? $defaultLocale;
                 $this->translator->setLocale($locale);
 
-                $this->queue->push(new SendInformationalEmailJob(
+                $job = new SendInformationalEmailJob(
                     email: $admin->email,
                     displayName: $admin->display_name,
                     subject: $this->translator->trans('core.email.security_advisories.subject'),
@@ -227,10 +228,23 @@ class SecurityAdvisoriesFetcher
                     ]),
                     forumTitle: $this->settings->get('forum_title', ''),
                     locale: $locale,
-                ));
+                );
+
+                try {
+                    $this->queue->push($job);
+                    $notified = true;
+                } catch (Throwable $e) {
+                    $this->logger->error("Could not notify admin {$admin->id} about security advisories: {$e->getMessage()}");
+                    $failure = $e;
+                }
             }
         } finally {
             $this->translator->setLocale($previousLocale);
+        }
+
+        // Tried again on the next sync, unless that would email the others every day.
+        if ($failure && ! $notified) {
+            throw $failure;
         }
     }
 

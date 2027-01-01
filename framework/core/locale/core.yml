@@ -275,7 +275,7 @@ core:
       abandoned_extensions_sync_error: Failed to fetch the abandoned extensions list. Please try again later.
       abandoned_extensions_notify_admins_label: Email admins when a newly abandoned extension is detected during the weekly check
       security_advisories_heading: Security Advisories
-      security_advisories_text: "Once a day, Flarum and the extensions installed from Packagist are checked against its <a>security advisories</a>. Those that affect an installed version are shown on the dashboard."
+      security_advisories_text: "Once a day, Flarum's scheduler checks Flarum and the extensions installed from Packagist for known <a>security advisories</a>. Those that affect an installed version are shown on the dashboard."
       security_advisories_sync_button: Check Now
       security_advisories_sync_success: "{count, plural, =0 {No known security advisories affect this forum.} one {# security advisory affects this forum. <a>View it on the dashboard.</a>} other {# security advisories affect this forum. <a>View them on the dashboard.</a>}}"
       security_advisories_sync_error: Failed to fetch the security advisories. Please try again later.

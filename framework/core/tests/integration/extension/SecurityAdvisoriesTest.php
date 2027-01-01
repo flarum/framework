@@ -25,6 +25,7 @@ use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Mail\Events\MessageSending;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 class SecurityAdvisoriesTest extends ConsoleTestCase
 {
@@ -39,14 +40,14 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
         ]);
     }
 
-    private function packagistAnswers(Response $response): void
+    private function packagistAnswers(Response ...$responses): void
     {
         $container = $this->app()->getContainer();
 
         $container->instance(SecurityAdvisoriesFetcher::class, new SecurityAdvisoriesFetcher(
             $container->make(ExtensionManager::class),
             $container->make(SettingsRepositoryInterface::class),
-            new Client(['handler' => HandlerStack::create(new MockHandler([$response]))]),
+            new Client(['handler' => HandlerStack::create(new MockHandler($responses))]),
             $container->make(Queue::class),
             $container->make(TranslatorInterface::class),
             new NullLogger(),
@@ -125,6 +126,33 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
         $this->assertSame(['admin@machine.local'], array_keys($sent));
         $this->assertStringContainsString('flarum/core: XSS via &lt;script&gt; tags', $sent['admin@machine.local']);
         $this->assertStringContainsString('<a href="https://example.com/advisory">', $sent['admin@machine.local']);
+    }
+
+    #[Test]
+    public function an_admin_who_cannot_be_emailed_does_not_keep_the_others_from_it(): void
+    {
+        $this->prepareDatabase([
+            User::class => [['id' => 3, 'username' => 'second', 'email' => 'second@machine.local', 'is_email_confirmed' => 1]],
+            'group_user' => [['group_id' => 1, 'user_id' => 3]],
+        ]);
+        $this->setting(SecurityAdvisoriesFetcher::NOTIFY_ADMINS_SETTING, '1');
+        $this->packagistAnswers($this->coreAdvisory(), $this->coreAdvisory());
+
+        $sent = [];
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$sent): void {
+            $address = $event->message->getTo()[0]->getAddress();
+
+            if ($address === 'admin@machine.local') {
+                throw new TransportException('mailbox unavailable');
+            }
+
+            $sent[] = $address;
+        });
+
+        $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
+        $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
+
+        $this->assertSame(['second@machine.local'], $sent);
     }
 
     #[Test]
