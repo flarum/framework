@@ -10,6 +10,7 @@
 namespace Flarum\Sticky;
 
 use DateTime;
+use DateTimeInterface;
 use Flarum\Api\Resource\DiscussionResource;
 use Flarum\Http\SlugManager;
 use Flarum\Search\Database\DatabaseSearchState;
@@ -22,6 +23,7 @@ use Flarum\Tags\Search\Filter\TagFilter;
 use Flarum\Tags\Tag;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
@@ -81,12 +83,19 @@ class PinStickiedDiscussionsToTop
                 return;
             }
 
-            // To do this in a performant way we create another query which will select
-            // all stickied discussions, marry them into the main query, and then
-            // reorder the unread ones up to the top.
+            // A union with the unread stickied discussions lets both halves use an index.
+            // Both are limited, so each needs the order of the whole, down to the ID, to
+            // return the right rows for the page.
+            $direction = Arr::last($unionOrders)['direction'] ?? 'desc';
+            $query->orderBy('discussions.id', $direction);
+
             $sticky = clone $query;
             $sticky->where('is_sticky', true);
-            $sticky->orders = null;
+            $this->whereUnread($sticky, $state);
+
+            // The same for every row here, but inside a union PostgreSQL only walks
+            // the (is_sticky, …) indexes in order when the order names it as well.
+            array_unshift($sticky->orders, ['column' => 'discussions.is_sticky', 'direction' => $direction]);
 
             $this->selectUnreadSticky($sticky, $state);
             $this->selectUnreadSticky($query, $state);
@@ -138,24 +147,44 @@ class PinStickiedDiscussionsToTop
         return $orders;
     }
 
-    protected function selectUnreadSticky(Builder $query, DatabaseSearchState $state): void
+    /**
+     * The same test as `is_unread_sticky`, as conditions an index can serve.
+     */
+    protected function whereUnread(Builder $query, DatabaseSearchState $state): void
     {
-        $epochTime = (new DateTime('@0'))->format('Y-m-d H:i:s');
+        $query
+            ->whereNotExists($this->readByActor($query, $state))
+            ->where('discussions.last_posted_at', '>', $this->markedAllAsReadAt($state));
+    }
 
-        $read = $query->newQuery()
+    protected function readByActor(Builder $query, DatabaseSearchState $state): Builder
+    {
+        return $query->newQuery()
             ->selectRaw('1')
             ->from('discussion_user as sticky')
             ->whereColumn('sticky.discussion_id', 'discussions.id')
             ->where('sticky.user_id', '=', $state->getActor()->id)
             ->whereColumn('sticky.last_read_post_number', '>=', 'discussions.last_post_number');
+    }
+
+    protected function markedAllAsReadAt(DatabaseSearchState $state): DateTimeInterface|string
+    {
+        return $state->getActor()->marked_all_as_read_at ?: (new DateTime('@0'))->format('Y-m-d H:i:s');
+    }
+
+    protected function selectUnreadSticky(Builder $query, DatabaseSearchState $state): void
+    {
+        $read = $this->readByActor($query, $state);
 
         $isSticky = $query->getGrammar()->wrap('discussions.is_sticky');
         $lastPostedAt = $query->getGrammar()->wrap('discussions.last_posted_at');
 
+        // Without the null check the flag can be null, which PostgreSQL orders above true.
+        //
         // Add the bindings manually (rather than as the second
         // argument in orderByRaw) for now due to a bug in Laravel which
         // would add the bindings in the wrong order.
-        $query->selectRaw("($isSticky and not exists ({$read->toSql()}) and $lastPostedAt > ?) as is_unread_sticky", array_merge($read->getBindings(), [$state->getActor()->marked_all_as_read_at ?: $epochTime]));
+        $query->selectRaw("($isSticky and not exists ({$read->toSql()}) and $lastPostedAt is not null and $lastPostedAt > ?) as is_unread_sticky", array_merge($read->getBindings(), [$this->markedAllAsReadAt($state)]));
     }
 
     /**
