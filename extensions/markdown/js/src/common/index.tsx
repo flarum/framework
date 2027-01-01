@@ -65,9 +65,11 @@ function continueList(editorDriver: BasicEditorDriver) {
     const [, indent, number, delimiter, bullet, spacing, content] = match;
     e.preventDefault();
 
-    // Pressing Enter on an empty item ends the list.
+    // Pressing Enter on an empty item ends the list, including any it is nested in.
+    // Without a blank line, Markdown takes the next line as more of the previous item.
     if (content.trim() === '') {
-      editorDriver.insertBetween(lineStart, cursor, '');
+      const followsText = /[^ \t\n][ \t]*\n$/.test(textarea.value.slice(0, lineStart));
+      editorDriver.insertBetween(lineStart, cursor, followsText ? '\n' : '');
       return;
     }
 
