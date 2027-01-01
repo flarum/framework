@@ -11,7 +11,6 @@ namespace Flarum\Tests\unit\Api;
 
 use Flarum\Api\JsonApi;
 use Flarum\Api\Resource\UserResource;
-use Flarum\Foundation\ValidationException;
 use Flarum\Testing\unit\TestCase;
 use Illuminate\Container\Container;
 use LogicException;
@@ -48,13 +47,7 @@ class AvatarUrlValidationTest extends TestCase
     #[DataProvider('rejectedUrls')]
     public function it_rejects_invalid_urls_and_blocked_ip_literals_without_dns(string $url, string $expectedError): void
     {
-        try {
-            $this->validate($url, 'avatar_url_2x');
-            $this->fail('Expected a ValidationException.');
-        } catch (ValidationException $e) {
-            $this->assertSame(['avatar_url_2x'], array_keys($e->getAttributes()));
-            $this->assertStringContainsString($expectedError, $e->getAttributes()['avatar_url_2x']);
-        }
+        $this->assertStringContainsString($expectedError, (string) $this->urlError($url));
     }
 
     public static function acceptedUrls(): array
@@ -73,13 +66,11 @@ class AvatarUrlValidationTest extends TestCase
     #[DataProvider('acceptedUrls')]
     public function it_accepts_urls_without_resolving_their_host(string $url): void
     {
-        $this->validate($url, 'avatar_url');
-
-        $this->addToAssertionCount(1);
+        $this->assertNull($this->urlError($url));
     }
 
     #[Test]
-    public function it_drops_an_invalid_hidpi_url_with_a_warning_instead_of_failing(): void
+    public function it_skips_an_invalid_url_with_a_warning(): void
     {
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects($this->once())
@@ -93,18 +84,18 @@ class AvatarUrlValidationTest extends TestCase
 
         $resource = (new ReflectionClass(NoDnsAvatarResource::class))->newInstanceWithoutConstructor();
         (new ReflectionProperty(UserResource::class, 'api'))->setValue($resource, $api);
-        $method = new ReflectionMethod(UserResource::class, 'validHiDpiAvatarUrl');
+        $method = new ReflectionMethod(UserResource::class, 'validAvatarUrl');
 
         $this->assertNull($method->invoke($resource, 'https://127.0.0.1/image@3x.png', 'avatar_url_3x'));
         $this->assertSame('https://93.184.215.14/image@2x.png', $method->invoke($resource, 'https://93.184.215.14/image@2x.png', 'avatar_url_2x'));
         $this->assertNull($method->invoke($resource, null, 'avatar_url_2x'));
     }
 
-    private function validate(string $url, string $attribute): void
+    private function urlError(string $url): ?string
     {
         $resource = (new ReflectionClass(NoDnsAvatarResource::class))->newInstanceWithoutConstructor();
 
-        (new ReflectionMethod(UserResource::class, 'assertValidAvatarUrl'))->invoke($resource, $url, $attribute);
+        return (new ReflectionMethod(UserResource::class, 'avatarUrlError'))->invoke($resource, $url);
     }
 }
 

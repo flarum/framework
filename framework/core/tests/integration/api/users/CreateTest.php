@@ -23,9 +23,11 @@ use Flarum\User\RegistrationToken;
 use Flarum\User\User;
 use Illuminate\Contracts\Filesystem\Factory;
 use Intervention\Image\ImageManager;
+use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Log\LoggerInterface;
 
 class CreateTest extends TestCase
 {
@@ -356,6 +358,7 @@ class CreateTest extends TestCase
         return [
             'relative path' => ['../image.png', $invalid],
             'bare filename' => ['image.png', $invalid],
+            'empty string' => ['', $invalid],
             'ipv4 loopback literal' => ['https://127.0.0.1/image.png', $blockedAddress],
             'ipv6 loopback literal' => ['https://[::1]/image.png', $blockedAddress],
             'cloud metadata literal' => ['https://169.254.169.254/image.png', $blockedAddress],
@@ -369,9 +372,9 @@ class CreateTest extends TestCase
 
     #[Test]
     #[DataProvider('invalidAvatarUrlProvider')]
-    public function cannot_create_user_with_invalid_avatar_uri(string $avatarUrl, string $expectedError)
+    public function invalid_avatar_uri_does_not_block_sign_up(string $avatarUrl, string $expectedError)
     {
-        $this->app();
+        $this->app()->getContainer()->make(LoggerInterface::class)->pushHandler($log = new TestHandler);
 
         $regToken = RegistrationToken::generate('flarum', '1', [
             'username' => 'test',
@@ -397,15 +400,11 @@ class CreateTest extends TestCase
             )->withAttribute('bypassCsrfToken', true)
         );
 
-        $body = (string) $response->getBody();
-        $this->assertJson($body);
+        $this->assertEquals(201, $response->getStatusCode(), (string) $response->getBody());
 
-        $this->assertEquals(422, $response->getStatusCode(), $body);
-
-        $firstError = json_decode($body, true)['errors'][0];
-
-        $this->assertEquals('/data/attributes/avatar_url', $firstError['source']['pointer'] ?? null, $body);
-        $this->assertStringContainsString($expectedError, $firstError['detail']);
+        $user = User::where('username', 'test')->firstOrFail();
+        $this->assertNull($user->getRawOriginal('avatar_url'));
+        $this->assertTrue($log->hasWarningThatContains($expectedError));
     }
 
     public static function invalidHiDpiAvatarUrlProvider(): array
