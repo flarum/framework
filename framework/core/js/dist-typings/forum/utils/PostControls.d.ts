@@ -53,9 +53,9 @@ declare namespace PostControls {
     /**
      * Hide a post.
      *
-     * @return {Promise<void>}
+     * @return {Promise<void | false>} Resolves `false` if it wasn't confirmed, and rejects if it failed.
      */
-    function hideAction(): Promise<void>;
+    function hideAction(): Promise<void | false>;
     /**
      * Restore a post.
      *
@@ -65,8 +65,8 @@ declare namespace PostControls {
     /**
      * Delete a post.
      *
-     * @return {Promise<void>}
+     * @return {Promise<void | false>} Resolves `false` if it wasn't confirmed or if it failed.
      */
-    function deleteAction(context: any): Promise<void>;
+    function deleteAction(context: any): Promise<void | false>;
 }
 import ItemList from '../../common/utils/ItemList';
