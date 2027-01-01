@@ -10,6 +10,7 @@
 namespace Flarum\Pusher\Api\Controller;
 
 use Flarum\Http\RequestUtil;
+use Flarum\Pusher\Credentials;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Support\Arr;
 use Laminas\Diactoros\Response\EmptyResponse;
@@ -22,7 +23,8 @@ use Pusher\Pusher;
 class AuthController implements RequestHandlerInterface
 {
     public function __construct(
-        protected SettingsRepositoryInterface $settings
+        protected SettingsRepositoryInterface $settings,
+        protected Credentials $credentials
     ) {
     }
 
@@ -31,7 +33,7 @@ class AuthController implements RequestHandlerInterface
         $userChannel = 'private-user'.RequestUtil::getActor($request)->id;
         $body = $request->getParsedBody();
 
-        if (Arr::get($body, 'channel_name') === $userChannel) {
+        if (Arr::get($body, 'channel_name') === $userChannel && $this->credentials->areSaved()) {
             $pusher = new Pusher(
                 $this->settings->get('flarum-pusher.app_key'),
                 $this->settings->get('flarum-pusher.app_secret'),

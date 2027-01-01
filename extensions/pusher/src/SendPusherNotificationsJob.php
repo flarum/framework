@@ -10,11 +10,10 @@
 namespace Flarum\Pusher;
 
 use Flarum\Notification\Blueprint\BlueprintInterface;
-use Flarum\Queue\AbstractJob;
 use Flarum\User\User;
 use Pusher\Pusher;
 
-class SendPusherNotificationsJob extends AbstractJob
+class SendPusherNotificationsJob extends PushJob
 {
     public function __construct(
         private readonly BlueprintInterface $blueprint,

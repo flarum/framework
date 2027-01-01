@@ -28,7 +28,13 @@ app.initializers.add('flarum-pusher', () => {
   // callbacks that fire after boot, so they are safe to register here.
   extend(Application.prototype, 'mount' as any, function () {
     app.pusher = (async () => {
-      const socket: Pusher = new Pusher(app.forum.attribute('pusherKey'), {
+      const key = app.forum.attribute<string | null>('pusherKey');
+
+      // Never settles: what waits for a connection must neither run nor fail
+      // while the forum has no keys.
+      if (!key) return new Promise<PusherBinding>(() => {});
+
+      const socket: Pusher = new Pusher(key, {
         authEndpoint: `${app.forum.attribute('apiUrl')}/pusher/auth`,
         cluster: app.forum.attribute('pusherCluster'),
         auth: {
@@ -72,7 +78,7 @@ app.initializers.add('flarum-pusher', () => {
   // longer exposes a vdom shape we can splice a banner into from `view`, and its
   // lifecycle is less stable than the page's — so we mirror flarum/realtime's
   // approach here rather than the 1.x DiscussionList vdom mutation.
-  const newPostListHandler = (data: { tagIds: string[]; discussionId: number }) => {
+  const newPostListHandler = (data: { tagIds: number[]; discussionId: number }) => {
     const params = app.discussions.getParams();
 
     // `getParams()` always returns a `filter` object (empty on the default
@@ -86,7 +92,7 @@ app.initializers.add('flarum-pusher', () => {
       const tag = app.store.getBy<Tag>('tags', 'slug', params.tags);
       const tagId = tag?.id();
 
-      if (!tagId || !data.tagIds.includes(tagId)) return;
+      if (!tagId || !data.tagIds.map(String).includes(tagId)) return;
     }
 
     const id = String(data.discussionId);
