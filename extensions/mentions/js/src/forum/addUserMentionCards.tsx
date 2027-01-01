@@ -1,11 +1,10 @@
 import app from 'flarum/forum/app';
-import UserCard from 'flarum/forum/components/UserCard';
 import type User from 'flarum/common/models/User';
 
-import { fixedHeaderBottom } from './fragments/PostQuoteButton';
+import UserMentionCard from './components/UserMentionCard';
 
 // The composer's previews are posts being edited.
-const mentions = '.CommentPost:not(.editing) .UserMention[data-id]';
+const mentions = '.CommentPost:not(.editing) .Post-body .UserMention[data-id]';
 
 const requested = new Set<string>();
 
@@ -26,39 +25,27 @@ export default function addUserMentionCards() {
   const container = document.createElement('div');
   document.body.append(container);
 
-  let mention: HTMLElement;
+  let mention: HTMLElement | null = null;
   let timeout: number;
 
-  const position = ({ dom }: { dom: Element }) => {
-    const card = dom as HTMLElement;
-    const body = mention.closest('.Post-body')!.getBoundingClientRect();
-    const { top, bottom, left, right } = mention.getBoundingClientRect();
-
-    card.style.maxWidth = `${body.width}px`;
-
-    const { width, height } = card.getBoundingClientRect();
-    const start = getComputedStyle(mention).direction === 'rtl' ? right - width : left;
-    const fitsAbove = top - height >= fixedHeaderBottom();
-
-    $(card).offset({
-      top: window.scrollY + (fitsAbove ? top - height : bottom),
-      left: window.scrollX + Math.max(body.left, Math.min(start, body.right - width)),
-    });
+  const hide = () => {
+    mention = null;
+    m.mount(container, null);
   };
 
   const card = {
     view: () => {
       // The post may have been redrawn, or the page left, since the card was shown.
-      const user = mention.isConnected && app.store.getById<User>('users', mention.dataset.id!);
+      const user = mention?.isConnected && app.store.getById<User>('users', mention.dataset.id!);
 
-      return (
-        user && (
-          <div className="UserMentionCard" oncreate={position} onupdate={position}>
-            <UserCard user={user} className="UserCard--popover" controlsButtonClassName="Button Button--icon Button--flat" />
-          </div>
-        )
-      );
+      return user && <UserMentionCard user={user} mention={mention} onclose={hide} />;
     },
+  };
+
+  const show = (target: HTMLElement) => {
+    mention = target;
+    m.mount(container, card);
+    loadUser(target.dataset.id!);
   };
 
   $(document)
@@ -69,16 +56,13 @@ export default function addUserMentionCards() {
       clearTimeout(timeout);
 
       const target = e.currentTarget as HTMLElement;
-      if (!target.matches(mentions)) return;
+      if (target === mention || !target.matches(mentions)) return;
 
-      timeout = window.setTimeout(() => {
-        mention = target;
-        m.mount(container, card);
-        loadUser(mention.dataset.id!);
-      }, 500);
+      if (mention) hide();
+      timeout = window.setTimeout(() => show(target), 500);
     })
     .on('pointerout', `${mentions}, .UserMentionCard`, () => {
       clearTimeout(timeout);
-      timeout = window.setTimeout(() => m.mount(container, null), 250);
+      timeout = window.setTimeout(hide, 250);
     });
 }

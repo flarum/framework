@@ -40,7 +40,7 @@ afterEach(() => {
 function showPost(contentHtml: string) {
   const post = pushPost(contentHtml);
   post.freshness = new Date();
-  m.mount(root, { view: () => m(CommentPost as any, { post }) });
+  m.mount(root, { view: () => m(CommentPost, { post }) });
 
   return post;
 }
@@ -51,7 +51,7 @@ function point(type: string, element: Element | null, pointerType = 'mouse') {
   element?.dispatchEvent(event);
 }
 
-const mentionElement = () => root.querySelector('.UserMention');
+const mentionElement = (id?: string) => root.querySelector(id ? `.UserMention[data-id="${id}"]` : '.UserMention');
 const card = () => document.querySelector('.UserMentionCard');
 
 async function hover(pointerType?: string) {
@@ -139,7 +139,90 @@ describe('hovering over a mention of a user', () => {
     expect(card()).toBeNull();
   });
 
-  test('removes the card when the post is redrawn or removed', async () => {
+  test('requests a user whose groups were left out', async () => {
+    const { relationships, ...withoutGroups } = payload('13');
+    app.store.pushObject(withoutGroups);
+    request.mockResolvedValue({ data: payload('13') });
+    showPost(mention('13'));
+
+    await hover();
+    expect(card()?.textContent).toContain('User 13');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps the same card when the pointer returns to its mention', async () => {
+    app.store.pushObject(payload('10'));
+    showPost(mention('10'));
+    await hover();
+    const shown = card();
+
+    point('pointerout', mentionElement());
+    point('pointerover', shown);
+    point('pointerout', shown);
+    await hover();
+    expect(card()).toBe(shown);
+  });
+
+  test('drops the card of the mention the pointer came from', async () => {
+    let respond!: (value: unknown) => void;
+    request.mockReturnValue(new Promise((resolve) => (respond = resolve)) as any);
+    app.store.pushObject(payload('10'));
+    showPost(mention('14') + mention('10'));
+
+    await hover();
+    point('pointerout', mentionElement('14'));
+    point('pointerover', mentionElement('10'));
+    respond({ data: payload('14') });
+    await jest.advanceTimersByTimeAsync(499);
+    m.redraw.sync();
+    expect(card()).toBeNull();
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(card()?.textContent).toContain('User 10');
+
+    point('pointerout', mentionElement('10'));
+    point('pointerover', mentionElement('14'));
+    expect(card()).toBeNull();
+  });
+
+  test('closes on Escape, and leaves the key alone without a card', async () => {
+    const onkeydown = jest.fn();
+    document.body.addEventListener('keydown', onkeydown);
+    const escape = () => root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    app.store.pushObject(payload('10'));
+    showPost(mention('10'));
+    await hover();
+
+    escape();
+    expect(card()).toBeNull();
+    expect(onkeydown).not.toHaveBeenCalled();
+
+    escape();
+    expect(onkeydown).toHaveBeenCalledTimes(1);
+    document.body.removeEventListener('keydown', onkeydown);
+  });
+
+  test('leaves the card of the post author closed', async () => {
+    app.store.pushObject(payload('10'));
+    showPost(mention('10'));
+    await hover();
+
+    card()!.querySelector('.UserCard')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await jest.advanceTimersByTimeAsync(500);
+    m.redraw.sync();
+    expect(root.querySelector('.UserCard')).toBeNull();
+  });
+
+  test('shows nothing in a preview of the composer', async () => {
+    app.store.pushObject(payload('10'));
+    showPost(mention('10'));
+    root.querySelector('.CommentPost')!.classList.add('editing');
+
+    await hover();
+    expect(card()).toBeNull();
+  });
+
+  test('removes the card when the post is redrawn', async () => {
     app.store.pushObject(payload('10'));
     const post = showPost(mention('10'));
 
@@ -148,6 +231,18 @@ describe('hovering over a mention of a user', () => {
 
     post.pushAttributes({ contentHtml: '<p>Edited</p>' });
     post.freshness = new Date(post.freshness.getTime() + 1000);
+    m.redraw.sync();
+    expect(card()).toBeNull();
+  });
+
+  test('removes the card when the post is removed', async () => {
+    app.store.pushObject(payload('10'));
+    showPost(mention('10'));
+
+    await hover();
+    expect(card()).not.toBeNull();
+
+    m.mount(root, null);
     m.redraw.sync();
     expect(card()).toBeNull();
   });
