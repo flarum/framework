@@ -31,6 +31,11 @@ class SendTriggerJob extends Job
     ) {
         parent::__construct();
 
+        // A guest has no row for a worker to restore them from, and no channel of their own.
+        if ($this->actor?->isGuest()) {
+            $this->actor = null;
+        }
+
         $this->originSocket = $originSocket ?? OriginSocket::current();
     }
 
