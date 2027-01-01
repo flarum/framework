@@ -68,6 +68,11 @@ export default class PostStreamState {
      */
     forceUpdateScrubber: boolean;
     loadPromise: Promise<void> | null;
+    /**
+     * How many jumps have been made, so that one still loading can tell that
+     * another has replaced it.
+     */
+    protected jumpCount: number;
     loadNext: () => void;
     loadPrevious: () => void;
     constructor(discussion: Discussion, includedPosts?: Post[]);
@@ -116,9 +121,9 @@ export default class PostStreamState {
      */
     protected loadFailed(): void;
     /**
-     * Clear the stream and load posts near a certain number. Returns a promise.
-     * If the post with the given number is already loaded, the promise will be
-     * resolved immediately.
+     * Load posts near a certain number and show them in place of the stream's
+     * current ones. Returns a promise. If the post with the given number is already
+     * loaded, the promise will be resolved immediately.
      */
     loadNearNumber(number: number): Promise<void>;
     /**
@@ -127,6 +132,12 @@ export default class PostStreamState {
      * index is already loaded, the promise will be resolved immediately.
      */
     loadNearIndex(index: number): Promise<void>;
+    /**
+     * Show a jump's posts once they load. If another jump has replaced it by
+     * then, the stream is the newer one's: neither the posts nor a failure to
+     * load them may change it.
+     */
+    protected showForJump(jump: number, loading: Promise<Post[]>): Promise<void>;
     /**
      * The index the loaded window will start at once `_loadNext()` has unloaded
      * the page two pages back.
