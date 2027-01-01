@@ -99,6 +99,11 @@ return [
             return $endpoint->eagerLoadWhenIncluded(['discussion' => ['discussion.tags']]);
         }),
 
+    (new Extend\ApiResource(Resource\NotificationResource::class))
+        ->endpoint(Endpoint\Index::class, function (Endpoint\Index $endpoint) {
+            return $endpoint->beforeSerialization((new Api\LoadNotificationDiscussionTags())(...));
+        }),
+
     (new Extend\Conditional())
         ->whenExtensionEnabled('flarum-flags', fn (): array => [
             (new Extend\ApiResource(FlagResource::class))
