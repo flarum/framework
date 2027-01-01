@@ -60,7 +60,7 @@ export default function () {
 
       attrs.className = 'Button';
 
-      extend(attrs, 'onclick', () => this.dismissFlag());
+      extend(attrs, 'onclick', (result) => dismissOnceDone(this, result));
     });
 
     items.add('controls', <div className="ButtonGroup">{controls.toArray()}</div>);
@@ -113,4 +113,29 @@ export default function () {
       ];
     }
   };
+}
+
+/**
+ * Dismisses a post's flags once the action pressed in its flag bar is done: not when its handler
+ * resolves `false` (cancelled, or failed) or rejects. A handler that returns nothing counts as done.
+ */
+function dismissOnceDone(component, result) {
+  Promise.resolve(result).then((outcome) => {
+    if (outcome === false) return;
+
+    const post = component.attrs.post;
+
+    // A redraw during the hide request makes the flag bar reveal the post: collapse it again.
+    component.revealContent = false;
+
+    if (!post.exists) {
+      // The server deleted the flags along with the post, and can't find it to dismiss them.
+      post.pushData({ relationships: { flags: null } });
+    } else if (post.flags().length) {
+      // Approving may have removed them all already.
+      component.dismissFlag();
+    }
+
+    m.redraw();
+  });
 }

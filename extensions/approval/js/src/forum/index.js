@@ -90,8 +90,7 @@ app.initializers.add(
 ); // set initializer priority to run after reports
 
 /**
- * The update's response leaves out flags, and asking for them would bring back any the flag
- * bar dismisses at the same time, so drop the removed ones locally.
+ * The update's response leaves out flags, so drop the removed ones locally.
  */
 function forgetFlagsRemovedOnApproval(post) {
   const types = PostControls.flagTypesRemovedOnApproval;
