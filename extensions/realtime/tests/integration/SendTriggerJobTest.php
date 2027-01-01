@@ -11,16 +11,21 @@ namespace Flarum\Realtime\Tests\integration;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Likes\Event\PostWasLiked;
 use Flarum\Post\Event\Posted;
 use Flarum\Post\Post;
+use Flarum\Realtime\Extend\Realtime;
 use Flarum\Realtime\Push\Jobs\SendGeneratedPayloadJob;
 use Flarum\Realtime\Push\Jobs\SendTriggerJob;
 use Flarum\Realtime\Push\Payload\Generator;
 use Flarum\Tags\Tag;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\Guest;
 use Flarum\User\User;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Queue\NullQueue;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Pusher\Pusher;
 
@@ -175,6 +180,37 @@ class SendTriggerJobTest extends TestCase
 
         $this->assertSame(['1'], $this->trigger(postId: 7, connected: [1, 2, 3], actorId: null));
         $this->assertSame(['private-user=1'], $this->deliver(postId: 7, connected: [1, 2, 3], actorId: null));
+    }
+
+    /**
+     * The sync queue serialises a job and restores it as a worker does, and a
+     * guest has no row to be restored from.
+     */
+    #[Test]
+    #[DataProvider('eventsCausedByAGuest')]
+    public function what_a_guest_does_is_broadcast(string $event): void
+    {
+        $this->extend((new Realtime())->broadcastModelEvent(
+            PostWasLiked::class,
+            fn (PostWasLiked $event) => $event->post,
+            fn (PostWasLiked $event) => $event->user,
+        ));
+
+        $sent = [];
+        $this->app()->getContainer()->instance(Pusher::class, $this->pusher([1, 2], $sent));
+
+        $this->app()->getContainer()->make(Dispatcher::class)->dispatch(new $event(Post::query()->findOrFail(2), new Guest()));
+
+        $this->assertContains('private-user=1', $sent);
+        $this->assertContains('private-user=2', $sent);
+    }
+
+    public static function eventsCausedByAGuest(): array
+    {
+        return [
+            'listened to by realtime' => [Posted::class],
+            'registered by an extension' => [PostWasLiked::class],
+        ];
     }
 
     /**
