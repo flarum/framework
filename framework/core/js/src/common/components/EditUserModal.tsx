@@ -2,6 +2,7 @@ import app from '../../common/app';
 import FormModal, { IFormModalAttrs } from '../../common/components/FormModal';
 import Button from './Button';
 import GroupBadge from './GroupBadge';
+import LoadingIndicator from './LoadingIndicator';
 import Group from '../models/Group';
 import sortGroups from '../utils/sortGroups';
 import extractText from '../utils/extractText';
@@ -25,6 +26,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
   protected password!: Stream<string>;
   protected groups: Record<string, Stream<boolean>> = {};
   protected availableGroups: Group[] = [];
+  protected loadingGroups: boolean = false;
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
@@ -38,13 +40,36 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
     this.clearEmailBounce = Stream(false as boolean);
     this.password = Stream(user.password() || '');
 
-    const userGroups = user.groups() || [];
+    if (user.groups()) {
+      this.setGroups();
+    } else {
+      this.loadGroups();
+    }
+  }
+
+  protected setGroups(): void {
+    const userGroups = this.attrs.user.groups() || [];
 
     this.availableGroups = sortGroups(app.store.all<Group>('groups').filter((group) => ![Group.GUEST_ID, Group.MEMBER_ID].includes(group.id()!)));
 
     this.availableGroups.forEach((group) => {
       this.groups[group.id()!] = Stream(userGroups.includes(group));
     });
+  }
+
+  // A user can be in the store without their groups. Saving would then remove them from every group.
+  protected loadGroups(): Promise<void> {
+    this.loadingGroups = true;
+
+    return app.store.find<User>('users', this.attrs.user.id()!).then(
+      () => {
+        this.setGroups();
+        this.loadingGroups = false;
+        m.redraw.sync();
+        if (!this.isDismissed()) this.onready();
+      },
+      () => this.hide()
+    );
   }
 
   className() {
@@ -56,6 +81,14 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
   }
 
   content() {
+    if (this.loadingGroups) {
+      return (
+        <div className="Modal-body">
+          <LoadingIndicator />
+        </div>
+      );
+    }
+
     const fields = this.fields().toArray();
     return (
       <div className="Modal-body">
