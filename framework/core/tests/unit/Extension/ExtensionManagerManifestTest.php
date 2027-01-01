@@ -175,7 +175,7 @@ class ExtensionManagerManifestTest extends TestCase
     }
 
     /**
-     * Bisect writes the setting directly, then rebuilds caches in the same process.
+     * Bisect writes the setting directly.
      */
     #[Test]
     public function the_enabled_list_follows_direct_writes_to_the_setting(): void

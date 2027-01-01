@@ -10,6 +10,7 @@
 namespace Flarum\Tests\unit\Api\Middleware;
 
 use Flarum\Api\Middleware\AddAssetsRevisionHeader;
+use Flarum\Foundation\ErrorHandling\Reporter;
 use Flarum\Frontend\Compiler\AssetsRevision;
 use Flarum\Testing\unit\TestCase;
 use Illuminate\Contracts\Container\Container;
@@ -18,6 +19,7 @@ use Laminas\Diactoros\ServerRequest;
 use Mockery as m;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Server\RequestHandlerInterface;
+use RuntimeException;
 
 class AddAssetsRevisionHeaderTest extends TestCase
 {
@@ -57,5 +59,38 @@ class AddAssetsRevisionHeaderTest extends TestCase
 
         $this->assertSame(['rebuild', 'token'], $order, 'dirty assets must be rebuilt before the token is read');
         $this->assertSame('abc123', $response->getHeaderLine(AddAssetsRevisionHeader::HEADER_NAME));
+    }
+
+    /**
+     * Revisions may have been recorded for part of the rebuild, so the token
+     * would prompt a reload into assets that do not work.
+     */
+    #[Test]
+    public function a_failed_rebuild_is_reported_without_failing_the_request_or_stamping_a_token()
+    {
+        $error = new RuntimeException('does not compile');
+
+        $reporter = m::mock(Reporter::class);
+        $reporter->shouldReceive('report')->once()->with($error);
+
+        $container = m::mock(Container::class);
+        $container->shouldReceive('tagged')->with(Reporter::class)->andReturn([$reporter]);
+
+        $revision = m::mock(AssetsRevision::class);
+        $revision->shouldNotReceive('token');
+
+        $middleware = m::mock(
+            AddAssetsRevisionHeader::class.'[recompileDirtyAssets]',
+            [$container, $revision]
+        )->shouldAllowMockingProtectedMethods();
+        $middleware->shouldReceive('recompileDirtyAssets')->once()->andThrow($error);
+
+        $handler = m::mock(RequestHandlerInterface::class);
+        $handler->shouldReceive('handle')->once()->andReturn(new Response(status: 204));
+
+        $response = $middleware->process(new ServerRequest(), $handler);
+
+        $this->assertSame(204, $response->getStatusCode());
+        $this->assertFalse($response->hasHeader(AddAssetsRevisionHeader::HEADER_NAME));
     }
 }

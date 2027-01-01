@@ -13,8 +13,6 @@ use Closure;
 use Flarum\Foundation\Console\CacheClearCommand;
 use Flarum\Settings\SettingsRepositoryInterface;
 use RuntimeException;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\NullOutput;
 
 class Bisect
 {
@@ -139,12 +137,12 @@ class Bisect
         $this->settings->set('extensions_enabled', json_encode($this->state->ids));
         $this->settings->set('maintenance_mode', 'none');
         $this->state->end();
-        $this->cacheClear->run(new ArrayInput([]), new NullOutput());
+        $this->cacheClear->clearWithoutRebuilding();
     }
 
     protected function rotateExtensions(array $enabled): void
     {
         $this->settings->set('extensions_enabled', json_encode($enabled));
-        $this->cacheClear->run(new ArrayInput([]), new NullOutput());
+        $this->cacheClear->clearWithoutRebuilding();
     }
 }

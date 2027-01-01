@@ -95,13 +95,7 @@ class CacheClearCommand extends AbstractCommand
 
         $report->cleared('cache store');
 
-        foreach (['formatter', 'less', 'locale', 'views'] as $dir) {
-            $files = glob($this->paths->storage.'/'.$dir.'/*') ?: [];
-
-            // Another process may delete a listed file first: a concurrent
-            // clear, or a write renaming its temporary file into place.
-            $report->cleared($dir, count(array_filter($files, fn (string $file) => @unlink($file))));
-        }
+        $this->clearFiles($report);
 
         $this->events->dispatch(new ClearingCache);
 
@@ -121,6 +115,38 @@ class CacheClearCommand extends AbstractCommand
         }
 
         return $report;
+    }
+
+    /**
+     * Empty the caches, and leave the rebuild to the next request.
+     *
+     * For a process that has just changed which extensions are enabled: it is
+     * still running the ones it booted with, so anything it built would be
+     * built from those, and recorded as up to date.
+     *
+     * @internal
+     */
+    public function clearWithoutRebuilding(): void
+    {
+        // Not left to the store: failing to empty it must not keep the formatter.
+        $this->formatter->flush();
+
+        $this->cache->flush();
+
+        $this->clearFiles(new CacheClearReport);
+
+        $this->events->dispatch(new ClearingCache);
+    }
+
+    protected function clearFiles(CacheClearReport $report): void
+    {
+        foreach (['formatter', 'less', 'locale', 'views'] as $dir) {
+            $files = glob($this->paths->storage.'/'.$dir.'/*') ?: [];
+
+            // Another process may delete a listed file first: a concurrent
+            // clear, or a write renaming its temporary file into place.
+            $report->cleared($dir, count(array_filter($files, fn (string $file) => @unlink($file))));
+        }
     }
 
     protected function render(CacheClearReport $report): void
