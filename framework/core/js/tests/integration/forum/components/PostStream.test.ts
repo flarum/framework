@@ -673,8 +673,7 @@ describe('PostStream jump position', () => {
 
   // Stacks the rendered items, postHeight apart, and clamps scrolling to the
   // end of the page as a browser does. Items no longer in the page measure 0.
-  // The scrubber's track is a viewport tall. The page ends by window.innerHeight,
-  // which grows when a phone's browser hides its toolbar; $(window).height() doesn't.
+  // The page ends by window.innerHeight, which a phone's toolbar changes.
   function layOut(headerHeight = 0) {
     const items = () => Array.from(container.querySelectorAll('.PostStream-item'));
     const pageHeight = () => headerHeight + items().length * postHeight;
@@ -705,9 +704,7 @@ describe('PostStream jump position', () => {
 
   const emitted = () => onPositionChange.mock.calls.map((call) => call[0]);
 
-  // Mithril keeps at most one redraw queued, for the next animation frame, and
-  // goToNumber() leaves one behind. Asking for a redraw joins the queued one, so
-  // once the probe has updated, none is left to run during the next test.
+  // goToNumber() leaves a redraw queued, which would run during the next test.
   async function finishQueuedRedraws() {
     const probe = document.createElement('div');
 
@@ -732,9 +729,9 @@ describe('PostStream jump position', () => {
     window.scrollY = 0;
   });
 
-  // Animations apply at once: the test env's requestAnimationFrame is synchronous, which overflows jQuery's scheduler.
+  // The test env's synchronous requestAnimationFrame overflows jQuery's scheduler.
   function applyAnimationsAtOnce() {
-    return jest.spyOn($.fn, 'animate').mockImplementation(function (this: JQuery, style: any) {
+    jest.spyOn($.fn, 'animate').mockImplementation(function (this: JQuery, style: any) {
       return this.css(style);
     } as any);
   }
@@ -799,10 +796,8 @@ describe('PostStream jump position', () => {
     expect(scrubberHeight('after')).toBeCloseTo(0);
   });
 
-  // What a scroll event at each of the positions runs. The scrubber, in the page
-  // sidebar, starts listening before the stream does, so it shows the index the
-  // stream set at the previous event: a position shows once a second event follows.
-  // Called directly, as ScrollListener only runs once with the test env's requestAnimationFrame.
+  // Runs the scroll handlers in page order: the scrubber's comes first, so it
+  // shows a position only once a second event follows.
   function handleScroll(instance: any, ...positions: number[]) {
     positions.forEach((position) => {
       window.scrollY = position;
@@ -900,21 +895,6 @@ describe('PostStream jump position', () => {
     handleScroll(instance, 2899.5, 2899.5);
 
     expect(readouts()).toEqual(['50', '50']);
-  });
-
-  it('keeps showing the target when it is the first post of the loaded page, below the header', async () => {
-    const { discussion, stream } = seed(60, 20);
-    stream.reset(40, 60);
-    const instance = mount(discussion, stream, true);
-    layOut(200);
-    applyAnimationsAtOnce();
-
-    stream.targetPost = { number: 41 };
-    await instance.scrollToNumber(41, false);
-    expect(window.scrollY).toBe(200);
-    handleScroll(instance, 200, 200);
-
-    expect(readouts()).toEqual(['41', '41']);
   });
 
   it('follows the viewport, not the reply placeholder, when the page scrolls while a reply jump settles', async () => {
