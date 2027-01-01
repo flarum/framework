@@ -860,6 +860,27 @@ describe('PostStream jump position', () => {
     expect(emitted().pop()).toBe(60);
   });
 
+  it('keeps showing and naming the target at the end of the page when pinch zoom shrinks window.innerHeight', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 60);
+    const end = pageEnd();
+
+    window.innerHeight = viewport / 2;
+    handleScroll(instance, end, end);
+    instance.endSettling();
+
+    expect(readouts()).toEqual(['60', '60']);
+    expect(emitted().pop()).toBe(60);
+  });
+
+  it('skips a post with less than a pixel left in the viewport once the jump has settled', async () => {
+    const instance = await jumpWithEarlyRedraws(60, 50);
+
+    instance.endSettling();
+    handleScroll(instance, 899.5, 899.5);
+
+    expect(readouts()).toEqual(['50', '50']);
+  });
+
   it('keeps showing the target when a layout shift moves it and the browser rounds the scroll position', async () => {
     const instance = await jumpWithEarlyRedraws(60, 50);
 
