@@ -652,7 +652,7 @@ export default class PostStream extends Component {
    */
   scrollToItem($item, animate, force, reply) {
     const $container = $('html, body').stop(true);
-    let index = $item.data('index');
+    const index = $item.data('index');
 
     if ($item.length) {
       const itemTop = $item.offset().top - this.getMarginTop();
@@ -687,16 +687,10 @@ export default class PostStream extends Component {
     this.stream.forceUpdateScrubber = true;
 
     return Promise.all([$container.promise(), this.stream.loadPromise]).then(() => {
-      // A redraw during the load may have used up the flag. The scrubber updates
-      // in a microtask, so after the final index is set below.
-      this.stream.forceUpdateScrubber = true;
       m.redraw.sync();
 
       // The stream was removed while the jump was under way.
       if (!this.element.isConnected) return;
-
-      // A post that wasn't rendered when the jump started may have rendered during the load.
-      if (index === undefined && !reply) index = this.$(`.PostStream-item[data-number=${this.stream.targetPost?.number}]`).data('index');
 
       // Rendering post contents will probably throw off our position.
       // To counter this, we'll scroll either:
