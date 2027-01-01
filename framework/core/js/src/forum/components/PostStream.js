@@ -295,7 +295,7 @@ export default class PostStream extends Component {
     if (this.stream.paused || this.stream.pagesLoading) return;
 
     this.updateScrubber(top);
-    if (this.settling) this.keepScrubberOnTarget(top);
+    if (this.isTargetBelowPageEnd(top)) this.stream.index = this.$settlingTargetItem().data('index') + 1;
 
     this.loadPostsIfNeeded(top, this.scrollDirection);
 
@@ -400,8 +400,8 @@ export default class PostStream extends Component {
 
       // If this item is above the top of the viewport, skip to the next
       // one. If it's below the bottom of the viewport, break out of the
-      // loop.
-      if (top + height < viewportTop) {
+      // loop. Scroll positions can be rounded, so a pixel left doesn't count.
+      if (top + height <= viewportTop + 1) {
         return true;
       }
       if (top > viewportTop + viewportHeight) {
@@ -436,26 +436,6 @@ export default class PostStream extends Component {
     this.stream.index = indexFromViewPort !== null ? indexFromViewPort + 1 : this.stream.count();
     this.stream.visible = visible;
     if (period) this.stream.description = app.translator.formatDateTime(dayjs(period), 'core.lib.datetime_formats.scrubber');
-  }
-
-  /**
-   * Have the scrubber name the settling target rather than the first post in
-   * the viewport, which differs when the page ends before the target could
-   * reach the top. Once the page is no longer on the target, such as when the
-   * reader drags the browser's scrollbar, the scrubber follows the viewport.
-   * It always does for the reply placeholder, whose index is past the last post.
-   *
-   * @param {number} top
-   */
-  keepScrubberOnTarget(top) {
-    const $item = this.$settlingTargetItem();
-
-    if (!$item?.length || this.settlingTarget.reply) return;
-
-    // Safari on iOS can briefly report the target's own position even when it is beyond the end of the page.
-    const isOnTarget = Math.abs(top - this.targetScrollTop($item)) <= 1;
-
-    if (isOnTarget || this.isTargetBelowPageEnd(top)) this.stream.index = $item.data('index') + 1;
   }
 
   /**
@@ -823,8 +803,10 @@ export default class PostStream extends Component {
 
     const $item = this.$settlingTargetItem();
 
-    // Not $(window).height(), which stays the same when a phone's browser hides its toolbar.
-    return !!$item?.length && top >= $(document).height() - window.innerHeight - 1 && top < this.targetScrollTop($item) - 1;
+    // On phones, only innerHeight grows when the browser hides its toolbar, and only it shrinks on pinch zoom.
+    const viewportHeight = Math.max($(window).height(), window.innerHeight);
+
+    return !!$item?.length && top >= $(document).height() - viewportHeight - 1 && top < this.targetScrollTop($item) - 1;
   }
 
   /**
