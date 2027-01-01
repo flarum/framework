@@ -10,10 +10,10 @@
 namespace Flarum\Mentions\tests\integration\api\NotificationsTest;
 
 use Carbon\Carbon;
-use Flarum\Extend;
-use Flarum\Mail\Event\EmailSendFailed;
 use Flarum\Discussion\Discussion;
+use Flarum\Extend;
 use Flarum\Group\Group;
+use Flarum\Mail\Event\EmailSendFailed;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
