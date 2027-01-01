@@ -17,7 +17,13 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
     protected password: Stream<string>;
     protected groups: Record<string, Stream<boolean>>;
     protected availableGroups: Group[];
+    protected groupsKnown: boolean;
+    protected loadingUser: boolean;
+    protected shown: boolean;
     oninit(vnode: Mithril.Vnode<CustomAttrs, this>): void;
+    protected setFields(): void;
+    protected loadUser(): Promise<void>;
+    onready(): void;
     className(): string;
     title(): string | any[];
     content(): JSX.Element;
@@ -25,6 +31,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
     activate(): void;
     data(): SaveAttributes;
     onsubmit(e: SubmitEvent): void;
+    protected canEditGroups(): boolean;
     nonAdminEditingAdmin(): boolean;
     /**
      * @internal
