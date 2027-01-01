@@ -193,6 +193,7 @@
         "symfony/event-dispatcher": "^7.4",
         "symfony/http-client": "^7.4.27",
         "symfony/http-foundation": "^7.4.27",
+        "symfony/mailer": "^7.4.27 || ~8.1.15 || ^8.2.2",
         "symfony/mailgun-mailer": "^7.4.18",
         "symfony/mime": "^7.4.27",
         "symfony/polyfill-intl-messageformatter": "^1.27",
