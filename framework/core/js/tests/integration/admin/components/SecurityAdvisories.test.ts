@@ -84,17 +84,18 @@ describe('security advisories', () => {
   test('the settings page tells what was not checked', () => {
     const page = mq(BasicsPage, { tab: 'extensions' } as any);
 
-    expect(page).not.toContainRaw('security_advisories_unchecked');
+    expect(page.first('.SecurityAdvisoriesCheck').textContent).toContain('Last checked');
+    expect(page.first('.SecurityAdvisoriesCheck').textContent).not.toContain("didn't cover");
 
     app.data.securityAdvisories.unchecked = ['acme/bar', 'acme/gone'];
     page.redraw();
 
-    expect(page.first('.SecurityAdvisoriesCheck').textContent).toMatch(/unchecked|Bar, acme\/gone/);
+    expect(page.first('.SecurityAdvisoriesCheck').textContent).toContain("It didn't cover the installed versions of Bar and acme/gone.");
 
     app.data.securityAdvisories.checkedAt = null;
     page.redraw();
 
-    expect(page.first('.SecurityAdvisoriesCheck').textContent).toMatch(/never_checked|Not checked yet/);
+    expect(page.first('.SecurityAdvisoriesCheck').textContent).toContain('Not checked yet.');
   });
 
   test('checking by hand updates them', async () => {
@@ -104,7 +105,7 @@ describe('security advisories', () => {
 
     expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', url: expect.stringMatching(/\/extensions\/advisories\/sync$/) }));
     expect(app.data.securityAdvisories).toEqual(status);
-    expect(page.first('.SecurityAdvisoriesCheck-message').textContent).toMatch(/sync_success|1 security advisory/);
+    expect(page.first('.SecurityAdvisoriesCheck-message').textContent).toBe('1 security advisory affects this forum. View it on the dashboard.');
   });
 
   test('a failed check keeps what was found before', async () => {
@@ -113,12 +114,18 @@ describe('security advisories', () => {
     const page = await check();
 
     expect(app.data.securityAdvisories).toBe(before);
-    expect(page.first('.SecurityAdvisoriesCheck-message').textContent).toMatch(/sync_error|Failed/);
+    expect(page.first('.SecurityAdvisoriesCheck-message').textContent).toBe('Failed to fetch the security advisories. Please try again later.');
   });
 
-  test('admin search finds the setting', () => {
-    const setting = app.registry.getSettings('core-basics')!.find((entry) => entry.setting === 'security-advisories');
+  test('admin search can find each setting', () => {
+    const labels = app.registry.getSettings('core-basics')!.map((entry) => extractText((entry as any).label));
 
-    expect(extractText((setting as any).label)).toMatch(/security_advisories_heading|Security Advisories/);
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        'Security Advisories',
+        'Check for security advisories every day',
+        'Email admins when a new security advisory is found during the daily check',
+      ])
+    );
   });
 });

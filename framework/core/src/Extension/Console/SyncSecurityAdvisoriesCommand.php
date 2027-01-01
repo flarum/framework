@@ -44,7 +44,7 @@ class SyncSecurityAdvisoriesCommand extends Command
         }
 
         if ($status['unchecked'] !== []) {
-            $this->warn('Not checked, as Packagist has no data on them or they are development versions: '.implode(', ', $status['unchecked']));
+            $this->warn('Not covered, as Packagist has no data on them or they are development versions: '.implode(', ', $status['unchecked']));
         }
 
         return self::SUCCESS;

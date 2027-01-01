@@ -12,6 +12,7 @@ namespace Flarum\Tests\integration\extension;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Extension\SecurityAdvisoriesFetcher;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\Mail\DriverInterface;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\integration\ConsoleTestCase;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
@@ -44,6 +45,9 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
     {
         $container = $this->app()->getContainer();
 
+        $mail = $this->createStub(DriverInterface::class);
+        $mail->method('canSend')->willReturn(true);
+
         $container->instance(SecurityAdvisoriesFetcher::class, new SecurityAdvisoriesFetcher(
             $container->make(ExtensionManager::class),
             $container->make(SettingsRepositoryInterface::class),
@@ -51,6 +55,7 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
             $container->make(Queue::class),
             $container->make(TranslatorInterface::class),
             new NullLogger(),
+            $mail,
         ));
     }
 
@@ -156,7 +161,46 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
         $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
         $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
 
-        $this->assertSame(['admin@machine.local', 'third@machine.local'], $sent);
+        $this->assertEqualsCanonicalizing(['admin@machine.local', 'third@machine.local'], $sent);
+    }
+
+    #[Test]
+    public function when_nobody_can_be_emailed_it_is_tried_again(): void
+    {
+        $this->setting(SecurityAdvisoriesFetcher::NOTIFY_ADMINS_SETTING, '1');
+        $this->packagistAnswers($this->coreAdvisory(), $this->coreAdvisory(), $this->coreAdvisory());
+
+        $reachable = false;
+        $sent = [];
+        $this->app()->getContainer()->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$reachable, &$sent): void {
+            if (! $reachable) {
+                throw new TransportException('mail server unreachable');
+            }
+
+            $sent[] = $event->message->getTo()[0]->getAddress();
+        });
+
+        $output = $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
+        $this->assertStringContainsString('mail server unreachable', $output);
+
+        $reachable = true;
+        $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
+        $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
+
+        $this->assertSame(['admin@machine.local'], $sent);
+    }
+
+    #[Test]
+    public function without_a_confirmed_admin_it_waits_for_one(): void
+    {
+        $this->setting(SecurityAdvisoriesFetcher::NOTIFY_ADMINS_SETTING, '1');
+        $this->packagistAnswers($this->coreAdvisory());
+
+        User::query()->whereKey(1)->update(['is_email_confirmed' => false]);
+
+        $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
+
+        $this->assertNull($this->app()->getContainer()->make(SettingsRepositoryInterface::class)->get(SecurityAdvisoriesFetcher::NOTIFIED_KEY));
     }
 
     #[Test]

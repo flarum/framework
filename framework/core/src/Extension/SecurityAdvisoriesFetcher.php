@@ -15,6 +15,7 @@ use Composer\Semver\VersionParser;
 use Flarum\Foundation\Application;
 use Flarum\Group\Group;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\Mail\DriverInterface;
 use Flarum\Mail\Job\SendInformationalEmailJob;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
@@ -48,6 +49,7 @@ class SecurityAdvisoriesFetcher
         protected Queue $queue,
         protected TranslatorInterface $translator,
         protected LoggerInterface $logger,
+        protected DriverInterface $mail,
     ) {
     }
 
@@ -71,7 +73,7 @@ class SecurityAdvisoriesFetcher
 
         $this->settings->set(self::SETTINGS_KEY, json_encode([
             'checkedAt' => Carbon::now()->toIso8601String(),
-            'packages' => array_keys($fetched),
+            'packages' => array_intersect_key($versions, $fetched),
             'advisories' => $advisories,
         ]));
 
@@ -79,11 +81,9 @@ class SecurityAdvisoriesFetcher
             $notified = $this->stored(self::NOTIFIED_KEY);
             $new = array_values(array_filter($advisories, fn (array $advisory): bool => ! in_array($advisory['id'], $notified, true)));
 
-            if ($new !== []) {
-                $this->notifyAdmins($new);
+            if ($new === [] || ($this->mail->canSend() && $this->notifyAdmins($new))) {
+                $this->settings->set(self::NOTIFIED_KEY, json_encode(array_column($advisories, 'id')));
             }
-
-            $this->settings->set(self::NOTIFIED_KEY, json_encode(array_column($advisories, 'id')));
         }
 
         return $this->status();
@@ -107,7 +107,7 @@ class SecurityAdvisoriesFetcher
             'checkedAt' => $stored['checkedAt'],
             // Compared again, so an advisory is gone as soon as its package is updated.
             'advisories' => $this->affecting($versions, $stored['advisories']),
-            'unchecked' => array_values(array_diff($installed, array_intersect($stored['packages'], array_keys($versions)))),
+            'unchecked' => array_values(array_diff($installed, array_keys(array_intersect_assoc($stored['packages'], $versions)))),
         ];
     }
 
@@ -228,8 +228,9 @@ class SecurityAdvisoriesFetcher
 
     /**
      * @param list<Advisory> $advisories
+     * @return bool Whether any admin was notified.
      */
-    protected function notifyAdmins(array $advisories): void
+    protected function notifyAdmins(array $advisories): bool
     {
         $admins = User::whereHas('groups', function ($q): void {
             $q->where('id', Group::ADMINISTRATOR_ID);
@@ -280,6 +281,8 @@ class SecurityAdvisoriesFetcher
         if ($failure && ! $notified) {
             throw $failure;
         }
+
+        return $notified;
     }
 
     protected function stored(string $key): array

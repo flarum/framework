@@ -275,14 +275,14 @@ core:
       abandoned_extensions_sync_error: Failed to fetch the abandoned extensions list. Please try again later.
       abandoned_extensions_notify_admins_label: Email admins when a newly abandoned extension is detected during the weekly check
       security_advisories_heading: Security Advisories
-      security_advisories_text: "Asks Packagist whether the installed versions of Flarum and its extensions have known <a>security vulnerabilities</a>, and shows them on the dashboard. Only the names of extensions installed from Packagist are sent to it."
+      security_advisories_text: "Asks Packagist whether the installed versions of Flarum and its extensions have known <a>security vulnerabilities</a>, and shows them on the dashboard. Only the names of extensions installed from Packagist are sent to it. Others can't be checked, and neither can development versions."
       security_advisories_sync_button: Check Now
       security_advisories_sync_success: "{count, plural, =0 {No known security advisories for the versions that were checked.} one {# security advisory affects this forum. <a>View it on the dashboard.</a>} other {# security advisories affect this forum. <a>View them on the dashboard.</a>}}"
       security_advisories_sync_error: Failed to fetch the security advisories. Please try again later.
       security_advisories_never_checked: Not checked yet.
       security_advisories_last_checked: "Last checked {time}."
-      security_advisories_unchecked: "Not included, as Packagist has no data on them or they are development versions: {packages}."
-      security_advisories_daily_label: Check every day
+      security_advisories_unchecked: "It didn't cover the installed versions of {packages}."
+      security_advisories_daily_label: Check for security advisories every day
       security_advisories_daily_help: The daily check needs the scheduler.
       security_advisories_notify_admins_label: Email admins when a new security advisory is found during the daily check
 

@@ -3,6 +3,7 @@ import Component, { type ComponentAttrs } from '../../common/Component';
 import Button from '../../common/components/Button';
 import Link from '../../common/components/Link';
 import humanTime from '../../common/helpers/humanTime';
+import punctuateSeries from '../../common/helpers/punctuateSeries';
 import type Mithril from 'mithril';
 import type { SecurityAdvisoriesStatus } from '../AdminApplication';
 import packageTitle from '../utils/packageTitle';
@@ -42,7 +43,7 @@ export default class SecurityAdvisoriesCheck<CustomAttrs extends ComponentAttrs 
       app.translator.trans('core.admin.basics.security_advisories_last_checked', { time: humanTime(new Date(checkedAt)) }),
       !!unchecked.length && [
         ' ',
-        app.translator.trans('core.admin.basics.security_advisories_unchecked', { packages: unchecked.map(packageTitle).join(', ') }),
+        app.translator.trans('core.admin.basics.security_advisories_unchecked', { packages: punctuateSeries(unchecked.map(packageTitle)) }),
       ],
     ];
   }

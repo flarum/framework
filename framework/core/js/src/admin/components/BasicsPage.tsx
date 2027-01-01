@@ -294,34 +294,34 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
       'abandoned-extensions'
     );
 
-    app.registry.registerSetting(
-      Object.assign(
-        function (this: AdminPage) {
-          return (
-            <>
-              <SecurityAdvisoriesCheck />
-              {this.buildSettingComponent({
-                type: 'switch',
-                setting: 'flarum-core.check_security_advisories_daily',
-                label: app.translator.trans('core.admin.basics.security_advisories_daily_label'),
-                help: app.translator.trans('core.admin.basics.security_advisories_daily_help'),
-              })}
-              {this.buildSettingComponent({
-                type: 'switch',
-                setting: 'flarum-core.notify_admins_on_security_advisories',
-                label: app.translator.trans('core.admin.basics.security_advisories_notify_admins_label'),
-              })}
-            </>
-          );
-        },
-        {
+    app.registry
+      .registerSetting(
+        Object.assign(() => <SecurityAdvisoriesCheck />, {
           section: 'extensions',
           label: app.translator.trans('core.admin.basics.security_advisories_heading'),
           help: app.translator.trans('core.admin.basics.security_advisories_text', { a: <span /> }),
-        }
-      ),
-      -20,
-      'security-advisories'
-    );
+        }),
+        -20,
+        'security-advisories'
+      )
+      .registerSetting(
+        {
+          type: 'switch',
+          setting: 'flarum-core.check_security_advisories_daily',
+          section: 'extensions',
+          label: app.translator.trans('core.admin.basics.security_advisories_daily_label'),
+          help: app.translator.trans('core.admin.basics.security_advisories_daily_help'),
+        },
+        -21
+      )
+      .registerSetting(
+        {
+          type: 'switch',
+          setting: 'flarum-core.notify_admins_on_security_advisories',
+          section: 'extensions',
+          label: app.translator.trans('core.admin.basics.security_advisories_notify_admins_label'),
+        },
+        -22
+      );
   }
 }

@@ -13,6 +13,7 @@ use Flarum\Extension\Extension;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Extension\SecurityAdvisoriesFetcher;
 use Flarum\Locale\TranslatorInterface;
+use Flarum\Mail\DriverInterface;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\Testing\unit\TestCase;
 use GuzzleHttp\Client;
@@ -29,6 +30,8 @@ use RuntimeException;
 class SecurityAdvisoriesFetcherTest extends TestCase
 {
     private SettingsRepositoryInterface $settings;
+
+    private bool $canSend = true;
 
     /** @var array<array{request: \Psr\Http\Message\RequestInterface}> */
     private array $requests = [];
@@ -92,6 +95,9 @@ class SecurityAdvisoriesFetcherTest extends TestCase
         $manager = $this->createStub(ExtensionManager::class);
         $manager->method('getExtensions')->willReturn(new Collection($extensions));
 
+        $mail = $this->createStub(DriverInterface::class);
+        $mail->method('canSend')->willReturnCallback(fn (): bool => $this->canSend);
+
         $handler = HandlerStack::create(new MockHandler($responses));
         $handler->push(Middleware::history($this->requests));
 
@@ -102,6 +108,7 @@ class SecurityAdvisoriesFetcherTest extends TestCase
             $this->createStub(Queue::class),
             $this->createStub(TranslatorInterface::class),
             $logger ?? $this->createStub(LoggerInterface::class),
+            $mail,
         );
     }
 
@@ -188,9 +195,10 @@ class SecurityAdvisoriesFetcherTest extends TestCase
         $this->assertNotNull($status['checkedAt']);
         $this->assertSame(['acme/unknown', 'acme/private', 'acme/dev'], $status['unchecked']);
 
+        $extensions[0] = $this->extension('acme/known', '0.9.0');
         $extensions[] = $this->extension('acme/new', '1.0.0');
 
-        $this->assertContains('acme/new', $this->fetcher($extensions)->status()['unchecked']);
+        $this->assertSame(['acme/known', 'acme/unknown', 'acme/private', 'acme/dev', 'acme/new'], $this->fetcher($extensions)->status()['unchecked']);
     }
 
     #[Test]
@@ -232,13 +240,8 @@ class SecurityAdvisoriesFetcherTest extends TestCase
 
         $fetcher->sync();
 
-        foreach (range(1, 2) as $attempt) {
-            try {
-                $fetcher->sync();
-                $this->fail('The failed fetch should be rethrown.');
-            } catch (RuntimeException) {
-            }
-        }
+        $this->assertSame('Could not fetch security advisories', explode(':', $this->failure(fn () => $fetcher->sync()))[0]);
+        $this->assertSame('Security advisories returned invalid JSON.', $this->failure(fn () => $fetcher->sync()));
 
         $this->assertSame(['a'], array_column($fetcher->status()['advisories'], 'id'));
     }
@@ -288,15 +291,38 @@ class SecurityAdvisoriesFetcherTest extends TestCase
         $fetcher = $this->fetcher([$this->extension('acme/foo', '1.0.0')], [$response, $response]);
         $fetcher->failNextNotification = true;
 
-        try {
-            $fetcher->sync(true);
-            $this->fail('The failed notification should be rethrown.');
-        } catch (RuntimeException) {
-        }
+        $this->assertSame('mail server unreachable', $this->failure(fn () => $fetcher->sync(true)));
 
         $fetcher->sync(true);
 
         $this->assertSame([['a'], ['a']], $fetcher->notified);
+    }
+
+    #[Test]
+    public function admins_are_notified_once_mail_can_be_sent(): void
+    {
+        $this->settings->set(SecurityAdvisoriesFetcher::NOTIFY_ADMINS_SETTING, '1');
+        $response = $this->response(['acme/foo' => [$this->advisory('a', '<2')]]);
+        $fetcher = $this->fetcher([$this->extension('acme/foo', '1.0.0')], [$response, $response]);
+
+        $this->canSend = false;
+        $fetcher->sync(true);
+        $this->assertSame([], $fetcher->notified);
+
+        $this->canSend = true;
+        $fetcher->sync(true);
+        $this->assertSame([['a']], $fetcher->notified);
+    }
+
+    private function failure(callable $run): ?string
+    {
+        try {
+            $run();
+        } catch (RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        return null;
     }
 }
 
@@ -307,7 +333,7 @@ class RecordingSecurityAdvisoriesFetcher extends SecurityAdvisoriesFetcher
 
     public bool $failNextNotification = false;
 
-    protected function notifyAdmins(array $advisories): void
+    protected function notifyAdmins(array $advisories): bool
     {
         $this->notified[] = array_column($advisories, 'id');
 
@@ -316,5 +342,7 @@ class RecordingSecurityAdvisoriesFetcher extends SecurityAdvisoriesFetcher
 
             throw new RuntimeException('mail server unreachable');
         }
+
+        return true;
     }
 }
