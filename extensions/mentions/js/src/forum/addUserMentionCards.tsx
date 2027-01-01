@@ -9,7 +9,6 @@ const mentions = '.CommentPost:not(.editing) .Post-body .UserMention[data-id]';
 const requested = new Set<string>();
 
 function loadUser(id: string) {
-  // A user from a payload that left out their groups would have no badges.
   if (app.store.getById<User>('users', id)?.groups() || requested.has(id)) return;
 
   requested.add(id);
@@ -38,7 +37,8 @@ export default function addUserMentionCards() {
       // The post may have been redrawn, or the page left, since the card was shown.
       const user = mention?.isConnected && app.store.getById<User>('users', mention.dataset.id!);
 
-      return user && <UserMentionCard user={user} mention={mention} onclose={hide} />;
+      // Without their groups, core's Edit User dialog would save them as having none.
+      return user && user.groups() && <UserMentionCard user={user} mention={mention} onclose={hide} />;
     },
   };
 

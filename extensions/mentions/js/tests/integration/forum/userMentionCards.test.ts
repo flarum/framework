@@ -139,15 +139,27 @@ describe('hovering over a mention of a user', () => {
     expect(card()).toBeNull();
   });
 
-  test('requests a user whose groups were left out', async () => {
+  test('waits for the groups of a user who came without them', async () => {
     const { relationships, ...withoutGroups } = payload('13');
+    let respond!: (value: unknown) => void;
     app.store.pushObject(withoutGroups);
-    request.mockResolvedValue({ data: payload('13') });
     showPost(mention('13'));
 
     await hover();
-    expect(card()?.textContent).toContain('User 13');
+    m.redraw.sync();
     expect(request).toHaveBeenCalledTimes(1);
+    expect(card()).toBeNull();
+    leave();
+
+    request.mockReturnValue(new Promise((resolve) => (respond = resolve)) as any);
+    await hover();
+    m.redraw.sync();
+    expect(card()).toBeNull();
+
+    respond({ data: payload('13') });
+    await jest.advanceTimersByTimeAsync(0);
+    m.redraw.sync();
+    expect(card()?.textContent).toContain('User 13');
   });
 
   test('keeps the same card when the pointer returns to its mention', async () => {
@@ -204,13 +216,24 @@ describe('hovering over a mention of a user', () => {
 
   test('leaves the card of the post author closed', async () => {
     app.store.pushObject(payload('10'));
-    showPost(mention('10'));
-    await hover();
-
-    card()!.querySelector('.UserCard')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    await jest.advanceTimersByTimeAsync(500);
+    const author = app.store.pushObject(payload('15'));
+    const post = showPost(mention('10'));
+    post.pushData({ relationships: { user: { data: { type: 'users', id: '15' } } } });
     m.redraw.sync();
+    expect(post.user()).toBe(author);
+
+    const mouseover = async (element: Element) => {
+      element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      await jest.advanceTimersByTimeAsync(500);
+      m.redraw.sync();
+    };
+
+    await hover();
+    await mouseover(card()!.querySelector('.UserCard')!);
     expect(root.querySelector('.UserCard')).toBeNull();
+
+    await mouseover(root.querySelector('.PostUser-name a')!);
+    expect(root.querySelector('.UserCard')).not.toBeNull();
   });
 
   test('shows nothing in a preview of the composer', async () => {
@@ -245,5 +268,51 @@ describe('hovering over a mention of a user', () => {
     m.mount(root, null);
     m.redraw.sync();
     expect(card()).toBeNull();
+  });
+});
+
+describe('the place of the card', () => {
+  const rect = (left: number, top: number, width: number, height: number) => new DOMRect(left, top, width, height);
+  let rects: Record<string, DOMRect>;
+  let header: HTMLElement;
+
+  beforeEach(() => {
+    header = document.createElement('div');
+    header.id = 'header';
+    header.style.position = 'fixed';
+    document.body.append(header);
+
+    jest.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1440);
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const selector = Object.keys(rects).find((selector) => this.matches(selector));
+
+      return selector ? rects[selector] : rect(0, 0, 0, 0);
+    });
+  });
+
+  afterEach(() => {
+    header.remove();
+    root.removeAttribute('style');
+    jest.restoreAllMocks();
+  });
+
+  test.each([
+    ['above the mention', 'ltr', rect(140, 300, 860, 400), rect(300, 400, 60, 20), { left: 300, top: 250 }],
+    ['under a mention close to the header', 'ltr', rect(140, 60, 860, 400), rect(300, 90, 60, 20), { left: 300, top: 110 }],
+    ['within a wide post', 'ltr', rect(140, 300, 860, 400), rect(900, 400, 60, 20), { left: 500, top: 250 }],
+    ['within a wide post, right to left', 'rtl', rect(140, 300, 860, 400), rect(200, 400, 60, 20), { left: 140, top: 250 }],
+    ['past a narrow post', 'ltr', rect(500, 300, 245, 400), rect(520, 400, 60, 20), { left: 500, top: 250 }],
+    ['past a narrow post, right to left', 'rtl', rect(700, 300, 245, 400), rect(800, 400, 60, 20), { left: 445, top: 250 }],
+    ['within the window', 'ltr', rect(1190, 300, 245, 400), rect(1200, 400, 60, 20), { left: 930, top: 250 }],
+    ['within the window, right to left', 'rtl', rect(5, 300, 245, 400), rect(100, 400, 60, 20), { left: 10, top: 250 }],
+  ])('is %s', async (_, direction, post, link, expected) => {
+    rects = { '#header': rect(0, 0, 1440, 52), '.Post-body': post, '.UserMention': link, '.UserMentionCard': rect(0, 0, 500, 150) };
+    root.style.direction = direction;
+    const offset = jest.spyOn($.fn, 'offset');
+    app.store.pushObject(payload('10'));
+    showPost(mention('10'));
+
+    await hover();
+    expect(offset).toHaveBeenCalledWith(expected);
   });
 });
