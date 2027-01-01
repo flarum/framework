@@ -260,4 +260,27 @@ class ResponseFactoryTest extends TestCase
         // Suggested username stored in payload under 'suggested' key
         $this->assertEquals('frank99', $token->payload['suggested']['username']);
     }
+
+    #[Test]
+    public function provider_payload_does_not_replace_suggested_fields(): void
+    {
+        $response = $this->factory()->make(
+            'discord',
+            'discord-payload-suggested',
+            function ($registration): void {
+                $registration->suggestUsername('grace');
+                $registration->suggestEmail('grace@example.com');
+                $registration->setPayload(['id' => 7, 'suggested' => ['username' => 'someone-else']]);
+            },
+            '/'
+        );
+
+        preg_match('/_flarum_auth=([^&]+)/', $response->getHeaderLine('Location'), $m);
+        $token = RegistrationToken::find(urldecode($m[1]));
+
+        $this->assertEquals(
+            ['id' => 7, 'suggested' => ['username' => 'grace', 'email' => 'grace@example.com']],
+            $token->payload
+        );
+    }
 }
