@@ -23,8 +23,26 @@ class SendNotificationWhenReplyIsPosted
 
     public function handle(Posted|PostWasApproved $event): void
     {
-        $this->queue->push(
-            new SendReplyNotification($event->post, $event->post->discussion->last_post_number)
-        );
+        $post = $event->post;
+
+        $this->queue->push(new SendReplyNotification(
+            $post,
+            $post->is_private || $post->hidden_at ? null : $this->previousReplyNumber($event),
+            $event instanceof PostWasApproved
+        ));
+    }
+
+    protected function previousReplyNumber(Posted|PostWasApproved $event): int
+    {
+        $post = $event->post;
+        $replies = $post->discussion->comments()->whereKeyNot($post->id);
+
+        // Replies posted at the same moment see each other here. Only the
+        // earlier one counts, or neither would alert anybody.
+        if ($event instanceof Posted) {
+            $replies->where('number', '<', $post->number);
+        }
+
+        return (int) $replies->orderByDesc('number')->value('number');
     }
 }
