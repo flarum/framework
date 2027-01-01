@@ -49,7 +49,7 @@ flarum-extension-manager:
           libraries: Libraries
         extension:
           by: "by {author}"
-          trusted_developer: Experienced developer
+          experienced_developer: Experienced developer
           discussion: Discussion
           released: "Updated {time}"
           downloads: "{count, plural, one {{formattedCount} download} other {{formattedCount} downloads}}"
