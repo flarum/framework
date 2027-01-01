@@ -14,7 +14,6 @@ use Flarum\Discussion\Discussion;
 use Flarum\Realtime\Push\OriginSocket;
 use Flarum\User\User;
 use Illuminate\Contracts\Queue\Queue;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 
 class SendTriggerJob extends Job
 {
@@ -106,7 +105,7 @@ class SendTriggerJob extends Job
         );
 
         return [
-            (new WithoutOverlapping($key))->dontRelease(),
+            $this->withoutOverlapping($key),
             ...parent::middleware(),
         ];
     }

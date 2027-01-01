@@ -15,7 +15,6 @@ use Flarum\Messages\DialogAudience;
 use Flarum\Messages\DialogMessage;
 use Flarum\User\User;
 use Illuminate\Contracts\Queue\Queue;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -90,7 +89,7 @@ class SendDialogMessageJob extends Job
         ).($this->dispatch ? ':'.$this->dispatch : '');
 
         return [
-            (new WithoutOverlapping($key))->dontRelease(),
+            $this->withoutOverlapping($key),
             ...parent::middleware(),
         ];
     }
