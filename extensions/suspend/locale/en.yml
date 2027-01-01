@@ -17,6 +17,7 @@ flarum-suspend:
     notifications:
       user_suspended_text: "You have been suspended for {timeReadable}"
       user_suspended_indefinite_text: You have been suspended indefinitely
+      user_suspended_unknown_length_text: You have been suspended
       user_unsuspended_text: You have been unsuspended
 
     # These translations are used for the suspension reason informational modal to the suspended user.

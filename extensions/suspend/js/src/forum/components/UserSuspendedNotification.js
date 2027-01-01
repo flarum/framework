@@ -13,15 +13,23 @@ export default class UserSuspendedNotification extends Notification {
   }
 
   content() {
-    const notification = this.attrs.notification;
-    const suspendedUntil = notification.content();
-    const timeReadable = dayjs(suspendedUntil).from(notification.createdAt(), true);
+    const content = this.attrs.notification.content() ?? {};
+    const { suspendedUntil, suspendedAt } = content;
 
-    return isPermanentSuspensionDate(suspendedUntil)
-      ? app.translator.trans('flarum-suspend.forum.notifications.user_suspended_indefinite_text')
-      : app.translator.trans('flarum-suspend.forum.notifications.user_suspended_text', {
-          timeReadable,
-        });
+    // Before Flarum 2.1.3, a single date was stored: the end of the suspension in
+    // 1.x, its start in 2.x. Only an indefinite end is certain not to be a start.
+    if (isPermanentSuspensionDate(suspendedUntil ?? content[0])) {
+      return app.translator.trans('flarum-suspend.forum.notifications.user_suspended_indefinite_text');
+    }
+
+    // Editing the reason of an expired suspension notifies too.
+    if (!suspendedUntil || suspendedUntil <= suspendedAt) {
+      return app.translator.trans('flarum-suspend.forum.notifications.user_suspended_unknown_length_text');
+    }
+
+    return app.translator.trans('flarum-suspend.forum.notifications.user_suspended_text', {
+      timeReadable: dayjs(suspendedUntil).from(suspendedAt, true),
+    });
   }
 
   excerpt() {
