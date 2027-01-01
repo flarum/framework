@@ -776,6 +776,34 @@ describe('PostStream jump position', () => {
 
     expect(emitted()).toEqual([]);
   });
+
+  it('leaves the page to the newer jump when an older one finishes loading', async () => {
+    const { discussion, stream } = seed(60, 40);
+    const instance = mount(discussion, stream);
+    layOut();
+
+    let finishOlder!: () => void;
+    stream.paused = true;
+    stream.loadPromise = new Promise((resolve) => (finishOlder = resolve));
+    stream.targetPost = { index: 9 };
+    const older = instance.scrollToItem(instance.$('[data-index=9]'), false, true);
+
+    let finishNewer!: () => void;
+    stream.loadPromise = new Promise((resolve) => (finishNewer = resolve));
+    stream.targetPost = { index: 19 };
+    const newer = instance.scrollToItem(instance.$('[data-index=19]'), false, true);
+
+    finishOlder();
+    await older;
+    expect(stream.paused).toBe(true);
+    expect(emitted()).toEqual([]);
+
+    finishNewer();
+    await newer;
+    expect(window.scrollY).toBe(1900);
+    expect(stream.index).toBe(20);
+    expect(emitted()).toEqual([20]);
+  });
 });
 
 describe('PostStream.afterPostItems', () => {

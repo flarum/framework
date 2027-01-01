@@ -85,6 +85,12 @@ export default class PostStreamState {
 
   loadPromise: Promise<void> | null = null;
 
+  /**
+   * How many jumps have been made, so that one still loading can tell that
+   * another has replaced it.
+   */
+  protected jumpCount = 0;
+
   loadNext: () => void;
   loadPrevious: () => void;
 
@@ -201,23 +207,28 @@ export default class PostStreamState {
   }
 
   /**
-   * Clear the stream and load posts near a certain number. Returns a promise.
-   * If the post with the given number is already loaded, the promise will be
-   * resolved immediately.
+   * Load posts near a certain number and show them in place of the stream's
+   * current ones. Returns a promise. If the post with the given number is already
+   * loaded, the promise will be resolved immediately.
    */
   loadNearNumber(number: number): Promise<void> {
+    const jump = ++this.jumpCount;
+
     if (this.posts().some((post) => post && Number(post.number()) === Number(number))) {
       return Promise.resolve();
     }
 
-    this.reset();
+    // The posts on screen stay until these have loaded: should another jump
+    // replace this one, nothing would load a page shown in the meantime.
+    if (!this.visibleEnd) this.reset();
 
-    return app.store
-      .find<Post[]>('posts', {
+    return this.showForJump(
+      jump,
+      app.store.find<Post[]>('posts', {
         filter: { discussion: this.discussion.id() as string },
         page: { near: number },
       })
-      .then(this.show.bind(this));
+    );
   }
 
   /**
@@ -226,6 +237,8 @@ export default class PostStreamState {
    * index is already loaded, the promise will be resolved immediately.
    */
   loadNearIndex(index: number): Promise<void> {
+    const jump = ++this.jumpCount;
+
     if (index >= this.visibleStart && index < this.visibleEnd) {
       return Promise.resolve();
     }
@@ -235,7 +248,22 @@ export default class PostStreamState {
 
     this.reset(start, end);
 
-    return this.loadRange(start, end).then(this.show.bind(this));
+    return this.showForJump(jump, this.loadRange(start, end));
+  }
+
+  /**
+   * Show a jump's posts once they load. If another jump has replaced it by
+   * then, the stream is the newer one's: neither the posts nor a failure to
+   * load them may change it.
+   */
+  protected async showForJump(jump: number, loading: Promise<Post[]>): Promise<void> {
+    try {
+      const posts = await loading;
+
+      if (jump === this.jumpCount) this.show(posts);
+    } catch (error) {
+      if (jump === this.jumpCount) throw error;
+    }
   }
 
   /**
