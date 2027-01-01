@@ -665,11 +665,14 @@ export default class PostStream extends Component {
     updateScrubberHeight();
     this.stream.forceUpdateScrubber = true;
 
-    return Promise.all([$container.promise(), this.stream.loadPromise]).then(() => {
+    const { loadPromise } = this.stream;
+
+    return Promise.all([$container.promise(), loadPromise]).then(() => {
       m.redraw.sync();
 
-      // The stream was removed while the jump was under way.
-      if (!this.element.isConnected) return;
+      // The stream was removed, or another jump started, while this one was
+      // under way.
+      if (!this.element.isConnected || this.stream.loadPromise !== loadPromise) return;
 
       // Rendering post contents will probably throw off our position.
       // To counter this, we'll scroll either:

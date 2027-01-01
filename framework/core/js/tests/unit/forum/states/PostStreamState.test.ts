@@ -4,6 +4,7 @@ import PostStreamState from '../../../../src/forum/states/PostStreamState';
 import DiscussionPage from '../../../../src/forum/components/DiscussionPage';
 import Discussion from '../../../../src/common/models/Discussion';
 import Post from '../../../../src/common/models/Post';
+import type { ApiQueryParamsPlural } from '../../../../src/common/Store';
 import m from 'mithril';
 import { jest } from '@jest/globals';
 
@@ -41,8 +42,14 @@ function seedStore(postCount: number, loadedOffsets: number[]): { discussion: Di
     },
   });
 
+  loadPosts(discussionId, postIds, loadedOffsets);
+
+  return { discussion: app.store.getById<Discussion>('discussions', discussionId)!, postIds };
+}
+
+function loadPosts(discussionId: string, postIds: string[], offsets: number[]): void {
   app.store.pushPayload({
-    data: loadedOffsets.map((offset) => ({
+    data: offsets.map((offset) => ({
       id: postIds[offset],
       type: 'posts',
       attributes: {
@@ -55,8 +62,6 @@ function seedStore(postCount: number, loadedOffsets: number[]): { discussion: Di
       relationships: { discussion: { data: { id: discussionId, type: 'discussions' } } },
     })),
   });
-
-  return { discussion: app.store.getById<Discussion>('discussions', discussionId)!, postIds };
 }
 
 function postsFor(ids: string[]): Post[] {
@@ -362,5 +367,117 @@ describe('PostStreamState page unloading', () => {
     jest.restoreAllMocks();
     if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor);
     item.remove();
+  });
+});
+
+describe('PostStreamState when a jump replaces one that is still loading', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  type Jump = (state: PostStreamState, number: number) => Promise<void>;
+  const toNumber: Jump = (state, number) => state.goToNumber(number, true);
+  const toIndex: Jump = (state, number) => state.goToIndex(number - 1, true);
+
+  function startStream(firstShown = 1) {
+    const offsets = Array.from({ length: 20 }, (_, i) => firstShown - 1 + i);
+    const { discussion, postIds } = seedStore(100, offsets);
+    const state = new PostStreamState(discussion, postsFor(offsets.map((offset) => postIds[offset])));
+    const requests: { respond: () => void; fail: () => void }[] = [];
+
+    jest.spyOn(app.store, 'find').mockImplementation(((_type: string, query: string[] | ApiQueryParamsPlural) => {
+      const start = Array.isArray(query) ? 0 : Math.max(0, query.page!.near! - 10);
+      const ids = Array.isArray(query) ? query : postIds.slice(start, start + 20);
+
+      return new Promise((resolve, reject) => {
+        requests.push({
+          respond: () => {
+            loadPosts(
+              discussion.id()!,
+              postIds,
+              ids.map((id) => postIds.indexOf(id))
+            );
+            resolve(postsFor(ids));
+          },
+          fail: () => reject(new Error('offline')),
+        });
+      });
+    }) as any);
+
+    return { state, requests };
+  }
+
+  const shownNumbers = (state: PostStreamState) => state.posts().map((post) => post?.number());
+
+  const jumps: [string, Jump, Jump][] = [
+    ['number, then number', toNumber, toNumber],
+    ['index, then index', toIndex, toIndex],
+    ['number, then index', toNumber, toIndex],
+    ['index, then number', toIndex, toNumber],
+  ];
+
+  test.each(jumps)('keeps the posts of the newer jump when the older one loads last (%s)', async (_, older, newer) => {
+    const { state, requests } = startStream();
+    const first = older(state, 50);
+    const second = newer(state, 80);
+
+    requests[1].respond();
+    await second;
+    requests[0].respond();
+    await first;
+
+    expect(shownNumbers(state)).toContain(80);
+    expect(shownNumbers(state)).not.toContain(50);
+  });
+
+  test.each([
+    ['number', toNumber],
+    ['index', toIndex],
+  ])('keeps the posts of a newer jump that had nothing to load (%s)', async (_, newer) => {
+    const { state, requests } = startStream();
+    const first = toNumber(state, 50);
+    await newer(state, 5);
+
+    requests[0].respond();
+    await first;
+
+    expect(shownNumbers(state)).toContain(5);
+  });
+
+  test('loads the first page for a newer jump to it when the store has none of it', async () => {
+    const { state, requests } = startStream(60);
+    const first = toNumber(state, 90);
+    const second = toIndex(state, 1);
+
+    requests[0].respond();
+    await first;
+    requests[1]?.respond();
+    await second;
+
+    expect(shownNumbers(state)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+  });
+
+  test('leaves the posts on screen in place when a newer jump stays among them', async () => {
+    const { state, requests } = startStream(15);
+    const first = toNumber(state, 90);
+    await toNumber(state, 16);
+
+    requests[0].respond();
+    await first;
+
+    expect(shownNumbers(state)).toEqual(Array.from({ length: 20 }, (_, i) => i + 15));
+  });
+
+  test.each(jumps)('still waits to scroll to the newer jump when the older one fails (%s)', async (_, older, newer) => {
+    const { state, requests } = startStream();
+    const first = older(state, 50);
+    const second = newer(state, 80);
+    const { paused, needsScroll } = state;
+
+    requests[0].fail();
+    await first;
+    expect([state.paused, state.needsScroll]).toEqual([paused, needsScroll]);
+
+    requests[1].respond();
+    await second;
+    expect(shownNumbers(state)).toContain(80);
   });
 });
