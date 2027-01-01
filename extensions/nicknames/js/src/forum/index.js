@@ -21,7 +21,7 @@ app.initializers.add('flarum-nicknames', () => {
     }
   });
 
-  extend('flarum/common/components/EditUserModal', 'oninit', function () {
+  extend('flarum/common/components/EditUserModal', 'setFields', function () {
     this.nickname = Stream(this.attrs.user.displayName());
   });
 

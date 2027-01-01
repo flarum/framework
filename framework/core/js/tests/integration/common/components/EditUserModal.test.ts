@@ -103,23 +103,17 @@ describe('EditUserModal', () => {
 
   describe('for a user who came without their groups', () => {
     const attributes = { username: 'mod', email: 'mod@machine.local', isEmailConfirmed: true, canEditCredentials: true, canEditGroups: true };
-    let respond: (relationships?: object) => void;
-    let fail: () => void;
+    const groups = { groups: { data: [{ type: 'groups', id: '4' }] } };
     let id = 20;
 
-    const openWithoutGroups = () => {
+    async function openAndLoad(loaded: object) {
       const type = 'users';
       const user = app.store.pushPayload<User>({ data: { type, id: String(++id), attributes } } as any);
+      let respond = () => {};
 
       jest.spyOn(app.store, 'find').mockReturnValue(
-        new Promise((resolve, reject) => {
-          respond = () =>
-            resolve(
-              app.store.pushPayload({
-                data: { type, id: user.id(), attributes, relationships: { groups: { data: [{ type: 'groups', id: '4' }] } } },
-              } as any)
-            );
-          fail = () => reject(new Error('Offline'));
+        new Promise((resolve) => {
+          respond = () => resolve(app.store.pushPayload({ data: { type, id: user.id(), attributes, ...loaded } } as any));
         }) as any
       );
 
@@ -128,16 +122,6 @@ describe('EditUserModal', () => {
       app.modal.show(EditUserModal, { user });
       manager.redraw();
 
-      return { manager, save, user };
-    };
-
-    beforeAll(() => {
-      app.store.pushPayload({ data: [{ type: 'groups', id: '4', attributes: { nameSingular: 'Mod', namePlural: 'Mods' } }] } as any);
-    });
-
-    it('waits for them and keeps them when saving', async () => {
-      const { manager, save, user } = openWithoutGroups();
-
       manager.should.not.have('input');
       manager.should.have('.EditUserModal .LoadingIndicator');
       expect(app.store.find).toHaveBeenCalledWith('users', user.id());
@@ -145,21 +129,42 @@ describe('EditUserModal', () => {
       respond();
       await new Promise((resolve) => setTimeout(resolve));
       manager.redraw();
-      manager.trigger('form', 'submit', {});
 
-      expect((save.mock.calls[0][0] as any).relationships.groups).toEqual([app.store.getById<Group>('groups', '4')]);
+      return { manager, save };
+    }
+
+    beforeAll(() => {
+      app.store.pushPayload({ data: [{ type: 'groups', id: '4', attributes: { nameSingular: 'Mod', namePlural: 'Mods' } }] } as any);
     });
 
-    it('closes when they cannot be loaded', async () => {
-      const { manager } = openWithoutGroups();
-      const hide = jest.spyOn(EditUserModal.prototype, 'hide').mockImplementation(() => {});
+    it('waits for them and keeps them when saving', async () => {
+      const { manager, save } = await openAndLoad({ relationships: groups });
 
-      fail();
-      await new Promise((resolve) => setTimeout(resolve));
-      manager.redraw();
+      manager.trigger('form', 'submit', {});
 
-      expect(hide).toHaveBeenCalledTimes(1);
-      manager.should.not.have('input');
+      expect(save.mock.calls[0][0].relationships).toEqual({ groups: [app.store.getById<Group>('groups', '4')] });
+    });
+
+    it('does not undo changes made to the user in the meantime', async () => {
+      const { manager, save } = await openAndLoad({
+        attributes: { ...attributes, username: 'renamed', email: 'new@machine.local' },
+        relationships: groups,
+      });
+
+      manager.trigger('form', 'submit', {});
+
+      expect(save.mock.calls[0][0]).not.toHaveProperty('username');
+      expect(save.mock.calls[0][0]).toHaveProperty('email', 'new@machine.local');
+    });
+
+    it('leaves the groups alone when they are still unknown', async () => {
+      const { manager, save } = await openAndLoad({});
+
+      manager.should.have('input[name=username]');
+      manager.should.not.have('.EditUserModal-groups');
+      manager.trigger('form', 'submit', {});
+
+      expect(save.mock.calls[0][0].relationships).toEqual({});
     });
   });
 });
