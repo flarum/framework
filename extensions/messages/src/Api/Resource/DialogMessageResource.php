@@ -159,7 +159,7 @@ class DialogMessageResource extends Resource\AbstractDatabaseResource
                         return $relations;
                     }
 
-                    $relations = [...$relations, 'mentionsUsers', 'mentionsPosts', 'mentionsGroups'];
+                    $relations = [...$relations, 'mentionsUsers', 'mentionsPosts', 'mentionsPosts.user', 'mentionsPosts.discussion', 'mentionsGroups'];
 
                     if ($this->extensions->isEnabled('flarum-tags')) {
                         $relations[] = 'mentionsTags';

@@ -16,10 +16,12 @@ use Flarum\Group\Group;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogMessage;
 use Flarum\Post\Post;
+use Flarum\Tags\Tag;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\Access\AbstractPolicy;
 use Flarum\User\User;
+use Illuminate\Database\Eloquent\Builder;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -207,6 +209,63 @@ class LikeNotificationTest extends TestCase
         $html = collect($this->listNotifications(4)['included'])->where('type', 'dialog-messages')->pluck('attributes.contentHtml')->implode('');
         $this->assertStringContainsString('class="PostMention" data-id="50"', $html, 'A post bob may see is linked.');
         $this->assertStringContainsString('class="PostMention PostMention--deleted" data-id="51"', $html, 'A post bob may not see is not.');
+    }
+
+    #[Test]
+    public function an_alert_includes_only_the_mentions_its_reader_can_see(): void
+    {
+        $this->extension('flarum-tags', 'flarum-messages', 'flarum-likes', 'flarum-mentions');
+        $this->extend(
+            (new Extend\ModelVisibility(User::class))
+                ->scope(fn (User $actor, Builder $query) => $query->where('users.id', '!=', 6))
+        );
+        $this->prepareDatabase([
+            Group::class => [
+                ['id' => 50, 'name_singular' => 'Open', 'name_plural' => 'Open', 'is_hidden' => 0],
+                ['id' => 51, 'name_singular' => 'Hidden', 'name_plural' => 'Hidden', 'is_hidden' => 1],
+            ],
+            Tag::class => [
+                ['id' => 50, 'name' => 'Open', 'slug' => 'open', 'is_restricted' => 0],
+                ['id' => 51, 'name' => 'Restricted', 'slug' => 'restricted', 'is_restricted' => 1],
+            ],
+            Discussion::class => [
+                ['id' => 50, 'title' => 'Open discussion', 'created_at' => Carbon::now(), 'user_id' => 5, 'first_post_id' => 50, 'comment_count' => 1],
+            ],
+            Post::class => [
+                ['id' => 50, 'number' => 1, 'discussion_id' => 50, 'created_at' => Carbon::now(), 'user_id' => 6, 'type' => 'comment', 'content' => '<t><p>Open</p></t>'],
+            ],
+            'dialog_message_mentions_post' => [
+                ['dialog_message_id' => 201, 'mentions_post_id' => 50],
+            ],
+            'dialog_message_mentions_user' => [
+                ['dialog_message_id' => 201, 'mentions_user_id' => 5],
+                ['dialog_message_id' => 201, 'mentions_user_id' => 6],
+            ],
+            'dialog_message_mentions_group' => [
+                ['dialog_message_id' => 201, 'mentions_group_id' => 50],
+                ['dialog_message_id' => 201, 'mentions_group_id' => 51],
+            ],
+            'dialog_message_mentions_tag' => [
+                ['dialog_message_id' => 201, 'mentions_tag_id' => 50],
+                ['dialog_message_id' => 201, 'mentions_tag_id' => 51],
+            ],
+        ]);
+
+        $this->like(201, 3);
+
+        $response = $this->send(
+            $this->request('GET', '/api/notifications', ['authenticatedAs' => 4])
+                ->withQueryParams(['include' => 'subject.mentionsUsers,subject.mentionsGroups,subject.mentionsTags,subject.mentionsPosts.user,subject.mentionsPosts.discussion'])
+        );
+        $body = (string) $response->getBody();
+        $this->assertEquals(200, $response->getStatusCode(), $body);
+
+        $included = collect(json_decode($body, true)['included'])->where('type', '!=', 'dialog-messages');
+
+        $this->assertEqualsCanonicalizing(
+            ['users 5', 'groups 50', 'tags 50', 'posts 50', 'discussions 50'],
+            $included->map(fn (array $item): string => $item['type'].' '.$item['id'])->values()->all()
+        );
     }
 
     protected function showNotificationWithConversation(int $as): array

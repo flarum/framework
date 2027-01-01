@@ -24,9 +24,9 @@ use Illuminate\Database\Eloquent\Relations\Relation;
  * once, rather than one by one.
  *
  * A relation loaded here is serialised as it is when included, so each is
- * loaded as the API would: the conversation and its users scoped to what the
- * actor may see, their groups in full (UserResource leaves out the hidden
- * ones), and mentions as flarum/mentions renders them.
+ * scoped to what the actor may see. Except the users' groups (UserResource
+ * leaves out the hidden ones), and `directMembers`, which is never serialised
+ * and has to hold every member for the permission checks.
  *
  * Not through eagerLoadWhere('subject'), which would replace core's own
  * loading of the other subjects' relations.
@@ -61,13 +61,14 @@ class LoadLikedMessageSubjects
         ];
 
         if ($this->extensions->isEnabled('flarum-mentions')) {
-            // The queries FormatUserMentions and the others make for one message.
-            $relations[] = 'mentionsUsers';
-            $relations[] = 'mentionsGroups';
-            $relations['mentionsPosts'] = fn (Relation $query) => $query->whereVisibleTo($context->getActor())->with(['user', 'discussion']);
+            $relations['mentionsUsers'] = $this->scopedBy('users', $context);
+            $relations['mentionsGroups'] = $this->scopedBy('groups', $context);
+            $relations['mentionsPosts'] = $this->scopedBy('posts', $context);
+            $relations['mentionsPosts.user'] = $this->scopedBy('users', $context);
+            $relations['mentionsPosts.discussion'] = $this->scopedBy('discussions', $context);
 
             if ($this->extensions->isEnabled('flarum-tags')) {
-                $relations[] = 'mentionsTags';
+                $relations['mentionsTags'] = $this->scopedBy('tags', $context);
             }
         }
 
