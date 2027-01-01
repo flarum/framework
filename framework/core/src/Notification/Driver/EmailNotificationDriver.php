@@ -40,12 +40,7 @@ readonly class EmailNotificationDriver implements NotificationDriverInterface
      */
     protected function mailNotifications(MailableInterface&BlueprintInterface $blueprint, array $recipients): void
     {
-        // Resolve the queue connection at push time, not construction time. This
-        // driver is built at boot by NotificationServiceProvider; the RoutingQueue
-        // wrapper that places jobs onto their registered queue is applied later
-        // (QueueServiceProvider::boot). Capturing the connection in the constructor
-        // would grab the unwrapped driver and bypass routing, so mail jobs would
-        // fall through to the `default` queue instead of `mail`.
+        // Looked up here to keep the constructor's signature.
         /** @var Queue $queue */
         $queue = $this->container->make(Queue::class);
 

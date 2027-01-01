@@ -276,7 +276,9 @@ class QueueServiceProvider extends AbstractServiceProvider
             // The sync driver runs jobs inline the moment they are pushed, so a
             // routed queue name has no effect — leave it unwrapped so the
             // `instanceof SyncQueue` checks used to detect "no real queue" keep
-            // working. Only real (async) drivers are wrapped for routing.
+            // working. Only real (async) drivers are wrapped. Left unwrapped, sync
+            // also runs a job inside the transaction it is pushed in by default, so a
+            // job that fails rolls it back.
             if ($queue instanceof RoutingQueue || $queue instanceof SyncQueue) {
                 return $queue;
             }
@@ -290,7 +292,7 @@ class QueueServiceProvider extends AbstractServiceProvider
                 $queue->setConnectionName('flarum');
             }
 
-            return new RoutingQueue($queue, $container->make('queue.routes'));
+            return new RoutingQueue($queue, $container->make('queue.routes'), $container->make('db.transactions'));
         });
 
         $events->listen(JobFailed::class, function (JobFailed $event) use ($container): void {

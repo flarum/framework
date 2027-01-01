@@ -11,26 +11,24 @@ namespace Flarum\Tests\integration\queue;
 
 use Flarum\Extend;
 use Flarum\Notification\Blueprint\BlueprintInterface;
+use Flarum\Notification\Blueprint\DiscussionRenamedBlueprint;
 use Flarum\Notification\Driver\EmailNotificationDriver;
 use Flarum\Notification\Job\SendEmailNotificationJob;
+use Flarum\Notification\Job\SendNotificationsJob;
 use Flarum\Notification\MailableInterface;
 use Flarum\Notification\NotificationSyncer;
+use Flarum\Post\DiscussionRenamedPost;
+use Flarum\Post\Event\Posted;
+use Flarum\Queue\AbstractJob;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Contracts\Queue\Queue;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * The email notification driver must push jobs through the routing queue, so a
- * job routed (e.g. by fof/horizon) onto the `mail` queue actually lands there
- * instead of falling through to `default`.
- *
- * Regression: the driver is constructed at boot by NotificationServiceProvider,
- * which captured whatever queue was bound at that instant. Because the
- * RoutingQueue wrapper is applied in QueueServiceProvider::boot() and
- * NotificationServiceProvider booted first, the long-lived driver held the raw,
- * unwrapped connection — so every notification email bypassed routing and was
- * pushed to `default` (tries=1), tombstoning on any worker recycle.
+ * Notification drivers must push through the routing queue, so a job routed
+ * (e.g. by fof/horizon) onto the `mail` queue lands there instead of `default`.
  */
 class NotificationQueueRoutingTest extends TestCase
 {
@@ -53,11 +51,6 @@ class NotificationQueueRoutingTest extends TestCase
      * on `mail`, not `default`. A recording queue is installed as the underlying
      * connection so the routed queue name can be asserted without depending on a
      * physical jobs table.
-     *
-     * This is the core regression guard. With the boot-order bug, the driver
-     * captured the connection at construction — before the RoutingQueue wrapper
-     * was applied — so the route was never consulted and the job was pushed with
-     * no queue (falling through to `default`) instead of `mail`.
      */
     #[Test]
     public function sending_a_mailable_notification_routes_the_job_onto_its_queue(): void
@@ -86,6 +79,58 @@ class NotificationQueueRoutingTest extends TestCase
             $recorder->pushed[0]['queue'],
             'The notification email job must be routed onto the `mail` queue, not fall through to `default`.'
         );
+    }
+
+    #[Test]
+    public function a_driver_that_injects_the_queue_gets_the_routing_queue(): void
+    {
+        $recorder = new RecordingQueue();
+        RecordingQueueServiceProvider::$recorder = $recorder;
+
+        $this->extend(
+            (new Extend\Queue())->route(SendNotificationsJob::class, 'alerts'),
+            (new Extend\ServiceProvider())->register(RecordingQueueServiceProvider::class),
+        );
+
+        $this->app();
+
+        NotificationSyncer::getNotificationDrivers()['alert']->send(
+            new DiscussionRenamedBlueprint(new DiscussionRenamedPost()),
+            [User::find(1)]
+        );
+
+        $this->assertCount(1, $recorder->pushed);
+        $this->assertSame('alerts', $recorder->pushed[0]['queue']);
+    }
+
+    /**
+     * A discussion and its first post are saved in one transaction.
+     */
+    #[Test]
+    public function a_job_pushed_for_a_new_discussion_is_stored_once_it_is_committed(): void
+    {
+        $recorder = new RecordingQueue();
+        RecordingQueueServiceProvider::$recorder = $recorder;
+
+        $stored = fn (): int => count(array_filter($recorder->pushed, fn (array $push) => $push['job'] instanceof PostedTestJob));
+        $storedBeforeCommit = null;
+
+        $this->extend(
+            (new Extend\ServiceProvider())->register(RecordingQueueServiceProvider::class),
+            (new Extend\Event())->listen(Posted::class, function () use ($stored, &$storedBeforeCommit): void {
+                resolve(Queue::class)->push(new PostedTestJob());
+                $storedBeforeCommit = $stored();
+            })
+        );
+
+        $response = $this->send($this->request('POST', '/api/discussions', [
+            'authenticatedAs' => 1,
+            'json' => ['data' => ['type' => 'discussions', 'attributes' => ['title' => 'A new topic', 'content' => 'Its first post']]],
+        ]));
+
+        $this->assertSame(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame(0, $storedBeforeCommit);
+        $this->assertSame(1, $stored());
     }
 
     /**
@@ -159,9 +204,9 @@ class RecordingQueue extends \Illuminate\Queue\Queue implements \Illuminate\Cont
 
     public function push($job, $data = '', $queue = null)
     {
-        $this->pushed[] = ['job' => $job, 'queue' => $queue];
-
-        return null;
+        return $this->enqueueUsing($job, '{}', $queue, null, function () use ($job, $queue): void {
+            $this->pushed[] = ['job' => $job, 'queue' => $queue];
+        });
     }
 
     public function pushRaw($payload, $queue = null, array $options = [])
@@ -230,6 +275,10 @@ class RecordingQueueServiceProvider extends \Flarum\Foundation\AbstractServicePr
             return $recorder;
         });
     }
+}
+
+class PostedTestJob extends AbstractJob
+{
 }
 
 class TestMailableBlueprint implements BlueprintInterface, MailableInterface

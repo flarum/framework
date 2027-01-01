@@ -10,11 +10,14 @@
 namespace Flarum\Queue;
 
 use Illuminate\Contracts\Queue\Queue;
+use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Queue\DatabaseQueue;
 use Illuminate\Queue\QueueRoutes;
 
 /**
  * Wraps the queue connection so jobs are routed onto their registered queue
- * when they are pushed.
+ * when they are pushed, and those with an `afterCommit` property (every
+ * {@see AbstractJob}) aren't run before the data they are about is committed.
  *
  * Laravel's native queue routing ({@see QueueRoutes}) is only applied by the
  * bus dispatcher (`dispatch()`); the low-level `push()` — which most of Flarum
@@ -26,16 +29,16 @@ use Illuminate\Queue\QueueRoutes;
  *
  * It wraps whatever connection is bound to `flarum.queue.connection` (core's or
  * a replacement from FoF Redis / Horizon), so routing is driver-independent.
- * Everything other than the routing decision is delegated to the wrapped
- * connection, including methods beyond the Queue contract (via `__call`); the
- * underlying driver is available through {@see getDriver()} for the few callers
- * that need the concrete instance.
+ * Everything else is delegated to the wrapped connection, including methods
+ * beyond the Queue contract (via `__call`); the underlying driver is available
+ * through {@see getDriver()} for the few callers that need the concrete instance.
  */
 class RoutingQueue implements Queue
 {
     public function __construct(
         protected Queue $driver,
-        protected QueueRoutes $routes
+        protected QueueRoutes $routes,
+        protected ?DatabaseTransactionsManager $transactions = null
     ) {
     }
 
@@ -64,13 +67,42 @@ class RoutingQueue implements Queue
         return $this->routes->getQueue($job);
     }
 
+    /**
+     * A worker can pick a job up as soon as it is stored, so one pushed in a
+     * transaction waits for the commit: until then the worker can't see the
+     * data it is about. Jobs can opt out with `beforeCommit()`.
+     *
+     * The database queue needs no waiting, as its jobs are part of the transaction.
+     *
+     * @param mixed $job
+     */
+    protected function holdUntilCommit($job): void
+    {
+        if ($this->driver instanceof DatabaseQueue || ! $this->inTransaction()) {
+            return;
+        }
+
+        if (is_object($job) && property_exists($job, 'afterCommit')) {
+            $job->afterCommit ??= true;
+        }
+    }
+
+    protected function inTransaction(): bool
+    {
+        return $this->transactions !== null && $this->transactions->callbackApplicableTransactions()->isNotEmpty();
+    }
+
     public function push($job, $data = '', $queue = null)
     {
+        $this->holdUntilCommit($job);
+
         return $this->driver->push($job, $data, $this->routeFor($job, $queue));
     }
 
     public function later($delay, $job, $data = '', $queue = null)
     {
+        $this->holdUntilCommit($job);
+
         return $this->driver->later($delay, $job, $data, $this->routeFor($job, $queue));
     }
 
@@ -92,16 +124,24 @@ class RoutingQueue implements Queue
             }
         }
 
+        foreach ((array) $jobs as $job) {
+            $this->holdUntilCommit($job);
+        }
+
         return $this->driver->bulk($jobs, $data, $queue);
     }
 
     public function pushOn($queue, $job, $data = '')
     {
+        $this->holdUntilCommit($job);
+
         return $this->driver->pushOn($queue, $job, $data);
     }
 
     public function laterOn($queue, $delay, $job, $data = '')
     {
+        $this->holdUntilCommit($job);
+
         return $this->driver->laterOn($queue, $delay, $job, $data);
     }
 

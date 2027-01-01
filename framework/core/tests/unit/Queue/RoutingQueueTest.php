@@ -12,8 +12,15 @@ namespace Flarum\Tests\unit\Queue;
 use Flarum\Queue\AbstractJob;
 use Flarum\Queue\RoutingQueue;
 use Flarum\Testing\unit\TestCase;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Queue\Queue;
+use Illuminate\Database\Connection;
+use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Queue\DatabaseQueue;
+use Illuminate\Queue\NullQueue;
 use Illuminate\Queue\QueueRoutes;
+use Mockery as m;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class RoutingQueueTest extends TestCase
@@ -112,7 +119,7 @@ class RoutingQueueTest extends TestCase
     /**
      * @param array<class-string, string> $routes
      */
-    private function routing(Queue $inner, array $routes): RoutingQueue
+    private function routing(Queue $inner, array $routes, ?DatabaseTransactionsManager $transactions = null): RoutingQueue
     {
         $manager = new QueueRoutes();
 
@@ -120,7 +127,7 @@ class RoutingQueueTest extends TestCase
             $manager->set($class, $queue);
         }
 
-        return new RoutingQueue($inner, $manager);
+        return new RoutingQueue($inner, $manager, $transactions);
     }
 
     #[Test]
@@ -246,6 +253,127 @@ class RoutingQueueTest extends TestCase
 
         $this->assertSame('exports', $inner->pushed[0]['queue']);
         $this->assertSame('gdpr', $inner->pushed[1]['queue']);
+    }
+
+    /**
+     * @return array<string, array{\Closure(RoutingQueue, AbstractJob): mixed}>
+     */
+    public static function waysToPush(): array
+    {
+        return [
+            'push' => [fn (RoutingQueue $queue, AbstractJob $job) => $queue->push($job)],
+            'later' => [fn (RoutingQueue $queue, AbstractJob $job) => $queue->later(60, $job)],
+            'bulk' => [fn (RoutingQueue $queue, AbstractJob $job) => $queue->bulk([$job])],
+            'pushOn' => [fn (RoutingQueue $queue, AbstractJob $job) => $queue->pushOn('mail', $job)],
+            'laterOn' => [fn (RoutingQueue $queue, AbstractJob $job) => $queue->laterOn('mail', 60, $job)],
+        ];
+    }
+
+    private function storingQueue(DatabaseTransactionsManager $transactions): RoutingQueueTestStore
+    {
+        $container = new Container();
+        $container->instance('db.transactions', $transactions);
+
+        $store = new RoutingQueueTestStore();
+        $store->setContainer($container);
+
+        return $store;
+    }
+
+    #[Test]
+    #[DataProvider('waysToPush')]
+    public function a_job_pushed_in_a_transaction_is_stored_once_it_commits(\Closure $push): void
+    {
+        $transactions = new DatabaseTransactionsManager();
+        $store = $this->storingQueue($transactions);
+
+        $transactions->begin('flarum', 1);
+        $push($this->routing($store, [], $transactions), new RoutingQueueTestJobA());
+
+        $this->assertSame(0, $store->stored, 'A worker could run the job before its data is committed.');
+
+        $transactions->commit('flarum', 1, 0);
+
+        $this->assertSame(1, $store->stored);
+    }
+
+    #[Test]
+    public function a_job_pushed_in_a_transaction_is_dropped_when_it_rolls_back(): void
+    {
+        $transactions = new DatabaseTransactionsManager();
+        $store = $this->storingQueue($transactions);
+
+        $transactions->begin('flarum', 1);
+        $this->routing($store, [], $transactions)->push(new RoutingQueueTestJobA());
+        $transactions->rollback('flarum', 0);
+
+        $this->assertSame(0, $store->stored);
+    }
+
+    #[Test]
+    #[DataProvider('waysToPush')]
+    public function a_job_pushed_outside_a_transaction_is_stored_at_once(\Closure $push): void
+    {
+        $transactions = new DatabaseTransactionsManager();
+        $store = $this->storingQueue($transactions);
+
+        $push($this->routing($store, [], $transactions), new RoutingQueueTestJobA());
+
+        $this->assertSame(1, $store->stored);
+    }
+
+    #[Test]
+    public function a_push_outside_a_transaction_returns_the_job_id(): void
+    {
+        $transactions = new DatabaseTransactionsManager();
+        $queue = $this->routing($this->storingQueue($transactions), [], $transactions);
+
+        $this->assertSame(1, $queue->push(new RoutingQueueTestJobA()));
+    }
+
+    #[Test]
+    public function a_job_can_opt_out_of_waiting_for_the_commit(): void
+    {
+        $transactions = new DatabaseTransactionsManager();
+        $store = $this->storingQueue($transactions);
+
+        $transactions->begin('flarum', 1);
+        $this->routing($store, [], $transactions)->push((new RoutingQueueTestJobA())->beforeCommit());
+
+        $this->assertSame(1, $store->stored);
+    }
+
+    #[Test]
+    public function the_database_queue_stores_a_job_in_the_same_transaction(): void
+    {
+        $transactions = new DatabaseTransactionsManager();
+        $transactions->begin('flarum', 1);
+
+        $job = new RoutingQueueTestJobA();
+        $driver = m::mock(DatabaseQueue::class, [m::mock(Connection::class), 'queue_jobs']);
+        $driver->shouldReceive('push')->once()->with($job, '', null);
+
+        $this->routing($driver, [], $transactions)->push($job);
+
+        $this->assertNull($job->afterCommit);
+    }
+}
+
+/**
+ * A driver whose jobs are visible to a worker the moment they are stored, as with Redis.
+ */
+class RoutingQueueTestStore extends NullQueue
+{
+    public int $stored = 0;
+
+    public function push($job, $data = '', $queue = null)
+    {
+        return $this->enqueueUsing($job, '{}', $queue, null, fn () => ++$this->stored);
+    }
+
+    public function later($delay, $job, $data = '', $queue = null)
+    {
+        return $this->enqueueUsing($job, '{}', $queue, $delay, fn () => ++$this->stored);
     }
 }
 
