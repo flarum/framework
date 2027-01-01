@@ -66,9 +66,19 @@ export interface DatabaseVersionStatus {
   recommended: string;
 }
 
+export interface SecurityAdvisory {
+  id: string;
+  package: string;
+  title: string;
+  link: string | null;
+  severity: string | null;
+  affectedVersions: string;
+}
+
 export interface AdminApplicationData extends ApplicationData {
   extensions: Record<string, Extension>;
   installedPackages: string[];
+  securityAdvisories: SecurityAdvisory[];
   settings: Record<string, string>;
   modelStatistics: Record<string, { total: number }>;
   displayNameDrivers: string[];

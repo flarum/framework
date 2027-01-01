@@ -9,7 +9,9 @@
 
 namespace Flarum\Extension;
 
+use Flarum\Extension\Console\DailySchedule;
 use Flarum\Extension\Console\SyncAbandonedExtensionsCommand;
+use Flarum\Extension\Console\SyncSecurityAdvisoriesCommand;
 use Flarum\Extension\Console\WeeklySchedule;
 use Flarum\Extension\Event\Disabling;
 use Flarum\Foundation\AbstractServiceProvider;
@@ -46,6 +48,17 @@ class ExtensionServiceProvider extends AbstractServiceProvider
             );
         });
 
+        $this->container->singleton(SecurityAdvisoriesFetcher::class, function ($container): SecurityAdvisoriesFetcher {
+            return new SecurityAdvisoriesFetcher(
+                $container->make(ExtensionManager::class),
+                $container->make('flarum.settings'),
+                new Client(),
+                $container->make(Queue::class),
+                $container->make(TranslatorInterface::class),
+                $container->make(LoggerInterface::class),
+            );
+        });
+
         // Boot extensions when the app is booting. This must be done as a boot
         // listener on the app rather than in the service provider's boot method
         // below, so that extensions have a chance to register things on the
@@ -64,6 +77,7 @@ class ExtensionServiceProvider extends AbstractServiceProvider
         // would never be scheduled.
         $this->container->extend('flarum.console.commands', function (array $commands): array {
             $commands[] = SyncAbandonedExtensionsCommand::class;
+            $commands[] = SyncSecurityAdvisoriesCommand::class;
 
             return $commands;
         });
@@ -74,6 +88,12 @@ class ExtensionServiceProvider extends AbstractServiceProvider
                 'args' => ['--notify'],
                 // Each forum fetches the list at a time of its own, not all at once.
                 'callback' => new WeeklySchedule((string) $container->make(Config::class)->url()),
+            ];
+
+            $scheduled[] = [
+                'command' => SyncSecurityAdvisoriesCommand::class,
+                'args' => ['--notify'],
+                'callback' => new DailySchedule((string) $container->make(Config::class)->url()),
             ];
 
             return $scheduled;

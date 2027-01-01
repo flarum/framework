@@ -303,6 +303,13 @@ return function (RouteCollection $map, RouteHandlerFactory $route): void {
         $route->toController(Controller\SyncAbandonedExtensionsController::class)
     );
 
+    // Check Flarum and the installed extensions for security advisories
+    $map->post(
+        '/extensions/advisories/sync',
+        'extensions.advisories.sync',
+        $route->toController(Controller\SyncSecurityAdvisoriesController::class)
+    );
+
     // List Flarum community announcements from discuss.flarum.org
     $map->get(
         '/flarum/announcements',

@@ -237,7 +237,7 @@ core:
       home_page_text: Choose the page which users will first see when they visit your forum.
       sections:
         extensions:
-          description: Keep track of extensions their authors no longer maintain.
+          description: Keep track of abandoned extensions and known security vulnerabilities.
           label: Extensions
         forum:
           description: How your forum is named and described to visitors and search engines.
@@ -274,6 +274,12 @@ core:
       abandoned_extensions_sync_success: "Abandoned extensions list updated. {count} matching installed extension(s) found."
       abandoned_extensions_sync_error: Failed to fetch the abandoned extensions list. Please try again later.
       abandoned_extensions_notify_admins_label: Email admins when a newly abandoned extension is detected during the weekly check
+      security_advisories_heading: Security Advisories
+      security_advisories_text: "Once a day, Flarum and the extensions installed from Packagist are checked against its <a>security advisories</a>. Those that affect an installed version are shown on the dashboard."
+      security_advisories_sync_button: Check Now
+      security_advisories_sync_success: "{count, plural, =0 {No known security advisories affect this forum.} one {# security advisory affects this forum. <a>View it on the dashboard.</a>} other {# security advisories affect this forum. <a>View them on the dashboard.</a>}}"
+      security_advisories_sync_error: Failed to fetch the security advisories. Please try again later.
+      security_advisories_notify_admins_label: Email admins when a new security advisory is found during the daily check
 
     # These translations are used in the Create User modal.
     create_user:
@@ -673,6 +679,17 @@ core:
     search_source:
       general:
         heading: General
+
+    # These translations are used in the security advisory warnings on the dashboard and extension pages.
+    security_advisories:
+      dashboard_text: "This forum runs versions with known security vulnerabilities. Please update as soon as you can."
+      extension_text: "The installed version has known security vulnerabilities. Please update as soon as you can."
+      severity:
+        critical: critical severity
+        high: high severity
+        medium: medium severity
+        low: low severity
+      title: Security update needed
 
     # These translations are used generically in setting fields.
     settings:
@@ -1497,6 +1514,12 @@ core:
         If this was you, this email means that your configuration works!
 
         If this was not you, please ignore this email.
+
+    # These translations are used in emails sent to admins when a security advisory affects the forum
+    security_advisories:
+      subject: "Action required: known security vulnerabilities in your forum"
+      body_intro: "Your forum runs versions with known security vulnerabilities:"
+      body_outro: "Please update as soon as you can."
 
     # These translations are used in emails sent to admins when abandoned extensions are detected
     abandoned_extensions:

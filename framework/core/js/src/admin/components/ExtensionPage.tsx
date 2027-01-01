@@ -12,6 +12,7 @@ import ExtensionPermissionGrid from './ExtensionPermissionGrid';
 import isExtensionEnabled from '../utils/isExtensionEnabled';
 import AdminPage from './AdminPage';
 import ReadmeModal from './ReadmeModal';
+import SecurityAdvisoryList from './SecurityAdvisoryList';
 import RequestError from '../../common/utils/RequestError';
 import { Extension } from '../AdminApplication';
 import { IPageAttrs } from '../../common/components/Page';
@@ -104,10 +105,19 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
 
     const isAbandoned = this.extension.abandoned;
     const hasReplacement = typeof isAbandoned === 'string';
+    const advisories = (app.data.securityAdvisories ?? []).filter((advisory) => advisory.package === this.extension.name);
 
     return (
       <div className={'ExtensionPage ' + this.className()}>
         {this.header()}
+        {!!advisories.length && (
+          <div className="container">
+            <Alert type="error" dismissible={false} title={app.translator.trans('core.admin.security_advisories.title')} icon="fas fa-shield-alt">
+              {app.translator.trans('core.admin.security_advisories.extension_text')}
+              <SecurityAdvisoryList advisories={advisories} />
+            </Alert>
+          </div>
+        )}
         {isAbandoned && (
           <div className="container">
             <div className={`Alert Alert--${hasReplacement ? 'danger' : 'warning'}`}>
