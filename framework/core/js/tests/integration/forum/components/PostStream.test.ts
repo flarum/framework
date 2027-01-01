@@ -1033,6 +1033,20 @@ describe('PostStream reply placeholder', () => {
 
   const originalEndItems = PostStream.prototype.endItems;
   let originalUser: any;
+  let container: HTMLElement | undefined;
+
+  function mount(discussion: Discussion, stream: PostStreamState, attrs = {}): any {
+    let vnode: any;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    m.mount(container, { view: () => (vnode = m(PostStream, { discussion, stream, ...attrs })) });
+
+    return vnode.state;
+  }
+
+  beforeAll(() => {
+    if (!app.session) app.boot();
+  });
 
   beforeEach(() => {
     originalUser = app.session.user;
@@ -1042,6 +1056,12 @@ describe('PostStream reply placeholder', () => {
     PostStream.prototype.endItems = originalEndItems;
     app.session.user = originalUser;
     jest.restoreAllMocks();
+
+    if (container) {
+      m.mount(container, null);
+      container.remove();
+      container = undefined;
+    }
   });
 
   it('renders the placeholder in a trailing article wrapper, as themes expect', () => {
@@ -1101,9 +1121,17 @@ describe('PostStream reply placeholder', () => {
     });
 
     const children = render(discussion, stream).find('.PostStream > *') as any[];
-    const order = children.slice(-3).map((child: any) =>
-      child.classList.contains('TestAbove') ? 'above' : child.classList.contains('TestBelow') ? 'below' : child.querySelector('.ReplyPlaceholder') ? 'reply' : '?'
-    );
+    const order = children
+      .slice(-3)
+      .map((child: any) =>
+        child.classList.contains('TestAbove')
+          ? 'above'
+          : child.classList.contains('TestBelow')
+          ? 'below'
+          : child.querySelector('.ReplyPlaceholder')
+          ? 'reply'
+          : '?'
+      );
 
     expect(order).toEqual(['above', 'reply', 'below']);
   });
@@ -1128,19 +1156,8 @@ describe('PostStream reply placeholder', () => {
   });
 
   describe('reply navigation', () => {
-    let container: HTMLElement;
-
-    function mount(discussion: Discussion, stream: PostStreamState): any {
-      let vnode: any;
-      container = document.createElement('div');
-      document.body.appendChild(container);
-      m.mount(container, { view: () => (vnode = m(PostStream, { discussion, stream })) });
-
-      return vnode.state;
-    }
-
     function replyItem(): Element {
-      return container.querySelector('.ReplyPlaceholder')!.closest('.PostStream-item')!;
+      return container!.querySelector('.ReplyPlaceholder')!.closest('.PostStream-item')!;
     }
 
     function addBelowReply() {
@@ -1172,11 +1189,6 @@ describe('PostStream reply placeholder', () => {
       return seen[0];
     }
 
-    afterEach(() => {
-      m.mount(container, null);
-      container.remove();
-    });
-
     it('jumps to the placeholder', () => {
       const { discussion, stream } = seed(2);
       jest.spyOn(discussion, 'canReply').mockReturnValue(true);
@@ -1191,7 +1203,7 @@ describe('PostStream reply placeholder', () => {
       jest.spyOn(discussion, 'canReply').mockReturnValue(true);
       const instance = mount(discussion, stream);
 
-      expect(container.querySelector('.PostStream > :last-child')!.classList.contains('TestBelow')).toBe(true);
+      expect(container!.querySelector('.PostStream > :last-child')!.classList.contains('TestBelow')).toBe(true);
       expect(flashedByReplyJump(instance)).toBe(replyItem());
     });
 
@@ -1264,8 +1276,8 @@ describe('PostStream reply placeholder', () => {
         jest.spyOn(discussion, 'canReply').mockReturnValue(true);
         const instance = mount(discussion, stream);
 
-        expect(container.querySelector('.PostStream > :last-child')!.classList.contains('PostStream-afterPost')).toBe(true);
-        expect(flashedByReplyJump(instance)).toBe(container.querySelector('.PostStream-item[data-index="1"]'));
+        expect(container!.querySelector('.PostStream > :last-child')!.classList.contains('PostStream-afterPost')).toBe(true);
+        expect(flashedByReplyJump(instance)).toBe(container!.querySelector('.PostStream-item[data-index="1"]'));
       } finally {
         PostStream.prototype.afterPostItems = originalAfterPost;
       }
@@ -1280,7 +1292,288 @@ describe('PostStream reply placeholder', () => {
       jest.spyOn(discussion, 'canReply').mockReturnValue(true);
       const instance = mount(discussion, stream);
 
-      expect(flashedByReplyJump(instance)).toBe(container.querySelector('.PostStream-item[data-index="1"]'));
+      expect(flashedByReplyJump(instance)).toBe(container!.querySelector('.PostStream-item[data-index="1"]'));
+    });
+  });
+
+  describe('on a page with tall posts', () => {
+    const VIEWPORT_HEIGHT = 500;
+
+    let heroHeight: number;
+    let postHeights: number[];
+    let placeholderHeight: number;
+    let footerHeight: number;
+
+    /**
+     * A discussion with one post, and a function that adds the next.
+     */
+    function seedWithNewPost() {
+      const page = seed(2);
+      const postIds = page.discussion.postIds();
+      page.discussion.postIds = () => postIds.slice(0, 1);
+      page.stream.reset(0, 1);
+
+      const addPost = () => {
+        page.discussion.postIds = () => postIds;
+        page.stream.reset(0, 2);
+        m.redraw.sync();
+      };
+
+      return { page, addPost };
+    }
+
+    /**
+     * Stack the hero, the posts, the reply placeholder and a footer, and clamp
+     * scrolling to the end of the page and to whole pixels, as browsers do.
+     */
+    function mountPage({ discussion, stream }: ReturnType<typeof seed>) {
+      const onPositionChange = jest.fn();
+      jest.spyOn(discussion, 'canReply').mockReturnValue(true);
+      const instance = mount(discussion, stream, { onPositionChange });
+
+      const isViewport = (el: any) => [window, document, document.documentElement, document.body].includes(el);
+      const topOf = ($item: JQuery) => postHeights.slice(0, Number($item.attr('data-index'))).reduce((sum, height) => sum + height, heroHeight);
+      const heightOf = ($item: JQuery) =>
+        $item.find('.ReplyPlaceholder').length ? placeholderHeight : postHeights[Number($item.attr('data-index'))];
+      const pageHeight = () => {
+        const $last = $(container!).find('.PostStream-item').last();
+
+        return topOf($last) + heightOf($last) + footerHeight;
+      };
+
+      instance.getMarginTop = () => 0;
+      jest.spyOn($.fn, 'offset').mockImplementation(function (this: JQuery) {
+        return { top: topOf(this), left: 0 };
+      } as any);
+      jest.spyOn($.fn, 'outerHeight').mockImplementation(function (this: JQuery) {
+        return heightOf(this);
+      } as any);
+      jest.spyOn($.fn, 'height').mockImplementation(function (this: JQuery) {
+        if (!isViewport(this[0])) return heightOf(this);
+
+        return this[0] === (window as any) ? VIEWPORT_HEIGHT : pageHeight();
+      } as any);
+      jest.spyOn($.fn, 'scrollTop').mockImplementation(function (this: JQuery, value?: number) {
+        if (value === undefined) return window.scrollY;
+        window.scrollY = Math.floor(Math.min(Math.max(0, value), pageHeight() - VIEWPORT_HEIGHT));
+
+        return this;
+      } as any);
+
+      const scrollTo = (top: number) => {
+        $(window).scrollTop(top);
+        instance.onscroll();
+      };
+
+      const goToLast = async () => {
+        const top = window.scrollY;
+        const jump = stream.goToLast();
+        m.redraw.sync();
+        await jump;
+        await new Promise((resolve) => setTimeout(resolve));
+        if (window.scrollY !== top) instance.onscroll();
+      };
+
+      scrollTo(0);
+
+      return { instance, scrollTo, goToLast, onPositionChange };
+    }
+
+    beforeEach(() => {
+      heroHeight = 0;
+      postHeights = [2000, 2000, 2000];
+      placeholderHeight = 100;
+      footerHeight = 300;
+    });
+
+    afterEach(() => {
+      window.scrollY = 0;
+    });
+
+    it.each([1, 3])('leaves the placeholder out of the visible posts, with %i posts', (postCount) => {
+      const page = seed(postCount);
+      const { stream } = page;
+      const { scrollTo } = mountPage(page);
+
+      scrollTo(postCount * 2000 - 400);
+
+      expect(stream.visible).toBeCloseTo(0.2);
+      expect(stream.index).toBeCloseTo(postCount + 0.8);
+      expect(stream.disabled()).toBe(false);
+    });
+
+    it('leaves the placeholder out after a new post has moved it', () => {
+      const { page, addPost } = seedWithNewPost();
+      const { scrollTo } = mountPage(page);
+      scrollTo(1600);
+
+      addPost();
+      scrollTo(3600);
+
+      expect(page.stream.visible).toBeCloseTo(0.2);
+    });
+
+    it('is past the last post when a long reply preview fills the viewport', () => {
+      const page = seed(1);
+      const { stream } = page;
+      placeholderHeight = 3000;
+      const { scrollTo } = mountPage(page);
+
+      scrollTo(3500);
+
+      expect(stream.visible).toBe(0);
+      expect(stream.index).toBeCloseTo(2.5);
+      expect(stream.disabled()).toBe(false);
+    });
+
+    it('is past the last post when something below the placeholder fills the viewport', () => {
+      const page = seed(3);
+      footerHeight = 1000;
+      const { scrollTo } = mountPage(page);
+
+      scrollTo(6200);
+
+      expect(page.stream.visible).toBe(0);
+      expect(page.stream.index).toBe(4);
+    });
+
+    it('goes to the top of the last post when something below the loaded posts fills the viewport', async () => {
+      const page = seed(3);
+      page.stream.reset(0, 1);
+      footerHeight = 1000;
+      const { scrollTo, goToLast } = mountPage(page);
+      scrollTo(2200);
+
+      await goToLast();
+
+      expect(page.stream.targetPost).toEqual({ index: 2 });
+    });
+
+    it('is at the first post when something above it fills the viewport', () => {
+      const page = seed(3);
+      heroHeight = 800;
+      mountPage(page);
+
+      expect(page.stream.visible).toBe(0);
+      expect(page.stream.index).toBe(1);
+    });
+
+    it('follows the placeholder when jumping to it again after a new post', () => {
+      const { page, addPost } = seedWithNewPost();
+      const { instance } = mountPage(page);
+      instance.scrollToIndex(0, false, true);
+      expect(page.stream.index).toBe(2);
+
+      addPost();
+      instance.scrollToIndex(1, false, true);
+
+      expect(page.stream.index).toBe(3);
+    });
+
+    it('leaves the position alone when scrolling to an item that has none', () => {
+      const page = seed(3);
+      const { instance } = mountPage(page);
+      const { index } = page.stream;
+
+      instance.scrollToItem($('<div class="PostStream-item"></div>'), false, false);
+
+      expect(page.stream.index).toBe(index);
+    });
+
+    it('goes to the top of a tall last post, then to its end, and stays there', async () => {
+      const { goToLast } = mountPage(seed(3));
+
+      await goToLast();
+      expect(window.scrollY).toBe(4000);
+
+      await goToLast();
+      expect(window.scrollY).toBe(5500);
+
+      await goToLast();
+      expect(window.scrollY).toBe(5500);
+    });
+
+    it('goes to the end of the only post, and names it as read', async () => {
+      const page = seed(1);
+      const { goToLast, onPositionChange } = mountPage(page);
+
+      await goToLast();
+
+      expect(window.scrollY).toBe(1500);
+      expect(page.stream.index).toBeCloseTo(1.75);
+      expect(onPositionChange).toHaveBeenLastCalledWith(1, 1, 1);
+    });
+
+    it('goes to the end of the post above an open composer', async () => {
+      const { goToLast } = mountPage(seed(1));
+      jest.spyOn(app.composer, 'isVisible').mockReturnValue(true);
+      jest.spyOn(app.composer, 'computedHeight').mockReturnValue(200);
+
+      await goToLast();
+
+      expect(window.scrollY).toBe(1700);
+    });
+
+    it('goes to the end of the post above a minimized composer', async () => {
+      const { goToLast } = mountPage(seed(1));
+      const composer = $('<div class="Composer"></div>').appendTo(container!);
+      const outerHeight = $.fn.outerHeight as jest.Mock<any>;
+      const original = outerHeight.getMockImplementation()!;
+      outerHeight.mockImplementation(function (this: JQuery) {
+        return this[0] === composer[0] ? 46 : original.call(this);
+      });
+      jest.spyOn(app.composer, 'isVisible').mockReturnValue(true);
+      jest.spyOn(app.composer, 'computedHeight').mockReturnValue('');
+
+      await goToLast();
+
+      expect(window.scrollY).toBe(1546);
+    });
+
+    it('goes to the end when the browser has rounded the scroll position to just above the last post', async () => {
+      postHeights = [2000, 2000.4, 2000];
+      const { scrollTo, goToLast, onPositionChange } = mountPage(seed(3));
+      scrollTo(4000);
+
+      await goToLast();
+
+      expect(window.scrollY).toBe(5500);
+      expect(onPositionChange).toHaveBeenLastCalledWith(3, 3, 3);
+    });
+
+    it('does not scroll back up when the reader is past the last post', async () => {
+      const { scrollTo, goToLast } = mountPage(seed(2));
+      scrollTo(3800);
+
+      await goToLast();
+
+      expect(window.scrollY).toBe(3800);
+    });
+
+    it('stays at, and keeps naming, a last post too short to reach the top', async () => {
+      const page = seed(3);
+      postHeights = [2000, 150, 50];
+      placeholderHeight = 50;
+      const { scrollTo, goToLast, onPositionChange } = mountPage(page);
+      scrollTo(2050);
+
+      await goToLast();
+      await goToLast();
+
+      expect(window.scrollY).toBe(2050);
+      expect(page.stream.index).toBe(3);
+      expect(onPositionChange).toHaveBeenLastCalledWith(3, 3, 3);
+    });
+
+    it('keeps the end in view while the last post is still growing', async () => {
+      postHeights = [2000];
+      const { instance, goToLast } = mountPage(seed(1));
+      await goToLast();
+
+      postHeights = [2600];
+      instance.reScrollToTarget();
+
+      expect(window.scrollY).toBe(2100);
     });
   });
 

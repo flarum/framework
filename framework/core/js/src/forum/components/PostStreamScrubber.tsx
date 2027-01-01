@@ -184,7 +184,8 @@ export default class PostStreamScrubber<CustomAttrs extends IPostStreamScrubberA
 
     const count = this.stream.count();
     const unreadCount = this.stream.discussion.unreadCount();
-    const unreadPercent = count ? Math.min(count - this.stream.index, unreadCount) / count : 0;
+    // The index goes past the count once the reader is part way through the last post.
+    const unreadPercent = count ? Math.max(0, Math.min(count - this.stream.index, unreadCount)) / count : 0;
 
     const styleUnread = (vnode: Mithril.VnodeDOM<unknown, { oldStyle?: JQuery.PlainObject }>) => {
       const $element = $(vnode.dom);
@@ -346,7 +347,7 @@ export default class PostStreamScrubber<CustomAttrs extends IPostStreamScrubberA
   updateScrubberValues(options: PostStreamScrubberUpdateOptions = {}) {
     const index = this.stream.index;
     const count = this.stream.count();
-    const visible = this.stream.visible || 1;
+    const visible = this.visiblePosts();
     const percentPerPost = this.percentPerPost();
 
     const $scrubber = this.$();
@@ -541,11 +542,19 @@ export default class PostStreamScrubber<CustomAttrs extends IPostStreamScrubberA
   }
 
   /**
+   * How many posts the handle stands for. Never 0, even when a long reply
+   * preview fills the viewport, as the handle's height is divided by it.
+   */
+  protected visiblePosts(): number {
+    return this.stream.visible || Number.EPSILON;
+  }
+
+  /**
    * The share of the track's height, in percent, that each post takes up.
    */
   percentPerPost(): PostStreamScrubberPercentPerPost {
     const count = this.stream.count() || 1;
-    const visible = this.stream.visible || 1;
+    const visible = this.visiblePosts();
 
     // Keep the handle at least `minHandleHeight` tall; the posts outside it
     // then share whatever height is left.
