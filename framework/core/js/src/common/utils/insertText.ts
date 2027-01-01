@@ -15,11 +15,13 @@ export default function insertText(textarea: HTMLTextAreaElement, { text, select
   const originalSelectionStart = textarea.selectionStart;
   const before = textarea.value.slice(0, originalSelectionStart);
   const after = textarea.value.slice(textarea.selectionEnd);
+  const changesText = text !== '' || originalSelectionStart !== textarea.selectionEnd;
 
-  if (canInsertText === null || canInsertText === true) {
+  if (changesText && canInsertText !== false) {
     textarea.contentEditable = 'true';
     try {
-      canInsertText = document.execCommand('insertText', false, text);
+      // Inserting an empty string makes WebKit remove the line break before the selection too.
+      canInsertText = text === '' ? document.execCommand('delete') : document.execCommand('insertText', false, text);
     } catch (error) {
       canInsertText = false;
     }
@@ -30,7 +32,7 @@ export default function insertText(textarea: HTMLTextAreaElement, { text, select
     canInsertText = false;
   }
 
-  if (!canInsertText) {
+  if (changesText && !canInsertText) {
     textarea.value = before + text + after;
     textarea.dispatchEvent(new CustomEvent('input', { bubbles: true, cancelable: true }));
   }
