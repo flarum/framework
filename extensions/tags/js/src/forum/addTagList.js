@@ -42,7 +42,7 @@ export default function addTagList() {
       // for SelectDropdown to use at the time.
       items.add(
         'tag' + tag.id(),
-        <TagLinkButton model={tag} params={params} active={active}>
+        <TagLinkButton model={tag} params={params} active={active} itemClassName={tag.isPrimary() ? 'item-primaryTag' : 'item-secondaryTag'}>
           {tag?.name()}
         </TagLinkButton>,
         -14
