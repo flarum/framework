@@ -21,6 +21,7 @@ use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Queue\Queue;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -49,7 +50,7 @@ class SecurityAdvisoriesFetcher
         protected Queue $queue,
         protected TranslatorInterface $translator,
         protected LoggerInterface $logger,
-        protected DriverInterface $mail,
+        protected Container $container,
     ) {
     }
 
@@ -81,7 +82,8 @@ class SecurityAdvisoriesFetcher
             $notified = $this->stored(self::NOTIFIED_KEY);
             $new = array_values(array_filter($advisories, fn (array $advisory): bool => ! in_array($advisory['id'], $notified, true)));
 
-            if ($new === [] || ($this->mail->canSend() && $this->notifyAdmins($new))) {
+            // The driver isn't injected, as one that throws would take the admin panel down with it.
+            if ($new === [] || ($this->container->make(DriverInterface::class)->canSend() && $this->notifyAdmins($new))) {
                 $this->settings->set(self::NOTIFIED_KEY, json_encode(array_column($advisories, 'id')));
             }
         }
@@ -244,28 +246,28 @@ class SecurityAdvisoriesFetcher
 
         try {
             foreach ($admins as $admin) {
-                $locale = $admin->getPreference('locale') ?? $defaultLocale;
-                $this->translator->setLocale($locale);
-
-                $lines = array_map(fn (array $advisory): string => implode("\n", array_filter([
-                    $this->translator->trans('core.email.security_advisories.line', ['package' => $advisory['package'], 'title' => $advisory['title']]),
-                    $advisory['link'],
-                ])), $advisories);
-
-                $job = new SendInformationalEmailJob(
-                    email: $admin->email,
-                    displayName: $admin->display_name,
-                    subject: $this->translator->trans('core.email.security_advisories.subject'),
-                    body: implode("\n\n", [
-                        $this->translator->trans('core.email.security_advisories.body_intro'),
-                        ...$lines,
-                        $this->translator->trans('core.email.security_advisories.body_outro'),
-                    ]),
-                    forumTitle: $this->settings->get('forum_title', ''),
-                    locale: $locale,
-                );
-
                 try {
+                    $locale = $admin->getPreference('locale') ?? $defaultLocale;
+                    $this->translator->setLocale($locale);
+
+                    $lines = array_map(fn (array $advisory): string => implode("\n", array_filter([
+                        $this->translator->trans('core.email.security_advisories.line', ['package' => $advisory['package'], 'title' => $advisory['title']]),
+                        $advisory['link'],
+                    ])), $advisories);
+
+                    $job = new SendInformationalEmailJob(
+                        email: $admin->email,
+                        displayName: $admin->display_name,
+                        subject: $this->translator->trans('core.email.security_advisories.subject'),
+                        body: implode("\n\n", [
+                            $this->translator->trans('core.email.security_advisories.body_intro'),
+                            ...$lines,
+                            $this->translator->trans('core.email.security_advisories.body_outro'),
+                        ]),
+                        forumTitle: $this->settings->get('forum_title', ''),
+                        locale: $locale,
+                    );
+
                     $this->queue->push($job);
                     $notified = true;
                 } catch (Throwable $e) {

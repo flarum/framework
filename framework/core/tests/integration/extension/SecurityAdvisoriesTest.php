@@ -26,6 +26,7 @@ use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Mail\Events\MessageSending;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
+use RuntimeException;
 use Symfony\Component\Mailer\Exception\TransportException;
 
 class SecurityAdvisoriesTest extends ConsoleTestCase
@@ -48,6 +49,7 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
         $mail = $this->createStub(DriverInterface::class);
         $mail->method('canSend')->willReturn(true);
 
+        $container->instance(DriverInterface::class, $mail);
         $container->instance(SecurityAdvisoriesFetcher::class, new SecurityAdvisoriesFetcher(
             $container->make(ExtensionManager::class),
             $container->make(SettingsRepositoryInterface::class),
@@ -55,7 +57,7 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
             $container->make(Queue::class),
             $container->make(TranslatorInterface::class),
             new NullLogger(),
-            $mail,
+            $container,
         ));
     }
 
@@ -162,6 +164,41 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
         $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
 
         $this->assertEqualsCanonicalizing(['admin@machine.local', 'third@machine.local'], $sent);
+    }
+
+    #[Test]
+    public function a_broken_translation_does_not_keep_the_others_from_it(): void
+    {
+        $this->prepareDatabase([
+            User::class => [
+                ['id' => 3, 'username' => 'second', 'email' => 'second@machine.local', 'is_email_confirmed' => 1, 'preferences' => '{"locale":"xx"}'],
+                ['id' => 4, 'username' => 'third', 'email' => 'third@machine.local', 'is_email_confirmed' => 1],
+            ],
+            'group_user' => [['group_id' => 1, 'user_id' => 3], ['group_id' => 1, 'user_id' => 4]],
+        ]);
+        $this->setting(SecurityAdvisoriesFetcher::NOTIFY_ADMINS_SETTING, '1');
+        $this->packagistAnswers($this->coreAdvisory(), $this->coreAdvisory());
+
+        $container = $this->app()->getContainer();
+        $container->make('translator')->addResource('array', ['core.email.security_advisories.subject' => '{broken'], 'xx', 'messages+intl-icu');
+
+        $sent = [];
+        $container->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$sent): void {
+            $sent[] = $event->message->getTo()[0]->getAddress();
+        });
+
+        $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
+        $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
+
+        $this->assertEqualsCanonicalizing(['admin@machine.local', 'third@machine.local'], $sent);
+    }
+
+    #[Test]
+    public function the_admin_panel_loads_with_a_mail_driver_that_throws(): void
+    {
+        $this->app()->getContainer()->bind(DriverInterface::class, fn () => throw new RuntimeException('broken driver'));
+
+        $this->assertNull($this->payload()['checkedAt']);
     }
 
     #[Test]

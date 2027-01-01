@@ -21,6 +21,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Support\Collection;
 use PHPUnit\Framework\Attributes\Test;
@@ -97,6 +98,8 @@ class SecurityAdvisoriesFetcherTest extends TestCase
 
         $mail = $this->createStub(DriverInterface::class);
         $mail->method('canSend')->willReturnCallback(fn (): bool => $this->canSend);
+        $container = new Container();
+        $container->instance(DriverInterface::class, $mail);
 
         $handler = HandlerStack::create(new MockHandler($responses));
         $handler->push(Middleware::history($this->requests));
@@ -108,7 +111,7 @@ class SecurityAdvisoriesFetcherTest extends TestCase
             $this->createStub(Queue::class),
             $this->createStub(TranslatorInterface::class),
             $logger ?? $this->createStub(LoggerInterface::class),
-            $mail,
+            $container,
         );
     }
 
