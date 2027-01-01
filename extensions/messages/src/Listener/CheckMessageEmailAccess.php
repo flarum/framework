@@ -29,7 +29,7 @@ class CheckMessageEmailAccess
         if (! Dialog::whereVisibleTo($recipient)->whereKey($message->dialog_id)->exists()
             || ($message->user && $message->user->cannot('message', $recipient))
             // A queued email holds the message as it was: deleted since, it isn't sent.
-            || DialogMessage::query()->whereKey($message->id)->whereNotNull('hidden_at')->exists()) {
+            || DialogMessage::query()->whereKey($message->id)->whereNull('hidden_at')->doesntExist()) {
             return false;
         }
 

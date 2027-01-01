@@ -292,9 +292,14 @@ class MessageEmailTest extends TestCase
         $message->hidden_at = null; // As the queued email holds it, from before the delete.
         $listener = $this->app()->getContainer()->make(\Flarum\Messages\Listener\CheckMessageEmailAccess::class);
 
-        $this->assertFalse($listener->handle(new \Illuminate\Mail\Events\MessageSending(new Email(), [
+        $sending = new \Illuminate\Mail\Events\MessageSending(new Email(), [
             'blueprint' => new \Flarum\Messages\Notification\MessageReceivedBlueprint($message),
             'user' => User::query()->find(4),
-        ])));
+        ]);
+
+        $this->assertFalse($listener->handle($sending));
+
+        $this->database()->table('dialog_messages')->where('id', $messageId)->delete();
+        $this->assertFalse($listener->handle($sending), 'Deleted for good.');
     }
 }

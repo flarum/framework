@@ -46,7 +46,7 @@ class SendMentionsNotificationsJob extends AbstractJob
             ->with('groups')
             ->get()
             ->filter(function ($user) use ($post): bool {
-                return $post->isVisibleTo($user) && $user->id !== $post->user_id;
+                return $user->id !== $post->user_id;
             })
             ->all();
 
@@ -77,7 +77,7 @@ class SendMentionsNotificationsJob extends AbstractJob
             ->with('groups')
             ->get()
             ->filter(function (User $user) use ($post): bool {
-                return $post->isVisibleTo($user) && $user->id !== $post->user_id;
+                return $user->id !== $post->user_id;
             })
             ->all();
 
