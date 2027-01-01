@@ -533,6 +533,7 @@ class UserResource extends AbstractDatabaseResource
             SortColumn::make('commentCount'),
             SortColumn::make('discussionCount'),
             SortColumn::make('lastSeenAt')
+                ->nullsLowest()
                 ->visible(function (Context $context): bool {
                     return $context->getActor()->hasPermission('user.viewLastSeenAt');
                 }),

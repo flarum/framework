@@ -9,6 +9,8 @@
 
 namespace Flarum\Api\Sort;
 
+use Illuminate\Support\Str;
+use Tobyz\JsonApiServer\Context;
 use Tobyz\JsonApiServer\Laravel\Sort\SortColumn as BaseSortColumn;
 
 class SortColumn extends BaseSortColumn
@@ -17,6 +19,31 @@ class SortColumn extends BaseSortColumn
         'asc' => null,
         'desc' => null,
     ];
+
+    protected bool $nullsLowest = false;
+
+    /**
+     * Order nulls below every value on PostgreSQL too, as the other databases do.
+     *
+     * PostgreSQL can't answer this order from a plain index on the column.
+     */
+    public function nullsLowest(bool $nullsLowest = true): static
+    {
+        $this->nullsLowest = $nullsLowest;
+
+        return $this;
+    }
+
+    public function apply(object $query, string $direction, Context $context): void
+    {
+        if ($this->nullsLowest && $query->getConnection()->getDriverName() === 'pgsql') {
+            $column = $query->getGrammar()->wrap($this->column ?: Str::snake($this->name));
+
+            $query->orderByRaw("$column is null ".($direction === 'desc' ? 'asc' : 'desc'));
+        }
+
+        parent::apply($query, $direction, $context);
+    }
 
     public function ascendingAlias(?string $alias): static
     {

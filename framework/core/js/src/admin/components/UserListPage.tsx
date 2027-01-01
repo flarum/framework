@@ -7,6 +7,7 @@ import LoadingIndicator from '../../common/components/LoadingIndicator';
 import Button from '../../common/components/Button';
 import Dropdown from '../../common/components/Dropdown';
 
+import humanTime from '../../common/helpers/humanTime';
 import listItems from '../../common/helpers/listItems';
 
 import type User from '../../common/models/User';
@@ -34,6 +35,10 @@ type ColumnData = {
    * Component(s) to show for this column.
    */
   content: (user: User) => Mithril.Children;
+  /**
+   * Name of the users API sort for this column. Without one, the column can't be sorted.
+   */
+  sort?: string;
 };
 
 /**
@@ -42,6 +47,16 @@ type ColumnData = {
 export default class UserListPage extends AdminPage {
   private query: string = '';
   private throttledSearch = debounce(250, () => this.loadPage(0));
+
+  /**
+   * The current sort, prefixed with `-` when descending. Empty for the default order.
+   */
+  protected sort: string = '';
+
+  /**
+   * Incremented by each request, so that the response to an earlier one is discarded.
+   */
+  private generation: number = 0;
 
   /**
    * Number of users to load per page.
@@ -89,6 +104,17 @@ export default class UserListPage extends AdminPage {
     // Other pages link to a filtered list with `?q=`.
     this.query = m.route.param('q') || '';
 
+    const sort = m.route.param('sort') || '';
+
+    // The API's error for an unknown sort repeats it, so never send one from a link.
+    if (
+      this.columns()
+        .toArray()
+        .some((column) => column.sort && column.sort === sort.replace(/^-/, ''))
+    ) {
+      this.sort = sort;
+    }
+
     // Get page query value from URL
     const page = parseInt(m.route.param('page'));
 
@@ -131,11 +157,7 @@ export default class UserListPage extends AdminPage {
         aria-busy={this.isLoadingPage ? 'true' : 'false'}
       >
         {/* Render columns */}
-        {columns.map((column, colIndex) => (
-          <div className="UserListPage-grid-header" role="columnheader" aria-colindex={colIndex + 1} aria-rowindex={1}>
-            {column.name}
-          </div>
-        ))}
+        {columns.map((column, colIndex) => this.columnHeader(column, colIndex))}
 
         {/* Render user data */}
         {this.pageData.map((user, rowIndex) =>
@@ -169,6 +191,30 @@ export default class UserListPage extends AdminPage {
         onChange={this.goToPage.bind(this)}
       />,
     ];
+  }
+
+  columnHeader(column: ColumnData, colIndex: number): Mithril.Children {
+    const attrs = { className: 'UserListPage-grid-header', role: 'columnheader', 'aria-colindex': colIndex + 1, 'aria-rowindex': 1 };
+    const { name, sort } = column;
+
+    if (!sort) return <div {...attrs}>{name}</div>;
+
+    const direction = this.sort === sort ? 'ascending' : this.sort === `-${sort}` ? 'descending' : 'none';
+    const icon = { ascending: 'fas fa-arrow-up', descending: 'fas fa-arrow-down', none: 'fas fa-arrows-alt-v' }[direction];
+
+    return (
+      <div {...attrs} aria-sort={direction}>
+        <Button className="Button Button--text UserListPage-sort" onclick={() => this.toggleSort(sort)}>
+          {name}
+          <Icon name={icon} className="UserListPage-sortIcon" />
+        </Button>
+      </div>
+    );
+  }
+
+  toggleSort(sort: string) {
+    this.sort = this.sort === sort ? `-${sort}` : this.sort === `-${sort}` ? '' : sort;
+    this.goToPage(1);
   }
 
   headerItems(): ItemList<Mithril.Children> {
@@ -316,6 +362,7 @@ export default class UserListPage extends AdminPage {
       'username',
       {
         name: app.translator.trans('core.admin.users.grid.columns.username.title'),
+        sort: 'username',
         content: (user: User) => {
           const profileUrl = `${app.forum.attribute('baseUrl')}/u/${user.slug()}`;
 
@@ -346,6 +393,7 @@ export default class UserListPage extends AdminPage {
       'joinDate',
       {
         name: app.translator.trans('core.admin.users.grid.columns.join_time.title'),
+        sort: 'joinedAt',
         content: (user: User) => (
           <span className="UserList-joinDate" title={user.joinTime()}>
             {app.translator.formatDateTime(dayjs(user.joinTime()), 'core.lib.datetime_formats.userListJoinDate')}
@@ -353,6 +401,20 @@ export default class UserListPage extends AdminPage {
         ),
       },
       80
+    );
+
+    columns.add(
+      'lastSeen',
+      {
+        name: app.translator.trans('core.admin.users.grid.columns.last_seen.title'),
+        sort: 'lastSeenAt',
+        content: (user: User) => {
+          const lastSeenAt = user.lastSeenAt();
+
+          return lastSeenAt ? humanTime(lastSeenAt) : app.translator.trans('core.admin.users.grid.columns.last_seen.never');
+        },
+      },
+      75
     );
 
     columns.add(
@@ -530,6 +592,8 @@ export default class UserListPage extends AdminPage {
     this.loadingPageNumber = pageNumber;
     this.setUrlParams(pageNumber + 1);
 
+    const generation = ++this.generation;
+
     app.store
       .find<User[]>('users', {
         filter: { q: this.query },
@@ -537,8 +601,11 @@ export default class UserListPage extends AdminPage {
           limit: this.numPerPage,
           offset: pageNumber * this.numPerPage,
         },
+        ...(this.sort && { sort: this.sort }),
       })
       .then((apiData) => {
+        if (generation !== this.generation) return;
+
         let data = apiData;
 
         // @ts-ignore
@@ -559,7 +626,13 @@ export default class UserListPage extends AdminPage {
       })
       .catch((err: Error) => {
         console.error(err);
+
+        if (generation !== this.generation) return;
+
         this.pageData = [];
+        this.pageNumber = pageNumber;
+        this.isLoadingPage = false;
+        m.redraw();
       });
   }
 
@@ -581,6 +654,12 @@ export default class UserListPage extends AdminPage {
       params.set('q', this.query);
     } else {
       params.delete('q');
+    }
+
+    if (this.sort) {
+      params.set('sort', this.sort);
+    } else {
+      params.delete('sort');
     }
 
     // window.location.hash = search?.[0] + '?' + params.toString();
