@@ -10,6 +10,8 @@
 namespace Flarum\Mentions\tests\integration\api\NotificationsTest;
 
 use Carbon\Carbon;
+use Flarum\Extend;
+use Flarum\Mail\Event\EmailSendFailed;
 use Flarum\Discussion\Discussion;
 use Flarum\Group\Group;
 use Flarum\Post\Post;
@@ -46,6 +48,37 @@ class NotificationsTest extends TestCase
                 ['group_id' => Group::MEMBER_ID, 'user_id' => 2],
             ],
         ]);
+    }
+
+    #[Test]
+    public function a_discussion_is_created_when_its_mention_emails_fail(): void
+    {
+        $this->setting('mail_driver', 'smtp');
+        $this->setting('mail_host', '127.0.0.1');
+        $this->setting('mail_port', '1');
+
+        $failed = [];
+        $this->extend((new Extend\Event())->listen(EmailSendFailed::class, function (EmailSendFailed $event) use (&$failed): void {
+            $failed[] = $event->recipient?->email;
+        }));
+
+        $this->app();
+
+        $mentioned = User::query()->findOrFail(3);
+        $mentioned->setNotificationPreference('userMentioned', 'email', true);
+        $mentioned->save();
+
+        $response = $this->send(
+            $this->request('POST', '/api/discussions', [
+                'authenticatedAs' => 1,
+                'json' => ['data' => ['type' => 'discussions', 'attributes' => ['title' => 'Mentioning acme', 'content' => 'Hello @"acme"#3']]],
+            ])
+        );
+
+        $this->assertSame(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame(1, Discussion::query()->where('title', 'Mentioning acme')->count());
+        $this->assertSame(1, $mentioned->getUnreadNotificationCount());
+        $this->assertSame(['acme@machine.local'], $failed);
     }
 
     #[Test]

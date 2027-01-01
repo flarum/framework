@@ -77,6 +77,19 @@ class RequestErasureTest extends TestCase
         $this->assertEquals('Incorrect password', $body['errors'][0]['detail']);
     }
 
+    /**
+     * Only the link in the email can confirm the request.
+     */
+    #[Test]
+    public function a_confirmation_email_that_cannot_be_sent_is_an_error()
+    {
+        $this->setting('mail_driver', 'smtp');
+        $this->setting('mail_host', '127.0.0.1');
+        $this->setting('mail_port', '1');
+
+        $this->assertEquals(500, $this->requestErasure('too-obscure')->getStatusCode());
+    }
+
     #[Test]
     public function wrong_passwords_are_limited()
     {
