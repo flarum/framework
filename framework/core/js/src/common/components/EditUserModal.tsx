@@ -2,6 +2,7 @@ import app from '../../common/app';
 import FormModal, { IFormModalAttrs } from '../../common/components/FormModal';
 import Button from './Button';
 import GroupBadge from './GroupBadge';
+import LoadingIndicator from './LoadingIndicator';
 import Group from '../models/Group';
 import sortGroups from '../utils/sortGroups';
 import extractText from '../utils/extractText';
@@ -25,10 +26,20 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
   protected password!: Stream<string>;
   protected groups: Record<string, Stream<boolean>> = {};
   protected availableGroups: Group[] = [];
+  protected groupsKnown: boolean = false;
+  protected loadingUser: boolean = false;
+  protected shown: boolean = false;
 
   oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
+    this.setFields();
+
+    if (!this.attrs.user.groups()) this.loadUser();
+  }
+
+  // Called again once a user who came without their groups has loaded.
+  protected setFields(): void {
     const user = this.attrs.user;
 
     this.username = Stream(user.username() || '');
@@ -38,13 +49,36 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
     this.clearEmailBounce = Stream(false as boolean);
     this.password = Stream(user.password() || '');
 
-    const userGroups = user.groups() || [];
+    const groups = user.groups();
+    const userGroups = groups || [];
+    this.groupsKnown = !!groups;
 
     this.availableGroups = sortGroups(app.store.all<Group>('groups').filter((group) => ![Group.GUEST_ID, Group.MEMBER_ID].includes(group.id()!)));
 
     this.availableGroups.forEach((group) => {
       this.groups[group.id()!] = Stream(userGroups.includes(group));
     });
+  }
+
+  // A user can be in the store without their groups, which could then not be shown or edited.
+  protected loadUser(): Promise<void> {
+    this.loadingUser = true;
+
+    return app.store.find<User>('users', this.attrs.user.id()!).then(
+      () => {
+        this.setFields();
+        this.loadingUser = false;
+        m.redraw.sync();
+        // Focusing a field while the dialog is still sliding in scrolls it out of place.
+        if (this.shown && !this.isDismissed()) this.onready();
+      },
+      () => this.hide()
+    );
+  }
+
+  onready(): void {
+    this.shown = true;
+    super.onready();
   }
 
   className() {
@@ -56,6 +90,14 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
   }
 
   content() {
+    if (this.loadingUser) {
+      return (
+        <div className="Modal-body">
+          <LoadingIndicator />
+        </div>
+      );
+    }
+
     const fields = this.fields().toArray();
     return (
       <div className="Modal-body">
@@ -153,7 +195,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
       );
     }
 
-    if (this.attrs.user.canEditGroups()) {
+    if (this.canEditGroups()) {
       items.add(
         'groups',
         <div className="Form-group EditUserModal-groups">
@@ -231,7 +273,7 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
       }
     }
 
-    if (this.attrs.user.canEditGroups()) {
+    if (this.canEditGroups()) {
       relationships.groups = Object.keys(this.groups)
         .filter((id) => this.groups[id]())
         .map((id) => app.store.getById<Group>('groups', id))
@@ -259,6 +301,10 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
         this.loading = false;
         m.redraw();
       });
+  }
+
+  protected canEditGroups(): boolean {
+    return !!this.attrs.user.canEditGroups() && this.groupsKnown;
   }
 
   nonAdminEditingAdmin(): boolean {

@@ -90,6 +90,66 @@ describe('Form modals that send a request', () => {
   const pageAlerts = () => root.querySelector('.AlertManager')!.textContent;
   const clickClose = () => root.querySelector<HTMLElement>('.Modal:not(.out) .Modal-close button')!.click();
 
+  describe('EditUserModal, for a user who came without their groups', () => {
+    let id = 50;
+
+    function open() {
+      const edited = app.store.pushPayload<User>({
+        data: { type: 'users', id: String(++id), attributes: { username: 'bob', canEditCredentials: true } },
+      });
+
+      return { edited, modal: show(EditUserModal, { user: edited }) };
+    }
+
+    function respond(edited: User) {
+      resolveRequest({ data: { type: 'users', id: edited.id(), attributes: {}, relationships: { groups: { data: [] } } } });
+
+      return settle();
+    }
+
+    it('closes and shows the error on the page when they cannot be loaded', async () => {
+      open();
+
+      rejectRequest(refusal(500));
+      await settle();
+
+      expect(root.querySelector('.Modal:not(.out)')).toBeNull();
+      expect(pageAlerts()).not.toBe('');
+    });
+
+    it('stays closed when they arrive after it was closed', async () => {
+      const { edited, modal } = open();
+      modal.onready();
+      const onready = jest.spyOn(modal, 'onready');
+
+      app.modal.close();
+      m.redraw.sync();
+      await respond(edited);
+
+      expect(root.querySelector('.Modal')).toBeNull();
+      expect(onready).not.toHaveBeenCalled();
+    });
+
+    it('focuses the first field once loaded, but not before the dialog is shown', async () => {
+      const early = open();
+      const onready = jest.spyOn(early.modal, 'onready');
+
+      await respond(early.edited);
+      expect(onready).not.toHaveBeenCalled();
+
+      app.modal.close();
+      m.redraw.sync();
+
+      request.mockReturnValue(new Promise((resolve) => (resolveRequest = resolve)) as any);
+      const { edited, modal } = open();
+
+      modal.onready();
+      await respond(edited);
+
+      expect(document.activeElement).toBe(root.querySelector('input[name=username]'));
+    });
+  });
+
   const changeEmail = (modal: any) => modal.email('grace@machine.local');
 
   const modals: [string, any, () => Record<string, unknown>, (modal: any) => void][] = [
