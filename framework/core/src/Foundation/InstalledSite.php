@@ -120,9 +120,10 @@ class InstalledSite implements SiteInterface
         $app->register(ImageServiceProvider::class);
         $app->register(LocaleServiceProvider::class);
         $app->register(MailServiceProvider::class);
-        $app->register(NotificationServiceProvider::class);
         $app->register(PostServiceProvider::class);
         $app->register(QueueServiceProvider::class);
+        // After the queue, whose connection the notification drivers are built with.
+        $app->register(NotificationServiceProvider::class);
         $app->register(SearchServiceProvider::class);
         $app->register(SessionServiceProvider::class);
         $app->register(SettingsServiceProvider::class);
