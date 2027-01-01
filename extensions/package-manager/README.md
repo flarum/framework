@@ -293,7 +293,7 @@ extend('ext:flarum/extension-manager/admin/components/DiscoverTab', 'categoryIte
 
 The categories another extension adds are searched on Packagist. Everything but
 those and libraries is searched on flarum.org first, which also has the names,
-icons and authors (with a mark for trusted developers), and on Packagist when
+icons and authors (with a mark for experienced developers), and on Packagist when
 flarum.org cannot be reached or finds nothing. Neither is told which forum is asking. The admin's browser loads the
 icons from flarum.org.
 

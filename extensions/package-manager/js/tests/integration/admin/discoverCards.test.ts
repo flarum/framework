@@ -69,12 +69,12 @@ describe('a card in Find extensions', () => {
     expect(hrefs).toEqual([upload.url, upload.author!.url, upload.supportUrl]);
   });
 
-  test('marks a trusted developer, outside the link with their name', async () => {
+  test('marks an experienced developer, outside the link with their name', async () => {
     const other = { ...upload, name: 'acme/foo', author: { name: 'Acme', url: 'https://flarum.org/extensions/acme', verified: false } };
     const out = await tab({ results: [upload, other], source: 'flarum.org' });
 
     expect(out.find('.ExtensionManager-trusted')).toHaveLength(1);
-    expect(out.first('.ExtensionManager-trusted').getAttribute('aria-label')).toBe('Trusted developer');
+    expect(out.first('.ExtensionManager-trusted').getAttribute('aria-label')).toBe('Experienced developer');
     expect(out.first('.ExtensionManager-trusted').closest('a')).toBeNull();
     expect(out.first('.ExtensionManager-card').contains(out.first('.ExtensionManager-trusted'))).toBe(true);
   });
