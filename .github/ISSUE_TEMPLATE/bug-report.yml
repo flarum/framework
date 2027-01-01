@@ -9,8 +9,8 @@ body:
 
         **Found a security vulnerability?** Please don't report it here. [Report it privately](https://github.com/flarum/framework/security/advisories/new) instead.
 
-        **Before you start:** bugs are fixed on the **2.x** line only. **1.x** no longer gets
-        bug fixes, and reaches end of life after **31 December 2026**, so bug reports about it
+        **Before you start:** bugs are fixed on the **2.x** line only. **1.x** reached end
+        of life on **31 December 2026** and gets no further releases, so bug reports about it
         will be closed. If the problem still happens on 2.x, please report it against that.
         See [Supported Versions](https://flarum.org/supported-versions).
   - type: textarea
