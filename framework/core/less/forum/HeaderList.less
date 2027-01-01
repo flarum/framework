@@ -183,6 +183,10 @@
   &.unread {
     background: var(--control-bg);
     box-shadow: inset 3px 0 0 var(--primary-color);
+
+    &:dir(rtl) {
+      box-shadow: inset -3px 0 0 var(--primary-color);
+    }
   }
 
   &:hover,
