@@ -11,8 +11,10 @@ namespace Flarum\Subscriptions\tests\integration\api\discussions;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Extend;
 use Flarum\Extend\ModelVisibility;
 use Flarum\Group\Group;
+use Flarum\Mail\Event\EmailSendFailed;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
@@ -104,6 +106,34 @@ class ReplyNotificationTest extends TestCase
 
             'user receives notification for every new post to a discussion they are following when preference is on' => [3, 33, 5],
         ];
+    }
+
+    #[Test]
+    public function a_reply_succeeds_when_the_emails_about_it_fail(): void
+    {
+        $this->setting('mail_driver', 'smtp');
+        $this->setting('mail_host', '127.0.0.1');
+        $this->setting('mail_port', '1');
+
+        $failed = [];
+        $this->extend((new Extend\Event())->listen(EmailSendFailed::class, function (EmailSendFailed $event) use (&$failed): void {
+            $failed[] = $event->recipient?->email;
+        }));
+
+        $response = $this->send(
+            $this->request('POST', '/api/posts', [
+                'authenticatedAs' => 4,
+                'json' => ['data' => [
+                    'attributes' => ['content' => 'A reply while the mail server is down'],
+                    'relationships' => ['discussion' => ['data' => ['id' => 1]]],
+                ]],
+            ])
+        );
+
+        $this->assertSame(201, $response->getStatusCode(), (string) $response->getBody());
+        $this->assertSame(1, User::query()->findOrFail(1)->getUnreadNotificationCount());
+        $this->assertSame(1, User::query()->findOrFail(2)->getUnreadNotificationCount());
+        $this->assertEqualsCanonicalizing(['admin@machine.local', 'normal@machine.local'], $failed);
     }
 
     #[Test]

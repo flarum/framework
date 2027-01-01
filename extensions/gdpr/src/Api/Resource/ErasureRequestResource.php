@@ -22,6 +22,7 @@ use Flarum\Gdpr\Jobs\ErasureJob;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Gdpr\Notifications\ConfirmErasureBlueprint;
 use Flarum\Gdpr\Notifications\ErasureRequestCancelledBlueprint;
+use Flarum\Notification\Job\SendEmailNotificationJob;
 use Flarum\Notification\NotificationSyncer;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\Exception\PermissionDeniedException;
@@ -267,9 +268,15 @@ class ErasureRequestResource extends Resource\AbstractDatabaseResource
 
     public function created(object $model, OriginalContext $context): ?object
     {
-        $this->notifications->sync(new ConfirmErasureBlueprint($model), [$context->getActor()]);
+        $actor = $context->getActor();
 
-        $this->events->dispatch(new ErasureRequested($context->getActor(), $model));
+        // Not through the notification driver, which carries on when an email can't
+        // be sent: only the link in this one can confirm the request.
+        if ($actor->shouldEmail(ConfirmErasureBlueprint::getType())) {
+            $this->queue->push(new SendEmailNotificationJob(new ConfirmErasureBlueprint($model), $actor));
+        }
+
+        $this->events->dispatch(new ErasureRequested($actor, $model));
 
         return $model;
     }

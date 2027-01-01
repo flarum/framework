@@ -10,6 +10,7 @@
 namespace Flarum\Messages\Tests\integration\api\dialog_messages;
 
 use Carbon\Carbon;
+use Flarum\Extend;
 use Flarum\Group\Group;
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogMessageThrottler;
@@ -17,12 +18,11 @@ use Flarum\Messages\Testing\CapturesSentMail;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Mail\Events\MessageSending;
+use PDOException;
 use PHPUnit\Framework\Attributes\Test;
-use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
-use Symfony\Component\Mailer\SentMessage;
-use Symfony\Component\Mailer\Transport\TransportInterface;
-use Symfony\Component\Mime\RawMessage;
+use Throwable;
 
 /**
  * Taking away what a member sent must not give them their allowance back.
@@ -164,22 +164,32 @@ class ThrottleEvasionTest extends TestCase
         $this->assertSame(0, Dialog::query()->count());
     }
 
-    #[Test]
-    public function a_message_counts_even_when_its_emails_fail(): void
-    {
-        $container = $this->app()->getContainer();
-        $container->instance('symfony.mailer.transport', new class implements TransportInterface {
-            public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage
-            {
-                throw new TransportException('Recipient refused');
-            }
+    /** @var string[] */
+    protected array $failed = [];
 
-            public function __toString(): string
-            {
-                return 'failing';
-            }
-        });
-        $container->forgetInstance('mailer');
+    protected function failSendingWith(Throwable $failure): void
+    {
+        $this->extend((new Extend\Event())->listen(MessageSending::class, function (MessageSending $event) use ($failure): void {
+            $this->failed[] = $event->message->getTo()[0]->getAddress();
+
+            throw $failure;
+        }));
+    }
+
+    #[Test]
+    public function a_message_is_sent_when_its_emails_fail(): void
+    {
+        $this->failSendingWith(new TransportException('Recipient refused'));
+
+        $this->assertSame(201, $this->open([100, 101])[0]);
+        $this->assertSame(1, Dialog::query()->count());
+        $this->assertEqualsCanonicalizing(['member100@machine.local', 'member101@machine.local'], $this->failed);
+    }
+
+    #[Test]
+    public function a_message_counts_even_when_sending_its_emails_ends_in_an_error(): void
+    {
+        $this->failSendingWith(new PDOException('The database has gone away'));
 
         $this->assertSame(500, $this->open([100, 101])[0]);
 

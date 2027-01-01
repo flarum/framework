@@ -10,6 +10,8 @@
 namespace Flarum\Suspend\Tests\integration\api\users;
 
 use Carbon\Carbon;
+use Flarum\Extend;
+use Flarum\Mail\Event\EmailSendFailed;
 use Flarum\Notification\Blueprint\BlueprintInterface;
 use Flarum\Notification\Job\SendNotificationsJob;
 use Flarum\Notification\Notification;
@@ -84,6 +86,29 @@ class SuspensionNotificationTest extends TestCase
 
         $this->assertSame(4, $alerts->clone()->where('type', 'userSuspended')->count());
         $this->assertSame(1, $alerts->clone()->where('type', 'userUnsuspended')->count());
+    }
+
+    /**
+     * The email goes out before the user is saved.
+     */
+    #[Test]
+    public function a_member_can_be_suspended_and_unsuspended_while_the_mail_server_is_down(): void
+    {
+        $this->setting('mail_driver', 'smtp');
+        $this->setting('mail_host', '127.0.0.1');
+        $this->setting('mail_port', '1');
+
+        $failed = [];
+        $this->extend((new Extend\Event())->listen(EmailSendFailed::class, function (EmailSendFailed $event) use (&$failed): void {
+            $failed[] = $event->recipient?->email;
+        }));
+
+        $this->suspend(['suspendedUntil' => '2038-01-01T00:00:00+00:00']);
+        $this->assertNotNull(User::query()->findOrFail(2)->suspended_until);
+
+        $this->suspend(['suspendedUntil' => null]);
+        $this->assertNull(User::query()->findOrFail(2)->suspended_until);
+        $this->assertSame(['normal@machine.local', 'normal@machine.local'], $failed);
     }
 
     /**
