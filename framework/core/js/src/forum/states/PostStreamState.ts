@@ -65,7 +65,7 @@ export default class PostStreamState {
 
   animateScroll = false;
   needsScroll = false;
-  targetPost: { number: number } | { index: number; reply?: boolean } | null = null;
+  targetPost: { number: number } | { index: number; reply?: boolean; end?: boolean } | null = null;
 
   /**
    * The description to render on the scrubber.
@@ -141,10 +141,20 @@ export default class PostStreamState {
   }
 
   /**
-   * Load and scroll down to the last post in the discussion.
+   * Load and scroll down to the last post in the discussion, or to its end when
+   * the reader has already reached it.
    */
   goToLast(): Promise<void> {
-    return this.goToIndex(this.count() - 1, true);
+    const count = this.count();
+    const atLastPost = this.index >= count;
+    const resultPromise = this.goToIndex(count - 1, true);
+
+    if (atLastPost) {
+      this.targetPost = { index: count - 1, end: true };
+      this.index = count + 1;
+    }
+
+    return resultPromise;
   }
 
   /**
@@ -156,8 +166,9 @@ export default class PostStreamState {
     // If we want to go to the reply preview, then we will go to the end of the
     // discussion and then scroll to the very bottom of the page.
     if (number === 'reply') {
-      const resultPromise = this.goToLast();
-      this.targetPost = { ...(this.targetPost as { index: number }), reply: true };
+      const index = this.count() - 1;
+      const resultPromise = this.goToIndex(index, true);
+      this.targetPost = { index, reply: true };
       return resultPromise;
     }
 
