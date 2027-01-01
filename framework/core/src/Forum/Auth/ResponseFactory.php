@@ -61,8 +61,8 @@ class ResponseFactory
         }
 
         $payload = array_merge(
-            ['suggested' => $registration->getSuggested()],
-            (array) $registration->getPayload()
+            (array) $registration->getPayload(),
+            ['suggested' => $registration->getSuggested()]
         );
 
         $token = RegistrationToken::generate($provider, $identifier, $provided, $payload);
