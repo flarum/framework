@@ -9,6 +9,8 @@
 
 namespace Flarum\Tests\integration\notification;
 
+use Closure;
+use Fiber;
 use Flarum\Database\AbstractModel;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\AlertableInterface;
@@ -21,7 +23,15 @@ use Flarum\Notification\NotificationMailer;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
+use Illuminate\Contracts\Cache\Store;
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Contracts\Queue\Queue;
+use Illuminate\Queue\Worker;
+use Illuminate\Queue\WorkerOptions;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 class SyncerRaceTest extends TestCase
 {
@@ -122,7 +132,7 @@ class SyncerRaceTest extends TestCase
         // Pre-insert the notification row to simulate "the first job ran."
         Notification::notify([$recipient], $blueprint);
 
-        $cache = $this->app()->getContainer()->make(\Illuminate\Contracts\Cache\Repository::class);
+        $cache = $this->app()->getContainer()->make(CacheRepository::class);
 
         (new SendEmailNotificationJob($blueprint, $recipient))->handle($mailer, $cache);
         (new SendEmailNotificationJob($blueprint, $recipient))->handle($mailer, $cache);
@@ -145,7 +155,7 @@ class SyncerRaceTest extends TestCase
         $mailer = new CountingNotificationMailer();
         $this->app()->getContainer()->instance(NotificationMailer::class, $mailer);
 
-        $cache = $this->app()->getContainer()->make(\Illuminate\Contracts\Cache\Repository::class);
+        $cache = $this->app()->getContainer()->make(CacheRepository::class);
 
         $posted = new TestBlueprintMailable(['post' => 1]);
         $revised = new TestBlueprintMailable(['post' => 1]);
@@ -171,7 +181,7 @@ class SyncerRaceTest extends TestCase
         $mailer = new CountingNotificationMailer();
         $this->app()->getContainer()->instance(NotificationMailer::class, $mailer);
 
-        $cache = $this->app()->getContainer()->make(\Illuminate\Contracts\Cache\Repository::class);
+        $cache = $this->app()->getContainer()->make(CacheRepository::class);
 
         $first = new TestBlueprintMailable(['request' => 1]);
         $second = new TestBlueprintMailable(['request' => 2]);
@@ -180,6 +190,105 @@ class SyncerRaceTest extends TestCase
         (new SendEmailNotificationJob($second, $recipient))->handle($mailer, $cache);
 
         $this->assertEquals(2, $mailer->sentCount, 'A distinct notification of the same type was suppressed.');
+    }
+
+    #[Test]
+    public function a_failed_notification_email_is_sent_when_the_job_is_retried(): void
+    {
+        $this->config('queue', ['driver' => 'database']);
+
+        $container = $this->app()->getContainer();
+        $mailer = new CountingNotificationMailer();
+        $mailer->failures = 1;
+        $container->instance(NotificationMailer::class, $mailer);
+
+        $queue = $container->make(Queue::class);
+        $queue->push(new SendEmailNotificationJob(new TestBlueprintMailable(), User::find(3)));
+
+        $worker = $container->make(Worker::class);
+        $options = new WorkerOptions(sleep: 0, maxTries: 2);
+
+        $worker->runNextJob('flarum', 'default', $options);
+        $this->assertEquals(0, $mailer->sentCount);
+        $this->assertEquals(1, $queue->size(), 'The failed job was not put back on the queue.');
+
+        $worker->runNextJob('flarum', 'default', $options);
+        $this->assertEquals(1, $mailer->sentCount, 'The retry did not send the email.');
+        $this->assertEquals(0, $queue->size());
+    }
+
+    #[Test]
+    public function a_duplicate_job_sends_the_email_when_the_first_one_failed(): void
+    {
+        $this->app();
+
+        $mailer = new CountingNotificationMailer();
+        $mailer->failures = 1;
+
+        try {
+            $this->runEmailJob('first', $mailer);
+            $this->fail('The failure to send was swallowed.');
+        } catch (TransportException) {
+        }
+
+        $this->runEmailJob('duplicate', $mailer);
+        $this->assertEquals(1, $mailer->sentCount, 'The duplicate did not send the email.');
+
+        $this->runEmailJob('first', $mailer);
+        $this->assertEquals(1, $mailer->sentCount, 'The retry sent the email again.');
+    }
+
+    /**
+     * A worker that is killed or times out mid-send throws nothing.
+     */
+    #[Test]
+    public function a_job_whose_worker_was_killed_while_sending_sends_the_email_when_retried(): void
+    {
+        $this->app();
+
+        $mailer = new CountingNotificationMailer();
+        $mailer->duringSend = fn () => Fiber::suspend();
+
+        $killed = new Fiber(fn () => $this->runEmailJob('first', $mailer));
+        $killed->start();
+        $this->assertTrue($killed->isSuspended());
+
+        $mailer->duringSend = null;
+
+        $this->runEmailJob('duplicate', $mailer);
+        $this->assertEquals(0, $mailer->sentCount, 'A duplicate sent the email while the first job was sending it.');
+
+        $this->runEmailJob('first', $mailer);
+        $this->assertEquals(1, $mailer->sentCount, 'The retry did not send the email.');
+
+        $this->runEmailJob('duplicate', $mailer);
+        $this->assertEquals(1, $mailer->sentCount, 'A duplicate sent the email again after the retry.');
+    }
+
+    #[Test]
+    public function the_email_is_sent_when_the_cache_store_does_not_support_locks(): void
+    {
+        $this->app();
+
+        $mailer = new CountingNotificationMailer();
+        $cache = new Repository($this->createStub(Store::class));
+
+        $this->runEmailJob('first', $mailer, $cache);
+
+        $this->assertEquals(1, $mailer->sentCount);
+    }
+
+    /**
+     * Each call builds the job anew, as a worker does from the queue's payload.
+     */
+    protected function runEmailJob(string $uuid, NotificationMailer $mailer, ?CacheRepository $cache = null): void
+    {
+        $queued = $this->createStub(Job::class);
+        $queued->method('uuid')->willReturn($uuid);
+
+        (new SendEmailNotificationJob(new TestBlueprintMailable(), User::find(3)))
+            ->setJob($queued)
+            ->handle($mailer, $cache ?? $this->app()->getContainer()->make(CacheRepository::class));
     }
 }
 
@@ -242,6 +351,10 @@ class CountingNotificationMailer extends NotificationMailer
 {
     public int $sentCount = 0;
 
+    public int $failures = 0;
+
+    public ?Closure $duringSend = null;
+
     public function __construct()
     {
         // Intentionally skip parent constructor — we don't need its deps.
@@ -249,6 +362,16 @@ class CountingNotificationMailer extends NotificationMailer
 
     public function send(MailableInterface&BlueprintInterface $blueprint, User $user): void
     {
+        if ($this->failures > 0) {
+            $this->failures--;
+
+            throw new TransportException('The mail server is unavailable.');
+        }
+
+        if ($this->duringSend) {
+            ($this->duringSend)();
+        }
+
         $this->sentCount++;
     }
 }

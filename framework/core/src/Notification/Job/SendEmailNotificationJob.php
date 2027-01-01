@@ -14,8 +14,10 @@ use Flarum\Notification\MailableInterface;
 use Flarum\Notification\NotificationMailer;
 use Flarum\Queue\AbstractJob;
 use Flarum\User\User;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
+use Throwable;
 
 class SendEmailNotificationJob extends AbstractJob
 {
@@ -28,14 +30,10 @@ class SendEmailNotificationJob extends AbstractJob
 
     public function handle(NotificationMailer $mailer, CacheRepository $cache): void
     {
-        // Race guard for #4622: NotificationSyncer::sync() queues a
-        // SendEmailNotificationJob per recipient on every call. When sync()
-        // fires twice in quick succession (e.g. Posted then Revised), two
-        // identical jobs land in the queue for the same recipient, and
-        // without a guard each runs and sends an email. Take a short-lived
-        // atomic lock keyed by the notification's identity and recipient; the
-        // first job to claim it sends the email, the rest no-op. The lock TTL
-        // just needs to outlive normal mail-send latency — minutes is plenty.
+        // NotificationSyncer::sync() may queue the same email twice in quick
+        // succession (#4622), e.g. for Posted and then Revised. The first job
+        // to take the lock sends it, and keeps the lock until it expires so
+        // that later duplicates send nothing.
         $store = $cache->getStore();
 
         if (! $store instanceof LockProvider) {
@@ -52,17 +50,27 @@ class SendEmailNotificationJob extends AbstractJob
         // suppressed. Keying on type alone silently dropped a legitimate second
         // notification of the same type to the same user within the TTL (e.g. a
         // GDPR erasure request made, cancelled, then made again).
-        $lockKey = $this->lockKey();
+        $lock = $this->lock($store);
 
-        $lock = $store->lock($lockKey, 600);
-
-        if (! $lock->get()) {
-            // Another worker has already claimed responsibility for this
-            // (notification, recipient) email. Drop silently.
+        // A retry has the same UUID as its earlier attempts, so release() frees
+        // a lock one of them left when its worker was killed or timed out. It
+        // leaves another job's lock alone.
+        if (! $lock->get() && ! ($lock->release() && $this->lock($store)->get())) {
             return;
         }
 
-        $mailer->send($this->blueprint, $this->recipient);
+        try {
+            $mailer->send($this->blueprint, $this->recipient);
+        } catch (Throwable $e) {
+            $lock->release();
+
+            throw $e;
+        }
+    }
+
+    protected function lock(LockProvider $store): Lock
+    {
+        return $store->lock($this->lockKey(), 600, $this->job?->uuid());
     }
 
     /**
