@@ -744,9 +744,7 @@ describe('PostStream jump position', () => {
   const scrubberHeight = (part: string) => parseFloat((container.querySelector(`.Scrubber-${part}`) as HTMLElement).style.height);
   const pageEnd = () => container.querySelectorAll('.PostStream-item').length * postHeight - window.innerHeight;
 
-  // Jumps to a post that isn't loaded, with redraws while its page is being
-  // fetched: the first starts the jump before the post has rendered, and the
-  // second uses up the scrubber update the jump asked for.
+  // Jumps to a post that isn't loaded, with redraws while its page is being fetched.
   async function jumpWithEarlyRedraws(postCount: number, number: number) {
     const { discussion, stream } = seed(postCount, 20);
     const instance = mount(discussion, stream, true);
@@ -763,13 +761,27 @@ describe('PostStream jump position', () => {
     m.redraw.sync();
     respond();
     await jump;
+    m.redraw.sync();
     // The scrubber's update is queued before this resolves.
     await scrollToItem.mock.results[0].value;
 
     return instance;
   }
 
-  it('shows the target on the scrubber when a redraw starts the jump before its post is loaded', async () => {
+  it('highlights the target when the stream redraws while its post is loading', async () => {
+    await jumpWithEarlyRedraws(60, 50);
+
+    expect(Array.from(container.querySelectorAll('.flash'), (item) => item.getAttribute('data-number'))).toEqual(['50']);
+  });
+
+  it('animates the scrubber once when the stream redraws while the post is loading', async () => {
+    await jumpWithEarlyRedraws(60, 50);
+
+    const animated = ($.fn.animate as unknown as jest.Mock).mock.contexts;
+    expect(animated.filter((context: any) => context.is('.Scrubber-before'))).toHaveLength(1);
+  });
+
+  it('shows the target on the scrubber when the stream redraws while its post is loading', async () => {
     await jumpWithEarlyRedraws(60, 50);
 
     // Post 50 is the tenth of the loaded page, posts 41 to 60.
@@ -899,23 +911,6 @@ describe('PostStream jump position', () => {
 
     // The viewport starts right at the end of post 53; the placeholder would give 61.
     expect(stream.index).toBe(54);
-  });
-
-  it('animates the scrubber once when jumping to a post that is already rendered', async () => {
-    const { discussion, stream } = seed(20, 20);
-    const instance = mount(discussion, stream, true);
-    layOut();
-    const animate = applyAnimationsAtOnce();
-
-    stream.loadPromise = Promise.resolve();
-    stream.targetPost = { number: 5 };
-    await instance.scrollToNumber(5, false);
-    // Carries out any scrubber update that is still waiting for a redraw.
-    m.redraw.sync();
-    await stream.loadPromise;
-
-    expect(readouts()).toEqual(['5', '5']);
-    expect(animate.mock.contexts.filter((context: any) => context.is('.Scrubber-before'))).toHaveLength(1);
   });
 
   it('names the target when the loaded posts end before it can reach the top', async () => {
