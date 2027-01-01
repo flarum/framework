@@ -9,6 +9,7 @@
 
 namespace Flarum\Api\Middleware;
 
+use Flarum\Foundation\ErrorHandling\Reporter;
 use Flarum\Frontend\Compiler\AssetsRevision;
 use Flarum\Frontend\Compiler\VersionerInterface;
 use Flarum\Frontend\RecompileFrontendAssets;
@@ -20,6 +21,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Server\MiddlewareInterface as Middleware;
 use Psr\Http\Server\RequestHandlerInterface as Handler;
+use Throwable;
 
 /**
  * Stamps every API response with the current asset revision token, so a browsing
@@ -47,7 +49,18 @@ class AddAssetsRevisionHeader implements Middleware
         // load a full page. The rebuild is in place and a no-op when the output
         // is unchanged, and it is guarded by an atomic lock, so one request
         // pays for it while the rest keep serving the recorded revision.
-        $this->recompileDirtyAssets();
+        try {
+            $this->recompileDirtyAssets();
+        } catch (Throwable $e) {
+            // Extensions that do not compile together, such as half of a bisect,
+            // must not lock admins out of the requests that change them.
+            foreach ($this->container->tagged(Reporter::class) as $reporter) {
+                $reporter->report($e);
+            }
+
+            // Without the header: part of the rebuild may have been recorded.
+            return $handler->handle($request);
+        }
 
         return $handler->handle($request)->withHeader(self::HEADER_NAME, $this->revision->token());
     }
