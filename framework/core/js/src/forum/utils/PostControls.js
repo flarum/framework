@@ -138,7 +138,7 @@ const PostControls = {
   /**
    * Hide a post.
    *
-   * @return {Promise<void>}
+   * @return {Promise<void | false>} Resolves `false` if it wasn't confirmed, and rejects if it failed.
    */
   async hideAction() {
     const confirmed = await app.confirm({
@@ -147,11 +147,10 @@ const PostControls = {
       danger: true,
     });
 
-    if (!confirmed) return;
+    if (!confirmed) return false;
     haptic('heavy');
-    this.pushData({ attributes: { hiddenAt: new Date() }, relationships: { hiddenUser: app.session.user } });
 
-    return this.save({ isHidden: true }).then(() => m.redraw());
+    return saveHidden(this, true, { attributes: { hiddenAt: new Date() }, relationships: { hiddenUser: app.session.user } });
   },
 
   /**
@@ -160,15 +159,13 @@ const PostControls = {
    * @return {Promise<void>}
    */
   restoreAction() {
-    this.pushData({ attributes: { hiddenAt: null }, relationships: { hiddenUser: null } });
-
-    return this.save({ isHidden: false }).then(() => m.redraw());
+    return saveHidden(this, false, { attributes: { hiddenAt: null }, relationships: { hiddenUser: null } });
   },
 
   /**
    * Delete a post.
    *
-   * @return {Promise<void>}
+   * @return {Promise<void | false>} Resolves `false` if it wasn't confirmed or if it failed.
    */
   async deleteAction(context) {
     const confirmed = await app.confirm({
@@ -178,7 +175,7 @@ const PostControls = {
       danger: true,
     });
 
-    if (!confirmed) return;
+    if (!confirmed) return false;
     haptic('heavy');
     if (context) context.loading = true;
 
@@ -198,12 +195,36 @@ const PostControls = {
           }
         }
       })
-      .catch(() => {})
-      .then(() => {
+      .catch(() => false)
+      .then((result) => {
         if (context) context.loading = false;
         m.redraw();
+
+        return result;
       });
   },
 };
+
+/**
+ * Hides or restores a post, showing it that way while the request runs. If it fails, the post goes
+ * back to how it was: `save()` only undoes its own changes, not the ones shown before it.
+ */
+function saveHidden(post, isHidden, shown) {
+  const before = {
+    attributes: { hiddenAt: post.attribute('hiddenAt') },
+    relationships: { hiddenUser: post.data.relationships?.hiddenUser ?? null },
+  };
+
+  post.pushData(shown);
+
+  return post.save({ isHidden }).then(
+    () => m.redraw(),
+    (error) => {
+      post.pushData(before);
+      m.redraw();
+      throw error;
+    }
+  );
+}
 
 export default PostControls;

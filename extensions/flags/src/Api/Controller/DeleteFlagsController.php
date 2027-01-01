@@ -26,7 +26,7 @@ class DeleteFlagsController extends AbstractDeleteController
     protected function delete(ServerRequestInterface $request): void
     {
         $this->bus->dispatch(
-            // Dismissing after hiding or deleting the post sends no body.
+            // Dismissing after another action in the flag bar sends no body.
             new DeleteFlags(Arr::get($request->getQueryParams(), 'id'), RequestUtil::getActor($request), (array) ($request->getParsedBody() ?? []))
         );
     }
