@@ -108,7 +108,7 @@ class ConfigureMentions
         $tag->template = '
             <xsl:choose>
                 <xsl:when test="@deleted != 1">
-                    <a href="{$PROFILE_URL}{@slug}" class="UserMention">@<xsl:value-of select="@displayname"/></a>
+                    <a href="{$PROFILE_URL}{@slug}" class="UserMention" data-id="{@id}">@<xsl:value-of select="@displayname"/></a>
                 </xsl:when>
                 <xsl:otherwise>
                     <span class="UserMention UserMention--deleted">@<xsl:value-of select="@displayname"/></span>

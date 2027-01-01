@@ -1,0 +1,154 @@
+import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
+import { makeUser } from '@flarum/jest-config/factory';
+import m from 'mithril';
+import app from 'flarum/forum/app';
+import CommentPost from 'flarum/forum/components/CommentPost';
+import { jest } from '@jest/globals';
+import addUserMentionCards from '../../../src/forum/addUserMentionCards';
+import pushPost from './pushPost';
+
+const mention = (id: string) => `<p><a class="UserMention" data-id="${id}" href="/u/${id}">@user${id}</a></p>`;
+const payload = (id: string) => ({
+  ...makeUser({ id, attributes: { id, username: `user${id}`, displayName: `User ${id}` } }),
+  relationships: { groups: { data: [] } },
+});
+
+let root: HTMLElement;
+let request: jest.SpiedFunction<typeof app.request>;
+
+beforeAll(() => {
+  bootstrapForum();
+  app.boot();
+  addUserMentionCards();
+});
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  request = jest.spyOn(app, 'request').mockRejectedValue(new Error('Unexpected request'));
+  root = document.createElement('div');
+  document.body.append(root);
+});
+
+afterEach(() => {
+  leave();
+  m.mount(root, null);
+  root.remove();
+  request.mockRestore();
+  jest.useRealTimers();
+});
+
+function showPost(contentHtml: string) {
+  const post = pushPost(contentHtml);
+  post.freshness = new Date();
+  m.mount(root, { view: () => m(CommentPost as any, { post }) });
+
+  return post;
+}
+
+function point(type: string, element: Element | null, pointerType = 'mouse') {
+  const event = new MouseEvent(type, { bubbles: true });
+  Object.defineProperty(event, 'pointerType', { value: pointerType });
+  element?.dispatchEvent(event);
+}
+
+const mentionElement = () => root.querySelector('.UserMention');
+const card = () => document.querySelector('.UserMentionCard');
+
+async function hover(pointerType?: string) {
+  point('pointerover', mentionElement(), pointerType);
+  await jest.advanceTimersByTimeAsync(500);
+}
+
+function leave() {
+  point('pointerout', mentionElement() ?? card());
+  jest.advanceTimersByTime(250);
+}
+
+describe('hovering over a mention of a user', () => {
+  test('shows the card of a user in the store without a request', async () => {
+    app.store.pushObject(payload('10'));
+    showPost(mention('10'));
+
+    point('pointerover', mentionElement());
+    jest.advanceTimersByTime(499);
+    expect(card()).toBeNull();
+
+    jest.advanceTimersByTime(1);
+    expect(card()?.textContent).toContain('User 10');
+    expect(request).not.toHaveBeenCalled();
+
+    leave();
+    expect(card()).toBeNull();
+  });
+
+  test('keeps the card while the pointer is on it', async () => {
+    app.store.pushObject(payload('10'));
+    showPost(mention('10'));
+    await hover();
+
+    point('pointerout', mentionElement());
+    point('pointerover', card());
+    jest.advanceTimersByTime(1000);
+    expect(card()).not.toBeNull();
+
+    point('pointerout', card());
+    jest.advanceTimersByTime(250);
+    expect(card()).toBeNull();
+  });
+
+  test('requests a user missing from the store once', async () => {
+    request.mockResolvedValue({ data: payload('11') });
+    showPost(mention('11'));
+
+    await hover();
+    m.redraw.sync();
+    expect(card()?.textContent).toContain('User 11');
+
+    leave();
+    await hover();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0].url).toMatch(/\/users\/11$/);
+  });
+
+  test('shows nothing when the request fails, and tries again on the next hover', async () => {
+    showPost(mention('12'));
+
+    await hover();
+    expect(card()).toBeNull();
+
+    leave();
+    request.mockResolvedValue({ data: payload('12') });
+    await hover();
+    m.redraw.sync();
+    expect(card()?.textContent).toContain('User 12');
+  });
+
+  test('shows nothing for a deleted user', async () => {
+    showPost('<p><span class="UserMention UserMention--deleted">@[deleted]</span></p>');
+
+    await hover();
+    expect(card()).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('leaves a tap to the link', async () => {
+    app.store.pushObject(payload('10'));
+    showPost(mention('10'));
+
+    await hover('touch');
+    expect(card()).toBeNull();
+  });
+
+  test('removes the card when the post is redrawn or removed', async () => {
+    app.store.pushObject(payload('10'));
+    const post = showPost(mention('10'));
+
+    await hover();
+    expect(card()).not.toBeNull();
+
+    post.pushAttributes({ contentHtml: '<p>Edited</p>' });
+    post.freshness = new Date(post.freshness.getTime() + 1000);
+    m.redraw.sync();
+    expect(card()).toBeNull();
+  });
+});

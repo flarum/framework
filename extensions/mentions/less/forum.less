@@ -127,6 +127,18 @@
   font-weight: bold !important;
   white-space: normal !important;
 }
+.UserMentionCard {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--zindex-dropdown);
+  padding-block: 5px;
+  animation: fadeIn 0.2s;
+
+  .UserCard {
+    max-width: 100%;
+  }
+}
 .PostQuoteButton {
   position: absolute;
   .Button--color(@tooltip-color, @tooltip-bg);

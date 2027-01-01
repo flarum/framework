@@ -25,7 +25,7 @@ const TOUCH_HANDLE_GAP = 16;
  * The bottom edge of the header that stays fixed over the top of the page
  * (on a phone, the navigation bar and any title row below it), or 0 when there is none.
  */
-function fixedHeaderBottom() {
+export function fixedHeaderBottom() {
   const bottom = $('#header, #app-navigation')
     .toArray()
     .filter((header) => getComputedStyle(header).position === 'fixed')
