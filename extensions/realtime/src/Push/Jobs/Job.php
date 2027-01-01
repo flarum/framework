@@ -14,6 +14,7 @@ use Flarum\Queue\AbstractJob;
 use Flarum\Realtime\Push\Middleware\ContainInlineFailures;
 use Flarum\User\Guest;
 use Flarum\User\User;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Pusher\Pusher;
@@ -37,6 +38,16 @@ abstract class Job extends AbstractJob
     public function middleware()
     {
         return [ContainInlineFailures::class];
+    }
+
+    /**
+     * Drops a push while the same one is being sent. A killed worker never
+     * releases the lock, so without an expiry it would drop them for good. Six
+     * minutes is the worker timeout the README recommends for slow pushes.
+     */
+    protected function withoutOverlapping(string $key): WithoutOverlapping
+    {
+        return (new WithoutOverlapping($key))->dontRelease()->expireAfter(360);
     }
 
     protected function pusher(): Pusher

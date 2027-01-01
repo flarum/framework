@@ -12,7 +12,6 @@ namespace Flarum\Realtime\Push\Jobs;
 use Flarum\Database\AbstractModel;
 use Flarum\Realtime\Push\Payload\Generator;
 use Flarum\User\User;
-use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Pusher\Pusher;
 
 class SendGeneratedPayloadJob extends Job
@@ -72,7 +71,7 @@ class SendGeneratedPayloadJob extends Job
         ).($this->dispatch ? ':'.$this->dispatch : '');
 
         return [
-            (new WithoutOverlapping($key))->dontRelease(),
+            $this->withoutOverlapping($key),
             ...parent::middleware(),
         ];
     }
