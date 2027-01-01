@@ -60,7 +60,8 @@ return [
     (new Extend\Notification())
         ->type(Notification\PostMentionedBlueprint::class, ['alert'])
         ->type(Notification\UserMentionedBlueprint::class, ['alert'])
-        ->type(Notification\GroupMentionedBlueprint::class, ['alert']),
+        ->type(Notification\GroupMentionedBlueprint::class, ['alert'])
+        ->beforeSending(Notification\FilterVisiblePostsBeforeSending::class),
 
     (new Extend\ApiResource(Resource\PostResource::class))
         ->fields(PostResourceFields::class)

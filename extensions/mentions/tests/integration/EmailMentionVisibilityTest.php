@@ -10,12 +10,14 @@
 namespace Flarum\Mentions\Tests\integration;
 
 use Carbon\Carbon;
+use Closure;
 use Flarum\Discussion\Discussion;
 use Flarum\Group\Group;
 use Flarum\Mentions\Notification\GroupMentionedBlueprint;
 use Flarum\Mentions\Notification\PostMentionedBlueprint;
 use Flarum\Mentions\Notification\UserMentionedBlueprint;
 use Flarum\Notification\Blueprint\BlueprintInterface;
+use Flarum\Notification\Job\SendEmailNotificationJob;
 use Flarum\Notification\MailableInterface;
 use Flarum\Notification\NotificationMailer;
 use Flarum\Post\CommentPost;
@@ -124,6 +126,37 @@ class EmailMentionVisibilityTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('notifications')]
+    public function a_queued_email_is_not_sent_once_its_recipient_cannot_see_the_post(string $blueprintClass)
+    {
+        $notification = $this->blueprint($blueprintClass);
+
+        $this->assertSame(0, $this->emailsSentAfter(fn () => Post::query()->whereKey(101)->update(['hidden_at' => Carbon::now()]), $notification));
+        $this->assertSame(0, $this->emailsSentAfter(fn () => Post::query()->whereKey(101)->delete(), $notification));
+    }
+
+    /**
+     * It names that discussion, which the reply need not be in.
+     */
+    #[Test]
+    public function an_email_about_a_reply_is_not_sent_once_the_discussion_replied_to_is_hidden()
+    {
+        $this->app();
+
+        // By a reply in discussion 2 to a post in discussion 3, which user 2 cannot see.
+        $notification = new PostMentionedBlueprint(CommentPost::query()->findOrFail(110), CommentPost::query()->findOrFail(101));
+
+        $this->assertSame(0, $this->emailsSentAfter(fn () => null, $notification));
+    }
+
+    #[Test]
+    #[DataProvider('notifications')]
+    public function a_queued_email_is_sent_while_its_recipient_can_see_the_post(string $blueprintClass)
+    {
+        $this->assertSame(1, $this->emailsSentAfter(fn () => null, $this->blueprint($blueprintClass)));
+    }
+
+    #[Test]
     public function recipients_of_the_same_notification_do_not_share_what_they_see()
     {
         $notification = $this->blueprint(GroupMentionedBlueprint::class);
@@ -198,6 +231,22 @@ class EmailMentionVisibilityTest extends TestCase
             '@"Ninjas"#g10 @"Helpers"#g11 #general #staff-room #gone @"admin"#p100 @"secretauthor"#p110',
             CommentPost::query()->findOrFail(101)->content
         );
+    }
+
+    private function emailsSentAfter(Closure $change, MailableInterface&BlueprintInterface $blueprint): int
+    {
+        $container = $this->app()->getContainer();
+        $sent = 0;
+
+        $container->make(Dispatcher::class)->listen(MessageSending::class, function () use (&$sent): void {
+            $sent++;
+        });
+
+        $job = new SendEmailNotificationJob($blueprint, User::query()->findOrFail(2));
+        $change();
+        $container->call([$job, 'handle']);
+
+        return $sent;
     }
 
     private function blueprint(string $class): MailableInterface&BlueprintInterface

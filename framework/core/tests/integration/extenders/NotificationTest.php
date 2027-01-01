@@ -11,14 +11,19 @@ namespace Flarum\Tests\integration\extenders;
 
 use Flarum\Database\AbstractModel;
 use Flarum\Extend;
+use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\AlertableInterface;
 use Flarum\Notification\Blueprint\BlueprintInterface;
 use Flarum\Notification\Driver\NotificationDriverInterface;
+use Flarum\Notification\Job\SendEmailNotificationJob;
+use Flarum\Notification\MailableInterface;
 use Flarum\Notification\Notification;
+use Flarum\Notification\NotificationMailer;
 use Flarum\Notification\NotificationSyncer;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use Illuminate\Contracts\Cache\Repository;
 use PHPUnit\Framework\Attributes\Test;
 
 class NotificationTest extends TestCase
@@ -117,6 +122,41 @@ class NotificationTest extends TestCase
         $this->assertEquals('normal', $users[1]->username);
         $this->assertEquals('potato', $users[2]->username);
     }
+
+    #[Test]
+    public function before_sending_callbacks_run_again_when_a_queued_email_is_sent(): void
+    {
+        $excluded = false;
+
+        $this->extend(
+            (new Extend\Notification)
+                ->type(MailableNotificationType::class)
+                ->beforeSending(function (BlueprintInterface $blueprint, array $users) use (&$excluded): array {
+                    return $excluded && $blueprint instanceof MailableNotificationType ? [User::findOrFail(2)] : $users;
+                })
+        );
+
+        $this->prepareDatabase([
+            User::class => [
+                $this->normalUser(),
+            ],
+        ]);
+
+        $this->app();
+
+        $cache = $this->app()->getContainer()->make(Repository::class);
+        $recipient = User::findOrFail(1);
+
+        $excluded = true;
+        $mailer = $this->createMock(NotificationMailer::class);
+        $mailer->expects($this->never())->method('send');
+        (new SendEmailNotificationJob(new MailableNotificationType(), $recipient))->handle($mailer, $cache);
+
+        $excluded = false;
+        $mailer = $this->createMock(NotificationMailer::class);
+        $mailer->expects($this->once())->method('send');
+        (new SendEmailNotificationJob(new MailableNotificationType(), $recipient))->handle($mailer, $cache);
+    }
 }
 
 class CustomNotificationType implements BlueprintInterface, AlertableInterface
@@ -144,6 +184,24 @@ class CustomNotificationType implements BlueprintInterface, AlertableInterface
     public static function getSubjectModel(): string
     {
         return 'customNotificationTypeSubjectModel';
+    }
+}
+
+class MailableNotificationType extends CustomNotificationType implements MailableInterface
+{
+    public static function getType(): string
+    {
+        return 'mailableNotificationType';
+    }
+
+    public function getEmailViews(): array
+    {
+        return [];
+    }
+
+    public function getEmailSubject(TranslatorInterface $translator): string
+    {
+        return '';
     }
 }
 

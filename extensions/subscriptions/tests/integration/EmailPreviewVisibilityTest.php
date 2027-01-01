@@ -12,6 +12,7 @@ namespace Flarum\Subscriptions\Tests\integration;
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
 use Flarum\Extend;
+use Flarum\Notification\Job\SendEmailNotificationJob;
 use Flarum\Notification\NotificationMailer;
 use Flarum\Post\CommentPost;
 use Flarum\Post\Post;
@@ -63,6 +64,27 @@ class EmailPreviewVisibilityTest extends TestCase
 
         $this->assertStringContainsString('Shown to alice', $this->emailTo(3)->getTextBody());
         $this->assertStringContainsString('Shown to bob', $this->emailTo(4)->getTextBody());
+    }
+
+    #[Test]
+    public function a_queued_email_is_not_sent_once_the_reply_is_hidden()
+    {
+        $container = $this->app()->getContainer();
+        $sent = 0;
+
+        $container->make(Dispatcher::class)->listen(MessageSending::class, function () use (&$sent): void {
+            $sent++;
+        });
+
+        $job = new SendEmailNotificationJob(new NewPostBlueprint(CommentPost::query()->findOrFail(10)), User::query()->findOrFail(4));
+
+        Post::query()->whereKey(10)->update(['hidden_at' => Carbon::now()]);
+        $container->call([$job, 'handle']);
+        $this->assertSame(0, $sent);
+
+        Post::query()->whereKey(10)->update(['hidden_at' => null]);
+        $container->call([$job, 'handle']);
+        $this->assertSame(1, $sent);
     }
 
     private function emailTo(int $userId): Email

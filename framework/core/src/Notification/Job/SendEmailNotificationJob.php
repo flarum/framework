@@ -12,6 +12,7 @@ namespace Flarum\Notification\Job;
 use Flarum\Notification\Blueprint\BlueprintInterface;
 use Flarum\Notification\MailableInterface;
 use Flarum\Notification\NotificationMailer;
+use Flarum\Notification\NotificationSyncer;
 use Flarum\Queue\AbstractJob;
 use Flarum\User\User;
 use Illuminate\Contracts\Cache\Lock;
@@ -30,6 +31,14 @@ class SendEmailNotificationJob extends AbstractJob
 
     public function handle(NotificationMailer $mailer, CacheRepository $cache): void
     {
+        // Since this was queued, the recipient may have lost access to what the
+        // notification is about. The blueprint holds it as it was then.
+        $recipients = NotificationSyncer::filterRecipients($this->blueprint, [$this->recipient]);
+
+        if (! in_array($this->recipient->id, array_map(fn (User $user): int => $user->id, $recipients), true)) {
+            return;
+        }
+
         // NotificationSyncer::sync() may queue the same email twice in quick
         // succession (#4622), e.g. for Posted and then Revised. The first job
         // to take the lock sends it, and keeps the lock until it expires so

@@ -91,9 +91,7 @@ class NotificationSyncer
             $toRestore,
         ));
 
-        foreach (static::$beforeSendingCallbacks as $callback) {
-            $newRecipients = $callback($blueprint, $newRecipients);
-        }
+        $newRecipients = static::filterRecipients($blueprint, $newRecipients);
 
         // Create a notification record, and send an email, for all users
         // receiving this notification for the first time (we know because they
@@ -228,5 +226,20 @@ class NotificationSyncer
     public static function beforeSending(callable $callback): void
     {
         static::$beforeSendingCallbacks[] = $callback;
+    }
+
+    /**
+     * @internal
+     *
+     * @param User[] $recipients
+     * @return User[]
+     */
+    public static function filterRecipients(BlueprintInterface $blueprint, array $recipients): array
+    {
+        foreach (static::$beforeSendingCallbacks as $callback) {
+            $recipients = $callback($blueprint, $recipients);
+        }
+
+        return $recipients;
     }
 }

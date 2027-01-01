@@ -59,6 +59,9 @@ class Notification implements ExtenderInterface
      *
      * The callable should return an array of recipients.
      * - \Flarum\User\User[] $newRecipients
+     *
+     * It is called again with a single recipient just before each email is
+     * sent, which can be long after the notification was queued.
      */
     public function beforeSending(callable|string $callback): self
     {
