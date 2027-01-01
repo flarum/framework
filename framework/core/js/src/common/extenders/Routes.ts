@@ -8,6 +8,7 @@ type HelperRoute = (...args: any) => string;
 export default class Routes implements IExtender {
   private routes: Record<string, FlarumGenericRoute> = {};
   private helpers: Record<string, HelperRoute> = {};
+  private removedRoutes: string[] = [];
 
   /**
    * Add a mithril route to the application.
@@ -42,6 +43,20 @@ export default class Routes implements IExtender {
     return this;
   }
 
+  /**
+   * Remove a route from the application, such as one registered by core or
+   * by another extension, including one registered in an initializer.
+   * Removals are applied before this extender's own additions, so removing a
+   * route and adding one under the same name replaces it.
+   *
+   * @param name The name of the route.
+   */
+  remove(name: string): Routes {
+    this.removedRoutes.push(name);
+
+    return this;
+  }
+
   helper(name: string, callback: HelperRoute): Routes {
     this.helpers[name] = callback;
 
@@ -51,5 +66,17 @@ export default class Routes implements IExtender {
   extend(app: Application, extension: IExtensionModule) {
     Object.assign(app.routes, this.routes);
     Object.assign(app.route, this.helpers);
+
+    if (this.removedRoutes.length === 0) return;
+
+    app.beforeMount(() => {
+      this.removedRoutes.forEach((name) => {
+        if (name in this.routes) {
+          app.routes[name] = this.routes[name];
+        } else {
+          delete app.routes[name];
+        }
+      });
+    });
   }
 }
