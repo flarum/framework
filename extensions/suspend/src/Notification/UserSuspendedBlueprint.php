@@ -10,7 +10,6 @@
 namespace Flarum\Suspend\Notification;
 
 use Carbon\Carbon;
-use Carbon\CarbonInterface;
 use Flarum\Database\AbstractModel;
 use Flarum\Locale\TranslatorInterface;
 use Flarum\Notification\AlertableInterface;
@@ -20,9 +19,22 @@ use Flarum\User\User;
 
 class UserSuspendedBlueprint implements BlueprintInterface, AlertableInterface, MailableInterface
 {
+    /**
+     * Empty in jobs queued before Flarum 2.1.3.
+     *
+     * @var array{suspendedUntil?: ?string, suspendedAt?: string}
+     */
+    protected array $data = [];
+
     public function __construct(
         public User $user
     ) {
+        // Notifications are matched by their data: the time makes each change to a
+        // suspension notify again, even when the end date stays the same.
+        $this->data = [
+            'suspendedUntil' => $user->suspended_until?->toJSON(),
+            'suspendedAt' => Carbon::now()->toJSON(),
+        ];
     }
 
     public function getSubject(): ?AbstractModel
@@ -35,9 +47,9 @@ class UserSuspendedBlueprint implements BlueprintInterface, AlertableInterface, 
         return null;
     }
 
-    public function getData(): CarbonInterface
+    public function getData(): array
     {
-        return Carbon::now();
+        return $this->data;
     }
 
     public static function getType(): string

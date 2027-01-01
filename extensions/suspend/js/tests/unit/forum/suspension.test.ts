@@ -100,12 +100,35 @@ it.each(['2038-01-01T00:00:00Z', '9999-11-08T12:00:00Z'])('renders indefinite wo
     expect(output).toContainRaw('Member message');
     expect(output).toContainRaw('flarum-suspend.forum.suspension_info.indefinite');
     expect(output).not.toContainRaw('flarum-suspend.forum.suspension_info.limited');
+  } finally {
+    translate.mockRestore();
+  }
+});
 
+const suspendedAt = '2026-11-08T12:00:00.123456Z';
+
+it.each([
+  ['a limited suspension', { suspendedUntil: '2026-11-15T12:00:00Z', suspendedAt }, 'user_suspended_text', '7 days'],
+  ['a distant date', { suspendedUntil: '2038-06-01T00:00:00Z', suspendedAt }, 'user_suspended_text', '12 years'],
+  ['an indefinite suspension', { suspendedUntil: '2038-01-01T00:00:00Z', suspendedAt }, 'user_suspended_indefinite_text', undefined],
+  ['an indefinite suspension from before 2016', { suspendedUntil: '9999-11-08T12:00:00Z', suspendedAt }, 'user_suspended_indefinite_text', undefined],
+  ['an alert stored by 2.0 to 2.1.2', [suspendedAt], 'user_suspended_unknown_length_text', undefined],
+  ['a limited suspension stored by 1.x', ['2026-11-15T12:00:00.000000Z'], 'user_suspended_unknown_length_text', undefined],
+  ['an indefinite suspension stored by 1.x', ['2038-01-01T00:00:00.000000Z'], 'user_suspended_indefinite_text', undefined],
+  ['an edit of an expired suspension', { suspendedUntil: '2026-05-08T12:00:00Z', suspendedAt }, 'user_suspended_unknown_length_text', undefined],
+  ['an alert without data', null, 'user_suspended_unknown_length_text', undefined],
+])('words the alert for %s', (_, content, key, timeReadable) => {
+  jest.setSystemTime(new Date('2026-11-12T12:00:00Z'));
+  const translate = jest.spyOn(app.translator, 'trans').mockImplementation(<T>(key: string): T => key as T);
+  try {
     const notification = new UserSuspendedNotification();
     notification.attrs = {
-      notification: new Notification({ type: 'notifications', id: '1', attributes: { content: date, createdAt: '2026-11-08T12:00:00Z' } }, app.store),
+      // Sent late by a queue worker, which must not shorten the length.
+      notification: new Notification({ type: 'notifications', id: '1', attributes: { content, createdAt: '2026-11-10T12:00:00Z' } }, app.store),
     };
-    expect(notification.content()).toBe('flarum-suspend.forum.notifications.user_suspended_indefinite_text');
+
+    expect(notification.content()).toBe(`flarum-suspend.forum.notifications.${key}`);
+    expect((translate.mock.calls[0][1] as { timeReadable?: string } | undefined)?.timeReadable).toBe(timeReadable);
   } finally {
     translate.mockRestore();
   }

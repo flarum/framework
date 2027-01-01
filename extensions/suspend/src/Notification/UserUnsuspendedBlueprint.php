@@ -20,9 +20,16 @@ use Illuminate\Support\Carbon;
 
 class UserUnsuspendedBlueprint implements BlueprintInterface, AlertableInterface, MailableInterface
 {
+    /**
+     * Null in jobs queued before Flarum 2.1.3.
+     */
+    protected ?CarbonInterface $unsuspendedAt = null;
+
     public function __construct(
         public User $user
     ) {
+        // Notifications are matched by their data, so it can't change between calls.
+        $this->unsuspendedAt = Carbon::now();
     }
 
     public function getSubject(): ?AbstractModel
@@ -35,9 +42,9 @@ class UserUnsuspendedBlueprint implements BlueprintInterface, AlertableInterface
         return null;
     }
 
-    public function getData(): CarbonInterface
+    public function getData(): ?CarbonInterface
     {
-        return Carbon::now();
+        return $this->unsuspendedAt;
     }
 
     public static function getType(): string
