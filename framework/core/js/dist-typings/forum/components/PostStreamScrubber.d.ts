@@ -108,6 +108,11 @@ export default class PostStreamScrubber<CustomAttrs extends IPostStreamScrubberA
      */
     protected releaseValues(element: Element, values: SyncedValues, vnode?: Mithril.Vnode): void;
     /**
+     * How many posts the handle stands for. Never 0, even when a long reply
+     * preview fills the viewport, as the handle's height is divided by it.
+     */
+    protected visiblePosts(): number;
+    /**
      * The share of the track's height, in percent, that each post takes up.
      */
     percentPerPost(): PostStreamScrubberPercentPerPost;
