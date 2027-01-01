@@ -29,11 +29,9 @@ class SyncSecurityAdvisoriesController implements RequestHandlerInterface
         RequestUtil::getActor($request)->assertAdmin();
 
         try {
-            $advisories = $this->fetcher->sync();
+            return new JsonResponse($this->fetcher->sync());
         } catch (RuntimeException $e) {
             return new JsonResponse(['error' => $e->getMessage()], 500);
         }
-
-        return new JsonResponse(['advisories' => $advisories]);
     }
 }

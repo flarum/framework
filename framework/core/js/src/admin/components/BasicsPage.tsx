@@ -7,7 +7,7 @@ import type Mithril from 'mithril';
 import extractText from '../../common/utils/extractText';
 import Button from '../../common/components/Button';
 import Link from '../../common/components/Link';
-import type { SecurityAdvisory } from '../AdminApplication';
+import SecurityAdvisoriesCheck from './SecurityAdvisoriesCheck';
 
 export type HomePageItem = { path: string; label: Mithril.Children };
 export type DriverLocale = {
@@ -128,37 +128,6 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
         .catch(() => {
           abandonedSyncing = false;
           abandonedSyncMessage = app.translator.trans('core.admin.basics.abandoned_extensions_sync_error');
-          m.redraw();
-        });
-    }
-
-    let advisoriesSyncing = false;
-    let advisoriesSyncMessage: Mithril.Children = null;
-
-    function syncAdvisories() {
-      if (advisoriesSyncing) return;
-
-      advisoriesSyncing = true;
-      advisoriesSyncMessage = null;
-
-      app
-        .request<{ advisories: SecurityAdvisory[] }>({
-          method: 'POST',
-          url: app.forum.attribute('apiUrl') + '/extensions/advisories/sync',
-          errorHandler: () => {},
-        })
-        .then(({ advisories }) => {
-          app.data.securityAdvisories = advisories;
-          advisoriesSyncMessage = app.translator.trans('core.admin.basics.security_advisories_sync_success', {
-            count: advisories.length,
-            a: <Link href={app.route('dashboard')} />,
-          });
-        })
-        .catch(() => {
-          advisoriesSyncMessage = app.translator.trans('core.admin.basics.security_advisories_sync_error');
-        })
-        .finally(() => {
-          advisoriesSyncing = false;
           m.redraw();
         });
     }
@@ -329,31 +298,27 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
       Object.assign(
         function (this: AdminPage) {
           return (
-            <div className="Form-group">
-              <label>{app.translator.trans('core.admin.basics.security_advisories_heading')}</label>
-              <div className="helpText">
-                {app.translator.trans('core.admin.basics.security_advisories_text', {
-                  a: <Link href="https://packagist.org/apidoc#list-security-advisories" target="_blank" external={true} />,
-                })}
-              </div>
-              <div className="Form-row">
-                <Button className="Button" onclick={syncAdvisories} loading={advisoriesSyncing} disabled={advisoriesSyncing}>
-                  {app.translator.trans('core.admin.basics.security_advisories_sync_button')}
-                </Button>
-                <span className="helpText BasicsPage-advisoriesSyncMessage" aria-live="polite">
-                  {advisoriesSyncMessage}
-                </span>
-              </div>
-              <br />
+            <>
+              <SecurityAdvisoriesCheck />
+              {this.buildSettingComponent({
+                type: 'switch',
+                setting: 'flarum-core.check_security_advisories_daily',
+                label: app.translator.trans('core.admin.basics.security_advisories_daily_label'),
+                help: app.translator.trans('core.admin.basics.security_advisories_daily_help'),
+              })}
               {this.buildSettingComponent({
                 type: 'switch',
                 setting: 'flarum-core.notify_admins_on_security_advisories',
                 label: app.translator.trans('core.admin.basics.security_advisories_notify_admins_label'),
               })}
-            </div>
+            </>
           );
         },
-        { section: 'extensions' }
+        {
+          section: 'extensions',
+          label: app.translator.trans('core.admin.basics.security_advisories_heading'),
+          help: app.translator.trans('core.admin.basics.security_advisories_text', { a: <span /> }),
+        }
       ),
       -20,
       'security-advisories'

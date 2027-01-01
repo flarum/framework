@@ -12,6 +12,7 @@ namespace Flarum\Extension\Console;
 use Flarum\Extension\SecurityAdvisoriesFetcher;
 use Illuminate\Console\Command;
 use RuntimeException;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 
 class SyncSecurityAdvisoriesCommand extends Command
 {
@@ -23,23 +24,28 @@ class SyncSecurityAdvisoriesCommand extends Command
         $this->info('Fetching security advisories...');
 
         try {
-            $advisories = $fetcher->sync($this->option('notify'));
+            $status = $fetcher->sync($this->option('notify'));
         } catch (RuntimeException $e) {
             $this->error($e->getMessage());
 
             return self::FAILURE;
         }
 
-        if ($advisories === []) {
-            $this->info('No known security advisories affect the installed versions.');
-
-            return self::SUCCESS;
+        if ($status['advisories'] === []) {
+            $this->info('No known security advisories affect the versions that were checked.');
+        } else {
+            $this->table(
+                ['Package', 'Severity', 'Advisory', 'Link'],
+                array_map(fn (array $advisory): array => array_map(
+                    fn (?string $value): string => OutputFormatter::escape((string) $value),
+                    [$advisory['package'], $advisory['severity'], $advisory['title'], $advisory['link']]
+                ), $status['advisories'])
+            );
         }
 
-        $this->table(
-            ['Package', 'Severity', 'Advisory', 'Link'],
-            array_map(fn (array $advisory): array => [$advisory['package'], $advisory['severity'], $advisory['title'], $advisory['link']], $advisories)
-        );
+        if ($status['unchecked'] !== []) {
+            $this->warn('Not checked, as Packagist has no data on them or they are development versions: '.implode(', ', $status['unchecked']));
+        }
 
         return self::SUCCESS;
     }

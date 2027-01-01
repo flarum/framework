@@ -71,14 +71,20 @@ export interface SecurityAdvisory {
   package: string;
   title: string;
   link: string | null;
-  severity: string | null;
+  severity: 'critical' | 'high' | 'medium' | 'low' | null;
   affectedVersions: string;
+}
+
+export interface SecurityAdvisoriesStatus {
+  checkedAt: string | null;
+  advisories: SecurityAdvisory[];
+  unchecked: string[];
 }
 
 export interface AdminApplicationData extends ApplicationData {
   extensions: Record<string, Extension>;
   installedPackages: string[];
-  securityAdvisories: SecurityAdvisory[];
+  securityAdvisories: SecurityAdvisoriesStatus;
   settings: Record<string, string>;
   modelStatistics: Record<string, { total: number }>;
   displayNameDrivers: string[];

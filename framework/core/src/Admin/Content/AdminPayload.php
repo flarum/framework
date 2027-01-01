@@ -182,7 +182,7 @@ class AdminPayload
 
         $document->payload['extensions'] = $extensions;
         $document->payload['installedPackages'] = $this->extensions->getInstalledPackageNames();
-        $document->payload['securityAdvisories'] = $this->container->make(SecurityAdvisoriesFetcher::class)->current();
+        $document->payload['securityAdvisories'] = $this->container->make(SecurityAdvisoriesFetcher::class)->status();
 
         $document->payload['displayNameDrivers'] = array_keys($this->container->make('flarum.user.display_name.supported_drivers'));
         $document->payload['avatarDrivers'] = array_keys($this->container->make('flarum.user.avatar.supported_drivers'));

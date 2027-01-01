@@ -5,6 +5,7 @@ import DashboardPage from '../../../../src/admin/components/DashboardPage';
 import ExtensionPage from '../../../../src/admin/components/ExtensionPage';
 import { app } from '../../../../src/admin';
 import { streamingCheck } from '../../../../src/admin/utils/streamingCheck';
+import extractText from '../../../../src/common/utils/extractText';
 import mq from 'mithril-query';
 
 const extension = (name: string, title: string) => ({
@@ -35,11 +36,27 @@ beforeAll(() => {
   BasicsPage.register();
 });
 
+const check = async () => {
+  const page = mq(BasicsPage, { tab: 'extensions' } as any);
+
+  (page.first('.SecurityAdvisoriesCheck .Button') as HTMLElement).click();
+  await new Promise((resolve) => setTimeout(resolve));
+  page.redraw();
+
+  return page;
+};
+
 beforeEach(() => {
   streamingCheck.status = 'streamed';
   streamingCheck.verdict = 'streamed';
-  app.data.securityAdvisories = [advisory('a', 'flarum/core'), advisory('b', 'acme/foo', { link: null, severity: 'unheard-of' })];
+  app.data.securityAdvisories = {
+    checkedAt: '2027-01-01T00:00:00+00:00',
+    advisories: [advisory('a', 'flarum/core'), advisory('b', 'acme/foo', { link: null, severity: null })],
+    unchecked: [],
+  };
 });
+
+afterEach(() => jest.restoreAllMocks());
 
 describe('security advisories', () => {
   test('the dashboard lists them with the name of each package', () => {
@@ -51,7 +68,7 @@ describe('security advisories', () => {
   });
 
   test('the dashboard shows nothing without any', () => {
-    app.data.securityAdvisories = [];
+    app.data.securityAdvisories.advisories = [];
 
     expect(mq(DashboardPage)).not.toHaveElement('.SecurityAdvisoriesWidget');
   });
@@ -64,38 +81,44 @@ describe('security advisories', () => {
     expect(mq(ExtensionPage, { id: 'acme-bar' })).not.toHaveElement('.SecurityAdvisoryList');
   });
 
-  test('checking by hand updates them', async () => {
-    const original = app.request;
-    app.request = jest.fn(async () => ({ advisories: [advisory('c', 'acme/bar')] })) as any;
-
-    const setting = app.registry.getSettings('core-basics')!.filter((entry) => typeof entry === 'function');
+  test('the settings page tells what was not checked', () => {
     const page = mq(BasicsPage, { tab: 'extensions' } as any);
-    const button = page.find('.Form-row .Button').at(-1) as HTMLElement;
 
-    expect(setting.length).toBeGreaterThan(0);
-    button.click();
-    await new Promise((resolve) => setTimeout(resolve));
+    expect(page).not.toContainRaw('security_advisories_unchecked');
+
+    app.data.securityAdvisories.unchecked = ['acme/bar', 'acme/gone'];
     page.redraw();
 
-    expect(app.data.securityAdvisories.map(({ id }) => id)).toEqual(['c']);
-    expect(page.first('.BasicsPage-advisoriesSyncMessage').textContent).not.toBe('');
-    app.request = original;
+    expect(page.first('.SecurityAdvisoriesCheck').textContent).toMatch(/unchecked|Bar, acme\/gone/);
+
+    app.data.securityAdvisories.checkedAt = null;
+    page.redraw();
+
+    expect(page.first('.SecurityAdvisoriesCheck').textContent).toMatch(/never_checked|Not checked yet/);
   });
 
-  test('a failed check says so once, and keeps what was found before', async () => {
-    const original = app.request;
-    app.request = jest.fn(async () => {
-      throw new Error();
-    }) as any;
+  test('checking by hand updates them', async () => {
+    const status = { checkedAt: '2027-01-02T00:00:00+00:00', advisories: [advisory('c', 'acme/bar')], unchecked: [] };
+    const request = jest.spyOn(app, 'request').mockResolvedValue(status);
+    const page = await check();
 
-    const page = mq(BasicsPage, { tab: 'extensions' } as any);
-    (page.find('.Form-row .Button').at(-1) as HTMLElement).click();
-    await new Promise((resolve) => setTimeout(resolve));
-    page.redraw();
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', url: expect.stringMatching(/\/extensions\/advisories\/sync$/) }));
+    expect(app.data.securityAdvisories).toEqual(status);
+    expect(page.first('.SecurityAdvisoriesCheck-message').textContent).toMatch(/sync_success|1 security advisory/);
+  });
 
-    expect(page.first('.BasicsPage-advisoriesSyncMessage').textContent).toMatch(/Failed|sync_error/);
-    expect((app.request as jest.Mock).mock.calls[0][0]).toHaveProperty('errorHandler');
-    expect(app.data.securityAdvisories).toHaveLength(2);
-    app.request = original;
+  test('a failed check keeps what was found before', async () => {
+    const before = app.data.securityAdvisories;
+    jest.spyOn(app, 'request').mockRejectedValue(new Error());
+    const page = await check();
+
+    expect(app.data.securityAdvisories).toBe(before);
+    expect(page.first('.SecurityAdvisoriesCheck-message').textContent).toMatch(/sync_error|Failed/);
+  });
+
+  test('admin search finds the setting', () => {
+    const setting = app.registry.getSettings('core-basics')!.find((entry) => entry.setting === 'security-advisories');
+
+    expect(extractText((setting as any).label)).toMatch(/security_advisories_heading|Security Advisories/);
   });
 });

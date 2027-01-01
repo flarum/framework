@@ -48,16 +48,7 @@ class ExtensionServiceProvider extends AbstractServiceProvider
             );
         });
 
-        $this->container->singleton(SecurityAdvisoriesFetcher::class, function ($container): SecurityAdvisoriesFetcher {
-            return new SecurityAdvisoriesFetcher(
-                $container->make(ExtensionManager::class),
-                $container->make('flarum.settings'),
-                new Client(),
-                $container->make(Queue::class),
-                $container->make(TranslatorInterface::class),
-                $container->make(LoggerInterface::class),
-            );
-        });
+        $this->container->singleton(SecurityAdvisoriesFetcher::class);
 
         // Boot extensions when the app is booting. This must be done as a boot
         // listener on the app rather than in the service provider's boot method
@@ -70,10 +61,10 @@ class ExtensionServiceProvider extends AbstractServiceProvider
             $manager->extend($container);
         });
 
-        // Register the abandoned-extensions sync command and its weekly schedule here in
+        // Register the sync commands and their schedules here in
         // register() rather than boot(). The ConsoleServiceProvider consumes the
         // `flarum.console.scheduled` array in its own boot() method, and it is registered
-        // before this provider, so appending in boot() would happen too late and the task
+        // before this provider, so appending in boot() would happen too late and the tasks
         // would never be scheduled.
         $this->container->extend('flarum.console.commands', function (array $commands): array {
             $commands[] = SyncAbandonedExtensionsCommand::class;
@@ -90,11 +81,13 @@ class ExtensionServiceProvider extends AbstractServiceProvider
                 'callback' => new WeeklySchedule((string) $container->make(Config::class)->url()),
             ];
 
-            $scheduled[] = [
-                'command' => SyncSecurityAdvisoriesCommand::class,
-                'args' => ['--notify'],
-                'callback' => new DailySchedule((string) $container->make(Config::class)->url()),
-            ];
+            if ($container->make('flarum.settings')->get(SecurityAdvisoriesFetcher::CHECK_DAILY_SETTING)) {
+                $scheduled[] = [
+                    'command' => SyncSecurityAdvisoriesCommand::class,
+                    'args' => ['--notify'],
+                    'callback' => new DailySchedule((string) $container->make(Config::class)->url()),
+                ];
+            }
 
             return $scheduled;
         });

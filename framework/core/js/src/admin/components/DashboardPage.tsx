@@ -63,7 +63,7 @@ export default class DashboardPage extends AdminPage {
       );
     }
 
-    if (app.data.securityAdvisories?.length) {
+    if (app.data.securityAdvisories?.advisories.length) {
       items.add(
         'security-advisories',
         <AlertWidget
@@ -76,7 +76,7 @@ export default class DashboardPage extends AdminPage {
           }}
         >
           {app.translator.trans('core.admin.security_advisories.dashboard_text')}
-          <SecurityAdvisoryList advisories={app.data.securityAdvisories} showPackage={true} />
+          <SecurityAdvisoryList advisories={app.data.securityAdvisories.advisories} showPackage={true} />
         </AlertWidget>,
         115
       );

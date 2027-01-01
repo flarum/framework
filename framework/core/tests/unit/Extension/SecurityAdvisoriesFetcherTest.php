@@ -121,8 +121,8 @@ class SecurityAdvisoriesFetcherTest extends TestCase
             $this->advisory('critical', '>=2.0,<2.1|<1.6', 'critical'),
         ]])]);
 
-        $this->assertSame(['critical', 'low', 'unrated'], array_column($fetcher->sync(), 'id'));
-        $this->assertSame(['critical', 'low', 'unrated'], array_column($fetcher->current(), 'id'));
+        $this->assertSame(['critical', 'low', 'unrated'], array_column($fetcher->sync()['advisories'], 'id'));
+        $this->assertSame(['critical', 'low', 'unrated'], array_column($fetcher->status()['advisories'], 'id'));
     }
 
     #[Test]
@@ -143,29 +143,68 @@ class SecurityAdvisoriesFetcherTest extends TestCase
     {
         $this->fetcher([$this->extension('acme/foo', '1.0.0')], [$this->response(['acme/foo' => [$this->advisory('a', '<1.0.1')]])])->sync();
 
-        $this->assertCount(1, $this->fetcher([$this->extension('acme/foo', '1.0.0')])->current());
-        $this->assertSame([], $this->fetcher([$this->extension('acme/foo', '1.0.1')])->current());
-        $this->assertSame([], $this->fetcher([])->current());
+        $this->assertCount(1, $this->fetcher([$this->extension('acme/foo', '1.0.0')])->status()['advisories']);
+        $this->assertSame([], $this->fetcher([$this->extension('acme/foo', '1.0.1')])->status()['advisories']);
+        $this->assertSame([], $this->fetcher([])->status()['advisories']);
     }
 
     #[Test]
-    public function versions_that_cannot_be_compared_are_not_reported(): void
+    public function development_versions_are_neither_looked_up_nor_reported(): void
     {
-        $advisories = ['acme/foo' => [$this->advisory('a', '<1.0.1'), $this->advisory('b', 'not a constraint')]];
+        $fetcher = $this->fetcher([
+            $this->extension('acme/main', 'dev-main'),
+            $this->extension('acme/numeric', '1.x-dev'),
+        ], [$this->response(['acme/main' => [$this->advisory('a', '*')], 'acme/numeric' => [$this->advisory('b', '<2.0')]])]);
 
-        $this->assertSame([], $this->fetcher([$this->extension('acme/foo', 'dev-main')], [$this->response($advisories)])->sync());
+        $this->assertSame([], $fetcher->sync()['advisories']);
+
+        parse_str((string) $this->requests[0]['request']->getBody(), $body);
+
+        $this->assertSame(['packages' => ['flarum/core']], $body);
     }
 
     #[Test]
-    public function an_incomplete_advisory_does_not_hide_the_others(): void
+    public function a_constraint_that_cannot_be_read_is_not_reported(): void
+    {
+        $fetcher = $this->fetcher([$this->extension('acme/foo', '1.0.0')], [$this->response(['acme/foo' => [$this->advisory('a', 'not a constraint')]])]);
+
+        $this->assertSame([], $fetcher->sync()['advisories']);
+    }
+
+    #[Test]
+    public function says_which_packages_were_not_checked(): void
+    {
+        $extensions = [
+            $this->extension('acme/known', '1.0.0'),
+            $this->extension('acme/unknown', '1.0.0'),
+            $this->extension('acme/private', '1.0.0', false),
+            $this->extension('acme/dev', 'dev-main'),
+        ];
+
+        $this->assertSame(['checkedAt' => null, 'advisories' => [], 'unchecked' => []], $this->fetcher($extensions)->status());
+
+        $status = $this->fetcher($extensions, [$this->response(['flarum/core' => [], 'acme/known' => []])])->sync();
+
+        $this->assertNotNull($status['checkedAt']);
+        $this->assertSame(['acme/unknown', 'acme/private', 'acme/dev'], $status['unchecked']);
+
+        $extensions[] = $this->extension('acme/new', '1.0.0');
+
+        $this->assertContains('acme/new', $this->fetcher($extensions)->status()['unchecked']);
+    }
+
+    #[Test]
+    public function a_malformed_advisory_does_not_hide_the_others(): void
     {
         $fetcher = $this->fetcher([$this->extension('acme/foo', '1.0.0')], [$this->response(['acme/foo' => [
             ['advisoryId' => 'a', 'title' => 'No versions'],
             ['advisoryId' => 'b', 'affectedVersions' => '<2'],
+            ['title' => ['tag' => 'script']] + $this->advisory('d', '<2'),
+            'e',
             $this->advisory('c', '<2'),
         ]])]);
 
-        $this->assertSame(['c'], array_column($fetcher->sync(), 'id'));
+        $this->assertSame(['c'], array_column($fetcher->sync()['advisories'], 'id'));
     }
 
     #[Test]
@@ -176,7 +215,7 @@ class SecurityAdvisoriesFetcherTest extends TestCase
             $this->advisory('b', '<2'),
         ]])]);
 
-        $this->assertSame([null, 'https://example.com/advisory'], array_column($fetcher->sync(), 'link'));
+        $this->assertSame([null, 'https://example.com/advisory'], array_column($fetcher->sync()['advisories'], 'link'));
     }
 
     #[Test]
@@ -201,7 +240,7 @@ class SecurityAdvisoriesFetcherTest extends TestCase
             }
         }
 
-        $this->assertSame(['a'], array_column($fetcher->current(), 'id'));
+        $this->assertSame(['a'], array_column($fetcher->status()['advisories'], 'id'));
     }
 
     #[Test]

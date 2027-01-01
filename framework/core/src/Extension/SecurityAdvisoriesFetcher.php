@@ -9,7 +9,9 @@
 
 namespace Flarum\Extension;
 
+use Carbon\Carbon;
 use Composer\Semver\Semver;
+use Composer\Semver\VersionParser;
 use Flarum\Foundation\Application;
 use Flarum\Group\Group;
 use Flarum\Locale\TranslatorInterface;
@@ -26,10 +28,12 @@ use UnexpectedValueException;
 
 /**
  * @phpstan-type Advisory array{id: string, package: string, title: string, link: string|null, severity: string|null, affectedVersions: string}
+ * @phpstan-type Status array{checkedAt: string|null, advisories: list<Advisory>, unchecked: list<string>}
  */
 class SecurityAdvisoriesFetcher
 {
     public const SETTINGS_KEY = 'flarum-core.security_advisories';
+    public const CHECK_DAILY_SETTING = 'flarum-core.check_security_advisories_daily';
     public const NOTIFY_ADMINS_SETTING = 'flarum-core.notify_admins_on_security_advisories';
     public const NOTIFIED_KEY = 'flarum-core.security_advisories_notified';
 
@@ -49,21 +53,27 @@ class SecurityAdvisoriesFetcher
 
     /**
      * @throws RuntimeException
-     * @return list<Advisory>
+     * @return Status
      */
     public function sync(bool $notify = false): array
     {
         $versions = $this->installedVersions();
 
         try {
-            $advisories = $this->affecting($versions, $this->fetch(array_keys($versions)));
+            $fetched = $this->fetch(array_keys($versions));
         } catch (RuntimeException $e) {
             $this->logger->warning($e->getMessage());
 
             throw $e;
         }
 
-        $this->settings->set(self::SETTINGS_KEY, json_encode($advisories));
+        $advisories = $this->affecting($versions, array_merge(...array_values($fetched)));
+
+        $this->settings->set(self::SETTINGS_KEY, json_encode([
+            'checkedAt' => Carbon::now()->toIso8601String(),
+            'packages' => array_keys($fetched),
+            'advisories' => $advisories,
+        ]));
 
         if ($notify && $this->settings->get(self::NOTIFY_ADMINS_SETTING)) {
             $notified = $this->stored(self::NOTIFIED_KEY);
@@ -76,18 +86,29 @@ class SecurityAdvisoriesFetcher
             $this->settings->set(self::NOTIFIED_KEY, json_encode(array_column($advisories, 'id')));
         }
 
-        return $advisories;
+        return $this->status();
     }
 
     /**
-     * @return list<Advisory>
+     * @return Status
      */
-    public function current(): array
+    public function status(): array
     {
-        $advisories = $this->stored(self::SETTINGS_KEY);
+        $stored = $this->stored(self::SETTINGS_KEY);
 
-        // Compared again, so an advisory is gone as soon as its package is updated.
-        return $advisories === [] ? [] : $this->affecting($this->installedVersions(), $advisories);
+        if ($stored === []) {
+            return ['checkedAt' => null, 'advisories' => [], 'unchecked' => []];
+        }
+
+        $versions = $this->installedVersions();
+        $installed = [self::CORE_PACKAGE, ...$this->extensions->getExtensions()->map(fn (Extension $extension): string => $extension->name)->values()];
+
+        return [
+            'checkedAt' => $stored['checkedAt'],
+            // Compared again, so an advisory is gone as soon as its package is updated.
+            'advisories' => $this->affecting($versions, $stored['advisories']),
+            'unchecked' => array_values(array_diff($installed, array_intersect($stored['packages'], array_keys($versions)))),
+        ];
     }
 
     /**
@@ -132,9 +153,15 @@ class SecurityAdvisoriesFetcher
         $versions = [self::CORE_PACKAGE => Application::VERSION];
 
         foreach ($this->extensions->getExtensions() as $extension) {
+            $version = (string) $extension->getVersion();
+
             // The names of packages from elsewhere may be private, so they aren't sent to Packagist.
-            if (str_starts_with((string) $extension->composerJsonAttribute('notification-url'), 'https://packagist.org/')) {
-                $versions[$extension->name] = $extension->getVersion();
+            // A development version doesn't tell whether it has a fix.
+            if (
+                str_starts_with((string) $extension->composerJsonAttribute('notification-url'), 'https://packagist.org/')
+                && VersionParser::parseStability($version) !== 'dev'
+            ) {
+                $versions[$extension->name] = $version;
             }
         }
 
@@ -144,7 +171,7 @@ class SecurityAdvisoriesFetcher
     /**
      * @param string[] $packages
      * @throws RuntimeException
-     * @return list<Advisory>
+     * @return array<string, list<Advisory>> By package, without those Packagist doesn't know.
      */
     protected function fetch(array $packages): array
     {
@@ -154,7 +181,7 @@ class SecurityAdvisoriesFetcher
                 'timeout' => 10,
                 'headers' => [
                     'Accept' => 'application/json',
-                    'User-Agent' => 'Flarum/'.Application::VERSION,
+                    'User-Agent' => 'Flarum',
                 ],
                 'form_params' => ['packages' => $packages],
             ]);
@@ -171,19 +198,26 @@ class SecurityAdvisoriesFetcher
         $advisories = [];
 
         foreach ($data['advisories'] as $package => $entries) {
+            if (! is_array($entries)) {
+                continue;
+            }
+
+            $advisories[$package] = [];
+
             foreach ($entries as $entry) {
-                if (! isset($entry['advisoryId'], $entry['title'], $entry['affectedVersions'])) {
+                $link = $entry['link'] ?? null;
+                $severity = $entry['severity'] ?? null;
+
+                if (! is_string($entry['advisoryId'] ?? null) || ! is_string($entry['title'] ?? null) || ! is_string($entry['affectedVersions'] ?? null)) {
                     continue;
                 }
 
-                $link = $entry['link'] ?? null;
-
-                $advisories[] = [
+                $advisories[$package][] = [
                     'id' => $entry['advisoryId'],
                     'package' => $package,
                     'title' => $entry['title'],
                     'link' => is_string($link) && preg_match('#^https?://#i', $link) ? $link : null,
-                    'severity' => $entry['severity'] ?? null,
+                    'severity' => in_array($severity, self::SEVERITIES, true) ? $severity : null,
                     'affectedVersions' => $entry['affectedVersions'],
                 ];
             }
@@ -199,15 +233,10 @@ class SecurityAdvisoriesFetcher
     {
         $admins = User::whereHas('groups', function ($q): void {
             $q->where('id', Group::ADMINISTRATOR_ID);
-        })->get();
+        })->where('is_email_confirmed', true)->get();
 
         $defaultLocale = $this->settings->get('default_locale');
         $previousLocale = $this->translator->getLocale();
-
-        $lines = array_map(
-            fn (array $advisory): string => implode("\n", array_filter(["{$advisory['package']}: {$advisory['title']}", $advisory['link']])),
-            $advisories
-        );
 
         $notified = false;
         $failure = null;
@@ -216,6 +245,11 @@ class SecurityAdvisoriesFetcher
             foreach ($admins as $admin) {
                 $locale = $admin->getPreference('locale') ?? $defaultLocale;
                 $this->translator->setLocale($locale);
+
+                $lines = array_map(fn (array $advisory): string => implode("\n", array_filter([
+                    $this->translator->trans('core.email.security_advisories.line', ['package' => $advisory['package'], 'title' => $advisory['title']]),
+                    $advisory['link'],
+                ])), $advisories);
 
                 $job = new SendInformationalEmailJob(
                     email: $admin->email,

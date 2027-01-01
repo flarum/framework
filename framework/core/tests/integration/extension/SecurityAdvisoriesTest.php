@@ -58,7 +58,7 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
     {
         return new Response(200, [], json_encode(['advisories' => ['flarum/core' => [[
             'advisoryId' => 'PKSA-test',
-            'title' => 'XSS via <script> tags',
+            'title' => 'XSS via <comment> tags',
             'link' => 'https://example.com/advisory',
             'severity' => 'high',
             'affectedVersions' => '>=2.0',
@@ -89,7 +89,7 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
 
         $this->assertSame(403, $this->sync(null));
         $this->assertSame(403, $this->sync(2));
-        $this->assertSame([], $this->payload());
+        $this->assertNull($this->payload()['checkedAt']);
     }
 
     #[Test]
@@ -98,7 +98,7 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
         $this->packagistAnswers($this->coreAdvisory());
 
         $this->assertSame(200, $this->sync(1));
-        $this->assertSame(['PKSA-test'], array_column($this->payload(), 'id'));
+        $this->assertSame(['PKSA-test'], array_column($this->payload()['advisories'], 'id'));
     }
 
     #[Test]
@@ -122,9 +122,9 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
 
         $output = $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
 
-        $this->assertStringContainsString('XSS via <script> tags', $output);
+        $this->assertStringContainsString('XSS via <comment> tags', $output);
         $this->assertSame(['admin@machine.local'], array_keys($sent));
-        $this->assertStringContainsString('flarum/core: XSS via &lt;script&gt; tags', $sent['admin@machine.local']);
+        $this->assertStringContainsString('flarum/core: XSS via &lt;comment&gt; tags', $sent['admin@machine.local']);
         $this->assertStringContainsString('<a href="https://example.com/advisory">', $sent['admin@machine.local']);
     }
 
@@ -132,8 +132,12 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
     public function an_admin_who_cannot_be_emailed_does_not_keep_the_others_from_it(): void
     {
         $this->prepareDatabase([
-            User::class => [['id' => 3, 'username' => 'second', 'email' => 'second@machine.local', 'is_email_confirmed' => 1]],
-            'group_user' => [['group_id' => 1, 'user_id' => 3]],
+            User::class => [
+                ['id' => 3, 'username' => 'second', 'email' => 'second@machine.local', 'is_email_confirmed' => 1],
+                ['id' => 4, 'username' => 'third', 'email' => 'third@machine.local', 'is_email_confirmed' => 1],
+                ['id' => 5, 'username' => 'unconfirmed', 'email' => 'unconfirmed@machine.local', 'is_email_confirmed' => 0],
+            ],
+            'group_user' => [['group_id' => 1, 'user_id' => 3], ['group_id' => 1, 'user_id' => 4], ['group_id' => 1, 'user_id' => 5]],
         ]);
         $this->setting(SecurityAdvisoriesFetcher::NOTIFY_ADMINS_SETTING, '1');
         $this->packagistAnswers($this->coreAdvisory(), $this->coreAdvisory());
@@ -142,7 +146,7 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
         $this->app()->getContainer()->make(Dispatcher::class)->listen(MessageSending::class, function (MessageSending $event) use (&$sent): void {
             $address = $event->message->getTo()[0]->getAddress();
 
-            if ($address === 'admin@machine.local') {
+            if ($address === 'second@machine.local') {
                 throw new TransportException('mailbox unavailable');
             }
 
@@ -152,12 +156,20 @@ class SecurityAdvisoriesTest extends ConsoleTestCase
         $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
         $this->runCommand(['command' => 'extensions:sync-advisories', '--notify' => true]);
 
-        $this->assertSame(['second@machine.local'], $sent);
+        $this->assertSame(['admin@machine.local', 'third@machine.local'], $sent);
     }
 
     #[Test]
-    public function the_command_is_scheduled(): void
+    public function the_daily_check_is_scheduled_by_default(): void
     {
         $this->assertStringContainsString('extensions:sync-advisories', $this->runCommand(['command' => 'schedule:list']));
+    }
+
+    #[Test]
+    public function the_daily_check_can_be_turned_off(): void
+    {
+        $this->setting(SecurityAdvisoriesFetcher::CHECK_DAILY_SETTING, '0');
+
+        $this->assertStringNotContainsString('extensions:sync-advisories', $this->runCommand(['command' => 'schedule:list']));
     }
 }

@@ -1,6 +1,8 @@
 import app from '../../admin/app';
 import Component, { type ComponentAttrs } from '../../common/Component';
 import Link from '../../common/components/Link';
+import type Mithril from 'mithril';
+import packageTitle from '../utils/packageTitle';
 import type { SecurityAdvisory } from '../AdminApplication';
 
 export interface ISecurityAdvisoryListAttrs extends ComponentAttrs {
@@ -21,27 +23,19 @@ export default class SecurityAdvisoryList<
     );
   }
 
-  advisory({ package: name, title, link, severity }: SecurityAdvisory) {
-    return (
-      <>
-        {this.attrs.showPackage && <strong>{this.packageTitle(name)}: </strong>}
-        {link ? (
-          <Link href={link} external={true} target="_blank">
-            {title}
-          </Link>
-        ) : (
-          title
-        )}
-        {severity && ['critical', 'high', 'medium', 'low'].includes(severity) && (
-          <> ({app.translator.trans(`core.admin.security_advisories.severity.${severity}`)})</>
-        )}
-      </>
+  advisory({ package: name, title, link, severity }: SecurityAdvisory): Mithril.Children {
+    const label = link ? (
+      <Link href={link} external={true} target="_blank">
+        {title}
+      </Link>
+    ) : (
+      title
     );
-  }
 
-  packageTitle(name: string): string {
-    if (name === 'flarum/core') return 'Flarum';
-
-    return Object.values(app.data.extensions).find((extension) => extension.name === name)?.extra['flarum-extension'].title ?? name;
+    return app.translator.trans(`core.admin.security_advisories.${this.attrs.showPackage ? 'item_with_package' : 'item'}`, {
+      package: packageTitle(name),
+      title: label,
+      severity: severity ?? 'unknown',
+    });
   }
 }
