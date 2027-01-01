@@ -81,7 +81,7 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     cardTop(r: Found): JSX.Element;
     protected externalLink(href: string, label: Mithril.Children, className?: string, title?: string): JSX.Element;
     cardMetaItems(r: Found, v?: Verdict): ItemList<Mithril.Children>;
-    trustedMark(): Mithril.Children;
+    experiencedMark(): Mithril.Children;
     cardFoot(r: Found, v?: Verdict): JSX.Element;
     cardTagItems(r: Found, v?: Verdict): ItemList<Mithril.Children>;
     replacedTag(r: Found, v?: Verdict): Mithril.Children;
