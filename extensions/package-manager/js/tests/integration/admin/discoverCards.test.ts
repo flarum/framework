@@ -69,14 +69,14 @@ describe('a card in Find extensions', () => {
     expect(hrefs).toEqual([upload.url, upload.author!.url, upload.supportUrl]);
   });
 
-  test('marks a trusted developer, outside the link with their name', async () => {
+  test('marks an experienced developer, outside the link with their name', async () => {
     const other = { ...upload, name: 'acme/foo', author: { name: 'Acme', url: 'https://flarum.org/extensions/acme', verified: false } };
     const out = await tab({ results: [upload, other], source: 'flarum.org' });
 
-    expect(out.find('.ExtensionManager-trusted')).toHaveLength(1);
-    expect(out.first('.ExtensionManager-trusted').getAttribute('aria-label')).toBe('Trusted developer');
-    expect(out.first('.ExtensionManager-trusted').closest('a')).toBeNull();
-    expect(out.first('.ExtensionManager-card').contains(out.first('.ExtensionManager-trusted'))).toBe(true);
+    expect(out.find('.ExtensionManager-experienced')).toHaveLength(1);
+    expect(out.first('.ExtensionManager-experienced').getAttribute('aria-label')).toBe('Experienced developer');
+    expect(out.first('.ExtensionManager-experienced').closest('a')).toBeNull();
+    expect(out.first('.ExtensionManager-card').contains(out.first('.ExtensionManager-experienced'))).toBe(true);
   });
 
   test('keeps the mark next to the name where a language puts "by" after it', async () => {
@@ -87,7 +87,7 @@ describe('a card in Find extensions', () => {
     const out = await tab({ results: [upload], source: 'flarum.org' });
     app.translator.addTranslations({ [key]: english });
 
-    expect(out.first('.ExtensionManager-trusted').nextSibling!.textContent).toContain('tarafından');
+    expect(out.first('.ExtensionManager-experienced').nextSibling!.textContent).toContain('tarafından');
   });
 
   test('does without it for a result from Packagist', async () => {

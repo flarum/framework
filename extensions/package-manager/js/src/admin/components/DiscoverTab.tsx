@@ -354,7 +354,7 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
         'author',
         <span>
           {app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.by', {
-            author: [url ? this.externalLink(url, name) : name, verified ? this.trustedMark() : null],
+            author: [url ? this.externalLink(url, name) : name, verified ? this.experiencedMark() : null],
           })}
         </span>,
         40
@@ -394,10 +394,10 @@ export default class DiscoverTab extends Component<DiscoverTabAttrs> {
     return items;
   }
 
-  trustedMark(): Mithril.Children {
+  experiencedMark(): Mithril.Children {
     return (
-      <Tooltip text={app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.trusted_developer', {}, true)}>
-        <span className="ExtensionManager-trusted" role="img" tabindex="0">
+      <Tooltip text={app.translator.trans('flarum-extension-manager.admin.sections.discover.extension.experienced_developer', {}, true)}>
+        <span className="ExtensionManager-experienced" role="img" tabindex="0">
           <Icon name="fas fa-circle-check" />
         </span>
       </Tooltip>
