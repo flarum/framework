@@ -4,6 +4,8 @@ import { jest } from '@jest/globals';
 import { app } from '../../../../src/forum';
 import ModalManager from '../../../../src/common/components/ModalManager';
 import EditUserModal from '../../../../src/common/components/EditUserModal';
+import { extend } from '../../../../src/common/extend';
+import Stream from '../../../../src/common/utils/Stream';
 import type Group from '../../../../src/common/models/Group';
 import type User from '../../../../src/common/models/User';
 
@@ -108,7 +110,7 @@ describe('EditUserModal', () => {
 
     async function openAndLoad(loaded: object) {
       const type = 'users';
-      const user = app.store.pushPayload<User>({ data: { type, id: String(++id), attributes } });
+      const user = app.store.pushPayload<User>({ data: { type, id: String(++id), attributes: { ...attributes } } });
       let respond = () => {};
 
       jest.spyOn(app.store, 'find').mockReturnValue(
@@ -155,6 +157,24 @@ describe('EditUserModal', () => {
 
       expect(save.mock.calls[0][0]).not.toHaveProperty('username');
       expect(save.mock.calls[0][0]).toHaveProperty('email', 'new@machine.local');
+    });
+
+    it('fills a field that an extension adds in setFields from the loaded user', async () => {
+      const prototype = EditUserModal.prototype as any;
+      const { setFields } = prototype;
+      let website: Stream<string> | undefined;
+
+      extend(prototype, 'setFields', function (this: any) {
+        website = Stream(this.attrs.user.attribute('website'));
+      });
+
+      try {
+        await openAndLoad({ attributes: { ...attributes, website: 'https://example.com' }, relationships: groups });
+      } finally {
+        prototype.setFields = setFields;
+      }
+
+      expect(website?.()).toBe('https://example.com');
     });
 
     it('leaves the groups alone when they are still unknown', async () => {

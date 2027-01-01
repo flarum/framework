@@ -49,8 +49,9 @@ export default class EditUserModal<CustomAttrs extends IEditUserModalAttrs = IEd
     this.clearEmailBounce = Stream(false as boolean);
     this.password = Stream(user.password() || '');
 
-    const userGroups = user.groups() || [];
-    this.groupsKnown = !!user.groups();
+    const groups = user.groups();
+    const userGroups = groups || [];
+    this.groupsKnown = !!groups;
 
     this.availableGroups = sortGroups(app.store.all<Group>('groups').filter((group) => ![Group.GUEST_ID, Group.MEMBER_ID].includes(group.id()!)));
 

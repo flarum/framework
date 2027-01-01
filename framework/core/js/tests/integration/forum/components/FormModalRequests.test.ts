@@ -96,7 +96,7 @@ describe('Form modals that send a request', () => {
     function open() {
       const edited = app.store.pushPayload<User>({
         data: { type: 'users', id: String(++id), attributes: { username: 'bob', canEditCredentials: true } },
-      } as any);
+      });
 
       return { edited, modal: show(EditUserModal, { user: edited }) };
     }
