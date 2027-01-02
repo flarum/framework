@@ -44,12 +44,12 @@ class Generator
         Notification::class => NotificationResource::class,
     ];
 
-    private TranslatorInterface $translator;
-    private SettingsRepositoryInterface $settings;
+    private readonly TranslatorInterface $translator;
+    private readonly SettingsRepositoryInterface $settings;
 
     public function __construct(
-        private Client $client,
-        private RealtimeRegistry $registry,
+        private readonly Client $client,
+        private readonly RealtimeRegistry $registry,
         ?TranslatorInterface $translator = null,
         ?SettingsRepositoryInterface $settings = null,
     ) {

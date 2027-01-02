@@ -77,7 +77,7 @@ final class TypingActivityTest extends TestCase
         $identities->method('for')->willReturn(['displayName' => 'Typist', 'discloseOnline' => $discloseOnline]);
 
         return new class($manager, $identities, $canSee, $seesHidden, $tags) extends TypingActivity {
-            public function __construct(Manager $manager, TypingIdentity $identities, private array $canSee, private array $seesHidden, private array $tags)
+            public function __construct(Manager $manager, TypingIdentity $identities, private readonly array $canSee, private readonly array $seesHidden, private readonly array $tags)
             {
                 parent::__construct($manager, $identities);
             }

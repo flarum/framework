@@ -80,7 +80,7 @@ class SendNotificationsJobTest extends TestCase
              * @param User[] $recipients
              * @param User[] $connected
              */
-            public function __construct(UserMentionedBlueprint $blueprint, array $recipients, private array $connected)
+            public function __construct(UserMentionedBlueprint $blueprint, array $recipients, private readonly array $connected)
             {
                 parent::__construct($blueprint, $recipients);
             }

@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 
 class WritablePaths implements PrerequisiteInterface
 {
-    private Collection $paths;
+    private readonly Collection $paths;
     private array $wildcards = [];
 
     public function __construct(array $paths)

@@ -32,7 +32,7 @@ class DialogRemovalRealtimeTest extends TestCase
         $this->app();
 
         return new class($this->pusher(), $connected) extends Audience {
-            public function __construct(Pusher $pusher, private ?array $connected)
+            public function __construct(Pusher $pusher, private readonly ?array $connected)
             {
                 parent::__construct($pusher);
             }

@@ -41,7 +41,7 @@ class UserFactoryTest extends TestCase
         });
 
         $this->extend(new class($faker) implements ExtenderInterface {
-            public function __construct(private Generator $faker)
+            public function __construct(private readonly Generator $faker)
             {
             }
 

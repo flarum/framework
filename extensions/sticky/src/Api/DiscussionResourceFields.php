@@ -31,7 +31,7 @@ class DiscussionResourceFields
      *
      * @var WeakMap<User, ExcerptMentions>
      */
-    private WeakMap $pendingMentions;
+    private readonly WeakMap $pendingMentions;
 
     public function __construct(
         protected readonly ExtensionManager $extensions,

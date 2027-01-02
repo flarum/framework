@@ -54,7 +54,7 @@ final class QueueRedeliveryTest extends TestCase
 
         // The second delivery of the job whose worker died during the swap.
         $job = new class($c, serialize(new StepJob('r1'))) extends Job implements \Illuminate\Contracts\Queue\Job {
-            public function __construct($container, private string $command)
+            public function __construct($container, private readonly string $command)
             {
                 $this->container = $container;
             }

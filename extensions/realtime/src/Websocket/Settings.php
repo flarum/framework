@@ -43,9 +43,9 @@ class Settings implements Arrayable
     private const APP_SECRET_KEY = 'flarum-realtime.app-secret';
 
     public function __construct(
-        private Config $config,
-        private SettingsRepositoryInterface $settingsRepository,
-        private ConnectionInterface $database
+        private readonly Config $config,
+        private readonly SettingsRepositoryInterface $settingsRepository,
+        private readonly ConnectionInterface $database
     ) {
         $this->defaults = $this->defaults();
     }

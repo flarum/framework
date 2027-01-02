@@ -29,7 +29,7 @@ use Illuminate\Contracts\Events\Dispatcher;
  */
 class EventSubscriber extends Subscriber
 {
-    public function __construct(private RealtimeRegistry $registry)
+    public function __construct(private readonly RealtimeRegistry $registry)
     {
     }
 

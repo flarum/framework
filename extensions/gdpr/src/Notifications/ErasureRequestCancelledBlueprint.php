@@ -20,7 +20,7 @@ use Flarum\User\User;
 
 class ErasureRequestCancelledBlueprint implements BlueprintInterface, MailableInterface, AlertableInterface
 {
-    public function __construct(private ErasureRequest $request)
+    public function __construct(private readonly ErasureRequest $request)
     {
     }
 

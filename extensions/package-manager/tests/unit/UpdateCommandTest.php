@@ -853,7 +853,7 @@ final class UpdateCommandTest extends TestCase
              * @param array<string,list<string>> $plan
              * @param array<string,string> $leave
              */
-            public function __construct(private array $plan, private ?string $failOn, private ?array $planChanges, private string $dir, private array $leave)
+            public function __construct(private readonly array $plan, private readonly ?string $failOn, private readonly ?array $planChanges, private readonly string $dir, private readonly array $leave)
             {
             }
 

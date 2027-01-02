@@ -32,8 +32,8 @@ final class ImageUpload
     private array $values = [];
 
     public function __construct(
-        private Filesystem $disk,
-        private SettingsRepositoryInterface $settings
+        private readonly Filesystem $disk,
+        private readonly SettingsRepositoryInterface $settings
     ) {
     }
 

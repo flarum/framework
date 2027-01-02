@@ -122,7 +122,7 @@ class JsDirectoryCompilerTest extends TestCase
         $source->shouldReceive('getExtensionId')->andReturn('acme-thing');
 
         $compiler = new class($this->assets, 'js/{ext}/forum', Container::getInstance()->make(VersionerInterface::class), $source) extends JsDirectoryCompiler {
-            public function __construct(Cloud $assetsDir, string $destinationPath, VersionerInterface $versioner, private DirectorySource $source)
+            public function __construct(Cloud $assetsDir, string $destinationPath, VersionerInterface $versioner, private readonly DirectorySource $source)
             {
                 parent::__construct($assetsDir, $destinationPath, $versioner);
             }

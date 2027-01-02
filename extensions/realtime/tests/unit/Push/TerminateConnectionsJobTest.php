@@ -90,7 +90,7 @@ final class TerminateConnectionsJobTest extends TestCase
         foreach ([Pusher::class => 'retrying', TerminateConnectionsJob::INLINE_CLIENT => 'inline'] as $binding => $name) {
             $container->instance($binding, new class($name, $used) extends Pusher {
                 /** @param string[] $used */
-                public function __construct(private string $name, private array &$used)
+                public function __construct(private readonly string $name, private array &$used)
                 {
                     parent::__construct('key', 'secret', 'app');
                 }

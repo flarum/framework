@@ -15,7 +15,7 @@ class ColumnAction
     public const NULLIFY = 'nullify';
     public const DEFAULT = 'default';
 
-    public function __construct(private string $column, private string $action, private ?string $value = null, private ?string $extensionId = null)
+    public function __construct(private readonly string $column, private readonly string $action, private readonly ?string $value = null, private readonly ?string $extensionId = null)
     {
     }
 

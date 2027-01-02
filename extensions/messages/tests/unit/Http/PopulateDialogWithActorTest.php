@@ -39,7 +39,7 @@ class PopulateDialogWithActorTest extends TestCase
     private function handlerAsserting(User $expected): RequestHandlerInterface
     {
         return new class($expected) implements RequestHandlerInterface {
-            public function __construct(private User $expected)
+            public function __construct(private readonly User $expected)
             {
             }
 

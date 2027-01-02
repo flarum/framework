@@ -56,7 +56,7 @@ class EnableBundledExtensions implements Step
     /**
      * @var string[]
      */
-    private array $enabledExtensions;
+    private readonly array $enabledExtensions;
 
     private Migrator $migrator;
 

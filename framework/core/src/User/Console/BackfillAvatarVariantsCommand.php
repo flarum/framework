@@ -30,7 +30,7 @@ use Symfony\Component\Console\Input\InputOption;
  */
 class BackfillAvatarVariantsCommand extends AbstractCommand
 {
-    private Filesystem $uploadDir;
+    private readonly Filesystem $uploadDir;
 
     public function __construct(Factory $filesystemFactory)
     {

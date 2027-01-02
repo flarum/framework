@@ -224,7 +224,7 @@ class TerminateRevokedConnectionsTest extends TestCase
     {
         $this->app();
         $this->bindPusher(new class($failure) extends Pusher {
-            public function __construct(private \Throwable $failure)
+            public function __construct(private readonly \Throwable $failure)
             {
                 parent::__construct('key', 'secret', 'app');
             }

@@ -417,7 +417,7 @@ final class FailedRunManifestsTest extends TestCase
          * writes that as the new lock.
          */
         $composer = new class($translator, $this->dir, $resolves) extends ComposerRunner {
-            public function __construct(TranslatorInterface $translator, string $installPath, private ?string $resolves)
+            public function __construct(TranslatorInterface $translator, string $installPath, private readonly ?string $resolves)
             {
                 parent::__construct($translator, $installPath);
             }

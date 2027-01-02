@@ -69,7 +69,7 @@ final class HttpServerErrorTest extends TestCase
     private function server(?\Throwable $onOpen = null, ?\Throwable $onMessage = null): HttpServer
     {
         return new HttpServer(new class($onOpen, $onMessage) implements HttpServerInterface {
-            public function __construct(private ?\Throwable $onOpenThrows, private ?\Throwable $onMessageThrows)
+            public function __construct(private readonly ?\Throwable $onOpenThrows, private readonly ?\Throwable $onMessageThrows)
             {
             }
 

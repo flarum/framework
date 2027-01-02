@@ -57,7 +57,7 @@ class MessageEmailTest extends TestCase
         $this->sent = $sent = new \ArrayObject();
 
         $transport = new class($sent) implements TransportInterface {
-            public function __construct(private \ArrayObject $sent)
+            public function __construct(private readonly \ArrayObject $sent)
             {
             }
 

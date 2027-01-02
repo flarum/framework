@@ -193,7 +193,7 @@ class SiteSteps extends ComposerSteps
 
 class SiteSettings implements SettingsRepositoryInterface
 {
-    public function __construct(private ConnectionInterface $db)
+    public function __construct(private readonly ConnectionInterface $db)
     {
     }
 
@@ -324,7 +324,7 @@ function container(): StepRunner
     $db = db();
 
     $runner = new StepRunner($t, $store, new class($t, $paths) implements StepsFactory {
-        public function __construct(private TranslatorInterface $t, private Paths $paths)
+        public function __construct(private readonly TranslatorInterface $t, private readonly Paths $paths)
         {
         }
 

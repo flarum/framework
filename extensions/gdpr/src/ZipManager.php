@@ -13,7 +13,7 @@ use PhpZip\ZipFile;
 
 class ZipManager
 {
-    private ZipFile $zip;
+    private readonly ZipFile $zip;
 
     public function __construct()
     {

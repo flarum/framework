@@ -144,7 +144,7 @@ final class StopContinuationStatusTest extends TestCase
     private function continuation(StepRunner $runner, bool $composerLoaded): Continuation
     {
         return new class($runner, $composerLoaded) extends Continuation {
-            public function __construct(StepRunner $runner, private bool $composerLoaded)
+            public function __construct(StepRunner $runner, private readonly bool $composerLoaded)
             {
                 parent::__construct($runner, new NullLogger());
             }
@@ -317,7 +317,7 @@ final class StopContinuationStatusTest extends TestCase
         $prop = new \ReflectionProperty(StepRunner::class, 'steps');
         $inner = $prop->getValue($runner);
         $prop->setValue($runner, new class($inner, $runs, $base) implements Steps {
-            public function __construct(private Steps $inner, private string $runs, private string $base)
+            public function __construct(private readonly Steps $inner, private readonly string $runs, private readonly string $base)
             {
             }
 
@@ -364,7 +364,7 @@ final class StopContinuationStatusTest extends TestCase
         $steps = new class($plan) implements Steps {
             public array $done = [];
 
-            public function __construct(private array $plan)
+            public function __construct(private readonly array $plan)
             {
             }
 

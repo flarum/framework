@@ -20,7 +20,7 @@ use WeakMap;
 
 class Context extends BaseContext
 {
-    private WeakMap $fields;
+    private readonly WeakMap $fields;
 
     public int|string|null $modelId = null;
     public ?array $requestIncludes = null;

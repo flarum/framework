@@ -20,7 +20,7 @@ use Throwable;
 
 class ConvertAvatarsToWebpCommand extends AbstractCommand
 {
-    private Filesystem $uploadDir;
+    private readonly Filesystem $uploadDir;
 
     public function __construct(
         private readonly ImageManager $imageManager,

@@ -1030,7 +1030,7 @@ final class SwapTest extends TestCase
     private function unfinished(?\Closure $reopening = null): Unfinished
     {
         return new class(EnglishTranslator::make(), $this->site('vendor'), $this->site('storage'), self::RUN, $reopening) extends Unfinished {
-            public function __construct(\Flarum\Locale\TranslatorInterface $translator, string $vendorDir, string $storagePath, string $runId, private ?\Closure $reopening = null)
+            public function __construct(\Flarum\Locale\TranslatorInterface $translator, string $vendorDir, string $storagePath, string $runId, private readonly ?\Closure $reopening = null)
             {
                 parent::__construct($translator, $vendorDir, $storagePath, $runId);
             }

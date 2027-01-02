@@ -23,10 +23,10 @@ class Manager
     use Promises;
 
     private array $channels = [];
-    private int $maxConnections;
-    private int $maxChannelsPerConnection;
-    private int $maxClientEventsPerSecond;
-    private array $urls;
+    private readonly int $maxConnections;
+    private readonly int $maxChannelsPerConnection;
+    private readonly int $maxClientEventsPerSecond;
+    private readonly array $urls;
     private array $users = [];
     private array $userSockets = [];
 

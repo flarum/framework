@@ -167,14 +167,14 @@ class LocalePrefixedUrls implements ExtenderInterface
     public function extend(Container $container, ?Extension $extension = null): void
     {
         $container->extend(UrlGenerator::class, fn (UrlGenerator $url): object => new class($url, $container) extends UrlGenerator {
-            public function __construct(private UrlGenerator $url, private Container $container)
+            public function __construct(private readonly UrlGenerator $url, private readonly Container $container)
             {
             }
 
             public function to(string $collection): RouteCollectionUrlGenerator
             {
                 return new class($this->url->to($collection), $this->container) extends RouteCollectionUrlGenerator {
-                    public function __construct(private RouteCollectionUrlGenerator $url, private Container $container)
+                    public function __construct(private readonly RouteCollectionUrlGenerator $url, private readonly Container $container)
                     {
                     }
 
