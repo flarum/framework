@@ -15,6 +15,7 @@ const post = (id: string) => ({ type: 'posts', id, attributes: { contentType: 'c
 beforeEach(() => {
   app.store.data = {};
   requests = [];
+  app.initialRoute = window.location.href;
 
   app.request = ((options: any) => {
     requests.push(options.params);
@@ -34,7 +35,6 @@ afterAll(() => {
  */
 function preload() {
   app.data.apiDocument = { data: [post('1')], links: {}, meta: { perPage: 20 } } as any;
-  (app as any).initialRoute = window.location.href;
 }
 
 function listedIds(state: PostListState): string[] {
@@ -71,5 +71,19 @@ describe('PostListState first load from a preloaded document (#5460)', () => {
 
     expect(requests).toHaveLength(1);
     expect(requests[0].page).toMatchObject({ offset: 40, limit: 20 });
+  });
+
+  test('requests the list and leaves the document for its own page when it is a single user', async () => {
+    app.data.apiDocument = { data: { type: 'users', id: '1', attributes: {} } };
+    const document = app.data.apiDocument;
+
+    const state = new PostListState({});
+    await state.refresh();
+
+    expect(requests).toHaveLength(1);
+    expect(listedIds(state)).toEqual(['2']);
+    expect(app.data.apiDocument).toBe(document);
+
+    app.data.apiDocument = null;
   });
 });

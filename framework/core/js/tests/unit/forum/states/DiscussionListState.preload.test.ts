@@ -14,6 +14,7 @@ const originalRequest = app.request;
 beforeEach(() => {
   app.store.data = {};
   requests = [];
+  app.initialRoute = window.location.href;
 
   app.request = ((options: any) => {
     requests.push(options.params);
@@ -37,7 +38,6 @@ function preload(doc: { data?: any[]; meta?: Record<string, any> } = {}) {
     links: {},
     meta: doc.meta ?? { perPage: 20 },
   } as any;
-  (app as any).initialRoute = window.location.href;
 }
 
 function listedIds(state: DiscussionListState): string[] {
@@ -116,5 +116,22 @@ describe('DiscussionListState first load from a preloaded document (#5460)', () 
     const withoutTotal = new DiscussionListState({});
     await withoutTotal.refresh();
     expect(withoutTotal.totalItems).toBeNull();
+  });
+
+  test.each([
+    ['a single discussion', makeDiscussion({ id: '1' })],
+    ['a list of another type', [{ type: 'tags', id: '1', attributes: {} }]],
+  ])('requests the list and leaves the document for its own page when it is %s', async (_, data) => {
+    app.data.apiDocument = { data };
+    const document = app.data.apiDocument;
+
+    const state = new DiscussionListState({});
+    await state.revalidate();
+
+    expect(requests).toHaveLength(1);
+    expect(listedIds(state)).toEqual(['2']);
+    expect(app.data.apiDocument).toBe(document);
+
+    app.data.apiDocument = null;
   });
 });

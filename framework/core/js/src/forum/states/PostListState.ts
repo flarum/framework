@@ -48,7 +48,7 @@ export default class PostListState<P extends PostListParams = PostListParams> ex
   }
 
   protected loadPage(page: number = 1): Promise<ApiResponsePlural<Post>> {
-    const preloadedPosts = app.preloadedApiDocument<Post[]>();
+    const preloadedPosts = this.preloadedResults();
 
     if (preloadedPosts) {
       this.pageSize = preloadedPosts.payload.meta?.page?.limit || preloadedPosts.payload.meta?.perPage || PostListState.DEFAULT_PAGE_SIZE;
