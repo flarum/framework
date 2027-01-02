@@ -55,7 +55,7 @@ class AnimatedImages
         }
 
         // Each one gives the size of the whole file.
-        return implode(array_map(fn (array $bitmap) => 'BM'.pack('V', $length).$bitmap[0].$bitmap[1], $bitmaps));
+        return implode(array_map(fn (array $bitmap): string => 'BM'.pack('V', $length).$bitmap[0].$bitmap[1], $bitmaps));
     }
 
     /**

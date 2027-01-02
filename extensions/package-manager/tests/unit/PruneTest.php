@@ -68,7 +68,7 @@ final class PruneTest extends TestCase
     {
         $clock = $now ?? $this->now;
 
-        return new Pruner(EnglishTranslator::make(), $this->mw, new Retention($this->mw), fn () => $clock);
+        return new Pruner(EnglishTranslator::make(), $this->mw, new Retention($this->mw), fn (): int => $clock);
     }
 
     /**

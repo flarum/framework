@@ -307,7 +307,7 @@ class CreateTest extends TestCase
                         ],
                         'relationships' => [
                             'tags' => [
-                                'data' => array_map(fn (int $id) => ['type' => 'tags', 'id' => $id], $tagIds),
+                                'data' => array_map(fn (int $id): array => ['type' => 'tags', 'id' => $id], $tagIds),
                             ],
                         ],
                     ],

@@ -21,7 +21,7 @@ class RepeatedQueryDetectorTest extends TestCase
      */
     private function log(array $queries): array
     {
-        return array_map(fn ($q) => ['query' => $q[0], 'bindings' => $q[1]], $queries);
+        return array_map(fn ($q): array => ['query' => $q[0], 'bindings' => $q[1]], $queries);
     }
 
     #[Test]

@@ -23,6 +23,7 @@ use Laravel\Ai\Attributes\Model;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Promptable;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
 
 use function Laravel\Ai\agent;
 
@@ -234,7 +235,7 @@ class ModelHealthTest extends ConsoleTestCase
         $this->app();
         $this->fakeProvider();
 
-        $check = fn (int $as) => $this->send($this->request('POST', '/api/ai/models/check', ['authenticatedAs' => $as]));
+        $check = fn (int $as): ResponseInterface => $this->send($this->request('POST', '/api/ai/models/check', ['authenticatedAs' => $as]));
 
         $this->assertSame(403, $check(2)->getStatusCode());
 
@@ -249,7 +250,7 @@ class ModelHealthTest extends ConsoleTestCase
         $this->enableAiFeature(self::WRITER, ['model' => 'claude-x']);
         $this->health()->check();
 
-        $issues = fn (int $as) => $this->send($this->request('GET', '/api/ai/models/issues', ['authenticatedAs' => $as]));
+        $issues = fn (int $as): ResponseInterface => $this->send($this->request('GET', '/api/ai/models/issues', ['authenticatedAs' => $as]));
 
         $this->assertSame(403, $issues(2)->getStatusCode());
 

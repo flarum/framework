@@ -136,7 +136,7 @@ class ListQueriesTest extends TestCase
     {
         $this->assertEmpty(
             // The table prefix, if there is one, is part of the alias.
-            array_filter($queries, fn (string $sql) => str_starts_with($sql, 'select exists(') && str_contains($sql, 'dialog_audience')),
+            array_filter($queries, fn (string $sql): bool => str_starts_with($sql, 'select exists(') && str_contains($sql, 'dialog_audience')),
             'What the member may do in each conversation is decided without checking again that it is theirs.'
         );
     }

@@ -162,7 +162,7 @@ class FeatureCall
 
         return $this->attribution->during(
             $this->context(),
-            fn () => $agent->prompt($prompt, $attachments, $connection, $this->model(), $timeout)
+            fn (): AgentResponse => $agent->prompt($prompt, $attachments, $connection, $this->model(), $timeout)
         );
     }
 

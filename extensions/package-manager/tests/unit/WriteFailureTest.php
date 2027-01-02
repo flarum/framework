@@ -133,7 +133,7 @@ class WriteFailureTest extends TestCase
     {
         touch($this->dir.'/file');
 
-        $this->assertRefused($this->dir.'/file', fn () => (new WorkDir(EnglishTranslator::make(), $this->dir.'/file', 'r1'))->create());
+        $this->assertRefused($this->dir.'/file', fn (): WorkDir => (new WorkDir(EnglishTranslator::make(), $this->dir.'/file', 'r1'))->create());
     }
 
     /** A run that starts without its list of packages would update every package instead. */

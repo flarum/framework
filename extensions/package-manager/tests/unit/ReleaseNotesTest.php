@@ -71,7 +71,7 @@ final class ReleaseNotesTest extends TestCase
 
     public function test_only_a_github_release_page_is_ever_asked_about(): void
     {
-        $never = fn () => $this->fail('made a request');
+        $never = fn (): never => $this->fail('made a request');
 
         $this->assertNull($this->notes()->between(['notes' => 'https://evil.example/acme/widget/releases/tag/1'] + $this->update(), $never));
         $this->assertNull($this->notes()->between(['from' => '1', 'to' => '2'], $never));

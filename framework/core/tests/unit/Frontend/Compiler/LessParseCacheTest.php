@@ -95,7 +95,7 @@ class LessParseCacheTest extends TestCase
             $sources->addFile($source);
 
             if ($customLess !== null) {
-                $sources->addString(fn () => $customLess, 'custom_less');
+                $sources->addString(fn (): string => $customLess, 'custom_less');
             }
         });
         $compiler->commit(true);

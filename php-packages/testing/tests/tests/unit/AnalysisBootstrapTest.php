@@ -76,7 +76,7 @@ class AnalysisBootstrapTest extends TestCase
         // PHPStan loads the bootstrap in each parallel worker as well as in the
         // main process, and a later run loads it all over again.
         $workers = [$this->bootstrap(), $this->bootstrap(), $this->bootstrap()];
-        $outputs = array_map(fn ($process) => $this->wait($process), $workers);
+        $outputs = array_map(fn ($process): array => $this->wait($process), $workers);
         $outputs[] = $this->wait($this->bootstrap());
 
         foreach ($outputs as $output) {

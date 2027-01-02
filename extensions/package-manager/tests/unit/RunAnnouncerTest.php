@@ -333,7 +333,7 @@ class RunAnnouncerTest extends TestCase
         $this->store()->save($this->running()->finished(time() - 5, 'done'));
         $run = $this->starter()->start(['acme/two']);
         $this->store()->save($run->finished(time(), 'done'));
-        $this->starter()->exclusively(fn () => null);
+        $this->starter()->exclusively(fn (): null => null);
 
         $this->assertSame([true, true, true], $free);
     }
@@ -392,7 +392,7 @@ class RunAnnouncerTest extends TestCase
 
     public function test_a_listener_that_throws_is_logged_and_does_not_stop_the_run(): void
     {
-        $this->events->listen(RunStarted::class, fn () => throw new \RuntimeException('no webhook today'));
+        $this->events->listen(RunStarted::class, fn (): never => throw new \RuntimeException('no webhook today'));
         $run = $this->starter()->start(['acme/one']);
 
         $this->assertSame($run->id, $this->store()->latest()?->id);

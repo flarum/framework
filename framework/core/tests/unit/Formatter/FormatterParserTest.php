@@ -43,7 +43,7 @@ final class FormatterParserTest extends TestCase
         $this->cache->forever('flarum.formatter', $configurator->finalize());
 
         $this->cache->setEventDispatcher($events = new Dispatcher);
-        $events->listen(CacheHit::class, fn () => $this->reads++);
+        $events->listen(CacheHit::class, fn (): int => $this->reads++);
     }
 
     #[Test]

@@ -97,7 +97,7 @@ class RepeatedQueryDetector
             ];
         }
 
-        usort($repeats, fn ($a, $b) => $b['count'] <=> $a['count']);
+        usort($repeats, fn ($a, $b): int => $b['count'] <=> $a['count']);
 
         return $repeats;
     }

@@ -54,7 +54,7 @@ class MailgunWebhookProvisioningTest extends TestCase
     {
         $settings = m::mock(SettingsRepositoryInterface::class);
         $values = ['mail_mailgun_webhook_signing_key' => 'sign-xyz', 'mail_webhook_username' => 'forum', 'mail_webhook_password' => 'secret'];
-        $settings->shouldReceive('get')->andReturnUsing(fn ($key) => $values[$key] ?? null);
+        $settings->shouldReceive('get')->andReturnUsing(fn ($key): ?string => $values[$key] ?? null);
 
         return $settings;
     }

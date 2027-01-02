@@ -24,6 +24,7 @@ use Laravel\Ai\Gateway\StepContext;
 use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Promptable;
+use Laravel\Ai\Responses\AgentResponse;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 
@@ -80,7 +81,7 @@ class BedrockGuardrailTest extends TestCase
     {
         $this->record('aws');
 
-        $options = $this->sent(fn () => agent('Be brief')->prompt('Hello', provider: 'aws'));
+        $options = $this->sent(fn (): AgentResponse => agent('Be brief')->prompt('Hello', provider: 'aws'));
 
         $this->assertSame(self::GUARDRAIL, $options->providerOptions(Lab::Bedrock)['guardrailConfig']);
     }
@@ -105,7 +106,7 @@ class BedrockGuardrailTest extends TestCase
         $this->record('aws');
         $ai = $this->app()->getContainer()->make(Ai::class);
 
-        $options = $this->sent(fn () => $ai->feature('test-ext.writer')->asSystem()->prompt(agent('Be brief'), 'Hello'));
+        $options = $this->sent(fn (): AgentResponse => $ai->feature('test-ext.writer')->asSystem()->prompt(agent('Be brief'), 'Hello'));
 
         $this->assertSame(self::GUARDRAIL, $options->providerOptions(Lab::Bedrock)['guardrailConfig']);
         $this->assertSame(0.2, $options->temperature);
@@ -116,7 +117,7 @@ class BedrockGuardrailTest extends TestCase
     {
         $this->record('aws');
 
-        $options = $this->sent(fn () => (new OwnGuardrailAgent())->prompt('Hello', provider: 'aws'));
+        $options = $this->sent(fn (): AgentResponse => (new OwnGuardrailAgent())->prompt('Hello', provider: 'aws'));
 
         $this->assertSame(self::GUARDRAIL, $options->providerOptions(Lab::Bedrock)['guardrailConfig']);
         $this->assertSame(['maxTokens' => 10], $options->providerOptions(Lab::Bedrock)['additionalModelRequestFields']);
@@ -129,7 +130,7 @@ class BedrockGuardrailTest extends TestCase
 
         $unreached = $this->gateway->options = new TextGenerationOptions();
 
-        $options = $this->sent(fn () => agent('Be brief')->prompt('Hello', provider: 'plain'));
+        $options = $this->sent(fn (): AgentResponse => agent('Be brief')->prompt('Hello', provider: 'plain'));
 
         $this->assertNotSame($unreached, $options, 'The call never reached the gateway.');
         $this->assertArrayNotHasKey('guardrailConfig', $options?->providerOptions(Lab::Bedrock) ?? []);

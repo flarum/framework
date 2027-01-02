@@ -53,7 +53,7 @@ class RecipientGroups
         }
 
         return Group::whereVisibleTo($actor)->whereIn('id', $groupIds)->get()
-            ->filter(fn (Group $group) => $this->canAddress($actor, $group))
+            ->filter(fn (Group $group): bool => $this->canAddress($actor, $group))
             ->map(fn (Group $group) => $group->id)
             ->values()
             ->all();

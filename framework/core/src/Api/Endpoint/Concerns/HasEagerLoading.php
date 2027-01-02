@@ -299,7 +299,7 @@ trait HasEagerLoading
         // Only the first segment of each loaded path is a relation of the
         // models at hand; deeper segments belong to other parents.
         $segments = array_unique(array_map(
-            fn (string $relation) => explode('.', $relation)[0],
+            fn (string $relation): string => explode('.', $relation)[0],
             $relations
         ));
 

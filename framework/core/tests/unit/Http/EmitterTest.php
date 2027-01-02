@@ -39,7 +39,7 @@ class EmitterTest extends TestCase
             return $emitter;
         };
 
-        return new Emitter($record('buffered'), $record('streamed'), fn () => $this->prepared++);
+        return new Emitter($record('buffered'), $record('streamed'), fn (): int => $this->prepared++);
     }
 
     /**

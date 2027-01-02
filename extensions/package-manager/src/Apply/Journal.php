@@ -128,7 +128,7 @@ class Journal
 
         fclose($handle);
 
-        return array_values(array_map(fn (int $s) => $bySeq[$s], $order));
+        return array_values(array_map(fn (int $s): array => $bySeq[$s], $order));
     }
 
     /**

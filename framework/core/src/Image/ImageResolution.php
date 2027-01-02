@@ -138,7 +138,7 @@ final readonly class ImageResolution
         // then the bits per sample, height, width and number of components.
         // libjpeg allows for up to 10.
         $header = '/\xff[\xc0-\xc3\xc5-\xc7\xc9-\xcb\xcd-\xcf](?=\x00(?:'
-            .implode('|', array_map(fn (int $components) => sprintf('\x%02x.{5}\x%02x', 8 + 3 * $components, $components), range(1, 10)))
+            .implode('|', array_map(fn (int $components): string => sprintf('\x%02x.{5}\x%02x', 8 + 3 * $components, $components), range(1, 10)))
             .'))/s';
         $offset = 0;
 
@@ -200,8 +200,8 @@ final readonly class ImageResolution
         while (preg_match($header, $bmp, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $offset)) {
             $offset = $match[0][1] + 2;
             [$width, $height] = $match['short'][0] !== null
-                ? array_map(fn (int $size) => self::signed($size, 16), array_values(unpack('v2', $match['short'][0])))
-                : array_map(fn (int $size) => self::signed($size, 32), array_values(unpack('V2', $match['long'][0])));
+                ? array_map(fn (int $size): int => self::signed($size, 16), array_values(unpack('v2', $match['short'][0])))
+                : array_map(fn (int $size): int => self::signed($size, 32), array_values(unpack('V2', $match['long'][0])));
 
             if ($width > 0 && $height !== 0) {
                 $frames[] = $width * abs($height);

@@ -147,7 +147,7 @@ class ExtensionManagerIncludeCurrent extends ExtensionManager
     protected function setEnabledExtensions(array $enabledExtensions): void
     {
         if ($this->migrating) {
-            $this->migratedIds = array_map(fn (Extension $extension) => $extension->getId(), $enabledExtensions);
+            $this->migratedIds = array_map(fn (Extension $extension): string => $extension->getId(), $enabledExtensions);
         }
     }
 

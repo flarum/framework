@@ -269,7 +269,7 @@ class ImageResolutionTest extends TestCase
 
     public static function componentCounts(): array
     {
-        return array_map(fn (int $components) => [$components], range(1, 10));
+        return array_map(fn (int $components): array => [$components], range(1, 10));
     }
 
     #[Test]
@@ -434,7 +434,7 @@ class ImageResolutionTest extends TestCase
 
         for ($i = 0; $i < 2000; $i++) {
             $gif = AnimatedImages::assemble(300, 300, array_map(
-                fn () => $blocks[mt_rand(0, count($blocks) - 1)],
+                fn (): string => $blocks[mt_rand(0, count($blocks) - 1)],
                 range(1, mt_rand(1, 8))
             ));
 
@@ -470,7 +470,7 @@ class ImageResolutionTest extends TestCase
 
         for ($i = 0; $i < 2000; $i++) {
             $gif = AnimatedImages::assemble(300, 300, array_map(
-                fn () => $blocks[mt_rand(0, count($blocks) - 1)],
+                fn (): string => $blocks[mt_rand(0, count($blocks) - 1)],
                 range(1, mt_rand(1, 8))
             ));
 

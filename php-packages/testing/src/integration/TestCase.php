@@ -391,7 +391,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         foreach ($this->allowedRepeatedQueries() as $allowed) {
             $repeats = array_values(array_filter(
                 $repeats,
-                fn (array $repeat) => ! str_contains(RepeatedQueryDetector::normalise($repeat['sql']), $allowed)
+                fn (array $repeat): bool => ! str_contains(RepeatedQueryDetector::normalise($repeat['sql']), $allowed)
             ));
         }
 
@@ -409,7 +409,7 @@ abstract class TestCase extends \PHPUnit\Framework\TestCase
         // multiply as a forum grows. Worth knowing, not worth failing over.
         $wasteful = array_values(array_filter(
             $repeats,
-            fn (array $repeat) => ! RepeatedQueryDetector::scalesWithData($repeat)
+            fn (array $repeat): bool => ! RepeatedQueryDetector::scalesWithData($repeat)
         ));
 
         RepeatedQueryDetector::log($where, $scaling, true);

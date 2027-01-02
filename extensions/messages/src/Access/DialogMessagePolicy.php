@@ -129,6 +129,6 @@ class DialogMessagePolicy extends AbstractPolicy
         $dialog = $message->dialog;
 
         return $dialog !== null
-            && DialogPolicy::whileVisible($actor, $dialog, fn () => $actor->can('sendMessage', $dialog));
+            && DialogPolicy::whileVisible($actor, $dialog, fn (): bool => $actor->can('sendMessage', $dialog));
     }
 }

@@ -612,7 +612,7 @@ class IconImageTest extends TestCase
     #[Test]
     public function saving_an_icon_drops_the_classes_the_frontend_adds_for_the_image(): void
     {
-        $save = fn (string $icon) => $this->send(
+        $save = fn (string $icon): ResponseInterface => $this->send(
             $this->request('PATCH', '/api/groups/10', [
                 'authenticatedAs' => 1,
                 'json' => ['data' => ['attributes' => ['nameSingular' => 'Fan', 'namePlural' => 'Fans', 'icon' => $icon]]],

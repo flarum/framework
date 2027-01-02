@@ -321,7 +321,7 @@ final class AbandonedPackagesTest extends TestCase
             'name' => $name, 'version' => $version, 'dist' => ['type' => 'zip', 'url' => $dist],
         ] + $extra;
 
-        $widget = fn (string $version) => $package('acme/widget', $version, ['require' => ['acme/old-lib' => $widgetNeeds, 'acme/gone' => '*']]);
+        $widget = fn (string $version): array => $package('acme/widget', $version, ['require' => ['acme/old-lib' => $widgetNeeds, 'acme/gone' => '*']]);
 
         $packages = [
             $widget('1.0.0'), $widget('1.1.0'),

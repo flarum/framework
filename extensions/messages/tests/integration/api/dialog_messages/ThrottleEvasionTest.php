@@ -74,7 +74,7 @@ class ThrottleEvasionTest extends TestCase
     /** @param int[] $userIds */
     protected function users(array $userIds): array
     {
-        return array_map(fn (int $id) => ['id' => (string) $id], $userIds);
+        return array_map(fn (int $id): array => ['id' => (string) $id], $userIds);
     }
 
     /** @param int[] $to */

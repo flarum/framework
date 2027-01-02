@@ -36,7 +36,7 @@ class UnparseTagMentions
                 $xml,
                 'TAGMENTION',
                 $this->translator->trans('flarum-mentions.forum.tag_mention.unavailable_text'),
-                fn (int $id) => $this->isHiddenFrom($viewer, $id, Tag::query())
+                fn (int $id): bool => $this->isHiddenFrom($viewer, $id, Tag::query())
             );
         }
 

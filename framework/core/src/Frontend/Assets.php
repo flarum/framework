@@ -218,7 +218,7 @@ class Assets
 
         $revision = resolve(CacheRepository::class)->rememberForever(
             $key,
-            fn () => LessCompiler::fontRevisionIn($fontsDir, $file) ?? ''
+            fn (): string => LessCompiler::fontRevisionIn($fontsDir, $file) ?? ''
         );
 
         return $revision === '' ? null : $revision;

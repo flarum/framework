@@ -53,7 +53,7 @@ class HiddenGroupLimitTest extends TestCase
 
         $this->prepareDatabase([
             User::class => array_map(
-                fn (int $id) => ['id' => $id, 'username' => "user$id", 'email' => "user$id@machine.local", 'is_email_confirmed' => 1],
+                fn (int $id): array => ['id' => $id, 'username' => "user$id", 'email' => "user$id@machine.local", 'is_email_confirmed' => 1],
                 range(3, 40)
             ),
             Group::class => [
@@ -94,7 +94,7 @@ class HiddenGroupLimitTest extends TestCase
      */
     protected function post(string $path, array $users, array $groups, int $as = self::SENDER): ResponseInterface
     {
-        $ids = fn (array $ids) => array_map(fn (int $id) => ['id' => (string) $id], $ids);
+        $ids = fn (array $ids): array => array_map(fn (int $id): array => ['id' => (string) $id], $ids);
 
         return $this->send($this->request('POST', $path, ['authenticatedAs' => $as, 'json' => [
             'data' => ['type' => 'dialog-messages', 'attributes' => ['content' => 'Hi', 'users' => $ids($users), 'groups' => $ids($groups)]],
@@ -199,8 +199,8 @@ class HiddenGroupLimitTest extends TestCase
 
         $this->setting('flarum-messages.recipient_groups', json_encode([self::HIDDEN, ...$more]));
         $this->prepareDatabase([
-            Group::class => array_map(fn (int $id) => ['id' => $id, 'name_singular' => "Group$id", 'name_plural' => "Groups$id", 'is_hidden' => 0], $more),
-            'dialog_group' => array_map(fn (int $id) => ['dialog_id' => 90, 'group_id' => $id], [self::HIDDEN, ...array_slice($more, 0, 8)]),
+            Group::class => array_map(fn (int $id): array => ['id' => $id, 'name_singular' => "Group$id", 'name_plural' => "Groups$id", 'is_hidden' => 0], $more),
+            'dialog_group' => array_map(fn (int $id): array => ['dialog_id' => 90, 'group_id' => $id], [self::HIDDEN, ...array_slice($more, 0, 8)]),
         ]);
 
         $this->assertSame(200, $this->post(self::ADD, [], [28])->getStatusCode());

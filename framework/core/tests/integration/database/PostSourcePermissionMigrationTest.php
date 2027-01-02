@@ -84,7 +84,7 @@ class PostSourcePermissionMigrationTest extends TestCase
 
     protected function allowedGroups(): array
     {
-        return $this->database()->table('group_permission')->where('permission', 'viewPostSource')->pluck('group_id')->map(fn ($id) => (int) $id)->all();
+        return $this->database()->table('group_permission')->where('permission', 'viewPostSource')->pluck('group_id')->map(fn ($id): int => (int) $id)->all();
     }
 
     protected function storedSetting(): ?string

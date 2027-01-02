@@ -267,7 +267,7 @@ class DesertedDialogTest extends TestCase
     #[Test]
     public function a_failure_in_what_follows_a_dismissal_leaves_no_conversation_behind(): void
     {
-        $this->extend((new Extend\Event())->listen(Dismissed::class, fn () => throw new RuntimeException('Broken listener')));
+        $this->extend((new Extend\Event())->listen(Dismissed::class, fn (): never => throw new RuntimeException('Broken listener')));
 
         $this->everyoneLeaves();
         DialogMessageFlag::query()->whereKey(2)->delete();

@@ -69,7 +69,7 @@ class CapabilityResolver
 
             if ($this->registry->isResourceRemoved($resource->name())
                 || $this->registry->isResourceRemoved($resource->uri())
-                || ! $this->check(fn () => $resource->isAvailableFor($actor))) {
+                || ! $this->check(fn (): bool => $resource->isAvailableFor($actor))) {
                 continue;
             }
 
@@ -87,7 +87,7 @@ class CapabilityResolver
 
             if ($this->registry->isResourceRemoved($template->name())
                 || $this->registry->isResourceRemoved($template->uriTemplate())
-                || ! $this->check(fn () => $template->isAvailableFor($actor))) {
+                || ! $this->check(fn (): bool => $template->isAvailableFor($actor))) {
                 continue;
             }
 
@@ -104,7 +104,7 @@ class CapabilityResolver
             }
 
             if ($this->registry->isPromptRemoved($prompt->name())
-                || ! $this->check(fn () => $prompt->isAvailableFor($actor))) {
+                || ! $this->check(fn (): bool => $prompt->isAvailableFor($actor))) {
                 continue;
             }
 

@@ -659,7 +659,7 @@ function aftermath(string $queue, bool $updaterExpected): array
     }));
 
     for ($i = 0; $i < 4 && Swapping::present(site('vendor')); $i++) {
-        $answer = process(fn () => visit());
+        $answer = process(fn (): string => visit());
         ($answer[0] ?? null) === Unfinished::STUCK && $broken[] = 'a visitor was told the update is stuck';
         $threw('a visit', $answer);
     }
@@ -752,7 +752,7 @@ for ($n = 1;; $n++) {
                     break;
                 }
 
-                $visit = process(fn () => visit(), $m);
+                $visit = process(fn (): string => visit(), $m);
 
                 if ($visit !== null) {
                     break;   // past the visit's last operation

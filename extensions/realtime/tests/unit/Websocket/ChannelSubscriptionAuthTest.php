@@ -46,7 +46,7 @@ final class ChannelSubscriptionAuthTest extends TestCase
 
         $settings = $this->createStub(Settings::class);
         $settings->method('__get')->willReturnCallback(
-            fn (string $name) => $name === 'appSecret' ? self::SECRET : null
+            fn (string $name): ?string => $name === 'appSecret' ? self::SECRET : null
         );
 
         $container->instance(Settings::class, $settings);

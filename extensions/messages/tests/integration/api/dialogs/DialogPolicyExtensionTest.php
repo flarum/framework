@@ -80,7 +80,7 @@ class DialogPolicyExtensionTest extends TestCase
 
     public static function abilities(): array
     {
-        return array_map(fn (string $ability) => [$ability], array_combine(array_keys(self::FLAGS), array_keys(self::FLAGS)));
+        return array_map(fn (string $ability): array => [$ability], array_combine(array_keys(self::FLAGS), array_keys(self::FLAGS)));
     }
 
     protected function flags(string $path, int $actor): array

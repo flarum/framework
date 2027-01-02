@@ -120,9 +120,9 @@ class ForumResource extends AbstractResource implements Findable
             Schema\Integer::make('searchMinLength')
                 ->get(fn () => filter_var($this->settings->get('search_min_length'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 3),
             Schema\Str::make('baseUrl')
-                ->get(fn () => $forumUrl),
+                ->get(fn (): string => $forumUrl),
             Schema\Str::make('basePath')
-                ->get(fn () => $path),
+                ->get(fn (): string => $path),
             Schema\Str::make('baseOrigin')
                 ->get(fn (): string => substr($forumUrl, 0, strlen($forumUrl) - strlen($path))),
             Schema\Str::make('debug')
@@ -179,7 +179,7 @@ class ForumResource extends AbstractResource implements Findable
                 ->visible(fn ($model, Context $context): bool => $context->getActor()->can('administrate'))
                 ->get(fn (): string => $this->splashScreen->background()),
             Schema\Boolean::make('serviceWorker')
-                ->get(fn () => resolve(ServiceWorker::class)->enabled()),
+                ->get(fn (): bool => resolve(ServiceWorker::class)->enabled()),
             Schema\Str::make('headerHtml')
                 ->description('Custom HTML added to every page header.')
                 ->get(fn () => $this->settings->get('custom_header')),
@@ -213,7 +213,7 @@ class ForumResource extends AbstractResource implements Findable
                 ->get(fn (): string => $this->url->to('admin')->base()),
             Schema\Str::make('version')
                 ->visible(fn ($model, Context $context): bool => $context->getActor()->can('administrate'))
-                ->get(fn () => Application::VERSION),
+                ->get(fn (): string => Application::VERSION),
             Schema\Boolean::make('mailDriverSupportsBounceReporting')
                 ->visible(fn ($model, Context $context): bool => $context->getActor()->can('administrate'))
                 ->get(fn (): bool => $this->webhooks->driver() !== null),
