@@ -8,6 +8,7 @@ import AdminPage from './AdminPage';
 import type { Children } from 'mithril';
 import AlertWidget from './AlertWidget';
 import QueueWidget from './QueueWidget';
+import SecurityAdvisoryList from './SecurityAdvisoryList';
 import Link from '../../common/components/Link';
 import Icon from '../../common/components/Icon';
 import Button from '../../common/components/Button';
@@ -59,6 +60,25 @@ export default class DashboardPage extends AdminPage {
           {app.translator.trans('core.lib.notices.bisecting')}
         </AlertWidget>,
         120
+      );
+    }
+
+    if (app.data.securityAdvisories?.advisories.length) {
+      items.add(
+        'security-advisories',
+        <AlertWidget
+          className="SecurityAdvisoriesWidget"
+          alert={{
+            type: 'error',
+            dismissible: false,
+            title: app.translator.trans('core.admin.security_advisories.title'),
+            icon: 'fas fa-shield-alt',
+          }}
+        >
+          {app.translator.trans('core.admin.security_advisories.dashboard_text')}
+          <SecurityAdvisoryList advisories={app.data.securityAdvisories.advisories} showPackage={true} />
+        </AlertWidget>,
+        115
       );
     }
 

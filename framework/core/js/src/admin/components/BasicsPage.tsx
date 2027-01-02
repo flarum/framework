@@ -7,6 +7,7 @@ import type Mithril from 'mithril';
 import extractText from '../../common/utils/extractText';
 import Button from '../../common/components/Button';
 import Link from '../../common/components/Link';
+import SecurityAdvisoriesCheck from './SecurityAdvisoriesCheck';
 
 export type HomePageItem = { path: string; label: Mithril.Children };
 export type DriverLocale = {
@@ -292,5 +293,35 @@ export default class BasicsPage<CustomAttrs extends IPageAttrs = IPageAttrs> ext
       -10,
       'abandoned-extensions'
     );
+
+    app.registry
+      .registerSetting(
+        Object.assign(() => <SecurityAdvisoriesCheck />, {
+          section: 'extensions',
+          label: app.translator.trans('core.admin.basics.security_advisories_heading'),
+          help: app.translator.trans('core.admin.basics.security_advisories_text', { a: <span /> }),
+        }),
+        -20,
+        'security-advisories'
+      )
+      .registerSetting(
+        {
+          type: 'switch',
+          setting: 'flarum-core.check_security_advisories_daily',
+          section: 'extensions',
+          label: app.translator.trans('core.admin.basics.security_advisories_daily_label'),
+          help: app.translator.trans('core.admin.basics.security_advisories_daily_help'),
+        },
+        -21
+      )
+      .registerSetting(
+        {
+          type: 'switch',
+          setting: 'flarum-core.notify_admins_on_security_advisories',
+          section: 'extensions',
+          label: app.translator.trans('core.admin.basics.security_advisories_notify_admins_label'),
+        },
+        -22
+      );
   }
 }

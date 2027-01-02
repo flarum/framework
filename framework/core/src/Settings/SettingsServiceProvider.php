@@ -9,6 +9,7 @@
 
 namespace Flarum\Settings;
 
+use Flarum\Extension\SecurityAdvisoriesFetcher;
 use Flarum\Forum\Branding\OpenAsApp;
 use Flarum\Forum\Branding\PhoneHeaderLogo;
 use Flarum\Foundation\AbstractServiceProvider;
@@ -77,6 +78,8 @@ class SettingsServiceProvider extends AbstractServiceProvider
             'pgsql_search_configuration' => 'english',
             'search_cjk_mode' => false,
             'search_min_length' => 3,
+            SecurityAdvisoriesFetcher::CHECK_DAILY_SETTING => true,
+            SecurityAdvisoriesFetcher::NOTIFY_ADMINS_SETTING => false,
         ]);
     }
 

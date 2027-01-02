@@ -12,6 +12,7 @@ namespace Flarum\Admin\Content;
 use Flarum\Api\Resource\AbstractResource;
 use Flarum\Database\AbstractModel;
 use Flarum\Extension\ExtensionManager;
+use Flarum\Extension\SecurityAdvisoriesFetcher;
 use Flarum\Forum\Branding\OpenAsApp;
 use Flarum\Forum\Branding\PhoneHeaderLogo;
 use Flarum\Forum\Branding\ThemeImages;
@@ -181,6 +182,7 @@ class AdminPayload
 
         $document->payload['extensions'] = $extensions;
         $document->payload['installedPackages'] = $this->extensions->getInstalledPackageNames();
+        $document->payload['securityAdvisories'] = $this->container->make(SecurityAdvisoriesFetcher::class)->status();
 
         $document->payload['displayNameDrivers'] = array_keys($this->container->make('flarum.user.display_name.supported_drivers'));
         $document->payload['avatarDrivers'] = array_keys($this->container->make('flarum.user.avatar.supported_drivers'));

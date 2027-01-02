@@ -12,6 +12,7 @@ import ExtensionPermissionGrid from './ExtensionPermissionGrid';
 import isExtensionEnabled from '../utils/isExtensionEnabled';
 import AdminPage from './AdminPage';
 import ReadmeModal from './ReadmeModal';
+import SecurityAdvisoryList from './SecurityAdvisoryList';
 import RequestError from '../../common/utils/RequestError';
 import { Extension } from '../AdminApplication';
 import { IPageAttrs } from '../../common/components/Page';
@@ -102,23 +103,10 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
   view(vnode: Mithril.VnodeDOM<Attrs, this>) {
     if (!this.extension) return null;
 
-    const isAbandoned = this.extension.abandoned;
-    const hasReplacement = typeof isAbandoned === 'string';
-
     return (
       <div className={'ExtensionPage ' + this.className()}>
         {this.header()}
-        {isAbandoned && (
-          <div className="container">
-            <div className={`Alert Alert--${hasReplacement ? 'danger' : 'warning'}`}>
-              <span className="Alert-body">
-                {hasReplacement
-                  ? app.translator.trans('core.admin.extension.abandoned_with_replacement', { replacement: isAbandoned })
-                  : app.translator.trans('core.admin.extension.abandoned_no_replacement')}
-              </span>
-            </div>
-          </div>
-        )}
+        {this.noticeItems().toArray()}
         {app.data.maintenanceMode === MaintenanceMode.SAFE_MODE && !app.data.safeModeExtensions?.includes(this.extension.id) ? (
           <div className="container">
             <div className="ExtensionPage-body">
@@ -132,6 +120,45 @@ export default class ExtensionPage<Attrs extends ExtensionPageAttrs = ExtensionP
         )}
       </div>
     );
+  }
+
+  noticeItems(): ItemList<Mithril.Children> {
+    const items = new ItemList<Mithril.Children>();
+
+    const isAbandoned = this.extension.abandoned;
+    const hasReplacement = typeof isAbandoned === 'string';
+    const advisories = (app.data.securityAdvisories?.advisories ?? []).filter((advisory) => advisory.package === this.extension.name);
+
+    if (advisories.length) {
+      items.add(
+        'security-advisories',
+        <div className="container">
+          <Alert type="error" dismissible={false} title={app.translator.trans('core.admin.security_advisories.title')} icon="fas fa-shield-alt">
+            {app.translator.trans('core.admin.security_advisories.extension_text')}
+            <SecurityAdvisoryList advisories={advisories} />
+          </Alert>
+        </div>,
+        20
+      );
+    }
+
+    if (isAbandoned) {
+      items.add(
+        'abandoned',
+        <div className="container">
+          <div className={`Alert Alert--${hasReplacement ? 'danger' : 'warning'}`}>
+            <span className="Alert-body">
+              {hasReplacement
+                ? app.translator.trans('core.admin.extension.abandoned_with_replacement', { replacement: isAbandoned })
+                : app.translator.trans('core.admin.extension.abandoned_no_replacement')}
+            </span>
+          </div>
+        </div>,
+        10
+      );
+    }
+
+    return items;
   }
 
   body(vnode: Mithril.VnodeDOM<Attrs, this>) {
