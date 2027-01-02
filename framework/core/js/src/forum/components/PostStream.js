@@ -272,7 +272,7 @@ export default class PostStream extends Component {
     if ('number' in target) {
       this.scrollToNumber(target.number, this.stream.animateScroll);
     } else if ('index' in target) {
-      this.scrollToIndex(target.index, this.stream.animateScroll, target.reply);
+      this.scrollToIndex(target.index, this.stream.animateScroll, target.reply, target.end);
     }
   }
 
@@ -385,6 +385,7 @@ export default class PostStream extends Component {
     // seen if the browser were scrolled right up to the top of the page,
     // and the viewport had a height of 0.
     const $items = this.$('.PostStream-item[data-index]');
+    const count = this.stream.count();
     let visible = 0;
     let period = '';
     let indexFromViewPort = null;
@@ -396,14 +397,17 @@ export default class PostStream extends Component {
       const $this = $(this);
       const top = $this.offset().top;
       const height = $this.outerHeight(true);
+      const index = Number($this.attr('data-index'));
 
       // If this item is above the top of the viewport, skip to the next
       // one. If it's below the bottom of the viewport, break out of the
-      // loop.
-      if (top + height < viewportTop) {
+      // loop. Scroll positions can be rounded, so a pixel left doesn't count.
+      if (top + height <= viewportTop + 1) {
         return true;
       }
       if (top > viewportTop + viewportHeight) {
+        // Something above it fills the viewport, such as a tall hero.
+        indexFromViewPort ??= index;
         return false;
       }
 
@@ -416,10 +420,11 @@ export default class PostStream extends Component {
       // We take the index of the first item that passed the previous checks.
       // It is the item that is first visible in the viewport.
       if (indexFromViewPort === null) {
-        indexFromViewPort = parseFloat($this.data('index')) + visibleTop / height;
+        indexFromViewPort = index + visibleTop / height;
       }
 
-      if (visiblePost > 0) {
+      // The reply placeholder, one past the last post, isn't a post.
+      if (visiblePost > 0 && index < count) {
         visible += visiblePost / height;
       }
 
@@ -429,10 +434,9 @@ export default class PostStream extends Component {
       if (time) period = time;
     });
 
-    // If indexFromViewPort is null, it means no posts are visible in the
-    // viewport. This can happen, when drafting a long reply post. In that case
-    // set the index to the last post.
-    this.stream.index = indexFromViewPort !== null ? indexFromViewPort + 1 : this.stream.count();
+    // If indexFromViewPort is null, every item is above the viewport. In that
+    // case set the index to the end of the last loaded post.
+    this.stream.index = (indexFromViewPort ?? this.stream.visibleEnd) + 1;
     this.stream.visible = visible;
     if (period) this.stream.description = app.translator.formatDateTime(dayjs(period), 'core.lib.datetime_formats.scrubber');
   }
@@ -467,7 +471,8 @@ export default class PostStream extends Component {
       }
 
       if (itemTop + height > scrollTop) {
-        if (itemTop + height < scrollTop + viewportHeight) {
+        // Scroll positions can be rounded, so a pixel left doesn't count.
+        if (itemTop + height <= scrollTop + viewportHeight + 1) {
           if ($item.data('number')) {
             endNumber = $item.data('number');
           }
@@ -571,12 +576,13 @@ export default class PostStream extends Component {
    * @param {number} index
    * @param {boolean} animate
    * @param {boolean} reply Whether or not to scroll to the reply placeholder.
+   * @param {boolean} [end] Whether to scroll to the post's end rather than its top.
    * @return {JQueryDeferred}
    */
-  scrollToIndex(index, animate, reply) {
+  scrollToIndex(index, animate, reply, end) {
     const $item = reply ? this.$replyItem() : this.$(`.PostStream-item[data-index=${index}]`);
 
-    this.scrollToItem($item, animate, true, reply);
+    this.scrollToItem($item, animate, true, reply, end);
 
     if (reply) {
       this.flashItem($item);
@@ -610,6 +616,23 @@ export default class PostStream extends Component {
   }
 
   /**
+   * The scroll position that lines the end of a post up with the bottom of the
+   * viewport, or with the top of an open composer. It is the current position
+   * when the reader is already past that.
+   *
+   * @param {JQuery} $item
+   * @return {number}
+   */
+  endScrollTop($item) {
+    // A closed composer still has a computed height; a minimized one gets its
+    // height from the CSS.
+    const composerHeight = app.composer.isVisible() ? app.composer.computedHeight() || $('.Composer').outerHeight() : 0;
+    const end = $item.offset().top + $item.height() - $(window).height() + composerHeight;
+
+    return Math.max($(window).scrollTop(), end);
+  }
+
+  /**
    * Scroll the page, and have it stay there once an open modal is closed.
    *
    * @param {number} top
@@ -627,11 +650,13 @@ export default class PostStream extends Component {
    * @param {boolean} force Whether or not to force scrolling to the item, even
    *     if it is already in the viewport.
    * @param {boolean} reply Whether or not to scroll to the reply placeholder.
+   * @param {boolean} [end] Whether to scroll to the post's end rather than its top.
    * @return {JQueryDeferred}
    */
-  scrollToItem($item, animate, force, reply) {
+  scrollToItem($item, animate, force, reply, end) {
     const $container = $('html, body').stop(true);
-    const index = $item.data('index');
+    // Not data(), which keeps the placeholder's old index after a new post.
+    const index = $item.is('[data-index]') ? Number($item.attr('data-index')) : undefined;
 
     if ($item.length) {
       const itemTop = $item.offset().top - this.getMarginTop();
@@ -643,7 +668,7 @@ export default class PostStream extends Component {
       // If we're scrolling to the reply placeholder, we'll make sure its
       // bottom will line up with the top of the composer.
       if (force || itemTop < scrollTop || itemBottom > scrollBottom) {
-        const top = reply ? this.replyScrollTop($item) : $item.is(':first-child') ? 0 : itemTop;
+        const top = reply ? this.replyScrollTop($item) : end ? this.endScrollTop($item) : $item.is(':first-child') ? 0 : itemTop;
 
         if (!animate) {
           this.scrollPage(top);
@@ -657,7 +682,7 @@ export default class PostStream extends Component {
       // We manually set the index because we want to display the index of the
       // exact post we've scrolled to, not just that of the first post within viewport.
       this.updateScrubber();
-      if (index !== undefined) this.stream.index = index + 1;
+      if (index !== undefined) this.stream.index = end ? Math.max(this.stream.index, index + 1) : index + 1;
     };
 
     // If we don't update this before the scroll, the scrubber will start
@@ -677,6 +702,7 @@ export default class PostStream extends Component {
       // Rendering post contents will probably throw off our position.
       // To counter this, we'll scroll either:
       //   - To the reply placeholder (aligned with composer top)
+      //   - To the end of the post, if that was asked for
       //   - To the top of the page if we're on the first post
       //   - To the top of a post (if that post exists)
       // If the post does not currently exist, it's probably
@@ -686,6 +712,9 @@ export default class PostStream extends Component {
       if (reply) {
         const $placeholder = this.$replyItem();
         if ($placeholder.length) this.scrollPage(this.replyScrollTop($placeholder));
+      } else if (end) {
+        const $post = this.$(`.PostStream-item[data-index=${index}]`);
+        if ($post.length) this.scrollPage(this.endScrollTop($post));
       } else if (index === 0) {
         this.scrollPage(0);
       } else if ((itemOffset = $(`.PostStream-item[data-index=${index}]`).offset())) {
@@ -764,7 +793,7 @@ export default class PostStream extends Component {
 
     if (!$item || !$item.length) return;
 
-    this.scrollPage(this.targetScrollTop($item));
+    this.scrollPage(this.settlingTarget.end ? this.endScrollTop($item) : this.targetScrollTop($item));
   }
 
   /**
@@ -784,7 +813,8 @@ export default class PostStream extends Component {
   }
 
   /**
-   * The scroll position that puts the settling target's item in place.
+   * The scroll position that puts the settling target's item in place: for a
+   * post, its top, even when the jump went to its end.
    *
    * @param {JQuery} $item
    * @return {number}
@@ -813,7 +843,7 @@ export default class PostStream extends Component {
    * settling first to avoid listener and timer leaks on consecutive jumps, then
    * arms fresh listeners and timers.
    *
-   * @param {{ number: number }|{ index: number, reply?: boolean }} target
+   * @param {{ number: number }|{ index: number, reply?: boolean, end?: boolean }} target
    */
   beginSettling(target) {
     // Tear down any existing settling state without emitting a position update.

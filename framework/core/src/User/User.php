@@ -10,6 +10,7 @@
 namespace Flarum\User;
 
 use Carbon\Carbon;
+use Closure;
 use DomainException;
 use Flarum\Database\AbstractModel;
 use Flarum\Database\ScopeVisibilityTrait;
@@ -784,6 +785,32 @@ class User extends AbstractModel
     public function loginProviders(): HasMany
     {
         return $this->hasMany(LoginProvider::class);
+    }
+
+    /**
+     * Run a callback in a transaction that holds a lock on the user's row. It gets the user as they
+     * are now, or null if they were deleted.
+     *
+     * Use this to issue anything that lets a person sign in, and check in the callback that what
+     * authorized it (a password, a login provider) still stands: an OAuth login that claims an
+     * unconfirmed account, for one, revokes everything its registrant holds under the same lock.
+     *
+     * @template T
+     * @param Closure(?self): T $callback
+     * @return T
+     */
+    public function withCredentialsLock(Closure $callback): mixed
+    {
+        $connection = $this->getConnection();
+
+        return $connection->transaction(function () use ($callback, $connection) {
+            if ($connection->getDriverName() === 'sqlite') {
+                // SQLite needs a write before its first read to wait for other writers.
+                $this->newQuery()->whereRaw('1 = 0')->update(['password' => '']);
+            }
+
+            return $callback($this->newQuery()->lockForUpdate()->find($this->getKey()));
+        }, 3);
     }
 
     public function can(string $ability, mixed $arguments = null): bool

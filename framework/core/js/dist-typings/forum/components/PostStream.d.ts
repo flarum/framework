@@ -145,9 +145,10 @@ export default class PostStream extends Component<import("../../common/Component
      * @param {number} index
      * @param {boolean} animate
      * @param {boolean} reply Whether or not to scroll to the reply placeholder.
+     * @param {boolean} [end] Whether to scroll to the post's end rather than its top.
      * @return {JQueryDeferred}
      */
-    scrollToIndex(index: number, animate: boolean, reply: boolean): JQueryDeferred<any>;
+    scrollToIndex(index: number, animate: boolean, reply: boolean, end?: boolean): JQueryDeferred<any>;
     /**
      * The item that reply navigation scrolls to: the reply placeholder, or the
      * last post when an extension has removed it.
@@ -167,6 +168,15 @@ export default class PostStream extends Component<import("../../common/Component
      */
     replyScrollTop($item: JQuery): number;
     /**
+     * The scroll position that lines the end of a post up with the bottom of the
+     * viewport, or with the top of an open composer. It is the current position
+     * when the reader is already past that.
+     *
+     * @param {JQuery} $item
+     * @return {number}
+     */
+    endScrollTop($item: JQuery): number;
+    /**
      * Scroll the page, and have it stay there once an open modal is closed.
      *
      * @param {number} top
@@ -180,9 +190,10 @@ export default class PostStream extends Component<import("../../common/Component
      * @param {boolean} force Whether or not to force scrolling to the item, even
      *     if it is already in the viewport.
      * @param {boolean} reply Whether or not to scroll to the reply placeholder.
+     * @param {boolean} [end] Whether to scroll to the post's end rather than its top.
      * @return {JQueryDeferred}
      */
-    scrollToItem($item: JQuery, animate: boolean, force: boolean, reply: boolean): JQueryDeferred<any>;
+    scrollToItem($item: JQuery, animate: boolean, force: boolean, reply: boolean, end?: boolean): JQueryDeferred<any>;
     /**
      * Set up a ResizeObserver that watches `.PostStream-item` elements for size
      * changes. During the "settling" phase (after a programmatic scroll), any
@@ -196,6 +207,7 @@ export default class PostStream extends Component<import("../../common/Component
     } | {
         index: number;
         reply?: boolean;
+        end?: boolean;
     } | null | undefined;
     settlingStabilityTimer: NodeJS.Timeout | null | undefined;
     settlingHardTimer: NodeJS.Timeout | null | undefined;
@@ -215,7 +227,8 @@ export default class PostStream extends Component<import("../../common/Component
      */
     $settlingTargetItem(): JQuery | undefined;
     /**
-     * The scroll position that puts the settling target's item in place.
+     * The scroll position that puts the settling target's item in place: for a
+     * post, its top, even when the jump went to its end.
      *
      * @param {JQuery} $item
      * @return {number}
@@ -234,13 +247,14 @@ export default class PostStream extends Component<import("../../common/Component
      * settling first to avoid listener and timer leaks on consecutive jumps, then
      * arms fresh listeners and timers.
      *
-     * @param {{ number: number }|{ index: number, reply?: boolean }} target
+     * @param {{ number: number }|{ index: number, reply?: boolean, end?: boolean }} target
      */
     beginSettling(target: {
         number: number;
     } | {
         index: number;
         reply?: boolean;
+        end?: boolean;
     }): void;
     /**
      * Register global event listeners that end settling when the user takes

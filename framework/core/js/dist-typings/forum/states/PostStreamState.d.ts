@@ -52,6 +52,7 @@ export default class PostStreamState {
     } | {
         index: number;
         reply?: boolean;
+        end?: boolean;
     } | null;
     /**
      * The description to render on the scrubber.
@@ -101,7 +102,8 @@ export default class PostStreamState {
      */
     goToFirst(): Promise<void>;
     /**
-     * Load and scroll down to the last post in the discussion.
+     * Load and scroll down to the last post in the discussion, or to its end when
+     * the reader has already reached it.
      */
     goToLast(): Promise<void>;
     /**

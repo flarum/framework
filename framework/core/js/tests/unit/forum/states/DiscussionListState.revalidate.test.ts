@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from 'flarum/forum/app';
 import DiscussionListState from '../../../../src/forum/states/DiscussionListState';
@@ -12,6 +13,10 @@ beforeAll(() => {
 beforeEach(() => {
   app.store.data = {};
 });
+
+function listedIds(state: DiscussionListState): string[] {
+  return state.getPages().flatMap((page) => page.items.map((discussion) => discussion.id()!));
+}
 
 /**
  * `revalidate()` is the shape the realtime reconnect catch-up uses: it reloads
@@ -46,9 +51,7 @@ class TestState extends DiscussionListState {
 
   /** The ids the list actually renders, in order. */
   public ids(): string[] {
-    return this.getPages()
-      .flatMap((page) => page.items as Discussion[])
-      .map((discussion) => discussion.id()!);
+    return listedIds(this);
   }
 }
 
@@ -122,5 +125,65 @@ describe('DiscussionListState reconciles realtime additions on revalidate', () =
     await state.refresh();
 
     expect(state.ids()).toEqual(['1', '2']);
+  });
+});
+
+describe('DiscussionListState when the API answers with a single resource (#6200)', () => {
+  const originalRequest = app.request;
+  const respondWith = (data: unknown) => {
+    app.request = (() => Promise.resolve({ data, links: {}, meta: { page: { total: 1 } } })) as any;
+  };
+
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    app.request = originalRequest;
+    jest.restoreAllMocks();
+  });
+
+  test('a background refresh resolves and keeps the list as it was', async () => {
+    const state = new DiscussionListState({});
+    respondWith([makeDiscussion({ id: '1' }), makeDiscussion({ id: '2' })]);
+    await state.refresh();
+    state.totalItems = 2;
+    state.addDiscussion(push('3'));
+
+    respondWith(makeDiscussion({ id: '4' }));
+    await expect(state.revalidate()).resolves.toBeUndefined();
+
+    expect(listedIds(state)).toEqual(['3', '1', '2']);
+    expect(state.totalItems).toBe(2);
+    expect(console.error).toHaveBeenCalledTimes(1);
+  });
+
+  test('a first load fails and leaves an empty list that can be rendered', async () => {
+    const state = new DiscussionListState({});
+
+    respondWith(makeDiscussion({ id: '4' }));
+    const loaded = state.refresh();
+    const redraw = jest.spyOn(m, 'redraw');
+    await expect(loaded).rejects.toThrow('discussions 4');
+
+    // Nothing else takes the loading state off the screen.
+    expect(redraw).toHaveBeenCalled();
+
+    expect(listedIds(state)).toEqual([]);
+    expect(state.isLoading()).toBe(false);
+    expect(console.error).toHaveBeenCalledTimes(1);
+  });
+
+  test('a load that has been superseded is discarded without an error', async () => {
+    const state = new DiscussionListState({});
+
+    respondWith(makeDiscussion({ id: '4' }));
+    const superseded = state.refresh();
+    respondWith([makeDiscussion({ id: '1' })]);
+    await state.refresh();
+
+    await expect(superseded).resolves.toBeUndefined();
+    expect(listedIds(state)).toEqual(['1']);
+    expect(console.error).not.toHaveBeenCalled();
   });
 });

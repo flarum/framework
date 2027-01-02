@@ -20,7 +20,8 @@ class PusherProvider extends AbstractServiceProvider
         $this->container->bind(Pusher::class, function (): Pusher {
             $settings = $this->container->make(SettingsRepositoryInterface::class);
 
-            $options = [];
+            // Short, as without a queue worker people wait for it. The SDK's default is 30 seconds.
+            $options = ['timeout' => 5];
 
             if ($cluster = $settings->get('flarum-pusher.app_cluster')) {
                 $options['cluster'] = $cluster;

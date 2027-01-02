@@ -14,6 +14,7 @@ use Flarum\Locale\TranslatorInterface;
 use Flarum\Mail\Job\SendInformationalEmailJob;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\Event\EmailChangeRequested;
+use Flarum\User\Exception\NotAuthenticatedException;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Support\Arr;
 
@@ -55,10 +56,17 @@ class EmailConfirmationMailer
 
     protected function generateToken(User $user, string $email): EmailToken
     {
-        $token = EmailToken::generate($email, $user->id);
-        $token->save();
+        return $user->withCredentialsLock(function (?User $current) use ($user, $email): EmailToken {
+            // The change was authorized with the password, which may have been replaced since.
+            if ($current?->getAttribute('password') !== $user->getAttribute('password')) {
+                throw new NotAuthenticatedException;
+            }
 
-        return $token;
+            $token = EmailToken::generate($email, $user->id);
+            $token->save();
+
+            return $token;
+        });
     }
 
     protected function getEmailData(User $user, string $email): array

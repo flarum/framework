@@ -65,7 +65,7 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
   }
 
   protected loadPage(page: number = 1): Promise<ApiResponsePlural<Discussion>> {
-    const preloadedDiscussions = app.preloadedApiDocument<Discussion[]>();
+    const preloadedDiscussions = this.preloadedResults();
 
     if (preloadedDiscussions) {
       this.pageSize =

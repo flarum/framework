@@ -10,6 +10,7 @@
 use Flarum\Extend;
 use Flarum\Post\Event\Posted;
 use Flarum\Pusher\Api\Controller\AuthController;
+use Flarum\Pusher\Credentials;
 use Flarum\Pusher\Listener;
 use Flarum\Pusher\Provider\PusherProvider;
 use Flarum\Pusher\PusherNotificationDriver;
@@ -31,7 +32,7 @@ return [
         ->driver('pusher', PusherNotificationDriver::class),
 
     (new Extend\Settings())
-        ->serializeToForum('pusherKey', 'flarum-pusher.app_key')
+        ->serializeToForum('pusherKey', 'flarum-pusher.app_key', fn (?string $key): ?string => resolve(Credentials::class)->areSaved() ? $key : null)
         ->serializeToForum('pusherCluster', 'flarum-pusher.app_cluster')
         ->serializeToForum('pusherHostname', 'flarum-pusher.server_hostname'),
 

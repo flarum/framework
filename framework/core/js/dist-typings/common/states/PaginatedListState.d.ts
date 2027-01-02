@@ -1,5 +1,5 @@
 import type Model from '../Model';
-import type { ApiQueryParamsPlural, ApiResponsePlural } from '../Store';
+import { type ApiQueryParamsPlural, type ApiResponsePlural } from '../Store';
 import type Mithril from 'mithril';
 export type SortMapItem = string | {
     sort: string;
@@ -60,11 +60,11 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
     loadPrev(): Promise<void>;
     loadNext(): Promise<void>;
     /**
-     * A load that fails has already shown its error: the request did, while
-     * rejecting (see `Application.request()`). Callers that wait for the result
-     * still see the rejection; this only stops one that doesn't, such as a "Load
-     * more" button or a page's first load, from reporting it a second time as an
-     * unhandled rejection.
+     * A load that fails has already reported its error: the request did, while
+     * rejecting (see `Application.request()`), or `loadPage()`. Callers that wait
+     * for the result still see the rejection; this only stops one that doesn't,
+     * such as a "Load more" button or a page's first load, from reporting it a
+     * second time as an unhandled rejection.
      */
     protected errorShownByRequest<T>(promise: Promise<T>): Promise<T>;
     protected parseResults(pg: number, results: ApiResponsePlural<T>): void;
@@ -73,6 +73,12 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
      * only the frontend can turn into API filters.
      */
     protected queryHasGambits(): boolean;
+    /**
+     * Take the API document the server preloaded into the page, if it is a list
+     * of this state's type. Any other is left for the page it was meant for: a
+     * list can load before that page does, such as when realtime reconnects.
+     */
+    protected preloadedResults(): ApiResponsePlural<T> | null;
     /**
      * Load a new page of results.
      */

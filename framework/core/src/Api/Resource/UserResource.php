@@ -143,7 +143,7 @@ class UserResource extends AbstractDatabaseResource
                     // their own email address.
 
                     if (isset($body['data']['attributes']['email']) && $actor->id === $user->id) {
-                        if (! $this->passwordConfirmation->check($actor, Arr::get($body, 'meta.password'))) {
+                        if (! $this->passwordConfirmation->check($user, Arr::get($body, 'meta.password'))) {
                             throw new NotAuthenticatedException;
                         }
                     }
@@ -694,15 +694,16 @@ class UserResource extends AbstractDatabaseResource
         );
     }
 
-    /**
-     * @throws ValidationException
-     */
     private function uploadAvatarFromUrl(User $user, string $url, ?string $url2x = null, ?string $url3x = null): void
     {
-        $this->assertValidAvatarUrl($url, 'avatar_url');
+        $url = $this->validAvatarUrl($url, 'avatar_url');
 
-        $url2x = $this->validHiDpiAvatarUrl($url2x, 'avatar_url_2x');
-        $url3x = $this->validHiDpiAvatarUrl($url3x, 'avatar_url_3x');
+        if ($url === null) {
+            return;
+        }
+
+        $url2x = $this->validAvatarUrl($url2x, 'avatar_url_2x');
+        $url3x = $this->validAvatarUrl($url3x, 'avatar_url_3x');
 
         $image = $this->readAvatarFromUrl($url);
 
@@ -723,58 +724,48 @@ class UserResource extends AbstractDatabaseResource
 
     /**
      * The registrant can't change a URL the provider put in the token, so an
-     * invalid HiDPI variant is dropped rather than blocking sign-up.
+     * invalid one is skipped rather than blocking sign-up.
      */
-    private function validHiDpiAvatarUrl(?string $url, string $attribute): ?string
+    private function validAvatarUrl(?string $url, string $attribute): ?string
     {
         if ($url === null) {
             return null;
         }
 
-        try {
-            $this->assertValidAvatarUrl($url, $attribute);
-        } catch (ValidationException $e) {
-            $this->api->getContainer()->make(LoggerInterface::class)->warning(
-                "Skipped the $attribute avatar: ".$e->getAttributes()[$attribute]
-            );
+        $error = $this->avatarUrlError($url);
 
-            return null;
+        if ($error === null) {
+            return $url;
         }
 
-        return $url;
+        $this->api->getContainer()->make(LoggerInterface::class)->warning("Skipped the $attribute avatar: $error");
+
+        return null;
     }
 
-    /**
-     * @throws ValidationException
-     */
-    private function assertValidAvatarUrl(string $url, string $attribute): void
+    private function avatarUrlError(string $url): ?string
     {
         // No DNS here, so the result doesn't depend on the resolver. Hostnames
-        // are checked against their resolved address when the avatar is
-        // fetched, where a failure skips the avatar instead of blocking sign-up.
+        // are checked against their resolved address when the avatar is fetched.
         $host = parse_url($url, PHP_URL_HOST);
 
         if (! is_string($host) || $host === '') {
-            throw new ValidationException([
-                $attribute => 'Provided avatar URL must be a valid URI.',
-            ]);
+            return 'Provided avatar URL must be a valid URI.';
         }
 
         $scheme = parse_url($url, PHP_URL_SCHEME);
 
         if (! in_array(strtolower((string) $scheme), ['http', 'https'], true)) {
-            throw new ValidationException([
-                $attribute => "Provided avatar URL must have scheme http or https. Scheme provided was $scheme.",
-            ]);
+            return "Provided avatar URL must have scheme http or https. Scheme provided was $scheme.";
         }
 
         $literal = trim($host, '[]');
 
         if (filter_var($literal, FILTER_VALIDATE_IP) && ! self::isAllowedIp($literal)) {
-            throw new ValidationException([
-                $attribute => 'Provided avatar URL must not point at a loopback, link-local or reserved address.',
-            ]);
+            return 'Provided avatar URL must not point at a loopback, link-local or reserved address.';
         }
+
+        return null;
     }
 
     private function readAvatarFromUrl(string $url): ?ImageInterface
@@ -951,10 +942,15 @@ class UserResource extends AbstractDatabaseResource
         $token->delete();
 
         if ($token->provider && $token->identifier) {
-            $user->loginProviders()->create([
-                'provider' => $token->provider,
-                'identifier' => $token->identifier
-            ]);
+            $user->withCredentialsLock(function (?User $current) use ($user, $token): void {
+                // The owner of the address can claim the account as soon as it's saved, which replaces its password.
+                if ($current?->getAttribute('password') === $user->getAttribute('password')) {
+                    $user->loginProviders()->create([
+                        'provider' => $token->provider,
+                        'identifier' => $token->identifier
+                    ]);
+                }
+            });
         }
     }
 }

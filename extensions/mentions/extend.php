@@ -16,6 +16,7 @@ use Flarum\Api\Schema;
 use Flarum\Approval\Event\PostWasApproved;
 use Flarum\Extend;
 use Flarum\Group\Group;
+use Flarum\Mentions\Api\LoadNotificationMentions;
 use Flarum\Mentions\Api\PostResourceFields;
 use Flarum\Post\Event\Deleted;
 use Flarum\Post\Event\Hidden;
@@ -84,6 +85,11 @@ return [
                     'lastPost.mentionsPosts.user', 'lastPost.mentionsPosts.discussion', 'lastPost.mentionsGroups',
                 ],
             ]);
+        }),
+
+    (new Extend\ApiResource(Resource\NotificationResource::class))
+        ->endpoint(Endpoint\Index::class, function (Endpoint\Index $endpoint): Endpoint\Index {
+            return $endpoint->beforeSerialization(fn (Context $context, array $results) => resolve(LoadNotificationMentions::class)($context, $results));
         }),
 
     (new Extend\ApiResource(Resource\UserResource::class))

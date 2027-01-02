@@ -292,6 +292,45 @@ describe('PostStreamState', () => {
   });
 });
 
+describe('PostStreamState going to the last post', () => {
+  function startAt(index: number): PostStreamState {
+    const { discussion, postIds } = seedStore(3, [0, 1, 2]);
+    const state = new PostStreamState(discussion, postsFor(postIds));
+    state.index = index;
+
+    return state;
+  }
+
+  test.each([
+    ['above the last post', 2.9, { index: 2 }],
+    ['at the top of the last post', 3, { index: 2, end: true }],
+    ['past the last post', 4.5, { index: 2, end: true }],
+  ])('from %s', async (_, index, target) => {
+    const state = startAt(index);
+
+    await state.goToLast();
+
+    expect(state.targetPost).toEqual(target);
+  });
+
+  test('still goes to the end when asked again before the page has scrolled', async () => {
+    const state = startAt(3);
+
+    state.goToLast();
+    await state.goToLast();
+
+    expect(state.targetPost).toEqual({ index: 2, end: true });
+  });
+
+  test('goes to the reply preview wherever the reader is', async () => {
+    const state = startAt(3);
+
+    await state.goToNumber('reply');
+
+    expect(state.targetPost).toEqual({ index: 2, reply: true });
+  });
+});
+
 describe('PostStreamState page unloading', () => {
   function streamOver(start: number, end: number) {
     const { discussion } = seedStore(120, []);

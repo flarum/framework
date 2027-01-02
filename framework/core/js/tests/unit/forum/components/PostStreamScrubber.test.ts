@@ -205,6 +205,24 @@ describe('PostStreamScrubber', () => {
     expect(scrubber.percentPerPost().visible).toBeCloseTo(50 / 3);
   });
 
+  test.each([1, 40])('keeps the handle at the end when the last of %i posts is out of view above', (postCount) => {
+    const { scrubber } = mount(PostStreamScrubber, { stream: fakeStream({ count: () => postCount, index: postCount + 1.5, visible: 0 }) });
+
+    scrubber.updateScrubberValues({ forceHeightChange: true });
+
+    const heightOf = (part: string) => parseFloat(scrubber.$(`.Scrubber-${part}`)[0].style.height);
+
+    // The minimum handle height, 50px of the 300px track.
+    expect(heightOf('handle')).toBeCloseTo(50 / 3);
+    expect(heightOf('after')).toBeCloseTo(0);
+  });
+
+  it('keeps the unread marker on the track when the reader is past the last post', () => {
+    const { root } = mount(PostStreamScrubber, { stream: fakeStream({ count: () => 30, index: 30.7 }) });
+
+    expect((root.querySelector('.Scrubber-unread') as HTMLElement).style.top).toBe('100%');
+  });
+
   describe('dragging the handle', () => {
     function drag(scrubber: PostStreamScrubber, pixels: number) {
       scrubber.onmousedown({ clientY: 100 } as any);

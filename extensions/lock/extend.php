@@ -37,7 +37,8 @@ return [
         ->type(DiscussionLockedBlueprint::class, ['alert']),
 
     (new Extend\Model(Discussion::class))
-        ->cast('is_locked', 'bool'),
+        ->cast('is_locked', 'bool')
+        ->default('is_locked', false),
 
     (new Extend\ApiResource(Resource\DiscussionResource::class))
         ->fields(fn (): array => [

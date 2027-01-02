@@ -36,8 +36,7 @@ class AuthenticateWithSession implements Middleware
         if ($session->has('access_token')) {
             $token = AccessToken::findValid($session->get('access_token'));
 
-            if ($token) {
-                $actor = $token->user;
+            if ($token && $actor = $token->resolveUser()) {
                 $actor->updateLastSeen();
 
                 // Only save if last_seen_at was actually updated (throttled to 180 seconds)

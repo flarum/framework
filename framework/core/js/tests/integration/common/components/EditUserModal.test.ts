@@ -4,6 +4,9 @@ import { jest } from '@jest/globals';
 import { app } from '../../../../src/forum';
 import ModalManager from '../../../../src/common/components/ModalManager';
 import EditUserModal from '../../../../src/common/components/EditUserModal';
+import { extend } from '../../../../src/common/extend';
+import Stream from '../../../../src/common/utils/Stream';
+import type Group from '../../../../src/common/models/Group';
 import type User from '../../../../src/common/models/User';
 
 beforeAll(() => {
@@ -20,6 +23,7 @@ beforeAll(() => {
         // Flarum 1.x could give members an all-digit username, which 2.x no
         // longer accepts as a new value.
         attributes: { username: '12345678901234567890', email: 'member@machine.local', isEmailConfirmed: false, canEditCredentials: true },
+        relationships: { groups: { data: [] } },
       },
     ],
   } as any);
@@ -97,5 +101,95 @@ describe('EditUserModal', () => {
 
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0][0]).toEqual({ isEmailConfirmed: true });
+  });
+
+  describe('for a user who came without their groups', () => {
+    const attributes = { username: 'mod', email: 'mod@machine.local', isEmailConfirmed: true, canEditCredentials: true, canEditGroups: true };
+    const groups = { groups: { data: [{ type: 'groups', id: '4' }] } };
+    let id = 20;
+
+    async function openAndLoad(loaded: object) {
+      const type = 'users';
+      const user = app.store.pushPayload<User>({ data: { type, id: String(++id), attributes: { ...attributes } } });
+      let respond = () => {};
+
+      jest.spyOn(app.store, 'find').mockReturnValue(
+        new Promise((resolve) => {
+          respond = () => resolve(app.store.pushPayload({ data: { type, id: user.id(), attributes, ...loaded } }));
+        }) as any
+      );
+
+      const save = jest.spyOn(user, 'save').mockResolvedValue(user as never);
+      const manager = mq(ModalManager, { state: app.modal });
+      app.modal.show(EditUserModal, { user });
+      manager.redraw();
+
+      manager.should.not.have('input');
+      manager.should.have('.EditUserModal .LoadingIndicator');
+      expect(app.store.find).toHaveBeenCalledWith('users', user.id());
+
+      respond();
+      await new Promise((resolve) => setTimeout(resolve));
+      manager.redraw();
+
+      return { manager, save };
+    }
+
+    beforeAll(() => {
+      app.store.pushPayload({ data: [{ type: 'groups', id: '4', attributes: { nameSingular: 'Mod', namePlural: 'Mods' } }] });
+    });
+
+    it('waits for them and keeps them when saving', async () => {
+      const { manager, save } = await openAndLoad({ relationships: groups });
+
+      manager.trigger('form', 'submit', {});
+
+      expect(save.mock.calls[0][0].relationships).toEqual({ groups: [app.store.getById<Group>('groups', '4')] });
+    });
+
+    it('does not undo changes made to the user in the meantime', async () => {
+      const { manager, save } = await openAndLoad({
+        attributes: { ...attributes, username: 'renamed', email: 'new@machine.local' },
+        relationships: groups,
+      });
+
+      manager.trigger('form', 'submit', {});
+
+      expect(save.mock.calls[0][0]).not.toHaveProperty('username');
+      expect(save.mock.calls[0][0]).toHaveProperty('email', 'new@machine.local');
+    });
+
+    it('fills a field that an extension adds in setFields from the loaded user', async () => {
+      const prototype = EditUserModal.prototype as any;
+      const { setFields } = prototype;
+      let website: Stream<string> | undefined;
+
+      extend(prototype, 'setFields', function (this: any) {
+        website = Stream(this.attrs.user.attribute('website'));
+      });
+
+      try {
+        await openAndLoad({ attributes: { ...attributes, website: 'https://example.com' }, relationships: groups });
+      } finally {
+        prototype.setFields = setFields;
+      }
+
+      expect(website?.()).toBe('https://example.com');
+    });
+
+    it('leaves the groups alone when they are still unknown', async () => {
+      const { manager, save } = await openAndLoad({});
+
+      manager.should.have('input[name=username]');
+      manager.should.not.have('.EditUserModal-groups');
+
+      app.store.pushPayload({ data: { type: 'users', id: String(id), relationships: groups } });
+      manager.redraw();
+
+      manager.should.not.have('.EditUserModal-groups');
+      manager.trigger('form', 'submit', {});
+
+      expect(save.mock.calls[0][0].relationships).toEqual({});
+    });
   });
 });

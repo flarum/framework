@@ -11,19 +11,20 @@ namespace Flarum\Mentions\Tests\integration\api;
 
 use Carbon\Carbon;
 use Flarum\Discussion\Discussion;
+use Flarum\Extend;
 use Flarum\Formatter\Formatter;
 use Flarum\Post\Post;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use PHPUnit\Framework\Attributes\Test;
+use s9e\TextFormatter\Parser;
 
 /**
  * Resolving @mentions must not scan the whole mentioned-users collection once
  * per mention: that is O(N^2) in the number of distinct users mentioned, and a
- * single post can carry thousands of mentions. This checks that a post packed
- * with mentions still resolves every one of them correctly and does so in time
- * that stays roughly linear rather than quadratic in the mention count.
+ * single post can carry thousands of mentions. The reads of the users' names
+ * are counted, as timings of a few milliseconds are too noisy to compare.
  */
 class ManyUserMentionsTest extends TestCase
 {
@@ -34,6 +35,17 @@ class ManyUserMentionsTest extends TestCase
         parent::setUp();
 
         $this->extension('flarum-mentions');
+
+        // Runs after the extension's own callback, which loads the users.
+        $this->extend(
+            (new Extend\Formatter())->parse(function (Parser $parser, mixed $context, string $text): string {
+                $parser->registeredVars['mentions']['users'] = $parser->registeredVars['mentions']['users']->map(
+                    fn (User $user): User => (new NameReadCountingUser())->newFromBuilder($user->getAttributes())
+                );
+
+                return $text;
+            })
+        );
 
         $users = [$this->normalUser()];
         for ($i = 100; $i < 100 + self::USER_COUNT; $i++) {
@@ -53,7 +65,7 @@ class ManyUserMentionsTest extends TestCase
         $this->setting('flarum-mentions.allow_username_format', '1');
     }
 
-    private const USER_COUNT = 400;
+    private const USER_COUNT = 100;
 
     private function mentionText(int $count): string
     {
@@ -65,41 +77,51 @@ class ManyUserMentionsTest extends TestCase
         return implode(' ', $parts);
     }
 
-    private function parseTime(int $count): float
+    private function countNameReads(int $count): int
     {
         /** @var Formatter $formatter */
         $formatter = $this->app()->getContainer()->make(Formatter::class);
         $post = Post::query()->find(1);
         $actor = User::query()->find(2);
 
-        $start = microtime(true);
+        NameReadCountingUser::$reads = 0;
         $xml = $formatter->parse($this->mentionText($count), $post, $actor);
-        $elapsed = microtime(true) - $start;
 
-        // Every mention must actually resolve to a USERMENTION tag, or a
-        // "fast" run that silently stopped resolving would pass on time alone.
+        // Every mention must actually resolve to a USERMENTION tag, or a run
+        // that silently stopped resolving would pass for reading few names.
         $this->assertSame($count, substr_count($xml, '<USERMENTION'), "expected $count resolved mentions");
 
-        return $elapsed;
+        return NameReadCountingUser::$reads;
     }
 
     #[Test]
-    public function resolution_scales_roughly_linearly_with_mention_count()
+    public function resolution_scales_linearly_with_mention_count()
     {
-        // Warm up so the first-call boot cost is not attributed to N.
-        $this->parseTime(1);
+        $half = $this->countNameReads(self::USER_COUNT / 2);
+        $full = $this->countNameReads(self::USER_COUNT);
 
-        $half = $this->parseTime(self::USER_COUNT / 2);
-        $full = $this->parseTime(self::USER_COUNT);
+        $this->assertGreaterThanOrEqual(self::USER_COUNT / 2, $half, 'The reads were not counted.');
 
-        // Quadratic resolution makes doubling the input ~4x the work; linear
-        // makes it ~2x. Allow generous headroom for the linear per-mention
-        // costs and CI jitter, but 3x still fails a true O(N^2) scan (which
-        // measures ~4x here) while passing the indexed lookup (~2x).
+        // Doubling the mentions doubles the reads of an indexed lookup, and
+        // takes a scan per mention about four times as many.
         $this->assertLessThan(
             $half * 3,
             $full,
-            sprintf('resolving %d mentions took %.3fs vs %.3fs for %d — that is superlinear, i.e. the O(N^2) scan', self::USER_COUNT, $full, $half, self::USER_COUNT / 2)
+            sprintf('resolving %d mentions read %d names vs %d for %d — that is superlinear, i.e. the O(N^2) scan', self::USER_COUNT, $full, $half, self::USER_COUNT / 2)
         );
+    }
+}
+
+class NameReadCountingUser extends User
+{
+    public static int $reads = 0;
+
+    public function getAttribute($key)
+    {
+        if ($key === 'username') {
+            self::$reads++;
+        }
+
+        return parent::getAttribute($key);
     }
 }

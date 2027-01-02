@@ -42,9 +42,10 @@ class AuthenticateWithHeader implements Middleware
                 $request = $request->withAttribute('apiKey', $key);
                 $request = $request->withAttribute('bypassThrottling', true);
             } elseif ($token = AccessToken::findValid($id)) {
-                $token->touch(request: $request);
+                // Before touching the token, which waits for a request that is revoking it.
+                $actor = $token->resolveUser();
 
-                $actor = $token->user;
+                $token->touch(request: $request);
             }
 
             if (isset($actor)) {

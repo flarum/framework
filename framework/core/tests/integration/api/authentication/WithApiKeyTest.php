@@ -50,6 +50,18 @@ class WithApiKeyTest extends TestCase
     }
 
     #[Test]
+    public function cannot_authorize_with_key_in_another_case()
+    {
+        $response = $this->send(
+            $this->request('GET', '/api')
+                ->withAddedHeader('Authorization', 'Token MasterToken; userId=1')
+        );
+
+        $data = json_decode($response->getBody()->getContents(), true);
+        $this->assertFalse($data['data']['attributes']['canSearchUsers']);
+    }
+
+    #[Test]
     public function master_token_can_authenticate_as_anyone()
     {
         $response = $this->send(

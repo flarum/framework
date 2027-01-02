@@ -164,6 +164,24 @@ class AccessToken extends AbstractModel
     }
 
     /**
+     * Get the user to sign in with this token, or null if it has been revoked since it was loaded.
+     *
+     * One query reads both. Otherwise a request that runs while an unconfirmed account is claimed
+     * could still use its revoked token, with the permissions the account has once confirmed.
+     */
+    public function resolveUser(): ?User
+    {
+        $user = User::query()
+            ->whereKey($this->user_id)
+            ->whereHas('accessTokens', fn (Builder $query) => $query->whereKey($this->getKey()))
+            ->first();
+
+        $this->setRelation('user', $user);
+
+        return $user;
+    }
+
+    /**
      * How long this type of token stays valid, in seconds, taking into account
      * anything the site has configured. Zero means it never expires.
      *

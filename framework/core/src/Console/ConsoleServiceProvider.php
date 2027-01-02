@@ -21,6 +21,7 @@ use Flarum\Foundation\Console\CacheClearCommand;
 use Flarum\Foundation\Console\InfoCommand;
 use Flarum\User\Console\BackfillAvatarVariantsCommand;
 use Flarum\User\Console\ConvertAvatarsToWebpCommand;
+use Flarum\User\Console\RevokeCredentialsCommand;
 use Illuminate\Console\CacheCommandMutex;
 use Illuminate\Console\CommandMutex;
 use Illuminate\Console\Events\CommandFinished;
@@ -84,6 +85,7 @@ class ConsoleServiceProvider extends AbstractServiceProvider
                 TinkerCommand::class,
                 ConvertAvatarsToWebpCommand::class,
                 BackfillAvatarVariantsCommand::class,
+                RevokeCredentialsCommand::class,
                 // Used internally to create DB dumps before major releases.
                 // \Flarum\Database\Console\GenerateDumpCommand::class
             ];
