@@ -29,24 +29,24 @@ class HiddenContentVisibilityTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const ADMIN = 1;
-    private const MEMBER = 2;
-    private const GLOBAL_MODERATOR = 3;
-    private const TAG_MODERATOR = 4;
-    private const AUTHOR = 5;
+    private const int ADMIN = 1;
+    private const int MEMBER = 2;
+    private const int GLOBAL_MODERATOR = 3;
+    private const int TAG_MODERATOR = 4;
+    private const int AUTHOR = 5;
 
     /**
      * Offsets of the discussion (and post) IDs, by where the discussion is.
      */
-    private const UNTAGGED = 1;
-    private const OPEN = 2;
-    private const NOT_GRANTED = 3;
-    private const GRANTED = 4;
+    private const int UNTAGGED = 1;
+    private const int OPEN = 2;
+    private const int NOT_GRANTED = 3;
+    private const int GRANTED = 4;
 
-    private const HIDDEN = 10;
-    private const EMPTY = 20;
-    private const WITH_HIDDEN_POST = 30;
-    private const HIDDEN_POST = 40;
+    private const int HIDDEN = 10;
+    private const int EMPTY = 20;
+    private const int WITH_HIDDEN_POST = 30;
+    private const int HIDDEN_POST = 40;
 
     protected function setUp(): void
     {

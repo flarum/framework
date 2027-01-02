@@ -25,9 +25,9 @@ class LongContentTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const LENGTH = 60000;
+    private const int LENGTH = 60000;
 
-    private const LINKS = 5000;
+    private const int LINKS = 5000;
 
     protected function setUp(): void
     {

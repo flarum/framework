@@ -31,7 +31,7 @@ class NestedIncludeQueryCountTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const DISCUSSIONS = 8;
+    private const int DISCUSSIONS = 8;
 
     protected function setUp(): void
     {

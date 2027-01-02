@@ -16,7 +16,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class CustomLessErrorTest extends TestCase
 {
-    private const VALID = '.custom-marker { color: red; }';
+    private const string VALID = '.custom-marker { color: red; }';
 
     protected function setUp(): void
     {

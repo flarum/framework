@@ -40,8 +40,8 @@ use stdClass;
  */
 final class ChannelLifecycleTest extends TestCase
 {
-    private const SECRET = 'test-app-secret';
-    private const MAX_PER_CONNECTION = 100;
+    private const string SECRET = 'test-app-secret';
+    private const int MAX_PER_CONNECTION = 100;
 
     protected function setUp(): void
     {

@@ -16,7 +16,7 @@ use LogicException;
 /** @internal */
 final class BasicLayoutColors
 {
-    private const MIN_TEXT_CONTRAST = 4.5;
+    private const float MIN_TEXT_CONTRAST = 4.5;
 
     /** @return array{primaryColor: string, buttonTextColor: string, lightLinkColor: string, darkLinkColor: string} */
     public static function forPrimaryColor(string $primary, string $secondary, string $darkBackground, bool $highContrast): array

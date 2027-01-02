@@ -25,14 +25,14 @@ class RelatedRecordsTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const PUBLIC_DISCUSSION = 10;
-    private const HIDDEN_DISCUSSION = 11;
-    private const PRIVATE_DISCUSSION = 12;
+    private const int PUBLIC_DISCUSSION = 10;
+    private const int HIDDEN_DISCUSSION = 11;
+    private const int PRIVATE_DISCUSSION = 12;
 
-    private const PUBLIC_POST = 100;
-    private const HIDDEN_POST = 101;
-    private const POST_IN_HIDDEN_DISCUSSION = 110;
-    private const POST_IN_PRIVATE_DISCUSSION = 120;
+    private const int PUBLIC_POST = 100;
+    private const int HIDDEN_POST = 101;
+    private const int POST_IN_HIDDEN_DISCUSSION = 110;
+    private const int POST_IN_PRIVATE_DISCUSSION = 120;
 
     public function setUp(): void
     {

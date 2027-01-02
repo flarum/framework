@@ -33,7 +33,7 @@ use Ratchet\ConnectionInterface;
  */
 final class ChannelSubscriptionAuthTest extends TestCase
 {
-    private const SECRET = 'test-app-secret';
+    private const string SECRET = 'test-app-secret';
 
     protected function setUp(): void
     {

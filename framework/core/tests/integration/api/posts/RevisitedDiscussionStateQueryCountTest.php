@@ -41,9 +41,9 @@ class RevisitedDiscussionStateQueryCountTest extends TestCase
      * four discussions: below the repeated-query threshold, so a failure
      * reports this test's own assertions.
      */
-    private const DISCUSSIONS = 8;
+    private const int DISCUSSIONS = 8;
 
-    private const INCLUDE = 'discussion,discussion.firstPost,discussion.firstPost.discussion';
+    private const string INCLUDE = 'discussion,discussion.firstPost,discussion.firstPost.discussion';
 
     protected function setUp(): void
     {

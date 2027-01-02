@@ -31,8 +31,8 @@ class AuthController implements RequestHandlerInterface
 {
     // A channel's subject names the method that checks it, so it must not be
     // able to name any other.
-    private const PRIVATE_CHANNELS = ['user', 'typing', 'typingIdentified', 'privateMessageTyping', 'privateMessageTypingIdentified'];
-    private const PRESENCE_CHANNELS = ['online'];
+    private const array PRIVATE_CHANNELS = ['user', 'typing', 'typingIdentified', 'privateMessageTyping', 'privateMessageTypingIdentified'];
+    private const array PRESENCE_CHANNELS = ['online'];
 
     private User $actor;
 

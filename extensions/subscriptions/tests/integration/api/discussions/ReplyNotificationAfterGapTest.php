@@ -37,11 +37,11 @@ class ReplyNotificationAfterGapTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const FOLLOWER = 2;
-    private const FOLLOWER_OF_EVERY_REPLY = 3;
-    private const REPLIER = 4;
-    private const HELD_REPLIER = 5;
-    private const MODERATOR = 6;
+    private const int FOLLOWER = 2;
+    private const int FOLLOWER_OF_EVERY_REPLY = 3;
+    private const int REPLIER = 4;
+    private const int HELD_REPLIER = 5;
+    private const int MODERATOR = 6;
 
     private int $renames = 0;
 

@@ -65,7 +65,7 @@ class ManyUserMentionsTest extends TestCase
         $this->setting('flarum-mentions.allow_username_format', '1');
     }
 
-    private const USER_COUNT = 100;
+    private const int USER_COUNT = 100;
 
     private function mentionText(int $count): string
     {

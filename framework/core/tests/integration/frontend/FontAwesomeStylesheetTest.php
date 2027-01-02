@@ -38,13 +38,13 @@ class FontAwesomeStylesheetTest extends TestCase
      * The blank font travels as an inlined data URI, so its presence in the
      * compiled CSS is unmistakable.
      */
-    private const BLANK_FONT = 'data:font/woff2;base64,';
+    private const string BLANK_FONT = 'data:font/woff2;base64,';
 
     /**
      * The bundled Free files, referenced only by the real bindings.
      */
-    private const BUNDLED_REGULAR = 'fa-regular-400.woff2';
-    private const BUNDLED_SOLID = 'fa-solid-900.woff2';
+    private const string BUNDLED_REGULAR = 'fa-regular-400.woff2';
+    private const string BUNDLED_SOLID = 'fa-solid-900.woff2';
 
     protected function setUp(): void
     {

@@ -35,7 +35,7 @@ class ListGroupsQueryCountTest extends TestCase
      * Number of distinct post authors. Deliberately large so that an N+1 would
      * produce many more `group_user` queries than the single batched load.
      */
-    private const AUTHOR_COUNT = 8;
+    private const int AUTHOR_COUNT = 8;
 
     protected function setUp(): void
     {

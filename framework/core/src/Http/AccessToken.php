@@ -85,7 +85,7 @@ class AccessToken extends AbstractModel
      * Difference from the current `last_activity_at` attribute value before `updateLastSeen()`
      * will update the attribute on the DB. Measured in seconds.
      */
-    private const LAST_ACTIVITY_UPDATE_DIFF = 90;
+    private const int LAST_ACTIVITY_UPDATE_DIFF = 90;
 
     public ?array $uniqueKeys = ['token'];
 

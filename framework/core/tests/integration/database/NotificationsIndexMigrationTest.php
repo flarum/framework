@@ -16,9 +16,9 @@ use PHPUnit\Framework\Attributes\Test;
 
 class NotificationsIndexMigrationTest extends TestCase
 {
-    private const COLUMNS = ['user_id', 'is_deleted', 'read_at', 'type'];
+    private const array COLUMNS = ['user_id', 'is_deleted', 'read_at', 'type'];
 
-    private const OLD_NAME = 'notifications_user_unread_type_index';
+    private const string OLD_NAME = 'notifications_user_unread_type_index';
 
     private function schema(): Builder
     {

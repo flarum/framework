@@ -102,9 +102,9 @@ class Manager
      */
     private array $revokedCredentials = [];
 
-    private const MAX_CHANNEL_NAME_LENGTH = 200;
+    private const int MAX_CHANNEL_NAME_LENGTH = 200;
 
-    private const REVOKED_HORIZON = 600 * 1_000_000_000;
+    private const int|float REVOKED_HORIZON = 600 * 1_000_000_000;
 
     /**
      * credential => socketId => the sockets refused for it, and on which channels,

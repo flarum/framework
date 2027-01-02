@@ -29,9 +29,9 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class PhpBinaryDiagnosisTest extends TestCase
 {
-    private const PLESK_FPM = '/opt/plesk/php/8.5/sbin/php-fpm';
-    private const PLESK_CLI = '/opt/plesk/php/8.5/bin/php';
-    private const PLESK_BASEDIR = '/var/www/vhosts/example.com/:/tmp/';
+    private const string PLESK_FPM = '/opt/plesk/php/8.5/sbin/php-fpm';
+    private const string PLESK_CLI = '/opt/plesk/php/8.5/bin/php';
+    private const string PLESK_BASEDIR = '/var/www/vhosts/example.com/:/tmp/';
 
     public function test_the_running_cli_binary_passes_a_real_probe(): void
     {

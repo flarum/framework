@@ -31,7 +31,7 @@ class GlobalPolicyRequestCostTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const POSTS = 5;
+    private const int POSTS = 5;
 
     protected function setUp(): void
     {

@@ -25,7 +25,7 @@ class ListWithIncludedPostsQueryCountTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const DISCUSSION_COUNT = 10;
+    private const int DISCUSSION_COUNT = 10;
 
     protected function setUp(): void
     {

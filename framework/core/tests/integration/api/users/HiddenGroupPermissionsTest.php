@@ -36,12 +36,12 @@ class HiddenGroupPermissionsTest extends TestCase
     use RetrievesAuthorizedUsers;
 
     /** May edit users' credentials, but not an admin's. */
-    private const EDITOR = 3;
+    private const int EDITOR = 3;
 
     /** In a hidden group, and has a permission only that group gives. */
-    private const INSIDER = 4;
+    private const int INSIDER = 4;
 
-    private const HIDDEN_GROUP = 11;
+    private const int HIDDEN_GROUP = 11;
 
     protected function setUp(): void
     {

@@ -39,9 +39,9 @@ use PHPUnit\Framework\TestCase;
  */
 final class SwapTest extends TestCase
 {
-    private const COUNT = 40;
+    private const int COUNT = 40;
 
-    private const RUN = 'r20261202-000000-abcdef';
+    private const string RUN = 'r20261202-000000-abcdef';
 
     private string $root;
 

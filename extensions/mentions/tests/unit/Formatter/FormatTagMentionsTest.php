@@ -18,7 +18,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class FormatTagMentionsTest extends TestCase
 {
-    private const MENTION = '<TAGMENTION id="1" slug="general" tagname="General">';
+    private const string MENTION = '<TAGMENTION id="1" slug="general" tagname="General">';
 
     #[Test]
     #[DataProvider('mentionsParsedBefore212')]

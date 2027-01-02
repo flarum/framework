@@ -16,7 +16,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class CreatedAtIndexMigrationTest extends TestCase
 {
-    private const MIGRATION = __DIR__.'/../../migrations/2026_10_01_000000_add_audit_log_created_at_index.php';
+    private const string MIGRATION = __DIR__.'/../../migrations/2026_10_01_000000_add_audit_log_created_at_index.php';
 
     private function schema(): Builder
     {

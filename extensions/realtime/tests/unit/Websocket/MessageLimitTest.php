@@ -20,7 +20,7 @@ use Ratchet\WebSocket\MessageComponentInterface;
 
 final class MessageLimitTest extends TestCase
 {
-    private const LIMIT = 1024;
+    private const int LIMIT = 1024;
 
     /** @var string[] */
     private array $received = [];

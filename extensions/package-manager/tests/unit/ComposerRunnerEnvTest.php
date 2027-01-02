@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class ComposerRunnerEnvTest extends TestCase
 {
-    private const NAMES = ['HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CURL_CA_BUNDLE', 'COMPOSER_CAFILE', 'HTTP_PROXY'];
+    private const array NAMES = ['HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CURL_CA_BUNDLE', 'COMPOSER_CAFILE', 'HTTP_PROXY'];
 
     private string $dir;
 

@@ -24,8 +24,8 @@ use Psr\Http\Message\RequestInterface;
 
 class MailgunWebhookProvisioningTest extends TestCase
 {
-    private const OURS = 'https://forum.example.com/mail/webhook/mailgun';
-    private const OTHER = 'https://other-app.example.com/hooks/mailgun';
+    private const string OURS = 'https://forum.example.com/mail/webhook/mailgun';
+    private const string OTHER = 'https://other-app.example.com/hooks/mailgun';
 
     /** @var array<int, array{request: RequestInterface}> */
     private array $history = [];

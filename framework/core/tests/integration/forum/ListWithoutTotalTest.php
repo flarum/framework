@@ -28,7 +28,7 @@ use PHPUnit\Framework\Attributes\Test;
  */
 class ListWithoutTotalTest extends TestCase
 {
-    private const PAGE_SIZE = 2;
+    private const int PAGE_SIZE = 2;
 
     protected function setUp(): void
     {

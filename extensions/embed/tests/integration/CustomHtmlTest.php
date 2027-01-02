@@ -13,8 +13,8 @@ use PHPUnit\Framework\Attributes\Test;
 
 class CustomHtmlTest extends EmbedTestCase
 {
-    private const HEADER = '<div id="custom-header">Custom header</div>';
-    private const FOOTER = '<div id="custom-footer">Custom footer</div>';
+    private const string HEADER = '<div id="custom-header">Custom header</div>';
+    private const string FOOTER = '<div id="custom-footer">Custom footer</div>';
 
     protected function setUp(): void
     {

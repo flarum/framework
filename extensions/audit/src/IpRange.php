@@ -30,7 +30,7 @@ class IpRange
     /**
      * Prefix of an IPv4-mapped IPv6 address: 80 zero bits, then 16 one bits.
      */
-    private const IPV4_MAPPED_PREFIX = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
+    private const string IPV4_MAPPED_PREFIX = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
     /**
      * The 32-digit hex form of an IP address, or null if it isn't one.

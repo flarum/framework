@@ -29,9 +29,9 @@ class SuspendFieldsTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const MODERATOR = 3;
+    private const int MODERATOR = 3;
 
-    private const EDITORS = [5, 6, 7, 8, 9];
+    private const array EDITORS = [5, 6, 7, 8, 9];
 
     protected function setUp(): void
     {

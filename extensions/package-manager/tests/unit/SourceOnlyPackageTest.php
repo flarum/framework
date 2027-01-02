@@ -34,8 +34,8 @@ use RuntimeException;
  */
 class SourceOnlyPackageTest extends TestCase
 {
-    private const OLD = 'f3630a44856842d25c37cd5e780139d5652a3ed3';
-    private const NEW = '2c40f51265e42ae7b8bdb344ebfc2634b21503fa';
+    private const string OLD = 'f3630a44856842d25c37cd5e780139d5652a3ed3';
+    private const string NEW = '2c40f51265e42ae7b8bdb344ebfc2634b21503fa';
 
     private string $dir;
 

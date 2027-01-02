@@ -28,8 +28,8 @@ use stdClass;
  */
 final class DialogTypingRelayTest extends TestCase
 {
-    private const CHANNEL = 'private-privateMessageTyping=9';
-    private const IDENTIFIED = 'private-privateMessageTypingIdentified=9';
+    private const string CHANNEL = 'private-privateMessageTyping=9';
+    private const string IDENTIFIED = 'private-privateMessageTypingIdentified=9';
 
     private Container $container;
 

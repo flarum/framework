@@ -17,7 +17,7 @@ use Symfony\Component\Translation\MessageCatalogueInterface;
 
 class TranslatorTest extends TestCase
 {
-    private const DOMAIN = 'messages'.MessageCatalogueInterface::INTL_DOMAIN_SUFFIX;
+    private const string DOMAIN = 'messages'.MessageCatalogueInterface::INTL_DOMAIN_SUFFIX;
 
     /*
      * These tests should be in sync with JS tests in `js/tests/unit/common/utils/Translator.test.ts`, to make sure that JS

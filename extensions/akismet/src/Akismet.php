@@ -21,14 +21,14 @@ class Akismet
      * parameter. The legacy {key}.rest.akismet.com subdomain form leaked the
      * secret key into DNS lookups and TLS SNI on every request.
      */
-    private const API_URL = 'https://rest.akismet.com/1.1';
+    private const string API_URL = 'https://rest.akismet.com/1.1';
 
     /**
      * Spam checking runs inside the user's own request, so a hanging Akismet
      * must never hang the forum: keep the timeout short and let callers fail
      * open when it trips.
      */
-    private const TIMEOUT_SECONDS = 3;
+    private const int TIMEOUT_SECONDS = 3;
 
     private array $params = [];
 

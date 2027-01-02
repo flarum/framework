@@ -32,7 +32,7 @@ class ColumnQueriesTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const POSTS = 12;
+    private const int POSTS = 12;
 
     protected function setUp(): void
     {

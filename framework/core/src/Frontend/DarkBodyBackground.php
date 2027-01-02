@@ -26,11 +26,11 @@ use LogicException;
 final class DarkBodyBackground
 {
     /** The formula's percentages, as the LESS writes them. */
-    private const MAX_SATURATION_PERCENT = 20;
-    private const LIGHTNESS_PERCENT = 10;
+    private const int MAX_SATURATION_PERCENT = 20;
+    private const int LIGHTNESS_PERCENT = 10;
 
     /** The safe fallback for a secondary colour that is not a hex. */
-    private const FALLBACK = '#1a2333';
+    private const string FALLBACK = '#1a2333';
 
     /**
      * The colour the standalone pages paint, or the fallback for a secondary

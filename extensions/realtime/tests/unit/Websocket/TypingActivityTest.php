@@ -24,7 +24,7 @@ use Ratchet\ConnectionInterface;
  */
 final class TypingActivityTest extends TestCase
 {
-    private const TYPIST = 7;
+    private const int TYPIST = 7;
 
     /** @var array<string, object> socketId => connection */
     private array $connections = [];

@@ -22,7 +22,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 class AppSecretStorageTest extends TestCase
 {
-    private const KEY = 'flarum-realtime.app-secret';
+    private const string KEY = 'flarum-realtime.app-secret';
 
     protected function setUp(): void
     {

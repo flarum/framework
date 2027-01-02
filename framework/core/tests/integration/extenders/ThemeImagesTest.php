@@ -31,7 +31,7 @@ class ThemeImagesTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>';
+    private const string SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>';
 
     private string $dir;
 

@@ -21,7 +21,7 @@ class OpenSearchTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const NS = 'http://a9.com/-/spec/opensearch/1.1/';
+    private const string NS = 'http://a9.com/-/spec/opensearch/1.1/';
 
     protected function setUp(): void
     {

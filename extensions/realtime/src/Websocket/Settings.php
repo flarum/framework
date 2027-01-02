@@ -40,7 +40,7 @@ class Settings implements Arrayable
     protected ?array $settings = null;
     protected array $defaults;
 
-    private const APP_SECRET_KEY = 'flarum-realtime.app-secret';
+    private const string APP_SECRET_KEY = 'flarum-realtime.app-secret';
 
     public function __construct(
         private Config $config,

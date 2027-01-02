@@ -22,9 +22,9 @@ use stdClass;
 
 final class ClientEventRateTest extends TestCase
 {
-    private const SECRET = 'test-app-secret';
-    private const CHANNEL = 'private-probe';
-    private const RATE = 10;
+    private const string SECRET = 'test-app-secret';
+    private const string CHANNEL = 'private-probe';
+    private const int RATE = 10;
 
     private Manager $manager;
 

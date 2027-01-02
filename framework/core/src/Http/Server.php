@@ -23,7 +23,7 @@ use Throwable;
 
 readonly class Server
 {
-    private const UNAVAILABLE_MESSAGE = 'This forum is temporarily unavailable. Please try again in a moment.';
+    private const string UNAVAILABLE_MESSAGE = 'This forum is temporarily unavailable. Please try again in a moment.';
 
     public function __construct(
         private SiteInterface $site

@@ -28,9 +28,9 @@ class StickyPaginationTest extends TestCase
 {
     use RetrievesAuthorizedUsers;
 
-    private const PAGE_SIZE = 5;
+    private const int PAGE_SIZE = 5;
 
-    private const STICKY = [1, 2, 3, 4, 5, 6, 7, 8, 15];
+    private const array STICKY = [1, 2, 3, 4, 5, 6, 7, 8, 15];
 
     protected function setUp(): void
     {

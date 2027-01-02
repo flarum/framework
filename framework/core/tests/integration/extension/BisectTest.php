@@ -30,7 +30,7 @@ use RuntimeException;
  */
 class BisectTest extends TestCase
 {
-    private const EXTENSIONS = ['acme-a', 'acme-b', 'acme-c', 'acme-d'];
+    private const array EXTENSIONS = ['acme-a', 'acme-b', 'acme-c', 'acme-d'];
 
     protected function setUp(): void
     {

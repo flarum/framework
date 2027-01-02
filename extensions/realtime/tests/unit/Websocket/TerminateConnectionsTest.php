@@ -27,9 +27,9 @@ use stdClass;
 
 final class TerminateConnectionsTest extends TestCase
 {
-    private const APP_ID = '1';
-    private const APP_KEY = 'test-app-key';
-    private const APP_SECRET = 'test-app-secret';
+    private const string APP_ID = '1';
+    private const string APP_KEY = 'test-app-key';
+    private const string APP_SECRET = 'test-app-secret';
 
     private Manager $manager;
 
