@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import bootstrapForum from '@flarum/jest-config/src/bootstrap/forum';
 import app from 'flarum/forum/app';
 import Application from 'flarum/common/Application';
-import extendPostStream, { hideFirstPost, scrollParentToReply } from '../../../src/forum/extendPostStream';
+import extendPostStream, { hideFirstPost, scrollParentToReply, startAfterLoadingNext } from '../../../src/forum/extendPostStream';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -162,5 +162,21 @@ describe('the reply scroll hook', () => {
     new PostStream().scrollToItem($(), false, true, true);
 
     expect(scrollToOffset).toHaveBeenCalledWith(0, 400);
+  });
+});
+
+describe('startAfterLoadingNext', () => {
+  afterEach(() => {
+    delete (window as any).parentIFrame;
+  });
+
+  it('keeps every loaded post while the parent frame resizes the embed', () => {
+    (window as any).parentIFrame = {};
+
+    expect(startAfterLoadingNext(0, () => 41)).toBe(0);
+  });
+
+  it('unloads as usual in a frame that scrolls on its own', () => {
+    expect(startAfterLoadingNext(0, () => 41)).toBe(41);
   });
 });
