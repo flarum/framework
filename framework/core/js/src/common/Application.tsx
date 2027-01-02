@@ -323,6 +323,11 @@ export default class Application {
   protected offlineAlert: number | null = null;
 
   /**
+   * The key for the Alert that confirms the connection is back.
+   */
+  protected connectionRestoredAlert: number | null = null;
+
+  /**
    * GET requests that failed because the browser was offline, keyed by
    * method, URL and params. They are retried, and their original promises
    * settled, once connectivity is restored. Identical requests (e.g. from a
@@ -1039,6 +1044,8 @@ export default class Application {
       this.networkErrorAlert = null;
     }
 
+    this.alerts.dismiss(this.connectionRestoredAlert);
+
     this.offlineAlert = this.alerts.show({ type: 'error', dismissible: true }, app.translator.trans('core.lib.error.offline_message'));
   }
 
@@ -1068,9 +1075,7 @@ export default class Application {
     this.alerts.dismiss(this.offlineAlert);
     this.offlineAlert = null;
 
-    const confirmationAlert = this.alerts.show({ type: 'success' }, app.translator.trans('core.lib.connection_restored_message'));
-
-    setTimeout(() => this.alerts.dismiss(confirmationAlert), 10000);
+    this.connectionRestoredAlert = this.alerts.show({ type: 'success' }, app.translator.trans('core.lib.connection_restored_message'));
   }
 
   private showDebug(error: RequestError, formattedError: string[]) {

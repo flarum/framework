@@ -20,8 +20,17 @@ export interface AlertAttrs extends ComponentAttrs {
   controls?: Mithril.Children;
   /** Whether or not the alert can be dismissed. */
   dismissible?: boolean;
-  /** A callback to run when the alert is dismissed */
+  /** A callback to run when the user dismisses the alert. It doesn't run when `dismissAfter` closes it. */
   ondismiss?: Function;
+  /**
+   * How long to show the alert for, in milliseconds, or `false` to keep it until
+   * it is dismissed. Only applies to alerts shown with `app.alerts.show()`.
+   *
+   * By default, a dismissible `success` alert without controls closes after 10
+   * seconds, and any other alert stays. Pass `false` for a `success` alert with
+   * something to act on in its text, such as a link or a code to copy.
+   */
+  dismissAfter?: number | false;
   /** A class to assign to the container element */
   containerClassName?: string;
 }

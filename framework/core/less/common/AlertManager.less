@@ -5,9 +5,13 @@
   max-width: calc(100% - 40px);
   z-index: var(--zindex-alerts);
 
+  // As wide as its alert, so that only the alert itself counts as hovered.
+  &-alert {
+    width: fit-content;
+    margin-top: 20px;
+  }
   .Alert {
     display: inline-block;
-    margin-top: 20px;
     box-shadow: 0 2px 6px var(--shadow-color);
   }
   .Alert-controls {
