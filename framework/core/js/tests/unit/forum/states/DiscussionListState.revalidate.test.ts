@@ -173,4 +173,17 @@ describe('DiscussionListState when the API answers with a single resource (#6200
     expect(state.isLoading()).toBe(false);
     expect(console.error).toHaveBeenCalledTimes(1);
   });
+
+  test('a load that has been superseded is discarded without an error', async () => {
+    const state = new DiscussionListState({});
+
+    respondWith(makeDiscussion({ id: '4' }));
+    const superseded = state.refresh();
+    respondWith([makeDiscussion({ id: '1' })]);
+    await state.refresh();
+
+    await expect(superseded).resolves.toBeUndefined();
+    expect(listedIds(state)).toEqual(['1']);
+    expect(console.error).not.toHaveBeenCalled();
+  });
 });

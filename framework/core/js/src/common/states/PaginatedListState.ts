@@ -216,6 +216,8 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
     const generation = this.generation;
 
     return app.store.find<T[]>(this.type, this.mutateRequestParams(params, page)).then((results) => {
+      if (generation !== this.generation) return results;
+
       // Stored as a page, a single model would break everything that reads the list.
       // The request succeeded, so unlike other failures nothing has reported this or will redraw.
       if (!Array.isArray(results)) {
@@ -227,8 +229,6 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
 
         throw error;
       }
-
-      if (generation !== this.generation) return results;
 
       const usedPerPage = results.payload?.meta?.page?.limit || results.payload?.meta?.perPage;
       const usedTotal = results.payload?.meta?.page?.total;
