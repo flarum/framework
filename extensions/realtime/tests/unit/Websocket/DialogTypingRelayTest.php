@@ -9,6 +9,7 @@
 
 namespace Flarum\Realtime\Tests\unit\Websocket;
 
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Channel\Channel;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\IndexTypingPresence;
@@ -17,6 +18,7 @@ use Flarum\Realtime\Websocket\TypingIdentity;
 use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Ratchet\ConnectionInterface;
 use stdClass;
 
@@ -39,6 +41,10 @@ final class DialogTypingRelayTest extends TestCase
 
         $this->container = new Container();
         Container::setInstance($this->container);
+
+        $registry = new ChannelRegistry(new NullLogger());
+        $registry->addPrivate('privateMessageTyping', fn (): bool => true, clientEvents: true);
+        $this->container->instance(ChannelRegistry::class, $registry);
 
         $this->container->instance(IndexTypingPresence::class, $this->createStub(IndexTypingPresence::class));
     }

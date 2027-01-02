@@ -9,6 +9,7 @@
 
 namespace Flarum\Realtime\Tests\unit\Websocket;
 
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Channel\Channel;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\IndexTypingPresence;
@@ -18,6 +19,7 @@ use Illuminate\Container\Container;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Ratchet\ConnectionInterface;
 use stdClass;
 
@@ -39,6 +41,12 @@ final class TypingRelayTest extends TestCase
 
         $this->container = new Container();
         Container::setInstance($this->container);
+
+        $registry = new ChannelRegistry(new NullLogger());
+        $registry->addPrivate('typing', fn (): bool => true, clientEvents: true);
+        $registry->addPrivate('somethingElse', fn (): bool => true, clientEvents: true);
+        $registry->addPrivate('user', fn (): bool => true, clientEvents: true);
+        $this->container->instance(ChannelRegistry::class, $registry);
 
         // Typing also feeds the index dots; irrelevant here, but it resolves.
         $this->container->instance(IndexTypingPresence::class, $this->createStub(IndexTypingPresence::class));

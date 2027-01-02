@@ -14,6 +14,7 @@ use Flarum\Foundation\Config;
 use Flarum\Realtime\Push\Jobs\TerminateConnectionsJob;
 use Flarum\Realtime\Push\OriginSocket;
 use Flarum\Realtime\Push\RealtimeRegistry;
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Api\PresenceChannelAuthorizer;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\Connection\SeenSignatures;
@@ -35,6 +36,7 @@ class WebsocketProvider extends AbstractServiceProvider
         $this->container->singleton(Manager::class);
         $this->container->singleton(IndexTypingPresence::class);
         $this->container->singleton(PresenceChannelAuthorizer::class);
+        $this->container->singleton(ChannelRegistry::class);
         $this->container->singleton(TypingIdentity::class);
         $this->container->singleton(SeenSignatures::class);
 

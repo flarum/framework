@@ -13,7 +13,9 @@ use Flarum\Database\AbstractModel;
 use Flarum\Discussion\Discussion;
 use Flarum\Extend\ExtenderInterface;
 use Flarum\Extension\Extension;
+use Flarum\Foundation\ContainerUtil;
 use Flarum\Realtime\Push\RealtimeRegistry;
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Api\PresenceChannelAuthorizer;
 use Flarum\Realtime\Websocket\Settings;
 use Flarum\User\User;
@@ -56,10 +58,33 @@ class Realtime implements ExtenderInterface
      */
     protected array $presenceChannelGuards = [];
 
+    /**
+     * @var array<int, array{subject: string, authorize: callable|string|array, scoped: bool, clientEvents: bool}>
+     */
+    protected array $privateChannels = [];
+
+    /**
+     * @var array<int, array{subject: string, authorize: callable|string|array, scoped: bool, clientEvents: bool}>
+     */
+    protected array $presenceChannels = [];
+
     public function extend(Container $container, ?Extension $extension = null): void
     {
         $container->afterResolving(Settings::class, function (Settings $settings): void {
-            $settings->use($this->configuration);
+            // It replaces what any other extender has configured.
+            if ($this->configuration !== []) {
+                $settings->use($this->configuration);
+            }
+        });
+
+        $container->afterResolving(ChannelRegistry::class, function (ChannelRegistry $registry) use ($container): void {
+            foreach ($this->privateChannels as $channel) {
+                $registry->addPrivate($channel['subject'], $this->wrapChannelCallback($channel['authorize'], $container), $channel['scoped'], $channel['clientEvents']);
+            }
+
+            foreach ($this->presenceChannels as $channel) {
+                $registry->addPresence($channel['subject'], $this->wrapChannelCallback($channel['authorize'], $container), $channel['scoped'], $channel['clientEvents']);
+            }
         });
 
         $container->afterResolving(PresenceChannelAuthorizer::class, function (PresenceChannelAuthorizer $authorizer): void {
@@ -369,14 +394,129 @@ class Realtime implements ExtenderInterface
     }
 
     // -------------------------------------------------------------------------
-    // Presence channel authorization
+    // Channels
     // -------------------------------------------------------------------------
+
+    /**
+     * Register a private channel, and how to decide who may subscribe to it.
+     *
+     * The channel is scoped to one object: its name is `private-{subject}={id}`, and
+     * the callback gets the actor and the id. Pass `scoped: false` for a forum-wide
+     * `private-{subject}`, where the id is null. Only `true` admits the actor.
+     *
+     *  - Guests reach the callback. A members-only channel has to refuse them itself.
+     *  - The id comes from the client. PostgreSQL refuses to compare a number beyond
+     *    the column's range, so check it with `IntegerKey::fits()` before a query.
+     *  - The check isn't repeated while the socket stays open. A member whose session
+     *    ends is dropped, but one who only loses the permission isn't.
+     *  - Pass `clientEvents: true` to let subscribers send each other `client-` events.
+     *    They are relayed as they are: don't trust who one says it is from.
+     *
+     * Example (in an extension's extend.php):
+     *
+     *   (new Extend\Conditional())
+     *       ->whenExtensionEnabled('flarum-realtime', fn () => [
+     *           (new \Flarum\Realtime\Extend\Realtime())
+     *               ->privateChannel('acme-readers', function (User $actor, int $id): bool {
+     *                   $discussion = IntegerKey::fits(new Discussion, $id)
+     *                       ? Discussion::whereVisibleTo($actor)->find($id)
+     *                       : null;
+     *
+     *                   return $discussion !== null
+     *                       && $actor->can('acme-readers.view', $discussion);
+     *               }),
+     *       ]),
+     *
+     * @param string $subject  Letters, digits and hyphens, starting with a letter but not
+     *                         with `encrypted-`. Prefix it with your extension's name: a
+     *                         subject registered twice refuses everyone.
+     * @param callable(User $actor, ?int $id): bool|class-string|array{class-string, string} $authorize
+     * @param bool $scoped  Whether the channel name carries `={id}`.
+     * @param bool $clientEvents  Whether subscribers may send `client-` events to each other.
+     */
+    public function privateChannel(string $subject, callable|string|array $authorize, bool $scoped = true, bool $clientEvents = false): self
+    {
+        $this->assertChannelSubject($subject);
+
+        $this->privateChannels[] = ['subject' => $subject, 'authorize' => $authorize, 'scoped' => $scoped, 'clientEvents' => $clientEvents];
+
+        return $this;
+    }
+
+    /**
+     * Register a presence channel, and how to decide who may subscribe to it.
+     *
+     * As {@link privateChannel()}, but its subscribers see who else is there, and who
+     * joins and leaves. The callback returns the data to show them about the actor, a
+     * non-empty array, or false to refuse. They always get the actor's user id with
+     * it, so refuse anyone who must not be identified.
+     *
+     * Guests are refused before the callback runs.
+     *
+     * Keep the data small. The client sends it back over the socket, which closes on
+     * a message larger than `max-message-size` (16 KB by default).
+     *
+     * To add a condition to a channel someone else registered, use
+     * {@link authorizePresenceChannel()}.
+     *
+     * Example:
+     *
+     *   (new \Flarum\Realtime\Extend\Realtime())
+     *       ->presenceChannel('acme-room', function (User $actor): array|false {
+     *           return $actor->hasPermission('acme-room.join')
+     *               ? ['displayName' => $actor->display_name]
+     *               : false;
+     *       }, scoped: false),
+     *
+     * @param string $subject  See {@link privateChannel()}.
+     * @param callable(User $actor, ?int $id): (array<string, mixed>|false|null)|class-string|array{class-string, string} $authorize
+     * @param bool $scoped  Whether the channel name carries `={id}`.
+     * @param bool $clientEvents  Whether subscribers may send `client-` events to each other.
+     */
+    public function presenceChannel(string $subject, callable|string|array $authorize, bool $scoped = true, bool $clientEvents = false): self
+    {
+        $this->assertChannelSubject($subject);
+
+        $this->presenceChannels[] = ['subject' => $subject, 'authorize' => $authorize, 'scoped' => $scoped, 'clientEvents' => $clientEvents];
+
+        return $this;
+    }
+
+    /**
+     * The auth endpoint would refuse any other subject without a word.
+     */
+    protected function assertChannelSubject(string $subject): void
+    {
+        if (! preg_match('~^'.ChannelRegistry::SUBJECT_PATTERN.'\z~', $subject)) {
+            throw new InvalidArgumentException(
+                "The channel subject \"$subject\" must be letters, digits and hyphens, starting with a letter but not with \"encrypted-\"."
+            );
+        }
+    }
+
+    /**
+     * Nothing is checked or loaded before the channel is asked for: a callback that
+     * can't be used would otherwise fail every channel, not just its own.
+     */
+    protected function wrapChannelCallback(callable|string|array $callback, Container $container): callable
+    {
+        return function (User $actor, ?int $id) use ($callback, $container): mixed {
+            if (is_array($callback) && ! is_callable($callback)) {
+                [$class, $method] = $callback;
+
+                return $container->make($class)->$method($actor, $id);
+            }
+
+            return ContainerUtil::wrapCallback($callback, $container)($actor, $id);
+        };
+    }
 
     /**
      * Register a callback to authorize access to a presence channel.
      *
-     * The callback receives the actor and the channel subject name (the part
-     * after `presence-`, e.g. `'online'` for `presence-online`). Return
+     * The callback receives the actor, the channel subject name (the part
+     * after `presence-`, e.g. `'online'` for `presence-online`) and the id of the
+     * object the channel is scoped to, or null if it is forum-wide. Return
      * `false` to deny; any other return value (including `null`) is treated as
      * a pass. All registered callbacks for the channel must pass before the
      * authentication response is issued.
@@ -394,7 +534,7 @@ class Realtime implements ExtenderInterface
      *       ]),
      *
      * @param string $channel  Channel subject name, e.g. 'online'.
-     * @param callable(User $actor, string $channel): bool $callback
+     * @param callable(User $actor, string $channel, ?int $id): bool $callback
      */
     public function authorizePresenceChannel(string $channel, callable $callback): self
     {

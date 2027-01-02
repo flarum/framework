@@ -11,6 +11,7 @@ namespace Flarum\Realtime\Websocket\Message;
 
 use Flarum\Messages\Dialog;
 use Flarum\Messages\DialogAudience;
+use Flarum\Realtime\Websocket\Api\ChannelRegistry;
 use Flarum\Realtime\Websocket\Channel\Channel;
 use Flarum\Realtime\Websocket\Channel\Manager;
 use Flarum\Realtime\Websocket\IndexTypingPresence;
@@ -55,7 +56,7 @@ class Message
     /**
      * The channel carrying the identities of users who are typing while hiding their
      * online status. Subscription requires `user.viewLastSeenAt` — see
-     * {@link \Flarum\Realtime\Websocket\Api\AuthController::typingIdentified()}.
+     * {@link \Flarum\Realtime\Websocket\Api\DefaultChannels::typingIdentified()}.
      */
     public static function identifiedTypingChannel(int $discussionId): string
     {
@@ -70,7 +71,9 @@ class Message
      *   - the event name must be prefixed `client-`;
      *   - the target must be a private/presence channel (never a public one);
      *   - the channel must already exist and the sending connection must be
-     *     subscribed to it.
+     *     subscribed to it;
+     *   - the channel must be registered to relay client events. Realtime's identified
+     *     channels aren't: they carry server-authenticated identities.
      *
      * Without this, any connection holding the public app key could inject forged
      * events (e.g. spoofed notifications) into another user's private channel
@@ -93,14 +96,11 @@ class Message
             return false;
         }
 
-        // These channels carry server-authenticated identities, never client payloads.
-        if (preg_match('/^private-(typing|privateMessageTyping)Identified=\d+$/', $channelName)) {
-            return false;
-        }
-
         $channel = $this->manager->find($channelName);
 
-        return $channel !== null && $channel->hasConnection($this->connection);
+        return $channel !== null
+            && $channel->hasConnection($this->connection)
+            && resolve(ChannelRegistry::class)->relaysClientEvents($channelName);
     }
 
     /**
@@ -178,7 +178,7 @@ class Message
      * The channel naming hidden typists in a private conversation to those who may
      * see through a hidden online status. Subscription requires `user.viewLastSeenAt`
      * and membership of the conversation — see
-     * {@link \Flarum\Realtime\Websocket\Api\AuthController::privateMessageTypingIdentified()}.
+     * {@link \Flarum\Realtime\Websocket\Api\DefaultChannels::privateMessageTypingIdentified()}.
      */
     public static function identifiedDialogTypingChannel(int $dialogId): string
     {
