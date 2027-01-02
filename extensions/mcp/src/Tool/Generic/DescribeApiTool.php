@@ -44,7 +44,8 @@ class DescribeApiTool extends GenericTool
     public function description(): string
     {
         return 'Without arguments: every resource type you can reach through the generic tools, with its owning extension, operations and field, filter and sort names. '
-            .'With "type": the full description of that type (attribute schemas, writability, relationships, filters, sorts, paging).';
+            .'With "type": the full description of that type (attribute schemas, writability, relationships, filters, sorts, paging). '
+            .'A field whose update is "depends" may be writable on some resources, often only on your own: the call itself decides.';
     }
 
     public function readOnly(): bool

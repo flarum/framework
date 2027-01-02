@@ -287,11 +287,11 @@ class ApiDescriber
     }
 
     /**
-     * Best effort for this actor: a rule that needs a real model to decide
-     * is reported as writable, and the field's own gate decides on the call.
+     * Best effort for this actor: an update whose gate needs the real model to
+     * decide `depends` on it, and the field's own gate decides on the call.
      * A field the generic tools refuse to write is never writable.
      *
-     * @return array{create: bool, update: bool}|null
+     * @return array{create: bool, update: bool|'depends'}|null
      */
     protected function writable(Field $field, ?Context $create, ?Context $update, bool $denied = false): ?array
     {
@@ -303,18 +303,37 @@ class ApiDescriber
             return ['create' => false, 'update' => false];
         }
 
-        $check = function (?Context $context) use ($field): bool {
-            if (! $context) {
-                return false;
-            }
+        return [
+            'create' => $create && $this->passesGate($field, $create) !== false,
+            'update' => $update ? $this->writableOnUpdate($field, $update) : false,
+        ];
+    }
 
-            try {
-                return $field->isWritable($context->withField($field));
-            } catch (Throwable) {
-                return true;
-            }
-        };
+    /**
+     * A refusal of the blank model says nothing about a real one (the actor's
+     * own, say), unless the gate also refuses an object that is no model at
+     * all: one that takes a model by type, or passes it to `can()`, throws.
+     *
+     * @return bool|'depends'
+     */
+    protected function writableOnUpdate(Field $field, Context $context): bool|string
+    {
+        if ($this->passesGate($field, $context)) {
+            return true;
+        }
 
-        return ['create' => $check($create), 'update' => $check($update)];
+        return $this->passesGate($field, $context->withModel(new stdClass())) ?? 'depends';
+    }
+
+    /**
+     * @return bool|null null when the gate can't decide on the context's model
+     */
+    protected function passesGate(Field $field, Context $context): ?bool
+    {
+        try {
+            return $field->isWritable($context->withField($field));
+        } catch (Throwable) {
+            return null;
+        }
     }
 }
